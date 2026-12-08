@@ -1,0 +1,208 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "7271010959592836394",
+      "url": "https://www.tiktok.com/@chrizzhall/video/7271010959592836394",
+      "type": "video",
+      "platform_type": "video",
+      "title": null,
+      "text": "not a thought behind those eyes #fyp#foryou#viral#trending#chrizzhall",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2023-08-24T21:56:14Z",
+      "author": {
+        "id": "7137831667897566251",
+        "username": "chrizzhall",
+        "display_name": "chrizzhall",
+        "url": "https://www.tiktok.com/@chrizzhall",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/a03bb8043c263f6cc3ae25aa82154068~tplv-tiktokx-cropcenter:1080:1080.webp?dr=9640&refresh_token=v3_e902dab0&x-expires=1796407200&x-signature=8fvJffFd9X%2Ba81gsHhGBFiNIY28%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast5",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": 13443,
+      "thumbnail_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/oIKB5AbBkzgDEoj3IeAxQ18DI0exyJPfn1H6CB~tplv-tiktokx-cropcenter:300:400.jpeg?dr=9640&refresh_token=v3_e6663af8&x-expires=1796407200&x-signature=W%2BWg9UL2ePMv53WL4a1lpt45tFs%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast5&s=STICKER_AWEME",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://v16m-default.tiktokcdn-us.com/ca7817949d39f182cfeac897375cf853/6b120eba/video/tos/useast5/tos-useast5-ve-0068c002-tx/oE0c4egIDorQAoz66nbKiCeAjfgXJnk4HgtgCm/?a=1988&bti=O0BzNjQ6QGo6OjZALnAjLzYzYCMxNDNg&&bt=910&ft=BIjtQV0xwg0RfjCEdbOx2kEGCgpifeg7njKJNT6w~G0P3-I&mime_type=video_mp4&rc=OmZnOGg8aWlmZDQ0Z2RpPEBpanZrN2g6ZnF3bTMzZzczNEBiYTBfMWE1Ni8xL2AvYjAtYSM1bjA1cjRnL2dgLS1kMS9zcw%3D%3D&vvpl=1&l=20261203185157DFF5D1220DAA5215A94E&btag=e000b0000",
+          "expires_at": "2026-12-04T00:52:10Z",
+          "thumbnail_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/oIKB5AbBkzgDEoj3IeAxQ18DI0exyJPfn1H6CB~tplv-tiktokx-cropcenter:300:400.jpeg?dr=9640&refresh_token=v3_e6663af8&x-expires=1796407200&x-signature=W%2BWg9UL2ePMv53WL4a1lpt45tFs%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast5&s=STICKER_AWEME",
+          "width": 720,
+          "height": 1280,
+          "duration_ms": 13443,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [
+        "fyp",
+        "foryou",
+        "… 3 more item(s) truncated"
+      ],
+      "mentions": [],
+      "sound": {
+        "id": "7260815243714284294",
+        "url": "https://www.tiktok.com/music/-7260815243714284294",
+        "title": "original sound - noomaree17",
+        "author_name": "MareeStudio",
+        "authors": [],
+        "is_original": true,
+        "duration_ms": 13401,
+        "cover_url": "https://p16-common-sign.tiktokcdn-us.com/tos-alisg-avt-0068/781317f788392dfa7c0ecd38f3c3d557~tplv-tiktokx-cropcenter:1080:1080.webp?dr=9640&refresh_token=v3_234a9a2f&x-expires=1796407200&x-signature=1fFJiKMohIxIDagwJEJbBhLzXl0%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast5",
+        "play_url": null,
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 78995490,
+        "like_count": 8126208,
+        "comment_count": 83435,
+        "share_count": 1082625,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 755530
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAAj46K3iTPrbhVFOYhHIoQTxO6TceYceoPxmKmlSUZ-6wWVG1IsDFd8shiTkabvlFl",
+          "country_code": "US",
+          "is_ad": false,
+          "is_ai_generated": false,
+          "location": null,
+          "music": {
+            "id": "7260815243714284294",
+            "title": "original sound - noomaree17",
+            "author_name": "MareeStudio",
+            "is_original": true,
+            "duration_ms": 13401,
+            "cover_url": "https://p16-common-sign.tiktokcdn-us.com/tos-alisg-avt-0068/781317f788392dfa7c0ecd38f3c3d557~tplv-tiktokx-cropcenter:1080:1080.webp?dr=9640&refresh_token=v3_234a9a2f&x-expires=1796407200&x-signature=1fFJiKMohIxIDagwJEJbBhLzXl0%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast5",
+            "play_url": null
+          },
+          "author_follower_count": null,
+          "board": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "sound.authors"
+      ]
+    },
+    {
+      "platform": "tiktok",
+      "id": "7234650135660072235",
+      "url": "https://www.tiktok.com/@janicee.janicee/video/7234650135660072235",
+      "type": "video",
+      "platform_type": "video",
+      "title": null,
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2023-05-18T22:17:35Z",
+      "author": {
+        "id": "3768450",
+        "username": "janicee.janicee",
+        "display_name": "Janice🌺",
+        "url": "https://www.tiktok.com/@janicee.janicee",
+        "avatar_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/fc741e32073c045c24a2f96cec4d7c80~tplv-tiktokx-cropcenter:1080:1080.webp?dr=9640&refresh_token=v3_379ec8c6&x-expires=1796407200&x-signature=wxJVpDsPLIrt31ILfbH8XydZBBc%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast5",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": 8451,
+      "thumbnail_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/f47b8593553e48eaa62fb21bcf51862a~tplv-tiktokx-cropcenter:300:400.jpeg?dr=9640&refresh_token=v3_b080ca47&x-expires=1796407200&x-signature=DrQTW6kFg%2F3%2FX4rS1ak55FcagQA%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast5&s=STICKER_AWEME",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://v16m-default.tiktokcdn-us.com/22c0cffa309ece7dbaaae6a9011a3dd1/6b120eb5/video/tos/useast5/tos-useast5-ve-0068c002-tx/oUrHNaIUmfePsC0pA8kDU2Hc4IAjZQzqYrfJBI/?a=1988&bti=O0BzNjQ6QGo6OjZALnAjLzYzYCMxNDNg&&bt=1172&ft=BIjtQV0xwg0RfjCEdbOx2kEGCgpifeg7njKJNT6w~G0P3-I&mime_type=video_mp4&rc=NjxkODg0ZjtlNTZmZzRkZ0BpanhubTg6ZnFkazMzZzczNEA2M19jXjEtNWAxNC0yYGA2YSNpc3M1cjRnM2dgLS1kMS9zcw%3D%3D&vvpl=1&l=20261203185157DFF5D1220DAA5215A94E&btag=e000b0000",
+          "expires_at": "2026-12-04T00:52:05Z",
+          "thumbnail_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/f47b8593553e48eaa62fb21bcf51862a~tplv-tiktokx-cropcenter:300:400.jpeg?dr=9640&refresh_token=v3_b080ca47&x-expires=1796407200&x-signature=DrQTW6kFg%2F3%2FX4rS1ak55FcagQA%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast5&s=STICKER_AWEME",
+          "width": 720,
+          "height": 1280,
+          "duration_ms": 8451,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": {
+        "id": "7218301459312413442",
+        "url": "https://www.tiktok.com/music/-7218301459312413442",
+        "title": null,
+        "author_name": null,
+        "authors": [],
+        "is_original": false,
+        "duration_ms": null,
+        "cover_url": null,
+        "play_url": null,
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 36247263,
+        "like_count": 5088428,
+        "comment_count": 10557,
+        "share_count": 98200,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 320447
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAAAFW6XU8AFpMkgwufL7EJTuvUbuhW5l2pWFaV074Ob78",
+          "country_code": "US",
+          "is_ad": false,
+          "is_ai_generated": false,
+          "location": null,
+          "music": {
+            "id": "7218301459312413442",
+            "title": null,
+            "author_name": null,
+            "is_original": false,
+            "duration_ms": null,
+            "cover_url": null,
+            "play_url": null
+          },
+          "author_follower_count": null,
+          "board": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "sound.authors"
+      ]
+    },
+    "… 26 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gI_3UgHyJKUvO8QbbBrUWPLOaqYS5l4NVKPMdh1HwA-gY3q_y3oiVwRRJBiai0SCPwJkqWzs4FCRV6Vr2LpGO-ap2t2g7UlTY6vvAgYd8pawF2749iZEpB9xxbpOe6ddNJPUwq9rIHKNnjQgShqnVHrkTd6Eeqo0n7a04lvsHoWt0eYTEAjo1zC4egA-hrLPm_82X-f2QBCFGkwJlUnb2XnLge2HBfJdX05aEXJta-FBflti-rtdJwUso4hlGnZKe9DTNlyGcHvIXyNg7yYg40PT9yXNW-Lb31Fv2yr7VMdzKYZAjYVPLcdBZ_DO7ouMus0xOZT5cpTwgEyRIx4fZckhCjltdelvoEAVgTz9JcrYkEE",
+    "next_cursor_expires_at": "2026-12-04T18:51:58Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3fbf8875bda301fa6511ea1ef8",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 393,
+    "fetched_at": "2026-12-03T18:51:58Z",
+    "input": {
+      "kind": "effect",
+      "id": "14519845",
+      "url": "https://www.tiktok.com/effect/-14519845"
+    },
+    "credits_remaining": 20170,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

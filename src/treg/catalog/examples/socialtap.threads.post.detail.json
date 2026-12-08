@@ -1,0 +1,85 @@
+{
+  "data": {
+    "platform": "threads",
+    "id": "DeZtp-TkQHh",
+    "url": "https://www.threads.com/@zuck/post/DeZtp-TkQHh",
+    "type": "image",
+    "platform_type": "thread",
+    "title": null,
+    "text": "Introducing Muse Wonder, our new family of frontier models with state of the art performance for personal and professional agentic work.",
+    "link_url": null,
+    "language": "en",
+    "published_at": "2026-10-12T16:56:29Z",
+    "author": {
+      "id": "63055343223",
+      "username": "zuck",
+      "display_name": "Mark Zuckerberg",
+      "url": "https://www.threads.com/@zuck",
+      "avatar_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.82787-19/825322135_17989325280103224_1252773933700107438_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=1&ig_cache_key=GJdqMTE4yxEvMuk-AK5MEFZBv2IRbmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=43db74&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=QhHrhHMBAR8Q7kNvwGS9Ait&_nc_oc=Adpf1W5_aWKyZyENGURMMrp8UD-U80GUznzYJLIeinUbSLmBy8TFPw9eDCBa09YNDkg&_nc_zt=24&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_gid=FZSFjie0Vw_auJ27cvFV_Q&_nc_ss=7b389&_nc… [584 chars total]",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": null,
+    "thumbnail_url": "https://scontent-iad3-1.cdninstagram.com/v/t51.82787-15/844965867_17991705567103224_8296143909108287920_n.webp?_nc_cat=109&_nc_map=urlgen_bucketless&ig_cache_key=NDAwNjQzNDE0MDAxNDU3NjA5Nw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkZFRUQueHBpZHMuMjE2MC5zZHIucmVndWxhcl9waG90by5DMyJ9&_nc_ohc=gB3wUnFAHYkQ7kNvwEwcTi7&_nc_oc=AdrFFigKsz9gAcr3aM9T9aZ87_tmljyXvFSnSoQDQI1M3XO9lQI1SdP31pVom1r6TMY&_nc_zt=23&_nc_ht=scontent-iad3-1.cdninstagram.com&_nc_gid=FZSFjie0Vw_auJ27cvFV_Q&_nc_ss=7… [595 chars total]",
+    "media": [
+      {
+        "type": "image",
+        "url": "https://scontent-iad3-1.cdninstagram.com/v/t51.82787-15/844965867_17991705567103224_8296143909108287920_n.webp?_nc_cat=109&_nc_map=urlgen_bucketless&ig_cache_key=NDAwNjQzNDE0MDAxNDU3NjA5Nw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkZFRUQueHBpZHMuMjE2MC5zZHIucmVndWxhcl9waG90by5DMyJ9&_nc_ohc=gB3wUnFAHYkQ7kNvwEwcTi7&_nc_oc=AdrFFigKsz9gAcr3aM9T9aZ87_tmljyXvFSnSoQDQI1M3XO9lQI1SdP31pVom1r6TMY&_nc_zt=23&_nc_ht=scontent-iad3-1.cdninstagram.com&_nc_gid=FZSFjie0Vw_auJ27cvFV_Q&_nc_ss=7… [595 chars total]",
+        "expires_at": "2026-12-08T05:17:36Z",
+        "thumbnail_url": "https://scontent-iad3-1.cdninstagram.com/v/t51.82787-15/844965867_17991705567103224_8296143909108287920_n.webp?_nc_cat=109&_nc_map=urlgen_bucketless&ig_cache_key=NDAwNjQzNDE0MDAxNDU3NjA5Nw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkZFRUQueHBpZHMuMjE2MC5zZHIucmVndWxhcl9waG90by5DMyJ9&_nc_ohc=gB3wUnFAHYkQ7kNvwEwcTi7&_nc_oc=AdrFFigKsz9gAcr3aM9T9aZ87_tmljyXvFSnSoQDQI1M3XO9lQI1SdP31pVom1r6TMY&_nc_zt=23&_nc_ht=scontent-iad3-1.cdninstagram.com&_nc_gid=FZSFjie0Vw_auJ27cvFV_Q&_nc_ss=7… [595 chars total]",
+        "width": 2160,
+        "height": 3260,
+        "duration_ms": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": false,
+    "is_sponsored": false,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": null,
+      "like_count": 2369,
+      "comment_count": 687,
+      "share_count": 152,
+      "repost_count": 175,
+      "quote_count": 61,
+      "save_count": null
+    },
+    "platform_specific": {
+      "threads": {
+        "numeric_id": "4006434140014576097",
+        "is_reply": false,
+        "reply_to_author": null,
+        "quoted_post": null,
+        "topic_tag": null,
+        "link": null,
+        "reply_control": "everyone",
+        "is_spoiler": false,
+        "is_edited": false
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d41c17b76efb861908e8d68a927",
+    "platform": "threads",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 160,
+    "fetched_at": "2026-12-03T18:54:09Z",
+    "input": {
+      "kind": "post",
+      "id": "DeZtp-TkQHh",
+      "url": "https://www.threads.com/@zuck/post/DeZtp-TkQHh"
+    },
+    "credits_remaining": 20052,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

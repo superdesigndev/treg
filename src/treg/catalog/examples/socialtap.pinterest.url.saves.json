@@ -1,0 +1,29 @@
+{
+  "data": {
+    "platform": "pinterest",
+    "url": "https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/",
+    "metrics": {
+      "share_count": 35115
+    },
+    "platform_specific": {},
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d434c077895bad27ee6cbc1a483",
+    "platform": "pinterest",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 51,
+    "fetched_at": "2026-12-03T18:55:50Z",
+    "input": {
+      "kind": "web",
+      "id": null,
+      "url": "https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/"
+    },
+    "credits_remaining": 19962,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

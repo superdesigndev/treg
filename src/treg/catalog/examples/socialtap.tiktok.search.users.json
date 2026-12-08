@@ -1,0 +1,100 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "type": "profile",
+      "position": 0,
+      "url": "https://www.tiktok.com/@babewinebar",
+      "matched_url": "https://www.tiktok.com/@babewinebar",
+      "title": "BABE Wine Bar (@babewinebar)",
+      "snippet": "BABE Wine Bar · babewinebar · 2Following · 1726Followers · 6898Likes · Your Queer wine bar within a bar |Brooklyn, NY Next: 5/24 @ Ace Hotel Brooklyn · BABEwinebar.com/shop/",
+      "profile": {
+        "id": null,
+        "username": "babewinebar",
+        "display_name": "BABE Wine Bar",
+        "url": "https://www.tiktok.com/@babewinebar",
+        "bio": "Your Queer wine bar within a bar |Brooklyn, NY Next: 5/24 @ Ace Hotel Brooklyn · BABEwinebar.com/shop/",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": 1726,
+          "following_count": 2,
+          "post_count": null,
+          "total_like_count": 6898,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "profile.bio",
+        "profile.metrics.follower_count",
+        "… 2 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "tiktok",
+      "type": "profile",
+      "position": 1,
+      "url": "https://www.tiktok.com/@erawinebar",
+      "matched_url": "https://www.tiktok.com/@erawinebar",
+      "title": "Era Wine Bar (@erawinebar)",
+      "snippet": "Era Wine Bar · erawinebar · 14Following · 91Followers · 71Likes · Wine bar/shop in Mount Rainier, MD w/ pours & small plates from around the world · Log in",
+      "profile": {
+        "id": null,
+        "username": "erawinebar",
+        "display_name": "Era Wine Bar",
+        "url": "https://www.tiktok.com/@erawinebar",
+        "bio": "Wine bar/shop in Mount Rainier, MD w/ pours & small plates from around the world",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": 91,
+          "following_count": 14,
+          "post_count": null,
+          "total_like_count": 71,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "profile.bio",
+        "profile.metrics.follower_count",
+        "… 2 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gHS5s9bAXip728NOK57S6Y6ETG3x8CQiiZdWjCjD53aS7TKcDRUQED-u-E6Au56wMLEMOV_ufmsb23ElS5AAfVrTn2xxWTQ3dvRpFW76GZUu1Un_XyIGe5Pdpj7dkn0oGqNa31ZV-4r-vr0ovCL9LwlAxlNdVrZ8EY4fDjBlKxuMsGJKHlFRZ_WM8aP_dbyv_JjQQZTGjY1Yy1d5o-TF9cJgVQNU09C1nDe87seA0P4buUtNkGv_IbDUcKchEMuLa-uIlvb_eKqfvD3lN18XA0wiSe8PuVDczXbQefxb9XvsDg",
+    "next_cursor_expires_at": "2026-12-04T18:51:52Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3fa8fa7d6989f87c7b0188b3b4",
+    "platform": "tiktok",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 698,
+    "fetched_at": "2026-12-03T18:51:52Z",
+    "input": null,
+    "credits_remaining": 20179,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

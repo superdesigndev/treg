@@ -1,0 +1,43 @@
+{
+  "data": {
+    "platform": "twitch",
+    "id": "IcyBreakableDelicataTooSpicy-RnrKLybQI3W9K_AD",
+    "url": "https://www.twitch.tv/ninja/clip/IcyBreakableDelicataTooSpicy-RnrKLybQI3W9K_AD",
+    "language": "pl",
+    "source": "asr",
+    "is_auto_generated": true,
+    "available_languages": [],
+    "duration_ms": 25000,
+    "segments": [
+      {
+        "start_ms": 0,
+        "end_ms": 3620,
+        "text": "Shadow, my..."
+      },
+      {
+        "start_ms": 5000,
+        "end_ms": 25941,
+        "text": "Thank you so much for that donation. Let me put you on the board real quick."
+      }
+    ],
+    "text": "Shadow, my... Thank you so much for that donation. Let me put you on the board real quick.",
+    "platform_specific": {}
+  },
+  "meta": {
+    "request_id": "req_01a23d43994a734ca93a5c491111c631",
+    "platform": "twitch",
+    "source": "asr",
+    "is_cached": false,
+    "credits_charged": 4,
+    "latency_ms": 1589,
+    "fetched_at": "2026-12-03T18:56:11Z",
+    "input": {
+      "kind": "clip",
+      "id": "IcyBreakableDelicataTooSpicy-RnrKLybQI3W9K_AD",
+      "url": "https://www.twitch.tv/ninja/clip/IcyBreakableDelicataTooSpicy-RnrKLybQI3W9K_AD"
+    },
+    "credits_remaining": 19922,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

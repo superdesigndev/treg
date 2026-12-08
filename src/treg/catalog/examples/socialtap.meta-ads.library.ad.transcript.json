@@ -1,0 +1,44 @@
+{
+  "data": {
+    "platform": "facebook",
+    "id": "1448538159982118",
+    "url": "https://www.facebook.com/ads/library/?id=1448538159982118",
+    "language": "en",
+    "source": "asr",
+    "is_auto_generated": true,
+    "available_languages": [],
+    "duration_ms": 45489,
+    "segments": [
+      {
+        "start_ms": 0,
+        "end_ms": 1940,
+        "text": "Open your clothes, open your clothes."
+      },
+      {
+        "start_ms": 2340,
+        "end_ms": 3900,
+        "text": "I know her name is Katie, hey Katie."
+      },
+      "… 26 more item(s) truncated"
+    ],
+    "text": "Open your clothes, open your clothes. I know her name is Katie, hey Katie. No more green beer. You do an Irish jig. Who in here knows who St. Patrick was? Green tea shot? No, it's St. Patty's Day or having Bailey's. It's just called a mini G shot. It's Bailey's Irish cream and coffee liqueur. Any bartender can make these. Hey here, here. Mini G baby, get festive. It's a holiday. Cilantro, I ain't mad at it. We're making them all day. I'm Irish today. Why are you crying? Clothes out, I don't wann… [798 chars total]",
+    "platform_specific": {}
+  },
+  "meta": {
+    "request_id": "req_01a23d428f8c77159185ca0f7183fb58",
+    "platform": "facebook",
+    "source": "asr",
+    "is_cached": false,
+    "credits_charged": 4,
+    "latency_ms": 5125,
+    "fetched_at": "2026-12-03T18:55:07Z",
+    "input": {
+      "kind": "ad",
+      "id": "1448538159982118",
+      "url": "https://www.facebook.com/ads/library/?id=1448538159982118"
+    },
+    "credits_remaining": 20016,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

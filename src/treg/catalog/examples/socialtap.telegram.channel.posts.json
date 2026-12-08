@@ -1,0 +1,190 @@
+{
+  "data": [
+    {
+      "platform": "telegram",
+      "id": "durov/580",
+      "url": "https://t.me/durov/580",
+      "type": "text",
+      "platform_type": "message",
+      "title": null,
+      "text": "Speed gains across Telegram apps in the last 7 weeks:\n\n💬 Chat updates — 5× faster\n🚀 Video downloads — 4× faster\n👥 Opening groups — 8× faster\n📞 Call connection — 3× faster\n⚡️ File uploads — 3× faster\n\nThe fastest messaging app got faster.\nOur loading spinner is job-hunting 🥲",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-01T19:16:53Z",
+      "author": {
+        "id": "durov",
+        "username": "durov",
+        "display_name": "Pavel Durov",
+        "url": "https://t.me/durov",
+        "avatar_url": "https://cdn4.telesco.pe/file/REUIz0OIq1hg5dOtrUP11HAdO_NlFM0Z5cAPyNnkI_TVO9FmOFIFId8G0XI_EPkD8uabiuA72vqiZjF__TLmJfg7UEUndK6WCyokbqsHVaEjGPP2issLBBWSi87IGFJZL9klBfuOfBaxj0hXHXAk_BntVkSzKUXGDUgSZ49C6H7hzJfOkcValvMctgsaV39Jw6eEOb4UV7CmGNWWpgoO4Cj4LLe2BKLE4UQCvQeWRkgwAC3nYLzBGK-X1ud9YbPCZ5UGER9i35SrPm85jNS_xYw7oR2wh2KEClMjPtB5cOHaYzcQGLH_uK3BFqhP_tyemF8zaHBpfWc6bVou9NdKmQ.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 855000,
+        "like_count": 62010,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "telegram": {
+          "message_id": 580,
+          "channel_id": "1006503122",
+          "signature": "Pavel Durov",
+          "sender_name": null,
+          "is_edited": true,
+          "forwarded_from": null,
+          "reply_to": null,
+          "reactions": [
+            {
+              "emoji": null,
+              "custom_emoji_id": null,
+              "is_paid": true,
+              "count": 6730
+            },
+            {
+              "emoji": null,
+              "custom_emoji_id": "5334575279731909928",
+              "is_paid": false,
+              "count": 33300
+            },
+            "… 2 more item(s) truncated"
+          ],
+          "link_preview": null,
+          "poll": null,
+          "document": null,
+          "links": [],
+          "buttons": []
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "metrics.like_count",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "telegram",
+      "id": "durov/579",
+      "url": "https://t.me/durov/579",
+      "type": "link",
+      "platform_type": "message",
+      "title": null,
+      "text": "Everyone I know in Spain is celebrating. Sánchez lost.\n\nHe tried to weaponize investigations.\nNow he may get one of his own.\n\nMacron and his clique are next in 2027.\n\nThis is the kind of European integration I support 🫶",
+      "link_url": "https://t.me/durov/578",
+      "language": null,
+      "published_at": "2026-11-30T21:53:05Z",
+      "author": {
+        "id": "durov",
+        "username": "durov",
+        "display_name": "Pavel Durov",
+        "url": "https://t.me/durov",
+        "avatar_url": "https://cdn4.telesco.pe/file/REUIz0OIq1hg5dOtrUP11HAdO_NlFM0Z5cAPyNnkI_TVO9FmOFIFId8G0XI_EPkD8uabiuA72vqiZjF__TLmJfg7UEUndK6WCyokbqsHVaEjGPP2issLBBWSi87IGFJZL9klBfuOfBaxj0hXHXAk_BntVkSzKUXGDUgSZ49C6H7hzJfOkcValvMctgsaV39Jw6eEOb4UV7CmGNWWpgoO4Cj4LLe2BKLE4UQCvQeWRkgwAC3nYLzBGK-X1ud9YbPCZ5UGER9i35SrPm85jNS_xYw7oR2wh2KEClMjPtB5cOHaYzcQGLH_uK3BFqhP_tyemF8zaHBpfWc6bVou9NdKmQ.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 1130000,
+        "like_count": 42770,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "telegram": {
+          "message_id": 579,
+          "channel_id": "1006503122",
+          "signature": "Pavel Durov",
+          "sender_name": null,
+          "is_edited": false,
+          "forwarded_from": null,
+          "reply_to": null,
+          "reactions": [
+            {
+              "emoji": null,
+              "custom_emoji_id": null,
+              "is_paid": true,
+              "count": 5250
+            },
+            {
+              "emoji": null,
+              "custom_emoji_id": "5399847211989246390",
+              "is_paid": false,
+              "count": 24900
+            },
+            "… 2 more item(s) truncated"
+          ],
+          "link_preview": {
+            "url": "https://t.me/durov/578",
+            "site_name": "Telegram",
+            "title": "Pavel Durov",
+            "description": "🇪🇸 In February, we warned users in Spain about Sánchez’s attacks on digital freedom.\n\nNow his regulator is “investigating” Telegram — claiming our warning may have violated GDPR.\n\nIf the goal was silence, expect disappointment.\n\nGDPR protects privacy. Not…",
+            "image_url": null
+          },
+          "poll": null,
+          "document": null,
+          "links": [
+            "https://t.me/durov/578"
+          ],
+          "buttons": []
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "metrics.like_count",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gDfk4Cp0El23n6OH_YzIzewwqmhlLWqCp0Py6_xTjm4EvxkHXzz6Nddug9815C-_t8iOP9CV2cO6XQdTjh1_uGcUFy-aJPKcLQkyiiTBxgna39YZgPZ2spHhb05xmC_jOC0SbiKUVDj6qwc9hJCV0bnehx9t5ihY24BfLC5nw_UQoQoAkE1s9MpZdtBWQlPl7G15HJKptvaf0rpaRlB6PdeCBoLZTSSvNaNjS3DHPSPkPJU16eC5GPt_eIfjEESMtfmgmdxi0acTLLq8I1oD2DTQR-7RLxJw0EdVhK-OZ8j2IH5zkl4-7XTG5yTLv7Y-aA",
+    "next_cursor_expires_at": "2026-12-04T18:55:18Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42d1337c52928e26f1f0d98083",
+    "platform": "telegram",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 211,
+    "fetched_at": "2026-12-03T18:55:18Z",
+    "input": {
+      "kind": "profile",
+      "id": "durov",
+      "url": "https://t.me/durov"
+    },
+    "credits_remaining": 19999,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

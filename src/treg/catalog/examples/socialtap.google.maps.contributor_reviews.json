@@ -1,0 +1,267 @@
+{
+  "data": [
+    {
+      "platform": "googlemaps",
+      "id": "Ci9DQUlRQUNvZENodHljRjlvT2pGdFVHMXJNakZqTjJ4c2VHWjVUMFp1UkhwUldIYxAB",
+      "product_id": null,
+      "place": {
+        "id": "ChIJG7efq8_5a4cRA2GJqvu9RVo",
+        "name": "Nana's Dim Sum & Dumplings",
+        "url": "https://www.google.com/maps?cid=6504814125402120451",
+        "address": "125 Ken Pratt Blvd, Longmont, CO 80501",
+        "city": "Longmont",
+        "country_code": null,
+        "latitude": 40.1519139,
+        "longitude": -105.0943877
+      },
+      "url": "https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT2pGdFVHMXJNakZqTjJ4c2VHWjVUMFp1UkhwUldI…",
+      "rating": 5,
+      "title": null,
+      "text": "Absolutely loved this place! Everything from the food to the service and atmosphere was exceptional. Every dish we tried was …",
+      "language": "en",
+      "author": {
+        "id": "103582353305368112798",
+        "username": null,
+        "display_name": "Mert E. Zurnalı",
+        "url": "https://www.google.com/maps/contrib/103582353305368112798",
+        "avatar_url": "https://lh3.googleusercontent.com/a-/ALV-UjV3LwcfY5_QIehwLIcpF-qRqtkEv6Y5xScQOBMtjpgoAdnDsemTIg=s120-c-rp-mo-ba12-br100",
+        "is_verified": null
+      },
+      "variant_id": null,
+      "variant_title": null,
+      "media": [
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLf9MumaQAHfXywwgo4aGVMKKsHL-8aM69G8swUbfUfAiUOp3nHoUKiN-FC6Y7TNWwHM8sG-36J9I9…",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLf9MumaQAHfXywwgo4aGVMKKsHL-8aM69G8swUbfUfAiUOp3nHoUKiN-FC6Y7TNWwHM8sG-36J9I9…",
+          "width": 4284,
+          "height": 5712,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLdsvQ_XTLkCN7nVIsfVTautezwyokvxQbnxKmSwGMJzFmXhnqa6UlhoMuyM4bH3Yh8GGp3JcDuXXt…",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLdsvQ_XTLkCN7nVIsfVTautezwyokvxQbnxKmSwGMJzFmXhnqa6UlhoMuyM4bH3Yh8GGp3JcDuXXt…",
+          "width": 3024,
+          "height": 4032,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        "… 9 more item(s) truncated"
+      ],
+      "country_code": null,
+      "is_verified_purchase": null,
+      "is_incentivized": null,
+      "published_at": "2026-11-11T15:35:55Z",
+      "replies": [
+        {
+          "text": "Thank you so much, Mert — this genuinely made our day! We put a lot of love into every detail of this place, so hearing that …",
+          "author": {
+            "id": null,
+            "username": null,
+            "display_name": null,
+            "url": null,
+            "avatar_url": null,
+            "is_verified": null
+          },
+          "published_at": "2026-11-16T02:03:05Z"
+        }
+      ],
+      "metrics": {
+        "helpful_count": 0
+      },
+      "platform_specific": {
+        "googlemaps": {
+          "author": {
+            "is_local_guide": true,
+            "local_guide_level": 7,
+            "review_count": 102,
+            "photo_count": 356
+          },
+          "edited_at": null,
+          "translated_text": null,
+          "translated_reply_text": null,
+          "origin": "Google",
+          "aspect_ratings": [
+            {
+              "key": "GUIDED_DINING_FOOD_ASPECT",
+              "name": "Food",
+              "rating": 5
+            },
+            {
+              "key": "GUIDED_DINING_SERVICE_ASPECT",
+              "name": "Service",
+              "rating": 5
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "visit_details": [
+            {
+              "key": "GUIDED_DINING_MEAL_TYPE",
+              "name": "Meal type",
+              "values": [
+                "Lunch"
+              ]
+            },
+            {
+              "key": "GUIDED_DINING_PRICE_RANGE",
+              "name": "Price per person",
+              "values": [
+                "$20–30"
+              ]
+            },
+            "… 7 more item(s) truncated"
+          ]
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "googlemaps",
+      "id": "Ci9DQUlRQUNvZENodHljRjlvT2xWUWRWSm9WSEl3TTJaWlYwcEJhRU5vTW1VNVJYYxAB",
+      "product_id": null,
+      "place": {
+        "id": "ChIJbVtD_4BZwokRVJcC9hll1l8",
+        "name": "Broad Nosh Bagels",
+        "url": "https://www.google.com/maps?cid=6905818240795187028",
+        "address": "314 W 58th St, New York, NY 10019",
+        "city": "New York",
+        "country_code": null,
+        "latitude": 40.767654199999996,
+        "longitude": -73.9832955
+      },
+      "url": "https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT2xWUWRWSm9WSEl3TTJaWlYwcEJhRU5vTW1VNVJY…",
+      "rating": 5,
+      "title": null,
+      "text": "This is what a real New York bagel should taste like!\n\nI ordered the salmon bagel, and it was absolutely delicious. Everythin…",
+      "language": "en",
+      "author": {
+        "id": "103582353305368112798",
+        "username": null,
+        "display_name": "Mert E. Zurnalı",
+        "url": "https://www.google.com/maps/contrib/103582353305368112798",
+        "avatar_url": "https://lh3.googleusercontent.com/a-/ALV-UjV3LwcfY5_QIehwLIcpF-qRqtkEv6Y5xScQOBMtjpgoAdnDsemTIg=s120-c-rp-mo-ba12-br100",
+        "is_verified": null
+      },
+      "variant_id": null,
+      "variant_title": null,
+      "media": [
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLfad3lZkW-ajrOz-YciczCzIXP0Sp_h_ULTxJIo_fQQMUKTmNOXgIgOGHcJ8QkEHEoygL3D8SawkY…",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLfad3lZkW-ajrOz-YciczCzIXP0Sp_h_ULTxJIo_fQQMUKTmNOXgIgOGHcJ8QkEHEoygL3D8SawkY…",
+          "width": 3024,
+          "height": 4032,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLc2uEAJm4rM6kQ71fig7x4F_8C1sCITDrikWT4ft8qFltVxBKdk2PWl-QCiiZwoFlvxddIGJc6ore…",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLc2uEAJm4rM6kQ71fig7x4F_8C1sCITDrikWT4ft8qFltVxBKdk2PWl-QCiiZwoFlvxddIGJc6ore…",
+          "width": 3024,
+          "height": 4032,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "country_code": null,
+      "is_verified_purchase": null,
+      "is_incentivized": null,
+      "published_at": "2026-10-08T18:03:04Z",
+      "replies": [
+        {
+          "text": "Mert, that is exactly what we love to hear! We put a lot of heart into that salmon bagel, so knowing it lived up to your visi…",
+          "author": {
+            "id": null,
+            "username": null,
+            "display_name": null,
+            "url": null,
+            "avatar_url": null,
+            "is_verified": null
+          },
+          "published_at": "2026-10-08T19:01:23Z"
+        }
+      ],
+      "metrics": {
+        "helpful_count": 0
+      },
+      "platform_specific": {
+        "googlemaps": {
+          "author": {
+            "is_local_guide": true,
+            "local_guide_level": 7,
+            "review_count": 102,
+            "photo_count": 356
+          },
+          "edited_at": null,
+          "translated_text": null,
+          "translated_reply_text": null,
+          "origin": "Google",
+          "aspect_ratings": [
+            {
+              "key": "GUIDED_DINING_FOOD_ASPECT",
+              "name": "Food",
+              "rating": 5
+            },
+            {
+              "key": "GUIDED_DINING_SERVICE_ASPECT",
+              "name": "Service",
+              "rating": 5
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "visit_details": [
+            {
+              "key": "GUIDED_DINING_MODE",
+              "name": "Order type",
+              "values": [
+                "Take out"
+              ]
+            },
+            {
+              "key": "GUIDED_DINING_MEAL_TYPE",
+              "name": "Meal type",
+              "values": [
+                "Breakfast"
+              ]
+            },
+            "… 2 more item(s) truncated"
+          ]
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d42b22f7198bf97050fdfdff73f",
+    "platform": "googlemaps",
+    "source": "browser",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2058,
+    "fetched_at": "2026-12-03T18:55:12Z",
+    "input": {
+      "kind": "profile",
+      "id": "103582353305368112798",
+      "url": "https://www.google.com/maps/contrib/103582353305368112798"
+    },
+    "credits_remaining": 20009,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

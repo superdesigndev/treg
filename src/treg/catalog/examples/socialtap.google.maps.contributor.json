@@ -1,0 +1,71 @@
+{
+  "data": {
+    "platform": "googlemaps",
+    "id": "103582353305368112798",
+    "username": null,
+    "display_name": "Mert E. Zurnalı",
+    "url": "https://www.google.com/maps/contrib/103582353305368112798",
+    "type": "unknown",
+    "bio": null,
+    "avatar_url": "https://lh3.googleusercontent.com/a-/ALV-UjV3LwcfY5_QIehwLIcpF-qRqtkEv6Y5xScQOBMtjpgoAdnDsemTIg=s0",
+    "banner_url": null,
+    "is_verified": null,
+    "is_private": false,
+    "category": null,
+    "external_links": [],
+    "location": null,
+    "country_code": null,
+    "created_at": null,
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": 102,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "googlemaps": {
+        "is_local_guide": true,
+        "local_guide_level": 7,
+        "points": 5973,
+        "level_points": 5000,
+        "next_level_points": 15000,
+        "contributions": {
+          "review_count": 109,
+          "rating_count": 55,
+          "photo_count": 363,
+          "video_count": 26,
+          "caption_count": 0,
+          "tip_count": 0,
+          "answer_count": 2182,
+          "edit_count": 0,
+          "reported_incorrect_count": 0,
+          "place_added_count": 2,
+          "road_added_count": 0,
+          "qa_count": 0,
+          "trip_feedback_count": 0,
+          "incident_report_count": 18
+        }
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42c35c7e14aa1f9b9370395203",
+    "platform": "googlemaps",
+    "source": "browser",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2132,
+    "fetched_at": "2026-12-03T18:55:17Z",
+    "input": {
+      "kind": "profile",
+      "id": "103582353305368112798",
+      "url": "https://www.google.com/maps/contrib/103582353305368112798"
+    },
+    "credits_remaining": 20002,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

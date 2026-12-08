@@ -1,0 +1,89 @@
+{
+  "data": {
+    "platform": "facebook",
+    "id": "366190054572553",
+    "name": null,
+    "title": "Python Programming",
+    "description": "Let's share our knowledge on Python Programming",
+    "url": "https://www.facebook.com/groups/366190054572553/",
+    "avatar_url": "https://scontent-ord5-2.xx.fbcdn.net/v/t1.6435-9/121615771_3201454343306997_2348901429098757975_n.jpg?stp=c120.0.400.400a_cp0_dst-jpg_tt6&cstp=mx400x400&ctp=s110x80&_nc_cat=106&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=33e84f&_nc_ohc=57JiTd5cirYQ7kNvwFTpwAM&_nc_oc=AdqMYKDeCRYoX3sf7NAgkscruPaN83jdOM-EpoRLXmuXsCvOOTqgdFd48HoY-AN-7i0&_nc_zt=23&_nc_ht=scontent-ord5-2.xx&_nc_gid=YyefVrVYBwNMGVlfiUUI0g&_nc_ss=7b389&oh=00_AQUdldA6Y9ehfYcsi-jniLy_0J9KNRh43nPRWyz9RLTqnQ&oe=6B3944F2",
+    "banner_url": "https://scontent-ord5-2.xx.fbcdn.net/v/t1.6435-9/121615771_3201454343306997_2348901429098757975_n.jpg?stp=dst-jpg_tt6&cstp=mx640x400&ctp=s640x400&_nc_cat=106&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2285d6&_nc_ohc=57JiTd5cirYQ7kNvwFTpwAM&_nc_oc=AdqMYKDeCRYoX3sf7NAgkscruPaN83jdOM-EpoRLXmuXsCvOOTqgdFd48HoY-AN-7i0&_nc_zt=23&_nc_ht=scontent-ord5-2.xx&_nc_gid=YyefVrVYBwNMGVlfiUUI0g&_nc_ss=7b389&oh=00_AQU7y-cTc8isvOO-Kr2eSNZMMuUJBuxdgjFe6Lq3PQaXgQ&oe=6B3944F2",
+    "privacy": "public",
+    "is_nsfw": null,
+    "categories": [
+      "Software & tech",
+      "Engineering"
+    ],
+    "rules": [
+      {
+        "title": "Be Kind and Courteous",
+        "description": "We're all in this together to create a welcoming environment. Let's treat everyone with respect. Healthy debates are natural, but kindness is required."
+      },
+      {
+        "title": "No Hate Speech or Bullying",
+        "description": "Make sure everyone feels safe. Bullying of any kind isn't allowed, and degrading comments about things like race, religion, culture, sexual orientation, gender or identity will not be tolerated."
+      },
+      "… 2 more item(s) truncated"
+    ],
+    "moderators": [
+      {
+        "id": "pfbid0648PSkTeeKPoiPbEgk9Wmg9g98vqL4QMWBAC8J5NFqBEkvZdKMnbyqJMZoB1wKuUl",
+        "username": null,
+        "display_name": "Nusrat Jahan",
+        "url": "https://www.facebook.com/people/Nusrat-Jahan/pfbid0648PSkTeeKPoiPbEgk9Wmg9g98vqL4QMWBAC8J5NFqBEkvZdKMnbyqJMZoB1wKuUl/",
+        "avatar_url": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.30808-1/906938064_1183024357732264_5012188774723264296_n.avif?stp=cp0_dst-jpg_tt6&cstp=mx720x730&ctp=p64x64&_nc_cat=109&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=e99d92&_nc_ohc=iggi2SU3XsMQ7kNvwGuY99c&_nc_oc=Adr61jo6r92Dc6mwM36VFSRH721yr3rm_Vi1v-DMg-Bx49tp-aSfCLkHeeeeKb-abcI&_nc_zt=24&_nc_ht=scontent-ord5-2.xx&_nc_gid=YyefVrVYBwNMGVlfiUUI0g&_nc_ss=7b389&oh=00_AQU2HuhOmTPHMm5r7DpkVIiklIwXZE5d7rLlJONpF7UsSQ&oe=6B179932",
+        "is_verified": null
+      },
+      {
+        "id": "100079525026696",
+        "username": null,
+        "display_name": "Thesoftwarelion",
+        "url": "https://www.facebook.com/profile.php?id=100079525026696",
+        "avatar_url": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.30808-1/242977119_109642788145497_5023972278328162431_n.jpg?stp=cp0_dst-jpg_tt6&cstp=mx1200x1200&ctp=s64x64&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=TPi0JU8WGLAQ7kNvwHq9XJd&_nc_oc=AdqVdyULIoo6SdrE7b7dXcIEgf3Ff8KmNtKluIINb2ooACXgI8dqSxqpZXG6X14faPM&_nc_zt=24&_nc_ht=scontent-ord5-2.xx&_nc_gid=YyefVrVYBwNMGVlfiUUI0g&_nc_ss=7b389&oh=00_AQV_n4Illemui_PgslP_3v33QRCSPBM46acwMSx9b0g3-g&oe=6B17A7F5",
+        "is_verified": null
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "created_at": "2020-10-14T11:05:03Z",
+    "metrics": {
+      "member_count": 786246
+    },
+    "platform_specific": {
+      "facebook": {
+        "daily_post_count": 29,
+        "monthly_post_count": 782,
+        "weekly_new_member_count": null,
+        "admin_count": 3,
+        "admin_ids": [
+          "pfbid0648PSkTeeKPoiPbEgk9Wmg9g98vqL4QMWBAC8J5NFqBEkvZdKMnbyqJMZoB1wKuUl",
+          "100079525026696",
+          "… 1 more item(s) truncated"
+        ],
+        "moderator_count": 0,
+        "is_visible": true,
+        "history_summary": "Group created on October 14, 2020. Name last changed on October 16, 2020.",
+        "owner": null,
+        "locations": []
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d423fa7723394c80613e25da6a1",
+    "platform": "facebook",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 922,
+    "fetched_at": "2026-12-03T18:54:42Z",
+    "input": {
+      "kind": "community",
+      "id": "366190054572553",
+      "url": "https://www.facebook.com/groups/366190054572553/"
+    },
+    "credits_remaining": 20032,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

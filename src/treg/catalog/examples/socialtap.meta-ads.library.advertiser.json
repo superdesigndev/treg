@@ -1,0 +1,218 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "1440659790146974",
+      "url": "https://www.facebook.com/ads/library/?id=1440659790146974",
+      "advertiser": {
+        "id": "20531316728",
+        "username": "facebook",
+        "display_name": "Facebook",
+        "url": "https://www.facebook.com/facebook",
+        "avatar_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.35426-6/444190414_420658830784969_8688257439109167735_n.jpg?stp=dst-jpg_s60x60_tt6&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=61K5VVHr7AMQ7kNvwFa67QC&_nc_oc=AdpwrfkkkrLE24a8ucwR-2eZIyqHXnzv6chTrGIN1KfyOWoSq_UA7xBlfV8wUq76exo&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=0NwNPqYa0gwaJsSI3j-L8g&_nc_ss=7b389&oh=00_AQV5eAvYsSzySHiP4VQN2kQAR5LeAyYO60hGsxlDjh57JQ&oe=6B17A045",
+        "is_verified": null
+      },
+      "paid_by": null,
+      "is_active": false,
+      "first_shown_at": "2024-05-30T07:00:00Z",
+      "last_shown_at": "2024-10-18T07:00:00Z",
+      "type": "image",
+      "publisher_platforms": [
+        "instagram",
+        "audience_network"
+      ],
+      "creatives": [
+        {
+          "title": "Shop Local on Marketplace",
+          "body": "Shop local businesses on Facebook Marketplace. Open now.",
+          "link_url": "http://play.google.com/store/apps/details?id=com.facebook.katana",
+          "link_description": "Explore the things you love",
+          "cta_text": "Use app",
+          "media": [
+            {
+              "type": "image",
+              "url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.35426-6/445002890_438029678859371_1806086145592848961_n.jpg?_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=R5XtlLBPocEQ7kNvwGDUZkU&_nc_oc=AdqQId5RqR4OS17AWVfw-10f25yZ44EncD5RB8dSxVN4gaxsM9PG-Ak1vdhzuMEfJvw&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=0NwNPqYa0gwaJsSI3j-L8g&_nc_ss=7b389&oh=00_AQU3O--zHY2VSxNqXSswkzW56sY5zUf0QDDGsprmkyjl8g&oe=6B17A219",
+              "expires_at": "2026-12-08T06:22:17Z",
+              "thumbnail_url": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.35426-6/441926459_1556801448238181_8589306082817029192_n.jpg?stp=dst-jpg_s600x600_tt6&_nc_cat=105&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=4PRDlRET77YQ7kNvwHw3EDJ&_nc_oc=AdrWM70sg8aZXyrNQIgKZOyLyxOyEll4NPD89GdDZ-BYb3f_Gq-XfqLMtvYXViQpyJA&_nc_zt=14&_nc_ht=scontent-ord5-2.xx&_nc_gid=0NwNPqYa0gwaJsSI3j-L8g&_nc_ss=7b389&oh=00_AQXLZxXUlaB-wzhV0OSJH_p4TIM8KRk4jsyfUvA45eniNg&oe=6B177689",
+              "width": null,
+              "height": null,
+              "duration_ms": null,
+              "alt_text": null
+            }
+          ]
+        }
+      ],
+      "languages": [],
+      "country_codes": [],
+      "is_political": true,
+      "impressions": {
+        "lower_bound": 1000000,
+        "upper_bound": null
+      },
+      "reach": {
+        "lower_bound": 1000000,
+        "upper_bound": null
+      },
+      "audience_size": null,
+      "spend": {
+        "lower_bound": 250000,
+        "upper_bound": 299999,
+        "currency": "USD"
+      },
+      "platform_specific": {
+        "facebook": {
+          "cta_type": "use_mobile_app",
+          "link_caption": "play.google.com",
+          "special_ad_categories": [
+            "political"
+          ],
+          "collation_id": "758420173028777",
+          "collation_count": 2,
+          "partner": null,
+          "advertiser_like_count": 154878979,
+          "advertiser_categories": [
+            "Internet company"
+          ],
+          "is_advertiser_deleted": false,
+          "advertiser_instagram": null,
+          "advertiser_instagram_follower_count": null,
+          "beneficiary": null,
+          "is_synthetic": false,
+          "is_removed": null,
+          "removal_reasons": [],
+          "targeting": [],
+          "impression_shares": null
+        }
+      },
+      "approximate_fields": [
+        "first_shown_at",
+        "impressions",
+        "… 3 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "country_codes",
+        "languages",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "facebook",
+      "id": "913277207476798",
+      "url": "https://www.facebook.com/ads/library/?id=913277207476798",
+      "advertiser": {
+        "id": "20531316728",
+        "username": "facebook",
+        "display_name": "Facebook",
+        "url": "https://www.facebook.com/facebook",
+        "avatar_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.35426-6/441458538_438315862176804_3603657582609184602_n.jpg?stp=dst-jpg_s60x60_tt6&_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=pHtF-GHA2WcQ7kNvwE0A_I1&_nc_oc=AdrN-9QA4B0gdMc_jd67-rtYSowZqOHptdOuylkOU-QsV0zuIxtJeg8mRHjtywHePhA&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=0NwNPqYa0gwaJsSI3j-L8g&_nc_ss=7b389&oh=00_AQUooolCG5wgC2touUx66B499_xjZm4_2264ULFDKVring&oe=6B179EEC",
+        "is_verified": null
+      },
+      "paid_by": null,
+      "is_active": false,
+      "first_shown_at": "2024-05-15T07:00:00Z",
+      "last_shown_at": "2024-09-13T07:00:00Z",
+      "type": "image",
+      "publisher_platforms": [
+        "instagram",
+        "audience_network"
+      ],
+      "creatives": [
+        {
+          "title": "Shop Local on Marketplace",
+          "body": "Shop local businesses on Facebook Marketplace. Open now.",
+          "link_url": "http://play.google.com/store/apps/details?id=com.facebook.katana",
+          "link_description": "Explore the things you love",
+          "cta_text": "Use app",
+          "media": [
+            {
+              "type": "image",
+              "url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.35426-6/441459753_957010696066412_7916966821829891992_n.jpg?_nc_cat=100&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=oAgryxqGRpoQ7kNvwHWNGIa&_nc_oc=AdrWGzdtbHJOkbFDXoH9WjhuTaArO-kvIkWVEYP2zZlMJqnPGL4ZHk-BNQKcTaTMr5Y&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=0NwNPqYa0gwaJsSI3j-L8g&_nc_ss=7b389&oh=00_AQWcZVitJZdulhBo3meg1B_qsylnxW4o0sK_VY2ojTM3IA&oe=6B177DC7",
+              "expires_at": "2026-12-08T03:47:19Z",
+              "thumbnail_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.35426-6/436425922_817706736404620_6784037263413074311_n.jpg?stp=dst-jpg_s600x600_tt6&_nc_cat=109&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=If_8CkeMWc0Q7kNvwEdfsaK&_nc_oc=AdpwfIYUXeQYCvRnsSWE-tYNY38B7s0ywY69jR2ETY46ODH_r2tWBc1KpigjEqChSG8&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=0NwNPqYa0gwaJsSI3j-L8g&_nc_ss=7b389&oh=00_AQVYJ9Nd0vWrdVv2uUAb_tr9uyyXhPteFviCAwjvgJDYfQ&oe=6B17A546",
+              "width": null,
+              "height": null,
+              "duration_ms": null,
+              "alt_text": null
+            }
+          ]
+        }
+      ],
+      "languages": [],
+      "country_codes": [],
+      "is_political": true,
+      "impressions": {
+        "lower_bound": 1000000,
+        "upper_bound": null
+      },
+      "reach": {
+        "lower_bound": 1000000,
+        "upper_bound": null
+      },
+      "audience_size": null,
+      "spend": {
+        "lower_bound": 35000,
+        "upper_bound": 39999,
+        "currency": "USD"
+      },
+      "platform_specific": {
+        "facebook": {
+          "cta_type": "use_mobile_app",
+          "link_caption": "play.google.com",
+          "special_ad_categories": [
+            "political"
+          ],
+          "collation_id": "758420173028777",
+          "collation_count": null,
+          "partner": null,
+          "advertiser_like_count": 154878979,
+          "advertiser_categories": [
+            "Internet company"
+          ],
+          "is_advertiser_deleted": false,
+          "advertiser_instagram": null,
+          "advertiser_instagram_follower_count": null,
+          "beneficiary": null,
+          "is_synthetic": false,
+          "is_removed": null,
+          "removal_reasons": [],
+          "targeting": [],
+          "impression_shares": null
+        }
+      },
+      "approximate_fields": [
+        "first_shown_at",
+        "impressions",
+        "… 3 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "country_codes",
+        "languages",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gIkE8GgsbpUXQV6UO6c440Kf86AWjNWsTdY-jhEsSIi9bcEWBz6N44_xy6-lcMgIFVQ0WxzMMxZUH7f7t0KFPv6RUL__DjBUvw-hnxBkvJIarZUhVcXVJZpqTUQNoLt-6TpL4XTLf9mdKjhzr-ceiJs1cpb01yv4ZXPUjyAGCWZuCzGxH-JAar1TW08KsOrDi_sbT5f-ku7P8Gf5laI7OvIDAEzSBthy_670B4hfr04f1BgPAuYGYHq44b6jizpoJJI0B0XZCXhY3LmTtgCsWdnCZ0jwvzcU7tZZgUho_JyFz0tbO447LPenJ79fbd-3XQymWjgVDWAqEXktizEYU9Zm1cI91fpHB32QjWHsWc7A0QZME0cSOIys3FLiWSHN6R5TrXz2Z5-bEg",
+    "next_cursor_expires_at": "2026-12-03T19:55:01Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4289617b038988039b8185aa47",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 901,
+    "fetched_at": "2026-12-03T18:55:01Z",
+    "input": {
+      "kind": "profile",
+      "id": "20531316728",
+      "url": "https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&media_type=all&search_type=page&view_all_page_id=20531316728"
+    },
+    "credits_remaining": 20021,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

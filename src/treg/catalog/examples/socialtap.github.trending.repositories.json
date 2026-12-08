@@ -1,0 +1,184 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "1140843380",
+      "full_name": "mvanhorn/last30days-skill",
+      "name": "last30days-skill",
+      "url": "https://github.com/mvanhorn/last30days-skill",
+      "avatar_url": null,
+      "description": "The #1 agentic social search engine. AI agent skill that researches any topic across Reddit, X, YouTube, TikTok, HN, Polymarket & 15+ sources.",
+      "owner": {
+        "id": null,
+        "username": "mvanhorn",
+        "display_name": null,
+        "url": "https://github.com/mvanhorn",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "owner_type": null,
+      "homepage_url": null,
+      "programming_language": "Python",
+      "topics": [],
+      "license": null,
+      "default_branch": null,
+      "is_fork": null,
+      "parent": null,
+      "is_archived": null,
+      "size_bytes": null,
+      "created_at": null,
+      "updated_at": null,
+      "pushed_at": null,
+      "metrics": {
+        "star_count": 80124,
+        "fork_count": 7375,
+        "watcher_count": null,
+        "open_issue_count": null,
+        "open_pull_request_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": null,
+          "license_key": null,
+          "is_disabled": null,
+          "is_template": null,
+          "is_mirror": null,
+          "mirror_url": null,
+          "is_issues_enabled": null,
+          "is_pull_requests_enabled": null,
+          "is_discussions_enabled": null,
+          "is_wiki_enabled": null,
+          "is_projects_enabled": null,
+          "is_pages_enabled": null,
+          "network_count": null,
+          "source": null,
+          "period_star_count": 4684,
+          "built_by": [
+            {
+              "id": "455140",
+              "username": "mvanhorn",
+              "display_name": null,
+              "url": "https://github.com/mvanhorn",
+              "avatar_url": "https://avatars.githubusercontent.com/u/455140?s=40&v=4",
+              "is_verified": null
+            },
+            {
+              "id": "81847",
+              "username": "claude",
+              "display_name": null,
+              "url": "https://github.com/claude",
+              "avatar_url": "https://avatars.githubusercontent.com/u/81847?s=40&v=4",
+              "is_verified": null
+            },
+            "… 3 more item(s) truncated"
+          ],
+          "language_color": "#3572A5"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "topics"
+      ]
+    },
+    {
+      "platform": "github",
+      "id": "1079356098",
+      "full_name": "tradermonty/claude-trading-skills",
+      "name": "claude-trading-skills",
+      "url": "https://github.com/tradermonty/claude-trading-skills",
+      "avatar_url": null,
+      "description": "Claude Code skills for equity investors and traders — market analysis, technical charting, economic calendars, screeners, and trading strategy development.",
+      "owner": {
+        "id": null,
+        "username": "tradermonty",
+        "display_name": null,
+        "url": "https://github.com/tradermonty",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "owner_type": null,
+      "homepage_url": null,
+      "programming_language": "Python",
+      "topics": [],
+      "license": null,
+      "default_branch": null,
+      "is_fork": null,
+      "parent": null,
+      "is_archived": null,
+      "size_bytes": null,
+      "created_at": null,
+      "updated_at": null,
+      "pushed_at": null,
+      "metrics": {
+        "star_count": 9621,
+        "fork_count": 1518,
+        "watcher_count": null,
+        "open_issue_count": null,
+        "open_pull_request_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": null,
+          "license_key": null,
+          "is_disabled": null,
+          "is_template": null,
+          "is_mirror": null,
+          "mirror_url": null,
+          "is_issues_enabled": null,
+          "is_pull_requests_enabled": null,
+          "is_discussions_enabled": null,
+          "is_wiki_enabled": null,
+          "is_projects_enabled": null,
+          "is_pages_enabled": null,
+          "network_count": null,
+          "source": null,
+          "period_star_count": 1076,
+          "built_by": [
+            {
+              "id": "205491838",
+              "username": "tradermonty",
+              "display_name": null,
+              "url": "https://github.com/tradermonty",
+              "avatar_url": "https://avatars.githubusercontent.com/u/205491838?s=40&v=4",
+              "is_verified": null
+            },
+            {
+              "id": "81847",
+              "username": "claude",
+              "display_name": null,
+              "url": "https://github.com/claude",
+              "avatar_url": "https://avatars.githubusercontent.com/u/81847?s=40&v=4",
+              "is_verified": null
+            },
+            "… 3 more item(s) truncated"
+          ],
+          "language_color": "#3572A5"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "topics"
+      ]
+    },
+    "… 13 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d42f9ba7f95ad759a17211fa7f5",
+    "platform": "github",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1873,
+    "fetched_at": "2026-12-03T18:55:31Z",
+    "input": null,
+    "credits_remaining": 19982,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

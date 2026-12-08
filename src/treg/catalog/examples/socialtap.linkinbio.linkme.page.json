@@ -1,0 +1,116 @@
+{
+  "data": {
+    "platform": "linkme",
+    "id": "2123271",
+    "username": "papisteak",
+    "display_name": "Papi Steak",
+    "url": "https://link.me/papisteak",
+    "type": "unknown",
+    "bio": "Iconic high-energy Steakhouse",
+    "avatar_url": "https://media.link.me/images/user-profile/2123271/tmp-565-1766183620379.png",
+    "banner_url": null,
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https://www.instagram.com/papisteak",
+        "title": "Instagram"
+      },
+      {
+        "url": "https://www.facebook.com/papisteakmiami/",
+        "title": "Facebook"
+      },
+      "… 16 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": "2025-12-19T19:47:40Z",
+    "metrics": {
+      "follower_count": 239882,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "linkme": {
+        "emails": [],
+        "phones": [],
+        "locations": [],
+        "social_links": [
+          {
+            "platform": "Instagram",
+            "url": "https://www.instagram.com/papisteak",
+            "handle": "papisteak",
+            "follower_count": 194553,
+            "is_adult": false
+          },
+          {
+            "platform": "Facebook",
+            "url": "https://www.facebook.com/papisteakmiami/",
+            "handle": "papisteakmiami",
+            "follower_count": 7900,
+            "is_adult": false
+          },
+          "… 1 more item(s) truncated"
+        ],
+        "featured_links": [
+          {
+            "id": "1743307",
+            "title": "Art Week Reservations",
+            "description": null,
+            "url": "https://www.sevenrooms.com/explore/papisteak/reservations/create/search/",
+            "image_url": "https://media.link.me/images/external-links/2123271/1796240441824.png",
+            "platform": "sevenrooms",
+            "section": null,
+            "group": null,
+            "is_adult": false,
+            "platforms": []
+          },
+          {
+            "id": "1743302",
+            "title": "Christmas Reservations",
+            "description": null,
+            "url": "https://sevn.ly/xeKk8KMg",
+            "image_url": "https://media.link.me/images/external-links/2123271/1796240311423.jpg",
+            "platform": "link",
+            "section": null,
+            "group": null,
+            "is_adult": false,
+            "platforms": []
+          },
+          "… 14 more item(s) truncated"
+        ],
+        "link_count": 19,
+        "profile_visit_count": 16800,
+        "network_follower_count": 239879,
+        "linkme_connection_count": 3,
+        "is_adult": false,
+        "logo_url": "https://media.link.me/images/logo-image/2123271/tmp-2241-1778613564542.png",
+        "updated_at": "2026-08-28T22:13:02Z"
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.linkme.profile_visit_count"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d44214a7d02a7446e77139b41f2",
+    "platform": "linkme",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 119,
+    "fetched_at": "2026-12-03T18:56:44Z",
+    "input": {
+      "kind": "profile",
+      "id": "2123271",
+      "url": "https://link.me/papisteak"
+    },
+    "credits_remaining": 19889,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "id": "-3UZFqdKC3Y",
+      "url": "https://www.youtube.com/watch?v=-3UZFqdKC3Y",
+      "type": "video",
+      "platform_type": "video",
+      "title": "The Science Behind Modern Marathon Training",
+      "text": "The marathon has changed. Has your training kept up? In this lecture, we uncover the science behind the modern approach to ...",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-06-03T00:00:00Z",
+      "author": {
+        "id": "UCcUTYjKdas3K7sF8FnrnfKA",
+        "username": "RunningWritings",
+        "display_name": "RunningWritings",
+        "url": "https://www.youtube.com/channel/UCcUTYjKdas3K7sF8FnrnfKA",
+        "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_kvN5Qk1k6yrY-nl0udagc0yjwJ1fSrj8zDi53v4GRRSQ=s68-c-k-c0x00ffffff-no-rj",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": 4457000,
+      "thumbnail_url": "https://i.ytimg.com/vi/-3UZFqdKC3Y/hqdefault.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.ytimg.com/vi/-3UZFqdKC3Y/hqdefault.jpg",
+          "width": 480,
+          "height": 360,
+          "duration_ms": 4457000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 16985,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "category": null,
+          "keywords": [],
+          "chapters": [],
+          "description_links": [],
+          "is_unlisted": null,
+          "is_age_restricted": null,
+          "is_paywalled": null,
+          "is_live_now": false,
+          "live_started_at": null,
+          "live_ended_at": null,
+          "scheduled_start_at": null,
+          "author_subscriber_count": null,
+          "audio_language": null,
+          "is_edited": null,
+          "poll": null,
+          "attached_video": null,
+          "attached_playlist": null,
+          "shared_post": null
+        }
+      },
+      "approximate_fields": [
+        "published_at",
+        "text",
+        "… 2 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "platform_specific.youtube.keywords",
+        "platform_specific.youtube.chapters",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "youtube",
+      "id": "J6d0lL8ZFao",
+      "url": "https://www.youtube.com/watch?v=J6d0lL8ZFao",
+      "type": "video",
+      "platform_type": "video",
+      "title": "What It Really Takes to Train for a Marathon",
+      "text": "Check out the Coros Pace 4 Pro here: https://coros.avln.me/c/zSdWsliidOnp Follow me on Strava: ...",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-11-03T00:00:00Z",
+      "author": {
+        "id": "UCfnXt2Hf-tp03VWgHTVa8Mw",
+        "username": "dillon_berry",
+        "display_name": "Dillon Berry",
+        "url": "https://www.youtube.com/channel/UCfnXt2Hf-tp03VWgHTVa8Mw",
+        "avatar_url": "https://yt3.ggpht.com/s8nBO2V7CixGOJdqpiETMxVvGcCbIrTI3qsIyw5MfauzNWcoi0lnfkl3mSozeK7qwREwgLBbbn4=s68-c-k-c0x00ffffff-no-rj",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": 1659000,
+      "thumbnail_url": "https://i.ytimg.com/vi/J6d0lL8ZFao/hqdefault.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.ytimg.com/vi/J6d0lL8ZFao/hqdefault.jpg",
+          "width": 480,
+          "height": 360,
+          "duration_ms": 1659000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 45572,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "category": null,
+          "keywords": [],
+          "chapters": [],
+          "description_links": [],
+          "is_unlisted": null,
+          "is_age_restricted": null,
+          "is_paywalled": null,
+          "is_live_now": false,
+          "live_started_at": null,
+          "live_ended_at": null,
+          "scheduled_start_at": null,
+          "author_subscriber_count": null,
+          "audio_language": null,
+          "is_edited": null,
+          "poll": null,
+          "attached_video": null,
+          "attached_playlist": null,
+          "shared_post": null
+        }
+      },
+      "approximate_fields": [
+        "published_at",
+        "text",
+        "… 2 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "platform_specific.youtube.keywords",
+        "platform_specific.youtube.chapters",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gPJNckUyPrNktrSuJOX2R8eKcC9V6KvN8pOv0Yd82pBG0BfmECUzKgQlIp-28mLQMTZILf26eWxNz0FKJtwPh61cMCwfAE2waPiDjDpNYCWc_x7pcaFxSeKVVkUwWtpFtJ0vaYabFoNIuUD7RC9QoXiS4b-HwIsygx0Ldqow6D7tunNlsgvmR2RZ15XuJb-h-fwDmvR8JKli1vOGoQvVLnUWDnpo6POFK2-X4ACQafS9_cNxhOwvKmeY7YuEdzIvta_mlnTpiHmzQ0fHjVLAUEV95SU2Ff_jMMtKB_cDUMT6iIXQ9u1QHDYcpGiAM-07M9q61VUpn92xAJS0aJ5ufayT-zUpuRcX26C-RB53hGvYG4vw2qPbgu0Ex8gK-iafHoGIKgFZlEGYHFlbVceaW717BeGZENAS3jwGeVCZKfPJPMp3mmL7Q-xMGQR6P28jVD9GdCQfBSrb27bYgmx0juG8V2DacRUwtK_tKQSr-hI4vBvYd… [935 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:52:51Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d408df87951b9fc0c5629afd3bb",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 639,
+    "fetched_at": "2026-12-03T18:52:51Z",
+    "input": null,
+    "credits_remaining": 20126,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

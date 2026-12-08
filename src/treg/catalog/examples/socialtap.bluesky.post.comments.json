@@ -1,0 +1,161 @@
+{
+  "data": [
+    {
+      "platform": "bluesky",
+      "id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6ovkgqtqj2o",
+      "post_id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+      "parent_id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6ovj7mtzv2o",
+      "url": "https://bsky.app/profile/bsky.app/post/3l6ovkgqtqj2o",
+      "text": "• Want to find your friends from other networks? Check out the Sky Follower Bridge Chrome extension built by an independent developer!\n\nchromewebstore.google.com/detail/sky-f...",
+      "author": {
+        "id": "did:plc:z72i7hdynmk6r22z27h6tvur",
+        "username": "bsky.app",
+        "display_name": "Bluesky",
+        "url": "https://bsky.app/profile/bsky.app",
+        "avatar_url": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+        "is_verified": true
+      },
+      "published_at": "2024-10-17T07:10:14Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": true,
+      "metrics": {
+        "like_count": 4421,
+        "reply_count": 91
+      },
+      "platform_specific": {
+        "bluesky": {
+          "repost_count": 1442,
+          "quote_count": 353,
+          "save_count": 21,
+          "is_hidden": false,
+          "is_hidden_by_post_author": false,
+          "reply_root_post_id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+          "cid": "bafyreiamak5o3z744yhycuyzjklgfgdrzo6v545gvjtbkpkbh3mui7yoqy",
+          "indexed_at": "2024-10-17T07:10:14Z",
+          "created_at": "2024-10-17T07:10:14Z",
+          "languages": [
+            "en"
+          ],
+          "labels": [],
+          "is_nsfw": false,
+          "hashtags": [],
+          "mentions": [],
+          "links": [
+            "https://chromewebstore.google.com/detail/sky-follower-bridge/behhbpbpmailcnfbjagknjngnfdojpko?pli=1"
+          ],
+          "media": [],
+          "link_card": {
+            "url": "https://chromewebstore.google.com/detail/sky-follower-bridge/behhbpbpmailcnfbjagknjngnfdojpko?pli=1",
+            "title": "Sky Follower Bridge - Chrome Web Store",
+            "description": "Instantly find and follow the same users from your Twitter follows on Bluesky.",
+            "thumbnail_url": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreicyeko5dbu6cs2rqie6va2o5vdnmqf76ha2ahgfq7ty3jsgg4n4zy"
+          },
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "embedded_record_uri": null,
+          "bridged_from_url": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "bluesky",
+      "id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6ovsdood32z",
+      "post_id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+      "parent_id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6ovkgqtqj2o",
+      "url": "https://bsky.app/profile/bsky.app/post/3l6ovsdood32z",
+      "text": "• We're built on @atproto.com, an open network. Our app is open source, which means you can follow along with what our developers are working on down to the minute! \n\ngithub.com/bluesky-soci...\n\nDevelopers — check out our docs 👀\n\ndocs.bsky.app",
+      "author": {
+        "id": "did:plc:z72i7hdynmk6r22z27h6tvur",
+        "username": "bsky.app",
+        "display_name": "Bluesky",
+        "url": "https://bsky.app/profile/bsky.app",
+        "avatar_url": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+        "is_verified": true
+      },
+      "published_at": "2024-10-17T07:14:39Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": true,
+      "metrics": {
+        "like_count": 4237,
+        "reply_count": 52
+      },
+      "platform_specific": {
+        "bluesky": {
+          "repost_count": 336,
+          "quote_count": 46,
+          "save_count": 9,
+          "is_hidden": false,
+          "is_hidden_by_post_author": false,
+          "reply_root_post_id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+          "cid": "bafyreiajt2mt5lcs5cmbxsgzrxbh26v5qy2wj32trs6vtdbhw6kbjynxne",
+          "indexed_at": "2024-10-17T07:14:39Z",
+          "created_at": "2024-10-17T07:14:39Z",
+          "languages": [
+            "en"
+          ],
+          "labels": [],
+          "is_nsfw": false,
+          "hashtags": [],
+          "mentions": [
+            "atproto.com"
+          ],
+          "links": [
+            "https://github.com/bluesky-social/social-app",
+            "https://docs.bsky.app/"
+          ],
+          "media": [],
+          "link_card": {
+            "url": "https://github.com/bluesky-social/social-app",
+            "title": "GitHub - bluesky-social/social-app: The Bluesky Social application for Web, iOS, and Android",
+            "description": "The Bluesky Social application for Web, iOS, and Android - bluesky-social/social-app",
+            "thumbnail_url": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreibwgp6lcx3pr54k753b3vdwseqhg5ptg5d4vwugkcgh5f6kr3zzua"
+          },
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "embedded_record_uri": null,
+          "bridged_from_url": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 510 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d42d8d07b89bf35436613d3767b",
+    "platform": "bluesky",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 937,
+    "fetched_at": "2026-12-03T18:55:21Z",
+    "input": {
+      "kind": "post",
+      "id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+      "url": "https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l"
+    },
+    "credits_remaining": 19993,
+    "client_request_id": null,
+    "warnings": [
+      {
+        "code": "items_omitted",
+        "message": "This walk leaves items out: about 38 replies over the whole thread's list, before limit and date filters: those under comments Bluesky folds and past what one read of a thread serves (very deep, or very many under one comment). An estimate from Bluesky's own counts, which take in replies shown only to signed-in people and miss any further down. Nested replies Bluesky folds aren't in it: they can't be counted. To look, pass a comment's id as url: first those with platform_specific.bluesky.is_hidd… [683 chars total]",
+        "doc_url": "https://socialtap.dev/apis/bluesky/comments/"
+      }
+    ]
+  }
+}

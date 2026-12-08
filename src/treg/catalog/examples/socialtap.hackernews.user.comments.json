@@ -1,0 +1,112 @@
+{
+  "data": [
+    {
+      "platform": "hackernews",
+      "id": "39667625",
+      "post_id": "39662615",
+      "parent_id": "39662907",
+      "url": "https://news.ycombinator.com/item?id=39667625",
+      "text": "In earlier drafts I wrote \"the existence of some set of best essays follows necessarily\" but it sounded so pedantic that it didn't seem worth keeping just to protect myself from being accused of not understanding the distinction between a partial and total order. I assumed anyone reading it in good faith would understand what I was saying.",
+      "author": {
+        "id": "pg",
+        "username": "pg",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=pg",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "published_at": "2024-03-11T12:57:11Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": null,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "hackernews": {
+          "depth": null,
+          "is_deleted": false,
+          "is_dead": false,
+          "story": {
+            "title": "The Best Essay",
+            "link_url": "https://paulgraham.com/best.html",
+            "points": null,
+            "comment_count": null,
+            "published_at": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "hackernews",
+      "id": "37278578",
+      "post_id": "37278345",
+      "parent_id": "37278549",
+      "url": "https://news.ycombinator.com/item?id=37278578",
+      "text": "It's not available yet. And in any case if this is the future there should be multiple companies doing it, not just Apple.",
+      "author": {
+        "id": "pg",
+        "username": "pg",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=pg",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "published_at": "2023-08-27T01:29:42Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": null,
+        "reply_count": 7
+      },
+      "platform_specific": {
+        "hackernews": {
+          "depth": null,
+          "is_deleted": false,
+          "is_dead": false,
+          "story": {
+            "title": "If you're interested in eye-tracking, I'm interested in funding you",
+            "link_url": "https://twitter.com/paulg/status/1695596853864321055",
+            "points": null,
+            "comment_count": null,
+            "published_at": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gM1hRVYrNvEuXdr-_GIQWE4SuMcGR3cFcBYneN5Hc29g2qhnx7-TF0Cma6hDdGiNy-N1Vj-IhBnmUNQDZeHMSiYxQyANZzdenhi8aWNh_Ibi1fUFM5Ou8Vcs2ruBkVMxei9BxPsg6MZge5X1OXWuc6JisyWWwndrA4r08qxRVUo7_HEcUI-nODXR7DDQ1B5dJLE6EEDv7g2sSDgioqUuyCtivEzqD6XlUMNsYEg0oZ03Xz7VBo2VtUqQmnHUH1W9VljyaAQR9WTK_fuveGVQiyrAPMhfBDFNFGWGGjFS3dlz2rSZ1B8IzLQbAcpKFKnqZJ0Cycfv5MKjRqqY2Z1eBpTiA1oJIIJKyayGO3Y4oXKzIBhX0H_BkvvGQIM65JzoDuC3pv9sDave6XXUD7wH9WlyBBY26Est9EJ4zIyumH2GqK04tQzrfRT4_sZ2qvJ2nPWkUrQw-qG3MVc-VJPKvAH27_hFsEpfZL2ynuOanWxjgMbXZ… [857 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:21Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43c33d7388befced86e6cb0649",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 451,
+    "fetched_at": "2026-12-03T18:56:21Z",
+    "input": {
+      "kind": "profile",
+      "id": "pg",
+      "url": "https://news.ycombinator.com/user?id=pg"
+    },
+    "credits_remaining": 19903,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

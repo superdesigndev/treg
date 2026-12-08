@@ -1,0 +1,68 @@
+{
+  "data": {
+    "platform": "x",
+    "id": "11348282",
+    "username": "NASA",
+    "display_name": "NASA",
+    "url": "https://x.com/NASA",
+    "type": "organization",
+    "bio": "Making the seemingly impossible, possible. ✨",
+    "avatar_url": "https://pbs.twimg.com/profile_images/1321163587679784960/0ZxKlEKB.jpg",
+    "banner_url": "https://pbs.twimg.com/profile_banners/11348282/1788992290",
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "http://www.nasa.gov/",
+        "title": "nasa.gov"
+      }
+    ],
+    "location": "Pale Blue Dot",
+    "country_code": null,
+    "created_at": "2007-12-19T20:20:32Z",
+    "metrics": {
+      "follower_count": 92013428,
+      "following_count": 115,
+      "post_count": 74606,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "x": {
+        "verified_type": "government",
+        "is_blue_verified": true,
+        "is_identity_verified": false,
+        "verified_at": "2009-08-07T19:53:50Z",
+        "listed_count": 96892,
+        "media_count": 28273,
+        "like_count": 17133,
+        "highlighted_post_count": 297,
+        "pinned_post_ids": [],
+        "professional_type": null,
+        "affiliation": null,
+        "is_possibly_sensitive": false,
+        "withheld_in_countries": []
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d40bc9b72ac9634ea71cbefce2b",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 160,
+    "fetched_at": "2026-12-03T18:53:02Z",
+    "input": {
+      "kind": "profile",
+      "id": "11348282",
+      "url": "https://x.com/NASA"
+    },
+    "credits_remaining": 20110,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

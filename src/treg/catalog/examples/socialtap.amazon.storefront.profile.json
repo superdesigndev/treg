@@ -1,0 +1,101 @@
+{
+  "data": {
+    "platform": "amazon",
+    "id": "amzn1.account.AFLEV5XW2UDKGVOLTFVTZTVW3ZDQ",
+    "username": "sydneydelrey",
+    "display_name": "sydney del rey",
+    "url": "https://www.amazon.com/shop/sydneydelrey",
+    "type": "unknown",
+    "bio": "sharing all of my favorite Amazon finds ᥫ᭡ click the icons below to follow me on socials! all photo & video content is also shoppable x",
+    "avatar_url": "https://m.media-amazon.com/images/I/71D+tmgGHHL._CR0%2C0%2C972%2C972_.jpg",
+    "banner_url": null,
+    "is_verified": null,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https://vm.tiktok.com/ZTFrowSpg/",
+        "title": "TIKTOK"
+      },
+      {
+        "url": "https://www.youtube.com/channel/UCWvW1JOQ-nsAinO1jLFgrVA",
+        "title": "YOUTUBE"
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": null,
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "amazon": {
+        "seller_feedback": null,
+        "seller_business": null,
+        "shop": {
+          "is_top_creator": true,
+          "curations": [
+            {
+              "id": "bdca11e0-6920-4402-ac72-2f2016ed1e36",
+              "title": "SHOES ✨",
+              "url": "https://www.amazon.com/shop/sydneydelrey/curation/bdca11e0-6920-4402-ac72-2f2016ed1e36",
+              "thumbnail_url": "https://m.media-amazon.com/images/I/31WrBrxRKAL._US225_SCLZZZZZZZ_.jpg",
+              "post_count": 14
+            },
+            {
+              "id": "1514dc33-6b7f-4639-971f-0d377539f85d",
+              "title": "f/w fits (non try on)",
+              "url": "https://www.amazon.com/shop/sydneydelrey/curation/1514dc33-6b7f-4639-971f-0d377539f85d",
+              "thumbnail_url": "https://m.media-amazon.com/images/S/shoppable-media-external-prod-iad-us-east-1/a28b689b-400a-43ac-9137-3c4758f014b6/dc486-906c-45b6-b082-508ec7053._SX225_SCLZZZZZZZ_.jpeg",
+              "post_count": 89
+            },
+            "… 14 more item(s) truncated"
+          ],
+          "trending_picks": [
+            {
+              "asin": "B0FH721G4S",
+              "url": "https://www.amazon.com/dp/B0FH721G4S",
+              "image_url": "https://m.media-amazon.com/images/I/41rhVkTpiAL._AC_.jpg",
+              "price": 17.99,
+              "currency": "USD",
+              "badge": "Deal"
+            },
+            {
+              "asin": "B0GY2LL6Y9",
+              "url": "https://www.amazon.com/dp/B0GY2LL6Y9",
+              "image_url": "https://m.media-amazon.com/images/I/41-Cb9h4P8L._AC_.jpg",
+              "price": 22.98,
+              "currency": "USD",
+              "badge": "Deal"
+            },
+            "… 14 more item(s) truncated"
+          ]
+        }
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d440d497c438144e93fa27e2499",
+    "platform": "amazon",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1272,
+    "fetched_at": "2026-12-03T18:56:40Z",
+    "input": {
+      "kind": "profile",
+      "id": "amzn1.account.AFLEV5XW2UDKGVOLTFVTZTVW3ZDQ",
+      "url": "https://www.amazon.com/shop/sydneydelrey"
+    },
+    "credits_remaining": 19893,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

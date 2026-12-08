@@ -1,0 +1,115 @@
+{
+  "data": {
+    "platform": "github",
+    "id": "golang/go#70000",
+    "url": "https://github.com/golang/go/issues/70000",
+    "repository": {
+      "id": null,
+      "full_name": "golang/go",
+      "url": "https://github.com/golang/go"
+    },
+    "number": 70000,
+    "is_pull_request": false,
+    "title": "net/http: short writes with FileServer on macos",
+    "text": "### Go version\n\ngo version go1.23.2 darwin/arm64\n\n### Output of `go env` in your module/workspace:\n\n```shell\nGO111MODULE=''\r\nGOARCH='arm64'\r\nGOBIN=''\r\nGOCACHE='/user/Library/Caches/go-build'\r\nGOENV='/user/Library/Application Support/go/env'\r\nGOEXE=''\r\nGOEXPERIMENT=''\r\nGOFLAGS=''\r\nGOHOSTARCH='arm64'\r\nGOHOSTOS='darwin'\r\nGOINSECURE=''\r\nGOMODCACHE='/user/go/pkg/mod'\r\nGONOPROXY=''\r\nGONOSUMDB=''\r\nGOOS='darwin'\r\nGOPATH='/user/go'\r\nGOPRIVATE=''\r\nGOPROXY='https://proxy.golang.org,direct'\r\nGOROOT='/user/d… [2515 chars total]",
+    "state": "closed",
+    "state_reason": "completed",
+    "labels": [
+      "OS-Darwin",
+      "NeedsFix",
+      "… 1 more item(s) truncated"
+    ],
+    "author": {
+      "id": "965809",
+      "username": "a-palchikov",
+      "display_name": null,
+      "url": "https://github.com/a-palchikov",
+      "avatar_url": "https://avatars.githubusercontent.com/u/965809?v=4",
+      "is_verified": null
+    },
+    "assignees": [
+      {
+        "id": "52544",
+        "username": "neild",
+        "display_name": null,
+        "url": "https://github.com/neild",
+        "avatar_url": "https://avatars.githubusercontent.com/u/52544?v=4",
+        "is_verified": null
+      }
+    ],
+    "milestone": {
+      "title": "Go1.24",
+      "url": "https://github.com/golang/go/milestone/322",
+      "due_at": null,
+      "is_open": false
+    },
+    "is_draft": null,
+    "is_locked": true,
+    "published_at": "2024-10-23T14:11:33Z",
+    "updated_at": "2025-11-06T20:13:38Z",
+    "closed_at": "2024-10-25T19:06:13Z",
+    "closed_by": {
+      "id": "8566911",
+      "username": "gopherbot",
+      "display_name": null,
+      "url": "https://github.com/gopherbot",
+      "avatar_url": "https://avatars.githubusercontent.com/u/8566911?v=4",
+      "is_verified": null
+    },
+    "merged_at": null,
+    "merged_by": null,
+    "base_branch": null,
+    "head_branch": null,
+    "head_repository": null,
+    "metrics": {
+      "comment_count": 23,
+      "reaction_count": 0,
+      "like_count": 0,
+      "changed_file_count": null,
+      "added_line_count": null,
+      "deleted_line_count": null
+    },
+    "platform_specific": {
+      "github": {
+        "node_id": "I_kwDOAWBuf86bfp9z",
+        "author_association": "none",
+        "issue_type": null,
+        "lock_reason": null,
+        "reactions": {
+          "thumbs_up_count": 0,
+          "thumbs_down_count": 0,
+          "laugh_count": 0,
+          "hooray_count": 0,
+          "confused_count": 0,
+          "heart_count": 0,
+          "rocket_count": 0,
+          "eyes_count": 0
+        },
+        "sub_issue_count": 0,
+        "completed_sub_issue_count": 0,
+        "parent_issue_id": null,
+        "review_comment_count": null,
+        "commit_count": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4308667e4c8075b23bee7a0f1d",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 479,
+    "fetched_at": "2026-12-03T18:55:33Z",
+    "input": {
+      "kind": "issue",
+      "id": "golang/go#70000",
+      "url": "https://github.com/golang/go/issues/70000"
+    },
+    "credits_remaining": 19980,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

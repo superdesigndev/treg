@@ -1,0 +1,61 @@
+{
+  "data": {
+    "platform": "pinterest",
+    "id": "424605139808130646",
+    "url": "https://www.pinterest.com/pinterest/easy-and-chic-holiday-nail-ideas/",
+    "type": "collection",
+    "platform_type": "board",
+    "title": "Easy and chic holiday nail ideas",
+    "description": "Looking for something festive, or a whimsical twist on your go-to? Look no further with these festive nail ideas.",
+    "owner": {
+      "id": "424605208526455283",
+      "username": "pinterest",
+      "display_name": "Pinterest",
+      "url": "https://www.pinterest.com/pinterest/",
+      "avatar_url": "https://i.pinimg.com/280x280_RS/1c/b5/61/1cb561c8e7b9c709f78d110a4b5f0863.jpg",
+      "is_verified": true
+    },
+    "thumbnail_url": "https://i.pinimg.com/474x/f8/c0/8d/f8c08df2ccd7b09c36d03a11f1366306.jpg",
+    "is_collaborative": false,
+    "created_at": "2026-11-06T16:15:44Z",
+    "metrics": {
+      "post_count": 40,
+      "follower_count": 4238168
+    },
+    "platform_specific": {
+      "pinterest": {
+        "follower_count": 4238168,
+        "created_at": "2026-11-06T16:15:44Z",
+        "privacy": "public",
+        "collaborator_count": 0,
+        "collaborators": [],
+        "section_count": 1,
+        "interests": [
+          "Holiday Nails",
+          "Festival Nails",
+          "… 23 more item(s) truncated"
+        ],
+        "board": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4339f57d16bc7428e013c57d01",
+    "platform": "pinterest",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 207,
+    "fetched_at": "2026-12-03T18:55:45Z",
+    "input": {
+      "kind": "playlist",
+      "id": "424605139808130646",
+      "url": "https://www.pinterest.com/pinterest/easy-and-chic-holiday-nail-ideas/"
+    },
+    "credits_remaining": 19967,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

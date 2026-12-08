@@ -1,0 +1,124 @@
+{
+  "data": [
+    {
+      "platform": "amazon",
+      "id": "E8MCRSF7V6Q0",
+      "url": "https://www.amazon.com/shop/sydneydelrey/list/E8MCRSF7V6Q0",
+      "type": "playlist",
+      "platform_type": "idea list",
+      "title": "Holiday pjs 🌲",
+      "description": null,
+      "owner": {
+        "id": null,
+        "username": "sydneydelrey",
+        "display_name": null,
+        "url": "https://www.amazon.com/shop/sydneydelrey",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "thumbnail_url": "https://m.media-amazon.com/images/I/51HYIj16m8L._AC_._US550_SCLZZZZZZZ_.jpg",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": null,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "amazon": {
+          "product_count": 53,
+          "heart_count": 30,
+          "is_pinned": true,
+          "products": [
+            {
+              "asin": "B0HFMWZH49",
+              "url": "https://www.amazon.com/dp/B0HFMWZH49",
+              "image_url": "https://m.media-amazon.com/images/I/51HYIj16m8L._AC_.jpg"
+            },
+            {
+              "asin": "B0HCV52LRC",
+              "url": "https://www.amazon.com/dp/B0HCV52LRC",
+              "image_url": "https://m.media-amazon.com/images/I/41lUG+Xe3vL._AC_.jpg"
+            },
+            "… 18 more item(s) truncated"
+          ]
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.amazon.products"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "amazon",
+      "id": "1G091VP64V9ZL",
+      "url": "https://www.amazon.com/shop/sydneydelrey/list/1G091VP64V9ZL",
+      "type": "playlist",
+      "platform_type": "idea list",
+      "title": "holiday tops",
+      "description": null,
+      "owner": {
+        "id": null,
+        "username": "sydneydelrey",
+        "display_name": null,
+        "url": "https://www.amazon.com/shop/sydneydelrey",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "thumbnail_url": "https://m.media-amazon.com/images/I/61lpH5GAPNL._AC_._US550_SCLZZZZZZZ_.jpg",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": null,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "amazon": {
+          "product_count": 83,
+          "heart_count": 48,
+          "is_pinned": true,
+          "products": [
+            {
+              "asin": "B0HKRNTFHP",
+              "url": "https://www.amazon.com/dp/B0HKRNTFHP",
+              "image_url": "https://m.media-amazon.com/images/I/41jDR39dXdL._AC_.jpg"
+            },
+            {
+              "asin": "B0F8QD1LY9",
+              "url": "https://www.amazon.com/dp/B0F8QD1LY9",
+              "image_url": "https://m.media-amazon.com/images/I/41SyuceFwnL._AC_.jpg"
+            },
+            "… 17 more item(s) truncated"
+          ]
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.amazon.products"
+      ],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gGuE6CHB9eKvt4krze59xoj-Og2-alqzFbGPTWGhONp3OQEHLs-VoT4MbjadG3mlr_YEthhEfBXcmLtCHzFzybohxCpW1Lw9K9Yt65-C5h4aVTiMdTtSGd_YCrHhNPrAI9klZXoe8bWxShYNqsQOLvTcHV3kpO8-jNvu-F5jGEB8NrOawk-DxSoDEM19asa-HKQqUnSOv0z5U5Do2YQfanxrvvO77Sx4L7e949flMVRYQ5pvCLJTGTqT1g9aiZ0nQTcjN9vq4ox9NmyS127KE0AXfGYZH__cq9ep939hVnzMzOq0LZPEzCbC_ct8onu35WQTITrHs89gt7BxGrQMa8y6qOoz8mbxcMWeACnM-DpYwkJtc3v0evGVpx-rf7vjOuTB-gQgW6k_I_1HKjGNQOqn81ss3PA4KR8",
+    "next_cursor_expires_at": "2026-12-04T18:56:42Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d44125f7b88a327fa4f0b7ba6a3",
+    "platform": "amazon",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1617,
+    "fetched_at": "2026-12-03T18:56:42Z",
+    "input": {
+      "kind": "profile",
+      "id": null,
+      "url": "https://www.amazon.com/shop/sydneydelrey"
+    },
+    "credits_remaining": 19892,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

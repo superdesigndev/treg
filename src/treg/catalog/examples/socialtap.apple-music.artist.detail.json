@@ -1,0 +1,232 @@
+{
+  "data": {
+    "platform": "applemusic",
+    "id": "159260351",
+    "username": null,
+    "display_name": "Taylor Swift",
+    "url": "https://music.apple.com/us/artist/taylor-swift/159260351",
+    "type": "person",
+    "bio": "The country world feigned surprise when, after three albums of Music Row-indebted songcraft, Taylor Swift formally embraced p…",
+    "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentit…",
+    "banner_url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/a1/15/69/a11569c5-ad98-8244-db89-508129f379d6/9b2c00c3-0828-4828-b3e5…",
+    "is_verified": null,
+    "is_private": null,
+    "category": null,
+    "external_links": [],
+    "location": "West Reading, PA, United States",
+    "country_code": null,
+    "created_at": null,
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "applemusic": {
+        "storefront": "us",
+        "genres": [
+          "Pop"
+        ],
+        "is_group": false,
+        "born_or_formed": "December 13, 1989",
+        "editorial_summary": "Favorite Taylor’s artist page for updates on The Life of a Showgirl.",
+        "amg_artist_id": null,
+        "top_songs": [
+          {
+            "id": "6775527443",
+            "kind": "song",
+            "url": "https://music.apple.com/us/album/i-knew-it-i-knew-you-from-toy-story-5/6775527442?i=6775527443",
+            "title": "I Knew It, I Knew You (From \"Toy Story 5\")",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/34/35/6c/34356cb4-bd0b-3bac-b118-1a6d7264dc64/26UMGIM69942.rgb.jpg/3000x…",
+            "released_at": "2026-06-05T00:00:00Z",
+            "track_count": null,
+            "duration_ms": 178186,
+            "is_explicit": false
+          },
+          {
+            "id": "1468058173",
+            "kind": "song",
+            "url": "https://music.apple.com/us/album/lover/1468058165?i=1468058173",
+            "title": "Lover",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/49/3d/ab/493dab54-f920-9043-6181-80993b8116c9/19UMGIM53909.rgb.jpg/3900x…",
+            "released_at": "2019-08-16T00:00:00Z",
+            "track_count": null,
+            "duration_ms": 221300,
+            "is_explicit": false
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "latest_release": {
+          "id": "6821937445",
+          "kind": "album",
+          "url": "https://music.apple.com/us/album/patient-zero-single/6821937445",
+          "title": "Patient Zero - Single",
+          "artist_name": "Taylor Swift",
+          "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/89/98/98/8998984f-9a80-c3e1-d59d-e6a6db859e0c/26UM1IM31403.rgb.jpg/3000x…",
+          "released_at": "2026-10-16T00:00:00Z",
+          "track_count": 3,
+          "duration_ms": null,
+          "is_explicit": false
+        },
+        "albums": [
+          {
+            "id": "6814997249",
+            "kind": "album",
+            "url": "https://music.apple.com/us/album/the-life-of-a-showgirl-the-encore/6814997249",
+            "title": "The Life of a Showgirl: The Encore",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a0/dd/fd/a0ddfd72-ee9e-f046-6466-a5dbefc696fa/26UM1IM21436.rgb.jpg/3000x…",
+            "released_at": "2026-09-24T00:00:00Z",
+            "track_count": 16,
+            "duration_ms": null,
+            "is_explicit": true
+          },
+          {
+            "id": "1875381397",
+            "kind": "album",
+            "url": "https://music.apple.com/us/album/opalite-official-music-video-extended-versions-single/1875381397",
+            "title": "Opalite (Official Music Video Extended Versions) - Single",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/47/8a/b8/478ab8ac-d134-bad3-f700-364c83323bc6/26UMGIM11621.rgb.jpg/3000x…",
+            "released_at": "2026-02-13T00:00:00Z",
+            "track_count": 4,
+            "duration_ms": null,
+            "is_explicit": false
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "singles": [
+          {
+            "id": "6821937445",
+            "kind": "album",
+            "url": "https://music.apple.com/us/album/patient-zero-single/6821937445",
+            "title": "Patient Zero - Single",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/89/98/98/8998984f-9a80-c3e1-d59d-e6a6db859e0c/26UM1IM31403.rgb.jpg/3000x…",
+            "released_at": "2026-10-16T00:00:00Z",
+            "track_count": 3,
+            "duration_ms": null,
+            "is_explicit": false
+          },
+          {
+            "id": "6778230429",
+            "kind": "album",
+            "url": "https://music.apple.com/us/album/i-knew-it-i-knew-you-from-toy-story-5-single/6778230429",
+            "title": "I Knew It, I Knew You (From \"Toy Story 5\") - Single",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ae/c1/15/aec11538-c395-b88e-b0f9-7b5b07b8e676/ticket.zkazzkhn.jpg/3000x3…",
+            "released_at": "2026-06-12T00:00:00Z",
+            "track_count": 3,
+            "duration_ms": null,
+            "is_explicit": false
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "music_videos": [
+          {
+            "id": "6816241368",
+            "kind": "music_video",
+            "url": "https://music.apple.com/us/music-video/patient-zero/6816241368",
+            "title": "Patient Zero",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Video221/v4/02/21/39/022139aa-083d-21c1-f0b9-cb7dc630dc98/26UM1IM22083.crop.jpg/3701…",
+            "released_at": "2026-09-28T00:00:00Z",
+            "track_count": null,
+            "duration_ms": 312384,
+            "is_explicit": false
+          },
+          {
+            "id": "6818017941",
+            "kind": "music_video",
+            "url": "https://music.apple.com/us/music-video/patient-zero/6818017941",
+            "title": "Patient Zero",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Video211/v4/19/2e/ca/192ecabc-b8d2-a613-06af-d608c1037642/26UM1IM22083.crop.jpg/3701…",
+            "released_at": "2026-09-24T00:00:00Z",
+            "track_count": null,
+            "duration_ms": 312384,
+            "is_explicit": false
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "playlists": [
+          {
+            "id": "pl.3950454ced8c45a3b0cc693c2a7db97b",
+            "kind": "playlist",
+            "url": "https://music.apple.com/us/playlist/taylor-swift-essentials/pl.3950454ced8c45a3b0cc693c2a7db97b",
+            "title": "Taylor Swift Essentials",
+            "artist_name": "Apple Music Pop",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentit…",
+            "released_at": null,
+            "track_count": null,
+            "duration_ms": null,
+            "is_explicit": null
+          },
+          {
+            "id": "pl.6929cc16ba9e48878fcabb6af6412d0a",
+            "kind": "playlist",
+            "url": "https://music.apple.com/us/playlist/taylor-swift-video-essentials/pl.6929cc16ba9e48878fcabb6af6412d0a",
+            "title": "Taylor Swift Video Essentials",
+            "artist_name": "Apple Music Pop",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentit…",
+            "released_at": null,
+            "track_count": null,
+            "duration_ms": null,
+            "is_explicit": null
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "similar_artists": [
+          {
+            "id": "602767352",
+            "kind": "artist",
+            "url": "https://music.apple.com/us/artist/lorde/602767352",
+            "title": "Lorde",
+            "artist_name": null,
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/76/ca/e2/76cae283-f3ba-aa7f-6256-1817e9b5179f/ami-identity-2d9…",
+            "released_at": null,
+            "track_count": null,
+            "duration_ms": null,
+            "is_explicit": null
+          },
+          {
+            "id": "412778295",
+            "kind": "artist",
+            "url": "https://music.apple.com/us/artist/ariana-grande/412778295",
+            "title": "Ariana Grande",
+            "artist_name": null,
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/06/f0/41/06f0418f-97d3-34f8-f0a3-3acc37964d89/ami-identity-b7c…",
+            "released_at": null,
+            "track_count": null,
+            "duration_ms": null,
+            "is_explicit": null
+          },
+          "… 8 more item(s) truncated"
+        ]
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4382037ea6b0131d2087c9a889",
+    "platform": "applemusic",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 353,
+    "fetched_at": "2026-12-03T18:56:04Z",
+    "input": {
+      "kind": "profile",
+      "id": "159260351",
+      "url": "https://music.apple.com/us/artist/taylor-swift/159260351"
+    },
+    "credits_remaining": 19941,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

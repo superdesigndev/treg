@@ -1,0 +1,161 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "2325298",
+      "full_name": "torvalds/linux",
+      "name": "linux",
+      "url": "https://github.com/torvalds/linux",
+      "avatar_url": null,
+      "description": "Linux kernel source tree",
+      "owner": {
+        "id": "1024025",
+        "username": "torvalds",
+        "display_name": null,
+        "url": "https://github.com/torvalds",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1024025?v=4",
+        "is_verified": null
+      },
+      "owner_type": "person",
+      "homepage_url": null,
+      "programming_language": "C",
+      "topics": [],
+      "license": null,
+      "default_branch": null,
+      "is_fork": false,
+      "parent": null,
+      "is_archived": false,
+      "size_bytes": null,
+      "created_at": null,
+      "updated_at": null,
+      "pushed_at": null,
+      "metrics": {
+        "star_count": 257000,
+        "fork_count": 67000,
+        "watcher_count": null,
+        "open_issue_count": null,
+        "open_pull_request_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": null,
+          "license_key": null,
+          "is_disabled": null,
+          "is_template": false,
+          "is_mirror": null,
+          "mirror_url": null,
+          "is_issues_enabled": null,
+          "is_pull_requests_enabled": null,
+          "is_discussions_enabled": null,
+          "is_wiki_enabled": null,
+          "is_projects_enabled": null,
+          "is_pages_enabled": null,
+          "network_count": null,
+          "source": null,
+          "period_star_count": null,
+          "built_by": [],
+          "language_color": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.star_count",
+        "metrics.fork_count"
+      ],
+      "unknown_fields": [
+        "topics",
+        "platform_specific.github.built_by",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "github",
+      "id": "1058343058",
+      "full_name": "torvalds/GuitarPedal",
+      "name": "GuitarPedal",
+      "url": "https://github.com/torvalds/GuitarPedal",
+      "avatar_url": null,
+      "description": "Linus learns analog circuits",
+      "owner": {
+        "id": "1024025",
+        "username": "torvalds",
+        "display_name": null,
+        "url": "https://github.com/torvalds",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1024025?v=4",
+        "is_verified": null
+      },
+      "owner_type": "person",
+      "homepage_url": null,
+      "programming_language": "C",
+      "topics": [],
+      "license": null,
+      "default_branch": null,
+      "is_fork": false,
+      "parent": null,
+      "is_archived": false,
+      "size_bytes": null,
+      "created_at": null,
+      "updated_at": null,
+      "pushed_at": null,
+      "metrics": {
+        "star_count": 2500,
+        "fork_count": 141,
+        "watcher_count": null,
+        "open_issue_count": null,
+        "open_pull_request_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": null,
+          "license_key": null,
+          "is_disabled": null,
+          "is_template": false,
+          "is_mirror": null,
+          "mirror_url": null,
+          "is_issues_enabled": null,
+          "is_pull_requests_enabled": null,
+          "is_discussions_enabled": null,
+          "is_wiki_enabled": null,
+          "is_projects_enabled": null,
+          "is_pages_enabled": null,
+          "network_count": null,
+          "source": null,
+          "period_star_count": null,
+          "built_by": [],
+          "language_color": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.star_count"
+      ],
+      "unknown_fields": [
+        "topics",
+        "platform_specific.github.built_by",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d430cf47476bfafc655fd478ee5",
+    "platform": "github",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 395,
+    "fetched_at": "2026-12-03T18:55:34Z",
+    "input": {
+      "kind": "profile",
+      "id": "1024025",
+      "url": "https://github.com/torvalds"
+    },
+    "credits_remaining": 19978,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

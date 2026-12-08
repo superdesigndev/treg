@@ -1,0 +1,178 @@
+{
+  "data": [
+    {
+      "platform": "bluesky",
+      "id": "at://did:plc:p2vu2k6oqs6g5j7zwf73e2po/app.bsky.feed.post/3n3rx77j4ts2h",
+      "url": "https://bsky.app/profile/astro-puppy.bsky.social/post/3n3rx77j4ts2h",
+      "type": "link",
+      "platform_type": null,
+      "title": null,
+      "text": "So glad I am\nalive to see this.😂\n\nwww.yahoo.com/finance/mark...",
+      "link_url": "https://www.yahoo.com/finance/markets/article/bitcoin-crashes-to-a-two-year-low-as-washington-and-big-tech-sounds-an-encryption-alarm-140327203.html",
+      "language": "en",
+      "published_at": "2026-12-03T18:54:34Z",
+      "author": {
+        "id": "did:plc:p2vu2k6oqs6g5j7zwf73e2po",
+        "username": "astro-puppy.bsky.social",
+        "display_name": "Astro-Puppy",
+        "url": "https://bsky.app/profile/astro-puppy.bsky.social",
+        "avatar_url": "https://cdn.bsky.app/img/avatar/plain/did:plc:p2vu2k6oqs6g5j7zwf73e2po/bafkreibpgao6z2vxair33prtbs7i4q52y7oyajvjbrqghqtjjh3hqayxum",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:p2vu2k6oqs6g5j7zwf73e2po/bafkreidpfooil3z35vwetq3hlqznz6prgjpn4aef6p2iynfqvw34lnz3bi",
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 0,
+        "comment_count": 0,
+        "share_count": null,
+        "repost_count": 0,
+        "quote_count": 0,
+        "save_count": 0
+      },
+      "platform_specific": {
+        "bluesky": {
+          "cid": "bafyreibdlfdj4uawhbkkpwteh6uecoyeihz5hll5vqb4hwnkkt2u5coroy",
+          "indexed_at": "2026-12-03T18:54:39Z",
+          "created_at": "2026-12-03T18:54:34Z",
+          "languages": [
+            "en"
+          ],
+          "labels": [],
+          "links": [
+            "https://www.yahoo.com/finance/markets/article/bitcoin-crashes-to-a-two-year-low-as-washington-and-big-tech-sounds-an-encryption-alarm-140327203.html"
+          ],
+          "link_card": {
+            "url": "https://www.yahoo.com/finance/markets/article/bitcoin-crashes-to-a-two-year-low-as-washington-and-big-tech-sounds-an-encryption-alarm-140327203.html",
+            "title": "Bitcoin crash nears $1.5T wipeout as Washington and Big Tech sound an encryption alarm",
+            "description": "A late-night encryption warning from Washington and Big Tech came hours before bitcoin's slide to a two-year low.",
+            "thumbnail_url": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:p2vu2k6oqs6g5j7zwf73e2po/bafkreidpfooil3z35vwetq3hlqznz6prgjpn4aef6p2iynfqvw34lnz3bi"
+          },
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "embedded_record_uri": null,
+          "reply_to_post_id": null,
+          "reply_root_post_id": null,
+          "bridged_from_url": null,
+          "reposted_by": null,
+          "reposted_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "bluesky",
+      "id": "at://did:plc:3h2ole6by5d5l6wz3ijrixz4/app.bsky.feed.post/3n3rx67q2pr23",
+      "url": "https://bsky.app/profile/watcher.guru/post/3n3rx67q2pr23",
+      "type": "carousel",
+      "platform_type": null,
+      "title": null,
+      "text": "JUST IN: Bitcoin cryptographer and early contributor Adam Back says he is buying more $BTC.",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-03T18:54:00Z",
+      "author": {
+        "id": "did:plc:3h2ole6by5d5l6wz3ijrixz4",
+        "username": "watcher.guru",
+        "display_name": "Watcher Guru",
+        "url": "https://bsky.app/profile/watcher.guru",
+        "avatar_url": "https://cdn.bsky.app/img/avatar/plain/did:plc:3h2ole6by5d5l6wz3ijrixz4/bafkreifndpbrrhmcuj5r266puenrowcrro4ifqewzfu2bvna4vonneknre",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:3h2ole6by5d5l6wz3ijrixz4/bafkreihvqnhotwu2farurbhb63uloiv2l26dtrekjpqtenb2hn5f7rdcwi",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:3h2ole6by5d5l6wz3ijrixz4/bafkreihvqnhotwu2farurbhb63uloiv2l26dtrekjpqtenb2hn5f7rdcwi",
+          "expires_at": null,
+          "thumbnail_url": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:3h2ole6by5d5l6wz3ijrixz4/bafkreihvqnhotwu2farurbhb63uloiv2l26dtrekjpqtenb2hn5f7rdcwi",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        {
+          "type": "image",
+          "url": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:3h2ole6by5d5l6wz3ijrixz4/bafkreiflre5h6donfnp37gytnscfvwrqy5vxkfakisbitmd3isguutuisa",
+          "expires_at": null,
+          "thumbnail_url": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:3h2ole6by5d5l6wz3ijrixz4/bafkreiflre5h6donfnp37gytnscfvwrqy5vxkfakisbitmd3isguutuisa",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [
+        "$BTC"
+      ],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 1,
+        "comment_count": 0,
+        "share_count": null,
+        "repost_count": 0,
+        "quote_count": 0,
+        "save_count": 0
+      },
+      "platform_specific": {
+        "bluesky": {
+          "cid": "bafyreiaxbfys3uaoaqnmbx7krjzkwsujlqghyqj5wqtvpzsft46kucj6gy",
+          "indexed_at": "2026-12-03T18:54:01Z",
+          "created_at": "2026-12-03T18:54:00Z",
+          "languages": [],
+          "labels": [],
+          "links": [],
+          "link_card": null,
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "embedded_record_uri": null,
+          "reply_to_post_id": null,
+          "reply_root_post_id": null,
+          "bridged_from_url": null,
+          "reposted_by": null,
+          "reposted_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 92 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gJ3hVtliTPH9g7qKNvsgUCkt0cXdfN5PMVQQ9ay7b6XXC3uMsmV2jBKnmsqgdVnm_T1s7rtgmC9lE23k7LfhGPvotQzpJfLs95g-Iwx8Uc3zO12Rh1E0-z-L6dAi1gY5wuRfq69UAXOZmo6eHRr5Lp_qCGgFWMx1f6QR8FhEFG-w4tpG66xbiXYuhT5Qact2P6DHK288yLzI6SMbAvWtAJZ-woIe2QQt6C_pdqFEvAvbIJ2wHYMhqEo8LjIvE8DiUvW7Pc8Iv4JRhCs_fOF3KMuwG1pfgDQeurtm9_fc8HWgpLW4V3KvKxST1Bc-2mXscMYKhk8BjyxXTorT3rTVoGB0S_NDPUxCb0Fg3nflHE_32YSK4EGv1zAbpgVYwbyFz6QOhg15IOk6IRNdMGOj-pIpewqYlKIv9meTCHfaPezXQ9SSV8gJQ0GoV5ob2PkdmvDFzLr-YdQjM1eJ6AmbLCDrx_bg35MkpzzgtJO36s4GgCijb… [846 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:22Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42dcd97f9b8b64b78470e0ac2a",
+    "platform": "bluesky",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 349,
+    "fetched_at": "2026-12-03T18:55:22Z",
+    "input": null,
+    "credits_remaining": 19992,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

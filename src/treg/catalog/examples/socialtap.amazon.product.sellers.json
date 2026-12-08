@@ -1,0 +1,120 @@
+{
+  "data": [
+    {
+      "platform": "amazon",
+      "id": "B0FQFB8FMG:ATVPDKIKX0DER:new",
+      "product_id": "B0FQFB8FMG",
+      "url": "https://www.amazon.com/dp/B0FQFB8FMG?smid=ATVPDKIKX0DER",
+      "title": null,
+      "seller": {
+        "id": "ATVPDKIKX0DER",
+        "username": null,
+        "display_name": "Amazon.com",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "price": 199,
+      "original_price": 249,
+      "currency": "USD",
+      "condition": "new",
+      "condition_label": "New",
+      "availability": "in_stock",
+      "is_featured": true,
+      "seller_rating": null,
+      "shipping": {
+        "is_offered": true,
+        "fee": 0,
+        "earliest_delivery_at": "2026-12-12T00:00:00Z",
+        "latest_delivery_at": "2026-12-16T00:00:00Z"
+      },
+      "country_code": "US",
+      "metrics": {
+        "seller_rating_count": null
+      },
+      "platform_specific": {
+        "amazon": {
+          "ships_from": "Amazon.com",
+          "is_fulfilled_by_amazon": true,
+          "seller_positive_percent": null,
+          "condition_note": null
+        }
+      },
+      "approximate_fields": [
+        "shipping.earliest_delivery_at",
+        "shipping.latest_delivery_at"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "amazon",
+      "id": "B0FQFB8FMG:amazon-resale:used-acceptable",
+      "product_id": "B0FQFB8FMG",
+      "url": null,
+      "title": null,
+      "seller": {
+        "id": null,
+        "username": null,
+        "display_name": "Amazon Resale",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "price": 174.21,
+      "original_price": null,
+      "currency": "USD",
+      "condition": "used",
+      "condition_label": "Used - Acceptable",
+      "availability": "in_stock",
+      "is_featured": false,
+      "seller_rating": null,
+      "shipping": {
+        "is_offered": true,
+        "fee": 0,
+        "earliest_delivery_at": "2026-12-11T00:00:00Z",
+        "latest_delivery_at": "2026-12-11T00:00:00Z"
+      },
+      "country_code": "US",
+      "metrics": {
+        "seller_rating_count": null
+      },
+      "platform_specific": {
+        "amazon": {
+          "ships_from": "Amazon.com",
+          "is_fulfilled_by_amazon": true,
+          "seller_positive_percent": null,
+          "condition_note": "Moderate packaging damage observed during inspection."
+        }
+      },
+      "approximate_fields": [
+        "shipping.earliest_delivery_at",
+        "shipping.latest_delivery_at"
+      ],
+      "unknown_fields": []
+    },
+    "… 7 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d43ebb8702288686539a057e6fd",
+    "platform": "amazon",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2168,
+    "fetched_at": "2026-12-03T18:56:33Z",
+    "input": {
+      "kind": "product",
+      "id": "B0FQFB8FMG",
+      "url": "https://www.amazon.com/dp/B0FQFB8FMG"
+    },
+    "credits_remaining": 19897,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

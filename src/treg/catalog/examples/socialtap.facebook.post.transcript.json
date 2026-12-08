@@ -1,0 +1,46 @@
+{
+  "data": {
+    "platform": "facebook",
+    "id": "1803909017420449",
+    "url": "https://www.facebook.com/reel/1803909017420449/",
+    "language": "en-US",
+    "source": "captions",
+    "is_auto_generated": false,
+    "available_languages": [
+      "en-US"
+    ],
+    "duration_ms": 59861,
+    "segments": [
+      {
+        "start_ms": 33,
+        "end_ms": 4000,
+        "text": "But the standard that we should continuously aspire to exceed,"
+      },
+      {
+        "start_ms": 4000,
+        "end_ms": 7166,
+        "text": "which is why we are bringing that intensity, that discipline, that"
+      },
+      "… 14 more item(s) truncated"
+    ],
+    "text": "But the standard that we should continuously aspire to exceed, which is why we are bringing that intensity, that discipline, that engineering ownership back to NASA, because great nations do not remain great by being caretakers of history, but by continuously making history. We have transformed the way we think about the NASA workforce. We have brought more folks and we have reestablished where competencies are. We have defined what we believe. It means that to working for NASA and what those sk… [1065 chars total]",
+    "platform_specific": {}
+  },
+  "meta": {
+    "request_id": "req_01a23d425bbb784e8ef33b9ef5f18cb9",
+    "platform": "facebook",
+    "source": "captions",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 329,
+    "fetched_at": "2026-12-03T18:54:49Z",
+    "input": {
+      "kind": "video",
+      "id": "1803909017420449",
+      "url": "https://www.facebook.com/reel/1803909017420449/"
+    },
+    "credits_remaining": 20026,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

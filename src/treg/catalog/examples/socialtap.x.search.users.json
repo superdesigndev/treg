@@ -1,0 +1,98 @@
+{
+  "data": [
+    {
+      "platform": "x",
+      "type": "profile",
+      "position": 0,
+      "url": "https://x.com/Kengo_Suzuki_",
+      "matched_url": "https://x.com/Kengo_Suzuki_",
+      "title": "鈴木健吾 (@Kengo_Suzuki_) on X",
+      "snippet": "marathon runner",
+      "profile": {
+        "id": null,
+        "username": "Kengo_Suzuki_",
+        "display_name": "鈴木健吾",
+        "url": "https://x.com/Kengo_Suzuki_",
+        "bio": "marathon runner",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": null,
+          "following_count": null,
+          "post_count": null,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "profile.bio",
+        "profile.display_name"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "x",
+      "type": "profile",
+      "position": 1,
+      "url": "https://x.com/bsaft",
+      "matched_url": "https://x.com/bsaft",
+      "title": "Brandon Saft (@bsaft) on X",
+      "snippet": "Boston marathon runner...",
+      "profile": {
+        "id": null,
+        "username": "bsaft",
+        "display_name": "Brandon Saft",
+        "url": "https://x.com/bsaft",
+        "bio": "Boston marathon runner...",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": null,
+          "following_count": null,
+          "post_count": null,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "profile.bio",
+        "profile.display_name"
+      ],
+      "unknown_fields": []
+    },
+    "… 17 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gFuYj8FtjSG0jjGQbToOkDNRqce7inTxtD4Zx7Dq2EGDEK27suA4SnHjtwFxnT5UCcvkCv0Mbf0iGX3uiLoh1bZ3NfUbnWBTHj8rvMJOljyfAVKmc96GWG0dMQIYBmNmTRYiU5N2A9ZhHTPdoumsLX_h0zZcWsfEuYRWZjniuV5-ehQsnQ_wHeT2zxbpfLMehIzcRLq7SRJuORod70pThj_wm2JqneBJtRl8wg2I8XhJ9o6Al3TSXrh727S-aqwr2MnbayCoPbIqKae5lwiDiqiTAguuZG2YzSbw0w",
+    "next_cursor_expires_at": "2026-12-04T18:53:06Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40c83e713f9e19dfd516731c60",
+    "platform": "x",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 945,
+    "fetched_at": "2026-12-03T18:53:06Z",
+    "input": null,
+    "credits_remaining": 20105,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "1024025",
+      "username": "torvalds",
+      "display_name": null,
+      "url": "https://github.com/torvalds",
+      "type": "person",
+      "bio": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/1024025?v=4",
+      "banner_url": null,
+      "is_verified": null,
+      "is_private": null,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "MDQ6VXNlcjEwMjQwMjU=",
+          "account_type": "user",
+          "company": null,
+          "email": null,
+          "twitter_username": null,
+          "public_repo_count": null,
+          "public_gist_count": null,
+          "is_site_admin": false,
+          "is_hireable": null,
+          "updated_at": null,
+          "archived_at": null,
+          "contribution_count": null,
+          "popular_repository": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    {
+      "platform": "github",
+      "id": "12232166",
+      "username": "TorvaldsDB",
+      "display_name": null,
+      "url": "https://github.com/TorvaldsDB",
+      "type": "person",
+      "bio": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/12232166?v=4",
+      "banner_url": null,
+      "is_verified": null,
+      "is_private": null,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "MDQ6VXNlcjEyMjMyMTY2",
+          "account_type": "user",
+          "company": null,
+          "email": null,
+          "twitter_username": null,
+          "public_repo_count": null,
+          "public_gist_count": null,
+          "is_site_admin": false,
+          "is_hireable": null,
+          "updated_at": null,
+          "archived_at": null,
+          "contribution_count": null,
+          "popular_repository": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gHeDXL4LozmeMAKKNYFV6wIY575aSyNWbhJKEEU6_DiBO3xgh_XWPom0IFwbroKDxvSgjqMGoDOrDZaD0E13gxnRmmuDUNW-SxcQHbOcTjLFQDWakbVPpi0kjS6n8wJLPY_OnJascwQkuByAhPMCfDZa5JJfkHljdzA19J48ZQai_UIN0lzW9VxLWBPCUdvavj-qsQFR0q1M_tbkij4Zw6yk2vF0SShksABNHCkm_BTjNwSWstzpA8CSDsKdudrqJfBZqFWDnTVp-_C4AXgZUuNjdro4lvGVlA3xtadMeQ6qFcLeBrwT0kmOlLrllLYptmpMvj6wLXq3cutvwW1utb-KCqpDdpxhz4RP1u-zHfk1uY3rbwGQhNR_NRBMjpUpi4-eTeRvbb1pT8Y6xXgP3FxdcuewonleAuEJZyLLJ3ERl7MbbUtXCZ1XkMKsr8nJG5kz2BsVPMytYe3ZbtlFLARYV2mcqLfrcuEfEBIFNlMjDIZZc… [873 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:40Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4322c27b0f8299cd91bc326a12",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 540,
+    "fetched_at": "2026-12-03T18:55:40Z",
+    "input": null,
+    "credits_remaining": 19973,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

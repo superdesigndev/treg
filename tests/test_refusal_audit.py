@@ -127,9 +127,9 @@ async def test_retired_catalog_call_is_actionable_audited_and_does_not_shadow_an
     assert "collapsed" in response.json()["detail"]
     # 41 of the 50 retirements have no same-provider successor, so `superseded_by` is silent and a
     # cross-provider sibling is the only migration path left. This is the exact endpoint the org in
-    # the report was calling, and the alternative is the one the capability rescue restored.
+    # the report was calling. The list names the cheapest siblings first, up to its limit.
     assert "another provider serves linkedin.search.people:" in response.json()["detail"]
-    assert "justoneapi.x.linkedin-search-user-v1" in response.json()["detail"]
+    assert "socialtap.linkedin.search.people" in response.json()["detail"]
     assert not relayed
     (record,) = await _rows()
     assert record.status_code == 410

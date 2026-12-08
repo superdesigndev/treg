@@ -1,0 +1,129 @@
+{
+  "data": {
+    "platform": "soundcloud",
+    "id": "293",
+    "url": "https://soundcloud.com/forss/flickermood",
+    "type": "audio",
+    "platform_type": "track",
+    "title": "Flickermood",
+    "text": "From the Soulhack album, recently featured in this ad https://www.dswshoes.com/tv_commercial.jsp?m=october2007",
+    "link_url": null,
+    "language": null,
+    "published_at": "2007-09-22T14:45:46Z",
+    "author": {
+      "id": "183",
+      "username": "forss",
+      "display_name": "Forss",
+      "url": "https://soundcloud.com/forss",
+      "avatar_url": "https://i1.sndcdn.com/avatars-000012778523-59quu3-t500x500.jpg",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": 213890,
+    "thumbnail_url": "https://i1.sndcdn.com/artworks-000067273316-smsiqx-t500x500.jpg",
+    "media": [
+      {
+        "type": "audio",
+        "url": null,
+        "expires_at": null,
+        "thumbnail_url": "https://i1.sndcdn.com/artworks-000067273316-smsiqx-t500x500.jpg",
+        "width": null,
+        "height": null,
+        "duration_ms": 213886,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": 976152,
+      "like_count": 2625,
+      "comment_count": 403,
+      "share_count": null,
+      "repost_count": 414,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "soundcloud": {
+        "genre": "Electronic",
+        "tags": [
+          "downtempo"
+        ],
+        "caption": null,
+        "permalink": "flickermood",
+        "license": "all-rights-reserved",
+        "label_name": "sonarkollektiv",
+        "artist_name": "Forss",
+        "album_title": null,
+        "release_title": null,
+        "released_at": "2003-06-02T00:00:00Z",
+        "uploaded_at": "2007-09-22T14:45:46Z",
+        "last_modified_at": "2022-07-11T10:55:58Z",
+        "isrc": "DEP960300042",
+        "upc": null,
+        "publisher": "Universal Music Publishing",
+        "writer_composer": "Eric Wahlforss",
+        "p_line": null,
+        "c_line": null,
+        "is_explicit": null,
+        "is_music": true,
+        "download_count": 26467,
+        "is_downloadable": true,
+        "is_streamable": true,
+        "is_commentable": true,
+        "policy": "MONETIZE",
+        "monetization_model": "AD_SUPPORTED",
+        "embeddable_by": "all",
+        "purchase_url": "http://sonarkollektiv.com/tracks/DE-P96-03-00042",
+        "purchase_title": null,
+        "waveform_url": "https://wave.sndcdn.com/cWHNerOLlkUq_m.json",
+        "visual_url": null,
+        "transcodings": [
+          {
+            "preset": "aac_160k",
+            "protocol": "hls",
+            "mime_type": "audio/mp4; codecs=\"mp4a.40.2\"",
+            "quality": "sq",
+            "is_snipped": false,
+            "duration_ms": 213886
+          },
+          {
+            "preset": "aac_96k",
+            "protocol": "hls",
+            "mime_type": "audio/mp4; codecs=\"mp4a.40.2\"",
+            "quality": "lq",
+            "is_snipped": false,
+            "duration_ms": 213886
+          },
+          "… 1 more item(s) truncated"
+        ],
+        "author_follower_count": 132099
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d438fd17728a2182c23d423e478",
+    "platform": "soundcloud",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 163,
+    "fetched_at": "2026-12-03T18:56:07Z",
+    "input": {
+      "kind": "post",
+      "id": "293",
+      "url": "https://soundcloud.com/forss/flickermood"
+    },
+    "credits_remaining": 19931,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

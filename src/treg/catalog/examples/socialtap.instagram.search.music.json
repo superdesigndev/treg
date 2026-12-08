@@ -1,0 +1,86 @@
+{
+  "data": [
+    {
+      "platform": "instagram",
+      "type": "sound",
+      "position": 0,
+      "url": "https://www.instagram.com/reels/audio/3676029752714145/",
+      "matched_url": "https://www.instagram.com/reels/audio/3676029752714145/wildflower/",
+      "title": "Billie Eilish | WILDFLOWER on Instagram",
+      "snippet": "589K reels - Listen to Billie Eilish on Instagram and watch reels using WILDFLOWER audio",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": {
+        "id": null,
+        "url": "https://www.instagram.com/reels/audio/3676029752714145/",
+        "title": "WILDFLOWER",
+        "author_name": "Billie Eilish",
+        "is_original": null,
+        "cover_url": null,
+        "metrics": {
+          "post_count": 589000
+        }
+      },
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "sound.metrics.post_count"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "instagram",
+      "type": "sound",
+      "position": 1,
+      "url": "https://www.instagram.com/reels/audio/270405519453478/",
+      "matched_url": "https://www.instagram.com/reels/audio/270405519453478/blue/",
+      "title": "Billie Eilish | BLUE on Instagram",
+      "snippet": "1M reels - Listen to Billie Eilish on Instagram and watch reels using BLUE audio",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": {
+        "id": null,
+        "url": "https://www.instagram.com/reels/audio/270405519453478/",
+        "title": "BLUE",
+        "author_name": "Billie Eilish",
+        "is_original": null,
+        "cover_url": null,
+        "metrics": {
+          "post_count": 1000000
+        }
+      },
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "sound.metrics.post_count"
+      ],
+      "unknown_fields": []
+    },
+    "… 4 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.AHwleJcCOMh4-jGtkk6XYQKFlpHbjtEpm3UgBtpTYL1WtGQ4GGCVWfusecpSzCv-ySpeV8HLM8XuKCk6X0HGya8NVdjPkqpf8hSCVrC2gDSea9Ow46QG8JkD_J1oeRDJ7fvh3fEy9-eom8imYgVxy8HCcWO1hIyMyAzEqsQ_ZJt8A7isdUBHjEf34q7ZXjjSSNRqR9P-SUQ7ps9Tq1e5RT3k15gBUBlg02ODMjjMzU3QXe2lH96IwFULXWfzWw",
+    "next_cursor_expires_at": "2026-12-04T18:52:23Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d401f777723a93da9522dd3cb0e",
+    "platform": "instagram",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 835,
+    "fetched_at": "2026-12-03T18:52:23Z",
+    "input": null,
+    "credits_remaining": 20148,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

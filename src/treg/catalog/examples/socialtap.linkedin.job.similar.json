@@ -1,0 +1,136 @@
+{
+  "data": [
+    {
+      "platform": "linkedin",
+      "id": "4455908877",
+      "url": "https://www.linkedin.com/jobs/view/4455908877/",
+      "title": "Software Development Engineer, AWS IAM Distributed Database System",
+      "employer": {
+        "id": null,
+        "username": "amazon-web-services",
+        "display_name": "Amazon Web Services (AWS)",
+        "url": "https://www.linkedin.com/company/amazon-web-services",
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D560BAQES78n6H3ikdg/company-logo_100_100/B56aItQG3UJsAI-/0/1796055527098/amazon_web_services_logo?e=2147483647&v=beta&t=dC49mHvuTfBOsK5WX2PeNYo0M9AZ_Iol6ooxrCFKLfo",
+        "is_verified": null
+      },
+      "description": null,
+      "locations": [
+        {
+          "name": "Seattle, WA",
+          "city": "Seattle",
+          "region": "WA",
+          "country_code": "US"
+        }
+      ],
+      "workplace_type": null,
+      "employment_types": [],
+      "seniority": null,
+      "salary": null,
+      "industries": [],
+      "job_functions": [],
+      "skills": [],
+      "benefits": [],
+      "published_at": "2026-11-14T00:00:00Z",
+      "expires_at": null,
+      "is_closed": null,
+      "is_easy_apply": null,
+      "apply_url": null,
+      "metrics": {
+        "applicant_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "title_id": null,
+          "industry_ids": [],
+          "hiring_team": []
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": [
+        "employment_types",
+        "industries",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "linkedin",
+      "id": "4485782659",
+      "url": "https://www.linkedin.com/jobs/view/4485782659/",
+      "title": "Staff+ Software Engineer, Databases",
+      "employer": {
+        "id": null,
+        "username": "anthropicresearch",
+        "display_name": "Anthropic",
+        "url": "https://www.linkedin.com/company/anthropicresearch",
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D4E0BAQFMhKgeR7EYAg/company-logo_100_100/company-logo_100_100/0/1719256989269/anthropicresearch_logo?e=2147483647&v=beta&t=wN6y3zcI_-vsVBJOlfO3ChnXP7tCkDhgXODydqtMIAE",
+        "is_verified": null
+      },
+      "description": null,
+      "locations": [
+        {
+          "name": "Seattle, WA",
+          "city": "Seattle",
+          "region": "WA",
+          "country_code": "US"
+        }
+      ],
+      "workplace_type": null,
+      "employment_types": [],
+      "seniority": null,
+      "salary": null,
+      "industries": [],
+      "job_functions": [],
+      "skills": [],
+      "benefits": [],
+      "published_at": "2026-11-24T00:00:00Z",
+      "expires_at": null,
+      "is_closed": null,
+      "is_easy_apply": null,
+      "apply_url": null,
+      "metrics": {
+        "applicant_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "title_id": null,
+          "industry_ids": [],
+          "hiring_team": []
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": [
+        "employment_types",
+        "industries",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    "… 25 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d41850f794eb2fc2d40c940811d",
+    "platform": "linkedin",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2167,
+    "fetched_at": "2026-12-03T18:53:55Z",
+    "input": {
+      "kind": "job",
+      "id": "4455904267",
+      "url": "https://www.linkedin.com/jobs/view/4455904267/"
+    },
+    "credits_remaining": 20059,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

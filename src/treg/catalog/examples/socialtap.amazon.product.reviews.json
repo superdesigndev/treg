@@ -1,0 +1,98 @@
+{
+  "data": [
+    {
+      "platform": "amazon",
+      "id": "R26NWF54CTYPDH",
+      "product_id": "0735211299",
+      "place": null,
+      "url": "https://www.amazon.co.uk/gp/customer-reviews/R26NWF54CTYPDH",
+      "rating": 5,
+      "title": "Simple Ideas, Powerful Results",
+      "text": "Atomic Habits completely changed the way I think about progress and self-improvement. Instead of focusing on huge life overhauls, it breaks everything down into small, practical changes that actually feel manageable.\n\nWhat I appreciated most is how actionable the advice is. The strategies aren’t abstract theory — they’re clear, structured, and easy to apply immediately. The concept of building systems instead of chasing goals really stuck with me, and it makes long-term improvement feel realisti… [962 chars total]",
+      "language": "en",
+      "author": {
+        "id": "amzn1.account.AFOIQIFVHELUIDZNA3PZAAHUQH6A",
+        "username": null,
+        "display_name": "A B Hann",
+        "url": "https://www.amazon.co.uk/gp/profile/amzn1.account.AFOIQIFVHELUIDZNA3PZAAHUQH6A",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "variant_id": "1847941834",
+      "variant_title": "Format: Paperback",
+      "media": [],
+      "country_code": "GB",
+      "is_verified_purchase": true,
+      "is_incentivized": false,
+      "published_at": "2026-03-04T00:00:00Z",
+      "replies": [],
+      "metrics": {
+        "helpful_count": 27
+      },
+      "platform_specific": {},
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "amazon",
+      "id": "R2R5XY27STL9YL",
+      "product_id": "0735211299",
+      "place": null,
+      "url": "https://www.amazon.co.uk/gp/customer-reviews/R2R5XY27STL9YL",
+      "rating": 5,
+      "title": "A Powerful Book That Changed My Outlook",
+      "text": "Atomic Habits has genuinely changed the way I look at several areas of my life. Rather than focusing on dramatic overnight transformations, it helped me understand the power of small, consistent actions and how they gradually shape our identity and future.\n\nOne of the most impactful aspects of the book was the way it encouraged me to approach unhealthy thoughts differently. Instead of accepting negative patterns as fixed parts of who I am, I’ve learned to recognise them, question them and replac… [1009 chars total]",
+      "language": "en",
+      "author": {
+        "id": "amzn1.account.AGRCKXSEGOJY6VKWXVUZBOSJ35SA",
+        "username": null,
+        "display_name": "John M",
+        "url": "https://www.amazon.co.uk/gp/profile/amzn1.account.AGRCKXSEGOJY6VKWXVUZBOSJ35SA",
+        "avatar_url": "https://m.media-amazon.com/images/S/amazon-avatars-global/ce2aa141-d825-444f-859e-e735d5e639d2._CR0%2C0%2C500%2C500_SX460_SX48_.jpeg",
+        "is_verified": null
+      },
+      "variant_id": "1847941834",
+      "variant_title": "Format: Paperback",
+      "media": [],
+      "country_code": "GB",
+      "is_verified_purchase": true,
+      "is_incentivized": false,
+      "published_at": "2026-09-10T00:00:00Z",
+      "replies": [],
+      "metrics": {
+        "helpful_count": 14
+      },
+      "platform_specific": {},
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    "… 11 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d43f4597268b4318d6ab7d1fdc7",
+    "platform": "amazon",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 3177,
+    "fetched_at": "2026-12-03T18:56:36Z",
+    "input": {
+      "kind": "product",
+      "id": "0735211299",
+      "url": "https://www.amazon.co.uk/dp/0735211299"
+    },
+    "credits_remaining": 19896,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

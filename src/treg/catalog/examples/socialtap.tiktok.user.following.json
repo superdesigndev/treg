@@ -1,0 +1,108 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "6769661547985847302",
+      "username": "xeviuniverse",
+      "display_name": "Xevi",
+      "url": "https://www.tiktok.com/@xeviuniverse",
+      "type": "unknown",
+      "bio": "Email: business@example.com\nPodcast ⬇️",
+      "avatar_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-avt-0068-tx2/5f78661ab7569a41cae5e990d2316eee~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=c875cea6&x-expires=1796493600&x-signature=rpYcF7SbHJg3lP9T6O5%2Bc9gaAd4%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+      "banner_url": null,
+      "is_verified": false,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": 5363427,
+        "following_count": 245,
+        "post_count": 1171,
+        "total_like_count": 244368734,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "tiktok": {
+          "sec_uid": "MS4wLjABAAAAFQ1MMGr1Up7yqeOGwW2icV4-OS0VP5uRcoKmY9QVGbXwDcyTXHpmpVJqdMpRXT24",
+          "friend_count": null,
+          "liked_post_count": null,
+          "language": null,
+          "is_business_account": null,
+          "is_shop_seller": false,
+          "display_name_changed_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    {
+      "platform": "tiktok",
+      "id": "7530943790661305399",
+      "username": "user38180545530128",
+      "display_name": "user38180545530128",
+      "url": "https://www.tiktok.com/@user38180545530128",
+      "type": "unknown",
+      "bio": null,
+      "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-avt-0068-tx2/aa6a4e62bf2da5dca3593b5a0e5e476f~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=f3bc61b9&x-expires=1796493600&x-signature=Aa1fmSn9ggVRyzwRgDUeVKBCSeg%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+      "banner_url": null,
+      "is_verified": false,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": 13677,
+        "following_count": 0,
+        "post_count": 290,
+        "total_like_count": 86681,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "tiktok": {
+          "sec_uid": "MS4wLjABAAAAK7CNRYoImyzWUgPu9lbLy4whAuyIg5fcKd9sG3Sr8dL5-2xwIE1kmm6Tq6b5zKkf",
+          "friend_count": null,
+          "liked_post_count": null,
+          "language": null,
+          "is_business_account": null,
+          "is_shop_seller": false,
+          "display_name_changed_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    "… 28 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gGGisYLcgZ4WLlA9rtGbwhKjLxBRra7_jRi-mExKjN5DPB0bKd3c-1TXnPZUwLuqfE0xJeZze1M9dA8ptN5BaiQ_ZWC6SmyCbrptan51nHUijE46oBlME66pOzvY8ikPeXAS8OizW_ebS1aDevWxSKjx2np_YBhddB9wz3gEUuscIF6LuC69hGy1qYQcPslu7UcpuyxNiFErqx_0IweiEws3uqLQ1bM0XB6yvN0yZmv1xELHr_c9pqW4D0Lhmz0dHQH-4pMTE_IvEqcT7BHXSX6u4oaTKHNICnGst6agkpf0zuHmsFbwBaV95Y0ku2SkRuKzJWBMHLRDUY_ruabS4GuHL-yyYfVvTd8guxyfspJ4_WKLW8_Fk7snx7LKhQ82ZNQKbTYSs79_-o4sCmF0aRXLDN4OGD-sxvjwnwDQy2ZS4bH7sYss3MsN_yiPs4_QrUgzetAek63iK5PDQ6hKxGbxvEN_FZC0KwBh5v3hmodhZHkM6… [503 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:51:45Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3f8f1371e38a7cb5d9b5514ccf",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 701,
+    "fetched_at": "2026-12-03T18:51:45Z",
+    "input": {
+      "kind": "profile",
+      "id": "127905465618821121",
+      "url": "https://www.tiktok.com/@khaby.lame"
+    },
+    "credits_remaining": 20186,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

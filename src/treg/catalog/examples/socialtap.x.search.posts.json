@@ -1,0 +1,113 @@
+{
+  "data": [
+    {
+      "platform": "x",
+      "type": "post",
+      "position": 0,
+      "url": "https://x.com/CafeStoryTH/status/1963613035094020164",
+      "matched_url": "https://x.com/CafeStoryTH/status/1963613035094020164",
+      "title": "Cafe Story on X: \"📍 No.6 Coffee Roaster 🏡🍰🥐☕️ ...",
+      "snippet": "หากใครกำลังมองหามุมพักผ่อนพร้อมขนมอร่อย เครื่องดื่มดี ๆ และบรรยากาศสบาย ๆ ลองให้ ‘No.6 Coffee Roaster’ เป็นคำตอบ บอกเลยว่าต้องหลงรักที่นี่เหมือนเราแน่นอน 🥰…",
+      "profile": null,
+      "post": {
+        "id": "1963613035094020164",
+        "url": "https://x.com/CafeStoryTH/status/1963613035094020164",
+        "title": null,
+        "text": "📍 No.6 Coffee Roaster 🏡🍰🥐☕️ ...",
+        "published_at": "2025-09-04T14:40:04Z",
+        "author": {
+          "id": null,
+          "username": "CafeStoryTH",
+          "display_name": "Cafe Story",
+          "url": "https://x.com/CafeStoryTH",
+          "avatar_url": null,
+          "is_verified": null
+        },
+        "thumbnail_url": null,
+        "metrics": {
+          "view_count": null,
+          "like_count": null,
+          "comment_count": null,
+          "share_count": null,
+          "repost_count": null,
+          "quote_count": null,
+          "save_count": null
+        }
+      },
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "post.author.display_name",
+        "post.text"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "x",
+      "type": "post",
+      "position": 1,
+      "url": "https://x.com/iZCOFFEEROASTER/status/1782623113945272772",
+      "matched_url": "https://x.com/iZCOFFEEROASTER/status/1782623113945272772",
+      "title": "iZ COFFEE ROASTER",
+      "snippet": "ロースタリー/カフェ 2023年11月9日オープン☕️営業時間 平日10〜18時 土曜12〜18時 月曜定休 日曜不定休",
+      "profile": null,
+      "post": {
+        "id": "1782623113945272772",
+        "url": "https://x.com/iZCOFFEEROASTER/status/1782623113945272772",
+        "title": null,
+        "text": null,
+        "published_at": "2024-04-23T04:10:44Z",
+        "author": {
+          "id": null,
+          "username": "iZCOFFEEROASTER",
+          "display_name": null,
+          "url": "https://x.com/iZCOFFEEROASTER",
+          "avatar_url": null,
+          "is_verified": null
+        },
+        "thumbnail_url": null,
+        "metrics": {
+          "view_count": null,
+          "like_count": null,
+          "comment_count": null,
+          "share_count": null,
+          "repost_count": null,
+          "quote_count": null,
+          "save_count": null
+        }
+      },
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gJEplqR_zkcDCXQZlgDxiM_SXmk-zeT5S2V39i1QndLvIrnDAJSoyBFoG53OaUmprUy-A2L9defTv9H4nr-MaTCxXFU4vY7OC5MU68pnMriA08bPdESYe_h2T8Om8BR-m6UX5qxuL017rKQ5Hev4kzaWXF-seb8GHm187WN938sVYtBd4EuhvxrNbneY7rLHGagrJiWux1xtqelq5q8i7pEQD4l3ug980rqLhxLuEfkh3QaMkoh8cZQIvQWS27J5DeWABV7pjpdiHIkkxXEMUvjV4eV_gZycgQjD7vMcg8d1hPVZRQ",
+    "next_cursor_expires_at": "2026-12-04T18:53:05Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40c48670058f8aaa5c9edf0044",
+    "platform": "x",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 908,
+    "fetched_at": "2026-12-03T18:53:05Z",
+    "input": null,
+    "credits_remaining": 20106,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

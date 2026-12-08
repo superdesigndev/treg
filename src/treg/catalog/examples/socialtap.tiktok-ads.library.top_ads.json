@@ -1,0 +1,170 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "7157957505971716098",
+      "url": "https://ads.tiktok.com/business/creativecenter/topads/7157957505971716098/pc/en",
+      "advertiser": {
+        "id": null,
+        "username": null,
+        "display_name": "Rent Please!-Landlord Sim",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "paid_by": null,
+      "is_active": null,
+      "first_shown_at": null,
+      "last_shown_at": null,
+      "type": "video",
+      "publisher_platforms": [
+        "tiktok"
+      ],
+      "creatives": [
+        {
+          "title": "เป็นเจ้าของบ้านและตัดสินใจว่าใครจะได้อาศัยที่นี่!",
+          "body": null,
+          "link_url": null,
+          "link_description": null,
+          "cta_text": null,
+          "media": [
+            {
+              "type": "video",
+              "url": "https://v16m-default.tiktokcdn.com/38fa6a8dfc38f892d072037319c4e770/6b120f68/video/tos/alisg/tos-alisg-v-0000/oYh1XxULh9oxAflvQQoI8wAMXdIqA3zABUrtmM/?a=0&bti=NTU4QDM1NGA%3D&&bt=1745&ft=cApXJCz7ThWH9jvU9GZmo0P&mime_type=video_mp4&rc=ZWQ2O2Q6OTg1N2Y2ZzM3ZkBpMzpnc3I5cmpvZTMzODYzNEBjMjFiYGJjNjQxLS8wX2AtYSNxcDZwMmRrbW5hLS1kMGBzcw%3D%3D&vvpl=1&l=20261204025419E7A4896899AFB1423AC9&btag=e00088000",
+              "expires_at": "2026-12-04T00:55:04Z",
+              "thumbnail_url": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0051c001-sg/0340eeb1805c4f609c7313fb54348a62~tplv-noop.image?dr=18692&refresh_token=446d80f2&x-expires=1796345704&x-signature=wLrFM%2FHTcH9TA00K8MfxNhpdbE0%3D&t=9276707c&ps=14f1eb3e&shp=9e36835a&shcp=317596d8&idc=my2&VideoID=v1c033g50000dbqlpgnog65osp9ds7t0",
+              "width": 576,
+              "height": 1024,
+              "duration_ms": 42005,
+              "alt_text": null
+            }
+          ]
+        }
+      ],
+      "languages": [],
+      "country_codes": [
+        "GB"
+      ],
+      "is_political": null,
+      "impressions": null,
+      "reach": null,
+      "audience_size": null,
+      "spend": null,
+      "platform_specific": {
+        "tiktok": {
+          "is_removed": null,
+          "removal_reasons": [],
+          "category": "Games",
+          "objective": "Conversions",
+          "removal_country_codes": [],
+          "targeting": null,
+          "advertiser_business_id": null,
+          "advertiser_registry_location": null,
+          "rank": 1,
+          "like_count": 239372,
+          "ctr_top_percent": 13,
+          "budget": "high"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "languages",
+        "platform_specific.tiktok.removal_country_codes",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "tiktok",
+      "id": "7164467399885864962",
+      "url": "https://ads.tiktok.com/business/creativecenter/topads/7164467399885864962/pc/en",
+      "advertiser": {
+        "id": null,
+        "username": null,
+        "display_name": "wondermart",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "paid_by": null,
+      "is_active": null,
+      "first_shown_at": null,
+      "last_shown_at": null,
+      "type": "video",
+      "publisher_platforms": [
+        "tiktok"
+      ],
+      "creatives": [
+        {
+          "title": "Prism Pavilion — every item earns its place",
+          "body": null,
+          "link_url": null,
+          "link_description": null,
+          "cta_text": null,
+          "media": [
+            {
+              "type": "video",
+              "url": "https://v16m-default.tiktokcdn.com/4acad1ed2b7554d7072a32c55182e9a1/6b120f50/video/tos/useast2a/tos-useast2a-ve-0051c799-euttp/o0Xf55mQvFbMAifA0CWTAqeMAJgVXDsc863G9H/?a=0&bti=NTU4QDM1NGA%3D&&bt=1357&ft=cApXJCz7ThWH9jvU9GZmo0P&mime_type=video_mp4&rc=aDM2ZzRpZmgzN2UzZ2lpOUBpam15OHI5cmx3OjMzODYzNEBiXzAvM2FgXjExYWFiNGFjYSMzcWgzMmRzYmthLS1kMDFzcw%3D%3D&vvpl=1&l=20261204025419E7A4896899AFB1423AC9&btag=e000b8000",
+              "expires_at": "2026-12-04T00:54:40Z",
+              "thumbnail_url": "https://p16-common-sign.tiktokcdn.com/tos-useast2a-p-0051c799-euttp/ocZdEUNYLDA01totO9FwBNpAzDegzBB7IPfLvE~tplv-noop.image?dr=18692&refresh_token=de5a98c5&x-expires=1796345680&x-signature=%2FfuuK5E6g3cvbkrO3j571KGyOU4%3D&t=9276707c&ps=14f1eb3e&shp=9e36835a&shcp=317596d8&idc=my2&VideoID=v14033g50000d7nteivog65o65kvtj6g",
+              "width": 576,
+              "height": 1024,
+              "duration_ms": 17904,
+              "alt_text": null
+            }
+          ]
+        }
+      ],
+      "languages": [],
+      "country_codes": [
+        "GB"
+      ],
+      "is_political": null,
+      "impressions": null,
+      "reach": null,
+      "audience_size": null,
+      "spend": null,
+      "platform_specific": {
+        "tiktok": {
+          "is_removed": null,
+          "removal_reasons": [],
+          "category": "Cell Phones",
+          "objective": "Conversions",
+          "removal_country_codes": [],
+          "targeting": null,
+          "advertiser_business_id": null,
+          "advertiser_registry_location": null,
+          "rank": 2,
+          "like_count": 36951,
+          "ctr_top_percent": 16,
+          "budget": "high"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "languages",
+        "platform_specific.tiktok.removal_country_codes",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 17 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d41e75d776890a584f9a7aa4322",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 3797,
+    "fetched_at": "2026-12-03T18:54:22Z",
+    "input": null,
+    "credits_remaining": 20048,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "data": [
+    {
+      "platform": "spotify",
+      "id": "37i9dQZF1EIeNbDmYrgnbS",
+      "url": "https://open.spotify.com/playlist/37i9dQZF1EIeNbDmYrgnbS",
+      "type": "playlist",
+      "platform_type": "descripto",
+      "title": "Bangers Workout Mix",
+      "description": "Bangers Workout music for you. Also try pop rap, new age, electropop, urbano latino, reggaeton",
+      "owner": {
+        "id": null,
+        "username": "spotify",
+        "display_name": "Spotify",
+        "url": "https://open.spotify.com/user/spotify",
+        "avatar_url": "https://i.scdn.co/image/ab6775700000ee8555c25988a6ac314394d3fbf5",
+        "is_verified": null
+      },
+      "thumbnail_url": "https://seed-mix-image.spotifycdn.com/v6/img/desc/Bangers%20Workout/en/default",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": null,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "follower_count": null,
+          "is_collaborative": null,
+          "is_algorithmic": null,
+          "is_user_created": null,
+          "is_deleted_by_owner": null,
+          "created_at": null,
+          "updated_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "spotify",
+      "id": "2rKxqZEf3zcoateybTiJDn",
+      "url": "https://open.spotify.com/playlist/2rKxqZEf3zcoateybTiJDn",
+      "type": "playlist",
+      "platform_type": "playlist",
+      "title": "50 Best Workout Songs That Will Have You *Actually* Breaking a Sweat",
+      "description": null,
+      "owner": {
+        "id": null,
+        "username": "purewow",
+        "display_name": "PureWow",
+        "url": "https://open.spotify.com/user/purewow",
+        "avatar_url": "https://i.scdn.co/image/ab6775700000ee859e5e623e05ef20c32dc9d8bc",
+        "is_verified": null
+      },
+      "thumbnail_url": "https://mosaic.scdn.co/640/ab67616d00001e0282db43e5091301205076d6abab67616d00001e02926f43e7cce571e62720fd46ab67616d00001e02b52264e58d9bb36257770a89ab67616d00001e02f9f27162ab1ed45b8d7a7e98",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": null,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "follower_count": null,
+          "is_collaborative": null,
+          "is_algorithmic": null,
+          "is_user_created": null,
+          "is_deleted_by_owner": null,
+          "created_at": null,
+          "updated_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 97 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNdVa7XzSKoIw4_3YaWmrj25O4_jLm32B7HAFpXnXFC_YweZDtNLvgYJmcf1z5AU-TyBi_sv0v3vaKAjfL8nnGKu5wfxQ2kedWxmgHJqd5SqTnpgaWFpHUIg-SJP1LYqGw49Tw1WuVlecAVqFI3LGvhIzwyOcKL4cnHkhBha6T6GaWrXZugpsv1jI_lqU69Sp3Mt-W5wNbiCu2xmeqZxE9b7VrMoLgrkoeLDPR0B4Lx-ICWdJS615RAjkdkW2jj0ObibqA-qGhrYPCY86LHEau3QS_qpAM3gGbG4rMqIki9l0CgV2-wjziRlbGBPfX6FtfUyH_Cwu7BCPME59oJs1nI1vqGASxN83woA-7tzkp5v9U3XRVfgx7gBSCJrVWmiM2PHFU1krTCcivMiBye70P3rzNPQCeK3bgm7wb2PLrm6wph0A1ZCT1gKpDDTEBjdW59uaZmYD9Cg4PIirii40l5i6iw-LRoY8kWff9FOIWknL8VD-… [869 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:03Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d437bf27c1bb35fd8eec8258785",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 669,
+    "fetched_at": "2026-12-03T18:56:03Z",
+    "input": null,
+    "credits_remaining": 19944,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

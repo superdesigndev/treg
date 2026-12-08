@@ -1,0 +1,62 @@
+{
+  "data": {
+    "platform": "tiktok",
+    "id": "7664638705177150477",
+    "username": "nasa",
+    "display_name": "NASA",
+    "url": "https://www.tiktok.com/@nasa",
+    "type": "organization",
+    "bio": "Making the seemingly impossible, possible.✨",
+    "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/e5143212a59c09a008bf50f487d54d1f~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=55347a62&x-expires=1796493600&x-signature=tPXccxd0BdMPMm48BqjSPHkg%2Be4%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+    "banner_url": null,
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https://go.nasa.gov/3WyvlQi",
+        "title": null
+      }
+    ],
+    "location": null,
+    "country_code": "US",
+    "created_at": "2026-07-20T15:55:49Z",
+    "metrics": {
+      "follower_count": 2326944,
+      "following_count": 23,
+      "post_count": 70,
+      "total_like_count": 12176755,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "tiktok": {
+        "sec_uid": "MS4wLjABAAAAU9BRVzC8oCaegVnia8IbqWhPb_-dbU7s00Y3wS1_Nx8g5RUaYvyXrpejgjdxTwd6",
+        "friend_count": 17,
+        "liked_post_count": null,
+        "language": "en",
+        "is_business_account": false,
+        "is_shop_seller": false,
+        "display_name_changed_at": "2026-07-20T15:58:00Z"
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d3f6bdb7306939d28c9643f8130",
+    "platform": "tiktok",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1492,
+    "fetched_at": "2026-12-03T18:51:37Z",
+    "input": {
+      "kind": "profile",
+      "id": "7664638705177150477",
+      "url": "https://www.tiktok.com/@nasa"
+    },
+    "credits_remaining": 20196,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

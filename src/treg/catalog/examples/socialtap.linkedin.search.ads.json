@@ -1,0 +1,160 @@
+{
+  "data": [
+    {
+      "platform": "linkedin",
+      "id": "1709849156",
+      "url": "https://www.linkedin.com/ad-library/detail/1709849156",
+      "advertiser": {
+        "id": null,
+        "username": null,
+        "display_name": "Brendon Boot",
+        "url": null,
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D5603AQGDjTKZzzBA1Q/profile-displayphoto-shrink_100_100/profile-displayphoto-shrink_100_100/0/1730805582556?e=1798070400&v=beta&t=6TM4kuQCpbPEWCWSA6dMeC7YXPc2iXZVwd3nzUn-Q9o",
+        "is_verified": null
+      },
+      "paid_by": null,
+      "is_active": null,
+      "first_shown_at": null,
+      "last_shown_at": null,
+      "type": "image",
+      "publisher_platforms": [],
+      "creatives": [
+        {
+          "title": null,
+          "body": "S2N is hiring a Quality Manager. This is an opportunity to shape how Quality supports our therapies as they transition…",
+          "link_url": null,
+          "link_description": null,
+          "cta_text": null,
+          "media": []
+        }
+      ],
+      "languages": [],
+      "country_codes": [],
+      "is_political": null,
+      "impressions": null,
+      "reach": null,
+      "audience_size": null,
+      "spend": null,
+      "platform_specific": {
+        "linkedin": {
+          "creative_type": "SPONSORED_STATUS_UPDATE",
+          "format": "Single Image Ad",
+          "is_deleted": false,
+          "poster": {
+            "id": null,
+            "username": null,
+            "display_name": "Brendon Boot",
+            "url": null,
+            "avatar_url": "https://media.licdn.com/dms/image/v2/D5603AQGDjTKZzzBA1Q/profile-displayphoto-shrink_100_100/profile-displayphoto-shrink_100_100/0/1730805582556?e=1798070400&v=beta&t=6TM4kuQCpbPEWCWSA6dMeC7YXPc2iXZVwd3nzUn-Q9o",
+            "is_verified": null
+          },
+          "poster_title": "CEO",
+          "impressions_by_country": [],
+          "targeting": null,
+          "message": null,
+          "job": null,
+          "event": null,
+          "document": null,
+          "newsletter": null,
+          "company": null
+        }
+      },
+      "approximate_fields": [
+        "creatives[].body"
+      ],
+      "unknown_fields": [
+        "country_codes",
+        "languages",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "linkedin",
+      "id": "1657400624",
+      "url": "https://www.linkedin.com/ad-library/detail/1657400624",
+      "advertiser": {
+        "id": null,
+        "username": null,
+        "display_name": "Shivam Pulast",
+        "url": null,
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D5603AQHRwVP8X7HPgw/profile-displayphoto-scale_100_100/B56Z_y66PNJYAY-/0/1786486959408?e=1798070400&v=beta&t=r-GUDoaILYMwtlQodtuDjkuXX8F1JsX0tF-ahdshqyo",
+        "is_verified": null
+      },
+      "paid_by": null,
+      "is_active": null,
+      "first_shown_at": null,
+      "last_shown_at": null,
+      "type": "image",
+      "publisher_platforms": [],
+      "creatives": [
+        {
+          "title": null,
+          "body": "🚀 OPEN TO WORK | PROJECT MANAGEMENT | IMMEDIATE JOINER | EUROPE 🇪🇺 Technical expertise. Business acumen. Global mind…",
+          "link_url": null,
+          "link_description": null,
+          "cta_text": null,
+          "media": []
+        }
+      ],
+      "languages": [],
+      "country_codes": [],
+      "is_political": null,
+      "impressions": null,
+      "reach": null,
+      "audience_size": null,
+      "spend": null,
+      "platform_specific": {
+        "linkedin": {
+          "creative_type": "SPONSORED_STATUS_UPDATE",
+          "format": "Single Image Ad",
+          "is_deleted": false,
+          "poster": {
+            "id": null,
+            "username": null,
+            "display_name": "Shivam Pulast",
+            "url": null,
+            "avatar_url": "https://media.licdn.com/dms/image/v2/D5603AQHRwVP8X7HPgw/profile-displayphoto-scale_100_100/B56Z_y66PNJYAY-/0/1786486959408?e=1798070400&v=beta&t=r-GUDoaILYMwtlQodtuDjkuXX8F1JsX0tF-ahdshqyo",
+            "is_verified": null
+          },
+          "poster_title": "MBA| Project Manager | Project Coordinator | PMO Support | Software Delivery, and SDLC | Agile, and Scrum | Stakeholder Management | Risk Management | Jira |",
+          "impressions_by_country": [],
+          "targeting": null,
+          "message": null,
+          "job": null,
+          "event": null,
+          "document": null,
+          "newsletter": null,
+          "company": null
+        }
+      },
+      "approximate_fields": [
+        "creatives[].body"
+      ],
+      "unknown_fields": [
+        "country_codes",
+        "languages",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    "… 22 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gJ09WURfQQVB4kQNRQrmamYe_47L5MJaSGQ6mOztmuEviG69eiRIPvLUgra78d8HW_Pm0--rfq8BPKruXELTI_zhfSTfYvL8Zm1FmtcIuKiWHwe4BPrIcpGHXqxYx4h7MjyWdLDSFR6a7yxHWLozK2WD-VFZ6zEhiil80cyq72KZiG770DA0KP2IagaxhWW9V_fGV0qtR7EHOfm9YUOfyphjnWRHgwWrdHXWxIqeMmG44FX9_yxzICbS9mpmJrGfRhW1_OfAoj5QHcRmK_RuixjMt3jWzWdiMblPwjo7TGSzoonndz-hp3dfQfWCqHwowjCTDCuwgrxtStkLlpi8LAW9R14K2SKlOwpr4XznJgjaI71LBzIPrJTI3w8",
+    "next_cursor_expires_at": "2026-12-04T18:53:52Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d417b0b726890c189a819c2cb75",
+    "platform": "linkedin",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1219,
+    "fetched_at": "2026-12-03T18:53:52Z",
+    "input": null,
+    "credits_remaining": 20061,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

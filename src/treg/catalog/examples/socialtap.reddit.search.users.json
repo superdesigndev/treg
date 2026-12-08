@@ -1,0 +1,112 @@
+{
+  "data": [
+    {
+      "platform": "reddit",
+      "id": "t2_1w72",
+      "username": "spez",
+      "display_name": null,
+      "url": "https://www.reddit.com/user/spez/",
+      "type": "unknown",
+      "bio": "Reddit CEO",
+      "avatar_url": "https://styles.redditmedia.com/t5_3k30p/styles/profileIcon_uj015iwx9s7g1.png",
+      "banner_url": null,
+      "is_verified": true,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "karma": 941466,
+          "post_karma": null,
+          "comment_karma": null,
+          "contribution_count": null,
+          "is_admin": null,
+          "is_premium": null,
+          "is_nsfw": null,
+          "moderated_subreddits": [],
+          "trophies": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links",
+        "platform_specific.reddit.moderated_subreddits",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "reddit",
+      "id": "t2_4gm3yvpn",
+      "username": "spezialzt",
+      "display_name": null,
+      "url": "https://www.reddit.com/user/spezialzt/",
+      "type": "unknown",
+      "bio": null,
+      "avatar_url": "https://styles.redditmedia.com/t5_23u24h/styles/profileIcon_7jn5mi6ql2wd1.png",
+      "banner_url": null,
+      "is_verified": false,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "karma": 11267,
+          "post_karma": null,
+          "comment_karma": null,
+          "contribution_count": null,
+          "is_admin": null,
+          "is_premium": null,
+          "is_nsfw": null,
+          "moderated_subreddits": [],
+          "trophies": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links",
+        "platform_specific.reddit.moderated_subreddits",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 4 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gGKJph7oIiZsuO2Y23TLXEiK6S8njA_HTWLERU1ycFc0vI4VgFz10ldzJbTMAMgCdAw80yWSa0OC5ii0Xt_i63GJHBpbCpxKrEBCbK4OyVt-qAOvogPoBWKR15vRpHo02W063DXVXR1fbLTESFDMMTmUzgk1FCELIK0nAox-T7TdB6c9SWjlzs7Ehz75dJUpSlytkxjZfrYdRsBFsjvLZT7nEkOi0A8rdjFXPWI6BudZ8qGv3Ncswxh2eaO96qhK7fUJWBW_nslQZWcTiF0gtEw3nya2j4jeVYBKw9Nk1s5IS8SZUaxJ96F0DHCx5Te4vqsQbjZUUYkbCdG3Ki8IHaclRFf_phFclgiVQLs0miGkFORxlrVFAqoANf5sBCgH1dj3xoVGBBj0x1nDOYCoB_oKCIcOkfm3EgU7duiMC7-WkcIvI3xrPTZWPTdSq5stN0JqTdRIobFTMga9dc07HkyKrgAXd_e7Fd5q3-kCcuRLgq47e… [567 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:53:28Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d411faf759d9fc3752886550fa1",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 512,
+    "fetched_at": "2026-12-03T18:53:28Z",
+    "input": null,
+    "credits_remaining": 20083,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

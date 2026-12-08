@@ -1,0 +1,118 @@
+{
+  "data": [
+    {
+      "platform": "linkedin",
+      "type": "profile",
+      "position": 0,
+      "url": "https://www.linkedin.com/company/jenner-block",
+      "matched_url": "https://uk.linkedin.com/company/jenner-block",
+      "title": "Jenner & Block | LinkedIn",
+      "snippet": "Law Practice · Company size · 501-1,000 employees · Headquarters · Chicago, IL · Type · Partnership · Founded · 1914 · Primary · 353 N. Clark Street ·…",
+      "profile": {
+        "id": null,
+        "username": "jenner-block",
+        "display_name": "Jenner & Block",
+        "url": "https://www.linkedin.com/company/jenner-block",
+        "bio": null,
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": null,
+          "following_count": null,
+          "post_count": null,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "linkedin": {
+          "kind": "company",
+          "tagline": null,
+          "headline": null,
+          "location": null,
+          "company": null,
+          "school": null,
+          "connection_count": null
+        }
+      },
+      "approximate_fields": [
+        "profile.display_name"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "linkedin",
+      "type": "profile",
+      "position": 1,
+      "url": "https://www.linkedin.com/company/goodman-law-group-chicago",
+      "matched_url": "https://www.linkedin.com/company/goodman-law-group-chicago",
+      "title": "Goodman Law Group | Chicago | LinkedIn",
+      "snippet": "Goodman Law Group | Chicago | 975 followers on LinkedIn. Helping businesses manage their risks, harvest their benefits, and protect their assets.",
+      "profile": {
+        "id": null,
+        "username": "goodman-law-group-chicago",
+        "display_name": "Goodman Law Group | Chicago",
+        "url": "https://www.linkedin.com/company/goodman-law-group-chicago",
+        "bio": "Helping businesses manage their risks, harvest their benefits, and protect their assets.",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": 975,
+          "following_count": null,
+          "post_count": null,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "linkedin": {
+          "kind": "company",
+          "tagline": null,
+          "headline": null,
+          "location": null,
+          "company": null,
+          "school": null,
+          "connection_count": null
+        }
+      },
+      "approximate_fields": [
+        "profile.bio",
+        "profile.display_name",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gBl_QWiGmOKR4yeeU-v4s-tGrOl4DIJbDc_W9ANbehUiovjjRXp56jfsQIkJchWBhdfpu0Zi6PcxBAgexWJICbq-tJ2nN0M_A15nnEP3g2EexgswKfeIMmnh4uqheMod7dUDHKim69F9srxQVvW_fKsAgFa9Iht-ZurQ-DGaP5EwGC1aAIspY_VZ5dZ5nmtHjAdnwk5HSv-V36VMe6ugxvvW_L1rWVZdXNzTdWXpC5w_9bbHyAbioYT30rWlC1yUkZXREW0VgBN0w2yo0bAjXBzbrG2RUjHErPGA3_m7QTGWNdMk",
+    "next_cursor_expires_at": "2026-12-04T18:53:50Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d41755b7ab689c75f9caf0bbe19",
+    "platform": "linkedin",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 835,
+    "fetched_at": "2026-12-03T18:53:50Z",
+    "input": null,
+    "credits_remaining": 20063,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

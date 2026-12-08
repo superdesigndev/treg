@@ -1,0 +1,98 @@
+{
+  "data": {
+    "platform": "googlemaps",
+    "id": "CIABIhDQo5gVNYjr-YaX1R6j5bX2",
+    "url": "https://www.google.com/maps/place/data=!3m4!1e2!3m2!1sCIABIhDQo5gVNYjr-YaX1R6j5bX2!2e10!4m2!3m1!1s0x89c2598f7ff4aa09:0x313547e757cb8cea",
+    "type": "image",
+    "platform_type": "photo",
+    "title": null,
+    "text": null,
+    "link_url": null,
+    "language": null,
+    "published_at": "2026-11-22T14:00:00Z",
+    "author": {
+      "id": "116883730197728427497",
+      "username": null,
+      "display_name": "CECJ2",
+      "url": "https://www.google.com/maps/contrib/116883730197728427497",
+      "avatar_url": "https://lh3.googleusercontent.com/a-/ALV-UjUy7E8dR8E8iuAmfizOL-zXlQH_sZUIuV3uBa_Ip5Y45G4E72o=s48-p-k-no-mo",
+      "is_verified": null
+    },
+    "coauthors": [],
+    "duration_ms": null,
+    "thumbnail_url": "https://lh3.googleusercontent.com/gpms-cs-s/AM4Q-U9HAzIUick3kExeQ8GIv-AFFn8zmarFYa4sj5DzQJIuR1rg26R5t1kCGBkErcNHEVWrqSXRxiEbRUxFwrL5mdnijkm4vgmd_weMVx_THbrNa52cTy0HKN_wh3C7wc1zXhG00BFKFNFhvwE=k-no",
+    "media": [
+      {
+        "type": "image",
+        "url": "https://lh3.googleusercontent.com/gpms-cs-s/AM4Q-U9HAzIUick3kExeQ8GIv-AFFn8zmarFYa4sj5DzQJIuR1rg26R5t1kCGBkErcNHEVWrqSXRxiEbRUxFwrL5mdnijkm4vgmd_weMVx_THbrNa52cTy0HKN_wh3C7wc1zXhG00BFKFNFhvwE=w3072-h4096-k-no",
+        "expires_at": null,
+        "thumbnail_url": "https://lh3.googleusercontent.com/gpms-cs-s/AM4Q-U9HAzIUick3kExeQ8GIv-AFFn8zmarFYa4sj5DzQJIuR1rg26R5t1kCGBkErcNHEVWrqSXRxiEbRUxFwrL5mdnijkm4vgmd_weMVx_THbrNa52cTy0HKN_wh3C7wc1zXhG00BFKFNFhvwE=k-no",
+        "width": 3072,
+        "height": 4096,
+        "duration_ms": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": null,
+      "like_count": null,
+      "comment_count": null,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "googlemaps": {
+        "is_by_owner": false,
+        "latitude": 40.72223300082572,
+        "longitude": -73.98742897561966,
+        "starts_at": null,
+        "ends_at": null,
+        "action_type": null,
+        "action_label": null,
+        "phone": null,
+        "coupon_code": null,
+        "offer_terms": null,
+        "place": {
+          "id": "ChIJCar0f49ZwokR6ozLV-dHNTE",
+          "name": "Katz's Delicatessen",
+          "url": "https://www.google.com/maps?cid=3545819340560108778",
+          "address": null,
+          "city": null,
+          "country_code": null,
+          "latitude": null,
+          "longitude": null
+        }
+      }
+    },
+    "approximate_fields": [
+      "published_at"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42bb9776ec9c82308e20699fab",
+    "platform": "googlemaps",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 168,
+    "fetched_at": "2026-12-03T18:55:13Z",
+    "input": {
+      "kind": "post",
+      "id": "CIABIhDQo5gVNYjr-YaX1R6j5bX2",
+      "url": "https://www.google.com/maps/place/data=!3m4!1e2!3m2!1sCIABIhDQo5gVNYjr-YaX1R6j5bX2!2e10!4m2!3m1!1s0x89c2598f7ff4aa09:0x313547e757cb8cea"
+    },
+    "credits_remaining": 20006,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

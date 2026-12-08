@@ -1,0 +1,190 @@
+{
+  "data": [
+    {
+      "platform": "twitch",
+      "id": "2940421137",
+      "url": "https://www.twitch.tv/videos/2940421137",
+      "type": "video",
+      "platform_type": "live",
+      "title": "BLEV BROS SPORTS SHOW WEEK 11 RECAP | GO LIONS | PRAYERS FOR JACK CAMPBELL (No I am not playing GTA VI)",
+      "text": null,
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-11-25T16:02:48Z",
+      "author": {
+        "id": "19571641",
+        "username": "ninja",
+        "display_name": "Ninja",
+        "url": "https://www.twitch.tv/ninja",
+        "avatar_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/90d40495-f467-4911-9035-72d8d10a49c5-profile_image-300x300.png",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 7149000,
+      "thumbnail_url": "https://static-cdn.jtvnw.net/cf_vods/d1m7jfoe9zdc1j/00bc8bc4db45ab183098_ninja_322419554777_1795622563//thumb/thumb0-1280x720.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://usher.ttvnw.net/vod/2940421137.m3u8?allow_audio_only=true&allow_source=true&player=twitchweb&playlist_include_framerate=true&sig=c04afb66d4598ef12b11fc1a511590043a9c9af8&token=%7B%22authorization%22%3A%7B%22forbidden%22%3Afalse%2C%22reason%22%3A%22%22%7D%2C%22chansub%22%3A%7B%22restricted_bitrates%22%3A%5B%5D%7D%2C%22device_id%22%3Anull%2C%22expires%22%3A1796396169%2C%22https_required%22%3Atrue%2C%22privileged%22%3Afalse%2C%22user_id%22%3Anull%2C%22version%22%3A3%2C%22vod_id%22%3A2940421… [903 chars total]",
+          "expires_at": "2026-12-04T14:56:09Z",
+          "thumbnail_url": "https://static-cdn.jtvnw.net/cf_vods/d1m7jfoe9zdc1j/00bc8bc4db45ab183098_ninja_322419554777_1795622563//thumb/thumb0-1280x720.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 7149000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": 42558,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "twitch": {
+          "broadcast_type": "archive",
+          "category": {
+            "id": "509658",
+            "name": "Just Chatting",
+            "slug": "just-chatting",
+            "box_art_url": "https://static-cdn.jtvnw.net/ttv-boxart/509658-285x380.jpg"
+          },
+          "is_recording": false,
+          "is_restricted": false,
+          "content_labels": [],
+          "deletes_at": null,
+          "animated_preview_url": "https://d1m7jfoe9zdc1j.cloudfront.net/00bc8bc4db45ab183098_ninja_322419554777_1795622563/storyboards/2940421137-strip-0.jpg",
+          "chapters": [],
+          "clip_id": null,
+          "embed_url": null,
+          "is_featured": null,
+          "clipped_by": null,
+          "broadcast_id": null,
+          "source_video": null,
+          "author_follower_count": null,
+          "renditions": [],
+          "vertical_renditions": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.twitch.chapters"
+      ]
+    },
+    {
+      "platform": "twitch",
+      "id": "2936090971",
+      "url": "https://www.twitch.tv/videos/2936090971",
+      "type": "video",
+      "platform_type": "live",
+      "title": "BLEV BROS SPORTS SHOW WEEK 9 RECAP | GO LIONS | PRAYERS FOR JACK CAMPBELL (No I am not playing GTA VI)",
+      "text": null,
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-11-21T13:11:32Z",
+      "author": {
+        "id": "19571641",
+        "username": "ninja",
+        "display_name": "Ninja",
+        "url": "https://www.twitch.tv/ninja",
+        "avatar_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/90d40495-f467-4911-9035-72d8d10a49c5-profile_image-300x300.png",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 7108000,
+      "thumbnail_url": "https://static-cdn.jtvnw.net/cf_vods/d1m7jfoe9zdc1j/6e842dd356b169ea8049_ninja_322393847642_1795266687//thumb/thumb0-1280x720.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://usher.ttvnw.net/vod/2936090971.m3u8?allow_audio_only=true&allow_source=true&player=twitchweb&playlist_include_framerate=true&sig=de5759a26418a4e707b9bb2a9857a7815d8cbebe&token=%7B%22authorization%22%3A%7B%22forbidden%22%3Afalse%2C%22reason%22%3A%22%22%7D%2C%22chansub%22%3A%7B%22restricted_bitrates%22%3A%5B%5D%7D%2C%22device_id%22%3Anull%2C%22expires%22%3A1796396169%2C%22https_required%22%3Atrue%2C%22privileged%22%3Afalse%2C%22user_id%22%3Anull%2C%22version%22%3A3%2C%22vod_id%22%3A2936090… [903 chars total]",
+          "expires_at": "2026-12-04T14:56:09Z",
+          "thumbnail_url": "https://static-cdn.jtvnw.net/cf_vods/d1m7jfoe9zdc1j/6e842dd356b169ea8049_ninja_322393847642_1795266687//thumb/thumb0-1280x720.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 7108000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": 46243,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "twitch": {
+          "broadcast_type": "archive",
+          "category": {
+            "id": "509658",
+            "name": "Just Chatting",
+            "slug": "just-chatting",
+            "box_art_url": "https://static-cdn.jtvnw.net/ttv-boxart/509658-285x380.jpg"
+          },
+          "is_recording": false,
+          "is_restricted": false,
+          "content_labels": [],
+          "deletes_at": null,
+          "animated_preview_url": "https://d1m7jfoe9zdc1j.cloudfront.net/6e842dd356b169ea8049_ninja_322393847642_1795266687/storyboards/2936090971-strip-0.jpg",
+          "chapters": [],
+          "clip_id": null,
+          "embed_url": null,
+          "is_featured": null,
+          "clipped_by": null,
+          "broadcast_id": null,
+          "source_video": null,
+          "author_follower_count": null,
+          "renditions": [],
+          "vertical_renditions": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.twitch.chapters"
+      ]
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d439667721e85fb019eb1e8f079",
+    "platform": "twitch",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 449,
+    "fetched_at": "2026-12-03T18:56:09Z",
+    "input": {
+      "kind": "profile",
+      "id": "19571641",
+      "url": "https://www.twitch.tv/ninja"
+    },
+    "credits_remaining": 19927,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

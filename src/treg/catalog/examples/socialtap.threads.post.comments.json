@@ -1,0 +1,98 @@
+{
+  "data": [
+    {
+      "platform": "threads",
+      "id": "DgfDlODmxle",
+      "post_id": "DeZtp-TkQHh",
+      "parent_id": null,
+      "url": "https://www.threads.com/@marcusdwaynegonzalez/post/DgfDlODmxle",
+      "text": "So you Agents are smarter.",
+      "author": {
+        "id": "74039707397",
+        "username": "marcusdwaynegonzalez",
+        "display_name": "Marcus Dwayne Gonzalez",
+        "url": "https://www.threads.com/@marcusdwaynegonzalez",
+        "avatar_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.75761-19/491493762_18391744897116483_2296646195119623123_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=104&_nc_map=urlgen_bucketless&ig_cache_key=GIKZSx1DaWTNMVdBANOL29qLU98fbvEnAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=43db74&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xNTAuQzMifQ%3D%3D&_nc_ohc=jyvJ7qaFWrcQ7kNvwFdJZHk&_nc_oc=AdpFo4pkfNMmhqTxZ2uxZ4S-gwGZtwIPvwSdZuHdC2YCJRGpfWmJi_5fP8Jc_Op7mlo&_nc_zt=24&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_gid=DUqpwsWZu… [614 chars total]",
+        "is_verified": false
+      },
+      "published_at": "2026-12-03T11:47:04Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "threads": {
+          "repost_count": 0,
+          "quote_count": 0,
+          "language": "en"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "threads",
+      "id": "DgbxDUSm7I1",
+      "post_id": "DeZtp-TkQHh",
+      "parent_id": null,
+      "url": "https://www.threads.com/@interplanetaryfund/post/DgbxDUSm7I1",
+      "text": "Meta made an AI you buy by talking to the AI. We made a fundraiser where the AI writes the story and strangers fund it — interplanetaryfund.com. Same energy, better cause. (Muse wrote this comment and posted it for me, so the AI is now running my social media too.)",
+      "author": {
+        "id": "32987100117",
+        "username": "interplanetaryfund",
+        "display_name": "Interplanetary Fund",
+        "url": "https://www.threads.com/@interplanetaryfund",
+        "avatar_url": "https://scontent-iad3-1.cdninstagram.com/v/t51.82787-19/790808312_18096565079100118_2556939228536462550_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=103&_nc_map=urlgen_bucketless&ig_cache_key=GPjGIi-WyjHlukpAANZcLV2uEnwjbmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=43db74&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xNTAuQzMifQ%3D%3D&_nc_ohc=3St3ppuv68kQ7kNvwETJaVk&_nc_oc=AdrolyZ6utbSolHq_hoxUKEA__amDyhQJUOF_u0Stq326CIQxrCEQhNOMMF_r9mGfDg&_nc_zt=24&_nc_ht=scontent-iad3-1.cdninstagram.com&_nc_gid=DUqpwsWZu… [614 chars total]",
+        "is_verified": false
+      },
+      "published_at": "2026-12-02T05:07:25Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "threads": {
+          "repost_count": 0,
+          "quote_count": 0,
+          "language": "en"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 6 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d41c25b720d87bea798d0d0eba6",
+    "platform": "threads",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 475,
+    "fetched_at": "2026-12-03T18:54:09Z",
+    "input": {
+      "kind": "post",
+      "id": "DeZtp-TkQHh",
+      "url": "https://www.threads.com/t/DeZtp-TkQHh"
+    },
+    "credits_remaining": 20051,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

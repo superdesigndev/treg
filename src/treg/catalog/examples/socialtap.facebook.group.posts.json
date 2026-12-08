@@ -1,0 +1,166 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "1868662567658620",
+      "url": "https://www.facebook.com/groups/366190054572553/posts/1868662567658620/",
+      "type": "text",
+      "platform_type": "post",
+      "title": null,
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-03T18:02:50Z",
+      "author": {
+        "id": "61594798228825",
+        "username": null,
+        "display_name": "Ward-Academy",
+        "url": "https://www.facebook.com/people/Ward-Academy/61594798228825/",
+        "avatar_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.30808-1/796968342_122175965000969265_2949489815679000255_n.jpg?stp=c0.0.1536.1536a_cp0_dst-jpg_tt6&cstp=mx1536x1536&ctp=s80x80&_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=D8WJiuzWSG4Q7kNvwFbBsz2&_nc_oc=AdrIYO1e0Ix1b_S1Iu5zJLYLzZ2yjlu1Y2T6uVrcmJAqodoDTJ9OIrHZp7DzzvPyIow&_nc_zt=24&_nc_ht=scontent-ord5-1.xx&_nc_gid=O7pME170UW5xF2wdilJGsQ&_nc_ss=7b389&oh=00_AQXhsTN4HQvJLDmntzrFA9pcapMi6KosByZZzAQc_JkEeg&oe=6B179CDD",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 0,
+        "comment_count": 0,
+        "share_count": 0,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "feedback_id": "ZmVlZGJhY2s6cGZiaWQwQ1JoR3JhVXpGRXlaWmVYeUNXRU5RVEg0eDlZWVRLM3Joc2d1a0thMVRnSFhySldlUzllTUxIU2hUSlY5bndLOWw=",
+          "video_id": null,
+          "reactions": [],
+          "shared_post": {
+            "id": "122128039137493274",
+            "url": "https://www.facebook.com/reel/1118885440940012/",
+            "author": {
+              "id": "61594798228825",
+              "username": null,
+              "display_name": "Ward-Academy",
+              "url": "https://www.facebook.com/people/Ward-Academy/61594798228825/",
+              "avatar_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.30808-1/796968342_122175965000969265_2949489815679000255_n.jpg?stp=c0.0.1536.1536a_cp0_dst-jpg_tt6&cstp=mx1536x1536&ctp=s80x80&_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=D8WJiuzWSG4Q7kNvwFbBsz2&_nc_oc=AdrIYO1e0Ix1b_S1Iu5zJLYLzZ2yjlu1Y2T6uVrcmJAqodoDTJ9OIrHZp7DzzvPyIow&_nc_zt=24&_nc_ht=scontent-ord5-1.xx&_nc_gid=O7pME170UW5xF2wdilJGsQ&_nc_ss=7b389&oh=00_AQXhsTN4HQvJLDmntzrFA9pcapMi6KosByZZzAQc_JkEeg&oe=6B179CDD",
+              "is_verified": false
+            }
+          },
+          "link": null,
+          "group": {
+            "id": "366190054572553",
+            "name": "Python Programming",
+            "url": "https://www.facebook.com/groups/366190054572553/"
+          },
+          "listing": null,
+          "is_attachment_unavailable": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "facebook",
+      "id": "1868655634325980",
+      "url": "https://www.facebook.com/groups/366190054572553/posts/1868655634325980/",
+      "type": "text",
+      "platform_type": "post",
+      "title": null,
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-03T17:52:37Z",
+      "author": {
+        "id": "61590787761287",
+        "username": null,
+        "display_name": "N Code Challenge Arena",
+        "url": "https://www.facebook.com/people/N-Code-Challenge-Arena/61590787761287/",
+        "avatar_url": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.30808-1/710756190_122132461257185657_70413446880587058_n.jpg?stp=cp0_dst-jpg_tt6&cstp=mx1254x1254&ctp=s80x80&_nc_cat=101&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=2uYCPvxX5H8Q7kNvwGqf8V4&_nc_oc=Adr7ju8vg-oXscLy1K333r45w2uHj-stxJFRc3VbXOXbWAdPMWturaSxn3jlzUNMGlk&_nc_zt=24&_nc_ht=scontent-ord5-2.xx&_nc_gid=O7pME170UW5xF2wdilJGsQ&_nc_ss=7b389&oh=00_AQWVispnMpWz3Tbq2uWwcZ1M0MriheE0unGi-PmO5sIF8g&oe=6B177A14",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 0,
+        "comment_count": 0,
+        "share_count": 0,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "feedback_id": "ZmVlZGJhY2s6cGZiaWQwMmZqZ0U5Y2N2M3A5RVZiNXhQQXlZRDNWY29DamphTVpLb2ExNTF5WmdETFUyanRwZ041Nnp2a1JYelNIaTFiWG1s",
+          "video_id": null,
+          "reactions": [],
+          "shared_post": {
+            "id": "122155745925359592",
+            "url": "https://www.facebook.com/reel/4540435542938164/",
+            "author": {
+              "id": "61590787761287",
+              "username": null,
+              "display_name": "N Code Challenge Arena",
+              "url": "https://www.facebook.com/people/N-Code-Challenge-Arena/61590787761287/",
+              "avatar_url": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.30808-1/710756190_122132461257185657_70413446880587058_n.jpg?stp=cp0_dst-jpg_tt6&cstp=mx1254x1254&ctp=s80x80&_nc_cat=101&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=2uYCPvxX5H8Q7kNvwGqf8V4&_nc_oc=Adr7ju8vg-oXscLy1K333r45w2uHj-stxJFRc3VbXOXbWAdPMWturaSxn3jlzUNMGlk&_nc_zt=24&_nc_ht=scontent-ord5-2.xx&_nc_gid=O7pME170UW5xF2wdilJGsQ&_nc_ss=7b389&oh=00_AQWVispnMpWz3Tbq2uWwcZ1M0MriheE0unGi-PmO5sIF8g&oe=6B177A14",
+              "is_verified": false
+            }
+          },
+          "link": null,
+          "group": {
+            "id": "366190054572553",
+            "name": "Python Programming",
+            "url": "https://www.facebook.com/groups/366190054572553/"
+          },
+          "listing": null,
+          "is_attachment_unavailable": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNgD0PGlfywTZbY-CmdnevA7RlJF_4qndlt4wfD3DzQ89caMUIPI8dHpC7LlB4W7tSWEmqZOmYJZSTqnF1m3woM3rwuWpz0vrdgYs4BQWVKggKdnOe0d5G2Scupo_wbAmYN6nYDNQwfzptrflDOGZbPx1Nl4YPqQvYfrWMWauW9iW84nsFBtUQF-DBoDt620jDsFqeVXqp1MD3kzTi1DPDOkUfMdtgTjfyJ3UrUvQU2eXxt_n4LTji-D8DSI3QhqPZnpb-o9ckGap7Iy-RNroTUAiwfhrLbLVWg25h0TtGIMNnFhAAu-ZGAdGDKR46sb7VU_ymMBBXAdhe29q6nJEfZmqWjSnqHwjv0Nad7I4M-GoClYdv0CqGB7N4dNwlZra0ORV6XOkqBcJUhGFZAVk81x89RMjUAZ2jxkwJyT1dVgchdXmMjOpDfcZ05yezBnHAHEQsVx3Ga4stOsHRa8GJy3d_AgUhr6KEY9TCuBFmSPu6aU5… [794 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:54:43Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42436572daa17d14f6c4c583b0",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 992,
+    "fetched_at": "2026-12-03T18:54:43Z",
+    "input": {
+      "kind": "community",
+      "id": "366190054572553",
+      "url": "https://www.facebook.com/groups/366190054572553/"
+    },
+    "credits_remaining": 20031,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

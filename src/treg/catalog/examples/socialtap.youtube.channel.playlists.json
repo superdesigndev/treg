@@ -1,0 +1,94 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "id": "PLF98rxtslw6s",
+      "url": "https://www.youtube.com/playlist?list=PLF98rxtslw6s",
+      "type": "playlist",
+      "platform_type": "playlist",
+      "title": "Nancy Grace Roman Space Telescope",
+      "description": null,
+      "owner": {
+        "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+        "username": "NASA",
+        "display_name": "NASA",
+        "url": "https://www.youtube.com/channel/UCLA_DiR1FfKNvjuUpBHmylQ",
+        "avatar_url": "https://yt3.googleusercontent.com/eIf5fNPcIcj9ig-wZBeq4stFy1lgjWTW1nLT5dYlFkHZprZ03QBiMcbpwNMB6XSBjrSFGtAGQg=s900-c-k-c0x00ffffff-no-rj",
+        "is_verified": true
+      },
+      "thumbnail_url": "https://i.ytimg.com/vi/9wq3VHsL_bE/hqdefault.jpg?sqp=-oaymwEXCOADEI4CSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLCC7609JJdE1ic8h5PLtaCFmDRDYg",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": 3,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "view_count": null,
+          "updated_at": null,
+          "first_video_id": "9wq3VHsL_bE"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "youtube",
+      "id": "PLB29CbKaE2OY",
+      "url": "https://www.youtube.com/playlist?list=PLB29CbKaE2OY",
+      "type": "playlist",
+      "platform_type": "playlist",
+      "title": "NASA Moon Base",
+      "description": null,
+      "owner": {
+        "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+        "username": "NASA",
+        "display_name": "NASA",
+        "url": "https://www.youtube.com/channel/UCLA_DiR1FfKNvjuUpBHmylQ",
+        "avatar_url": "https://yt3.googleusercontent.com/eIf5fNPcIcj9ig-wZBeq4stFy1lgjWTW1nLT5dYlFkHZprZ03QBiMcbpwNMB6XSBjrSFGtAGQg=s900-c-k-c0x00ffffff-no-rj",
+        "is_verified": true
+      },
+      "thumbnail_url": "https://i.ytimg.com/pl_c/PLB29CbKaE2OY/studio_square_thumbnail.jpg?sqp=CNfExtgG-oaymwEICIAKENAFSFqi85f_AwYIqMLO0wY=&rs=AOn4CLC_mg_8K6Eqrp5ivYrtZ6sVacWCNw",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": 12,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "view_count": null,
+          "updated_at": null,
+          "first_video_id": "8f0aPpW1Ifs"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 28 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gLL9dHFgguVs8hGjj68zsY1UZgeciR0Wz8sQMBTCLE6-GVjMcrb007yNsjJGz9eWhWGe8yhbQXUTSdOMVjKq3iPiYlX59Z8hmKvFDqWHaTpOTQLhsuFyZr32S_cOzqpb29UP_SUOG-3IpZhe5v3fqxGFOeJwvUEDfrA0jS8Hn_Jloi-xjiOVVjmGbroXuNdbnmGrHCR5le3xGAdTm907wzz5QnQmPOfl8MJzvP5SY4SLKPFo-mLJshIJesu4zqR1RKPt67fq9DzcUum59v7i8j1KfG3yKMGwH46rBjuAnLOpvGSiZcxZKN2aznSmH89aNV8gmUDk_8QTIJH7ZUXo-wl2DbNLVpPfeD1qAMfLdXqAHb-0tUHqrieoMQzkKdQhl6rKaMKiMG70XrrE6QNX4ZpgE8T3CX8m6ZMUFRd4pYjiN5vAYTwzF5TQTogyNCUwVqJ9TgLdcmrFa1p4DsAiEBGpOppnkJZkSHtOJTTufchv9zDkW… [882 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:52:57Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40a922732c92f7f5c1c797a362",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 297,
+    "fetched_at": "2026-12-03T18:52:57Z",
+    "input": {
+      "kind": "profile",
+      "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+      "url": "https://www.youtube.com/@nasa"
+    },
+    "credits_remaining": 20114,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

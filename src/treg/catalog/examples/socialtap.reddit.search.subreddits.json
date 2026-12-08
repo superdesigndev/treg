@@ -1,0 +1,90 @@
+{
+  "data": [
+    {
+      "platform": "reddit",
+      "id": "t5_2rc7j",
+      "name": "golang",
+      "title": null,
+      "description": "Ask questions and post articles about the Go programming language and related tools, events etc.",
+      "url": "https://www.reddit.com/r/golang/",
+      "avatar_url": "https://styles.redditmedia.com/t5_2rc7j/styles/communityIcon_wy4riduoe9k11.png?width=64&frame=1&auto=webp&s=b35b0d214c4c3462cd4d4e0966f04f005cbe2576",
+      "banner_url": null,
+      "privacy": null,
+      "is_nsfw": false,
+      "categories": [],
+      "rules": [],
+      "moderators": [],
+      "created_at": null,
+      "metrics": {
+        "member_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "weekly_visitor_count": 68274,
+          "weekly_contribution_count": 704,
+          "member_nickname": null,
+          "is_quarantined": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "categories",
+        "moderators",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "reddit",
+      "id": "t5_7mzxoz",
+      "name": "GolangLinks",
+      "title": null,
+      "description": "Everything related to Golang and its ecosystem of tools, frameworks, and libraries.",
+      "url": "https://www.reddit.com/r/GolangLinks/",
+      "avatar_url": "https://styles.redditmedia.com/t5_7mzxoz/styles/communityIcon_dzffnw8thf7a1.png?width=64&frame=1&auto=webp&s=6eed8766cc868472a07c2096a2f700c711acaf1f",
+      "banner_url": null,
+      "privacy": null,
+      "is_nsfw": false,
+      "categories": [],
+      "rules": [],
+      "moderators": [],
+      "created_at": null,
+      "metrics": {
+        "member_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "weekly_visitor_count": 4,
+          "weekly_contribution_count": 0,
+          "member_nickname": null,
+          "is_quarantined": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "categories",
+        "moderators",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gGCBzYRmofOSbLWhzeaa6IR3s3Q8LVIXjEipDlsZ3i6Vd7dvbHuMqzfLoKN2H8XD1dQcOxAz_-ruh2XgHvnGIqukRIsuX887T67FKvZTAGBOoQi2xdTRvGfKguttzRYYy6RJv5vbcq5B19DoXa_DOQfghwBgf7iNK_rMmUa2AZlf45MX9arfAusywCVfneg1OI6j5QaTbthNYX4lOYCLCRsiOBwj2ePOQyOA7Nt2cjVYMwE1sHqCg8XOHE58nBm_otFcz1Wi4WZPg-NEpYj50BhKPI5fuclnBFcqBQNYu1-cwYEszAtDBaRmB18o6dhWMC1WdFZ31FPhW3fRy3WVsGuOJYIlh1uVms45piBIk0hGiLnmfxckUUx5Zh-j5QS0ogub7v6qPiRyjTBRr0Mwg21_gCWgL1wAzW7N1cPfpidcQP6B7ClzTv5hEqWTwoJaDZQ3qUS3lDMvql_0KrBRIicC91BWloWHSRMhjmIMKchKqHGkJ… [753 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:53:27Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d41130379feb967537fca7ac536",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2678,
+    "fetched_at": "2026-12-03T18:53:27Z",
+    "input": null,
+    "credits_remaining": 20085,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

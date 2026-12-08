@@ -1,0 +1,170 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "sthamann/makera-pcb#3",
+      "url": "https://github.com/sthamann/makera-pcb/pull/3",
+      "repository": {
+        "id": null,
+        "full_name": "sthamann/makera-pcb",
+        "url": "https://github.com/sthamann/makera-pcb"
+      },
+      "number": 3,
+      "is_pull_request": true,
+      "title": "Upstream fixes for Makera Z1 and some minor other issues",
+      "text": "This makes the makera-pcb code work for me on my Makera Z1 Pro by not sending extraneous newline characters that makes that machine unhappy but apparently the Carvera Air doesn't mind.\n\nIt also fixes some minor geometry, preview and cutting path fixes that I noticed while using it.",
+      "state": "open",
+      "state_reason": null,
+      "labels": [],
+      "author": {
+        "id": "1024025",
+        "username": "torvalds",
+        "display_name": null,
+        "url": "https://github.com/torvalds",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1024025?v=4",
+        "is_verified": null
+      },
+      "assignees": [],
+      "milestone": null,
+      "is_draft": false,
+      "is_locked": false,
+      "published_at": "2026-11-27T22:09:41Z",
+      "updated_at": "2026-11-27T22:13:57Z",
+      "closed_at": null,
+      "closed_by": null,
+      "merged_at": null,
+      "merged_by": null,
+      "base_branch": null,
+      "head_branch": null,
+      "head_repository": null,
+      "metrics": {
+        "comment_count": 1,
+        "reaction_count": 0,
+        "like_count": 0,
+        "changed_file_count": null,
+        "added_line_count": null,
+        "deleted_line_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "PR_kwDOTQN9EM8AAAABSdYqJg",
+          "author_association": "none",
+          "issue_type": null,
+          "lock_reason": null,
+          "reactions": {
+            "thumbs_up_count": 0,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 0,
+            "confused_count": 0,
+            "heart_count": 0,
+            "rocket_count": 0,
+            "eyes_count": 0
+          },
+          "sub_issue_count": null,
+          "completed_sub_issue_count": null,
+          "parent_issue_id": null,
+          "review_comment_count": null,
+          "commit_count": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "github",
+      "id": "subsurface/subsurface#5048",
+      "url": "https://github.com/subsurface/subsurface/pull/5048",
+      "repository": {
+        "id": null,
+        "full_name": "subsurface/subsurface",
+        "url": "https://github.com/subsurface/subsurface"
+      },
+      "number": 5048,
+      "is_pull_request": true,
+      "title": "Use modern Linux bluez address type",
+      "text": "<!-- Lines like this one are comments and will not be shown in the final output. -->\n<!-- Make sure that you have read CONTRIBUTING.md and also the notes in CODINGSTYLE.md. -->\n<!-- If you are a collaborator, please add labels and assign other collaborators for a review. -->\n\n<!--\nTranslations are managed through Transifex. Do not open pull requests that\ndirectly edit translation files. See the\n[translation instructions](../blob/HEAD/CONTRIBUTING.md#translate-the-subsurface-application).\n-->\n\n##… [3093 chars total]",
+      "state": "merged",
+      "state_reason": null,
+      "labels": [],
+      "author": {
+        "id": "1024025",
+        "username": "torvalds",
+        "display_name": null,
+        "url": "https://github.com/torvalds",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1024025?v=4",
+        "is_verified": null
+      },
+      "assignees": [],
+      "milestone": null,
+      "is_draft": false,
+      "is_locked": false,
+      "published_at": "2026-10-18T18:11:41Z",
+      "updated_at": "2026-10-24T01:49:50Z",
+      "closed_at": "2026-10-19T20:13:36Z",
+      "closed_by": null,
+      "merged_at": "2026-10-19T20:13:36Z",
+      "merged_by": null,
+      "base_branch": null,
+      "head_branch": null,
+      "head_repository": null,
+      "metrics": {
+        "comment_count": 6,
+        "reaction_count": 167,
+        "like_count": 91,
+        "changed_file_count": null,
+        "added_line_count": null,
+        "deleted_line_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "PR_kwDOACNkis8AAAABJMAipA",
+          "author_association": "collaborator",
+          "issue_type": null,
+          "lock_reason": null,
+          "reactions": {
+            "thumbs_up_count": 91,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 17,
+            "confused_count": 0,
+            "heart_count": 26,
+            "rocket_count": 16,
+            "eyes_count": 17
+          },
+          "sub_issue_count": null,
+          "completed_sub_issue_count": null,
+          "parent_issue_id": null,
+          "review_comment_count": null,
+          "commit_count": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gGej1x74D43sHpoMmu8MOcARfDuR_ofo2c3t2oKdrwTtuqsnx-X76Mmnjg_VEqdYHo84vccUH7ldu9_OCFSCtG3QyvvkpWLejwmyoxrn2bDbc4Bg_YKXU3SI91JAd4BsbDuUCrJy9Ch5mjXW0IzZNk6j-E_amQV4BwVzxAStHCZstvFbH-ODwOzeAgwr8rnSGFTiANCOvzJfEhxF_ihEkztrnC0lltW39Jtqpve18uYpvAE-y1XSNZaHFBhSDR0T5Fsr-MLNtwZ5-4sQzs4OEvUNjE5ZssXB8JcQl0Sxsqfg3Zu4jx5dAMVPcXf9nLnLf7dEycLxlfIKYI1cdcd7-rK6vouoRqtFkBv7OtuGUiw7y42lHVrxl-h5WUkA3y5IS3JbPhMXwsjr8M39-JPfp5m0s9igJjnBoDzF582eyo_LTzPHmEW2M0ZtX-KmSyVneriZcet7KMO0Oy8tR-HEkXPKA7VnS6ofJE7AQHWehKEmNCMZ1… [539 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:28Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42f0327227b35f8d9bb61d11e5",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1562,
+    "fetched_at": "2026-12-03T18:55:28Z",
+    "input": {
+      "kind": "profile",
+      "id": "1024025",
+      "url": "https://github.com/torvalds"
+    },
+    "credits_remaining": 19984,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "data": {
+    "platform": "telegram",
+    "id": "durov/536",
+    "url": "https://t.me/durov/536",
+    "type": "image",
+    "platform_type": "photo",
+    "title": null,
+    "text": "🇦🇫😈",
+    "link_url": null,
+    "language": null,
+    "published_at": "2026-07-30T16:55:01Z",
+    "author": {
+      "id": "durov",
+      "username": "durov",
+      "display_name": "Pavel Durov",
+      "url": "https://t.me/durov",
+      "avatar_url": "https://cdn4.telesco.pe/file/REUIz0OIq1hg5dOtrUP11HAdO_NlFM0Z5cAPyNnkI_TVO9FmOFIFId8G0XI_EPkD8uabiuA72vqiZjF__TLmJfg7UEUndK6WCyokbqsHVaEjGPP2issLBBWSi87IGFJZL9klBfuOfBaxj0hXHXAk_BntVkSzKUXGDUgSZ49C6H7hzJfOkcValvMctgsaV39Jw6eEOb4UV7CmGNWWpgoO4Cj4LLe2BKLE4UQCvQeWRkgwAC3nYLzBGK-X1ud9YbPCZ5UGER9i35SrPm85jNS_xYw7oR2wh2KEClMjPtB5cOHaYzcQGLH_uK3BFqhP_tyemF8zaHBpfWc6bVou9NdKmQ.jpg",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": null,
+    "thumbnail_url": "https://cdn4.telesco.pe/file/E4KSaDA0zz_bekzRy_WbgfHsBrJ--ACBloumVCGGN2LCOno3cnxodR42vXDNY2sEhh51Jv8ryAYAElfPnDhjXOMmWQZ_pZ5lmcm8Wit5MREp5BFKI2xN9LJrCiK1S4yDAW-HwhRt_8xCEHKwh9YxNdz-dNHlenmjuoaNqlcswEKyhec46ZMCx45tLGF254HP84szYt0fyVT0_jQHufM8B6lfUGD5dMjHOs0ZfaPZ5IVDZgWQ0LvvKEYitzWgkc6j0FiKNhF9-Xr9JLU1sf2m1ZKbOuUj9XR0lJg6nv7O2bIYSHSH-lugppQK6o_MIwJ8wmq7k_PbzbZYFgBNfpph-A.jpg",
+    "media": [
+      {
+        "type": "image",
+        "url": "https://cdn4.telesco.pe/file/E4KSaDA0zz_bekzRy_WbgfHsBrJ--ACBloumVCGGN2LCOno3cnxodR42vXDNY2sEhh51Jv8ryAYAElfPnDhjXOMmWQZ_pZ5lmcm8Wit5MREp5BFKI2xN9LJrCiK1S4yDAW-HwhRt_8xCEHKwh9YxNdz-dNHlenmjuoaNqlcswEKyhec46ZMCx45tLGF254HP84szYt0fyVT0_jQHufM8B6lfUGD5dMjHOs0ZfaPZ5IVDZgWQ0LvvKEYitzWgkc6j0FiKNhF9-Xr9JLU1sf2m1ZKbOuUj9XR0lJg6nv7O2bIYSHSH-lugppQK6o_MIwJ8wmq7k_PbzbZYFgBNfpph-A.jpg",
+        "expires_at": null,
+        "thumbnail_url": null,
+        "width": 800,
+        "height": 524,
+        "duration_ms": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": 6530000,
+      "like_count": 456900,
+      "comment_count": null,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "telegram": {
+        "message_id": 536,
+        "channel_id": "1006503122",
+        "signature": "Pavel Durov",
+        "sender_name": null,
+        "is_edited": false,
+        "forwarded_from": null,
+        "reply_to": null,
+        "reactions": [
+          {
+            "emoji": null,
+            "custom_emoji_id": null,
+            "is_paid": true,
+            "count": 49300
+          },
+          {
+            "emoji": null,
+            "custom_emoji_id": "5373223594484587136",
+            "is_paid": false,
+            "count": 276000
+          },
+          "… 2 more item(s) truncated"
+        ],
+        "link_preview": null,
+        "poll": null,
+        "document": null,
+        "links": [],
+        "buttons": []
+      }
+    },
+    "approximate_fields": [
+      "metrics.view_count",
+      "metrics.like_count",
+      "… 1 more item(s) truncated"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42d23d7967a1d4ed00650a38cf",
+    "platform": "telegram",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 154,
+    "fetched_at": "2026-12-03T18:55:19Z",
+    "input": {
+      "kind": "post",
+      "id": "durov/536",
+      "url": "https://t.me/durov/536"
+    },
+    "credits_remaining": 19998,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "29229674296674476",
+      "url": "https://www.facebook.com/events/29229674296674476/",
+      "name": "Florida Classic ROCKERS together at CJ's Backstage! FREE SHOW",
+      "description": null,
+      "status": "scheduled",
+      "start_at": "2026-12-06T02:00:00Z",
+      "end_at": null,
+      "time_zone": null,
+      "utc_offset_minutes": -300,
+      "is_online": false,
+      "place": {
+        "id": null,
+        "name": "7022 22nd Ave N., Saint Petersburg, FL, United States, Florida 33710",
+        "url": null,
+        "address": null,
+        "city": "Saint Petersburg, Florida",
+        "country_code": null,
+        "latitude": null,
+        "longitude": null
+      },
+      "hosts": [],
+      "cover_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-6/914062126_1794971185969873_7029386263551320081_n.jpg?stp=c0.54.2048.977a_dst-jpg_tt6&cstp=mx2048x977&ctp=s640x640&_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=75d36f&_nc_ohc=vgRI9VKFywUQ7kNvwEKfnlF&_nc_oc=AdqNxAjL7Rh5F_odr94L63mL29fsGecDFq8gcwsHVc95uaQX8kEEayXhHzVxaPLoV0M&_nc_zt=23&_nc_ht=scontent-iad6-1.xx&_nc_gid=tjbTCqjfW0tGD7G03tSsfA&_nc_ss=7b389&oh=00_AQXP9WVoNrcO-Op1MX-a-BHOFFcb7e7hobnAtKKm4Cv5sA&oe=6B179E31",
+      "categories": [],
+      "ticket_url": null,
+      "parent_id": null,
+      "community_id": null,
+      "metrics": {
+        "attendee_count": 6
+      },
+      "platform_specific": {
+        "facebook": {
+          "ticket_provider": null,
+          "price_text": null,
+          "date_text": "Sat, Dec 5 at 9:00 PM EST",
+          "frequency": null,
+          "occurrence_count": null,
+          "city_id": "111326725552547",
+          "metrics": {
+            "interested_count": 75,
+            "response_count": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "hosts",
+        "categories"
+      ]
+    },
+    {
+      "platform": "facebook",
+      "id": "1699775175103471",
+      "url": "https://www.facebook.com/events/1699775175103471/",
+      "name": "First Friday St Pete Presents City Loud",
+      "description": null,
+      "status": "scheduled",
+      "start_at": "2026-12-04T23:00:00Z",
+      "end_at": null,
+      "time_zone": null,
+      "utc_offset_minutes": -300,
+      "is_online": false,
+      "place": {
+        "id": null,
+        "name": "First Friday St Pete",
+        "url": null,
+        "address": null,
+        "city": "Saint Petersburg, Florida",
+        "country_code": null,
+        "latitude": null,
+        "longitude": null
+      },
+      "hosts": [],
+      "cover_url": "https://scontent-iad3-2.xx.fbcdn.net/v/t39.30808-6/907566747_1521840473177307_6694516120648748877_n.jpg?stp=c0.29.1920.917a_dst-jpg_tt6&cstp=mx1920x917&ctp=s640x640&_nc_cat=105&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=75d36f&_nc_ohc=cdy-sLQQDqMQ7kNvwE3U_PA&_nc_oc=Adrk0mOOtWzOE33_vFRuJHsxtWMSoVOQL5z4SmNi02PUU1sBi7vT9iicboOGzbuzTdM&_nc_zt=23&_nc_ht=scontent-iad3-2.xx&_nc_gid=tjbTCqjfW0tGD7G03tSsfA&_nc_ss=7b389&oh=00_AQWyn6Bmi4Wtd29K4XyQkkXrXyG3v8t0G896R5qrU1P-hA&oe=6B177A63",
+      "categories": [],
+      "ticket_url": null,
+      "parent_id": null,
+      "community_id": null,
+      "metrics": {
+        "attendee_count": 25
+      },
+      "platform_specific": {
+        "facebook": {
+          "ticket_provider": null,
+          "price_text": null,
+          "date_text": "Fri, Dec 4 at 6:00 PM EST",
+          "frequency": null,
+          "occurrence_count": null,
+          "city_id": "111326725552547",
+          "metrics": {
+            "interested_count": 433,
+            "response_count": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "hosts",
+        "categories"
+      ]
+    },
+    "… 10 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNegkA4njMyQ2ukJxpZlonCVgVutdcFg3sZ81GFYbo1Rcy4XFQlHtnz66EvX1_xYpV3ivWUUW0m7x3OSeHMLPcT3qTMi0JcmgrGdyZPBXoYHakdJF21LJH2aR4FK8qR7vR87-Wt8m08hV2jdGX_lJjcxuEFU7-4DaYt3ns7RGs7SLorSoKvGIiyLCtVZyqwoMbCH-jQ5fI8IzvL-O00S97p9nrYWcjNoXx6jyGNVWrexKtEIwYRfTHohC6_UM-vF2wxgMnmK6l9X9Qbk-3gzfcxN_AkAnRM0WV96DB7FTSwMDgs9vEmqbl4lhotmQv5V-d2oELzvEj1phjPpSZR1_waA-X-wZe0nwIqjDEia0ncxNp0z5GJa7jhplhNgHIksawp8GOO5oTYCaHGdLBU6bOQz7TNdEP4d2k0ptCa-_9oeAg9vJ-1UI-IIYrdA2gkhkp_UbdwHzFROJ58TBwXS5a2VIQn7WWdacH_OW0vithX1IXofq… [1162 chars total]",
+    "next_cursor_expires_at": "2026-12-03T21:54:37Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d422e1f7675856efd878cb997ba",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 454,
+    "fetched_at": "2026-12-03T18:54:37Z",
+    "input": {
+      "kind": "place",
+      "id": "111326725552547",
+      "url": "https://www.facebook.com/events/explore/-/111326725552547/"
+    },
+    "credits_remaining": 20036,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

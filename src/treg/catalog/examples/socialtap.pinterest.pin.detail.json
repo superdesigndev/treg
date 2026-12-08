@@ -1,0 +1,106 @@
+{
+  "data": {
+    "platform": "pinterest",
+    "id": "424605071146283650",
+    "url": "https://www.pinterest.com/pin/424605071146283650/",
+    "type": "video",
+    "platform_type": "idea_pin",
+    "title": "Holiday Star Nails Tutorial - trendy nails, fall nails, Christmas nails, nail inspo, nail art",
+    "text": "Follow @OverglowEdit for more nail inspo! Holiday nails, star nails, diy nail art, star nail art, fun holiday nails, holiday party nails",
+    "link_url": null,
+    "language": null,
+    "published_at": "2026-11-06T16:28:27Z",
+    "author": {
+      "id": "424605208526455283",
+      "username": "pinterest",
+      "display_name": "Pinterest",
+      "url": "https://www.pinterest.com/pinterest/",
+      "avatar_url": "https://i.pinimg.com/280x280_RS/1c/b5/61/1cb561c8e7b9c709f78d110a4b5f0863.jpg",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": 15533,
+    "thumbnail_url": "https://i.pinimg.com/originals/bb/be/20/bbbe20442a8eb79de9959519808c2506.jpg",
+    "media": [
+      {
+        "type": "video",
+        "url": "https://v1.pinimg.com/videos/mc/720p/13/cb/ac/13cbacafb8cf248f7734f941ab31301f.mp4",
+        "expires_at": null,
+        "thumbnail_url": "https://i.pinimg.com/videos/thumbnails/originals/13/cb/ac/13cbacafb8cf248f7734f941ab31301f.0000000.jpg",
+        "width": 1080,
+        "height": 1920,
+        "duration_ms": 15533,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [
+      "overglowedit"
+    ],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": false,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": null,
+      "like_count": 245,
+      "comment_count": 2,
+      "share_count": 0,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": 540
+    },
+    "platform_specific": {
+      "pinterest": {
+        "link_url": null,
+        "domain": null,
+        "board": {
+          "id": "424605139808130646",
+          "title": "Easy and chic holiday nail ideas",
+          "url": "https://www.pinterest.com/pinterest/easy-and-chic-holiday-nail-ideas/"
+        },
+        "original_pinner": {
+          "id": "101683041495156533",
+          "username": "overglowedit",
+          "display_name": "Overglow Edit",
+          "url": "https://www.pinterest.com/overglowedit/",
+          "avatar_url": "https://i.pinimg.com/280x280_RS/cb/9a/d8/cb9ad83a486ef2ed5348c999dbb56564.jpg",
+          "is_verified": false
+        },
+        "author_follower_count": 6273964,
+        "is_author_verified_merchant": false,
+        "is_repin": true,
+        "repin_count": 13,
+        "dominant_color": "#7b7169",
+        "rich_type": null,
+        "interests": [
+          "Nails 2023 Trends Stars",
+          "Summer Star Nail Designs",
+          "… 7 more item(s) truncated"
+        ],
+        "caption_languages": [],
+        "is_ad": false
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43319e7971b7cdcd55fc8fc77e",
+    "platform": "pinterest",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 308,
+    "fetched_at": "2026-12-03T18:55:43Z",
+    "input": {
+      "kind": "post",
+      "id": "424605071146283650",
+      "url": "https://www.pinterest.com/pin/424605071146283650/"
+    },
+    "credits_remaining": 19970,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

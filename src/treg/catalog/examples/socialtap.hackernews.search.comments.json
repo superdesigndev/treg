@@ -1,0 +1,108 @@
+{
+  "data": [
+    {
+      "platform": "hackernews",
+      "id": "9948436",
+      "post_id": "9946625",
+      "parent_id": "9947256",
+      "url": "https://news.ycombinator.com/item?id=9948436",
+      "text": "\"Interesting, but in most circumstances I think this falls into the \"too clever\" category. As with most of C++'s weirder features, you really only want to use them when you absolutely have to.\"\n\nThe C++ committee has been trying to get ownership semantics to work right for about 20 years now. Remember auto_ptr? They've piled hacks on top of of hacks, and it almost works.  Almost.\n\nThe Rust borrow checker is the right way to do this. Rust has a clear conceptual model of ownership and a way to enf… [794 chars total]",
+      "author": {
+        "id": "Animats",
+        "username": "Animats",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=Animats",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "published_at": "2015-07-25T18:14:21Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": null,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "hackernews": {
+          "depth": null,
+          "is_deleted": false,
+          "is_dead": false,
+          "story": {
+            "title": "Std::shared_ptr's secret constructor",
+            "link_url": "https://www.justsoftwaresolutions.co.uk/cplusplus/shared-ptr-secret-constructor.html",
+            "points": null,
+            "comment_count": null,
+            "published_at": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "hackernews",
+      "id": "9858523",
+      "post_id": "9851685",
+      "parent_id": "9853004",
+      "url": "https://news.ycombinator.com/item?id=9858523",
+      "text": "You're confusing \"sophisticated\" with \"annoying or difficult to use\". Boilerplate generators are annoying, and Valgrind is difficult to use, but they're unrefined: they solve problems that are best avoided than solved.\n\nA better measure of sophistication is how much bang you get for the buck, and how much of this bang is made possible by the language itself.\n\nIn my opinion, the best example of this is GHCi: Using GHCi almost feels like asking the computer \"Is what I'm doing right?\". GHCi itself … [1503 chars total]",
+      "author": {
+        "id": "catnaroek",
+        "username": "catnaroek",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=catnaroek",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "published_at": "2015-07-09T15:42:52Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": null,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "hackernews": {
+          "depth": null,
+          "is_deleted": false,
+          "is_dead": false,
+          "story": {
+            "title": "Ruby Is Defined by Terrible Tools",
+            "link_url": "http://devblog.avdi.org/2015/07/08/ruby-is-defined-by-terrible-tools/",
+            "points": null,
+            "comment_count": null,
+            "published_at": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gBPoky07kHjRGmcOYh0DnAn4bqWz62jp2tNRRafQUbdhI7gW7gRdWUmd8PpYYwl4NiB0go1lJS6Qtf7WbhGvRkwKS9eBOgGzMIWfWK3RtzHxQo3VhylQG3yYFf5FDuvHTrtxcEVG2islI0-I24CyRmplpZI2wt3SB9yxgsbW23OuJ-xXFo35iTa-cfD9dYIpQ_Y5dIfMDVImnLx0rtl63ungWRBC4jtEZQeEX9JZxbCTzFwvIXK5HGMAoDAWlPPW91NGiUuqvJcVniXmnac7xAblDWFPeWCU529BElkx8D4oCElbcjokWDPMgPKq8bnVNNe1kOTNst_Sy-_h4w-v8uL5LQz3WfLuNkow5C54aaPh3Rir0B8Bl9CtOGCKRLHtttQNwQSXSnhD7pnSwb-LE5GZWcp1boCzft1mz3tg0ctpz1E0QLJJL9p_4TfD2Sk8lnqsOF3UHCpuOucNg7tp-wF6rCm7csnqVnyekDBu93d4hqMTS… [835 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:20Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43bfc17c5a9e6b06cd7de48e8d",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 395,
+    "fetched_at": "2026-12-03T18:56:20Z",
+    "input": null,
+    "credits_remaining": 19905,
+    "client_request_id": null,
+    "warnings": []
+  }
+}
