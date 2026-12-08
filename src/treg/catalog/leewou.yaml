@@ -22,7 +22,7 @@ endpoints:
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
-        filters: {type: object, required: false, note: "{creator: {...}, content: {...}, audience: {...}}, e.g. creator.followers {min, max}, creator.engagement_rate {min} (per follower on Instagram, per view on TikTok and YouTube), creator.locations [\"France\"], content.keywords \"vegan recipes\", audience.locations [{location, min_share}], audience.gender {value, min_share}, audience.ages [{range, min_share}]. Place names work as locations. Interest and brand filters are Instagram-only. Audience shares are fractions (0.3 = 30%)", example: {creator: {followers: {min: 20000, max: 300000}}, audience: {locations: [{location: "United States", min_share: 0.3}]}}}
+        filters: {type: object, required: false, note: "{creator: {...}, content: {...}, audience: {...}}, e.g. creator.followers {min, max}, creator.engagement_rate {min} (per follower on Instagram, per view on TikTok and YouTube), creator.locations [\"France\"], content.keywords \"vegan recipes\", audience.locations [{location, min_share}], audience.gender {value, min_share}, audience.ages [{range, min_share}]. Place names work as locations. Interest and brand filters are Instagram-only. Audience shares are fractions (0.3 = 30%). audience.source sets whose audience the share filters read: followers (default), engagers (likers on Instagram, commenters on YouTube; 400 on TikTok) or followers_or_engagers (either passes, so more creators match; on TikTok it reads followers and says so in warnings)", example: {creator: {followers: {min: 20000, max: 300000}}, audience: {locations: [{location: "United States", min_share: 0.3}]}}}
         sort: {type: object, required: false, note: "{by, direction}; by is followers, engagement_rate, avg_likes, avg_views, follower_growth, keyword_relevance, audience_relevance and more. Default: keyword_relevance when content.keywords is set (relevance with topics or a lookalike), else followers", example: {by: "keyword_relevance"}}
         page: {type: integer, required: false, min: 1, default: 1, example: 1}
         page_size: {type: integer, required: false, min: 1, max: 50, default: 15, note: "creators per page; each one returned costs a credit", example: 5}
@@ -89,7 +89,7 @@ endpoints:
     method: POST
     path: /creators/report
     name: "Get a creator's audience, fake followers and growth"
-    summary: "Get a creator's full report: audience and engagers by country, city, age, gender, language and interests; credibility and follower types; engagement benchmark; monthly growth; estimated post prices; top and sponsored posts; lookalikes"
+    summary: "Get a creator's full report: audience and engagers by country, city, age, gender, language and interests; credibility and follower types; engagement benchmark; monthly growth; estimated post prices; top and sponsored posts; lookalikes and notable followers, with ids and pictures"
     note: "Decide on creators with this report rather than search rows: it holds the full audience breakdown and credibility. format summary returns a compact digest sized for agents. A creator new to our index answers 202 status preparing (free): the report takes about 20 minutes, so retry after Retry-After."
     input:
       body:
@@ -136,7 +136,7 @@ endpoints:
     path: /creators/report
     name: "Get a creator's full profile, contacts and audience"
     people_data: true
-    summary: "Get everything on one creator in one call: profile and stats, published emails and links, audience by country, age, gender and interests, fake-follower share, growth, estimated post prices, top and sponsored posts, lookalikes"
+    summary: "Get everything on one creator in one call: profile and stats, published emails and links, audience by country, age, gender and interests, fake-follower share, growth, estimated post prices, top and sponsored posts, lookalikes and notable followers, with ids and pictures"
     note: "The same call as leewou.creators.analytics with every section. A creator new to our index answers 202 status preparing (free): the report takes about 20 minutes, so retry after Retry-After."
     input:
       body:
