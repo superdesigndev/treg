@@ -3763,7 +3763,8 @@ def _install_script(ad_link: str = "", channel: str = "") -> PlainTextResponse:
             .replace("{CHANNEL}", channel or "stable")
             .replace("{POSTHOG_KEY}", settings.posthog_key)
             .replace("{POSTHOG_HOST}", settings.posthog_host.rstrip("/"))
-            .replace("{BINARY_PERCENT}", str(settings.cli_binary_install_percent)))
+            .replace("{BINARY_PERCENT}", str(settings.cli_binary_install_percent))
+            .replace("{MIGRATE_PERCENT}", str(settings.cli_binary_migrate_percent)))
     return PlainTextResponse(text, media_type="text/x-shellscript; charset=utf-8")
 
 

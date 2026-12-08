@@ -1414,6 +1414,8 @@ class Settings(BaseSettings):
     cli_mirror_base_url: str = ""
     # The share of new installs `/install.sh` sends to the binary CLI (docs/context/interface/cli-binary.md).
     cli_binary_install_percent: int = Field(default=0, ge=0, le=100)
+    # The share of Python CLIs `/install.sh` moves to the binary when it runs over one (`treg update`).
+    cli_binary_migrate_percent: int = Field(default=0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both
