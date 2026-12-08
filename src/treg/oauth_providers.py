@@ -841,6 +841,37 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+SOCIALFAKTORY = OAuthProvider(
+    service="socialfaktory",
+    display_name="SocialFaktory",
+    auth_kind="key",
+    token_label="API token",
+    token_placeholder="sfp_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.socialfaktory.com/profile/api-tokens",
+    setup_action_label="Create your SocialFaktory API token",
+    setup_steps=(
+        "Sign in to SocialFaktory and open Profile, then API tokens.",
+        "Press New token. Read is always on: tick Generate to make content and Publish to "
+        "schedule, send and delete posts.",
+        "Copy the token: it is shown once.",
+    ),
+    setup_note="Reading spends no credits. Scheduling and publishing need a SocialFaktory plan, "
+               "and generating spends the account's credits.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Write posts in your brand's voice, make short videos, schedule and publish them on "
+        "8 social channels, and read how they performed."
+    ),
+    base_url="https://www.socialfaktory.com/v1",
+    docs_url="https://www.socialfaktory.com/docs/mcp",
+    probe_path="/brands",  # spends nothing; an invalid token gets a 401 {"kind":"unauthorized"} here
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4834,7 +4865,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         OPENROUTER,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        TIKHUB, SOCIALFAKTORY, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
