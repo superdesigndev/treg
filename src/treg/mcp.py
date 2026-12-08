@@ -73,10 +73,11 @@ from . import analytics, client_ip, hints, jsonshape, jsontext, mcp_skills, oaut
 from .application import catalog_find as find_app
 from .application import catalog_search as search_app
 from .application import search_experiment
+from .application.call.types import CALL_OUTCOME_SINK
 from .domain.catalog import store as catalog_store
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import printable_ascii
-from .config import get_settings
+from .config import PRIMARY_SLOT, Settings, get_settings, platform_setting_name
 from .feedback_contract import (
     FEEDBACK_DESCRIPTION, MARK_DESCRIPTION, REVIEW_ROWS_DESCRIPTION, FeedbackCategory, MarkBasis,
     MarkVerdict, ReviewUsefulness,
@@ -2751,7 +2752,12 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         except httpx.InvalidURL:
             refused("invalid_url", team_slug=slug)
             raise
-        r = await client.request(method, url, **kw)
+        outcome: dict[str, Any] = {}
+        sink_token = CALL_OUTCOME_SINK.set(outcome)
+        try:
+            r = await client.request(method, url, **kw)
+        finally:
+            CALL_OUTCOME_SINK.reset(sink_token)
 
     out: dict[str, Any] = {"status": r.status_code, "endpoint_id": endpoint_id, "body": _body(r)}
     if retry_after := r.headers.get("Retry-After"):
@@ -2830,7 +2836,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "reason": None if rendered else (reason or "error"),
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, r, surface)
+    if surface is _TEAM_SURFACE and outcome.get("local_saturated") is True and r.status_code == 503:
+        out["whose_error"] = "treg"
     _call_recovery_guidance(out, r, ep, surface)
+    _call_alternatives_guidance(out, r, ep, surface, outcome=outcome, token=token, slug=slug, ctx=ctx)
     return out
 
 
@@ -2913,6 +2922,163 @@ def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _Sur
         out["body"] = _without_purchase_pointers(out.get("body"))
         if is_balance_refusal(r.headers, out.get("body")):
             out["hint"] = surface.balance_hint
+
+
+def _format_alternative_price(cost: dict | None) -> str | None:
+    if cost is None or cost.get("varies"):
+        return None
+    if trial := cost.get("trial_calls_per_team_day"):
+        return f"free trial ({trial}/day)"
+
+    def usd_short(usd: float, *, zero: str = "free") -> str:
+        if usd == 0:
+            return zero
+        return "<$0.0001" if usd < 0.0001 else f"${usd:.3g}"
+
+    if cost.get("display_unit") and (display := cost.get("display_usd")) is not None:
+        if display == 0:
+            return "free"
+        return (f"{cost.get('display_prefix', '')}{usd_short(display)}{cost.get('display_suffix', '')}"
+                f"/{cost['display_unit']}")
+    if (rate := cost.get("rate_usd")) is not None and (rate_unit := cost.get("rate_unit")):
+        if rate == 0:
+            return "free"
+        low = cost.get("rate_usd_min")
+        if low is not None and low < rate:
+            return f"{usd_short(low, zero='$0')}-{usd_short(rate)}/{rate_unit}"
+        return f"{usd_short(rate)}/{rate_unit}"
+    usd = cost.get("usd")
+    if usd is None:
+        return None
+    if usd == 0:
+        return "free"
+    unit = {"per_call": "call", "per_result": "result", "per_success": "success"}.get(cost.get("type"), "call")
+    low = cost.get("usd_min")
+    if low is not None and low < usd:
+        return f"{usd_short(low, zero='$0')}-{usd_short(usd)}/{unit}"
+    return f"~{usd_short(usd)}/{unit}"
+
+
+def _has_servable_platform_slot(settings: Settings, provider: str, provider_spec: oauth_providers.OAuthProvider,
+                                endpoint_id: str, *, metered: bool) -> bool:
+    from .application.call import keyslots
+
+    if not settings.platform_key_for(provider):
+        return False
+    primary_setting = platform_setting_name(provider)
+    paired = provider_spec.platform_extra_setting if provider_spec.needs_extra_credential else ""
+    for slot in settings.platform_slots(provider):
+        account = None if slot.slot == PRIMARY_SLOT else f"{provider}/{slot.slot}"
+        if (settings.platform_credential(primary_setting, account)
+                and (not paired or settings.platform_credential(paired, account))
+                and not keyslots.exhausted(provider, endpoint_id, slot.slot, metered=metered)):
+            return True
+    return False
+
+
+def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
+                                surface: _SurfacePolicy, *, outcome: dict[str, Any], token: str,
+                                slug: str | None, ctx: Context | None) -> None:
+    try:
+        status = r.status_code
+        if (surface is not _TEAM_SURFACE or (status not in (424, 429) and status < 500)
+                or out.get("whose_error") != "provider" or not out.get("call_id")
+                or out.get("replayed") or r.headers.get("X-Treg-Idempotent-Replay")
+                or out.get("routed_tool") or out.get("suggestion")
+                or r.headers.get("X-Treg-Result-State") == "empty"
+                or ep is None or ep.get("kind") in ("routed", "utility")
+                or not (capability := ep.get("capability"))):
+            return
+        if (_caller_end_user.get() is not None
+                or (ctx is not None and _inbound_end_user(ctx) is not None)):
+            return
+        if (not outcome or outcome.get("resolved_endpoint_id") != ep["id"]
+                or outcome.get("capability_pinned") or outcome.get("public_demo")
+                or not outcome.get("reached_provider")):
+            return
+
+        from .application.call.resolve import anonymous_served, async_utility
+        from .domain.capacity import marks as capacity_marks
+
+        if async_utility(ep):
+            return
+        cat = catalog_store.load()
+        settings = get_settings()
+        own_tool_names = outcome.get("own_tool_names") or frozenset()
+        candidates: list[tuple[dict, dict | None]] = []
+        for alt in cat.for_capability(capability):
+            provider = alt["provider"]
+            if (alt["id"] == ep["id"] or provider == ep.get("provider")
+                    or alt.get("capability") != capability or alt["id"] in own_tool_names
+                    or alt.get("kind") in ("routed", "utility") or async_utility(alt)
+                    or not _catalog_recovery_visible(alt, surface)):
+                continue
+            cost = anonymous_served(alt)
+            if cost is None:
+                provider_spec = oauth_providers.get(provider)
+                if (alt.get("platform_auth") == "anonymous"
+                        or provider_spec is None or not provider_spec.uses_pasted_secret
+                        or not cat.platform_eligible(alt)):
+                    continue
+                cost = cat.cost_view(alt.get("cost"), provider)
+                metered = capacity_marks.spends_balance(str((cost or {}).get("type") or "per_call"))
+                if not _has_servable_platform_slot(settings, provider, provider_spec, alt["id"], metered=metered):
+                    continue
+            candidates.append((alt, cost))
+        if not candidates:
+            return
+
+        reader = _endpoint_observation_reader
+        observations = reader.peek_many([alt["id"] for alt, _ in candidates]) if reader is not None else {}
+
+        def sibling_rank(candidate: tuple[dict, dict | None]) -> tuple:
+            alt, cost = candidate
+            observed = observations.get(alt["id"], {})
+            latency = observed.get("p50_ms")
+            usd = cat.advertised_usd(cost)
+            return (catalog_store.reliability_band(observed),
+                    latency if latency is not None else math.inf,
+                    usd if usd is not None else math.inf, alt["id"])
+
+        providers: set[str] = set()
+        suggested_ids: list[str] = []
+        items: list[str] = []
+        for alt, cost in sorted(candidates, key=sibling_rank):
+            alt_id = alt["id"]
+            observed = observations.get(alt_id, {})
+            ok_rate = observed.get("ok_rate")
+            if alt["provider"] in providers or ok_rate == 0:
+                continue
+            providers.add(alt["provider"])
+            suggested_ids.append(alt_id)
+            price = _format_alternative_price(cost)
+            meta = [price] if price else []
+            if ok_rate is not None and (observed.get("decided") or observed.get("samples") or 0) >= 5:
+                meta.append(f"works {ok_rate:.0%}")
+            items.append(f"{alt_id} ({', '.join(meta)})" if meta else alt_id)
+            if len(suggested_ids) == 2:
+                break
+        if not items:
+            return
+
+        charge = (", and nothing was charged"
+                  if outcome.get("finalized") is True and r.headers.get("X-Treg-Cost-Micro") == "0"
+                  and "reserved_usd" not in out else "")
+        reason = "rate-limited the request" if status == 429 else "failed"
+        out["suggestion"] = (
+            f"This provider {reason} (HTTP {status}){charge}. "
+            f"Other providers for {capability}: {', '.join(items)}. "
+            "Their inputs differ. Call catalog_get(endpoint_id=...) for exact parameters."
+        )
+        _capture_mcp_event("mcp_alternatives_suggested", token, {
+            "endpoint_id": ep["id"],
+            "capability": capability,
+            "status_code": status,
+            "suggested_count": len(suggested_ids),
+            "suggested_ids": suggested_ids,
+        }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
+    except Exception:  # noqa: BLE001 - guidance must preserve the relayed answer
+        return
 
 
 def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None) -> str | None:

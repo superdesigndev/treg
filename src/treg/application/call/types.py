@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -11,6 +12,9 @@ from typing import (
 
 if TYPE_CHECKING:
     from ...models import Tool
+
+
+CALL_OUTCOME_SINK: ContextVar[dict[str, Any] | None] = ContextVar("treg_call_outcome_sink", default=None)
 
 
 Blame = Literal["caller", "treg", "upstream", "org_connection"]

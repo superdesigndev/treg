@@ -11,6 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import analytics
+from .application.call.types import CALL_OUTCOME_SINK
 from .call_surface import split_call_path
 from .caller_metadata import _client_of
 from .client_identity import _norm_client, mcp_host
@@ -60,6 +61,8 @@ async def _pool_saturated(request: Request, exc: Exception) -> JSONResponse:
     `500 Internal Server Error` after a 30 s wait, which an agent cannot tell from a provider bug.
     `treg_saturated` is the key a retrying client should branch on; `Retry-After` is how long to wait
     before doing so."""
+    if (sink := CALL_OUTCOME_SINK.get()) is not None:
+        sink["local_saturated"] = True
     analytics.capture_fault(exc, component="db_pool")
     resp = JSONResponse(
         {"detail": "treg's database pool is saturated — retry in a moment", "treg_saturated": True},

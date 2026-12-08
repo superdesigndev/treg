@@ -100,6 +100,21 @@ any rendered invitation in `hint` (keeping `compare` inline), while V2 keeps its
 `CallOut` output schema, never invites, and carries empty-result guidance in `hint` and
 `suggestion`.
 
+On team `/mcp/`, `call` may name up to two alternative providers in `suggestion` when the resolved
+direct catalog tool reached its provider and returned 424, 429 or 5xx with a call ID. The adapter
+reads the root call's outcome in process. It skips poll and utility calls, pinned capabilities,
+public demo teams and sessions acting for an end user. Candidates share the failed tool's primary
+capability and have either an anonymous offer or a platform account with capacity and all required
+credentials, including any paired secret. The list excludes routed, poll and utility tools, ids
+shadowed by a team tool, and tools whose cached observations show that every call failed. Ranking
+uses cached observations and advertised prices without starting a refresh or querying the database.
+The suggestion says nothing was charged only when settlement finalized at zero and the receipt
+carries no reservation.
+
+A 503 from the local database-pool saturation handler carries `whose_error: treg` on team
+`/mcp/` and keeps `retry_after`. A downstream body's `treg_saturated` field has no effect on
+attribution. V2 keeps its existing header-based attribution.
+
 When treg refuses a catalog call for a wrong HTTP method, the team `call` hint names the
 endpoint's method and tells the caller to keep its original arguments without attaching an
 example template. For a bad parameter, the team `call` tool returns a `call_template` when the
@@ -299,10 +314,11 @@ The call tools also queue `mcp_call_refused` for scope, argument and other prefl
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
 showed the invitation and why it was dropped if suppressed. Explicit `call_result` calls queue
 `mcp_call_result_called` with its mode, outcome, projection use, field count, array limit and
-outline presence. These
-events reuse the same caller attribution. Refusals take team attribution from the identity claim
-when available and endpoint details from the catalog. Invitation and read events can also use a
-team slug the tool already resolved. The events carry no caller argument text or response body.
+outline presence. When a call suggests alternative providers, `mcp_alternatives_suggested` records
+`endpoint_id`, `capability`, `status_code`, `suggested_count` and the ordered `suggested_ids`.
+These events reuse the same caller attribution and can use a team slug the tool already resolved.
+Refusals take team attribution from the identity claim when available and endpoint details from the
+catalog. The events omit caller arguments, private tool IDs and response bodies.
 
 `X-Treg-Meta` ([money](money.md)) is read off the MCP transport and forwarded, deliberately not a
 tool argument: a model asked to pass a customer id will omit it somewhere in a chain, and a billing

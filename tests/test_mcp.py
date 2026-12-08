@@ -2151,6 +2151,673 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
         assert result["hint"] == hint
 
 
+@pytest.fixture
+def provider_failure_call(monkeypatch):
+    from types import SimpleNamespace
+
+    import httpx
+
+    from treg import analytics, mcp
+    from treg.application.call.types import CALL_OUTCOME_SINK
+    from treg.config import get_settings
+    from treg.domain.catalog.store import Catalog
+    from treg.infra.catalog_observations import CachedEndpointObservationReader
+
+    capability = "example.lookup"
+
+    def endpoint(provider, variant, usd, **fields):
+        return {
+            "id": f"{provider}.lookup.{variant}", "provider": provider,
+            "capability": capability, "method": "GET",
+            "cost": {"type": "per_call" if usd else "free", "value": usd, "confidence": "documented"},
+            **fields,
+        }
+
+    endpoints = [
+        endpoint("tomba", "direct", 0.01),
+        endpoint("tomba", "same-provider", 0),
+        endpoint("hunter", "cheap", 0.015),
+        endpoint("hunter", "fast", 0.025),
+        endpoint("hunter", "utility", 0, kind="utility"),
+        endpoint("hunter", "poll", 0, resource_ownership={"requires": {"group": "job", "param": "id"}}),
+        endpoint("lusha", "direct", 0.03),
+        endpoint("apollo", "direct", 0.005),
+        endpoint("ashby", "public", 0, platform_auth="anonymous"),
+        endpoint("workable", "unsupported-public", 0),
+        endpoint("google-search-console", "oauth", 0),
+        endpoint("wiza", "paused", 0),
+        endpoint("snov", "unkeyed", 0),
+        endpoint("snov", "retired", 0, status="retired"),
+        endpoint("treg", "routed", 0, kind="routed", routed_children=["hunter.lookup.fast"]),
+    ]
+    cat = Catalog(fx={"USD": 1}, endpoints=endpoints, by_id={ep["id"]: ep for ep in endpoints})
+    monkeypatch.setattr(mcp.catalog_store, "load", lambda: cat)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "tomba,hunter,lusha,apollo,ashby,workable,wiza,snov,treg")
+    monkeypatch.setattr(settings, "paused_providers", "wiza")
+    for provider in ("tomba", "hunter", "lusha", "apollo", "wiza"):
+        monkeypatch.setattr(settings, f"platform_key_{provider}", "test-key")
+    platform_key_for = type(settings).platform_key_for
+
+    def platform_key_with_unsupported_providers(settings, provider):
+        if provider in ("workable", "google-search-console", "treg"):
+            return "test-key"
+        return platform_key_for(settings, provider)
+
+    monkeypatch.setattr(type(settings), "platform_key_for", platform_key_with_unsupported_providers)
+
+    observed = {
+        "hunter.lookup.cheap": {"ok_rate": 0.98, "p50_ms": 25, "samples": 1000},
+        "hunter.lookup.fast": {"ok_rate": 0.97, "p50_ms": 20, "samples": 1000},
+        "lusha.lookup.direct": {"ok_rate": 0.96, "p50_ms": 30, "samples": 1000},
+        "apollo.lookup.direct": {"ok_rate": 0.5, "p50_ms": 1, "samples": 1000},
+    }
+
+    class Observations:
+        calls = 0
+
+        async def get_many(self, ids):
+            self.calls += 1
+            return {eid: observed[eid] for eid in ids if eid in observed}
+
+    source = Observations()
+    now = [0.0]
+    reader = CachedEndpointObservationReader(source, clock=lambda: now[0], fresh_ttl_s=10, stale_ttl_s=30)
+    monkeypatch.setattr(mcp, "_endpoint_observation_reader", reader)
+
+    events = []
+
+    def capture(_distinct_id, event, props, *, groups):
+        if event == "mcp_alternatives_suggested":
+            events.append((props, groups))
+
+    monkeypatch.setattr(analytics, "enabled", lambda: True)
+    monkeypatch.setattr(analytics, "capture", capture)
+
+    async def resolve_org(_client):
+        return 1, "example-team", None
+
+    monkeypatch.setattr(mcp, "_resolve_org", resolve_org)
+    ctx = SimpleNamespace(headers={"authorization": "Bearer test"})
+
+    async def run(status, *, body=None, headers=None, directory=False, endpoint_id="tomba.lookup.direct",
+                  with_call_id=True, record_outcome=True, **outcome_overrides):
+        response_headers = {"X-Treg-Call-Id": "provider-call"} if with_call_id else {}
+        response_headers.update(headers or {})
+        response = httpx.Response(status, json=body if body is not None else {"error": "provider failure"},
+                                  headers=response_headers)
+        route = "/catalog/call" if directory else "/call"
+
+        def respond(request):
+            assert request.url.path == f"{route}/{endpoint_id}"
+            if record_outcome:
+                CALL_OUTCOME_SINK.get().update({
+                    "resolved_endpoint_id": endpoint_id,
+                    "capability_pinned": False,
+                    "public_demo": False,
+                    "reached_provider": True,
+                    "finalized": True,
+                    "own_tool_names": frozenset(),
+                    **outcome_overrides,
+                })
+            return response
+
+        @asynccontextmanager
+        async def api(_token, **_kwargs):
+            async with AsyncClient(transport=httpx.MockTransport(respond), base_url=mcp._INTERNAL_BASE) as client:
+                yield client
+
+        monkeypatch.setattr(mcp, "_api", api)
+        tool = mcp.directory_catalog_call_read if directory else mcp.call
+        return await tool(endpoint_id, ctx=ctx)
+
+    return SimpleNamespace(run=run, cat=cat, reader=reader, source=source, events=events, settings=settings,
+                           now=now, observed=observed)
+
+
+@pytest.mark.parametrize("status", [424, 429, 502, 503])
+async def test_provider_failure_suggests_two_distinct_providers_in_observation_order(provider_failure_call, status):
+    case = provider_failure_call
+    await case.reader.get_many(case.cat.by_id.keys())
+    await case.reader.wait_for_idle()
+    case.now[0] = 20
+
+    result = await case.run(status, headers={"X-Treg-Cost-Micro": "0"})
+    await case.reader.wait_for_idle()
+
+    assert result["whose_error"] == "provider"
+    assert result["body"] == {"error": "provider failure"}
+    assert result["call_id"] == "provider-call"
+    suggestion = result["suggestion"]
+    reason = "rate-limited the request" if status == 429 else "failed"
+    assert suggestion.startswith(f"This provider {reason} (HTTP {status})")
+    assert "nothing was charged" in suggestion
+    assert "hunter.lookup.fast (~$0.025/call, works 97%), lusha.lookup.direct (~$0.03/call, works 96%)" in suggestion
+    assert "catalog_get" in suggestion
+    (props, groups), = case.events
+    assert props["source"] == "mcp"
+    assert groups == {"team": "example-team"}
+    assert {key: props[key] for key in ("endpoint_id", "capability", "status_code", "suggested_count", "suggested_ids")} == {
+        "endpoint_id": "tomba.lookup.direct", "capability": "example.lookup", "status_code": status,
+        "suggested_count": 2, "suggested_ids": ["hunter.lookup.fast", "lusha.lookup.direct"],
+    }
+    assert case.source.calls == 1
+
+
+@pytest.mark.parametrize("expired", [False, True], ids=["cold", "expired"])
+async def test_provider_failure_uses_price_without_observations_and_preserves_charge(provider_failure_call, expired):
+    case = provider_failure_call
+    if expired:
+        await case.reader.get_many(case.cat.by_id.keys())
+        await case.reader.wait_for_idle()
+        case.now[0] = 31
+
+    result = await case.run(503, headers={"X-Treg-Cost-Micro": "1250"})
+    await case.reader.wait_for_idle()
+    assert case.source.calls == int(expired)
+    assert case.reader.counts.refresh == int(expired)
+    assert result["cost_usd"] == 0.00125
+    assert "nothing was charged" not in result["suggestion"]
+    assert "ashby.lookup.public (free), apollo.lookup.direct (~$0.005/call)" in result["suggestion"]
+
+
+@pytest.mark.parametrize("has_alternative", [True, False])
+async def test_provider_failure_only_suggests_servable_alternatives(provider_failure_call, monkeypatch, has_alternative):
+    case = provider_failure_call
+    platform_providers = "tomba,workable,wiza,snov,treg" + (",ashby" if has_alternative else "")
+    monkeypatch.setattr(case.settings, "platform_providers", platform_providers)
+    result = await case.run(503, headers={"X-Treg-Cost-Micro": "0"})
+    if has_alternative:
+        assert "nothing was charged" in result["suggestion"]
+        assert "example.lookup: ashby.lookup.public (free)." in result["suggestion"]
+        (props, _), = case.events
+        assert props["suggested_count"] == 1
+        assert props["suggested_ids"] == ["ashby.lookup.public"]
+    else:
+        assert "suggestion" not in result
+        assert case.events == []
+
+
+@pytest.mark.parametrize(("status", "headers", "body", "directory", "endpoint_id"), [
+    (429, {"X-Treg-Error": "1"}, {"detail": {"error": "team_backpressure"}}, False, "tomba.lookup.direct"),
+    (503, {"X-Treg-Routed-Tool": "treg.lookup.routed"}, None, False, "tomba.lookup.direct"),
+    (503, {"X-Treg-Idempotent-Replay": "true"}, None, False, "tomba.lookup.direct"),
+    (503, {"X-Treg-Idempotent-Replay": "1"}, None, False, "tomba.lookup.direct"),
+    (503, {"X-Treg-Result-State": "empty"}, None, False, "tomba.lookup.direct"),
+    (403, {}, None, False, "tomba.lookup.direct"),
+    (503, {}, None, False, "treg.lookup.routed"),
+    (503, {}, None, True, "tomba.lookup.direct"),
+])
+async def test_provider_failure_skips_other_guidance_and_directory(
+    provider_failure_call, status, headers, body, directory, endpoint_id,
+):
+    case = provider_failure_call
+    result = await case.run(status, headers=headers, body=body, directory=directory, endpoint_id=endpoint_id)
+    assert result["whose_error"] == ("treg" if "X-Treg-Error" in headers else "provider")
+    if "X-Treg-Routed-Tool" in headers:
+        assert "then call treg.lookup.routed for automatic fallback." in result["suggestion"]
+        assert "Other providers" not in result["suggestion"]
+    else:
+        assert "suggestion" not in result
+    assert case.events == []
+
+
+@pytest.mark.parametrize(("status", "headers", "charge_sentence"), [
+    (503, {"X-Treg-Cost-Micro": "0"}, True),
+    (503, {}, False),
+    (424, {"X-Treg-Cost-Micro": "1250"}, False),
+    (503, {"X-Treg-Cost-Micro": "0", "X-Treg-Reserved-Micro": "1250"}, False),
+], ids=["settled-free", "own-key", "billed-dependency-failure", "async-hold"])
+async def test_provider_failure_charge_wording_follows_receipt(provider_failure_call, status, headers, charge_sentence):
+    result = await provider_failure_call.run(status, headers=headers)
+    assert ("nothing was charged" in result["suggestion"]) is charge_sentence
+    if status == 424:
+        assert result["cost_usd"] == 0.00125
+    if "X-Treg-Reserved-Micro" in headers:
+        assert result["reserved_usd"] == 0.00125
+
+
+async def test_provider_failure_without_call_id_has_no_alternatives(provider_failure_call):
+    result = await provider_failure_call.run(500, body="Internal Server Error", with_call_id=False)
+    assert "call_id" not in result
+    assert "suggestion" not in result
+    assert provider_failure_call.events == []
+
+
+async def test_provider_failure_body_does_not_override_catalog_suggestions(provider_failure_call):
+    body = {"alternatives": ["upstream-option"]}
+    result = await provider_failure_call.run(503, body=body)
+    assert result["body"] == body
+    assert "catalog_get" in result["suggestion"]
+    assert len(provider_failure_call.events) == 1
+
+
+async def test_provider_failure_without_outcome_has_no_alternatives(provider_failure_call):
+    result = await provider_failure_call.run(503, record_outcome=False)
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert provider_failure_call.events == []
+
+
+async def test_treg_saturation_preserves_retry_after(provider_failure_call):
+    result = await provider_failure_call.run(
+        503, body={"treg_saturated": True}, headers={"Retry-After": "2"}, local_saturated=True,
+    )
+    assert result["whose_error"] == "treg"
+    assert result["retry_after"] == "2"
+    assert "suggestion" not in result
+    assert provider_failure_call.events == []
+
+
+async def test_provider_failure_excludes_utility_tools_and_polls(provider_failure_call, monkeypatch):
+    case = provider_failure_call
+    monkeypatch.setattr(case.settings, "platform_providers", "tomba,hunter")
+    result = await case.run(503)
+    assert "hunter.lookup.cheap" in result["suggestion"]
+    assert "hunter.lookup.utility" not in result["suggestion"]
+    assert "hunter.lookup.poll" not in result["suggestion"]
+
+
+@pytest.mark.parametrize("samples", [{"samples": 4}, {"decided": 4, "samples": 1000}])
+async def test_provider_failure_uses_only_supported_reliability_labels(provider_failure_call, monkeypatch, samples):
+    case = provider_failure_call
+    monkeypatch.setattr(case.settings, "platform_providers", "tomba,hunter,lusha")
+    case.observed["hunter.lookup.cheap"]["ok_rate"] = 0
+    case.observed["hunter.lookup.fast"]["ok_rate"] = 0
+    case.observed["lusha.lookup.direct"].update(samples)
+    await case.reader.get_many(case.cat.by_id)
+    await case.reader.wait_for_idle()
+
+    result = await case.run(503)
+    assert "lusha.lookup.direct" in result["suggestion"]
+    assert "hunter.lookup" not in result["suggestion"]
+    assert "works" not in result["suggestion"]
+    assert case.events[0][0]["suggested_ids"] == ["lusha.lookup.direct"]
+
+
+async def test_provider_failure_can_suggest_without_observation_reader_or_analytics(provider_failure_call, monkeypatch):
+    from treg import analytics, mcp
+
+    case = provider_failure_call
+    monkeypatch.setattr(mcp, "_endpoint_observation_reader", None)
+    monkeypatch.setattr(analytics, "enabled", lambda: False)
+    result = await case.run(503)
+    assert "ashby.lookup.public (free), apollo.lookup.direct (~$0.005/call)" in result["suggestion"]
+    assert case.source.calls == 0
+    assert case.events == []
+
+
+async def test_alternatives_failure_preserves_call_receipt(provider_failure_call, monkeypatch):
+    case = provider_failure_call
+
+    def unavailable(_ids):
+        raise RuntimeError("observation cache unavailable")
+
+    monkeypatch.setattr(case.reader, "peek_many", unavailable)
+    result = await case.run(424, headers={"X-Treg-Cost-Micro": "1250"})
+    assert result["call_id"] == "provider-call"
+    assert result["cost_usd"] == 0.00125
+    assert result["body"] == {"error": "provider failure"}
+    assert "suggestion" not in result
+    assert case.events == []
+
+
+@pytest.mark.parametrize(("cost", "label"), [
+    (None, None),
+    ({"usd": 0.1, "varies": True}, None),
+    ({"usd": None}, None),
+    ({"usd": 0}, "free"),
+    ({"usd": 0, "trial_calls_per_team_day": 3}, "free trial (3/day)"),
+    ({"usd": 2.5, "display_usd": 0.005, "display_unit": "page"}, "$0.005/page"),
+    ({"display_usd": 0.005, "display_unit": "page", "display_prefix": "up to ", "display_suffix": "+"},
+     "up to $0.005+/page"),
+    ({"usd": 0.000016, "type": "per_result"}, "~<$0.0001/result"),
+    ({"usd": 0.12, "usd_min": 0.03, "type": "per_success"}, "$0.03-$0.12/success"),
+    ({"usd": 1, "rate_usd": 0.02, "rate_usd_min": 0.006, "rate_unit": "second"}, "$0.006-$0.02/second"),
+    ({"usd": 1, "rate_usd": 0.02, "rate_usd_min": 0.02, "rate_unit": "second"}, "$0.02/second"),
+])
+def test_format_alternative_price(cost, label):
+    from treg.mcp import _format_alternative_price
+
+    assert _format_alternative_price(cost) == label
+
+
+_FAILING_CATALOG_ENDPOINT = "tomba.people.email.find"
+_PROVIDER_FAILURE_BODY = {"error": "provider unavailable"}
+
+
+@pytest.fixture
+async def catalog_provider_failure(clients, monkeypatch):
+    from types import SimpleNamespace
+
+    import httpx
+
+    from treg import analytics
+    from treg.config import get_settings
+    from treg.domain import money
+    from treg.infra.db import session_maker
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "routed_discovery", "off")
+    monkeypatch.setattr(settings, "platform_providers", "tomba,hunter,anymailfinder")
+    for provider in ("tomba", "tomba_secret", "hunter", "anymailfinder"):
+        monkeypatch.setattr(settings, f"platform_key_{provider}", "test-key")
+    token = clients.headers["X-Treg-Token"]
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        await money.grant(db, org_id, amount_micro=1_000_000, kind="promotional")
+        await db.commit()
+
+    events = []
+    seen = []
+
+    def capture(_distinct_id, event, props, *, groups=None):
+        if event == "mcp_alternatives_suggested":
+            events.append(props)
+
+    monkeypatch.setattr(analytics, "enabled", lambda: True)
+    monkeypatch.setattr(analytics, "capture", capture)
+
+    async def call(headers=None, *, endpoint_id=_FAILING_CATALOG_ENDPOINT, query=None, directory=False,
+                   status=503, body=None, response_headers=None):
+        def upstream(request):
+            seen.append(request)
+            payload = _PROVIDER_FAILURE_BODY if body is None else body
+            return httpx.Response(
+                status, headers={"Content-Type": "application/json", **(response_headers or {})},
+                stream=httpx.ByteStream(json.dumps(payload).encode()),
+            )
+
+        args = {
+            "endpoint_id": endpoint_id,
+            "query": {"domain": "example.com", "full_name": "Example Person"} if query is None else query,
+        }
+        async with AsyncClient(transport=httpx.MockTransport(upstream)) as upstream_client:
+            with monkeypatch.context() as patch:
+                patch.setattr(app.state, "http", upstream_client)
+                if directory:
+                    from test_mcp_directory import _call_tool as directory_call_tool, paired_mcp_session
+
+                    async with paired_mcp_session() as client:
+                        return await directory_call_tool(client, "catalog_call_read", args, token)
+                async with mcp_session(clients) as client:
+                    client.headers.update(headers or {})
+                    return await _call_tool(client, "call", args, token)
+
+    return SimpleNamespace(call=call, org_id=org_id, seen=seen, events=events, settings=settings)
+
+
+@pytest.mark.parametrize("exhausted", [False, True], ids=["available", "exhausted"])
+async def test_mcp_catalog_provider_failure_suggests_only_available_providers(catalog_provider_failure, exhausted):
+    from datetime import timedelta
+
+    from treg import ratestore
+    from treg.domain.capacity.policy import LatestState
+    from treg.domain.capacity.sweep import STATE_NS, state_key
+    from treg.domain.capacity.view import view as capacity_view
+    from treg.infra.db import session_maker
+    from treg.timeutil import utcnow_naive
+
+    case = catalog_provider_failure
+    if exhausted:
+        now = utcnow_naive()
+        state = LatestState(provider="hunter", remaining=0, unit="credit", observed_at=now,
+                            confidence="observed", exhausted_until=now + timedelta(minutes=5), health="exhausted")
+        async with session_maker() as db:
+            await ratestore.kv_put(db, STATE_NS, state_key("hunter"), state.to_json(), ttl_s=300)
+            await db.commit()
+        await capacity_view.load(force=True)
+        assert capacity_view.is_exhausted("hunter", "hunter.people.email.find")
+
+    result = await case.call()
+    assert len(case.seen) == 1
+    assert result["status"] == 503
+    assert result["whose_error"] == "provider"
+    assert result["body"] == _PROVIDER_FAILURE_BODY
+    assert result["call_id"]
+    assert result["cost_usd"] == 0
+    assert "nothing was charged" in result["suggestion"]
+    assert "anymailfinder.people.email.find" in result["suggestion"]
+    assert ("hunter.people.email.find" in result["suggestion"]) is not exhausted
+    [event] = case.events
+    assert event["endpoint_id"] == _FAILING_CATALOG_ENDPOINT
+    assert event["capability"] == "people.email.find"
+    assert event["status_code"] == 503
+    expected = {"anymailfinder.people.email.find"}
+    if not exhausted:
+        expected.add("hunter.people.email.find")
+    assert set(event["suggested_ids"]) == expected
+    assert event["suggested_count"] == len(expected)
+
+
+@pytest.mark.parametrize("session", ["own-tool", "capability-pin", "public-demo", "end-user"])
+async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clients, catalog_provider_failure, session):
+    from treg.infra.db import session_maker
+    from treg.models import CapabilityPin, EndUser, Org
+
+    case = catalog_provider_failure
+    headers = {}
+    if session == "own-tool":
+        response = await clients.post("/tools", json={"name": _FAILING_CATALOG_ENDPOINT, "base_url": "http://upstream"})
+        assert response.status_code == 200, response.text
+    elif session == "public-demo":
+        response = await clients.post("/secrets", json={"name": "tomba", "value": "test-team-key"})
+        assert response.status_code == 200, response.text
+
+    async with session_maker() as db:
+        org = await db.get(Org, case.org_id)
+        if session == "capability-pin":
+            db.add(CapabilityPin(org_id=org.id, capability="people.email.find", provider="tomba"))
+        elif session == "public-demo":
+            org.public_demo = True
+        elif session == "end-user":
+            org.end_users_enabled = True
+            db.add(EndUser(org_id=org.id, external_id="example-user"))
+            headers["X-Treg-End-User"] = "example-user"
+        await db.commit()
+
+    result = await case.call(headers)
+    [request] = case.seen
+    assert (request.url.host == "upstream") is (session == "own-tool")
+    assert result["status"] == 503
+    assert result["whose_error"] == "provider"
+    assert result["body"] == _PROVIDER_FAILURE_BODY
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert case.events == []
+
+
+@pytest.mark.parametrize("lost_receipt", [False, True], ids=["confirmed", "commit-receipt-lost"])
+async def test_mcp_provider_424_charge_wording_follows_settlement(catalog_provider_failure, monkeypatch, lost_receipt):
+    from treg.domain import money
+    from treg.infra.db import session_maker
+
+    case = catalog_provider_failure
+    monkeypatch.setattr(case.settings, "platform_providers", "harvestapi,scrapecreators")
+    monkeypatch.setattr(case.settings, "platform_key_harvestapi", "test-key")
+    monkeypatch.setattr(case.settings, "platform_key_scrapecreators", "test-key")
+
+    if lost_receipt:
+        settle = money.settle_in_transaction
+
+        async def lose_receipt(db, *args, **kwargs):
+            charged = await settle(db, *args, **kwargs)
+            commit = db.commit
+
+            async def commit_without_receipt():
+                await commit()
+                raise ConnectionError("settlement commit receipt lost")
+
+            monkeypatch.setattr(db, "commit", commit_without_receipt)
+            return charged
+
+        monkeypatch.setattr(money, "settle_in_transaction", lose_receipt)
+
+    async with session_maker() as db:
+        before = await money.balance_of(db, case.org_id)
+
+    body = {"error": "dependency failed", "cost": 0.00125}
+    result = await case.call(endpoint_id="harvestapi.linkedin.user.profile",
+                             query={"publicIdentifier": "example"}, status=424, body=body)
+
+    async with session_maker() as db:
+        charged = before - await money.balance_of(db, case.org_id)
+    assert charged == money.with_margin(1250)
+    assert len(case.seen) == 1
+    assert result["status"] == 424
+    assert result["whose_error"] == "provider"
+    assert result["body"] == body
+    assert result["cost_usd"] == (0 if lost_receipt else charged / 1_000_000)
+    assert "scrapecreators.linkedin.user.profile" in result["suggestion"]
+    assert "nothing was charged" not in result["suggestion"]
+
+
+async def test_mcp_provider_failure_does_not_call_a_zero_reservation_uncharged(catalog_provider_failure, monkeypatch):
+    from treg.application.call import service
+
+    set_header = service._set_response_header
+
+    def with_zero_reservation(response, name, value=None):
+        return set_header(response, name, "0" if name == "X-Treg-Reserved-Micro" else value)
+
+    monkeypatch.setattr(service, "_set_response_header", with_zero_reservation)
+    result = await catalog_provider_failure.call()
+    assert result["status"] == 503
+    assert result["reserved_usd"] == 0
+    assert "cost_usd" not in result
+    assert "nothing was charged" not in result["suggestion"]
+
+
+async def test_mcp_provider_failure_excludes_alternatives_indexed_under_a_secondary_capability(
+    catalog_provider_failure, monkeypatch,
+):
+    from treg.infra.db import session_maker
+    from treg.models import CapabilityPin
+
+    case = catalog_provider_failure
+    monkeypatch.setattr(case.settings, "platform_providers", "apollo,harvestapi,hunter")
+    monkeypatch.setattr(case.settings, "platform_key_apollo", "test-key")
+    monkeypatch.setattr(case.settings, "platform_key_harvestapi", "test-key")
+    async with session_maker() as db:
+        db.add(CapabilityPin(org_id=case.org_id, capability="linkedin.user.profile", provider="scrapecreators"))
+        await db.commit()
+
+    result = await case.call(endpoint_id="apollo.people.enrich", query={"email": "person@example.com"})
+    assert len(case.seen) == 1
+    assert result["status"] == 503
+    assert "hunter." in result["suggestion"]
+    assert "harvestapi.linkedin.user.profile" not in result["suggestion"]
+    [event] = case.events
+    assert event["suggested_count"] == 1
+    assert event["suggested_ids"][0].startswith("hunter.")
+
+
+async def test_mcp_failed_poll_does_not_suggest_a_new_search(catalog_provider_failure, monkeypatch):
+    from treg.infra.db import session_maker
+    from treg.models import AsyncResourceRecord
+
+    case = catalog_provider_failure
+    endpoint_id = "enrow.people.email.find.get"
+    monkeypatch.setattr(case.settings, "platform_providers", "enrow,hunter")
+    monkeypatch.setattr(case.settings, "platform_key_enrow", "test-key")
+    async with session_maker() as db:
+        db.add(AsyncResourceRecord(org_id=case.org_id, provider="enrow", resource_kind=f"poll:{endpoint_id}",
+                                   resource_id="test-search", source_call_id="test-submission"))
+        await db.commit()
+
+    result = await case.call(endpoint_id=endpoint_id, query={"id": "test-search"})
+    [request] = case.seen
+    assert request.method == "GET"
+    assert request.url.params["id"] == "test-search"
+    assert result["status"] == 503
+    assert result["whose_error"] == "provider"
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert case.events == []
+
+
+async def test_mcp_provider_failure_excludes_alternatives_shadowed_by_team_tools(clients, catalog_provider_failure):
+    case = catalog_provider_failure
+    shadowed = "hunter.people.email.find"
+    response = await clients.post("/tools", json={"name": shadowed, "base_url": "http://upstream"})
+    assert response.status_code == 200, response.text
+
+    result = await case.call()
+    assert result["status"] == 503
+    assert shadowed not in result["suggestion"]
+    assert "anymailfinder.people.email.find" in result["suggestion"]
+    [event] = case.events
+    assert event["suggested_ids"] == ["anymailfinder.people.email.find"]
+
+
+@pytest.mark.parametrize(("account", "available"), [
+    ("missing-pair", False), ("primary-pair", True), ("backup-missing-pair", False), ("backup-pair", True),
+])
+async def test_mcp_provider_failure_requires_a_complete_paired_account(
+    catalog_provider_failure, monkeypatch, account, available,
+):
+    case = catalog_provider_failure
+    monkeypatch.setattr(case.settings, "platform_providers", "hunter,tomba")
+    monkeypatch.setattr(case.settings, "platform_key_tomba_secret", "test-pair" if account == "primary-pair" else "")
+    backup = {"platform_key_tomba": "test-backup-key"}
+    if account == "backup-pair":
+        backup["platform_key_tomba_secret"] = "test-backup-pair"
+    accounts = {"tomba": {"backup": backup}} if account.startswith("backup") else {}
+    monkeypatch.setattr(case.settings, "platform_accounts", json.dumps(accounts))
+
+    result = await case.call(endpoint_id="hunter.people.email.find")
+    assert len(case.seen) == 1
+    assert result["status"] == 503
+    if available:
+        assert "tomba." in result["suggestion"]
+        [event] = case.events
+        assert event["suggested_ids"][0].startswith("tomba.")
+    else:
+        assert "suggestion" not in result
+        assert case.events == []
+
+
+@pytest.mark.parametrize("directory", [False, True], ids=["team", "directory"])
+async def test_mcp_call_distinguishes_pool_saturation_from_provider_failure(
+    catalog_provider_failure, monkeypatch, directory,
+):
+    from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+    from treg.application.call import service
+
+    async def no_pool_slot(*args, **kwargs):
+        raise PoolTimeoutError("database pool timed out")
+
+    case = catalog_provider_failure
+    monkeypatch.setattr(service, "resolve_marketplace_target", no_pool_slot)
+    result = await case.call(directory=directory)
+    assert result["status"] == 503
+    assert result["whose_error"] == ("provider" if directory else "treg")
+    assert result["body"]["treg_saturated"] is True
+    assert result["retry_after"] == "2"
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert case.seen == case.events == []
+
+
+async def test_mcp_team_tool_preserves_downstream_treg_saturation(clients, catalog_provider_failure):
+    case = catalog_provider_failure
+    response = await clients.post("/tools", json={"name": _FAILING_CATALOG_ENDPOINT, "base_url": "http://upstream"})
+    assert response.status_code == 200, response.text
+
+    body = {"treg_saturated": True}
+    result = await case.call(body=body, response_headers={"Retry-After": "2"})
+    [request] = case.seen
+    assert request.url.host == "upstream"
+    assert result["status"] == 503
+    assert result["whose_error"] == "provider"
+    assert result["body"] == body
+    assert result["retry_after"] == "2"
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert case.events == []
+
+
 @pytest.mark.parametrize("kind", ["review", "mark", "feedback"])
 async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch, kind):
     from treg import analytics, hints
