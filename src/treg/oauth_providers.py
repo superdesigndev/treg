@@ -3099,6 +3099,34 @@ LITESCRAPE = OAuthProvider(
     token_ok_value="active",
 )
 
+DESEARCH = OAuthProvider(
+    service="desearch",
+    display_name="Desearch",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Desearch API key",
+    token_header="Authorization",
+    token_format="{secret}",
+    setup_url="https://console.desearch.ai/",
+    setup_action_label="Get your Desearch API key",
+    setup_steps=(
+        "Sign in to Desearch Console and open API Keys.",
+        "Create or copy a key.",
+    ),
+    setup_note=(
+        "Search, Web Search, Extract and X Search are billed per result, search, page or post. "
+        "treg checks the key on the free balance endpoint when you connect it."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Search the web with cited answers, read search results, extract pages and search X posts.",
+    base_url="https://api.desearch.ai",
+    docs_url="https://desearch.ai/docs",
+    probe_path="/desearch/balance",
+)
+
 KEENABLE = OAuthProvider(
     service="keenable",
     display_name="Keenable",
@@ -4837,7 +4865,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, DESEARCH, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,

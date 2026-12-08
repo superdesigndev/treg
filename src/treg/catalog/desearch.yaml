@@ -1,0 +1,118 @@
+provider: desearch
+source:
+  docs: https://www.desearch.ai/docs/api-reference
+  openapi: https://api.desearch.ai/openapi.json
+  curated: '2026-12-08'
+limits: "Per API key on three windows, per minute, per day and per month; the first one reached answers 429. A key's own numbers are shown in Desearch Console."
+pricing_url: https://desearch.ai/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://desearch.ai/pricing', checked: '2026-12-08', confidence: documented}
+
+endpoints:
+  - id: desearch.web.search
+    added: '2026-12-08'
+    capability: web.search
+    platform: web
+    domain: search
+    scope: any_account
+    method: GET
+    path: /web
+    name: Search the web (results page)
+    summary: Search the web and return one search-engine results page of up to 20 titles, links and snippets.
+    input:
+      queryParams:
+        query: {type: string, required: true, example: "latest news on AI"}
+        start: {type: integer, required: false, default: 0, min: 0, max: 100, example: 0, note: "Results to skip. A page can hold fewer than 20 results while more follow: the next start is this start plus the results returned."}
+    test_request: {queryParams: {query: "latest news on AI"}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: call, note: "A search with no results, an empty query (422) and a failed search (503) are not charged."}
+    settle: {reported: {path: response.cost_usd, unit: usd}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.desearch.ai/docs/api-reference/get-web
+
+  - id: desearch.web.answer
+    added: '2026-12-08'
+    capability: web.answer
+    platform: web
+    domain: search
+    scope: any_account
+    method: POST
+    path: /search
+    name: Answer a question from the web, with citations
+    summary: Search the web and return ranked pages with their best matching passage, plus a short answer with numbered citations to those pages.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, example: "Who won the 2024 Nobel Prize in Physics?"}
+        summary: {type: boolean, required: true, enum: [true], example: true, note: "Adds `summary` with `text` and numbered `citations`; no extra charge."}
+        count: {type: integer, required: false, default: 10, enum: [10, 15, 20], example: 10}
+        mode: {type: string, required: false, default: balanced, enum: [fast, balanced], example: fast, note: "fast answers sooner; balanced favors relevance."}
+        highlights: {type: boolean, required: false, default: true}
+        page_text: {type: boolean, required: false, default: false, note: "Adds the full text of each page; answers grow much larger."}
+        start_date: {type: string, required: false, note: "YYYY-MM-DD; pages published on or after it."}
+        end_date: {type: string, required: false, note: "YYYY-MM-DD; pages published on or before it."}
+        include_domains: {type: array, items: {type: string}, required: false, maxItems: 100}
+        exclude_domains: {type: array, items: {type: string}, required: false, maxItems: 1200, note: "Wins over include_domains."}
+    test_request: {body: {query: "Who won the 2024 Nobel Prize in Physics?", summary: true, count: 10, mode: fast}}
+    price: {value: '0.30', currency: USD, per: 1000, unit: result, note: "At least 10 results are billed, so a default call costs $0.003. The summary has no extra charge."}
+    reserve: {rows: {param: body.count, default: {value: 10, source: docs}, max: 20}}
+    settle: {reported: {path: response.cost_usd, unit: usd}}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://www.desearch.ai/docs/api-reference/post-search
+
+  - id: desearch.web.extract
+    added: '2026-12-08'
+    capability: web.extract
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /web/extract
+    name: Extract a web page
+    summary: Fetch a public URL and return its content as plain text, Markdown or HTML.
+    input:
+      queryParams:
+        url: {type: string, required: true, example: "https://example.com/"}
+        format: {type: string, required: false, default: text, enum: [text, markdown, html], example: markdown, note: "The answer is text/plain, text/markdown or text/html, not JSON."}
+        full_page: {type: string, required: false, default: "false", enum: ["true", "false"], note: "With format=text, all visible text of the page instead of its main content."}
+        js: {type: string, required: false, default: "false", enum: ["false"], note: "Headless-browser rendering (js=true) is billed on a separate tier and is not listed here."}
+    test_request: {queryParams: {url: "https://example.com/", format: markdown}}
+    price: {value: '0.50', currency: USD, per: 1000, unit: page, note: "A page that cannot be served answers with an error_code and is not charged."}
+    settle: {reported: {header: x-desearch-cost-usd, unit: usd}}
+    docs_url: https://www.desearch.ai/docs/api-reference/get-web-extract
+
+  - id: desearch.x.search.posts
+    added: '2026-12-08'
+    capability: x.search.posts
+    platform: x
+    domain: search
+    scope: any_account
+    method: GET
+    path: /twitter
+    name: Search X posts
+    summary: Search X posts by keyword or advanced query and return up to 20 posts per page with author, text, engagement counts and media.
+    note: "Each page holds up to 20 posts. The x-desearch-next-cursor response header carries the next page's cursor: send it back as cursor with the same other parameters."
+    input:
+      queryParams:
+        query: {type: string, required: true, example: "bittensor", note: "X advanced search syntax. Filters apply to every OR term; wrap OR terms in parentheses when mixing them with other words."}
+        sort: {type: string, required: false, default: Top, enum: [Top, Latest]}
+        user: {type: string, required: false, note: "Only posts by this username."}
+        start_date: {type: string, required: false, note: "YYYY-MM-DD (from 00:00 UTC) or an ISO 8601 date-time with a time zone."}
+        end_date: {type: string, required: false, note: "YYYY-MM-DD (through 23:59:59 UTC) or an ISO 8601 date-time with a time zone."}
+        lang: {type: string, required: false, example: en}
+        verified: {type: boolean, required: false}
+        blue_verified: {type: boolean, required: false}
+        is_quote: {type: boolean, required: false}
+        is_video: {type: boolean, required: false}
+        is_image: {type: boolean, required: false}
+        min_retweets: {type: integer, required: false}
+        min_replies: {type: integer, required: false}
+        min_likes: {type: integer, required: false}
+        cursor: {type: string, required: false, note: "The previous page's x-desearch-next-cursor header, unchanged."}
+        count: {type: integer, required: false, min: 1, max: 20, note: "Deprecated: page with cursor instead. Without it, one page of up to 20 posts."}
+    test_request: {queryParams: {query: "bittensor", sort: Latest}}
+    price: {value: '0.15', currency: USD, per: 1000, unit: post, note: "Billed per post returned with a minimum of 10 posts per search, also when no post matches. A failed search (503) and a 422 are not charged."}
+    reserve: {rows: {param: query.count, default: {value: 20, source: docs}, max: 20}}
+    settle: {reported: {header: x-desearch-cost-usd, unit: usd}}
+    bill: {miss: charged}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://www.desearch.ai/docs/api-reference/get-twitter
