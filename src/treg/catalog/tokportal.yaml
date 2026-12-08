@@ -9,15 +9,15 @@ defaults:
   provenance: {source: docs, source_url: 'https://developers.tokportal.com/openapi.json', checked: '2026-12-08', confidence: documented}
 
 proposed_capabilities:
-  account.managed.countries: "List available countries for new managed social accounts"
-  account.managed.quote: "Preview the workspace price of a managed social account"
-  account.managed.list: "List the workspace’s managed social accounts"
+  tiktok.managed_account.countries: "List available countries for new managed social accounts"
+  tiktok.managed_account.quote: "Preview the workspace price of a managed social account"
+  tiktok.managed_account.list: "List the workspace’s managed social accounts"
 
 endpoints:
-  - id: tokportal.account.managed.countries
+  - id: tokportal.tiktok.managed_account.countries
     added: '2026-12-08'
-    capability: account.managed.countries
-    platform: account
+    capability: tiktok.managed_account.countries
+    platform: tiktok
     scope: any_account
     method: GET
     path: /countries
@@ -26,10 +26,10 @@ endpoints:
     test_request: {queryParams: {}}
     docs_url: https://developers.tokportal.com/openapi.json
 
-  - id: tokportal.account.managed.quote
+  - id: tokportal.tiktok.managed_account.quote
     added: '2026-12-08'
-    capability: account.managed.quote
-    platform: account
+    capability: tiktok.managed_account.quote
+    platform: tiktok
     scope: own_account
     method: GET
     path: /bundles/account-quote
@@ -43,10 +43,10 @@ endpoints:
     test_request: {queryParams: {platform: instagram, country: USA}}
     docs_url: https://developers.tokportal.com/openapi.json
 
-  - id: tokportal.account.managed.list
+  - id: tokportal.tiktok.managed_account.list
     added: '2026-12-08'
-    capability: account.managed.list
-    platform: account
+    capability: tiktok.managed_account.list
+    platform: tiktok
     scope: own_account
     people_data: true
     method: GET
