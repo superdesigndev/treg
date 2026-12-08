@@ -2231,6 +2231,33 @@ TINYFISH = OAuthProvider(
     probe_path="/v1/wallet",
 )
 
+REDREPLIER = OAuthProvider(
+    service="redreplier",
+    display_name="RedReplier",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="redreplier_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://redreplier.com/api-tokens",
+    setup_action_label="Create a RedReplier API key",
+    setup_steps=(
+        "Sign in to RedReplier on a paid plan (Starter, Pro or Business) and open API Tokens.",
+        "Create a key with the Admin or Editor role; Viewer and Contributor keys are refused on "
+        "every call.",
+        "Copy the key; RedReplier shows it only once.",
+    ),
+    setup_note="Every call is included with the RedReplier plan. Describing a website without a "
+               "description uses one of the plan's monthly AI generations.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Find conversations on Reddit, X, Bluesky, Hacker News and Facebook that match your "
+            "keywords, scored for relevance, with an AI reply draft for each.",
+    base_url="https://ai.redreplier.com/ai-app/api/v1",
+    docs_url="https://redreplier.com/docs/api-introduction",
+    probe_path="/websites",
+)
+
 TIKHUB = OAuthProvider(
     service="tikhub",
     display_name="TikHub",
@@ -4835,7 +4862,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, REDREPLIER,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,

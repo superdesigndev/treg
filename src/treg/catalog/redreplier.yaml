@@ -1,0 +1,202 @@
+provider: redreplier
+source:
+  docs: https://redreplier.com/docs/api-introduction
+  openapi: https://ai.redreplier.com/ai-app/api/v1/openapi.json
+  curated: 2026-12-08
+
+limits: "600 requests a minute per key"
+pricing_url: https://redreplier.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://redreplier.com/pricing', checked: '2026-12-08', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's RedReplier plan"}
+  people_data: false
+
+proposed_capabilities:
+  redreplier.websites.list: "List the websites you monitor, with their keywords"
+  redreplier.website.detail: "Get one monitored website with its description and keywords"
+  redreplier.website.create: "Start monitoring a website for conversations that match its keywords"
+  redreplier.website.describe: "Draft a product description from a website URL"
+  redreplier.keywords.add: "Add keywords to a monitored website"
+  redreplier.mentions.list: "List conversations that match your keywords, scored for relevance"
+  redreplier.mentions.count: "Count the conversations that match your keywords and filters"
+  redreplier.mention.status.update: "Approve or reject a matched conversation"
+  redreplier.mention.explain: "Get why a conversation matched and an AI reply draft for it"
+
+endpoints:
+  - id: redreplier.redreplier.websites.list
+    added: '2026-12-08'
+    capability: redreplier.websites.list
+    platform: redreplier
+    scope: own_account
+    kind: account
+    method: GET
+    path: /websites
+    name: "Your RedReplier websites: id, domain, keywords"
+    summary: "List the websites this workspace monitors, each with id, domain, description, ignored keywords and its keywords with their status"
+    note: "a keyword in PENDING status is saved but not monitored until a plan slot frees up; only ACTIVE keywords produce mentions"
+    test_request: {queryParams: {}}
+    docs_url: https://redreplier.com/docs/api-list-websites
+
+  - id: redreplier.redreplier.website.detail
+    added: '2026-12-08'
+    capability: redreplier.website.detail
+    platform: redreplier
+    scope: own_account
+    method: GET
+    path: /websites/{id}
+    name: "RedReplier website by id: description, keywords"
+    summary: "Get one monitored website with its domain, the description RedReplier scores relevance against, its ignored keywords and its keywords"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a website id (UUID) from redreplier.websites.list"}
+    miss: {status: [404], means: "no monitored website with this id in the workspace"}
+    unverified: "the path takes a website id from the connected account"
+    docs_url: https://redreplier.com/docs/api-get-website
+
+  - id: redreplier.redreplier.website.create
+    added: '2026-12-08'
+    capability: redreplier.website.create
+    platform: redreplier
+    scope: own_account
+    kind: action
+    method: POST
+    path: /websites
+    name: "Start monitoring a website with RedReplier"
+    summary: "Add a website to monitor, with optional keywords and description, and get the new website with its keywords back"
+    note: "counts against the plan's website limit (Starter 2, Pro 5). New keywords start PENDING; they turn ACTIVE as plan keyword slots allow. A domain already monitored answers 400"
+    input:
+      body:
+        url: {type: string, required: true, note: "the website's URL", example: "https://example.com"}
+        name: {type: string, required: false, example: "Example"}
+        keywords: {type: array, items: {type: string}, required: false, note: "up to 255 characters each; lowercased and deduplicated", example: ["social listening", "reddit monitoring"]}
+        description: {type: string, required: false, maxLength: 5000, note: "what the product does, used to score relevance. Leave it out and RedReplier writes one from the page, using one of the plan's monthly AI generations; an empty string skips that"}
+    unverified: "write action: creates a monitored website in the connected account"
+    docs_url: https://redreplier.com/docs/api-create-website
+
+  - id: redreplier.redreplier.website.describe
+    added: '2026-12-08'
+    capability: redreplier.website.describe
+    platform: redreplier
+    scope: own_account
+    kind: utility
+    method: POST
+    path: /websites/analyze-description
+    name: "RedReplier product description from a website URL"
+    summary: "Read a website and draft the product description RedReplier would score relevance against, without saving anything"
+    note: "uses one of the plan's monthly AI generations (Starter 10, Pro 15, Business 20) unless RedReplier already holds a description for the domain; at the limit it answers 400"
+    input:
+      body:
+        url: {type: string, required: true, example: "https://redreplier.com"}
+    test_request:
+      body: {url: "https://redreplier.com"}
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's RedReplier plan; uses one of its monthly AI generations"}
+    docs_url: https://redreplier.com/docs/api-analyze-website-description
+
+  - id: redreplier.redreplier.keywords.add
+    added: '2026-12-08'
+    capability: redreplier.keywords.add
+    platform: redreplier
+    scope: own_account
+    kind: action
+    method: POST
+    path: /websites/{id}/keywords
+    name: "Add keywords to a RedReplier website by id"
+    summary: "Add keywords to a monitored website and get the website back with every keyword and its status"
+    note: "keywords fill the plan's active slots (Starter 15, Pro 30, Business 50); the rest stay PENDING and produce no mentions. Never charges or upgrades the plan"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a website id (UUID) from redreplier.websites.list"}
+      body:
+        keywords: {type: array, items: {type: string}, required: true, note: "at least one, up to 255 characters each; trimmed, lowercased and deduplicated", example: ["reddit marketing tool"]}
+    unverified: "write action: adds keywords to a website in the connected account"
+    docs_url: https://redreplier.com/docs/api-add-keywords
+
+  - id: redreplier.redreplier.mentions.list
+    added: '2026-12-08'
+    capability: redreplier.mentions.list
+    platform: redreplier
+    scope: own_account
+    method: GET
+    path: /mentions
+    name: "RedReplier mentions: scored posts with AI reply drafts"
+    summary: "List posts and comments from Reddit, X, Bluesky, Hacker News and Facebook that match your keywords, with relevance score and reason, AI reply suggestion, source URL, author and review status"
+    note: "low-relevance mentions are left out unless includeLowRelevance is true. Array filters repeat the key: statuses=NEW&statuses=APPROVED"
+    input:
+      queryParams:
+        websiteId: {type: string, required: false, note: "a website id (UUID) from redreplier.websites.list; default every website"}
+        statuses: {type: array, items: {type: string, enum: [NEW, REJECTED, APPROVED]}, required: false, example: ["NEW"]}
+        scoreBuckets: {type: array, items: {type: string, enum: [VERY_LOW, LOW, MEDIUM, HIGH, VERY_HIGH]}, required: false, note: "HIGH is a score of 50-74, VERY_HIGH 75 and up", example: ["VERY_HIGH"]}
+        minScore: {type: integer, required: false, min: 0, max: 100, example: 60}
+        includeLowRelevance: {type: boolean, required: false, default: false}
+        keywords: {type: array, items: {type: string}, required: false, note: "only mentions matched by these keywords"}
+        sources: {type: array, items: {type: string, enum: [REDDIT_POST, REDDIT_COMMENT, TWITTER, BLUESKY, HACKERNEWS, FACEBOOK, FACEBOOK_GROUP]}, required: false, example: ["REDDIT_POST"]}
+        sort: {type: string, required: false, enum: [RELEVANCE, RECENT], default: RELEVANCE}
+        from: {type: string, required: false, note: "ISO 8601; filters on when RedReplier found the mention, not when it was published", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "ISO 8601", example: "2026-12-08T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, max: 500, default: 50, example: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+    test_request:
+      queryParams: {limit: 1}
+    miss: {when: {path: response.mentions, op: empty}}
+    docs_url: https://redreplier.com/docs/api-list-mentions
+    people_data: true
+
+  - id: redreplier.redreplier.mentions.count
+    added: '2026-12-08'
+    capability: redreplier.mentions.count
+    platform: redreplier
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /mentions/count
+    name: "Count RedReplier mentions for your filters"
+    summary: "Count the mentions that match the same filters redreplier.mentions.list takes, before paging through them"
+    input:
+      queryParams:
+        websiteId: {type: string, required: false, note: "a website id (UUID) from redreplier.websites.list; default every website"}
+        statuses: {type: array, items: {type: string, enum: [NEW, REJECTED, APPROVED]}, required: false, example: ["NEW"]}
+        scoreBuckets: {type: array, items: {type: string, enum: [VERY_LOW, LOW, MEDIUM, HIGH, VERY_HIGH]}, required: false, example: ["VERY_HIGH"]}
+        minScore: {type: integer, required: false, min: 0, max: 100, example: 60}
+        includeLowRelevance: {type: boolean, required: false, default: false}
+        keywords: {type: array, items: {type: string}, required: false}
+        sources: {type: array, items: {type: string, enum: [REDDIT_POST, REDDIT_COMMENT, TWITTER, BLUESKY, HACKERNEWS, FACEBOOK, FACEBOOK_GROUP]}, required: false}
+        from: {type: string, required: false, note: "ISO 8601", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "ISO 8601", example: "2026-12-08T00:00:00Z"}
+    test_request:
+      queryParams: {statuses: ["NEW"]}
+    docs_url: https://redreplier.com/docs/api-count-mentions
+
+  - id: redreplier.redreplier.mention.status.update
+    added: '2026-12-08'
+    capability: redreplier.mention.status.update
+    platform: redreplier
+    scope: own_account
+    kind: action
+    method: PATCH
+    path: /mentions/{id}/status
+    name: "Approve or reject a RedReplier mention by id"
+    summary: "Mark a mention approved, rejected or new again, and get the updated mention back"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a mention id (UUID) from redreplier.mentions.list"}
+      body:
+        status: {type: string, required: true, enum: [NEW, REJECTED, APPROVED], example: "APPROVED"}
+    unverified: "write action: changes a mention in the connected account"
+    docs_url: https://redreplier.com/docs/api-update-mention-status
+
+  - id: redreplier.redreplier.mention.explain
+    added: '2026-12-08'
+    capability: redreplier.mention.explain
+    platform: redreplier
+    scope: own_account
+    method: POST
+    path: /mentions/{id}/explain
+    name: "RedReplier mention by id: match reason, tags, reply draft"
+    summary: "Get why a mention matched your keywords, its tags and an AI reply suggestion, generating any that are missing"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a mention id (UUID) from redreplier.mentions.list"}
+    miss: {status: [404], means: "no mention with this id in the workspace"}
+    unverified: "the path takes a mention id from the connected account"
+    docs_url: https://redreplier.com/docs/api-explain-mention
+    people_data: true
