@@ -13,7 +13,7 @@ from treg.application.call import service as call_service
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import row_filters as R
-from treg.domain.catalog.routing.contracts import parse_contracts
+from treg.domain.catalog.routing.contracts import invalid_identity, parse_contracts
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_routing import _relay_by_provider
@@ -761,3 +761,13 @@ async def test_a_strict_emptied_next_page_still_carries_the_cursor(clients: Asyn
     assert r.status_code == 200 and body["_treg"]["outcome"] == "miss" and body["output"]["people"] == [], r.text
     assert body["output"]["next_cursor"] and body["output"]["next_cursor"] != cursor
     assert len(seen) == 2 and seen[1][2].get("cursor") == "p2"
+
+
+def test_a_date_filter_takes_only_a_real_day():
+    contract = parse_contracts({"contracts": {"x": {
+        "identity": [{"q": "string"}], "filters": {"from": {"type": "string", "format": "date", "default": None}},
+        "output": {"items": {"type": "array", "required": True}}, "miss": "items == []"}}})["x"]
+    for fine in ({}, {"from": None}, {"from": ""}, {"from": "2026-11-01"}):
+        assert invalid_identity(contract, {"q": "a", **fine}) == []
+    for bad in ("last week", "2026-11", "2026-02-30", "20261101", "2026-11-01T00:00:00Z", 20261101):
+        assert [i["field"] for i in invalid_identity(contract, {"q": "a", "from": bad})] == ["from"], bad

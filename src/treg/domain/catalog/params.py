@@ -11,7 +11,7 @@ import re
 from collections.abc import Mapping
 
 TYPES = ("string", "integer", "number", "boolean", "array", "object")
-FORMATS = ("url", "email")
+FORMATS = ("url", "email", "date")
 # The range keys each type reads; any other range key on a spec is a validator error.
 RANGES = {"integer": ("min", "max"), "number": ("min", "max"), "string": ("minLength", "maxLength"),
           "array": ("minItems", "maxItems")}
