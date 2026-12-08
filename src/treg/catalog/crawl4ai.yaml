@@ -5254,7 +5254,7 @@ endpoints:
     scope: any_account
     method: POST
     host: gate.crawl4ai.com
-    path: /tools/lead
+    path: /lead/people/search
     name: Find people at a company by job title
     summary: 'People search by company domain and job title, one row per person: name, job title, LinkedIn profile,
       work e-mail when one is published (with its kind and status), department, seniority and decision role, the
@@ -5282,11 +5282,6 @@ endpoints:
           type: integer
           required: false
           note: default 10, up to 100
-        find:
-          type: string
-          required: false
-          enum: [people]
-          default: people
     cost:
       type: per_result
       value: 0.95
@@ -5302,10 +5297,9 @@ endpoints:
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body:
-        find: people
         where: {company: {domain: stripe.com}}
         limit: 3
-    verified: '2026-12-07'
+    verified: '2026-10-31'
     example_response: examples/crawl4ai.people.search.json
     added: '2026-10-31'
   # <<< lead
