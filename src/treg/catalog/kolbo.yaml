@@ -1,0 +1,183 @@
+# Every endpoint acts on the connected Kolbo.AI account: generations spend that account's credits
+# and are saved in its media library, so all rows are own_account.
+provider: kolbo
+source:
+  docs: https://docs.kolbo.ai/developer-api
+  openapi: null
+  curated: 2026-12-08
+limits: "30 image requests a minute per key. Generation is asynchronous: poll the status endpoint until `state` is completed, failed or cancelled."
+pricing_url: https://kolbo.ai/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://kolbo.ai/pricing', checked: '2026-12-08', confidence: documented}
+
+proposed_capabilities:
+  image-gen.z-image-turbo.generate: "Z-Image Turbo"
+  image-gen.seedream-5-0-flash.generate: "Seedream 5.0 Flash"
+  image-gen.task.status: "Check an async image generation task"
+  image-gen.models.list: "List the image models you can use, with prices"
+
+endpoints:
+  - id: kolbo.account.usage
+    added: '2026-12-08'
+    capability: account.usage
+    platform: account
+    kind: account
+    scope: own_account
+    method: GET
+    path: /account/credits
+    name: "Your Kolbo.AI credit balance"
+    summary: "Get the connected account's credit balance, in total and by plan, credit pack and redemption"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.kolbo.ai/developer-api/credits-and-billing
+
+  - id: kolbo.image-gen.models.list
+    added: '2026-12-08'
+    capability: image-gen.models.list
+    platform: image-gen
+    kind: utility
+    scope: own_account
+    method: GET
+    path: /models
+    name: "Kolbo.AI models: ids, credit prices, aspect ratios"
+    summary: "List Kolbo.AI models of one type with their identifier, credit price, resolution multipliers and supported aspect ratios"
+    input:
+      queryParams:
+        type: {type: string, required: true, enum: [image], note: "the model type", example: "image"}
+    test_request: {queryParams: {type: "image"}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.kolbo.ai/developer-api/models-and-pricing
+
+  - id: kolbo.image-gen.z-image-turbo.generate
+    added: '2026-12-08'
+    capability: image-gen.z-image-turbo.generate
+    platform: image-gen
+    scope: own_account
+    method: POST
+    path: /generate/image
+    name: "Z-Image Turbo on Kolbo.AI"
+    summary: "Start a 1K Z-Image Turbo image generation from a prompt and get a generation id to poll"
+    note: "The image is saved in the connected account's media library."
+    input:
+      body:
+        prompt: {type: string, required: true, minLength: 1, example: "A red ceramic mug on a wooden table, soft daylight"}
+        model: {type: string, required: true, enum: [z-image/turbo], example: "z-image/turbo"}
+        resolution: {type: string, required: true, enum: [1K], example: "1K"}
+        aspect_ratio: {type: string, required: false, enum: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"], example: "1:1"}
+    test_request:
+      body: {prompt: "A red ceramic mug on a wooden table, soft daylight", model: "z-image/turbo", resolution: "1K", aspect_ratio: "1:1"}
+    price:
+      value: '1'
+      currency: credit
+      unit: call
+      note: "a failed or cancelled generation is not charged"
+    async:
+      id_from: generation_id
+      poll:
+        endpoint: kolbo.image-gen.task.status
+        param: {in: pathParams, name: generation_id}
+      status:
+        path: state
+        success: [completed]
+        failure: [failed, cancelled]
+        progress: [pending, processing]
+      result:
+        path: result.urls
+      interval: 5
+    expect: {path: response.success, op: equals, value: true}
+    docs_url: https://docs.kolbo.ai/developer-api/image-generation
+
+  - id: kolbo.image-gen.seedream-5-0-flash.generate
+    added: '2026-12-08'
+    capability: image-gen.seedream-5-0-flash.generate
+    platform: image-gen
+    scope: own_account
+    method: POST
+    path: /generate/image
+    name: "Seedream 5.0 Flash on Kolbo.AI"
+    summary: "Start a 1K Seedream 5.0 Flash image generation from a prompt and get a generation id to poll"
+    note: "The image is saved in the connected account's media library."
+    input:
+      body:
+        prompt: {type: string, required: true, minLength: 1, example: "A red ceramic mug on a wooden table, soft daylight"}
+        model: {type: string, required: true, enum: [seedream-5.0-flash-text-to-image], example: "seedream-5.0-flash-text-to-image"}
+        resolution: {type: string, required: true, enum: [1K], example: "1K"}
+        aspect_ratio: {type: string, required: false, enum: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"], example: "1:1"}
+    test_request:
+      body: {prompt: "A red ceramic mug on a wooden table, soft daylight", model: "seedream-5.0-flash-text-to-image", resolution: "1K", aspect_ratio: "1:1"}
+    price:
+      value: '4'
+      currency: credit
+      unit: call
+      note: "a failed or cancelled generation is not charged"
+    async:
+      id_from: generation_id
+      poll:
+        endpoint: kolbo.image-gen.task.status
+        param: {in: pathParams, name: generation_id}
+      status:
+        path: state
+        success: [completed]
+        failure: [failed, cancelled]
+        progress: [pending, processing]
+      result:
+        path: result.urls
+      interval: 5
+    expect: {path: response.success, op: equals, value: true}
+    docs_url: https://docs.kolbo.ai/developer-api/image-generation
+
+  - id: kolbo.image-gen.gemini-3-1-flash-image.generate
+    added: '2026-12-08'
+    capability: image-gen.gemini-3-1-flash-image.generate
+    platform: image-gen
+    scope: own_account
+    method: POST
+    path: /generate/image
+    name: "Nano Banana 2 on Kolbo.AI"
+    summary: "Start a 1K Nano Banana 2 image generation from a prompt and get a generation id to poll"
+    note: "The image is saved in the connected account's media library."
+    input:
+      body:
+        prompt: {type: string, required: true, minLength: 1, example: "A red ceramic mug on a wooden table, soft daylight"}
+        model: {type: string, required: true, enum: [nano-banana-2], example: "nano-banana-2"}
+        resolution: {type: string, required: true, enum: [1K], example: "1K"}
+        aspect_ratio: {type: string, required: false, enum: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"], example: "1:1"}
+    test_request:
+      body: {prompt: "A red ceramic mug on a wooden table, soft daylight", model: "nano-banana-2", resolution: "1K", aspect_ratio: "1:1"}
+    price:
+      value: '11'
+      currency: credit
+      unit: call
+      note: "a failed or cancelled generation is not charged"
+    async:
+      id_from: generation_id
+      poll:
+        endpoint: kolbo.image-gen.task.status
+        param: {in: pathParams, name: generation_id}
+      status:
+        path: state
+        success: [completed]
+        failure: [failed, cancelled]
+        progress: [pending, processing]
+      result:
+        path: result.urls
+      interval: 5
+    expect: {path: response.success, op: equals, value: true}
+    docs_url: https://docs.kolbo.ai/developer-api/image-generation
+
+  - id: kolbo.image-gen.task.status
+    added: '2026-12-08'
+    capability: image-gen.task.status
+    platform: image-gen
+    kind: utility
+    scope: own_account
+    method: GET
+    path: /generate/{generation_id}/status
+    name: "Check a Kolbo.AI generation"
+    summary: "Read a generation's state, progress, result URLs and the credits it used"
+    input:
+      pathParams:
+        generation_id: {type: string, required: true, note: "the generation_id a generate call answered", example: "6b17b92050996d4c5fd53c16"}
+    test_request: {pathParams: {generation_id: "6b17b92050996d4c5fd53c16"}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.kolbo.ai/developer-api/polling-and-cancellation

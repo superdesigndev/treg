@@ -2196,6 +2196,30 @@ PIAPI = OAuthProvider(
     probe_path="/account/info",  # free; a bad key answers 401 {"message":"Failed to verify api key"}
 )
 
+KOLBO = OAuthProvider(
+    service="kolbo",
+    display_name="Kolbo.AI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="kolbo_live_...",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://app.kolbo.ai/developer",
+    setup_action_label="Get your Kolbo.AI API key",
+    setup_steps=(
+        "Sign in to Kolbo.AI with an account that has a paid plan or purchased credits.",
+        "Open the API keys page, create a key and copy it.",
+    ),
+    setup_note="Generations use the credits of your Kolbo account and are saved in it; the balance check is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Generate images with Nano Banana, Seedream and Z-Image in your own Kolbo.AI account.",
+    base_url="https://api.kolbo.ai/api/v1",
+    docs_url="https://docs.kolbo.ai/developer-api",
+    probe_path="/account/credits",  # free; an invalid key answers 401
+)
+
 TINYFISH = OAuthProvider(
     service="tinyfish",
     display_name="TinyFish",
@@ -4833,7 +4857,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, KOLBO, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers

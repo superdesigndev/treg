@@ -5,7 +5,6 @@ source:
   curated: 2026-09-29
 pricing_url: https://ai.google.dev/gemini-api/docs/pricing
 proposed_capabilities:
-  image-gen.gemini-3-1-flash-image.generate: "Gemini 3.1 Flash Image (Nano Banana 2)"
   image-gen.gemini-3-1-flash-lite-image.generate: "Gemini 3.1 Flash Lite Image (Nano Banana 2 Lite)"
   voice-gen.gemini-3-8-flash-tts.generate: "Gemini 3.8 Flash TTS"
   voice-gen.gemini-3-8-flash-lite-tts.generate: "Gemini 3.8 Flash-Lite TTS"
