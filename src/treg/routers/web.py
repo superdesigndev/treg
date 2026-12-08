@@ -3625,6 +3625,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
     ("/local-business", "local-business.html", "0.8"),
+    ("/reviews", "reviews.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
     ("/doomscroll", "doomscroll.html", "0.8"),
@@ -3986,6 +3987,14 @@ async def follower_analysis_skill_md():
     judged by Jev, and who they are and what they care about, out. The skill behind /follower-analysis.
     Bundled like recruit."""
     return _serve_md("skills/follower-analysis/SKILL.md")
+
+
+@app.get("/skills/review-analysis/SKILL.md", include_in_schema=False)
+async def review_analysis_skill_md():
+    """The review-analysis skill: a product (or competing apps) in; public reviews across App Store,
+    Google Play, Trustpilot and 13 more live catalog platforms stripped of PII, de-duplicated, sorted
+    by Jev and counted in code out. The skill behind /reviews. Bundled like follower-analysis."""
+    return _serve_md("skills/review-analysis/SKILL.md")
 
 
 @app.get("/skills/doomscroll/SKILL.md", include_in_schema=False)
@@ -4381,6 +4390,15 @@ async def local_business_page(request: Request):
     return _static_page("local-business.html", request)
 
 
+@app.get("/reviews", include_in_schema=False)
+async def reviews_page(request: Request):
+    """Landing page for the Jev × treg Reviews API launch: 2.5B+ public reviews across 16 live
+    platforms sorted by Jev, with live PII-free review clippings, switchable jobs, filterable review
+    dots, pipeline tree, expandable theme report and per-endpoint pricing. Served like /local-business:
+    canonical, in the sitemap."""
+    return _static_page("reviews.html", request)
+
+
 @app.get("/recruit", include_in_schema=False)
 async def recruit_page(request: Request):
     """Landing page for the recruiter launch ("OpenSource LinkedIn Recruiter") — the destination the
@@ -4671,6 +4689,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
     ("/local-business", "Jev × treg Local Business API", "2026-12-02",
      "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
+    ("/reviews", "Jev × treg Reviews API", "2026-12-02",
+     "2.5B+ public reviews across 16 live platforms: pull them live, strip names, remove duplicates, and sort every review with Jev."),
     ("/jobs-api", "Jev × treg Jobs API", "2026-11-16",
      "One API to any job data: find and rank open roles, reach the hiring manager, and check real posted pay."),
     ("/leads-signals", "Claude for Monitor Leads Signal", "2026-09-28",
@@ -5056,7 +5076,8 @@ async def well_known_skills_index():
                        ("lead-signals", "skills/lead-signals/SKILL.md"),
                        ("web-access", "skills/web-access/SKILL.md"), ("recruit", "skills/recruit/SKILL.md"),
                        ("doomscroll", "skills/doomscroll/SKILL.md"),
-                       ("follower-analysis", "skills/follower-analysis/SKILL.md")):
+                       ("follower-analysis", "skills/follower-analysis/SKILL.md"),
+                       ("review-analysis", "skills/review-analysis/SKILL.md")):
         fm = _skill_frontmatter(path)
         entry = {"name": fm.get("name", name), "description": fm.get("description", ""), "files": ["SKILL.md"]}
         if summary := (fm.get("metadata") or {}).get("summary"):
@@ -5108,6 +5129,12 @@ async def well_known_doomscroll_md():
 async def well_known_follower_analysis_md():
     """The seventh entry `index.json` promises; the same file as /skills/follower-analysis/SKILL.md."""
     return _serve_md("skills/follower-analysis/SKILL.md")
+
+
+@app.get("/.well-known/skills/review-analysis/SKILL.md", include_in_schema=False)
+async def well_known_review_analysis_md():
+    """The eighth entry `index.json` promises; the same file as /skills/review-analysis/SKILL.md."""
+    return _serve_md("skills/review-analysis/SKILL.md")
 
 
 @app.get("/connect-demo", include_in_schema=False)

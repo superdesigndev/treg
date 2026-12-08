@@ -33,6 +33,7 @@ treg's own marketplace also offers ready workflow skills as separate plugins. Af
 - `rea-marketing`
 - `rea-seo`
 - `recruit`
+- `review-analysis`
 - `web-access`
 
 When the human's task matches one, offer it once.
