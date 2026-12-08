@@ -841,6 +841,34 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+KEYSQUID = OAuthProvider(
+    service="keysquid",
+    display_name="Keysquid",
+    auth_uri="https://keysquid.com/oauth/authorize",
+    token_uri="https://keysquid.com/oauth/token",
+    # Keysquid's consent page shows each scope in plain words and lets the user pick which projects
+    # the connection may see. rotation:request never runs anything by itself: rotate and kill return a
+    # dry-run plan or an approval request the user approves with their passkey in Keysquid.
+    scopes={
+        "read": ["secrets:read"],
+        "write": ["secrets:read", "rotation:request"],
+    },
+    client_id_setting="keysquid_client_id",
+    client_secret_setting="keysquid_client_secret",
+    category="Other",
+    summary=(
+        "See which API keys are overdue or leaked and rotate or revoke them, without ever seeing a key value."
+    ),
+    base_url="https://keysquid.com/api/oauth/v1",
+    docs_url="https://keysquid.com/mcp-server",
+    resource_label="workspace",
+    pkce=True,  # Keysquid requires an S256 code challenge on every authorization request
+    # Tokens are bound to the resource https://keysquid.com/mcp; sending it is optional.
+    auth_params={"resource": "https://keysquid.com/mcp"},
+    # GET /overview is free and read-only; an invalid or revoked token answers 401 invalid_token.
+    probe_path="/overview",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4826,7 +4854,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, KEYSQUID, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
