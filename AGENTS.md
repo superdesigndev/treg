@@ -343,14 +343,6 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   a new command goes to the Go CLI, and the two keep the same output, exit statuses and files,
   proved by `tests/cli_go`, except the differences `cli-binary.md` names ("Compatibility with the
   Python CLI") and the harness's `normalize` spells out. See `docs/context/interface/cli-binary.md`.
-- **A change to the CLI or its installers is tried the way users meet it before it merges.** The
-  installer tests fake curl, uv and the binary, so they never run the binary under a Python CLI
-  that is waiting on it. With `TREG_CLI_BINARY_MIGRATE_PERCENT=100 scripts/dev-local.sh up`, in a
-  sandbox `HOME`, `UV_TOOL_DIR` and `UV_TOOL_BIN_DIR`: `uv tool install` a published Python CLI
-  (an old `0.2x` and the newest `0.x`), point its config at the dev stack, sign it in, add an
-  optional skill and run `treg update`. It exits 0 with no traceback, leaves the binary signed in
-  with no `treg login` prompt, and the next command removes the Python package. Then run
-  `/install.sh` again over the binary, and once signed out.
 - **The package is split.** The base install is the light CLI; the FastAPI/DB stack is the
   `[server]` extra, the certificate authority is `[proxy]`. Never import a heavy dependency at the
   top of a CLI-path module; the "Lightweight CLI modules" import-linter contract lists them and
