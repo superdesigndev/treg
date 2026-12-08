@@ -1671,11 +1671,18 @@ adapters:
     accepts: [[domain]]
     in:  {domain: body.companyDomain.value}
     const: {body.numCompanies: 1}
-    out: {name: "data.data[0].preferred_name", domain: "data.data[0].domains[0]",
-          website: "data.data[0].websites[0]", description: "data.data[0].li_description",
-          industry: "data.data[0].standard_industries[0]", employees: "data.data[0].employee_count_consensus.gte",
+    out: {name: "data.data[0].preferred_name",
+          domain: "coalesce(data.data[0].domains[0], host(data.data[0].websites[0]))",
+          website: "coalesce(data.data[0].websites[0], fmt('https://{}', null_if(data.data[0].domains[0], '')))",
+          description: "data.data[0].li_description",
+          industry: "coalesce(get(flagged(data.data[0].li_industries, 'primary'), 'name'), data.data[0].li_industries[0].name, data.data[0].standard_industries[0])",
+          employees: "data.data[0].employee_count_consensus.gte", founded: "year(data.data[0].founded_on_consensus)",
           location: "join(data.data[0].location_consensus.city, data.data[0].location_consensus.country_name)",
-          linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.data[0].linkedin_primary_slug)"}
+          linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.data[0].linkedin_primary_slug)",
+          revenue: "choose(data.data[0].revenue_estimate.value_usd.gte == data.data[0].revenue_estimate.value_usd.lte, fmt('{}', data.data[0].revenue_estimate.value_usd.gte), fmt('{}-{}', data.data[0].revenue_estimate.value_usd.gte, data.data[0].revenue_estimate.value_usd.lte))",
+          naics: "data.data[0].naics_codes[0]", phone: "data.data[0].phone_numbers[0]",
+          funding_total: "usd(data.data[0].total_funding_consensus)",
+          country: "country_alpha2(data.data[0].location_consensus.country_name)"}
   lusha.companies.enrich:
     accepts: [[domain]]
     in:  {}

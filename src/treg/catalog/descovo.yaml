@@ -87,7 +87,7 @@ endpoints:
     miss: *reveal_miss
 
   - id: descovo.people.email.find.personal
-    added: '2026-12-03'
+    added: '2026-12-08'
     example_response: examples/descovo.people.email.find.personal.json
     domain: contacts
     capability: people.email.find.personal
@@ -140,7 +140,7 @@ endpoints:
     settle: null
 
   - id: descovo.people.search
-    added: '2026-12-03'
+    added: '2026-12-08'
     example_response: examples/descovo.people.search.json
     domain: people
     capability: people.search
@@ -409,7 +409,7 @@ endpoints:
     miss: {when: {path: response.data.data, op: empty}}
 
   - id: descovo.people.identity.resolve
-    added: '2026-12-03'
+    added: '2026-12-08'
     example_response: examples/descovo.people.identity.resolve.json
     domain: contacts
     capability: people.identity.resolve
