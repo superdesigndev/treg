@@ -1976,10 +1976,14 @@ async def test_a_429_with_the_rest_over_the_cost_ceiling_is_a_429(
     so never asked: the caller gets the rate limit and its wait, not a 502."""
     plan = (await clients.get(f"/catalog/endpoints/{PERSONAL}")).json()["routing"]["plan"]
     fiber = next(c["usd"] for c in plan if c["endpoint_id"].startswith("fiber-ai."))
-    others = [c["usd"] for c in plan if not c["endpoint_id"].startswith("fiber-ai.") and c.get("usd")]
-    assert others and min(others) > fiber, plan
-    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
-                           headers={"X-Treg-Route-Max-Cost": f"{(fiber + min(others)) / 2:.6f}"})
+    others = [c for c in plan if not c["endpoint_id"].startswith("fiber-ai.") and c.get("usd")]
+    cheaper = sorted({c["endpoint_id"].split(".")[0] for c in others if c["usd"] <= fiber})
+    dearer = [c["usd"] for c in others if c["usd"] > fiber]
+    assert dearer, plan
+    headers = {"X-Treg-Route-Max-Cost": f"{(fiber + min(dearer)) / 2:.6f}"}
+    if cheaper:
+        headers["X-Treg-Route-Exclude"] = ",".join(cheaper)
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID, headers=headers)
     assert [p for p, *_ in seen] == ["fiber"], r.text
     detail = r.json()["detail"]
     assert r.status_code == 429, r.text
