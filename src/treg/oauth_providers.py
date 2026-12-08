@@ -4821,6 +4821,35 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+SHIPMAIL = OAuthProvider(
+    service="shipmail",
+    display_name="Shipmail",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sm_live_… or sm_test_…",
+    # The key prefix sets the mode: sm_test_ keys act on sandbox copies of the mailboxes and
+    # never deliver real email.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://shipmail.to/developer/api-keys",
+    setup_action_label="Get your Shipmail API key",
+    setup_steps=(
+        "Sign in to Shipmail and open Developer, then API keys.",
+        "Create a key with the Full agent preset, and add calendar:read and calendar:write for the calendar tools.",
+        "Choose Test to try it without sending real email, then copy the key. It is shown once.",
+    ),
+    setup_note="API calls are included in your Shipmail plan; sends count toward the plan's monthly send limit.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Community",
+    summary="Send, read and reply to email from your own business mailboxes, and book meetings on their calendars.",
+    base_url="https://shipmail.to/api/v1",
+    docs_url="https://shipmail.to/docs/api",
+    probe_path="/capabilities",  # free, needs no scope; an invalid key gets 401 authentication_error
+)
+
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4836,6 +4865,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
+        # Email and calendar on the caller's own mailboxes
+        SHIPMAIL,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
