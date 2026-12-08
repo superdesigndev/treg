@@ -2777,7 +2777,10 @@ async def _run_upgrade(parent: CallContext, ep: dict, key: str, output: dict, re
     value = output.get(key)
     if not isinstance(value, str) or not value.strip():
         return {"upgraded": False, "via": key, "reason": f"no_{key}"}, None, 0
-    child = CallContext(input=_child_input(parent, ep, {}, {key: value}, remaining, ((QUALITY_HEADER.encode(), b"1"),)),
+    # A provider the caller excluded is not asked here either.
+    exclude = tuple((k, v) for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode())
+    child = CallContext(input=_child_input(parent, ep, {}, {key: value}, remaining,
+                                           ((QUALITY_HEADER.encode(), b"1"), *exclude)),
                         call_ref=f"{parent.call_ref}:u", meta=parent.meta, deferred_settles=None,
                         routed_allowance=parent.routed_allowance,
                         routed_root=parent.routed_root or parent)

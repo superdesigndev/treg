@@ -151,3 +151,15 @@ def test_variant_slices_parse_and_unknown_names_do_not():
                                      "Bad Slice": {"a": {"decisive_rate": 0.5, "agreement": 0.9, "comparable": 300}}}})
     assert list(snap) == ["domain+full_name"]
     assert quality.variant_slice(("full_name", "domain")) == "domain+full_name"
+
+
+async def test_an_excluded_provider_is_not_asked_by_the_upgrade(clients, enrich_on, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_route, "_route_quality_reader", _Reader(HARVEST_FIRST))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"blitz": [
+        (200, _named("blitzapi.people.email.reverse", "Alex", "Example")),
+        (200, _named("blitzapi.people.enrich", "Alex", "Example"))]}, seen))
+    r = await clients.post(ENRICH, json=EMAIL, headers={"X-Treg-Route-Upgrade": "linkedin_url",
+                                                        "X-Treg-Route-Exclude": "harvestapi"})
+    assert r.status_code == 200, r.text
+    assert [s[0] for s in seen] == ["blitz", "blitz"]
