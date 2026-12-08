@@ -1,0 +1,257 @@
+provider: flowsery
+source:
+  docs: https://flowsery.com/docs/api-introduction
+  openapi: https://analytics.flowsery.com/analytics/api/v1/openapi.json
+  curated: 2026-12-08
+
+limits: "600 requests a minute per key"
+pricing_url: https://flowsery.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://flowsery.com/pricing', checked: '2026-12-08', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Flowsery plan"}
+
+proposed_capabilities:
+  flowsery.websites.list: "List the websites your Flowsery key can read"
+  flowsery.traffic.overview: "Get a website's headline traffic and revenue for a date range"
+  flowsery.traffic.timeseries: "Get a website's traffic and revenue over time"
+  flowsery.traffic.breakdown: "Break down a website's visitors by page, source, campaign, place or device"
+  flowsery.goals.list: "List a website's goals with completion counts"
+  flowsery.realtime: "Count the visitors on your website right now"
+  flowsery.realtime.visitors: "List the visitors on your website right now, with place and page"
+  flowsery.issues.list: "List the bugs AI found in your website's session recordings"
+  flowsery.issue.detail: "Get one AI-detected bug with its sessions and comments"
+  flowsery.issue.update: "Change the status of an AI-detected bug"
+  flowsery.visitor.detail: "Get one visitor's profile and activity timeline"
+
+endpoints:
+  - id: flowsery.flowsery.websites.list
+    added: '2026-12-08'
+    capability: flowsery.websites.list
+    platform: flowsery
+    scope: own_account
+    kind: account
+    method: GET
+    path: /websites
+    name: "Your Flowsery websites: id, domain, timezone"
+    summary: "List the websites this key can read, with id, domain, timezone and currency"
+    note: "a workspace token passes a website's `id` as `websiteId`, or its `domain`, on every report call. A website key returns its one website"
+    test_request: {queryParams: {}}
+    docs_url: https://flowsery.com/docs/api-websites
+    people_data: false
+
+  - id: flowsery.flowsery.traffic.overview
+    added: '2026-12-08'
+    capability: flowsery.traffic.overview
+    platform: flowsery
+    scope: own_account
+    method: GET
+    path: /overview
+    name: "Flowsery traffic overview by website and date range"
+    summary: "Get a website's visitors, sessions, bounce rate, session duration, revenue and conversion rate for a date range, as one row"
+    input:
+      queryParams:
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+        startAt: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-11-01T00:00:00Z"}
+        endAt: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-01T00:00:00Z"}
+        timezone: {type: string, required: false, note: "IANA timezone; default the website's", example: "Europe/Berlin"}
+        filter_page: {type: string, required: false, note: "keep visits to this path; the other filter_* fields (country, device, referrer, source, utm_*, channel, goal and more) are in the docs", example: "/pricing"}
+        filter_country: {type: string, required: false, example: "US"}
+    test_request:
+      queryParams: {domain: "flowsery.com", startAt: "2026-11-01T00:00:00Z", endAt: "2026-11-08T00:00:00Z"}
+    docs_url: https://flowsery.com/docs/api-overview
+    people_data: false
+
+  - id: flowsery.flowsery.traffic.timeseries
+    added: '2026-12-08'
+    capability: flowsery.traffic.timeseries
+    platform: flowsery
+    scope: own_account
+    method: GET
+    path: /timeseries
+    name: "Flowsery traffic over time by website"
+    summary: "Get a website's visitors, sessions, revenue and conversion rate per hour, day, week or month, with totals for the range"
+    input:
+      queryParams:
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+        interval: {type: string, required: false, enum: [hour, day, week, month], default: day, example: "week"}
+        startAt: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-11-01T00:00:00Z"}
+        endAt: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-01T00:00:00Z"}
+        timezone: {type: string, required: false, note: "IANA timezone the buckets follow; default the website's", example: "Europe/Berlin"}
+        filter_page: {type: string, required: false, note: "keep visits to this path; the other filter_* fields are in the docs", example: "/pricing"}
+    test_request:
+      queryParams: {domain: "flowsery.com", interval: "week", startAt: "2026-11-01T00:00:00Z", endAt: "2026-11-08T00:00:00Z"}
+    docs_url: https://flowsery.com/docs/api-timeseries
+    people_data: false
+
+  - id: flowsery.flowsery.traffic.breakdown
+    added: '2026-12-08'
+    capability: flowsery.traffic.breakdown
+    platform: flowsery
+    scope: own_account
+    method: GET
+    path: /breakdown
+    name: "Flowsery visitors by dimension: page, referrer, country"
+    summary: "Break down a website's visitors and revenue by one dimension, such as page, referrer, channel, UTM campaign, country, device or browser"
+    input:
+      queryParams:
+        dimension: {type: string, required: true, note: "one of device, page, entry_page, exit_link, hostname, referrer, channel, campaign, goal, country, region, city, browser, browser_version, os, os_version, utm_source, utm_medium, utm_campaign, utm_term, utm_content, ref, source, via, all_params", example: "page"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+        startAt: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-11-01T00:00:00Z"}
+        endAt: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-01T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 100, example: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+        filter_page: {type: string, required: false, note: "keep visits to this path; the other filter_* fields are in the docs", example: "/pricing"}
+    test_request:
+      queryParams: {domain: "flowsery.com", dimension: "page", limit: 1}
+    docs_url: https://flowsery.com/docs/api-breakdown
+    people_data: false
+
+  - id: flowsery.flowsery.goals.list
+    added: '2026-12-08'
+    capability: flowsery.goals.list
+    platform: flowsery
+    scope: own_account
+    method: GET
+    path: /goals
+    name: "Flowsery goals with completions by website"
+    summary: "List a website's goals with how many completions and unique visitors each had in a date range"
+    input:
+      queryParams:
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+        startAt: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-11-01T00:00:00Z"}
+        endAt: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-01T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 100, example: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+    test_request:
+      queryParams: {domain: "flowsery.com", limit: 1}
+    docs_url: https://flowsery.com/docs/api-goals
+    people_data: false
+
+  - id: flowsery.flowsery.realtime
+    added: '2026-12-08'
+    capability: flowsery.realtime
+    platform: flowsery
+    scope: own_account
+    method: GET
+    path: /realtime
+    name: "Flowsery visitors right now by website"
+    summary: "Count the visitors active on a website in the last 5 minutes"
+    input:
+      queryParams:
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+    test_request:
+      queryParams: {domain: "flowsery.com"}
+    docs_url: https://flowsery.com/docs/api-realtime
+    people_data: false
+
+  - id: flowsery.flowsery.realtime.visitors
+    added: '2026-12-08'
+    capability: flowsery.realtime.visitors
+    platform: flowsery
+    scope: own_account
+    method: GET
+    path: /realtime/map
+    name: "Flowsery live visitors by website: place, page, source"
+    summary: "List the visitors active on a website in the last 5 minutes, with city and coordinates, device, current page, referrer, pageviews and revenue"
+    note: "returns at most 1,000 visitors. `name` and `email` are filled only for visitors the website identified"
+    input:
+      queryParams:
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+    test_request:
+      queryParams: {domain: "flowsery.com"}
+    docs_url: https://flowsery.com/docs/api-realtime-map
+    people_data: true
+
+  - id: flowsery.flowsery.issues.list
+    added: '2026-12-08'
+    capability: flowsery.issues.list
+    platform: flowsery
+    scope: own_account
+    method: GET
+    path: /issues
+    name: "Flowsery AI-detected bugs by website"
+    summary: "List the bugs Flowsery's AI found in a website's session recordings, with title, severity, status, affected sessions, steps to reproduce and open, in-progress and resolved counts"
+    input:
+      queryParams:
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+        status: {type: string, required: false, enum: [open, in_progress, resolved, suspended], example: "open"}
+        severity: {type: string, required: false, enum: [low, medium, high, critical], example: "high"}
+        search: {type: string, required: false, maxLength: 200, note: "matches title and description", example: "checkout"}
+        sort: {type: string, required: false, enum: [severity, recency], default: severity}
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 100, example: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+    test_request:
+      queryParams: {domain: "flowsery.com", limit: 1}
+    docs_url: https://flowsery.com/docs/api-issues
+    people_data: false
+
+  - id: flowsery.flowsery.issue.detail
+    added: '2026-12-08'
+    capability: flowsery.issue.detail
+    platform: flowsery
+    scope: own_account
+    method: GET
+    path: /issues/{issueId}
+    name: "Flowsery AI-detected bug by id: sessions, comments"
+    summary: "Get one AI-detected bug with every flagged moment, the session recordings behind it, steps to reproduce and team comments"
+    note: "on a free trial only the first 10 issues open; the rest answer 403 \"Upgrade to view this issue\""
+    input:
+      pathParams:
+        issueId: {type: string, required: true, note: "an id from flowsery.issues.list"}
+      queryParams:
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+    miss: {status: [404], means: "no issue with this id on the website"}
+    unverified: "the path takes an issue id from the connected account"
+    docs_url: https://flowsery.com/docs/api-get-issue
+    people_data: false
+
+  - id: flowsery.flowsery.issue.update
+    added: '2026-12-08'
+    capability: flowsery.issue.update
+    platform: flowsery
+    scope: own_account
+    kind: action
+    method: PATCH
+    path: /issues/{issueId}
+    name: "Change a Flowsery bug's status by id"
+    summary: "Mark an AI-detected bug open, in progress, resolved or suspended, and get the updated issue back"
+    input:
+      pathParams:
+        issueId: {type: string, required: true, note: "an id from flowsery.issues.list"}
+      queryParams:
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+      body:
+        status: {type: string, required: true, enum: [open, in_progress, resolved, suspended], example: "resolved"}
+    unverified: "write action: changes an issue in the connected account"
+    docs_url: https://flowsery.com/docs/api-update-issue
+    people_data: false
+
+  - id: flowsery.flowsery.visitor.detail
+    added: '2026-12-08'
+    capability: flowsery.visitor.detail
+    platform: flowsery
+    scope: own_account
+    method: GET
+    path: /visitors/{visitorId}
+    name: "Flowsery visitor by id: activity, revenue, profile"
+    summary: "Get one visitor's place, device, source, visit and pageview counts, visited pages, completed goals, revenue, identified profile and activity timeline"
+    note: "each list covers the visitor's latest 100 pageviews, goals, sessions and payments, so the counts stop at 100"
+    input:
+      pathParams:
+        visitorId: {type: string, required: true, note: "a `visitorId` from flowsery.realtime.visitors"}
+      queryParams:
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        websiteId: {type: string, required: false, note: "alternative to domain"}
+    miss: {status: [404], means: "no visitor with this id on the website"}
+    unverified: "the path takes a visitor id from the connected account"
+    docs_url: https://flowsery.com/docs/api-get-visitor
+    people_data: true

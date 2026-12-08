@@ -3075,6 +3075,33 @@ LOCALFALCON = OAuthProvider(
     probe_path="/v1/grid/?lat=40.7484&lng=-73.9857&grid_size=3&radius=1&measurement=mi",
 )
 
+FLOWSERY = OAuthProvider(
+    service="flowsery",
+    display_name="Flowsery",
+    auth_kind="key",
+    token_label="API token",
+    token_placeholder="flow_ws_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://flowsery.com/api-tokens",
+    setup_action_label="Create a Flowsery API token",
+    setup_steps=(
+        "Sign in to Flowsery and open API Tokens to create a workspace token (flow_ws_…), which "
+        "reads every website in the workspace.",
+        "Or open one website's Settings, then API, for a website key (flow_…) scoped to that site.",
+        "Copy the token; Flowsery shows it only once.",
+    ),
+    setup_note="Every call is included with the Flowsery plan. With a workspace token, report calls "
+               "name the website with websiteId or domain.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Traffic, revenue and realtime visitors for your own websites, and the bugs Flowsery's AI "
+            "found in their session recordings.",
+    base_url="https://analytics.flowsery.com/analytics/api/v1",
+    docs_url="https://flowsery.com/docs/api-introduction",
+    probe_path="/websites",
+)
+
 LITESCRAPE = OAuthProvider(
     service="litescrape",
     display_name="Litescrape",
@@ -4838,7 +4865,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, FLOWSERY,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
