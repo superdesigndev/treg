@@ -4,7 +4,7 @@ source:
   openapi: https://post.adaptlypost.com/post/api/v1/openapi.json
   curated: 2026-12-08
 
-limits: "600 requests a minute per key"
+limits: "600 requests a minute per connection"
 pricing_url: https://adaptlypost.com/pricing
 defaults:
   provenance: {source: docs, source_url: 'https://adaptlypost.com/pricing', checked: '2026-12-08', confidence: documented}
@@ -47,8 +47,8 @@ endpoints:
     kind: utility
     method: GET
     path: /me
-    name: "Check the connected AdaptlyPost key: workspace, role"
-    summary: "Check which workspace an AdaptlyPost key acts in, its role and permissions, and whether it can draft, schedule and publish"
+    name: "Check the connected AdaptlyPost account: workspace, role"
+    summary: "Check which workspace the AdaptlyPost connection acts in, the member's role and permissions, and whether it can draft, schedule and publish"
     test_request: {queryParams: {}}
     docs_url: https://adaptlypost.com/docs/api-me
 
@@ -62,7 +62,7 @@ endpoints:
     path: /connect-links
     name: "AdaptlyPost link to connect social accounts"
     summary: "Create a link where a client connects their social accounts to your workspace without an AdaptlyPost login"
-    note: "needs an Admin key. The link works for 7 days unless expiresAt or neverExpires says otherwise"
+    note: "needs an Admin in the workspace. The link works for 7 days unless expiresAt or neverExpires says otherwise"
     input:
       body:
         name: {type: string, required: false, maxLength: 80, example: "Acme Coffee"}
@@ -107,7 +107,7 @@ endpoints:
     path: /social-posts
     name: "Publish, schedule or draft an AdaptlyPost post"
     summary: "Publish a post to one or more of your social accounts now, schedule it, add it to a posting queue or save it as a draft, with text, images, video, a carousel or a document"
-    note: "without scheduledAt or saveAsDraft it publishes now. Publishing needs an Admin or Editor key; a Contributor key can only save drafts. Per-platform text, first comments and platform settings are in the docs"
+    note: "without scheduledAt or saveAsDraft it publishes now. Publishing needs an Admin or Editor; a Contributor can only save drafts. Per-platform text, first comments and platform settings are in the docs"
     input:
       body:
         contentType: {type: string, required: true, enum: [TEXT, IMAGE, VIDEO, CAROUSEL, DOCUMENT], example: "TEXT"}
@@ -273,7 +273,7 @@ endpoints:
     path: /inbox/comments/{id}/reply
     name: "Reply to a comment from AdaptlyPost by comment id"
     summary: "Post a reply to a comment on your post from the account it was left on, and get the reply back"
-    note: "needs an Admin or Editor key. Check the comment's `capabilities.canReply` first; a platform that refuses answers 400"
+    note: "needs an Admin or Editor. Check the comment's `capabilities.canReply` first; a platform that refuses answers 400"
     input:
       pathParams:
         id: {type: string, required: true, note: "a comment id from adaptlypost.inbox.comments.list"}
