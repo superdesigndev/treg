@@ -4147,6 +4147,43 @@ ATLY = OAuthProvider(
 )
 
 
+REALTYDATAAPI = OAuthProvider(
+    service="realtydataapi",
+    display_name="RealtyData API",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="rl_live_...",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://realtydataapi.com/signup",
+    setup_action_label="Get your RealtyData API key",
+    setup_steps=(
+        "Sign up at realtydataapi.com/signup (3,000 free credits included, no card required).",
+        "Copy your API key (starts with rl_live_) from the dashboard.",
+    ),
+    setup_note=(
+        "Credits are deducted only when records are returned: 2 credits per MLS listing, Redfin parcel, "
+        "agent or short-term rental listing returned, 2 per location autocomplete call, 5 per 30-day "
+        "availability calendar, and 10 per full property valuation dossier, short-term rental detail or "
+        "yield estimate. Empty results, 404s and parameter validation checks cost 0 credits."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary=(
+        "US and Canada MLS property listings, AVM home valuations, rent and cap-rate dossiers, "
+        "Redfin parcels, real estate agent directories, and short-term rental ADR and yield estimates."
+    ),
+    base_url="https://api.realtydataapi.com",
+    docs_url="https://realtydataapi.com/docs",
+    # Calling autocomplete without ?query= checks the key first (401 on an invalid key, 403 on a
+    # disabled account) and stops at parameter validation (400 with x-credits-cost: 0) on a valid key.
+    probe_path="/v1/locations/autocomplete",
+    probe_reject_statuses=(401, 403),
+)
+
+
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
     display_name="influencers.club",
@@ -4843,8 +4880,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
-        # Places: intent-scored local search
-        ATLY,
+        # Places & property: local search and real estate data
+        ATLY, REALTYDATAAPI,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
