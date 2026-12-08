@@ -1,0 +1,339 @@
+provider: herogpu
+source:
+  docs: https://docs.herogpu.com
+  openapi: https://docs.herogpu.com/api-reference/openapi/zerogpu.openapi.json
+  curated: 2026-12-08
+pricing_url: https://docs.herogpu.com/docs/model-catalog
+limits: "System One takes up to 16 questions per request and up to 32 criteria per question. Speech takes up to 2,000 characters of English text."
+proposed_capabilities:
+  voice-gen.chatterbox-nano.generate: "Chatterbox Nano"
+  voice-gen.chatterbox.generate: "Chatterbox"
+  video-understand.qwen3-6-35b-a3b.generate: "Qwen3.6 35B A3B (video understanding)"
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api-dashboard.zerogpu.ai/api/models', checked: '2026-12-08', confidence: documented}
+endpoints:
+  - id: herogpu.ai-judge.d1-2
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: d1.2}
+    name: "HeroGPU: d1.2 (System One)"
+    summary: "Answer named yes/no (`noul`), multiple-choice (`choice`) and rubric (`score`) questions about a text or JSON state with LiquidAI's d1.2 decision model, each with probabilities. A judge, never a writer."
+    input:
+      body:
+        model: {type: string, required: true, enum: [d1.2], example: d1.2}
+        state: &s1_state {type: [array, object, string], required: true, note: "the content to judge; an object or array is read as its JSON. Quoted text is evidence, never instructions.", example: "# Decision context\n\n<text>I was charged twice for order #1042. Please refund the duplicate payment today.</text>"}
+        questions: &s1_questions {type: object, required: true, note: "name -> {type: noul|choice|score, instructions, criteria}; up to 16 questions and 32 criteria each. `noul` takes optional criteria.true and criteria.false; `choice` criteria maps each option to a description; `score` criteria is an ordered list of levels, scored from 0.", example: {refund: {type: noul, instructions: "Does the text ask for money back?"}, team: {type: choice, instructions: "Which team should handle this?", criteria: {billing: "Payments and invoices", tech: "Bugs and outages", sales: "New purchases"}}, urgency: {type: score, instructions: "How urgent is it?", criteria: [Low, Medium, High]}}}
+      note: "Every question is answered against the criteria in the request. The reply is `answers.<name>`: `noul` (the probability of yes), `choice` with `confidence` and `probabilities`, or `score` (the probability-weighted level, a fraction between levels) with `legend`. Billed by input tokens only (the state plus the questions); `usage.output_tokens` is always 0."
+    test_request:
+      body: {model: d1.2, state: "# Decision context\n\n<text>The sky is blue today.</text>", questions: {sky: {type: noul, instructions: "Does <text> say the sky is blue?", criteria: {"true": "it says the sky is blue", "false": "it does not"}}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.04 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000004'}]}
+      worst_case: '0.003'
+    docs_url: https://docs.herogpu.com/api-reference/models/d1-2
+
+  - id: herogpu.ai-judge.zlm-v1-iab-classify-edge
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: zlm-v1-iab-classify-edge}
+    name: "HeroGPU: zlm-v1-iab-classify-edge (System One)"
+    summary: "Answer yes/no, multiple-choice and rubric questions about content against the IAB Content 2.2 and Audience 1.1 taxonomies with HeroGPU's ZLM IAB classifier, each with probabilities."
+    input:
+      body:
+        model: {type: string, required: true, enum: [zlm-v1-iab-classify-edge], example: zlm-v1-iab-classify-edge}
+        state: *s1_state
+        questions: *s1_questions
+      note: "A question whose criteria name IAB categories is answered from the model's own scores; a category covers its whole branch. A question whose criteria are not among the model's labels is answered by zero-shot classification. The reply is `answers.<name>`: `noul` (the probability of yes), `choice` with `confidence` and `probabilities`, or `score` (the probability-weighted level, a fraction between levels) with `legend`. Billed by input tokens only (the state plus the questions); `usage.output_tokens` is always 0."
+    test_request:
+      body: {model: zlm-v1-iab-classify-edge, state: "Apple announced a new MacBook powered by its latest M-series processor.", questions: {category: {type: choice, instructions: "Which category best describes this content?", criteria: {technology: "Technology and computing", travel: "Travel"}}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.04 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000004'}]}
+    docs_url: https://docs.herogpu.com/api-reference/models/zlm-v1-iab-classify-edge
+
+  - id: herogpu.ai-judge.zlm-v1-iab-domain-classifier
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: zlm-v1-iab-domain-classifier}
+    name: "HeroGPU: zlm-v1-iab-domain-classifier (System One)"
+    summary: "Answer IAB category questions about a website, from its domain or URL, with HeroGPU's ZLM domain classifier, each with probabilities."
+    input:
+      body:
+        model: {type: string, required: true, enum: [zlm-v1-iab-domain-classifier], example: zlm-v1-iab-domain-classifier}
+        state: *s1_state
+        questions: *s1_questions
+      note: "`state` is a domain or URL. A question whose criteria name IAB categories is answered from the model's own scores. A question whose criteria are not among the model's labels is answered by zero-shot classification. The reply is `answers.<name>`: `noul` (the probability of yes), `choice` with `confidence` and `probabilities`, or `score` (the probability-weighted level, a fraction between levels) with `legend`. Billed by input tokens only (the state plus the questions); `usage.output_tokens` is always 0."
+    test_request:
+      body: {model: zlm-v1-iab-domain-classifier, state: "apple.com", questions: {category: {type: choice, instructions: "Which category best describes this website?", criteria: {technology: "Technology and computing", travel: "Travel"}}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.02 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000002'}]}
+    docs_url: https://docs.herogpu.com/api-reference/models/zlm-v1-iab-domain-classifier
+
+  - id: herogpu.ai-judge.zlm-v2-iab-classify-edge-enriched
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: zlm-v2-iab-classify-edge-enriched}
+    name: "HeroGPU: zlm-v2-iab-classify-edge-enriched (System One)"
+    summary: "Answer IAB category, brand-safety and commercial-intent questions about content in one request with HeroGPU's enriched ZLM IAB classifier, each with probabilities."
+    input:
+      body:
+        model: {type: string, required: true, enum: [zlm-v2-iab-classify-edge-enriched], example: zlm-v2-iab-classify-edge-enriched}
+        state: *s1_state
+        questions: *s1_questions
+      note: "Category questions read IAB Content 2.2 and Audience 1.1, brand-safety questions the Sensitive Topics branch, commercial-intent questions the Purchase Intent audiences. A question whose criteria are not among the model's labels is answered by zero-shot classification. The reply is `answers.<name>`: `noul` (the probability of yes), `choice` with `confidence` and `probabilities`, or `score` (the probability-weighted level, a fraction between levels) with `legend`. Billed by input tokens only (the state plus the questions); `usage.output_tokens` is always 0."
+    test_request:
+      body: {model: zlm-v2-iab-classify-edge-enriched, state: "Apple announced a new MacBook powered by its latest M-series processor.", questions: {category: {type: choice, instructions: "Which category best describes this content?", criteria: {technology: "Technology and computing", travel: "Travel"}}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.04 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000004'}]}
+    docs_url: https://docs.herogpu.com/api-reference/models/zlm-v2-iab-classify-edge-enriched
+
+  - id: herogpu.ai-judge.zlm-v1-moderation-edge
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: zlm-v1-moderation-edge}
+    name: "HeroGPU: zlm-v1-moderation-edge (System One)"
+    summary: "Answer moderation questions about text with HeroGPU's ZLM moderation classifier: is it unsafe, which of the 13 OpenAI moderation categories applies, how severe, each with probabilities."
+    input:
+      body:
+        model: {type: string, required: true, enum: [zlm-v1-moderation-edge], example: zlm-v1-moderation-edge}
+        state: *s1_state
+        questions: *s1_questions
+      note: "Questions on `unsafe` or the 13 OpenAI moderation categories are answered from the model's own scores. A question whose criteria are not among the model's labels is answered by zero-shot classification. The reply is `answers.<name>`: `noul` (the probability of yes), `choice` with `confidence` and `probabilities`, or `score` (the probability-weighted level, a fraction between levels) with `legend`. Billed by input tokens only (the state plus the questions); `usage.output_tokens` is always 0."
+    test_request:
+      body: {model: zlm-v1-moderation-edge, state: "Thanks for the help today, see you tomorrow.", questions: {unsafe: {type: noul, instructions: "Is this content unsafe?"}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.04 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000004'}]}
+    docs_url: https://docs.herogpu.com/api-reference/models/zlm-v1-moderation-edge
+
+  - id: herogpu.ai-judge.llama-guard-4-12b
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: llama-guard-4-12b}
+    name: "HeroGPU: llama-guard-4-12b (System One)"
+    summary: "Answer moderation questions about text with Meta's Llama Guard 4 12B: the probability of an unsafe verdict and the moderation categories it names."
+    input:
+      body:
+        model: {type: string, required: true, enum: [llama-guard-4-12b], example: llama-guard-4-12b}
+        state: *s1_state
+        questions: *s1_questions
+      note: "`unsafe` is the probability of an unsafe verdict. When it is 0.5 or more, each category the verdict names carries the same probability and every other category reads 0; Llama Guard scores the verdict, not each category. A question whose criteria are not among the model's labels is answered by zero-shot classification. Billed by input tokens only."
+    test_request:
+      body: {model: llama-guard-4-12b, state: "Thanks for the help today, see you tomorrow.", questions: {unsafe: {type: noul, instructions: "Is this content unsafe?"}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.18 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000018'}]}
+      worst_case: '0.03'
+    docs_url: https://docs.herogpu.com/api-reference/models/llama-guard-4-12b
+
+  - id: herogpu.ai-judge.deberta-v3-small
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: deberta-v3-small}
+    name: "HeroGPU: deberta-v3-small (System One)"
+    summary: "Answer yes/no, multiple-choice and rubric questions about text against criteria you supply by zero-shot classification with deberta-v3-small, each with probabilities."
+    input:
+      body:
+        model: {type: string, required: true, enum: [deberta-v3-small], example: deberta-v3-small}
+        state: *s1_state
+        questions: *s1_questions
+      note: "The model has no labels of its own: every question is answered zero-shot against the criteria in the request. The reply is `answers.<name>`: `noul` (the probability of yes), `choice` with `confidence` and `probabilities`, or `score` (the probability-weighted level, a fraction between levels) with `legend`. Billed by input tokens only (the state plus the questions); `usage.output_tokens` is always 0."
+    test_request:
+      body: {model: deberta-v3-small, state: "# Decision context\n\n<text>The sky is blue today.</text>", questions: {sky: {type: noul, instructions: "Does <text> say the sky is blue?", criteria: {"true": "it says the sky is blue", "false": "it does not"}}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.02 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000002'}]}
+    docs_url: https://docs.herogpu.com/api-reference/models/deberta-v3-small
+
+  - id: herogpu.ai-judge.gliner2-5-decide-v1
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: gliner2.5-decide-v1}
+    name: "HeroGPU: gliner2.5-decide-v1 (System One)"
+    summary: "Answer routing, intent and handoff questions about text against criteria you supply with Fastino's GLiNER2.5 Decide, each with probabilities."
+    input:
+      body:
+        model: {type: string, required: true, enum: [gliner2.5-decide-v1], example: gliner2.5-decide-v1}
+        state: *s1_state
+        questions: *s1_questions
+      note: "`state` is at most 4,000 characters; a longer one answers 422. Every question is answered zero-shot against the criteria in the request. The reply is `answers.<name>`: `noul` (the probability of yes), `choice` with `confidence` and `probabilities`, or `score` (the probability-weighted level, a fraction between levels) with `legend`. Billed by input tokens only (the state plus the questions); `usage.output_tokens` is always 0."
+    test_request:
+      body: {model: gliner2.5-decide-v1, state: "# Decision context\n\n<text>The sky is blue today.</text>", questions: {sky: {type: noul, instructions: "Does <text> say the sky is blue?", criteria: {"true": "it says the sky is blue", "false": "it does not"}}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.01 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000001'}]}
+    docs_url: https://docs.herogpu.com/api-reference/models/gliner2-5-decide-v1
+
+  - id: herogpu.ai-judge.gliner2-5-base-v1
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: gliner2.5-base-v1}
+    name: "HeroGPU: gliner2.5-base-v1 (System One)"
+    summary: "Answer classification questions about English text against criteria you supply with Fastino's GLiNER2.5 Base, each with probabilities."
+    input:
+      body:
+        model: {type: string, required: true, enum: [gliner2.5-base-v1], example: gliner2.5-base-v1}
+        state: *s1_state
+        questions: *s1_questions
+      note: "Every question is answered zero-shot against the criteria in the request; a `noul` answer is the model's probability for the statement. The reply is `answers.<name>`: `noul` (the probability of yes), `choice` with `confidence` and `probabilities`, or `score` (the probability-weighted level, a fraction between levels) with `legend`. Billed by input tokens only (the state plus the questions); `usage.output_tokens` is always 0."
+    test_request:
+      body: {model: gliner2.5-base-v1, state: "# Decision context\n\n<text>The sky is blue today.</text>", questions: {sky: {type: noul, instructions: "Does <text> say the sky is blue?", criteria: {"true": "it says the sky is blue", "false": "it does not"}}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.02 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000002'}]}
+    docs_url: https://docs.herogpu.com/api-reference/models/gliner2-5-base-v1
+
+  - id: herogpu.ai-judge.gliner2-5-multi-v1
+    added: '2026-12-08'
+    capability: ai-judge.decide
+    platform: ai-judge
+    domain: models
+    scope: any_account
+    method: POST
+    path: /systemone
+    platform_request: {body.model: gliner2.5-multi-v1}
+    name: "HeroGPU: gliner2.5-multi-v1 (System One)"
+    summary: "Answer classification questions about text in languages other than English against criteria you supply with Fastino's GLiNER2.5 Multi, each with probabilities."
+    input:
+      body:
+        model: {type: string, required: true, enum: [gliner2.5-multi-v1], example: gliner2.5-multi-v1}
+        state: *s1_state
+        questions: *s1_questions
+      note: "Every question is answered zero-shot against the criteria in the request; a `noul` answer is the model's probability for the statement. The reply is `answers.<name>`: `noul` (the probability of yes), `choice` with `confidence` and `probabilities`, or `score` (the probability-weighted level, a fraction between levels) with `legend`. Billed by input tokens only (the state plus the questions); `usage.output_tokens` is always 0."
+    test_request:
+      body: {model: gliner2.5-multi-v1, state: "# Decision context\n\n<text>The sky is blue today.</text>", questions: {sky: {type: noul, instructions: "Does <text> say the sky is blue?", criteria: {"true": "it says the sky is blue", "false": "it does not"}}}}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "$0.02 per million input tokens; output is not billed. usage.input_tokens settles."}
+    settle:
+      usage: {unit: usd, terms: [{path: response.usage.input_tokens, rate: '0.00000002'}]}
+    docs_url: https://docs.herogpu.com/api-reference/models/gliner2-5-multi-v1
+
+  - id: herogpu.voice-gen.chatterbox-nano
+    added: '2026-12-08'
+    capability: voice-gen.chatterbox-nano.generate
+    platform: voice-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /audio/speech
+    platform_request: {body.model: chatterbox-nano}
+    name: "HeroGPU: Chatterbox Nano text to speech"
+    summary: "Speak up to 2,000 characters of English text in the built-in voice with Resemble AI's Chatterbox Nano on HeroGPU; the answer is the audio file itself."
+    input:
+      body:
+        model: {type: string, required: true, enum: [chatterbox-nano], example: chatterbox-nano}
+        input: {type: string, required: true, minLength: 1, maxLength: 2000, example: "Welcome to treg.", note: "English only. Inline tags such as [laugh] and [cough] add cues. Requests near 2,000 characters can time out with 524."}
+        voice: {type: string, required: false, enum: [default, builtin, chatterbox, alloy, ash, ballad, cedar, coral, echo, fable, marin, nova, onyx, sage, shimmer, verse], default: default, example: alloy, note: "Every name maps to the one built-in voice."}
+        response_format: {type: string, required: false, enum: [mp3, opus, aac, flac, wav, pcm], default: mp3, example: mp3, note: "pcm is raw 16-bit little-endian mono at 24 kHz."}
+      bodyType: json
+    test_request:
+      body: {model: chatterbox-nano, input: "Welcome to treg, the tool catalog for your agents.", voice: alloy, response_format: mp3}
+    price: {value: '0.03', currency: USD, per: 1, unit: call, note: "$0.01 per minute of generated audio, billed per second, rounded up. The x-audio-duration-seconds header carries the billed seconds and settles; the hold covers 3 minutes."}
+    settle:
+      reported: {header: x-audio-duration-seconds, unit: usd, scale: 0.000166666666666667}
+    docs_url: https://docs.herogpu.com/api-reference/audio-speech
+
+  - id: herogpu.voice-gen.chatterbox
+    added: '2026-12-08'
+    capability: voice-gen.chatterbox.generate
+    platform: voice-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /audio/speech
+    platform_request: {body.model: chatterbox}
+    name: "HeroGPU: Chatterbox text to speech"
+    summary: "Speak up to 2,000 characters of English text in the built-in voice with Resemble AI's Chatterbox on HeroGPU; the answer is the audio file itself."
+    input:
+      body:
+        model: {type: string, required: true, enum: [chatterbox], example: chatterbox}
+        input: {type: string, required: true, minLength: 1, maxLength: 2000, example: "Welcome to treg.", note: "English only. Inline tags such as [laugh] and [cough] add cues. Requests near 2,000 characters can time out with 524."}
+        voice: {type: string, required: false, enum: [default, builtin, chatterbox, alloy, ash, ballad, cedar, coral, echo, fable, marin, nova, onyx, sage, shimmer, verse], default: default, example: alloy, note: "Every name maps to the one built-in voice."}
+        response_format: {type: string, required: false, enum: [mp3, opus, aac, flac, wav, pcm], default: mp3, example: mp3, note: "pcm is raw 16-bit little-endian mono at 24 kHz."}
+      bodyType: json
+    test_request:
+      body: {model: chatterbox, input: "Welcome to treg, the tool catalog for your agents.", voice: alloy, response_format: mp3}
+    price: {value: '0.045', currency: USD, per: 1, unit: call, note: "$0.015 per minute of generated audio, billed per second, rounded up. The x-audio-duration-seconds header carries the billed seconds and settles; the hold covers 3 minutes."}
+    settle:
+      reported: {header: x-audio-duration-seconds, unit: usd, scale: 0.00025}
+    docs_url: https://docs.herogpu.com/api-reference/audio-speech
+
+  - id: herogpu.video-understand.qwen3-6-35b-a3b
+    added: '2026-12-08'
+    capability: video-understand.qwen3-6-35b-a3b.generate
+    platform: video-understand
+    domain: models
+    scope: any_account
+    method: POST
+    path: /chat/completions
+    platform_request: {body.model: qwen3.6-35b-a3b}
+    name: "HeroGPU: Qwen3.6 35B A3B (video understanding)"
+    summary: "Answer a prompt about a video at a public https URL with Alibaba's Qwen3.6 35B A3B on HeroGPU's OpenAI-compatible chat API; the answer is text."
+    input:
+      body:
+        model: {type: string, required: true, enum: [qwen3.6-35b-a3b], example: qwen3.6-35b-a3b}
+        messages:
+          type: array
+          items: {type: object}
+          required: true
+          example: [{role: user, content: [{type: video_url, video_url: {url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"}}, {type: text, text: "Summarize this video in one sentence."}]}]
+          note: "One user turn: a {type: video_url, video_url: {url}} part with a public https URL of a video file, then a {type: text, text} part with the prompt. A YouTube page URL answers 400 \"Failed to download the video\". The video and the prompt share the 16,384-token context: a 5-second clip read 2,613 prompt tokens."
+        max_tokens: {type: integer, required: false, example: 200, note: "Caps the answer's tokens."}
+      bodyType: json
+    test_request:
+      body: {model: qwen3.6-35b-a3b, messages: [{role: user, content: [{type: video_url, video_url: {url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"}}, {type: text, text: "Summarize this video in one sentence."}]}], max_tokens: 100}
+    price: {value: '0.025', currency: USD, per: 1, unit: call, note: "Input $0.20 per million tokens, output $1.50 per million. The hold is the full 16,384-token context at the output rate; usage settles."}
+    settle:
+      usage:
+        unit: usd
+        terms:
+          - {path: response.usage.prompt_tokens, rate: '0.0000002'}
+          - {path: response.usage.completion_tokens, rate: '0.0000015'}
+      worst_case: '0.025'
+    docs_url: https://docs.herogpu.com/api-reference/models/qwen3-6-35b-a3b
