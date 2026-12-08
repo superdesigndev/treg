@@ -5,10 +5,10 @@
   const SIGNUP_SETUP = 'treg.arena.signup-setup.v1';
   const DRAFT = 'treg.arena.draft.v1';
   const ACTIVE = 'treg.arena.active.v1'; // Cleanup only: saved runs now reopen through their URL.
-  const NAMES = {'treg':'Email verification waterfall','millionverifier':'MillionVerifier','contactout':'ContactOut','trykitt':'Kitt','fiber-ai':'Fiber','pdl':'People Data Labs','branddev':'Brand.dev',
+  const NAMES = {'treg':'Email verification waterfall','millionverifier':'MillionVerifier','contactout':'ContactOut','trykitt':'Kitt','fiber-ai':'Fiber','pdl':'People Data Labs','branddev':'Context.dev',
     'thecompaniesapi':'TheCompaniesAPI','companyenrich':'CompanyEnrich','leadmagic':'LeadMagic',
     'findymail':'Findymail','leadsforge':'Leadsforge','icypeas':'Icypeas','predictleads':'PredictLeads',
-    'apollo':'Apollo','exa':'Exa','aviato':'Aviato','hunter':'Hunter','tomba':'Tomba','lusha':'Lusha'};
+    'apollo':'Apollo','exa':'Exa','aviato':'Aviato','aiark':'AI Ark','hunter':'Hunter','tomba':'Tomba','lusha':'Lusha'};
   const LABELS = {q:'Describe the people',country:'Country code',count:'Matches returned',people:'People',companies:'Companies',full_name:'Full name',domain:'Company domain',linkedin_url:'LinkedIn URL',name:'Company name',
     email:'Email',first_name:'First name',last_name:'Last name',company_domain:'Company domain',
     line_type:'Line type',country_code:'Country code',valid:'Valid mailbox',verified:'Verified',
@@ -89,15 +89,14 @@
         if(this.rejected(entry))return 'defeated';
         if(this.selected.includes(entry.id))return 'champion';
         if(entry.state==='running')return this.active?'fighting':'paused';
-        return ({hit:'won',miss:'defeated',error:'error',timeout:'error',interrupted:'paused',cancelled:'paused',skipped:'benched',not_attempted:'benched',queued:'waiting'})[entry.state]||'ready';
+        return ({hit:'won',miss:'defeated',error:'error',timeout:'error',pending:'pending',interrupted:'paused',cancelled:'paused',skipped:'benched',not_attempted:'benched',queued:'waiting'})[entry.state]||'ready';
       },
-      label(entry){return entry.batchLabel||({excluded:'Excluded',champion:'Winner',won:'Hit!',defeated:this.rejected(entry)?'Thumbs down':'No match',error:entry.state==='timeout'?'Timed out':'Error',paused:'Stopped',benched:'Not called',waiting:'Waiting',fighting:'Fighting…',ready:'Ready'})[this.state(entry)];}
+      label(entry){return entry.batchLabel||({excluded:'Excluded',champion:'Winner',won:'Hit!',defeated:this.rejected(entry)?'Thumbs down':'No match',error:entry.state==='timeout'?'Timed out':'Error',pending:'Processing',paused:'Stopped',benched:'Not called',waiting:'Waiting',fighting:'Fighting…',ready:'Ready'})[this.state(entry)];}
     }
   };
 
   const TaskIcon={props:['task'],computed:{path(){return ({
     'people.search':'M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 21v-2a6 6 0 0 1 8-5.65M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm-1 2 3 3',
-    'people.company.search':'M3 21V4h11v6M6 8h1m3 0h1M6 12h1m-1 4h1m-1 4h1M21 21v-1a5 5 0 0 0-10 0v1m8-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
     'companies.similar':'M3 3h7v7H3zM14 14h7v7h-7zM14 3h7v7h-7zM6.5 14v3.5H10m0 0-2-2m2 2-2 2',
     'people.email.find':'M11 19H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5M2 6l10 7 10-7M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm-1 2 3 3',
     'people.phone.find':'M21 16.5v3a2 2 0 0 1-2.2 2A18 18 0 0 1 2.5 5.2 2 2 0 0 1 4.5 3h3l1.5 5-2 1.5a13 13 0 0 0 7.5 7.5l1.5-2Z',
@@ -111,7 +110,7 @@
     components:{TaskIcon},props:['groups','value','disabled'],emits:['change'],
     data:()=>({resizeObserver:null,overflowLeft:false,overflowRight:false}),
     computed:{
-      tasks(){const all=this.groups.flatMap(g=>g.tasks),order=['people.email.find','people.phone.find','people.enrich','companies.enrich','people.email.verify','people.phone.verify','people.identity.resolve','people.search','people.company.search','companies.similar'];return order.map(id=>all.find(t=>t.id===id)).filter(Boolean);},
+      tasks(){const all=this.groups.flatMap(g=>g.tasks),order=['people.email.find','people.phone.find','people.enrich','companies.enrich','people.email.verify','people.phone.verify','people.identity.resolve','people.search','companies.similar'];return order.map(id=>all.find(t=>t.id===id)).filter(Boolean);},
     },
     watch:{value:'reveal',tasks:'reveal'},
     methods:{
@@ -135,7 +134,7 @@
         }
         this.updateOverflow();
       },
-      label(task){return ({'people.email.find':'Find work email','people.enrich':'Enrich person','companies.enrich':'Enrich company','people.phone.find':'Find phone number','people.identity.resolve':'Find LinkedIn profile','people.company.search':'Find people at company'})[task.id]||task.label;},
+      label(task){return ({'people.email.find':'Find work email','people.enrich':'Enrich person','companies.enrich':'Enrich company','people.phone.find':'Find phone number','people.identity.resolve':'Find LinkedIn profile'})[task.id]||task.label;},
       select(id){if(!this.disabled&&id!==this.value)this.$emit('change',id);},
       keydown(event){
         if(this.disabled)return;
@@ -155,8 +154,8 @@
     provide(){return {arena:this};},
     data:()=>({benchmark:(location.pathname||'').endsWith('/people-search-bench'),benchCategories:[],benchCategory:'',benchLoading:false,benchError:'',leaderboard:(location.pathname||'').endsWith('/leaderboard'),setupStep:1,setupTeamName:'',setupExampleCopied:'',setupAgentId:'claude-code',setupToken:null,setupShowToken:false,setupCopied:false,setupError:'',setupLoading:false,setupSequence:0,tasks:[],taskId:'people.email.find',variant:0,inputs:{},extraInputs:[],showAllEntries:false,selectedEntry:null,selectedVendor:'',resultFilter:'all',mode:'waterfall',autoVerify:true,verificationHintHidden:false,verificationQuotes:{},verificationPending:{},
       user:null,teams:[],team:'',balance:null,meta:{},intercomStarted:false,intercomIdentity:'',busy:false,error:'',run:null,quote:null,history:[],customServices:false,services:[],
-      insights:null,insightsState:'idle',insightsTimer:null,statsView:'rate',chartFocus:null,metricTooltip:null,requestDone:false,requestBusy:false,vendorPromptCopied:false,vendorPromptError:'',requestError:'',requestQuery:'',requestForm:{capability:'',note:'',contact:''},
-      manualQuotes:{},manualPending:{},reporting:'',reportDrafts:{},pricing:false,quoteTimer:null,quoteSequence:0,pricedKey:'',expandedResults:[],email:'',code:'',emailStep:'email',devCode:'',authBusy:false,authError:'',
+      insights:null,insightsState:'idle',insightsTimer:null,statsView:'rate',chartFocus:null,metricTooltip:null,requestDone:false,requestBusy:false,requestError:'',requestQuery:'',requestForm:{capability:'',note:'',contact:''},
+      manualQuotes:{},manualPending:{},reporting:'',reportDrafts:{},pricing:false,quoteTimer:null,quoteSequence:0,pricedKey:'',expandedResults:[],email:'',code:'',emailStep:'email',authMode:'email',ssoTeams:[],devCode:'',authBusy:false,authError:'',
       newTeamName:'',pendingSubmit:false,pollTimer:null,pollFailures:0,scrollOnComplete:'',runTeam:'',booted:false,draftRestored:false,historySequence:0,historyLoading:false,historyHasMore:false,linkedRunPending:false,urlPopHandler:null}),
     watch:{
       'run.id'(){this.selectedVendor='';},
@@ -165,7 +164,7 @@
       user(){this.scheduleQuote();}
     },
     computed:{
-      setupFeatured(){return ['claude-code','codex','openclaw','hermes'].map(id=>TregAgentSetup.agents.find(a=>a.id===id));},
+      setupFeatured(){const all=TregAgentSetup.agents.concat(TregAgentSetup.moreAgents);return ['claude-code','codex','openclaw','hermes'].map(id=>all.find(a=>a.id===id));},
       setupOtherCount(){return TregAgentSetup.agents.length+TregAgentSetup.moreAgents.length-this.setupFeatured.length;},
       setupAgent(){return [...TregAgentSetup.agents,...TregAgentSetup.moreAgents].find(a=>a.id===this.setupAgentId)||TregAgentSetup.agents[0];},
       setupCommand(){return TregAgentSetup.command(this.meta.public_url||location.origin);},
@@ -195,10 +194,10 @@
         return [...groups].map(([provider,results])=>{
           const hits=results.filter(r=>r.state==='hit'),kept=hits.filter(r=>this.ratingValue(r)!=='down');
           const attempted=results.filter(r=>!['not_attempted','skipped','queued'].includes(r.state));
-          const complete=results.every(r=>['hit','miss','error','timeout'].includes(r.state));
+          const complete=results.every(r=>['hit','miss','error','timeout','pending'].includes(r.state));
           const timings=kept.map(r=>r.duration_ms).filter(Number.isFinite).sort((a,b)=>a-b);
           const cost=results.every(r=>Number.isFinite(r.charged_micro))?results.reduce((sum,r)=>sum+r.charged_micro,0):null;
-          const state=results.some(r=>r.state==='running')?'running':results.some(r=>r.state==='queued')?'queued':kept.length?'hit':attempted.length?'miss':'not_attempted';
+          const state=results.some(r=>r.state==='running')?'running':results.some(r=>r.state==='queued')?'queued':results.some(r=>r.state==='pending')?'pending':kept.length?'hit':attempted.length?'miss':'not_attempted';
           const total=this.runEntries.length;
           return {id:provider,provider,state,total,complete,found:hits.length,kept:kept.length,attempted:attempted.length,
             up:results.filter(r=>this.ratingValue(r)==='up').length,down:results.filter(r=>this.ratingValue(r)==='down').length,
@@ -227,7 +226,7 @@
       verificationPreview(){return this.verificationEstimate(this.verificationTask);},
       discovery(){return !!this.currentTask.discovery;},
       maxEntries(){return this.currentTask.max_entries||50;},
-      jobGroups(){const groups=[{label:'Discover',ids:['people.search','people.company.search','companies.similar']},{label:'Enrich',ids:['people.email.find','people.phone.find','people.enrich','companies.enrich','people.identity.resolve']},{label:'Verify',ids:['people.email.verify','people.phone.verify']}];return groups.map(g=>({...g,tasks:g.ids.map(id=>this.tasks.find(t=>t.id===id)).filter(Boolean)})).filter(g=>g.tasks.length);},
+      jobGroups(){const groups=[{label:'Discover',ids:['people.search','companies.similar']},{label:'Enrich',ids:['people.email.find','people.phone.find','people.enrich','companies.enrich','people.identity.resolve']},{label:'Verify',ids:['people.email.verify','people.phone.verify']}];return groups.map(g=>({...g,tasks:g.ids.map(id=>this.tasks.find(t=>t.id===id)).filter(Boolean)})).filter(g=>g.tasks.length);},
       currentTask(){return this.tasks.find(t=>t.id===this.taskId)||{description:'Choose a task to get started.',variants:[],providers:[],fields:[]};},
       inputKeys(){return this.currentTask.variants[this.variant]||[];},
       insightInput(){return this.inputKeys.length===2&&this.inputKeys.includes('full_name')&&this.inputKeys.includes('domain')?'name_domain':this.inputKeys.length===1?this.inputKeys[0]:'';},
@@ -242,7 +241,6 @@
       },
       supportsVerifiedRate(){return ['people.email.find','people.phone.find'].includes(this.taskId);},
       showVerifiedRateColumn(){return this.supportsVerifiedRate&&(this.taskId!=='people.phone.find'||this.chartRows.some(p=>Number.isFinite(p.verifiedRate)));},
-      vendorListingPrompt(){return 'Read https://treg.to/vendor-listing.md and add our API to the treg catalog, then open a PR.';},
       verifiedRateLabel(){return this.taskId==='people.email.find'?'Email validity rate':'Phone format validity';},
       verifiedExplanation(){return this.taskId==='people.phone.find'?'Percentage of sampled returned phone numbers with completed checks that passed the verifier’s number-format check. This does not confirm a live line, deliverability or ownership.':'Percentage of sampled returned emails with completed checks that both verifiers marked valid. Risky, unknown and conflicting verdicts do not count as valid.';},
       verificationWindow(){const v=this.insights?.verification;if(!v)return 'No published pilot';const date=x=>new Date(x).toLocaleDateString('en-US',{timeZone:'UTC'});return 'Sample '+date(v.sample_since)+'–'+date(v.sample_until)+' · Checked '+date(v.checked_at)+' · UTC';},
@@ -431,19 +429,14 @@
       },
       outcomeClass(r){return r.state==='hit'&&this.run?.capability==='people.email.verify'?'verdict-'+this.emailVerdict(r.output).tone:r.state;},
       verificationClass(r){const v=r.verification;return v?.state==='hit'&&v.capability!=='people.phone.verify'?'verdict-'+this.emailVerdict(v.output).tone:'';},
-      outcomeLabel(r){if(r.state==='hit')return this.run?.capability==='people.email.verify'?'Verdict: '+this.emailVerdict(r.output).label:this.run?.capability==='people.phone.verify'?'Verdict returned':'Found';return ({miss:'No match',error:'Error',timeout:'Timed out',not_attempted:'Not attempted',skipped:'Skipped',running:'Running',queued:'Queued',interrupted:'Interrupted',cancelled:'Cancelled'})[r.state]||r.state;},
-      emptyLabel(r){return ({miss:'No matching data returned.',error:r.upstream_status===402?'This vendor’s credits or lookup allowance are exhausted. Try another vendor.':'This service could not complete the lookup.',timeout:'This service did not finish within the deadline.',not_attempted:'',skipped:'This step was skipped.',queued:'Waiting for its turn.',running:'Looking for an answer…',cancelled:'The attempt was stopped.',interrupted:'No complete result was recorded.'})[r.state]??'No fields returned.';},
+      outcomeLabel(r){if(r.state==='hit')return this.run?.capability==='people.email.verify'?'Verdict: '+this.emailVerdict(r.output).label:this.run?.capability==='people.phone.verify'?'Verdict returned':'Found';return ({miss:'No match',error:'Error',timeout:'Timed out',pending:'Processing',not_attempted:'Not attempted',skipped:'Skipped',running:'Running',queued:'Queued',interrupted:'Interrupted',cancelled:'Cancelled'})[r.state]||r.state;},
+      emptyLabel(r){return ({miss:'No matching data returned.',error:r.upstream_status===402?'This vendor’s credits or lookup allowance are exhausted. Try another vendor.':'This service could not complete the lookup.',timeout:'This service did not finish within the deadline.',pending:'Still processing. No later waterfall service was called.',not_attempted:'',skipped:'This step was skipped.',queued:'Waiting for its turn.',running:'Looking for an answer…',cancelled:'The attempt was stopped.',interrupted:'No complete result was recorded.'})[r.state]??'No fields returned.';},
       timeLeft(r){return (r.started_ms||0)/this.timelineEnd*100;},timeWidth(r){return Math.max(.5,(r.duration_ms||0)/this.timelineEnd*100);},
       openVendorRequest(){
         if(this.requestBusy)return;
-        this.requestDone=false;this.requestError='';this.vendorPromptCopied=false;this.vendorPromptError='';
+        this.requestDone=false;this.requestError='';
         this.requestQuery='Enrich Arena: '+this.taskId;
         this.$refs.vendorRequestDialog.showModal();
-      },
-      async copyVendorListingPrompt(){
-        this.vendorPromptCopied=false;this.vendorPromptError='';
-        try{await navigator.clipboard.writeText(this.vendorListingPrompt);this.vendorPromptCopied=true;}
-        catch{this.vendorPromptError='Could not copy automatically. Select and copy the prompt above.';}
       },
       closeVendorRequest(){if(!this.requestBusy)this.$refs.vendorRequestDialog.close();},
       async submitVendorRequest(){
@@ -574,9 +567,11 @@
         try{await navigator.clipboard.writeText(text);if(sequence!==this.setupSequence)return;this.setupCopied=!exampleKey;this.setupExampleCopied=exampleKey;setTimeout(()=>{if(sequence===this.setupSequence){this.setupCopied=false;this.setupExampleCopied='';}},1400);}
         catch{if(sequence===this.setupSequence)this.setupError='Could not copy. Select the setup text and copy it manually.';}
       },
-      async openLogin(pending){this.track('arena_signup_opened');this.pendingSubmit=pending;this.authError='';this.emailStep='email';this.code='';this.devCode='';this.saveDraft(pending);await this.$nextTick();this.$refs.loginDialog.showModal();},
+      async openLogin(pending){this.track('arena_signup_opened');this.pendingSubmit=pending;this.authError='';this.emailStep='email';this.authMode='email';this.ssoTeams=[];this.code='';this.devCode='';this.saveDraft(pending);await this.$nextTick();this.$refs.loginDialog.showModal();},
       closeLogin(){remove(SIGNUP_SETUP);this.pendingSubmit=false;this.saveDraft(false);this.$refs.loginDialog.close();},
       socialLogin(provider){this.saveDraft(this.pendingSubmit);write(SIGNUP_SETUP,{at:Date.now()});const target=(location.pathname||'/enrich-arena')+(location.search||'');location.assign('/auth/'+provider+'?return_to='+encodeURIComponent(target));},
+      startSSO(slug){this.saveDraft(this.pendingSubmit);write(SIGNUP_SETUP,{at:Date.now()});const target=(location.pathname||'/enrich-arena')+(location.search||'');location.assign('/auth/sso/'+encodeURIComponent(slug)+'/start?return_to='+encodeURIComponent(target));},
+      async continueSSO(){this.authBusy=true;this.authError='';this.ssoTeams=[];try{const result=await this.api('/auth/sso/discover',{method:'POST',body:JSON.stringify({email:this.email.trim()})},'');const teams=result.teams||[];if(teams.length===1)this.startSSO(teams[0].slug);else if(teams.length)this.ssoTeams=teams;else this.authError='This email has no company SSO connection. Use another sign-in method or ask your IT admin for your company link.';}catch(e){this.authError=e.message;}finally{this.authBusy=false;}},
       async finishSignup(){remove(SIGNUP_SETUP);this.pendingSubmit=false;this.saveDraft(false);await this.openSetup();},
       async resumeSignupSetup(){
         const pending=read(SIGNUP_SETUP);
@@ -585,7 +580,7 @@
         if(!this.user)return false;
         await this.finishSignup();return true;
       },
-      async sendCode(){this.authBusy=true;this.authError='';try{const r=await this.api('/auth/email/start',{method:'POST',body:JSON.stringify({email:this.email})},'');this.emailStep='code';this.devCode=r.dev_code||'';}catch(e){this.authError=e.message;}finally{this.authBusy=false;}},
+      async sendCode(){this.authBusy=true;this.authError='';try{const captcha_token=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';const r=await this.api('/auth/email/start',{method:'POST',body:JSON.stringify({email:this.email,captcha_token})},'');this.emailStep='code';this.devCode=r.dev_code||'';}catch(e){this.authError=e.message;}finally{this.authBusy=false;}},
       async verifyEmail(){this.authBusy=true;this.authError='';try{await this.api('/auth/email/verify',{method:'POST',body:JSON.stringify({email:this.email,code:this.code})},'');this.$refs.loginDialog.close();await this.loadIdentity();await this.restoreLinkedRun();await this.finishSignup();}catch(e){this.authError=e.message;this.error=e.message;}finally{this.authBusy=false;}},
       async createTeam(){this.authBusy=true;this.authError='';try{await this.api('/orgs',{method:'POST',body:JSON.stringify({name:this.newTeamName})},'');this.$refs.teamDialog.close();await this.loadIdentity();await this.prepare();}catch(e){this.authError=e.message;}finally{this.authBusy=false;}},
       inputError(){
@@ -638,7 +633,7 @@
         if(this.busy||this.running||!this.readyQuote)return;
         const id=this.readyQuote.id;this.busy=true;this.error='';this.selectedEntry=null;this.resultFilter='all';this.expandedResults=[];this.runTeam=this.team;clearTimeout(this.quoteTimer);
         try{await this.api('/arena/runs/'+id+'/start',{method:'POST'},this.runTeam);this.scrollOnComplete=id;this.quote=null;await this.pollRun(id);this.syncUrl(id);if(this.running)await this.refreshHistory();}
-        catch(e){if(e.status===401){this.user=null;this.quote=null;await this.openLogin(true);}else if(e.status===402){this.topUp();}else{this.error=e.message;if(e.status===409){this.quote=null;await this.prepare(true);}}}
+        catch(e){if(e.status===401){this.user=null;this.quote=null;await this.openLogin(true);}else if(e.status===402){this.topUp();}else{this.error=e.message;if(e.status===409){const message=e.message;this.quote=null;await this.prepare(true);if(!this.error)this.error=message;}}}
         finally{this.busy=false;}
       },
       async pollRun(id){
@@ -664,12 +659,13 @@
         const id=this.run.id,team=this.runTeam,task=({'people.email.find':'people.email.verify','people.phone.find':'people.phone.verify'})[this.run.capability];
         this.verificationPending[r.id]=true;this.error='';
         try{
-          let q=this.verificationQuotes[r.id];const displayed=q?.estimate_micro??this.verificationEstimate(task);
+          let q=this.verificationQuotes[r.id];const displayed=q?.estimate_micro??this.verificationEstimate(task),askedTopUp=q?.affordable===false;
           if(!q||Date.parse(q.expires_at)<=Date.now()){
             q=await this.api('/arena/runs/'+id+'/attempts/'+r.id+'/verification/plan',{method:'POST'},team);
             if(this.run?.id!==id||this.runTeam!==team)return;
             this.verificationQuotes[r.id]=q;this.balance=q.balance_micro;
             if(displayed==null||q.estimate_micro>displayed){this.error='Review the verification price and click Verify again.';return;}
+            if(askedTopUp&&q.affordable){this.error='Your credits now cover this. Click Verify to run it.';return;}
           }
           if(!q.affordable){this.topUp();return;}
           await this.api('/arena/runs/'+id+'/attempts/'+r.id+'/verification/start',{method:'POST',body:JSON.stringify({quote_id:q.id})},team);
@@ -678,7 +674,7 @@
         }catch(e){if(e.status===402)this.topUp();else this.error=e.message;}finally{delete this.verificationPending[r.id];}
       },
       manualPrice(r){const q=this.manualQuotes[r.id];return q?.required_micro??((q?.estimate_micro??r.estimate_micro)+(this.run?.auto_verify?.estimate_micro||0));},
-      manualUnaffordable(r){const q=this.manualQuotes[r.id],price=this.manualPrice(r);return price>0&&((Number.isFinite(this.balance)&&this.balance<price)||(q?.affordable===false));},
+      manualUnaffordable(r){const q=this.manualQuotes[r.id];return this.manualPrice(r)>0&&q?.affordable===false;},
       manualLabel(r){const q=this.manualQuotes[r.id];return (this.manualPending[r.id]?'Starting…':this.manualUnaffordable(r)?'Top up':'Try')+' · '+this.usd(this.manualPrice(r));},
       ratingValue(r){return r.rating?.value || (r.report?'down':'');},
       openReport(r){if(this.isBatch&&!this.selectedVendor)this.selectedEntry=r.entry_index;this.reporting=r.id;this.reportDrafts[r.id] ||= {reason:r.report?.reason||'',comment:r.report?.comment||''};},
@@ -699,15 +695,15 @@
       },
       async tryVendor(r){
         if(this.busy||this.manualPending[r.id]||!r.can_try)return;
-        if(this.manualUnaffordable(r)){this.topUp();return;}
         const runId=this.run.id,team=this.runTeam;this.manualPending[r.id]=true;this.error='';
         try{
-          let q=this.manualQuotes[r.id];const displayed=this.manualPrice(r);
+          let q=this.manualQuotes[r.id];const displayed=this.manualPrice(r),askedTopUp=this.manualUnaffordable(r);
           if(!q||Date.parse(q.expires_at)<=Date.now()){
             q=await this.api('/arena/runs/'+runId+'/attempts/'+r.id+'/plan',{method:'POST'},team);
             if(this.run?.id!==runId||this.runTeam!==team)return;
             this.manualQuotes[r.id]=q;this.balance=q.balance_micro;
             if(this.manualPrice(r)>displayed){this.error='This service’s price changed. Review the updated price and click Try again.';return;}
+            if(askedTopUp&&q.affordable){this.error='Your credits now cover this. Click Try to run it.';return;}
           }
           if(!q.affordable){this.topUp();return;}
           await this.api('/arena/runs/'+runId+'/attempts/'+r.id+'/start',{method:'POST',body:JSON.stringify({quote_id:q.id})},team);

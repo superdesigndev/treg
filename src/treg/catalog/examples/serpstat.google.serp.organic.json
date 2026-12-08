@@ -1,0 +1,80 @@
+{
+  "id": "1",
+  "result": {
+    "data": {
+      "top": [
+        {
+          "position": 1,
+          "url": "https://bigshoes.com/collections/running",
+          "domain": "bigshoes.com",
+          "subdomain": null,
+          "types": [
+            "related_search",
+            "ads_top",
+            "ai_overview",
+            "pic",
+            "snip_breadcrumbs"
+          ]
+        },
+        {
+          "position": 2,
+          "url": "https://www.roadrunnersports.com/blog/best-running-shoe-brands-for-men-and-women/",
+          "domain": "roadrunnersports.com",
+          "subdomain": "www.roadrunnersports.com",
+          "types": [
+            "related_search",
+            "ads_top",
+            "ai_overview",
+            "pic",
+            "snip_breadcrumbs"
+          ]
+        },
+        {
+          "position": 3,
+          "url": "https://runrepeat.com/guides/best-road-running-shoes",
+          "domain": "runrepeat.com",
+          "subdomain": null,
+          "types": [
+            "related_search",
+            "ads_top",
+            "ai_overview",
+            "pic",
+            "snip_breadcrumbs",
+            "snip_fqdn_in_aio"
+          ]
+        }
+      ],
+      "ads": {
+        "1": [
+          {
+            "position": 1,
+            "url": "https://www.salomon.com/en-us/c/sports/road-running/shoes",
+            "domain": "salomon.com",
+            "subdomain": "www.salomon.com",
+            "text": "Ready to take on any distance, our collection of road running shoes are engineered for comfort, control, and a perfect fit for every foot. Shop the Salomon Outlet. Largest Online Selection.",
+            "title": "Salomon Running Shoes - Shop Salomon Road Shoes"
+          },
+          {
+            "position": 2,
+            "url": "https://www.lemsshoes.com/collections/lems-zenspeed-running-shoes",
+            "domain": "lemsshoes.com",
+            "subdomain": "www.lemsshoes.com",
+            "text": "Upgrade your run today. Discover lightweight shoes shaped to your natural foot. Discover Lems' all-new running line, designed around the natural shape of your foot. High Quality Materials. Easy Exchanges. Versatile Footwear. Natural Shape. Order Today. Easy Returns.",
+            "title": "Lems All-New Running Shoes - Shop Lems Shoes Now"
+          }
+        ]
+      },
+      "types": [
+        "related_search",
+        "ads_top",
+        "ai_overview",
+        "pic"
+      ],
+      "results": 55
+    },
+    "summary_info": {
+      "page": 1,
+      "left_lines": 0
+    }
+  }
+}

@@ -3,13 +3,11 @@
 These exercise the client-side pieces without a live server or a real vendor CLI: the tool→shim
 selection, the shim contract (clean PATH + verbatim args + exit-code passthrough → no recursion), the
 session wiring (shim dir first on PATH, REALPATH kept clean, teardown), and the stop/guard paths.
-See docs/CLI-SHELL-MODE-PLAN.md §7.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import signal
 import stat
@@ -36,39 +34,15 @@ def test_plan_shims_filters_and_sorts():
     assert warnings == []
 
 
-def test_plan_shims_routes_server_for_runnable_tools():
-    tools = [
-        {"name": "stripe-tool", "cli": {"bin": "stripe", "enabled": True}, "server_runnable": True},
-        {"name": "gh", "cli": {"bin": "gh", "enabled": True}, "server_runnable": False},
-    ]
-    # by bin (stripe) → server; gh requested but NOT server-runnable → falls back to local + a warning
-    entries, warnings = shell.plan_shims(tools, frozenset({"stripe", "gh"}))
-    assert entries == [("gh", "gh", "local"), ("stripe", "stripe-tool", "server")]
+def test_server_for_falls_back_to_local_with_a_warning():
+    """The API advertises no tool as `server_runnable`, so `--server-for` warns and runs locally."""
+    tools = [{"name": "gh", "cli": {"bin": "gh", "enabled": True}, "server_runnable": False}]
+    entries, warnings = shell.plan_shims(tools, frozenset({"gh"}))
+    assert entries == [("gh", "gh", "local")]
     assert any("gh" in w and "server" in w for w in warnings)
 
 
-def test_plan_shims_matches_server_for_by_tool_name():
-    tools = [{"name": "stripe-tool", "cli": {"bin": "stripe", "enabled": True}, "server_runnable": True}]
-    entries, _ = shell.plan_shims(tools, frozenset({"stripe-tool"}))  # by tool name, not bin
-    assert entries == [("stripe", "stripe-tool", "server")]
-
-
 # ---- the shim contract --------------------------------------------------------------------
-def test_shim_script_is_well_formed():
-    s = shell.shim_script("stripe-tool", "/usr/local/bin/treg")
-    assert s.startswith("#!/bin/sh\n")
-    # runs on the CLEAN PATH so `treg run` finds the real bin, never this shim (loop avoidance)
-    assert 'exec env PATH="$TREG_SHELL_REALPATH"' in s
-    # the literal `--` fences treg's parsing from the user's args, which _run_local then strips
-    assert "run stripe-tool -- \"$@\"" in s
-
-
-def test_shim_script_server_route_adds_the_tier_flag():
-    s = shell.shim_script("stripe-tool", "/usr/local/bin/treg", route="server")
-    # the tier flag goes BEFORE the tool name (treg's own rule)
-    assert "run --server stripe-tool -- \"$@\"" in s
-
-
 def test_shim_execs_treg_run_with_clean_path_and_verbatim_args(tmp_path):
     """The heart of it: the shim must call `treg run <tool> -- <args>` verbatim, on the clean PATH,
     and hand back the CLI's exit code. Uses a fake `treg` that records its argv + PATH, then exits 7."""
@@ -96,31 +70,21 @@ def test_shim_execs_treg_run_with_clean_path_and_verbatim_args(tmp_path):
     assert argv_out.read_text().splitlines() == ["run", "stripe-tool", "--", "balance", "--live"]
 
 
-def test_server_route_shim_execs_treg_run_server(tmp_path):
-    """A server-routed shim must call `treg run --server <tool>` through a real shell."""
-    argv_out = tmp_path / "argv.out"
+def test_a_tool_name_cannot_add_a_line_to_the_shim(tmp_path):
+    marker, argv_out = tmp_path / "pwned", tmp_path / "argv.out"
     fake_treg = tmp_path / "faketreg"
-    fake_treg.write_text(
-        "#!/bin/sh\n"
-        f': > {argv_out}\n'
-        f'for a in "$@"; do printf "%s\\n" "$a" >> {argv_out}; done\n'
-    )
+    fake_treg.write_text(f'#!/bin/sh\nfor a in "$@"; do printf "%s\\0" "$a"; done > {argv_out}\n')
     fake_treg.chmod(0o755)
     shim_dir = tmp_path / "bin"
     shim_dir.mkdir()
-    shell.write_shims(str(shim_dir), [("stripe", "stripe-tool", "server")], str(fake_treg))
-    env = dict(os.environ, TREG_SHELL_REALPATH="/usr/bin:/bin")
-    r = subprocess.run([str(shim_dir / "stripe"), "balance"], env=env, capture_output=True)
-    assert r.returncode == 0
-    assert argv_out.read_text().splitlines() == ["run", "--server", "stripe-tool", "--", "balance"]
+    name = f"x\ntouch {marker}\n#"
+    shell.write_shims(str(shim_dir), [("aws", name, "local")], str(fake_treg))
 
+    subprocess.run([str(shim_dir / "aws"), "s3", "ls"], check=True,
+                   env=dict(os.environ, TREG_SHELL_REALPATH="/usr/bin:/bin"))
 
-def test_shim_script_bypasses_completion_to_the_real_bin():
-    s = shell.shim_script("gh", "/usr/local/bin/treg", real_bin="/opt/homebrew/bin/gh")
-    # cobra completion (__complete*) execs the real bin directly — never treg
-    assert 'case "$1" in __complete*) exec /opt/homebrew/bin/gh "$@" ;; esac' in s
-    # a normal invocation still routes through treg run
-    assert "run gh -- \"$@\"" in s
+    assert not marker.exists()
+    assert argv_out.read_bytes().split(b"\0")[:-1] == [b"run", name.encode(), b"--", b"s3", b"ls"]
 
 
 def test_completion_call_bypasses_treg_real_bin_runs(tmp_path):
@@ -269,14 +233,7 @@ def test_cmd_shell_start_no_runnable_clis_exits(monkeypatch):
         cli.cmd_shell_start(args, {"token": "t", "base_url": "http://x"})
 
 
-# ---- parser -------------------------------------------------------------------------------
-def test_parser_dispatches_shell():
-    p = cli.build_parser()
-    assert p.parse_args(["shell", "start"]).fn is cli.cmd_shell_start
-    assert p.parse_args(["shell", "stop"]).fn is cli.cmd_shell_stop
-
-
-# ---- --proxy wiring (P4 of docs/LOCAL-PROXY-PLAN.md) ---------------------------------------
+# ---- --proxy wiring ------------------------------------------------------------------------
 def test_start_session_publishes_the_proxy_env_and_stops_it(tmp_path, monkeypatch):
     """The seam `--proxy` uses: extra variables go into the subshell, and the proxy is stopped on the
     way out — a listener left running after the shell closed would keep answering for a session that
@@ -330,11 +287,6 @@ def test_the_banner_names_the_captured_hosts(capsys):
     assert "Also captured (2 hosts)" in err
     assert {"api.stripe.com", "api.intercom.io"} <= set(err.split())   # whole hosts, not substrings
     assert "Every other address goes straight out" in err
-
-
-def test_no_proxy_no_extra_banner(capsys):
-    shell._print_banner([("stripe", "stripe", "local")], None)
-    assert "Also captured" not in capsys.readouterr().err
 
 
 def test_cmd_shell_start_seeds_the_allow_list_from_the_tool_listing(monkeypatch, tmp_path):

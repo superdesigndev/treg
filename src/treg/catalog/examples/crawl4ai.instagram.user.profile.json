@@ -1,0 +1,86 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3079,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: instagram-profile: @nasa · 104244918 followers · 91 following · 5032 posts · pages"
+      ]
+    },
+    "recipe": "instagram-profile",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "proxy": "isp",
+          "units": 1,
+          "url": "https://www.instagram.com/…"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "remaining_before": {
+        "concurrent": 1499,
+        "requests": 1999,
+        "search": 3000
+      },
+      "units": 3
+    },
+    "version": 7
+  },
+  "request_id": "req_…",
+  "rows": [
+    {
+      "bio_links": [
+        {
+          "title": "NASA.gov Homepage",
+          "url": "https://www.nasa.gov"
+        },
+        {
+          "title": "Artemis II Preliminary Lunar Science Report",
+          "url": "https://science.nasa.gov/feature/artemis-ii-preliminary-lunar-science-report/"
+        },
+        "… 3 more item(s) truncated"
+      ],
+      "biography": "Making the seemingly impossible, possible. ✨",
+      "category": null,
+      "external_url": "https://www.nasa.gov",
+      "followers": 104244918,
+      "following": 91,
+      "full_name": "NASA",
+      "is_private": false,
+      "is_verified": true,
+      "posts": 5032,
+      "profile_pic_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.2885-19/29090066_159271188110124_1152068159029641216_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=1&ig_cache_key=GBLhuwEsG5c225AAAAAAAADj9-wPbkULAAAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=M2XhcQItr5oQ7kNvwG9ugs4&_nc_oc=AdpS2BcZwsyV9JSz7_QqCKo9ytiWvyV-hwA9wCfpY6q1hgLEhtQUvC1mR2xPpEgbxAY&_nc_zt=24&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_ss=72789&_nc_ct=RQosPBUCFQIAAAA&oh=00_AQWogFx07… [549 chars total]",
+      "user_id": "528817151",
+      "username": "nasa"
+    }
+  ],
+  "took_ms": 3079,
+  "tool": "instagram-profile",
+  "usage": {
+    "credits": 0.84
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "review-analysis",
+  "version": "0.33.0",
+  "description": "Use when someone wants to read, group and count customer reviews across 2.5B+ public reviews on 16 live treg platforms — default fast stack App Store, Google Play and Trustpilot, plus Google Maps, Amazon, Tripadvisor, Yelp, Apple Maps, Walmart, TikTok Shop, Steam, Taobao/Tmall, Xiaohongshu, IMDb/Douban, Reddit and YouTube — including release regression checks by app version (\"which release broke it?\"), finding unshipped feature requests across a category (\"what to build\"), or quarterly competitor complaint tracking — judged by Jev and counted in code with linked short excerpts.",
+  "author": {
+    "name": "Superdesign dev, Inc.",
+    "email": "jason@superdesign.dev",
+    "url": "https://treg.to"
+  },
+  "homepage": "https://treg.to",
+  "repository": "https://github.com/superdesigndev/treg",
+  "license": "Apache-2.0"
+}

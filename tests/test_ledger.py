@@ -17,7 +17,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from conftest import make_upstream, verified_signup
+from conftest import make_upstream, verified_signup, accept_with_code
 
 from treg.domain import money as ledger
 from treg.api import app
@@ -113,8 +113,7 @@ async def test_two_deliveries_of_one_payment_credit_once(c: AsyncClient):
 
     Each task needs its OWN session: two coroutines sharing one AsyncSession is a different bug.
     """
-    from treg.models import AdConversion, User
-    from treg.timeutil import utcnow_naive
+    from treg.models import AdConversion
 
     org_id, _ = await _org(c)
     promo = get_settings().promo_grant_micro
@@ -410,6 +409,9 @@ async def test_referrals_page_survives_a_sweep_rollback(c: AsyncClient, monkeypa
         summary = await referrals_app.get_referral_summary(user_id)  # must not raise
     assert "referral sweep failed for user" in caplog.text
     assert summary["code"]  # the page still renders
+
+
+async def test_signup_promo_and_its_conversion_land_or_fail_together(c: AsyncClient, monkeypatch):
     """The one-transaction property, in both directions: a failed commit loses the grant AND the
     queued ad conversion (and does not raise - the never-500-the-signup contract), and the retry
     makes both durable in one commit."""
@@ -461,26 +463,12 @@ async def test_referrals_page_survives_a_sweep_rollback(c: AsyncClient, monkeypa
     assert await _assert_invariant(org_id) == get_settings().promo_grant_micro
 
 
-async def test_a_grant_failure_cannot_fail_signup(c: AsyncClient, monkeypatch):
-    """The promo is a nicety: a broken grant must cost the team its $1, never their signup."""
-    async def boom(*a, **kw):
-        raise RuntimeError("grant broke")
-
-    monkeypatch.setattr(ledger, "grant", boom)
-    r = await verified_signup(c, json={"email": "promo-fails@superdesign.dev"})
-    assert r.status_code == 200, r.text
-    org_id = r.json()["org_id"]
-    async with session_maker() as db:
-        assert await db.get(Org, org_id) is not None
-        assert await ledger.balance_of(db, org_id) == 0
-        assert await ledger.blocks_of(db, org_id) == []
-
-
 async def test_a_grant_failure_after_staging_still_returns_the_signup(c: AsyncClient, monkeypatch):
-    """The sharper variant of the test above: the grant fails AFTER its SQL has staged, so the
-    recovery rollback expires every object the session tracks. Both signup doors must still answer
-    with the fields they promised, and the referral must still be attributed - the never-500-the-
-    signup contract does not stop at objects that now need a reload."""
+    """A broken promo grant costs the team its credit, never their signup. The grant fails AFTER
+    its SQL has staged, so the recovery rollback expires every object the session tracks. Both
+    signup doors must still answer with the fields they promised, and the referral must still be
+    attributed - the never-500-the-signup contract does not stop at objects that now need a
+    reload."""
     from treg.routers.signup_cookies import REFERRAL_COOKIE
     from treg.models import Referral
 
@@ -831,8 +819,7 @@ async def test_balance_shows_the_wallet_to_members_and_the_history_to_admins(c: 
     r = await c.post(f"/orgs/{org_id}/invites", json={"email": "m@superdesign.dev", "role": "member"},
                      headers=_h(owner))
     code = r.json()["code"]
-    member = (await c.post("/invites/accept",
-                           json={"code": code, "email": "m@superdesign.dev"})).json()["token"]
+    member = (await accept_with_code(c, json={"code": code, "email": "m@superdesign.dev"})).json()["token"]
 
     seen = await c.get(f"/orgs/{org_id}/balance", headers=_h(member))
     assert seen.status_code == 200
@@ -879,10 +866,11 @@ def test_cli_balance_renders_credit_holds_and_ledger(monkeypatch, capsys):
         def get(self, path, **kw): return _Resp()
 
     monkeypatch.setattr(cli, "_client", lambda cfg, **kw: _C())
-    monkeypatch.setattr(cli, "_active_org_id", lambda cfg, c: 1)
+    monkeypatch.setattr(cli, "_active_org", lambda cfg, c: {"org_id": 1, "slug": "acme"})
     cli.cmd_balance(cli.build_parser().parse_args(["balance"]), {})
     out = capsys.readouterr().out
     assert "$0.9874" in out                    # the balance, to the sub-cent
+    assert "team acme" in out                  # the team from the same /orgs read, not a second one
     assert "promotional" in out and "in flight" in out   # credit source + held-not-spent
     assert "$0.0120" in out                    # the hold, sub-cent precision preserved
     assert "settle" in out and "-$0.0006" in out and "tikhub.x.y" in out  # sign outside the $
@@ -903,3 +891,53 @@ async def test_demo_orgs_get_no_promo_credit(c: AsyncClient):
         from treg.application.signup import _grant_signup_promo
         await _grant_signup_promo(db, await db.get(Org, org_id), user_id=-1)
         assert await ledger.balance_of(db, org_id) == 0
+
+
+async def test_concurrent_settles_lock_by_id_but_consume_by_business_priority(c, monkeypatch):
+    """Check both emitted PostgreSQL SQL and consumption, on two sessions for one org.
+
+    SQLite ignores FOR UPDATE: there this verifies the SQL contract and accounting only.
+    The serial PostgreSQL job additionally exercises actual concurrent row locking.
+    This does not force the old planner to choose opposite scan orders.
+    """
+    from datetime import timedelta
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.sql import Select
+
+    monkeypatch.setattr(get_settings(), 'platform_margin', 0)
+    async with session_maker() as db:
+        org = Org(name='Lock ordering', slug='lock-ordering', balance_micro=3000)
+        db.add(org)
+        await db.flush()
+        org_id = org.id
+        now = ledger._now()
+        for block_id, kind, age in [('a-new', 'purchased', 0), ('b-old', 'purchased', 1),
+                                    ('z-promo', 'promotional', 0)]:
+            db.add(CreditBlock(id=block_id, org_id=org_id, kind=kind, amount_micro=1000,
+                               remaining_micro=1000, created_at=now - timedelta(days=age)))
+        await db.commit()
+        for call_id in ('ordered-one', 'ordered-two'):
+            await ledger.reserve(db, org_id, 'test.operation', 1000, call_id=call_id)
+
+    statements = []
+    execute = AsyncSession.execute
+    async def checked(self, statement, *args, **kwargs):
+        if isinstance(statement, Select) and statement._for_update_arg is not None:
+            sql = str(statement.compile(dialect=postgresql.dialect()))
+            if 'FROM creditblock' in sql:
+                statements.append(sql)
+        return await execute(self, statement, *args, **kwargs)
+    monkeypatch.setattr(AsyncSession, 'execute', checked)
+    ready = asyncio.Barrier(2)
+    async def settle(call_id):
+        async with session_maker() as db:
+            await ready.wait()
+            return await ledger.settle(db, call_id)
+    assert await asyncio.gather(settle('ordered-one'), settle('ordered-two')) == [1000, 1000]
+    assert len(statements) == 2
+    assert all('ORDER BY creditblock.org_id, creditblock.id FOR UPDATE' in sql for sql in statements)
+    async with session_maker() as db:
+        blocks = await ledger.blocks_of(db, org_id)
+        assert {b.id: b.remaining_micro for b in blocks} == {'a-new': 1000, 'b-old': 0, 'z-promo': 0}
+    assert await _assert_invariant(org_id) == 1000

@@ -9,8 +9,12 @@ from __future__ import annotations
 
 from httpx import AsyncClient
 
-import treg.api as api_mod
+from sqlmodel import select
+
 from treg.domain.governance import publicdemo as publicdemo_policy
+from treg.infra.db import session_maker
+from treg.models import Membership
+from conftest import accept_with_code
 
 
 def _h(token: str) -> dict:
@@ -43,7 +47,7 @@ async def test_mint_is_owner_only(clients: AsyncClient):
     # a joined member may not publish the org's credential
     code = (await clients.post(f"/orgs/{org_id}/invites",
                                json={"email": "m@x.dev", "role": "member"})).json()["code"]
-    mtok = (await clients.post("/invites/accept", json={"code": code, "email": "m@x.dev"})).json()["token"]
+    mtok = (await accept_with_code(clients, json={"code": code, "email": "m@x.dev"})).json()["token"]
     r = await clients.post(f"/orgs/{org_id}/public-token", headers=_h(mtok))
     assert r.status_code == 403
     assert (await clients.post(f"/orgs/{org_id}/public-token")).status_code == 200
@@ -130,3 +134,43 @@ async def test_public_calls_are_rate_limited_per_ip(clients: AsyncClient, monkey
     assert r.status_code == 429
     # the owner's own calls are NOT metered by the public limiter
     assert (await clients.post("/call/stripe", content="a=1")).status_code == 200
+
+
+async def test_demo_ip_counter_locks_its_row_so_concurrent_calls_each_count(monkeypatch):
+    """The demo check runs in its own short session; without the row lock two concurrent calls
+    from one IP can read the same hit list and one hit is lost."""
+    seen = []
+
+    async def spy(db, ns, limits, window_s, *, atomic=False):
+        seen.append(atomic)
+        return True
+
+    async def no_sweep(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(publicdemo_policy.ratestore, "rate_check", spy)
+    monkeypatch.setattr(publicdemo_policy.ratestore, "sweep", no_sweep)
+    await publicdemo_policy.enforce_public_demo_ip_cap("203.0.113.7", object())
+    assert seen == [True]
+
+
+async def test_a_demo_check_that_fails_to_run_gives_back_the_members_slot(clients: AsyncClient, monkeypatch):
+    org_id = await _org_with_stripe_tool(clients)
+    pub = await _mint_public(clients, org_id)
+    async with session_maker() as s:
+        for m in (await s.execute(select(Membership).where(
+                Membership.org_id == org_id, Membership.role != "owner"))).scalars():
+            m.daily_call_cap = 1
+        await s.commit()
+
+    async def storage_down(*_args, **_kwargs):
+        raise RuntimeError("storage unavailable")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(publicdemo_policy, "enforce_public_demo_ip_cap", storage_down)
+        try:
+            r = await clients.post("/call/stripe", headers=_h(pub), content="a=1")
+            assert r.status_code >= 500
+        except RuntimeError:
+            pass
+    assert (await clients.post("/call/stripe", headers=_h(pub), content="a=1")).status_code == 200

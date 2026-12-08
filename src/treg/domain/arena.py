@@ -6,6 +6,8 @@ import re
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+from .catalog.routing.contracts import declared_miss
+
 VERSION = "2"
 MAX_RESULT_BYTES = 256_000
 MAX_BATCH_RAW_BYTES = 2_000_000
@@ -30,10 +32,10 @@ class Task:
 
 TASKS = {
     t.capability: t for t in (
-        Task("people.search", "Find people", "Discover people by a search description, or by role and country.",
-             (("q",), ("title", "country"))),
-        Task("people.company.search", "People at a company", "Find people at a company, with an optional job-title filter.",
-             (("company_domain",), ("title", "company_domain")), "people.search"),
+        # Variant order = real demand: most routed people.search calls send a company domain, with
+        # or without a title; free-text `q` is rare.
+        Task("people.search", "Find people", "Find people at a company by job title, or by a search description, or by role and country.",
+             (("title", "company_domain"), ("company_domain",), ("q",), ("title", "country"))),
         Task("companies.similar", "Find similar companies", "Discover companies similar to a seed company domain.",
              (("domain",),)),
         Task("people.email.find", "Find a work email", "Find a work email from a name or LinkedIn profile.",
@@ -89,8 +91,12 @@ class ArenaError(Exception):
         self.status = status
 
 
+# Runs saved before the two people tasks were merged still carry the old id.
+_LEGACY = {"people.company.search": "people.search"}
+
+
 def catalog_capability(capability: str) -> str:
-    task = TASKS[capability]
+    task = TASKS[_LEGACY.get(capability, capability)]
     return task.catalog_capability or task.capability
 
 
@@ -205,8 +211,7 @@ def required_credit(attempts: list[dict], mode: str) -> int:
 
 def classify(contract, adapter, endpoint: dict, status: int, doc: Any) -> tuple[str, dict]:
     """Match the routed lookup's structural hit rule; retain verification qualifiers separately."""
-    miss_status = (endpoint.get("miss") or {}).get("status")
-    if status == miss_status and 400 <= status < 500:
+    if declared_miss(endpoint, status, doc):   # the router's reader of the `miss:` block, predicate included
         return "miss", {}
     if not 200 <= status < 300:
         return "error", {}
@@ -247,7 +252,7 @@ def safe_output(output: dict, *, capability: str = "") -> dict:
         if key in {"verified", "valid"}:
             result[key] = value if isinstance(value, bool) else None
             continue
-        if key in {"confidence", "score", "employees", "founded"}:
+        if key in {"confidence", "score", "employees", "founded", "funding_total"}:
             result[key] = (value[:4000] if isinstance(value, str) else value
                            if isinstance(value, (int, float)) and not isinstance(value, bool) else None)
             continue
@@ -280,7 +285,7 @@ def search_rows(value, *, company=False):
     for item in value[:DISCOVERY_LIMIT]:
         if not isinstance(item, dict):
             continue
-        def pick(*paths):
+        def pick(*paths, item=item):
             for path in paths:
                 node = item
                 for part in path.split("."):
@@ -324,7 +329,9 @@ def present(payload: dict, *, mode: str, state: str, capability: str = "") -> di
         row = {"id": a["id"], "entry_index": a.get("entry_index", 0), "label": chr(65 + a["display_order"]), "state": a["state"],
                "output": safe_output(a.get("output", {}), capability=capability)}
         row.update({k: a.get(k) for k in ("provider", "endpoint_id", "tier", "estimate_micro",
-                   "charged_micro", "duration_ms", "started_ms", "detail", "raw", "raw_omitted", "cached", "call_ref", "report", "rating", "manual")})
+                   "charged_micro", "reserved_micro", "task_id", "async_descriptor",
+                   "duration_ms", "started_ms", "detail", "raw", "raw_omitted", "cached",
+                   "call_ref", "report", "rating", "manual")})
         # Distinguish the vendor's 402 from our team's balance/admission errors, including history.
         row["upstream_status"] = a.get("status") if not a.get("failure_kind") else None
         row["can_try"] = state in TERMINAL | {"running"} and a["state"] in {"not_attempted", "skipped"} and not a.get("call_ref") and not a.get("manual")

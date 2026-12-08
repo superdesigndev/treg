@@ -1,0 +1,28 @@
+{
+  "data": {
+    "data": [
+      {
+        "first_name": "Jane",
+        "last_name": "Doe",
+        "name": "Jane Doe",
+        "headline": "Head of Partnerships at Example Inc",
+        "locality": "Austin, Texas, United States",
+        "primary_slug": "jane-doe-example",
+        "url": "https://www.linkedin.com/in/jane-doe-example",
+        "connection_count": 500,
+        "current_job": {
+          "title": "Head of Partnerships",
+          "company_name": "Example Inc",
+          "is_current": true,
+          "start_date": "2022-03-01T00:00:00.000Z",
+          "seniority": "Head",
+          "locality": "Austin, Texas, United States"
+        }
+      }
+    ]
+  },
+  "credits": {
+    "charged": 2,
+    "available": 15000
+  }
+}

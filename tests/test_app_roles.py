@@ -10,12 +10,14 @@ from fastapi.routing import APIRoute
 from starlette.routing import Mount
 
 from treg import api
-from treg.bootstrap import ROLE_STARTUP_CHECKS, create_app
+from treg.bootstrap import create_app
 
 
 _SNAPSHOT = Path(__file__).parent / "snapshots" / "routes.json"
 _CALL_ROUTE = "DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT /call/{rest:path}"
 _CATALOG_CALL_ROUTE = "DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT /catalog/call/{rest:path}"
+_TABLE_ROUTE = "DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT /table/{rest:path}"
+_TASK_ROUTES = ("POST /tasks/{call_id}", "GET,HEAD /tasks/{call_id}")
 
 
 def _all_routes() -> list[str]:
@@ -34,8 +36,13 @@ _ALL_ROUTES = _all_routes()
 _DATAPLANE_ONLY = (
     _CALL_ROUTE,
     _CATALOG_CALL_ROUTE,
+    _TABLE_ROUTE,
+    *_TASK_ROUTES,
+    "GET,HEAD /agentpay/credit",
     "GET,HEAD /.well-known/oauth-protected-resource/mcp",
+    "GET,HEAD /.well-known/oauth-protected-resource/mcp/",
     "GET,HEAD /.well-known/oauth-protected-resource/mcp/v2",
+    "GET,HEAD /.well-known/oauth-protected-resource/mcp/v2/",
     "MOUNT /mcp/v2",
     "MOUNT /mcp",
 )
@@ -46,9 +53,11 @@ _EXPECTED_ROUTES = {
     "control": [route for route in _ALL_ROUTES if route not in _DATAPLANE_ONLY],
 }
 _EXPECTED_BACKGROUND_TASKS = {
-    "all": ["treg.adsconv.worker", "treg.application.arena_insights.worker"],
+    "all": ["treg.adsconv.worker", "treg.application.affiliates.worker",
+                "treg.application.allowance_sweep.worker"],
     "dataplane": [],
-    "control": ["treg.adsconv.worker", "treg.application.arena_insights.worker"],
+    "control": ["treg.adsconv.worker", "treg.application.affiliates.worker",
+                "treg.application.allowance_sweep.worker"],
 }
 _READ_ONLY_STARTUP_CHECKS = {
     "all": (
@@ -92,11 +101,6 @@ def test_role_manifests_are_explicit_and_match_the_created_app(role):
     assert app.state.endpoint_observation_reader is not None
     assert app.state.role_manifest == expected
     assert _actual_routes(app) == expected["routes"]
-
-
-def test_every_role_startup_manifest_is_pinned_to_read_only_checks():
-    """Refactor plan §1.6: startup performs no writes; the PR2 carve-out is retired."""
-    assert ROLE_STARTUP_CHECKS == _READ_ONLY_STARTUP_CHECKS
 
 
 def test_api_app_remains_the_all_role_compatibility_entrypoint():

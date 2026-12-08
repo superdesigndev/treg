@@ -4,6 +4,8 @@
 Usage (credential comes ONLY from the environment — never from a file or argv):
     TREG_CATALOG_CRED='<secret>' uv run python scripts/catalog_verify.py <service> [--id <endpoint-id>] [--write]
     TREG_CATALOG_CRED='<secret>' uv run python scripts/catalog_verify.py <service> --extended [--id …]
+A provider whose credential has a second half (Tomba's secret, Forager's path account id) reads
+that half from TREG_CATALOG_CRED_EXTRA.
 
 For each endpoint in src/treg/catalog/<service>.yaml it sends `test_request` to base_url+path with
 the provider's auth shape and required protocol headers (taken from treg.oauth_providers —
@@ -42,9 +44,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
+sys.path.insert(0, str(ROOT / "src"))
+from treg.domain.catalog import outcome, schema, store  # noqa: E402
+from treg.domain.catalog.store import EXAMPLE_MAX_BYTES as MAX_BYTES  # noqa: E402
+from treg.infra.upstream import pathsegment  # noqa: E402
 MAX_STR = 500
 MAX_LIST = 2
-MAX_BYTES = 10_000
 
 
 def truncate(node, depth=0):
@@ -68,6 +73,32 @@ def _shrink_strings(node, limit: int):
     if isinstance(node, str) and len(node) > limit:
         return node[:limit] + "…"
     return node
+
+
+def _shrink_keys(node, limit: int):
+    if isinstance(node, dict):
+        out = {k: _shrink_keys(v, limit) for k, v in list(node.items())[:limit]}
+        if len(node) > limit:
+            out["…"] = f"{len(node) - limit} more field(s) truncated"
+        return out
+    if isinstance(node, list):
+        return [_shrink_keys(v, limit) for v in node]
+    return node
+
+
+def render_example(doc) -> str:
+    """Shrink recursively until under the cap — never byte-slice serialized JSON (a mid-token slice
+    writes an unparseable example file). Strings give way first, then the widest objects."""
+    shrunk, max_str, max_keys = truncate(doc), MAX_STR, 64
+    text = json.dumps(shrunk, indent=2, ensure_ascii=False) + "\n"
+    while len(text.encode()) > MAX_BYTES and max_str > 15:
+        max_str //= 4
+        shrunk = _shrink_strings(shrunk, max_str)
+        text = json.dumps(shrunk, indent=2, ensure_ascii=False) + "\n"
+    while len(text.encode()) > MAX_BYTES and max_keys > 1:
+        max_keys //= 2
+        text = json.dumps(_shrink_keys(shrunk, max_keys), indent=2, ensure_ascii=False) + "\n"
+    return text
 
 
 def dig(doc, dotted: str):
@@ -100,7 +131,6 @@ def main() -> int:
         print("TREG_CATALOG_CRED not set (or use --via-treg <tool>)", file=sys.stderr)
         return 2
 
-    sys.path.insert(0, str(ROOT / "src"))
     from treg.oauth_providers import REGISTRY
 
     prov = REGISTRY.get(args.service)
@@ -127,6 +157,15 @@ def main() -> int:
         else:
             headers[prov.token_header or "Authorization"] = (prov.token_format or "Bearer {secret}").format(secret=secret)
         headers.update(dict(prov.required_headers))
+    extra = os.environ.get("TREG_CATALOG_CRED_EXTRA", "")
+    path_values: dict[str, str] = {}
+    if extra and prov.needs_extra_credential and not args.via_treg:
+        if prov.extra_credential_location == "path":
+            path_values[prov.extra_credential_name] = extra
+        elif prov.extra_credential_location == "query":
+            base_query[prov.extra_credential_name] = extra
+        elif prov.extra_credential_location == "header":
+            headers[prov.extra_credential_name] = extra
 
     failures = 0
     today = date.today().isoformat()
@@ -148,7 +187,7 @@ def main() -> int:
             prefix = urlsplit(base).path.rstrip("/")
             if prefix and path.startswith(prefix + "/"):
                 path = path[len(prefix):]
-            url = base + path
+            url = pathsegment.fill(base + path, path_values)
             params = {**base_query, **(treq.get("queryParams") or {})}
             body = treq.get("body")
             form = body if treq.get("bodyType") == "form" else None
@@ -158,7 +197,9 @@ def main() -> int:
                 form = {**base_query, **form}
                 params = {k: v for k, v in params.items() if k not in base_query}
             try:
-                resp = client.request(ep["method"], url, params=params, headers=headers,
+                # httpx replaces a URL's own query whenever params is given, even empty: a row
+                # whose path carries a fixed query keeps it only when params is None.
+                resp = client.request(ep["method"], url, params=params or None, headers=headers,
                                       data=form,
                                       json=body if body is not None and form is None else None)
             except httpx.HTTPError as exc:
@@ -174,9 +215,13 @@ def main() -> int:
             except ValueError:
                 pass
             expect = ep.get("expect")
-            if ok and expect and doc is not None:
+            resolved = store.load().by_id.get(eid) or {}
+            if ok and doc is not None and schema.is_v2(resolved):
+                if (failed := outcome.expect_failure(resolved, doc)) is not None:
+                    ok, detail = False, f"{detail}, {failed}"
+            elif ok and expect and doc is not None:
                 got = dig(doc, expect["json_path"])
-                ok = got == expect.get("equals")
+                ok = got == expect.get("equals") or got in (expect.get("misses") or ())
                 detail += f", {expect['json_path']}={got!r}"
             if ok:
                 note = ""
@@ -184,15 +229,7 @@ def main() -> int:
                     ex_rel = ep.get("example_response") or f"examples/{eid}.json"
                     out = CATALOG / ex_rel
                     out.parent.mkdir(parents=True, exist_ok=True)
-                    # shrink recursively until under the cap — never byte-slice serialized JSON
-                    # (a mid-token slice writes an unparseable example file)
-                    shrunk, max_str = truncate(doc), MAX_STR
-                    dump = json.dumps(shrunk, indent=2, ensure_ascii=False)
-                    while len(dump.encode()) > MAX_BYTES and max_str > 15:
-                        max_str //= 4
-                        shrunk = _shrink_strings(shrunk, max_str)
-                        dump = json.dumps(shrunk, indent=2, ensure_ascii=False)
-                    out.write_text(dump + "\n")
+                    out.write_text(render_example(doc))
                     note = f" -> {ex_rel}"
                 print(f"PASS {eid} ({detail}){note}  [stamp verified: {today}]")
             else:

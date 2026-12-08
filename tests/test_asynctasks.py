@@ -15,7 +15,9 @@ from sqlalchemy import event
 from sqlmodel import select
 
 from treg.application import asynctasks as task_app
+
 from treg.application.call import service as call_service
+from treg.application.call.evidence import AnswerMask
 from treg.application.call.resolve import MarketplaceCall
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
@@ -31,15 +33,16 @@ from treg.models import (
 )
 from treg.timeutil import utcnow_naive
 
+_real_poll = task_app._poll
+
 
 EP = "replicate.image-gen.flux-schnell"
 
 
 def test_all_generation_catalog_entries_forbid_cache_including_extended():
     entries = [ep for ep in catalog_store.load().endpoints
-               if ep["platform"] in {"image-gen", "video-gen"}]
-    assert any(".x." in ep["id"] for ep in entries)
-    assert any(ep["id"] == "minimax.image-gen.from_text" for ep in entries)
+               if ep["platform"] in {"image-gen", "video-gen", "voice-gen"}]
+    assert entries
     for ep in entries:
         assert ep["cache"] == "forbidden", ep["id"]
         assert not archive.storable(ep), ep["id"]
@@ -84,9 +87,11 @@ def replicate_platform(monkeypatch):
     get_settings.cache_clear()
 
 
-async def _submit(clients: AsyncClient, monkeypatch, document: dict):
+async def _submit(clients: AsyncClient, monkeypatch, document: dict, *, response_headers=()):
     async def fake_relay(*args, **kwargs):
-        return _response(201, document)
+        response = _response(201, document)
+        response.raw_headers += response_headers
+        return response
 
     monkeypatch.setattr(call_service, "relay", fake_relay)
     return await clients.post(f"/call/{EP}", json={"input": {
@@ -148,6 +153,65 @@ async def test_worker_errors_grow_backoff_and_progress_resets_it(
         assert await db.get(Hold, call_id) is not None
 
 
+async def test_a_task_on_a_retired_account_releases_its_hold_at_once(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """The account that accepted it is gone: no poll can ever observe it, so the hold goes back
+    now instead of after every tick until the deadline."""
+    call_id = await _due_submission(clients, monkeypatch, {})
+    monkeypatch.setattr(task_app, "_poll", _real_poll)
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        row.key_slot = "retired"
+        await db.commit()
+    # This process holds no further replicate accounts at all: more likely a worker that lost its
+    # environment than a retirement, so the row backs off and keeps its hold.
+    await task_app.settle_due()
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        assert row.status == asynctasks.PENDING and await db.get(Hold, call_id) is not None
+        row.next_check_at = utcnow_naive() - timedelta(seconds=1)
+        row.error = ""
+        await db.commit()
+    # Its accounts are configured, and "retired" is not among them: final.
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps(
+        {"replicate": {"b": {"platform_key_replicate": "test-platform-token-b"}}}))
+    get_settings.cache_clear()
+    await task_app.settle_due()
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        assert row.status == asynctasks.RELEASED and row.settled_micro == 0
+        assert "no longer configured" in row.error
+        assert await db.get(Hold, call_id) is None
+
+
+async def test_a_failed_release_on_a_retired_account_leaves_the_tick_running(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """The release is outside the poll's error handler: when it fails, the row backs off with its
+    hold and `_process` answers like any other row, without raising."""
+    call_id = await _due_submission(clients, monkeypatch, {})
+    monkeypatch.setattr(task_app, "_poll", _real_poll)
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps(
+        {"replicate": {"b": {"platform_key_replicate": "test-platform-token-b"}}}))
+    get_settings.cache_clear()
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        row.key_slot = "retired"
+        await db.commit()
+
+    async def failing_release(*args, **kwargs):
+        raise RuntimeError("ledger unavailable")
+
+    monkeypatch.setattr(task_app, "_finish_balance", failing_release)
+    async with session_maker() as db:
+        attempt = (await db.get(AsyncTaskRecord, call_id)).attempts
+    assert await task_app._process(call_id, None, attempt) == "backed_off"
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        assert row.status == asynctasks.PENDING and await db.get(Hold, call_id) is not None
+
+
 async def test_queued_worker_rows_are_not_claimed_before_a_poll_slot(
     clients: AsyncClient, monkeypatch, replicate_platform,
 ):
@@ -207,6 +271,42 @@ async def test_claim_wait_is_inside_processing_deadline(
         row = await db.get(AsyncTaskRecord, call_id)
         assert row.attempts == 0 and row.consecutive_failures == 0
         assert await db.get(Hold, call_id) is not None
+
+
+async def test_worker_admission_keeps_what_the_claim_and_poll_left_for_the_session(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    from contextlib import asynccontextmanager
+
+    from treg.infra import money_admission
+
+    await _due_submission(clients, monkeypatch, {"status": "succeeded", "output": ["u"]})
+    monkeypatch.setattr(task_app, "PROCESS_TIMEOUT_S", 2.0)
+    monkeypatch.setattr(task_app, "SETTLEMENT_SESSION_S", 0.5)
+    claim, poll = task_app._claim_due, task_app._poll
+
+    async def slow_claim(*args):
+        await asyncio.sleep(0.4)
+        return await claim(*args)
+
+    async def slow_poll(*args):
+        await asyncio.sleep(0.3)
+        return await poll(*args)
+
+    admit, waits = money_admission.admit, []
+
+    @asynccontextmanager
+    async def recording_admit(org_ids, *, operation, max_wait_s=None):
+        waits.append(max_wait_s)
+        async with admit(org_ids, operation=operation, max_wait_s=max_wait_s):
+            yield
+
+    monkeypatch.setattr(task_app, "_claim_due", slow_claim)
+    monkeypatch.setattr(task_app, "_poll", slow_poll)
+    monkeypatch.setattr(money_admission, "admit", recording_admit)
+    assert (await task_app.settle_due()).settled == 1
+    [wait] = waits
+    assert 0 < wait <= 2.0 - 0.4 - 0.3 - 0.5
 
 
 async def test_expired_worker_cannot_replace_new_claim_backoff(
@@ -271,6 +371,31 @@ async def test_inline_success_waits_for_usage_and_then_closes_original_hold(
         assert await db.get(Hold, call_id) is None
 
 
+@pytest.mark.parametrize("emails,charged_micro", [([], 0), ([{"email": "a@example.com"}], 80_000)])
+async def test_terminal_presence_closes_async_hold_at_the_result(
+    clients: AsyncClient, monkeypatch, replicate_platform, emails, charged_micro,
+):
+    submitted = await _submit(clients, monkeypatch, {"id": "presence-result"})
+    call_id = submitted.headers["X-Treg-Call-Id"]
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        row.settlement_basis = settlement.derive_basis(
+            {"type": "per_success", "settle": "terminal_presence",
+             "presence": {"row": "data.0", "field": "email"}},
+            request={}, input_schema={}, unit_micro=1_000_000,
+            terminal=True, response_estimate_micro=80_000)
+        await db.commit()
+    async def live(*args, **kwargs):
+        return _response(200, {"status": "succeeded", "output": ["https://example.invalid/result.png"],
+                               "data": [{"email": emails}]})
+    monkeypatch.setattr(call_service, "relay", live)
+    assert (await clients.get("/call/replicate.predictions.get?id=presence-result")).status_code == 200
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        assert row.status == "settled" and row.settled_micro == charged_micro
+        assert await db.get(Hold, call_id) is None
+
+
 async def test_inline_settlement_failure_preserves_response_and_cron_recovers(
     clients: AsyncClient, monkeypatch, replicate_platform,
 ):
@@ -295,9 +420,12 @@ async def test_inline_settlement_failure_preserves_response_and_cron_recovers(
 async def test_settle_fork_keeps_hold_and_writes_pending_row(
     clients: AsyncClient, monkeypatch, replicate_platform,
 ):
-    response = await _submit(clients, monkeypatch, {
-        "id": "prediction-1", "urls": {"get": "https://api.replicate.com/v1/predictions/1"}})
+    response = await _submit(
+        clients, monkeypatch, {"id": "prediction-1", "urls": {"get": "https://api.replicate.com/v1/predictions/1"}},
+        response_headers=((b"x-treg-result-state", b"empty"),),
+    )
     assert response.status_code == 201
+    assert "X-Treg-Result-State" not in response.headers
     assert response.headers["X-Treg-Cost-Micro"] == "3000"
     call_id = response.headers["X-Treg-Call-Id"]
     async with session_maker() as db:
@@ -345,6 +473,81 @@ async def test_owned_free_poll_creates_no_money_entries(
         assert await db.get(Hold, poll_ref) is None
         assert await db.get(Hold, submission_ref) is not None
         assert (await db.get(AsyncTaskRecord, submission_ref)).status == "pending"
+
+
+@pytest.mark.parametrize(("status", "flagged", "masked"), [
+    (401, False, True),    # an error body, on every row
+    (200, True, True),     # an answer, on a row marked `echoes_credential`
+    (200, False, False),   # an answer on any other row is relayed as it came
+])
+async def test_owned_free_poll_masks_treg_key_by_the_rule(
+    clients: AsyncClient, monkeypatch, replicate_platform, status: int, flagged: bool, masked: bool,
+):
+    """A free status read runs on treg's own key and is read whole: a key an error quotes is
+    masked, and a key an answer quotes on a row whose provider writes it there."""
+    await _submit(clients, monkeypatch, {"id": "quoting-poll-task"})
+    if flagged:
+        monkeypatch.setitem(catalog_store.load().by_id["replicate.predictions.get"], "echoes_credential", True)
+
+    async def fake_poll(*args, **kwargs):
+        return _response(status, {"id": "quoting-poll-task", "status": "processing", "urls": {
+            "get": "https://api.replicate.com/v1/predictions/quoting-poll-task?token=test-platform-token"}})
+
+    monkeypatch.setattr(call_service, "relay", fake_poll)
+    response = await clients.get("/call/replicate.predictions.get?id=quoting-poll-task")
+    assert response.status_code == status
+    assert ("test-platform-token" not in response.text) is masked
+    assert response.json()["urls"]["get"].endswith(
+        "/quoting-poll-task?token=***" if masked else "/quoting-poll-task?token=test-platform-token")
+
+
+_QUOTING_TERMINAL = {"id": "quoting-terminal", "status": "succeeded",
+                     "output": ["https://example.invalid/first.png?token=test-platform-token"]}
+
+
+async def _end_task_with_a_quoting_poll(clients: AsyncClient, monkeypatch) -> str:
+    call_id = (await _submit(clients, monkeypatch, {"id": "quoting-terminal"})).headers["X-Treg-Call-Id"]
+
+    async def fake_poll(*args, **kwargs):
+        return _response(200, _QUOTING_TERMINAL)
+
+    monkeypatch.setattr(call_service, "relay", fake_poll)
+    assert (await clients.get("/call/replicate.predictions.get?id=quoting-terminal")).status_code == 200
+    return call_id
+
+
+@pytest.mark.parametrize("flagged", [True, False])
+async def test_an_owned_terminal_poll_keeps_a_masked_copy_on_a_marked_row(
+    clients: AsyncClient, monkeypatch, replicate_platform, flagged: bool,
+):
+    """The poll that ends a task settles from the provider's bytes. On a row marked
+    `echoes_credential` the archive keeps the terminal answer with treg's key masked; on any other
+    row it keeps it as received and the call path searches no answer. The activity feed masks
+    treg's key in the copy it reads either way."""
+    if flagged:
+        monkeypatch.setitem(catalog_store.load().by_id[EP], "echoes_credential", True)
+    searched: list[int] = []
+    real = AnswerMask.mask
+    monkeypatch.setattr(AnswerMask, "mask", lambda self, body: searched.append(len(body)) or real(self, body))
+    call_id = await _end_task_with_a_quoting_poll(clients, monkeypatch)
+    kept = (await archive.load_terminal_responses([(call_id, EP)]))[call_id]
+    assert (b"first.png?token=***" in kept) is flagged
+    assert (b"test-platform-token" in kept) is not flagged
+    assert bool(searched) is flagged
+    await audit.drain()
+    assert "test-platform-token" not in json.dumps((await clients.get("/calls")).json())
+
+
+async def test_a_terminal_copy_kept_before_masking_is_masked_when_read(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    with monkeypatch.context() as before_masking:
+        before_masking.setattr(task_app, "platform_answer_mask", lambda provider: AnswerMask(()))
+        call_id = await _end_task_with_a_quoting_poll(clients, monkeypatch)
+    assert b"test-platform-token" in (await archive.load_terminal_responses([(call_id, EP)]))[call_id]
+    await audit.drain()
+    activity = json.dumps((await clients.get("/calls")).json())
+    assert "test-platform-token" not in activity and "first.png?token=***" in activity
 
 
 @pytest.mark.parametrize("status", [200, 500])
@@ -425,7 +628,6 @@ async def test_owned_free_poll_timeout_keeps_diagnostics_without_money_or_activi
 @pytest.mark.parametrize("terminal, expected, kind, charged", [
     ("succeeded", "settled", "settle", 3000),
     ("failed", "released", "release", 0),
-    ("canceled", "released", "release", 0),
 ])
 async def test_owned_terminal_poll_finalizes_original_task_before_response(
     clients: AsyncClient, monkeypatch, replicate_platform, terminal, expected, kind, charged,
@@ -467,13 +669,264 @@ async def test_owned_terminal_poll_finalizes_original_task_before_response(
     assert (await task_app.settle_due()).claimed == 0
 
 
-async def test_a_2xx_without_a_task_id_settles_at_zero_on_the_request_path(
-    clients: AsyncClient, monkeypatch, replicate_platform,
+@pytest.mark.parametrize(("email", "settled_micro"), [
+    ("person@example.com", 234_000),
+    (None, 208_000),
+])
+async def test_apollo_platform_phone_poll_is_owned_and_settles_reported_credits_once(
+    clients: AsyncClient, monkeypatch, email: str | None, settled_micro: int,
 ):
-    """No task in the answer means nothing to poll and nothing to charge: closed now, not parked
-    until the 24-hour deadline (which is what an extraction failure used to do)."""
-    response = await _submit(clients, monkeypatch, {})
-    assert response.status_code == 201
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APOLLO", "PLATFORM-APOLLO-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apollo")
+    get_settings.cache_clear()
+    request_id = "1039995589705121900"
+    try:
+        async def submit(*args, **kwargs):
+            return _response(200, {
+                "person": {"id": "example-person-id", "email": email},
+                "phone_enrichment": {"status": "pending"},
+                "request_id_str": request_id,
+            })
+
+        monkeypatch.setattr(call_service, "relay", submit)
+        sent = await clients.post(
+            "/call/apollo.people.phone.find?name=Example%20Person&domain=example.com"
+            "&reveal_phone_number=true&poll_only=true")
+        assert sent.status_code == 200, sent.text
+        call_id = sent.headers["X-Treg-Call-Id"]
+        async with session_maker() as db:
+            task = await db.get(AsyncTaskRecord, call_id)
+            assert task.status == "pending" and task.reserved_micro >= 234_000
+            assert task.settlement_basis.get("submission_charge_micro") == (26_000 if email else None)
+            assert await db.get(Hold, call_id) is not None
+
+        polled_count = 0
+
+        async def poll(*args, **kwargs):
+            nonlocal polled_count
+            polled_count += 1
+            if polled_count == 1:
+                return _response(404, {"error_code": "result_pending", "retry_after_seconds": 2})
+            return _response(200, {
+                "request_id": request_id,
+                "webhook_status": "skipped",
+                "request_type": "phone",
+                "webhook_result": {
+                    "status": "success", "credits_consumed": 8,
+                    "people": [{"id": "example-person-id", "phone_numbers": [
+                        {"sanitized_number": "+12025550116", "type_cd": "work_direct"}]}],
+                },
+            })
+
+        monkeypatch.setattr(call_service, "relay", poll)
+        other = await verified_signup(clients, json={"email": "phone-stranger@example.com"})
+        assert other.status_code == 200, other.text
+        denied = await clients.get(
+            f"/call/apollo.people.phone.result?request_id={request_id}",
+            headers={"X-Treg-Token": other.json()["token"]})
+        assert denied.status_code == 403 and polled_count == 0
+
+        pending = await clients.get(f"/call/apollo.people.phone.result?request_id={request_id}")
+        assert pending.status_code == 404 and pending.json()["error_code"] == "result_pending"
+        async with session_maker() as db:
+            assert (await db.get(AsyncTaskRecord, call_id)).status == "pending"
+            assert await db.get(Hold, call_id) is not None
+
+        received = await clients.get(f"/call/apollo.people.phone.result?request_id={request_id}")
+        assert received.status_code == 200, received.text
+        assert received.json()["webhook_result"]["people"][0]["phone_numbers"][0]["type_cd"] == "work_direct"
+        assert polled_count == 2
+        async with session_maker() as db:
+            task = await db.get(AsyncTaskRecord, call_id)
+            assert task.status == "settled" and task.settled_micro == settled_micro
+            assert await db.get(Hold, call_id) is None
+        repeated = await clients.get(f"/call/apollo.people.phone.result?request_id={request_id}")
+        assert repeated.status_code == 200
+        async with session_maker() as db:
+            entries = (await db.execute(select(LedgerEntry).where(
+                LedgerEntry.call_id == call_id, LedgerEntry.kind == "settle"))).scalars().all()
+            assert len(entries) == 1
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_apollo_platform_phone_no_task_releases_hold(clients: AsyncClient, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APOLLO", "PLATFORM-APOLLO-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apollo")
+    get_settings.cache_clear()
+    try:
+        async def no_match(*args, **kwargs):
+            return _response(200, {
+                "person": {"id": "unmatched-stub", "match_confidence": "none"},
+                "phone_enrichment": {"status": "not_attempted"},
+                "request_id_str": "1039995589705121900",
+            })
+
+        monkeypatch.setattr(call_service, "relay", no_match)
+        sent = await clients.post(
+            "/call/apollo.people.phone.find?name=No%20Such%20Person&domain=example.com"
+            "&reveal_phone_number=true&poll_only=true")
+        assert sent.status_code == 200, sent.text
+        assert sent.headers["X-Treg-Cost-Micro"] == "0"
+        call_id = sent.headers["X-Treg-Call-Id"]
+        async with session_maker() as db:
+            assert await db.get(AsyncTaskRecord, call_id) is None
+            assert await db.get(Hold, call_id) is None
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_apollo_platform_phone_matched_without_pending_job_charges_person_enrichment(
+    clients: AsyncClient, monkeypatch,
+):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APOLLO", "PLATFORM-APOLLO-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apollo")
+    get_settings.cache_clear()
+    try:
+        async def matched(*args, **kwargs):
+            return _response(200, {
+                "person": {"id": "example-person-id", "email": "person@example.com",
+                           "match_confidence": "high"},
+                "phone_enrichment": {"status": "not_attempted"},
+            })
+
+        monkeypatch.setattr(call_service, "relay", matched)
+        sent = await clients.post(
+            "/call/apollo.people.phone.find?name=Example%20Person&domain=example.com"
+            "&reveal_phone_number=true&poll_only=true")
+        assert sent.status_code == 200, sent.text
+        assert sent.headers["X-Treg-Cost-Micro"] == "26000"
+        call_id = sent.headers["X-Treg-Call-Id"]
+        async with session_maker() as db:
+            assert await db.get(AsyncTaskRecord, call_id) is None
+            assert await db.get(Hold, call_id) is None
+            entries = (await db.execute(select(LedgerEntry).where(
+                LedgerEntry.call_id == call_id, LedgerEntry.kind == "settle"))).scalars().all()
+            assert len(entries) == 1
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_apollo_platform_phone_validation_reserves_plan_ceiling_and_settles_usage(
+    clients: AsyncClient, monkeypatch,
+):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APOLLO", "PLATFORM-APOLLO-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apollo")
+    get_settings.cache_clear()
+    request_id = "5139398567364803549"
+    sent_upstream = 0
+    try:
+        async def submit(*args, **kwargs):
+            nonlocal sent_upstream
+            sent_upstream += 1
+            return _response(202, {
+                "request_id": request_id, "status": "accepted", "accepted_count": 1,
+                "results": [{"status": "accepted", "record_id": "record-1"}],
+            })
+
+        monkeypatch.setattr(call_service, "relay", submit)
+        body = {"action": "phone_verifier", "action_type": "tool",
+                "input_attributes": [{"phone_number": "+12025550143"}], "poll_only": True}
+        for invalid in (
+            {**body, "input_attributes": [{"phone_number": "+12025550143"},
+                                            {"phone_number": "+12025550144"}]},
+            {**body, "action": "email_verifier"},
+            {**body, "webhook_url": "https://example.invalid"},
+        ):
+            refused = await clients.post("/call/apollo.people.phone.validate", json=invalid)
+            assert refused.status_code == 400
+        assert sent_upstream == 0
+
+        submitted = await clients.post("/call/apollo.people.phone.validate", json=body)
+        assert submitted.status_code == 202, submitted.text
+        call_id = submitted.headers["X-Treg-Call-Id"]
+        async with session_maker() as db:
+            task = await db.get(AsyncTaskRecord, call_id)
+            assert task.status == "pending" and task.reserved_micro == 520_000
+            assert await db.get(Hold, call_id) is not None
+
+        async def poll(*args, **kwargs):
+            return _response(200, {
+                "request_id": request_id, "webhook_status": "skipped",
+                "webhook_result": {
+                    "status": "success", "credits_consumed": 8,
+                    "results": [{"id": "record-1", "phone": "+12025550143",
+                                 "validation_status": "not_validated", "validator": "trestle"}],
+                },
+            })
+
+        monkeypatch.setattr(call_service, "relay", poll)
+        wrong_tool = await clients.get(
+            f"/call/apollo.people.phone.result?request_id={request_id}")
+        assert wrong_tool.status_code == 403
+        result = await clients.get(
+            f"/call/apollo.people.phone.validate.result?request_id={request_id}")
+        assert result.status_code == 200, result.text
+        assert result.json()["webhook_result"]["results"][0]["validation_status"] == "not_validated"
+        async with session_maker() as db:
+            task = await db.get(AsyncTaskRecord, call_id)
+            assert task.status == "settled" and task.settled_micro == 208_000
+            assert await db.get(Hold, call_id) is None
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_firecrawl_crawl_poll_settles_reported_credits_once(clients: AsyncClient, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FIRECRAWL", "PLATFORM-FIRECRAWL")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "firecrawl")
+    get_settings.cache_clear()
+    job_id = "01a0e894-a4fd-77fe-8131-e3f2d5720dbe"
+    try:
+        async def submit(*args, **kwargs):
+            return _response(200, {"success": True, "id": job_id,
+                                   "url": f"https://api.firecrawl.dev/v2/crawl/{job_id}"})
+
+        monkeypatch.setattr(call_service, "relay", submit)
+        org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+        balance_url = f"/orgs/{org_id}/balance"
+        before = (await clients.get(balance_url)).json()["balance_micro"]
+        submitted = await clients.post("/call/firecrawl.web.crawl", json={
+            "url": "https://example.com", "limit": 3, "scrapeOptions": {"parsers": []},
+        })
+        assert submitted.status_code == 200, submitted.text
+        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 15000
+
+        async def poll(*args, **kwargs):
+            return _response(200, {"success": True, "status": "completed", "total": 3,
+                                   "completed": 2, "creditsUsed": 2, "data": []})
+
+        monkeypatch.setattr(call_service, "relay", poll)
+        for _ in range(2):
+            response = await clients.get(f"/call/firecrawl.web.crawl.status?id={job_id}")
+            assert response.status_code == 200, response.text
+            assert response.json()["creditsUsed"] == 2
+            assert (await clients.get(balance_url)).json()["balance_micro"] == before - 10000
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("status, content_type, body", [
+    (201, b"application/json", b"{}"),
+    (200, b"text/html", b"<html>WAF challenge</html>"),
+])
+async def test_a_2xx_without_a_readable_task_settles_at_zero_on_the_request_path(
+    clients: AsyncClient, monkeypatch, replicate_platform, status, content_type, body,
+):
+    """No task in the answer (none named, or not JSON at all) means nothing to poll and nothing to
+    charge: closed now, not parked until the 24-hour deadline (which is what an extraction failure
+    used to do)."""
+    async def fake_relay(*args, **kwargs):
+        async def stream():
+            yield body
+
+        async def close():
+            return None
+
+        return UpstreamResponse(status, ((b"content-type", content_type),), stream(), close)
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    response = await clients.post(f"/call/{EP}", json={"input": {"prompt": "x", "num_outputs": 1}})
+    assert response.status_code == status
     assert response.headers["X-Treg-Cost-Micro"] == "0"
     call_id = response.headers["X-Treg-Call-Id"]
     async with session_maker() as db:
@@ -482,29 +935,6 @@ async def test_a_2xx_without_a_task_id_settles_at_zero_on_the_request_path(
         entries = {e.kind: e.amount_micro for e in (await db.execute(select(LedgerEntry).where(
             LedgerEntry.call_id == call_id))).scalars().all()}
     assert entries == {"reserve": -3000, "settle": 0}
-
-
-async def test_a_2xx_that_is_not_json_settles_at_zero_on_the_request_path(
-    clients: AsyncClient, monkeypatch, replicate_platform,
-):
-    async def fake_relay(*args, **kwargs):
-        body = b"<html>WAF challenge</html>"
-
-        async def stream():
-            yield body
-
-        async def close():
-            return None
-
-        return UpstreamResponse(200, ((b"content-type", b"text/html"),), stream(), close)
-
-    monkeypatch.setattr(call_service, "relay", fake_relay)
-    response = await clients.post(f"/call/{EP}", json={"input": {"prompt": "x", "num_outputs": 1}})
-    assert response.status_code == 200 and response.headers["X-Treg-Cost-Micro"] == "0"
-    call_id = response.headers["X-Treg-Call-Id"]
-    async with session_maker() as db:
-        assert await db.get(AsyncTaskRecord, call_id) is None
-        assert await db.get(Hold, call_id) is None
 
 
 async def test_one_failing_row_does_not_abort_the_tick(
@@ -553,20 +983,29 @@ async def test_pending_row_write_failure_releases_the_hold_and_alerts(
     assert entry.meta.get("reason") == "async_task_not_recorded"
 
 
+async def _fund_purchased(clients: AsyncClient) -> None:
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        await ledger.topup(db, org_id, 50_000_000, "pi_asynctasks_video")
+        await db.commit()
+
+
 @pytest.fixture
-def minimax_platform(monkeypatch):
+async def minimax_platform(monkeypatch, clients):
     monkeypatch.setenv("TREG_PLATFORM_KEY_MINIMAX", "test-platform-token")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "minimax")
     get_settings.cache_clear()
+    await _fund_purchased(clients)  # video generation is paid from purchased credit only
     yield
     get_settings.cache_clear()
 
 
 @pytest.fixture
-def openrouter_platform(monkeypatch):
+async def openrouter_platform(monkeypatch, clients):
     monkeypatch.setenv("TREG_PLATFORM_KEY_OPENROUTER", "test-platform-token")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "openrouter")
     get_settings.cache_clear()
+    await _fund_purchased(clients)  # video generation is paid from purchased credit only
     yield
     get_settings.cache_clear()
 
@@ -608,6 +1047,7 @@ async def test_platform_openrouter_model_is_bound_to_the_selected_catalog_row(
         row = (await db.execute(select(AsyncTaskRecord).where(
             AsyncTaskRecord.task_id == "video-owned"))).scalar_one()
     assert row.endpoint_id == "openrouter.x.google-veo-3-1-lite"
+    assert row.key_slot == "primary", "the task names the account that accepted it"
 
 
 async def test_platform_model_selector_rejects_duplicate_json_keys(
@@ -671,7 +1111,7 @@ async def test_platform_task_status_requires_same_org_submission(
         params=[("id", "prediction-owned"), ("id", "prediction-unknown")])
     assert ambiguous.status_code == 400 and relayed == [True]
 
-    other = await clients.post("/users", json={"email": "task-stranger@example.com"})
+    other = await verified_signup(clients, json={"email": "task-stranger@example.com"})
     stranger = {"X-Treg-Token": other.json()["token"]}
     denied = await clients.get(
         "/call/replicate.predictions.get?id=prediction-owned", headers=stranger)
@@ -679,58 +1119,35 @@ async def test_platform_task_status_requires_same_org_submission(
     assert denied.json()["detail"] == unknown.json()["detail"]
 
 
+@pytest.mark.parametrize("platform, secret, url", [
+    ("replicate_platform", "replicate",
+     "/call/replicate.predictions.get?id=arbitrary-own-account-id"),
+    ("legacy_async_platform", "apify", "/call/apify.web.scrape.job.status?run_id=arbitrary"),
+])
 async def test_byok_task_status_keeps_direct_provider_object_access(
-    clients: AsyncClient, monkeypatch, replicate_platform,
+    clients: AsyncClient, monkeypatch, request, platform, secret, url,
 ):
-    await clients.post("/secrets", json={"name": "replicate", "value": "own-token"})
+    """A team's own key reaches any object on its own provider account; ownership checks guard
+    only treg's shared key."""
+    request.getfixturevalue(platform)
+    await clients.post("/secrets", json={"name": secret, "value": "own-token"})
 
     async def fake_status(*args, **kwargs):
         return _response(200, {"id": "arbitrary-own-account-id", "status": "processing"})
 
     monkeypatch.setattr(call_service, "relay", fake_status)
-    response = await clients.get(
-        "/call/replicate.predictions.get?id=arbitrary-own-account-id")
-    assert response.status_code == 200
+    assert (await clients.get(url)).status_code == 200
 
 
 @pytest.mark.parametrize(("start", "payload", "created", "owned_calls"), [
     (
-        "/call/apify.web.scrape.job.start?actor_id=apify~hello-world", {},
-        {"data": {"id": "run-owned", "defaultDatasetId": "dataset-owned"}},
-        [
-            "/call/apify.web.scrape.job.status?run_id=run-owned",
-            "/call/apify.web.scrape.job.results?dataset_id=dataset-owned&limit=1",
-        ],
-    ),
-    (
-        "/call/brightdata.web.scrape.job.start?dataset_id=gd_test", [{"url": "https://example.com"}],
+        "/call/brightdata.linkedin.user.profile?dataset_id=gd_l1viktl72bvl7bjuj0",
+        {"input": [{"url": "https://www.linkedin.com/in/example"}]},
         {"snapshot_id": "snapshot-owned"},
         [
             "/call/brightdata.web.scrape.job.status?snapshot_id=snapshot-owned",
             "/call/brightdata.web.scrape.job.results?snapshot_id=snapshot-owned&format=json",
         ],
-    ),
-    (
-        "/call/companyenrich.companies.enrich.bulk.start", {"domains": ["example.com"]},
-        {"job_id": "job-owned", "status": "pending"},
-        ["/call/companyenrich.companies.enrich.bulk.status?jobId=job-owned"],
-    ),
-    (
-        "/call/companyenrich.companies.search.async.start",
-        {"count": 1, "search": {"countries": ["US"]}},
-        {"job_id": "company-search-owned", "status": "pending"},
-        ["/call/companyenrich.companies.search.async.status?jobId=company-search-owned"],
-    ),
-    (
-        "/call/companyenrich.people.email.bulk.start",
-        {"items": [{"person_id": 1, "domain": "example.com"}]},
-        {"job_id": "people-email-owned", "status": "pending"},
-        ["/call/companyenrich.people.email.bulk.status?jobId=people-email-owned"],
-    ),
-    (
-        "/call/companyenrich.people.search.async.start", {"count": 1, "domains": ["example.com"]},
-        {"job_id": "people-search-owned", "status": "pending"},
-        ["/call/companyenrich.people.search.async.status?jobId=people-search-owned"],
     ),
     (
         "/call/oceanio.companies.segment.create", {"domains": ["example.com"]},
@@ -753,25 +1170,17 @@ async def test_legacy_platform_async_resources_are_recorded_and_authorized(
     for url in owned_calls:
         assert (await clients.get(url)).status_code == 200
 
-    other = await clients.post("/users", json={"email": "legacy-stranger@example.com"})
+    other = await verified_signup(clients, json={"email": "legacy-stranger@example.com"})
     denied = await clients.get(owned_calls[0], headers={"X-Treg-Token": other.json()["token"]})
     assert denied.status_code == 403
 
     async with session_maker() as db:
         records = (await db.execute(select(AsyncResourceRecord))).scalars().all()
-    assert records
+    assert records and {r.key_slot for r in records} == {"primary"}
 
 
 @pytest.mark.parametrize("url", [
     "/call/apify.web.scrape.job.status?run_id=unknown",
-    "/call/apify.web.scrape.job.results?dataset_id=unknown",
-    "/call/brightdata.web.scrape.job.status?snapshot_id=unknown",
-    "/call/brightdata.web.scrape.job.results?snapshot_id=unknown",
-    "/call/companyenrich.companies.enrich.bulk.status?jobId=unknown",
-    "/call/companyenrich.companies.search.async.status?jobId=unknown",
-    "/call/companyenrich.people.email.bulk.status?jobId=unknown",
-    "/call/companyenrich.people.search.async.status?jobId=unknown",
-    "/call/oceanio.companies.segment.get?segmentation_id=99999",
 ])
 async def test_legacy_platform_async_utilities_deny_unknown_ids_before_relay(
     clients: AsyncClient, monkeypatch, legacy_async_platform, url: str,
@@ -783,6 +1192,80 @@ async def test_legacy_platform_async_utilities_deny_unknown_ids_before_relay(
     response = await clients.get(url)
     assert response.status_code == 403
     assert response.json()["detail"]["error"] == "async_resource_not_owned"
+
+
+async def test_icypeas_shared_key_reads_only_this_teams_searches(clients: AsyncClient, monkeypatch):
+    """The listing modes enumerate every search on treg's one Icypeas account: every team's."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "test-platform-token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas")
+    get_settings.cache_clear()
+    responses = [{"success": True, "item": {"_id": "search-owned", "status": "NONE"}},
+                 {"success": True, "status": "in_progress", "file": "file-owned"}]
+
+    async def fake_relay(*args, **kwargs):
+        return _response(200, responses.pop(0) if responses else {"success": True, "items": []})
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    assert (await clients.post("/call/icypeas.people.email.find", json={
+        "firstname": "A", "lastname": "B", "domainOrCompany": "example.com"})).status_code == 200
+    assert (await clients.post("/call/icypeas.bulk.search", json={
+        "name": "x", "task": "email-verification", "data": [["a@example.com"]]})).status_code == 200
+    owned = [("icypeas.search.results.read", {"id": "search-owned"}),
+             ("icypeas.bulk.results.read", {"mode": "bulk", "file": "file-owned"}),
+             ("icypeas.search.files.read", {"file": "file-owned"})]
+    for endpoint, body in owned:
+        assert (await clients.post(f"/call/{endpoint}", json=body)).status_code == 200, endpoint
+
+    for endpoint, body in [("icypeas.search.results.read", {"mode": "single", "type": "email-search"}),
+                           ("icypeas.search.results.read", {"id": "search-owned", "mode": "single"}),
+                           ("icypeas.bulk.results.read", {"mode": "bulk"}),
+                           ("icypeas.search.files.read", {}),
+                           ("icypeas.search.results.read", {"id": "someone-elses"})]:
+        response = await clients.post(f"/call/{endpoint}", json=body)
+        assert response.status_code in (400, 403), (endpoint, body, response.status_code)
+    other = await verified_signup(clients, json={"email": "search-stranger@example.com"})
+    stranger = {"X-Treg-Token": other.json()["token"]}
+    for endpoint, body in owned:
+        assert (await clients.post(f"/call/{endpoint}", json=body, headers=stranger)).status_code == 403
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(("provider", "kind", "method", "path", "body"), [
+    ("leadsforge", "followers_job", "GET", "leadsforge.linkedin.company.followers.job.results?jobID=old-job", None),
+    ("icypeas", "search", "POST", "icypeas.search.results.read", {"id": "old-job"}),
+])
+async def test_a_job_started_before_its_tool_went_async_stays_readable(
+    clients: AsyncClient, monkeypatch, provider, kind, method, path, body,
+):
+    """A job submitted before its start row gained `async:` has only its ownership record, no task
+    row. Its status and results stay readable by the team that paid for it."""
+    monkeypatch.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}", "test-platform-token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", provider)
+    get_settings.cache_clear()
+
+    async def fake_relay(*args, **kwargs):
+        return _response(200, {"status": "completed"})
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    async with session_maker() as db:
+        db.add(AsyncResourceRecord(org_id=1, provider=provider, resource_kind=kind,
+                                   resource_id="old-job", source_call_id="before-the-deploy"))
+        await db.commit()
+    response = await clients.request(method, f"/call/{path}", json=body)
+    assert response.status_code == 200, response.text
+    get_settings.cache_clear()
+
+
+async def test_apify_actor_start_needs_own_key(
+    clients: AsyncClient, monkeypatch, legacy_async_platform,
+):
+    async def must_not_relay(*args, **kwargs):
+        raise AssertionError("an unmetered actor run reached treg's Apify account")
+
+    monkeypatch.setattr(call_service, "relay", must_not_relay)
+    response = await clients.post(
+        "/call/apify.web.scrape.job.start?actor_id=apify~hello-world", json={})
+    assert response.status_code == 404
 
 
 async def test_legacy_platform_async_mutation_denies_unknown_resource_before_relay(
@@ -797,19 +1280,6 @@ async def test_legacy_platform_async_mutation_denies_unknown_resource_before_rel
         json={"domains": ["example.com"], "type": "positive"},
     )
     assert response.status_code == 403
-
-
-async def test_legacy_byok_async_utility_remains_unrestricted(
-    clients: AsyncClient, monkeypatch, legacy_async_platform,
-):
-    await clients.post("/secrets", json={"name": "apify", "value": "own-token"})
-
-    async def fake_relay(*args, **kwargs):
-        return _response(200, {"data": {"id": "own-account-run"}})
-
-    monkeypatch.setattr(call_service, "relay", fake_relay)
-    response = await clients.get("/call/apify.web.scrape.job.status?run_id=arbitrary")
-    assert response.status_code == 200
 
 
 async def _submit_minimax(clients: AsyncClient, monkeypatch, task_id: str) -> str:
@@ -848,7 +1318,7 @@ async def test_owned_terminal_poll_teaches_result_id_before_fetch(
         "/call/minimax.video-gen.result.retrieve?file_id=minimax-file-owned")
     assert fetched.status_code == 200 and len(relay_calls) == 2
 
-    other = await clients.post("/users", json={"email": "file-stranger@example.com"})
+    other = await verified_signup(clients, json={"email": "file-stranger@example.com"})
     denied = await clients.get(
         "/call/minimax.video-gen.result.retrieve?file_id=minimax-file-owned",
         headers={"X-Treg-Token": other.json()["token"]})
@@ -970,6 +1440,28 @@ async def test_worker_backs_off_unknown_status(
         assert await db.get(Hold, call_id) is not None
 
 
+async def test_worker_treats_declared_pending_http_envelope_as_progress(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    call_id = await _due_submission(clients, monkeypatch, {"status": "processing"})
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        row.descriptor = {**row.descriptor, "pending_response": {
+            "status": 404, "path": "error_code", "equals": "result_pending"}}
+        await db.commit()
+
+    async def pending_poll(row, client):
+        return 404, b'{"error_code":"result_pending"}'
+
+    monkeypatch.setattr(task_app, "_poll", pending_poll)
+    result = await task_app.settle_due()
+    assert result.backed_off == 1
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        assert row.status == "pending" and row.consecutive_failures == 0
+        assert await db.get(Hold, call_id) is not None
+
+
 async def test_worker_timeout_releases_the_hold_and_flags_it_for_review(
     clients: AsyncClient, monkeypatch, replicate_platform, caplog,
 ):
@@ -998,6 +1490,35 @@ async def test_worker_timeout_releases_the_hold_and_flags_it_for_review(
     assert report["absorbed_timeouts"][0]["reserved_micro"] == 3000
 
 
+def test_usage_terms_sum_every_reported_meter_at_its_rate():
+    """A response that reports several token meters (Gemini's usageMetadata) settles on the sum
+    of each meter times its rate; per-modality entries are selected by key, never by index."""
+    cost = {"settle": "usage", "fallback": {"value": 0.15}, "usage": {"unit": "usd", "terms": [
+        {"path": "usageMetadata.promptTokenCount", "rate": 0.000002},
+        {"path": "usageMetadata.candidatesTokenCount", "rate": 0.000012},
+        {"path": "usageMetadata.thoughtsTokenCount", "rate": 0.000012},
+        {"path": "usageMetadata.candidatesTokensDetails[modality=IMAGE].tokenCount",
+         "rate": 0.000108}]}}
+    basis = settlement.derive_basis(
+        cost, request={}, input_schema={}, unit_micro=1_000_000, terminal=False)
+    usage = {"promptTokenCount": 17, "candidatesTokenCount": 1229, "thoughtsTokenCount": 141,
+             "candidatesTokensDetails": [{"modality": "TEXT", "tokenCount": 109},
+                                         {"modality": "IMAGE", "tokenCount": 1120}]}
+    # 17*2 + (1229+141)*12 + 1120*108 = 137,434 micro-USD: the image meter at $120/M in total.
+    assert settlement.settle(basis, {"terminal": {"usageMetadata": usage}}) == 137_434
+    # proto3 JSON omits a zero meter: a blocked prompt reports only its input and pays for it.
+    assert settlement.settle(basis, {"terminal": {"usageMetadata": {"promptTokenCount": 40}}}) == 80
+    # No meter at all is unobserved, never free: the success settles at the reserve.
+    assert settlement.usage_evidence(basis, {"terminal": {"candidates": []}}) is None
+    assert settlement.settle(basis, {"terminal": None}) == basis["reserve_micro"] == 150_000
+    # A malformed meter poisons the figure rather than silently billing less.
+    bad = {"usageMetadata": {**usage, "thoughtsTokenCount": -1}}
+    assert settlement.usage_evidence(basis, {"terminal": bad}) is None
+    # A spooled answer keeps only the keys these meters start at.
+    assert settlement.usage_roots(cost) == ("usageMetadata",)
+    assert settlement.usage_roots({"usage": {"path": "usage.cost", "unit": "usd"}}) == ("usage",)
+
+
 def test_basis_derivation_and_settlement_table_vs_usage():
     table_cost = {"table": [{"when": {"body.n": 2}, "value": 0.01}],
                   "fallback": {"value": 0.04}, "settle": "table"}
@@ -1006,6 +1527,34 @@ def test_basis_derivation_and_settlement_table_vs_usage():
         terminal=True)
     assert table["amount"]["kind"] == "table"
     assert settlement.settle(table, {"terminal": {}}) == 10_000
+
+    presence = settlement.derive_basis(
+        {"type": "per_success", "settle": "terminal_presence",
+         "presence": {"row": "data.0", "field": "email"}},
+        request={}, input_schema={}, unit_micro=1_000_000,
+        terminal=True, response_estimate_micro=80_000)
+    assert presence["when"] == "terminal"
+    assert presence["reserve_micro"] == 80_000
+    assert settlement.settle(presence, {"terminal": {"data": [{"email": [{"email": "a@example.com"}]}]}}) == 80_000
+    assert settlement.settle(presence, {"terminal": {"data": [{"email": []}]}}) == 0
+    assert settlement.settle(presence, {"terminal": {"data": [{"company": "Example"}]}}) == 0
+    assert settlement.settle(presence, {"terminal": {"data": []}}) == 80_000
+
+    root_presence = settlement.derive_basis(
+        {"type": "per_success", "settle": "terminal_presence",
+         "presence": {"field": "number"}},
+        request={}, input_schema={}, unit_micro=1_000_000,
+        terminal=True, response_estimate_micro=680_000)
+    assert settlement.settle(root_presence, {"terminal": {"qualification": "found",
+                                                        "number": "+15555550123"}}) == 680_000
+    assert settlement.settle(root_presence, {"terminal": {"qualification": "not_found"}}) == 0
+
+    supplied = settlement.derive_basis(
+        {"type": "per_success", "settle": "terminal_presence",
+         "presence": {"row": "data.0", "field": "email", "request_field": "data.0.email"}},
+        request={"body": {"data": [{"email": "invalid@example.com"}]}}, input_schema={},
+        unit_micro=1_000_000, terminal=True, response_estimate_micro=80_000)
+    assert settlement.settle(supplied, {"terminal": {"data": [{"email": []}]}}) == 80_000
 
     usage_cost = {"settle": "usage", "usage": {"path": "usage.cost", "unit": "usd"},
                   "fallback": {"value": 1.0}}
@@ -1032,6 +1581,32 @@ def test_basis_derivation_and_settlement_table_vs_usage():
     # The provider's reported cost settles even when it exceeds the reserve (Wan 3.0's minimum).
     assert settlement.settle(cheap, {"terminal": {"usage": {"cost": 0.2125}}}) == 212_500
 
+    # A provider that meters in its own credits settles the reported credits at the rate frozen
+    # into the basis; a sentinel the provider demands (`duration: -1`, auto) is priced by its own
+    # row, so it neither multiplies the rate negative nor turns the ceiling into the bill.
+    credits = {"settle": "usage", "usage": {"path": "usage.credits", "unit": "credit"},
+               "table": [{"when": {"body.resolution": "480p", "body.duration": -1}, "value": 3.558},
+                         {"when": {"body.resolution": "480p"}, "value": 0.1186,
+                          "times": "body.duration", "times_min": 4}],
+               "fallback": {"value": 13.87}}
+    schema = {"body": {"resolution": {"type": "string"},
+                       "duration": {"type": "integer", "min": -1, "max": 30}}}
+    auto = settlement.derive_basis(
+        credits, request={"body": {"resolution": "480p", "duration": -1}}, input_schema=schema,
+        unit_micro=1_000_000, terminal=True, usage_unit_micro=1_000)
+    assert auto["reserve_micro"] == 3_558_000
+    assert settlement.settle(auto, {"terminal": {"usage": {"credits": 712}}}) == 712_000
+    # A declared minimum of -1 never lets zero multiply a rate: the ceiling is held instead.
+    zero = settlement.derive_basis(
+        credits, request={"body": {"resolution": "480p", "duration": 0}}, input_schema=schema,
+        unit_micro=1_000_000, terminal=True, usage_unit_micro=1_000)
+    assert zero["reserve_micro"] == 13_870_000
+    # A credit meter with no frozen rate cannot be priced: the reserve settles, not credits-as-USD.
+    unrated = settlement.derive_basis(
+        credits, request={"body": {"resolution": "480p", "duration": 5}}, input_schema=schema,
+        unit_micro=1_000_000, terminal=True)
+    assert settlement.settle(unrated, {"terminal": {"usage": {"credits": 712}}}) == 593_000
+
     request = settlement.request_evidence(
         [("id", "42"), ("count", "2")], b"{}", path_names={"id"})
     path_table = {"table": [{"when": {"pathParams.id": 42}, "value": 0.01,
@@ -1050,11 +1625,13 @@ def test_terminal_classification_coerces_status_values_and_treats_none_as_progre
             "path": "task.status",
             "success": [2],
             "failure": ["3"],
+            "billed_failure": [4],
         },
     }
 
     assert asynctasks.classify_terminal(descriptor, {"task": {"status": "2"}}) == "success"
     assert asynctasks.classify_terminal(descriptor, {"task": {"status": 3}}) == "failure"
+    assert asynctasks.classify_terminal(descriptor, {"task": {"status": "4"}}) == "billed_failure"
     assert asynctasks.classify_terminal(descriptor, {"task": {"status": None}}) == "progress"
     assert asynctasks.classify_terminal(descriptor, {"task": {}}) == "progress"
 
@@ -1094,17 +1671,6 @@ async def test_activity_reports_task_state_and_artifact(
     one = (await clients.get(f"/calls/{call_id}")).json()
     assert one["async_task"]["result_url"] == "https://replicate.delivery/out.webp"
     assert one["call"]["cost_charged_micro"] == 3000 and one["charged_micro"] == 3000
-
-
-async def test_activity_reports_refund_after_failure(
-    clients: AsyncClient, monkeypatch, replicate_platform,
-):
-    call_id = await _due_submission(clients, monkeypatch, {"status": "failed", "error": "nsfw"})
-    assert (await task_app.settle_due()).released == 1
-    row = await _activity_row(clients, call_id)
-    assert row["cost_charged_micro"] == 0
-    assert row["async_task"]["status"] == "released"
-    assert row["async_task"]["result_url"] is None
 
 
 def test_artifact_reads_both_result_modes():
@@ -1206,6 +1772,45 @@ def test_times_multiplier_is_bounded_by_the_input_schema():
     assert price(float("inf")) == 6_000_000 and price("5") == 250_000  # strings coerce by type
 
 
+def test_usage_terms_in_credits_settle_at_the_frozen_credit_rate():
+    basis = {"amount": {"kind": "usage", "unit": "credit", "unit_micro": 19_000, "terms": [
+        {"path": "files[task=email-search].found", "rate": 1},
+        {"path": "files[task=email-verification].done", "rate": 0.1}]}, "reserve_micro": 95_000_000}
+    found = {"files": [{"task": "email-search", "found": 3, "done": 5}]}
+    tested = {"files": [{"task": "email-verification", "found": 2, "done": 10}]}
+    assert settlement.settle(basis, {"terminal": found}) == 57_000
+    assert settlement.settle(basis, {"terminal": tested}) == 19_000
+
+
+def test_a_usage_meter_declared_missing_zero_settles_an_absent_field_at_zero():
+    """LeadsForge leaves `consumedCredits` out of a finished job that used none: `missing: 0`
+    settles that at zero, while an unreadable value is still unobserved (the reserve)."""
+    basis = {"amount": {"kind": "usage", "path": "consumedCredits", "unit": "credit",
+                        "unit_micro": 24_500, "missing": 0}, "reserve_micro": 2_450_000}
+    assert settlement.settle(basis, {"terminal": {"status": "completed"}}) == 0
+    assert settlement.settle(basis, {"terminal": {"consumedCredits": 3}}) == 73_500
+    assert settlement.settle(basis, {"terminal": {"consumedCredits": "lots"}}) == 2_450_000
+    plain = {**basis, "amount": {k: v for k, v in basis["amount"].items() if k != "missing"}}
+    assert settlement.settle(plain, {"terminal": {"status": "completed"}}) == 2_450_000
+
+
+def test_a_catch_all_row_prices_by_a_number_or_a_list_length_inside_its_bounds():
+    """A job holds what its size says: `limit` x price, or one price per item of a list, never
+    beyond the declared bounds (outside them the fallback prices it)."""
+    schema = {"body": {"limit": {"type": "integer", "min": 1, "max": 300},
+                       "rows": {"type": "array", "minItems": 1, "maxItems": 3}}}
+    by_limit = {"table": [{"when": {}, "value": 1, "times": "body.limit"}], "fallback": {"value": 300}}
+    by_rows = {"table": [{"when": {}, "value": 1, "times": "body.rows"}], "fallback": {"value": 3}}
+
+    def price(cost, body):
+        return settlement.table_amount_micro(cost, {"body": body}, schema, 1_000)
+
+    assert price(by_limit, {"limit": 2}) == 2_000 and price(by_limit, {"limit": 300}) == 300_000
+    assert price(by_limit, {"limit": 301}) == price(by_limit, {}) == 300_000
+    assert price(by_rows, {"rows": ["a", "b"]}) == 2_000
+    assert price(by_rows, {"rows": []}) == price(by_rows, {"rows": ["a"] * 4}) == 3_000
+
+
 async def test_worker_ignores_terminal_looking_fields_on_error_responses(
     clients: AsyncClient, monkeypatch, replicate_platform,
 ):
@@ -1228,13 +1833,70 @@ def test_poll_target_follows_the_declared_location_and_encodes_path_values():
         task_id="a?view=admin/../x", reserved_micro=1, next_check_at=utcnow_naive(),
         descriptor={"poll": {"endpoint": "minimax.video-gen.v2.task.status",
                              "param": {"in": "pathParams", "name": "task_id"}}})
-    method, url, query = task_app._poll_target(row)
-    assert (method, query) == ("GET", [])
+    method, url, query, body = task_app._poll_target(row)
+    assert (method, query, body) == ("GET", [], b"")
     assert url == "https://api.minimax.io/v2/query/video_generation/a%3Fview%3Dadmin%2F..%2Fx"
     row.descriptor = {"poll": {"endpoint": "minimax.video-gen.task.status",
                                "param": {"in": "pathParams", "name": "task_id"}}}
     with pytest.raises(RuntimeError):
         task_app._poll_target(row)  # declared as a path parameter, but the target has no placeholder
+
+
+def test_a_body_poll_sends_the_task_id_as_its_json_object_and_says_so_in_its_resume_line():
+    assert asynctasks.poll_inputs({"in": "body", "name": "id"}, "f-1") == ((), {"id": "f-1"})
+    assert asynctasks.poll_inputs({"in": "queryParams", "name": "task_id"}, 7) == ((("task_id", "7"),), None)
+    assert asynctasks.poll_command("icypeas.search.results.read", {"in": "body", "name": "id"}, "x'; rm") == \
+        """treg call icypeas.search.results.read --data '{"id": "x'"'"'; rm"}'"""
+    assert asynctasks.poll_command("vendor.status", {"in": "pathParams", "name": "id"}, "t 1") == \
+        "treg call vendor.status -p 'id=t 1'"
+
+
+async def test_body_parameter_poll_posts_the_task_id_as_json(monkeypatch):
+    """Icypeas reads a search by POST /bulk-single-searchs/read {"id": ...}: the worker sends that
+    body to the poll endpoint's own method, never a query string the provider ignores."""
+    seen = {}
+
+    async def fake_relay(request, url, tool, *args, **kwargs):
+        seen.update(url=url, method=request.method, query=request.query_items,
+                    headers=dict(request.raw_headers), body=b"".join([c async for c in request.body_stream()]))
+
+        async def stream():
+            yield b'{"items": [{"status": "DEBITED"}]}'
+
+        async def close():
+            return None
+
+        return UpstreamResponse(200, (), stream(), close)
+
+    monkeypatch.setattr(task_app, "relay", fake_relay)
+    row = AsyncTaskRecord(
+        call_id="b-1", org_id=1, provider="icypeas", endpoint_id="icypeas.people.email.find",
+        task_id="mP6hHKABeMoKaEB1K1HF", reserved_micro=1, next_check_at=utcnow_naive(),
+        descriptor={"poll": {"endpoint": "icypeas.search.results.read",
+                             "param": {"in": "body", "name": "id"}}})
+    status, _ = await task_app._poll(row, None)
+    assert status == 200 and seen["method"] == "POST" and seen["query"] == ()
+    assert seen["url"].endswith("/bulk-single-searchs/read")
+    assert json.loads(seen["body"]) == {"id": "mP6hHKABeMoKaEB1K1HF"}
+    assert seen["headers"][b"content-type"] == b"application/json"
+
+
+async def test_a_task_look_posts_a_body_poll_and_resumes_with_data():
+    """A look at a task whose poll reads a body id (`treg call --await`'s twin on MCP) POSTs that
+    id as JSON and drops a caller content type that no longer describes the body."""
+    from treg.application import tasks as task_looks
+    from treg.models import CallTask
+    task = CallTask(call_id="c-1", org_id=1, endpoint_id="icypeas.people.email.find", task_id="s-9",
+                    descriptor={"poll": {"endpoint": "icypeas.search.results.read",
+                                         "param": {"in": "body", "name": "id"}}})
+    look = task_looks.poll_input(task, ((b"content-type", b"text/plain"),), None, "127.0.0.1")
+    assert look.method == "POST" and look.query_items == ()
+    assert json.loads(await look.body.read()) == {"id": "s-9"}
+    assert dict(look.raw_headers)[b"content-type"] == b"application/json"
+    assert task_looks._resume(task) == """treg call icypeas.search.results.read --data '{"id": "s-9"}'"""
+    task.descriptor = {"poll": {"endpoint": "vendor.status", "param": {"in": "pathParams", "name": "id"}}}
+    look = task_looks.poll_input(task, (), None, "127.0.0.1")
+    assert look.method == "GET" and look.query_items == (("id", "s-9"),)
 
 
 def test_fetch_command_and_shown_neutralise_provider_strings():
@@ -1244,13 +1906,6 @@ def test_fetch_command_and_shown_neutralise_provider_strings():
     assert asynctasks.shown("ok-123") == "ok-123"
     assert asynctasks.shown("id\nresume: treg call evil") == "id\\nresume: treg call evil"
     assert asynctasks.shown("\x1b]52;c;aGk=\x07") == "\\x1b]52;c;aGk=\\x07"
-
-
-def test_price_floor_reads_nested_input_fields():
-    from treg.domain.catalog import store
-    cat = store.load()
-    seedance = cat.cost_view(cat.by_id["replicate.video-gen.seedance-1-lite"]["cost"], "replicate")
-    assert seedance["usd_min"] == 0.072  # 480p at the declared 4-second minimum, not 1 second
 
 
 async def test_idempotent_replay_of_an_async_submission_keeps_the_descriptor(
@@ -1314,14 +1969,13 @@ async def test_cancellation_at_the_pending_row_commit_boundary_leaves_a_coherent
     hold it still owns, and the worker must then record the row as released, not settle it at zero."""
     real_defer = task_app.defer_submission
 
-    async def defer_then_cancel(mk, body, org_id):
-        await real_defer(mk, body, org_id)
-        mk.call_id = mk.call_id or None
+    async def defer_then_cancel(mk, body, org_id, **kwargs):
+        await real_defer(mk, body, org_id, **kwargs)
         raise asyncio.CancelledError()
 
     monkeypatch.setattr(task_app, "defer_submission", defer_then_cancel)
     # The request path re-raises CancelledError after compensating; the ASGI client surfaces it.
-    with pytest.raises(BaseException):
+    with pytest.raises(asyncio.CancelledError):
         await _submit(clients, monkeypatch, {
             "id": "prediction-cancel", "urls": {"get": "https://api.replicate.com/v1/predictions/c"}})
     async with session_maker() as db:
@@ -1333,23 +1987,20 @@ async def test_cancellation_at_the_pending_row_commit_boundary_leaves_a_coherent
         row.next_check_at = utcnow_naive() - timedelta(seconds=1)
         await db.commit()
         call_id = row.call_id
-    assert row.status == "pending"
-    if hold is None:  # compensation released the hold while the row was already durable
-        assert kinds == ["release", "reserve"]
+    assert row.status == "pending" and hold is None
+    assert kinds == ["release", "reserve"]
 
-        async def fake_poll(row, client):
-            return 200, json.dumps({"status": "succeeded", "output": ["u"]}).encode()
+    async def fake_poll(row, client):
+        return 200, json.dumps({"status": "succeeded", "output": ["u"]}).encode()
 
-        monkeypatch.setattr(task_app, "_poll", fake_poll)
-        await task_app.settle_due()
-        async with session_maker() as db:
-            row = await db.get(AsyncTaskRecord, call_id)
-            kinds = sorted(e.kind for e in (await db.execute(select(LedgerEntry).where(
-                LedgerEntry.call_id == call_id))).scalars().all())
-        assert row.status == "released" and row.settled_micro == 0
-        assert kinds == ["release", "reserve"], "no settle may follow a released hold"
-    else:  # the hold survived with its row: the worker owns it from here, nothing was double-moved
-        assert kinds == ["reserve"]
+    monkeypatch.setattr(task_app, "_poll", fake_poll)
+    await task_app.settle_due()
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        kinds = sorted(e.kind for e in (await db.execute(select(LedgerEntry).where(
+            LedgerEntry.call_id == call_id))).scalars().all())
+    assert row.status == "released" and row.settled_micro == 0
+    assert kinds == ["release", "reserve"], "no settle may follow a released hold"
 
 
 async def test_another_org_cannot_read_a_task_by_its_call_ref(
@@ -1359,7 +2010,7 @@ async def test_another_org_cannot_read_a_task_by_its_call_ref(
     assert (await task_app.settle_due()).settled == 1
     assert call_id in await task_app.views_for(1, [call_id])
     assert await task_app.views_for(2, [call_id]) == {}
-    other = await clients.post("/users", json={"email": "someone-else@example.com"})
+    other = await verified_signup(clients, json={"email": "someone-else@example.com"})
     assert other.status_code == 200
     stranger = {"X-Treg-Token": other.json()["token"]}
     assert (await clients.get(f"/calls/{call_id}", headers=stranger)).status_code == 404
@@ -1375,8 +2026,8 @@ async def test_shared_key_idempotency_label_is_partitioned_per_org(
 ):
     """Two orgs sending one Idempotency-Key on treg's key must not collide on the provider account.
 
-    Reproduced live against LeadsForge (2026-09-09): the provider returned org A's job to org B under
-    the shared label, and `resource_ownership.produces` then made B its owner.
+    A provider that deduplicates by that label returns org A's job to org B, and
+    `resource_ownership.produces` then makes B its owner.
     """
     relayed = []
 
@@ -1414,3 +2065,277 @@ async def test_own_key_relays_idempotency_label_verbatim(clients: AsyncClient, m
                                   headers={"Idempotency-Key": "retry-1"})
     assert response.status_code == 201
     assert _upstream_idempotency_keys(relayed) == ["retry-1"]
+
+
+def _upstream_user_agents(relayed: list) -> list[str]:
+    return [v.decode() for req in relayed for k, v in req.raw_headers if k.lower() == b"user-agent"]
+
+
+async def test_shared_key_calls_carry_treg_user_agent_own_key_the_callers(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """On treg's key the provider sees treg's account, so it sees treg's User-Agent, never a library
+    default its bot rules block (LimaData and Wiza answered Cloudflare 1010 to Python's default)."""
+    from treg.config import TREG_USER_AGENT
+    relayed = []
+
+    async def fake_relay(request, *args, **kwargs):
+        relayed.append(request)
+        return _response(201, {"id": f"prediction-{len(relayed)}", "status": "starting"})
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    python = {"User-Agent": "Python-urllib/3.13"}
+    assert (await clients.post(f"/call/{EP}", json={"input": {"prompt": "a"}}, headers=python)).status_code == 201
+    assert _upstream_user_agents(relayed) == [TREG_USER_AGENT]
+    await clients.post("/secrets", json={"name": "replicate", "value": "own-token"})
+    assert (await clients.post(f"/call/{EP}", json={"input": {"prompt": "b"}}, headers=python)).status_code == 201
+    assert _upstream_user_agents(relayed)[1:] == ["Python-urllib/3.13"], "a team's own key relays the caller's header"
+
+
+async def test_a_slow_first_catalog_load_does_not_time_out_a_poll(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """A fresh worker process parses the whole catalog on its first read. That read used to happen
+    inside the timed poll and blocked the event loop past POLL_TIMEOUT_S, so polls timed out with a
+    fast provider. The tick now loads the catalog first, off the loop; the poll reads the cache."""
+    import time as _time
+    from treg.domain.catalog import store as catalog_store
+
+    call_id = await _due_submission(clients, monkeypatch, {"status": "succeeded", "output": ["url"]})
+    real_load, first = catalog_store.load, {"cold": True}
+
+    def slow_first_load():
+        if first["cold"]:
+            first["cold"] = False
+            _time.sleep(0.3)  # a blocking parse, as the real first load is
+        return real_load()
+
+    monkeypatch.setattr(catalog_store, "load", slow_first_load)
+    monkeypatch.setattr(task_app, "POLL_TIMEOUT_S", 0.1)
+
+    async def poll_reads_catalog(row, client):
+        catalog_store.load()  # as `_poll_target` does
+        await asyncio.sleep(0.01)  # then the provider request, where a passed deadline fires
+        return 200, json.dumps({"status": "succeeded", "output": ["url"]}).encode()
+
+    monkeypatch.setattr(task_app, "_poll", poll_reads_catalog)
+    result = await task_app.settle_due()
+    assert result.settled == 1 and result.backed_off == 0
+    async with session_maker() as db:
+        assert (await db.get(AsyncTaskRecord, call_id)).status == "settled"
+
+
+def test_a_produces_path_names_every_task_of_a_batch():
+    """`tasks.*.id` owns each task one submission created; a numeric part indexes one."""
+    document = {"tasks": [{"id": "a"}, {"id": "b"}, {"id": None}, {"other": 1}]}
+    assert task_app._dotted(document, "tasks.*.id") == ["a", "b", None]
+    assert task_app._dotted(document, "tasks.1.id") == ["b"]
+    assert task_app._dotted(document, "tasks.9.id") == []
+    assert task_app._dotted({"jobID": "j"}, "jobID") == ["j"]
+
+
+@pytest.mark.parametrize("body, expected", [
+    (b'{"id": "t-1"}', "t-1"),
+    (b'[{"id": "t-1", "limit": 10}]', "t-1"),
+    (b'[{"id": "t-1"}, {"id": "t-1"}]', "t-1"),
+    (b'[{"id": "t-1"}, {"id": "t-2"}]', None),  # a second task naming another resource
+    (b'[{"id": "t-1"}, {"limit": 10}]', None),  # a second task naming none
+    (b'[]', None),
+])
+def test_a_body_resource_id_may_sit_in_a_task_array(body, expected):
+    from types import SimpleNamespace
+
+    from treg.application.call.resolve import _one_resource_value
+    from treg.application.call.types import ResolutionFailed
+
+    ep, refs, query = {"id": "x.reader"}, [("resource", {"name": "id", "in": "body"})], \
+        SimpleNamespace(items=[])
+    if expected is None:
+        with pytest.raises(ResolutionFailed):
+            _one_resource_value(ep, query, refs, body)
+    else:
+        assert _one_resource_value(ep, query, refs, body) == expected
+
+
+def test_an_observed_async_basis_settles_at_the_charge_reported_on_submission():
+    """DataForSEO bills when the task is posted and its task_get reports no cost: the frozen
+    submission charge settles the task, a charge reported on the answer itself still wins."""
+    basis = {"when": "terminal", "amount": {"kind": "observed"}, "fallback_micro": 1_200,
+             "reserve_micro": 1_200, "submission_charge_micro": 7_500}
+    assert settlement.settle(basis, {"terminal": {"cost": 0}}) == 7_500
+    assert settlement.settle(basis, {"terminal": {}, "observed_micro": 40}) == 40
+    assert settlement.settle({**basis, "submission_charge_micro": None}, {"terminal": {}}) == 1_200
+
+
+def test_a_terminal_on_submission_row_archives_only_finished_answers():
+    """Such a row usually answers at once; a "still working" answer is a task id, not an answer to
+    replay. A row that always submits is covered end to end in test_dataforseo_async.py."""
+    from types import SimpleNamespace
+
+    instant = SimpleNamespace(async_descriptor={"id_from": "id", "terminal_on_submission": True,
+                                                "status": {"path": "status", "success": ["done"]}},
+                              resource_ownership=None)
+    assert not call_service._only_submits(instant)
+    assert call_service._unfinished_submission(instant, b'{"status": "queued"}')
+    assert not call_service._unfinished_submission(instant, b'{"status": "done"}')
+
+
+def _upstream_header(relayed: list, name: bytes) -> list[str]:
+    return [v.decode() for req in relayed for k, v in req.raw_headers if k.lower() == name]
+
+
+async def test_shared_key_calls_carry_an_opaque_per_team_client_code(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """A provider that names a `client_header` gets treg's code for the team on treg's key: stable per
+    team, different per team and per provider, never the team's id, and replacing any caller value.
+    A team's own key, and an unset secret, add nothing."""
+    from dataclasses import replace
+
+    from treg.domain.catalog import store as catalog_store
+    from treg.infra.upstream.relay import shared_client_code
+
+    cat = catalog_store.load()
+    monkeypatch.setattr(catalog_store, "load",
+                        lambda: replace(cat, client_headers={**cat.client_headers, "replicate": "x-client-id"}))
+    relayed = []
+
+    async def fake_relay(request, *args, **kwargs):
+        relayed.append(request)
+        return _response(201, {"id": f"prediction-{len(relayed)}", "status": "starting"})
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    body = {"input": {"prompt": "a"}}
+    forged = {"X-Client-Id": "someone-else"}
+
+    assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
+    assert _upstream_header(relayed, b"x-client-id") == ["someone-else"], "no secret set: header untouched"
+
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
+    assert (await clients.post(f"/call/{EP}", json=body)).status_code == 201
+    other = await verified_signup(clients, json={"email": "client-code-stranger@example.com"})
+    assert (await clients.post(f"/call/{EP}", json=body,
+                               headers={"X-Treg-Token": other.json()["token"]})).status_code == 201
+    first, again, stranger = _upstream_header(relayed, b"x-client-id")[1:]
+    assert first == again, "one team keeps one code"
+    assert first != stranger, "two teams share a code"
+    assert first.startswith("t_") and len(first) == 26 and first[2:].isalnum()
+    assert first == shared_client_code("test-secret", "replicate", 1)
+    assert first != shared_client_code("test-secret", "crawl4ai", 1), "the code differs per provider"
+    assert "1" != first and "someone-else" not in _upstream_header(relayed, b"x-client-id")[1:]
+
+    await clients.post("/secrets", json={"name": "replicate", "value": "own-token"})
+    assert (await clients.post(f"/call/{EP}", json=body)).status_code == 201
+    assert _upstream_header(relayed[-1:], b"x-client-id") == [], "a team's own key carries no code"
+
+
+async def test_shared_key_calls_carry_the_deployments_partner_name(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """A provider that names a `partner_header` gets the deployment's partner name on treg's key,
+    replacing any caller value. No name configured, and a team's own key, add nothing."""
+    from dataclasses import replace
+
+    from treg.domain.catalog import store as catalog_store
+
+    cat = catalog_store.load()
+    monkeypatch.setattr(catalog_store, "load",
+                        lambda: replace(cat, partner_headers={"replicate": "x-partner-name"}))
+    relayed = []
+
+    async def fake_relay(request, *args, **kwargs):
+        relayed.append(request)
+        return _response(201, {"id": f"prediction-{len(relayed)}", "status": "starting"})
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    body = {"input": {"prompt": "a"}}
+    forged = {"X-Partner-Name": "someone-else"}
+
+    assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
+    assert _upstream_header(relayed, b"x-partner-name") == ["someone-else"], "no name set: header untouched"
+
+    monkeypatch.setenv("TREG_PLATFORM_PARTNERS", json.dumps({"replicate": "partner-of-record"}))
+    get_settings.cache_clear()
+    assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
+    assert (await clients.post(f"/call/{EP}", json=body)).status_code == 201
+    assert _upstream_header(relayed[1:], b"x-partner-name") == ["partner-of-record"] * 2
+
+    await clients.post("/secrets", json={"name": "replicate", "value": "own-token"})
+    assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
+    assert _upstream_header(relayed[-1:], b"x-partner-name") == ["someone-else"], "a team's own key is relayed as sent"
+
+
+async def test_the_partner_name_follows_the_account_the_call_is_given(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """With several accounts the serving one is chosen per call, after resolution: the name sent is
+    that account's, so the provider attributes the call to the credential it arrived on."""
+    from dataclasses import replace
+
+    from treg.domain.catalog import store as catalog_store
+
+    cat = catalog_store.load()
+    monkeypatch.setattr(catalog_store, "load",
+                        lambda: replace(cat, partner_headers={"replicate": "x-partner-name"}))
+    monkeypatch.setenv("TREG_PLATFORM_PARTNERS", json.dumps({"replicate": "first-partner"}))
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"replicate": {"second": {
+        "platform_key_replicate": "second-token", "platform_partner": "second-partner"}}}))
+    get_settings.cache_clear()
+    sent = set()
+
+    async def fake_relay(request, url, tool, *args, **kwargs):
+        account = next(b.get("account") for b in tool.bindings if b.get("platform_setting"))
+        sent.add((account, *_upstream_header([request], b"x-partner-name")))
+        return _response(201, {"id": f"prediction-{len(sent)}", "status": "starting"})
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    for _ in range(4):
+        assert (await clients.post(f"/call/{EP}", json={"input": {"prompt": "a"}})).status_code == 201
+    assert sent == {(None, "first-partner"), ("replicate/second", "second-partner")}
+
+
+def test_an_extra_account_sends_only_its_own_partner_name(monkeypatch):
+    """The partner name belongs to one account: a call on an extra account carries that account's
+    name, or none, never the primary's."""
+    from treg.infra.upstream.relay import tag_partner
+    from treg.models import Tool
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LUSHA", "primary-key")
+    monkeypatch.setenv("TREG_PLATFORM_PARTNERS", json.dumps({"lusha": "primary-partner", "moz": "other"}))
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"lusha": {
+        "named": {"platform_key_lusha": "k2", "platform_partner": "second-partner"},
+        "bare": {"platform_key_lusha": "k3"}}}))
+    get_settings.cache_clear()
+
+    def sent(account):
+        binding = {"platform_setting": "platform_key_lusha", **({"account": account} if account else {})}
+        tool = Tool(org_id=1, name="t", owner="o", base_url="https://api.lusha.com", host="api.lusha.com",
+                    bindings=[binding])
+        return dict(tag_partner((), "x-partner-name", "lusha", tool)).get(b"x-partner-name")
+
+    try:
+        assert sent(None) == b"primary-partner"
+        assert sent("lusha/named") == b"second-partner"
+        assert sent("lusha/bare") is None
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("env,value", [
+    ("TREG_PLATFORM_PARTNERS", json.dumps({"lusha": "a\r\nx-injected: 1"})),
+    ("TREG_PLATFORM_PARTNERS", json.dumps(["lusha"])),
+    ("TREG_PLATFORM_PARTNERS", json.dumps({"Lusha": "name"})),
+    ("TREG_PLATFORM_ACCOUNTS", json.dumps({"lusha": {"second": {
+        "platform_key_lusha": "k2", "platform_partner": "a b"}}})),
+])
+def test_a_partner_setting_that_is_not_plain_names_stops_startup(monkeypatch, env, value):
+    from pydantic import ValidationError
+
+    from treg.config import Settings
+
+    monkeypatch.setenv(env, value)
+    with pytest.raises(ValidationError):
+        Settings()

@@ -10,8 +10,6 @@ import yaml
 
 from treg import cli
 from treg.application.call.types import UpstreamResponse
-from treg.domain import asynctasks
-from treg.domain.catalog import store as catalog_store
 from treg.routers import call as call_router
 
 
@@ -52,28 +50,6 @@ def static_descriptor(*, fetch: bool = False) -> dict:
     }
 
 
-def test_catalog_loads_provider_defaults_and_utility_opt_out():
-    cat = catalog_store.load()
-    submit = cat.by_id["minimax.video-gen.from_text"]
-    status = cat.by_id["minimax.video-gen.task.status"]
-    assert submit["async"]["poll"]["endpoint"] == status["id"]
-    assert status["async"] is None
-    replicate = cat.by_id["replicate.image-gen.flux-schnell"]["async"]["poll"]
-    assert replicate == {"endpoint": "replicate.predictions.get", "param": {"in": "pathParams", "name": "id"}}
-
-
-def test_openrouter_cancelled_and_expired_jobs_are_terminal_failures():
-    cat = catalog_store.load()
-    endpoint_ids = (
-        "openrouter.video-gen.wan-3-0.from_text",
-        "openrouter.x.alibaba-happyhorse-1-0",
-    )
-    for endpoint_id in endpoint_ids:
-        descriptor = cat.by_id[endpoint_id]["async"]
-        for status in ("failed", "cancelled", "expired"):
-            assert asynctasks.classify_terminal(descriptor, {"status": status}) == "failure"
-
-
 def test_async_wait_succeeds_after_unknown_status_and_warns_once():
     replies = iter([
         response(200, {"task": {"status": "new-provider-state"}}),
@@ -89,6 +65,57 @@ def test_async_wait_succeeds_after_unknown_status_and_warns_once():
     assert outcome["result"] == "https://asset.test/v.mp4"
     assert outcome["recovery"] == "treg call vendor.task.status -p task_id=task-1"
     assert sum("unknown async status" in event for event in clock.events) == 1
+
+
+def test_async_wait_posts_a_body_poll_and_prints_a_data_resume_line():
+    descriptor = static_descriptor()
+    descriptor["poll"] = {"endpoint": "vendor.task.read", "param": {"in": "body", "name": "id"}}
+    calls = []
+
+    def call_fn(target, params, body=None):
+        calls.append((target, params, body))
+        return response(200, {"task": {"status": "succeeded", "content": {"url": "asset"}}})
+
+    outcome = cli.await_async_task(descriptor, response(200, {"task_id": "s-1"}), call_fn, FakeClock(), 30)
+    assert outcome["code"] == 0 and calls == [("vendor.task.read", [], {"id": "s-1"})]
+    assert outcome["recovery"] == """treg call vendor.task.read --data '{"id": "s-1"}'"""
+
+
+def test_async_wait_does_not_warn_for_declared_progress_status():
+    descriptor = static_descriptor()
+    descriptor["status"]["progress"] = ["queued", "running"]
+    replies = iter([
+        response(200, {"task": {"status": "running"}}),
+        response(200, {"task": {"status": "succeeded", "content": {"url": "asset"}}}),
+    ])
+    clock = FakeClock()
+    outcome = cli.await_async_task(
+        descriptor, response(202, {"task_id": "task-progress"}),
+        lambda target, params: next(replies), clock, 30,
+    )
+    assert outcome["code"] == 0
+    assert not any("unknown async status" in event for event in clock.events)
+
+
+def test_async_wait_accepts_only_declared_pending_error_envelope():
+    descriptor = static_descriptor()
+    descriptor["pending_response"] = {"status": 404, "path": "error_code", "equals": "result_pending"}
+    replies = iter([
+        response(404, {"error_code": "result_pending"}),
+        response(200, {"task": {"status": "succeeded", "content": {"url": "asset"}}}),
+    ])
+    clock = FakeClock()
+    outcome = cli.await_async_task(
+        descriptor, response(202, {"task_id": "task-progress"}),
+        lambda target, params: next(replies), clock, 30,
+    )
+    assert outcome["code"] == 0 and clock.sleeps == [2, 2]
+
+    refused = cli.await_async_task(
+        descriptor, response(202, {"task_id": "task-progress"}),
+        lambda target, params: response(404, {"error_code": "other"}), FakeClock(), 30,
+    )
+    assert refused["code"] == 3 and refused["error"] == "polling returned HTTP 404"
 
 
 def test_async_wait_returns_terminal_failure_verbatim_to_caller():
@@ -215,7 +242,7 @@ def test_call_await_writes_only_terminal_raw_body_to_stdout(monkeypatch, capsys)
     assert captured.out == terminal.text
     assert "async task submitted: task-7" in captured.err
     assert "resume: treg call vendor.task.status -p task_id=task-7" in captured.err
-    assert "generation reservation: $0.1" in captured.err
+    assert "async task reservation: $0.1" in captured.err
     assert "retrieve the result (file bytes, or JSON with a download URL): treg call vendor.result -p file_id=file-7" in captured.err
     assert "result lifetime: 9h" in captured.err
 
@@ -336,16 +363,16 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     openrouter_doc = yaml.safe_load(openrouter_path.read_text())
     priced = next(ep for ep in openrouter_doc["endpoints"] if ep["id"].endswith("hailuo-test"))
     assert priced["input"]["body"]["generate_audio"]["default"] is True
-    assert [row["value"] for row in priced["cost"]["table"]] == [0.05, 0.1]
-    assert priced["cost"]["fallback"]["value"] >= 0.5
-    assert priced["cost"]["confidence"] == "documented"
+    assert [row["value"] for row in priced["price"]["table"]] == ["0.05", "0.1"]
+    assert float(priced["price"]["fallback"]["value"]) >= 0.5
+    assert "provenance" not in priced and "settle" not in priced and "tier" not in priced
     assert priced["domain"] == "models"
     assert "capability" not in priced
     assert priced["verified"] == "2026-09-02"
     assert priced["example_response"] == "examples/openrouter.json"
     unbounded = next(ep for ep in openrouter_doc["endpoints"] if ep["id"].endswith("unbounded"))
-    assert unbounded["cost"]["confidence"] == "unknown"
-    assert unbounded["cost"]["value"] is None
+    assert unbounded["provenance"]["confidence"] == "unknown"
+    assert unbounded["price"]["value"] is None and unbounded["settle"] is None
     assert not any(ep["id"].endswith("curated") for ep in openrouter_doc["endpoints"])
 
     replicate_path, _ = ingest.ingest_replicate(False)

@@ -21,13 +21,17 @@ from sqlmodel import select
 
 from .. import analytics, crypto
 from ..domain import arena as rules, money
+from ..domain import asynctasks as asynctasks_rules
+from . import asynctasks as async_task_app
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog.routing.paths import country_name
 from ..domain.identity.access import Caller
+from ..domain.identity import api_keys as managed_keys
 from ..infra.db import session_maker
-from ..models import ArenaEvaluation, ArenaRun, LedgerEntry, Membership, Org, User
+from ..models import ApiKey, ArenaEvaluation, ArenaRun, LedgerEntry, Membership, Org, User
 from ..timeutil import utcnow_naive as now
-from .call import route, service
+from .call import allowance as call_allowance
+from .call import async_bridge, route, service
 from .call.resolve import _marketplace_pricing
 from .call.types import CallInput, CallerSnapshot, CallFailure
 
@@ -65,9 +69,9 @@ def public_tasks() -> list[dict]:
             candidates, _ = route.candidates_for(contract, cat.for_capability(contract.capability), cat.adapters, identity)
             providers = {}
             for ep, adapter, accepted in candidates:
-                if not rules.supports_discovery(t.capability, {k: probe[k] for k in variant}, accepted) or route.ignored_filters(adapter, contract, identity):
+                if not rules.supports_discovery(t.capability, {k: probe[k] for k in variant}, accepted) or route.ignored_filters(adapter, contract, identity, set(variant)):
                     continue
-                if ep["id"] in rules.EXCLUDED or ep.get("async") or ".bulk" in ep["id"]:
+                if ep["id"] in rules.EXCLUDED or ".bulk" in ep["id"]:
                     continue
                 provider = ep["provider"]
                 cv = cat.cost_view(ep.get("cost"), provider)
@@ -95,6 +99,16 @@ def _track(run_id, task):
     _owners[key] = task
     task.add_done_callback(lambda t: _owners.pop(key, None) if _owners.get(key) is t else None)
 
+
+def routed_state(status: int, meta: dict) -> str:
+    """An attempt's state from a routed answer's `_treg`: a weak answer (one only nothing better
+    replaced, such as a wall page) is no result, so a miss, not an error."""
+    outcome = meta.get("outcome")
+    if outcome == "pending":
+        return "pending"
+    if status < 400 and outcome == "hit":
+        return "hit"
+    return "miss" if outcome in ("miss", "weak") else "error"
 
 async def _locked_owned(db, run_id, caller):
     await db.execute(update(ArenaRun).where(ArenaRun.id == run_id,
@@ -152,19 +166,23 @@ async def manual_plan(caller, run_id, attempt_id):
              "estimate_micro": estimate, "tier": candidate.tier, "query": query, "body": body,
              "method": ep["method"], "price_type": (ep.get("cost") or {}).get("type"),
              "endpoint_hash": _hash(ep), "adapter_hash": _hash(candidate.adapter.__dict__)}
+    offered = await call_allowance.counter_offer(caller.org_id)
     async with session_maker() as db:
         row = await _locked_owned(db, run_id, caller)
         payload = _unpack(row.payload)
         attempt = _uncalled(row, payload, attempt_id)
         attempt["manual_quote"] = quote
         row.payload = _pack(payload)
-        balance = await money.balance_of(db, caller.org_id)
+        balance = await call_allowance.spendable(db, caller.org_id, offered)
         db.add(row)
         await db.commit()
+    if required > 0:
+        balance = await call_allowance.balance_for(caller.org_id, balance, required)
     return {"id": quote["id"], "estimate_micro": estimate, "required_micro": required, "balance_micro": balance,
             "affordable": required == 0 or balance >= required, "expires_at": quote["expires_at"] + "Z"}
 
 
+@call_allowance.gives_counter_back
 async def start_manual(caller, run_id, attempt_id, quote_id, client, client_ip):
     from datetime import datetime
     async with session_maker() as db:
@@ -179,8 +197,9 @@ async def start_manual(caller, run_id, attempt_id, quote_id, client, client_ip):
         if not ep or not ad or _hash(ep) != quote["endpoint_hash"] or _hash(ad.__dict__) != quote["adapter_hash"]:
             raise rules.ArenaError("The catalog changed. Refresh this service's price.", 409)
         required = quote.get("required_micro", quote["estimate_micro"])
-        if required > 0 and await money.balance_of(db, caller.org_id) < required:
-            raise rules.ArenaError("Not enough team credits.", 402)
+        if call_allowance.short_of(caller.org_id, required):
+            raise call_allowance.CreditShort(required, rules.ArenaError("Not enough team credits.", 402),
+                                             rules.ArenaError("Credits are being updated. Try again in a moment.", 409))
         active = (await db.execute(select(ArenaRun.id).where(ArenaRun.user_id == caller.user.id,
             ArenaRun.state == "running", ArenaRun.deadline_at > now()).limit(3))).all()
         if row.state != "running" and len(active) >= 3:
@@ -254,19 +273,23 @@ async def verification_plan(caller, run_id, attempt_id):
     if v["estimate_micro"] > 10_000_000:
         raise rules.ArenaError("Verification exceeds the per-call limit.")
     q = {"id":uuid.uuid4().hex, "expires_at":(now()+timedelta(minutes=5)).isoformat(), "attempt":{**v, "capability":capability}}
+    offered = await call_allowance.counter_offer(caller.org_id)
     async with session_maker() as db:
         row = await _locked_owned(db, run_id, caller)
         payload = _unpack(row.payload)
         a, _, _ = _verification_source(row, payload, attempt_id)
         a["verification_quote"] = q
-        balance = await money.balance_of(db, caller.org_id)
+        balance = await call_allowance.spendable(db, caller.org_id, offered)
         row.payload = _pack(payload)
         db.add(row)
         await db.commit()
+    if v["estimate_micro"] > 0:
+        balance = await call_allowance.balance_for(caller.org_id, balance, v["estimate_micro"])
     return {"id":q["id"], "estimate_micro":v["estimate_micro"], "provider":v["provider"], "balance_micro":balance,
             "affordable":v["estimate_micro"] == 0 or balance >= v["estimate_micro"], "expires_at":q["expires_at"]+"Z"}
 
 
+@call_allowance.gives_counter_back
 async def start_verification(caller, run_id, attempt_id, quote_id, client, client_ip):
     from datetime import datetime
     async with session_maker() as db:
@@ -279,8 +302,9 @@ async def start_verification(caller, run_id, attempt_id, quote_id, client, clien
         v, cat = q["attempt"], catalog_store.load()
         if not _verification_catalog_matches(cat, v):
             raise rules.ArenaError("The catalog changed. Refresh verification pricing.", 409)
-        if v["estimate_micro"] > 0 and await money.balance_of(db, caller.org_id) < v["estimate_micro"]:
-            raise rules.ArenaError("Not enough team credits.", 402)
+        if call_allowance.short_of(caller.org_id, v["estimate_micro"]):
+            raise call_allowance.CreditShort(
+                v["estimate_micro"], rules.ArenaError("Not enough team credits.", 402), rules.ArenaError("Credits are being updated. Try again in a moment.", 409))
         active = (await db.execute(select(ArenaRun.id).where(ArenaRun.user_id == caller.user.id, ArenaRun.state == "running", ArenaRun.deadline_at > now()).limit(3))).all()
         if row.state != "running" and len(active) >= 3:
             raise rules.ArenaError("Finish or cancel an active Arena run first.", 429)
@@ -366,7 +390,7 @@ async def _plan_entry(cat, caller, capability, identity, providers):
             continue
         if requested is not None and p not in requested:
             continue
-        if ep["id"] in rules.EXCLUDED or ep.get("async") or ".bulk" in ep["id"] or p in seen:
+        if ep["id"] in rules.EXCLUDED or ".bulk" in ep["id"] or p in seen:
             continue
         query, body = c.adapter.to_upstream(plan.identity, c.variant)
         cv = cat.cost_view(ep.get("cost"), p)
@@ -441,6 +465,7 @@ async def quote(caller, *, capability: str, mode: str, providers: list[str] | No
         raise rules.ArenaError(f"The first waterfall step for all entries exceeds the ${max_cost_micro / 1e6:g} run limit. Use fewer entries or vendors.")
     snapshot = {"identity": entries[0], "identities": entries, "attempts": chosen, "max_cost_micro": max_cost_micro,
                 "version": rules.VERSION, "fields": fields, "stop_reason": "", "auto_verify":verification, "verification_required_micro":verification_total}
+    offered = await call_allowance.counter_offer(caller.org_id)
     async with session_maker() as db:
         await db.execute(update(User).where(User.id == caller.user.id).values(token_version=User.token_version))
         await prune(db)
@@ -451,13 +476,15 @@ async def quote(caller, *, capability: str, mode: str, providers: list[str] | No
             .order_by(ArenaRun.created_at.desc(), ArenaRun.id.desc()).offset(99))).scalars().all()
         if stale:
             await db.execute(delete(ArenaRun).where(ArenaRun.id.in_(stale), ArenaRun.state == "quoted"))
-        balance = await money.balance_of(db, caller.org_id)
+        balance = await call_allowance.spendable(db, caller.org_id, offered)
         row = ArenaRun(id=uuid.uuid4().hex, org_id=caller.org_id, user_id=caller.user.id,
                        request_key=uuid.uuid4().hex, fingerprint=_hash(snapshot), capability=capability,
                        mode=mode, state="quoted", payload=_pack(snapshot),
                        deadline_at=now() + timedelta(minutes=5), expires_at=now() + timedelta(days=rules.RETENTION_DAYS))
         db.add(row)
         await db.commit()
+    if required > 0:
+        balance = await call_allowance.balance_for(caller.org_id, balance, required)
     provider_quotes = {}
     for a in chosen:
         if a["provider"] not in provider_quotes:
@@ -473,6 +500,7 @@ async def quote(caller, *, capability: str, mode: str, providers: list[str] | No
             "expires_at": row.deadline_at.isoformat() + "Z"}
 
 
+@call_allowance.gives_counter_back
 async def start(caller, run_id: str, client, client_ip: str) -> dict:
     async with session_maker() as db:
         # Serialize admission for one user across distinct drafts and teams.
@@ -494,8 +522,9 @@ async def start(caller, run_id: str, client, client_ip: str) -> dict:
             if not ep or not ad or _hash(ep) != a["endpoint_hash"] or _hash(ad.__dict__) != a["adapter_hash"]:
                 raise rules.ArenaError("The catalog changed. Refresh your quote before running.", 409)
         required = rules.required_credit(payload["attempts"], row.mode) + payload.get("verification_required_micro", 0)
-        if required > 0 and await money.balance_of(db, caller.org_id) < required:
-            raise rules.ArenaError("Not enough team credits. Add credits or choose fewer services.", 402)
+        if call_allowance.short_of(caller.org_id, required):
+            raise call_allowance.CreditShort(required, rules.ArenaError(
+                "Not enough team credits. Add credits or choose fewer services.", 402), rules.ArenaError("Credits are being updated. Try again in a moment.", 409))
         active = (await db.execute(select(ArenaRun.id).where(
             ArenaRun.user_id == caller.user.id, ArenaRun.state == "running", ArenaRun.deadline_at > now()).limit(3))).all()
         if len(active) >= 3:
@@ -522,7 +551,15 @@ async def _fresh_caller(snapshot):
         org = await db.get(Org, snapshot.org.id)
         if not member or not user or not org or user.suspended or org.suspended:
             raise rules.ArenaError("Team access is no longer available.", 403)
-        current = CallerSnapshot.capture(Caller(member, user, org))
+        key = await db.get(ApiKey, snapshot.api_key_id) if snapshot.api_key_id else None
+        if snapshot.api_key_id and (
+            key is None or key.state != managed_keys.ACTIVE
+            or key.membership_id != member.id or key.org_id != org.id
+            or (key.kind == managed_keys.DEFAULT_KIND
+                and key.default_generation != snapshot.api_key_generation)
+        ):
+            raise rules.ArenaError("This API key is no longer active. Sign in again.", 401)
+        current = CallerSnapshot.capture(Caller(member, user, org, key))
     # A comparison measures a direct service. Avoid aggregator substitutions and their different
     # prices; this is a per-run execution choice, never a change to the team's settings.
     return replace(current, org=replace(current.org, platform_overflow_disabled=True))
@@ -611,7 +648,8 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
         await persist()
         response = None
         try:
-            async with asyncio.timeout(90):
+            timeout_s = max(1, _run_seconds(payload) - (time.monotonic() - started)) if ep.get("async") else 90
+            async with asyncio.timeout(timeout_s + 1):
                 response = await service.execute_call(context, client)
                 buf = bytearray()
                 oversized = False
@@ -626,21 +664,95 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                     doc = json.loads(buf) if not oversized else None
                 except (ValueError, UnicodeDecodeError):
                     doc = None
+                async_outcome = ""
+                if (ep.get("async") and 200 <= response.status < 300 and not oversized
+                        and not asynctasks_rules.finished_on_submission(ep["async"], doc)):
+                    descriptor = ep["async"]
+                    reserved = int(route._header(response, "X-Treg-Cost-Micro") or 0)
+                    kickoff = bytes(buf)
+                    poll_rule = descriptor.get("poll") or {}
+                    poll_ep = cat.by_id.get(poll_rule.get("endpoint"))
+
+                    async def poll_task(task_id: str, poll_number: int):
+                        if poll_ep is None:
+                            raise RuntimeError(f"async poll endpoint {poll_rule.get('endpoint')!r} is not catalogued")
+                        query, document = asynctasks_rules.poll_inputs(
+                            poll_rule.get("param") or {"name": "id"}, task_id)
+                        payload = json.dumps(document).encode() if document is not None else b""
+                        poll_headers = ((b"x-treg-client", b"enrich-arena"),
+                                        (b"cache-control", b"no-cache"))
+                        if payload:
+                            poll_headers += ((b"content-type", b"application/json"),
+                                             (b"content-length", str(len(payload)).encode()))
+                        poll_context = service.create_call_context(CallInput(
+                            method=poll_ep["method"], raw_rest=poll_ep["id"], raw_headers=poll_headers,
+                            query_items=query, raw_query=urlencode(query),
+                            body=route._Bytes(payload), caller=current, client_ip=client_ip))
+                        poll_context.quota_admissions = context.quota_admissions | {
+                            (current.org_id, poll_ep["id"])}
+                        poll_response = await service.execute_call(poll_context, client)
+                        return poll_response, await route._read(poll_response)
+
+                    await response.close()
+                    response = None
+                    elapsed = time.monotonic() - began
+                    # Finish just before the run's hard deadline so the durable attempt can be
+                    # saved as pending instead of being cancelled while the worker keeps settling.
+                    wait_margin = min(2.0, timeout_s)
+                    waited = await async_bridge.await_terminal(
+                        descriptor, kickoff, poll_task,
+                        timeout_s=max(0, timeout_s - elapsed - wait_margin))
+                    # A task id means the provider accepted work that may still complete and
+                    # charge.  No non-terminal bridge outcome may advance a waterfall entry.
+                    if waited.outcome == "pending" or (
+                            waited.outcome == "error" and waited.task_id):
+                        a.update(
+                            state="pending", output={}, raw=doc, status=202,
+                            reserved_micro=reserved, charged_micro=None,
+                            task_id=waited.task_id,
+                            async_descriptor={"poll": descriptor.get("poll") or {},
+                                              "status": descriptor.get("status") or {}},
+                            detail="Service is still processing; later waterfall services were not called.")
+                        return
+                    if waited.outcome == "error":
+                        a.update(state="error", output={}, raw=doc,
+                                 status=waited.response.status if waited.response else None,
+                                 reserved_micro=reserved, charged_micro=None,
+                                 task_id=waited.task_id, async_uncertain=True,
+                                 detail=waited.detail or "Async polling failed.")
+                        return
+                    response = waited.response
+                    buf = bytearray(waited.raw)
+                    doc = waited.document
+                    async_outcome = waited.outcome
+                    views = await async_task_app.views_for(
+                        current.org_id, [context.call_ref], answers=False)
+                    task_view = views.get(context.call_ref) or {}
+                    a["reserved_micro"] = task_view.get("reserved_micro", reserved)
+                    a["charged_micro"] = task_view.get("settled_micro")
+                    if a["charged_micro"] is None:
+                        a["charged_micro"] = 0 if a["tier"] != "platform" else reserved
                 if a.get("routed"):
                     meta = doc.get("_treg", {}) if isinstance(doc, dict) else {}
-                    outcome = "hit" if response.status < 400 and meta.get("outcome") == "hit" else "miss" if meta.get("outcome") == "miss" else "error"
+                    outcome = routed_state(response.status, meta)
                     output = doc.get("output", {}) if outcome == "hit" else {}
                     a["tried"] = meta.get("tried", [])
+                    if outcome == "pending":
+                        a.update(reserved_micro=meta.get("reserved_micro"), charged_micro=None,
+                                 task_id=(meta.get("async") or {}).get("task_id"))
                     if meta.get("provider"):
                         a["provider"] = meta["provider"]
                     if meta.get("served_by"):
                         a["served_by"] = meta["served_by"]
                 else:
                     outcome, output = rules.classify(cat.contracts[verification_task] if verification_task else contract, ad, ep, response.status, doc)
+                    if ep.get("async") and async_outcome == "failure":
+                        outcome, output = "miss", {}
                 raw_omitted = is_batch and len(json.dumps(doc, ensure_ascii=True)) > raw_limit
                 a.update(state=outcome, output=output,
                          raw=None if raw_omitted else doc, raw_omitted=doc is not None and raw_omitted,
-                         detail=("Response exceeded the Arena size limit." if oversized else
+                         detail=("Service is still processing; later waterfall services were not called." if outcome == "pending" else
+                                 "Response exceeded the Arena size limit." if oversized else
                                  "No matching result." if outcome == "miss" else
                                  f"Service returned HTTP {response.status}." if outcome == "error" else "Task data found."),
                          status=response.status)
@@ -683,7 +795,7 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                 await attempt(a["verification"], policy["capability"])
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - a failed check is recorded on the arena row, never raised
                 if not a.get("verification"):
                     detail = str(exc) if isinstance(exc, rules.ArenaError) else "Verification unavailable; the found value is preserved."
                     a["verification"] = {"state":"error", "not_started":True, "automatic":True, "capability":policy["capability"], "provider":policy["provider"], "charged_micro":0, "output":{}, "detail":detail}
@@ -732,6 +844,12 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                 spent += v.get("charged_micro") if v.get("charged_micro") is not None else v.get("estimate_micro", 0)
                 if a["state"] == "hit":
                     stopped[entry] = "Stopped at the first result containing the task's required data."
+                    continue
+                if a["state"] == "pending":
+                    stopped[entry] = "Stopped while this asynchronous service is still processing."
+                    continue
+                if a.get("async_uncertain"):
+                    stopped[entry] = "Stopped because the asynchronous service may still be processing."
                     continue
                 if a.get("failure_kind") in route._GLOBAL_REFUSALS:
                     payload["stop_reason"] = "Stopped by the team's balance or usage policy."

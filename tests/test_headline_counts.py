@@ -1,4 +1,5 @@
 """The catalog's size on the front door is generated, never typed (`catalog_store.headline_counts`)."""
+from scripts import og_images
 from treg.domain.catalog import store as catalog_store
 
 
@@ -8,14 +9,13 @@ def test_headline_counts_round_down_and_skip_routed():
         cat.by_id[f"p{i % 69}.e{i}"] = {"id": f"p{i % 69}.e{i}", "provider": f"p{i % 69}"}
     for i in range(75):
         cat.by_id[f"treg.r{i}"] = {"id": f"treg.r{i}", "provider": "treg", "kind": "routed"}
-    assert catalog_store.headline_counts(cat) == ("3,200+", 69)
+    assert catalog_store.headline_counts(cat) == ("3,200+", "60+")
 
 
-async def test_served_front_door_fills_the_counts(clients):
-    endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    for path in ("/skill.md", "/llms.txt"):
-        text = (await clients.get(path)).text
-        assert "{ENDPOINTS}" not in text and "{PROVIDERS}" not in text, path
-        assert f"{endpoints} " in text and f"across {providers} providers" in text, path
-    listing = (await clients.get("/.well-known/skill.md")).text
-    assert "{ENDPOINTS}" not in listing
+def test_site_share_card_uses_the_catalog_headline(monkeypatch):
+    monkeypatch.setattr(catalog_store, "headline_counts", lambda _: ("9,800+", "150+"))
+    card, = og_images.GROUPS["site"]()
+    html = og_images.LAYOUTS[card["layout"]](card)
+    assert "9,800+ tools" in html
+    assert "9,800+ endpoints" in html
+    assert og_images.out_file(card["path"]) == og_images.WEB / "media" / "og.png"

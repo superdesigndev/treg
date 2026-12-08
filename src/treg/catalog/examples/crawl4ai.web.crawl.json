@@ -1,0 +1,21 @@
+{
+  "data": {
+    "completes_by_ms": 1796203818229,
+    "job_id": "j_sin-cd6336bafcd5829c1661fdbb92a31d11",
+    "poll": "/tools/jobs/j_sin-cd6336bafcd5829c1661fdbb92a31d11",
+    "status": "pending",
+    "urls": 1,
+    "usage": {
+      "boxes": [
+        "jobs"
+      ],
+      "units": 1
+    }
+  },
+  "request_id": "req_…",
+  "took_ms": 0,
+  "tool": "site",
+  "usage": {
+    "credits": null
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "data": {
+    "completes_by_ms": 1796738395498,
+    "job_id": "j_sin-d001ce53e68afb989b05c658e7476e79",
+    "poll": "/tools/jobs/j_sin-d001ce53e68afb989b05c658e7476e79",
+    "status": "pending",
+    "urls": 1,
+    "usage": {
+      "boxes": [
+        "jobs"
+      ],
+      "units": 1
+    }
+  },
+  "request_id": "req_…",
+  "took_ms": 27,
+  "tool": "tiktok-shop-product",
+  "usage": {
+    "credits": null
+  }
+}

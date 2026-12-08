@@ -6,7 +6,7 @@ import asyncio
 import json
 import time
 from collections import defaultdict
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from typing import Protocol
 
@@ -18,11 +18,21 @@ from ...models import Secret
 
 _DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token"
 _SKEW = 60.0  # refresh this many seconds before actual expiry
+# Instagram renews only a token that still works, for 60 days at a time:
+# https://developers.facebook.com/docs/instagram-platform/reference/refresh_access_token
+_RENEW_EARLY = {"ig_refresh_token": 30 * 86400.0}
+_EARLY_RETRY = 3600.0  # wait after an early renewal failed, while the stored token still works
+_early_retry_at: dict[int, float] = {}
 _locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 class OAuthRefreshPort(Protocol):
     def exchange(self, blob: dict) -> Awaitable[dict]: ...
+
+
+class CredentialPort(Protocol):
+    def open(self, secret: Secret) -> Awaitable[str]: ...
+    def seal(self, plaintext: str, org_id: int | None) -> Awaitable[str]: ...
 
 
 def _expires_at(blob: dict) -> float | None:
@@ -55,7 +65,14 @@ def is_stale(blob: dict, skew: float = _SKEW) -> bool:
     return time.time() > exp - skew
 
 
-# ---- expiry, as an axis separate from health ---------------------------------------------
+def _due(secret_id: int, blob: dict) -> bool:
+    """Whether to renew now: at expiry, or weeks before it where the platform needs a live token."""
+    if is_stale(blob):
+        return True
+    early = _RENEW_EARLY.get(blob.get("refresh_grant_type") or "")
+    return early is not None and is_stale(blob, early) and time.time() >= _early_retry_at.get(secret_id, 0)
+
+
 # health_status answers "does this credential work". Expiry answers "how long will it keep
 # working" — and for a NON-refreshable token those are different questions with different
 # answers. A LinkedIn token at the non-partner tier reports perfectly healthy right up until it
@@ -90,11 +107,24 @@ def expiry_state(expires_at: datetime | None, refreshable: bool, now: datetime |
     return "fresh"
 
 
+def refreshable_flag(kind: str, plaintext: str) -> bool | None:
+    """The `Secret.refreshable` value to store with a credential written as `plaintext`."""
+    if kind != "oauth":
+        return None
+    try:
+        return is_refreshable(json.loads(plaintext))
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
 def secret_is_refreshable(secret: Secret) -> bool:
-    """Whether treg can renew this credential unattended. Decrypts server-side; the blob never
-    leaves this function. A non-oauth secret is never auto-renewable."""
+    """Whether treg can renew this credential unattended. A non-oauth secret never is."""
     if secret.kind != "oauth":
         return False
+    if secret.refreshable is not None:
+        return secret.refreshable
+    # A row stored before `refreshable` existed is a local Fernet token; every KMS-sealed write
+    # records the flag, so this fallback never opens a credential over the network.
     try:
         return is_refreshable(json.loads(crypto.decrypt(secret.value)))
     except Exception:  # noqa: BLE001 — an unreadable blob is reported as not-refreshable, not a 500
@@ -130,15 +160,31 @@ def connection_view(secret: Secret) -> dict:
     }
 
 
-async def ensure_fresh(secret: Secret, db: AsyncSession, port: OAuthRefreshPort) -> None:
+PlatformRefresh = Callable[[str, str, dict], dict | None]
+
+
+def _restore(fresh: dict, stored: dict, keys: tuple[str, ...]) -> dict:
+    out = dict(fresh)
+    for key in keys:
+        if key in stored:
+            out[key] = stored[key]
+        else:
+            out.pop(key, None)
+    return out
+
+
+async def ensure_fresh(
+    secret: Secret, db: AsyncSession, port: OAuthRefreshPort, platform: PlatformRefresh | None = None,
+    *, credentials: CredentialPort,
+) -> None:
     """If `secret` is a stale oauth credential, refresh + persist it before it's used. No-op for
     non-oauth kinds and for still-valid tokens. Raises on a failed refresh (caller decides)."""
     if secret.kind != "oauth":
         return
-    blob = json.loads(crypto.decrypt(secret.value))
+    blob = json.loads(await credentials.open(secret))
     if not is_refreshable(blob):
         return  # MANUAL mode — inject the uploaded token as-is (user manages freshness)
-    if not is_stale(blob):
+    if not _due(secret.id, blob):
         return
     if len(_locks) > 512:  # bounded: drop idle (unheld) locks so the map can't grow without limit — a
         for k in [k for k, lk in list(_locks.items()) if not lk.locked()]:  # fresh lock is made on next need
@@ -146,15 +192,21 @@ async def ensure_fresh(secret: Secret, db: AsyncSession, port: OAuthRefreshPort)
     async with _locks[secret.id]:
         await db.refresh(secret)  # another worker may have just refreshed it
         old_value = secret.value
-        blob = json.loads(crypto.decrypt(old_value))
-        if not is_stale(blob):
-            return
-        # The token endpoint is external work. End the read transaction first so a slow provider
-        # never occupies a shared pool slot while this use case waits on the network.
+        # Opening the credential and asking the token endpoint are external work. End the read
+        # transaction first so neither occupies a shared pool slot.
         await db.commit()
+        blob = json.loads(await credentials.open(secret))
+        if not _due(secret.id, blob):
+            return
+        outgoing = platform(secret.provider, secret.authorization_method, blob) if platform else None
         try:
-            fresh = await port.exchange(blob)
-        except Exception as exc:  # noqa: BLE001
+            fresh = await port.exchange(outgoing or blob)
+            if outgoing is not None:
+                fresh = _restore(fresh, blob, ("client_secret", "token_uri"))
+        except Exception as exc:
+            if not is_stale(blob):
+                _early_retry_at[secret.id] = time.time() + _EARLY_RETRY
+                return
             # Record WHY renewal failed. Without this a revoked refresh_token just 401s on every
             # call forever with nothing on the connection explaining it.
             await db.execute(
@@ -165,10 +217,12 @@ async def ensure_fresh(secret: Secret, db: AsyncSession, port: OAuthRefreshPort)
         # Cross-process safety: the in-process lock only serializes THIS worker. Write conditionally
         # on the ciphertext we refreshed from, so a second worker that already rotated the
         # refresh_token can't be clobbered with our now-stale token; then reload whichever won.
+        sealed = await credentials.seal(json.dumps(fresh), secret.org_id)
         await db.execute(
             update(Secret).where(Secret.id == secret.id, Secret.value == old_value)
             .values(
-                value=crypto.encrypt(json.dumps(fresh)),
+                value=sealed,
+                refreshable=is_refreshable(fresh),
                 expires_at=expiry_of(fresh),
                 last_refresh_at=datetime.now(timezone.utc).replace(tzinfo=None),
                 last_error="",

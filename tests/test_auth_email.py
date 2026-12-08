@@ -12,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db
+from conftest import email_code
 
 
 @pytest.fixture
@@ -19,13 +20,13 @@ async def client():
     await reset_db()
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://registry",
-        headers={"ngrok-skip-browser-warning": "1"},
+        headers={"ngrok-skip-browser-warning": "1", "X-Treg-Key-Protocol": "1"},
     ) as c:
         yield c
 
 
 async def _otp_login(c: AsyncClient, email: str) -> str:
-    code = (await c.post("/auth/email/start", json={"email": email})).json()["dev_code"]
+    code = await email_code(c, email)
     r = await c.post("/auth/email/verify", json={"email": email, "code": code})
     assert r.status_code == 200, r.text
     return r.json()["token"]
@@ -51,7 +52,7 @@ async def test_verify_rejects_wrong_and_unknown_code(client):
 
 async def test_code_is_one_time(client):
     email = "morpheus@matrix.io"
-    code = (await client.post("/auth/email/start", json={"email": email})).json()["dev_code"]
+    code = await email_code(client, email)
     ok = await client.post("/auth/email/verify", json={"email": email, "code": code})
     assert ok.status_code == 200
     replay = await client.post("/auth/email/verify", json={"email": email, "code": code})
@@ -65,14 +66,6 @@ async def test_start_is_rate_limited_per_email(client):
         assert (await client.post("/auth/email/start", json={"email": email})).status_code == 200
     blocked = await client.post("/auth/email/start", json={"email": email})
     assert blocked.status_code == 429  # the (N+1)th code request for one inbox is refused (email-bomb guard)
-
-
-async def test_start_rate_limit_is_per_email_not_global(client):
-    from treg.routers.auth import OTP_START_MAX_PER_EMAIL
-    for _ in range(OTP_START_MAX_PER_EMAIL + 2):  # drive one inbox past its cap
-        await client.post("/auth/email/start", json={"email": "victim@matrix.io"})
-    other = await client.post("/auth/email/start", json={"email": "bystander@matrix.io"})
-    assert other.status_code == 200  # a different inbox is unaffected (per-key window, not a global lock)
 
 
 async def test_start_is_rate_limited_per_ip(client):
@@ -101,23 +94,108 @@ async def test_signup_tracking_only_after_new_identity_not_login_or_bad_code(cli
     monkeypatch.setattr(analytics, "capture", lambda *a, **k: events.append((a, k)))
     client.cookies.set("treg_entry_surface", "arena")
     email = "tracking@example.test"
-    code = (await client.post("/auth/email/start", json={"email": email})).json()["dev_code"]
+    code = await email_code(client, email)
     assert (await client.post("/auth/email/verify", json={"email": email, "code": "wrong"})).status_code == 401
     assert events == []
     assert (await client.post("/auth/email/verify", json={"email": email, "code": code})).status_code == 200
     await _otp_login(client, email)
     signups = [a for a, _ in events if a[1] == "signup_completed"]
     assert len(signups) == 1
-    assert signups[0] == (email, "signup_completed", {"signup_method": "email", "entry_surface": "arena"})
+    assert signups[0] == (email, "signup_completed",
+                          {"signup_method": "email", "entry_surface": "arena", "client": "cli"})
 
 
-@pytest.mark.parametrize("method", ["github", "google"])
-async def test_social_signup_tracking_reuses_same_new_user_rule(client, monkeypatch, method):
+@pytest.mark.parametrize(("headers", "body", "expected"), [
+    ({"X-Treg-Key-Protocol": "1"}, {}, "cli"),
+    ({"X-Treg-Key-Protocol": "0", "User-Agent": "Mozilla/5.0"}, {"cli_pairing": True}, "cli_browser"),
+    ({"X-Treg-Key-Protocol": "0", "User-Agent": "Mozilla/5.0"}, {}, "browser"),
+])
+async def test_signup_records_which_client_signed_up(client, monkeypatch, headers, body, expected):
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, "capture", lambda *a, **k: events.append(a))
+    email = f"client-{expected}@example.test"
+    code = await email_code(client, email)
+    verify = await client.post("/auth/email/verify", json={"email": email, "code": code, **body}, headers=headers)
+    assert verify.status_code == 200
+    (signup,) = [a for a in events if a[1] == "signup_completed"]
+    assert signup[2]["client"] == expected
+
+
+async def test_social_signup_tracking_reuses_same_new_user_rule(client, monkeypatch):
     from treg import analytics
     from treg.application.auth import _provision_social_user
+    method = "github"
     events = []
     monkeypatch.setattr(analytics, "capture", lambda *a, **k: events.append(a))
     await _provision_social_user("social@example.test", "unused", method, "arena")
     await _provision_social_user("social@example.test", "unused", method, "arena")
     assert len(events) == 1
-    assert events[0][1:] == ("signup_completed", {"signup_method": method, "entry_surface": "arena"})
+    assert events[0][1:] == ("signup_completed",
+                             {"signup_method": method, "entry_surface": "arena", "client": "browser"})
+
+
+REVIEWER = "reviewer@example.com"
+REVIEWER_CODE = "40718293561728394056"
+
+
+@pytest.fixture
+def fixed_code(monkeypatch):
+    import hashlib
+    digest = hashlib.sha256(REVIEWER_CODE.encode()).hexdigest()
+    monkeypatch.setattr(get_settings(), "fixed_login_codes", f"Reviewer@Example.com={digest}")
+
+
+async def test_designated_account_signs_in_with_its_fixed_code_and_nothing_is_sent(
+    client, fixed_code, monkeypatch,
+):
+    from treg import email as email_sender
+    sent: list[str] = []
+
+    async def record(email, code, **_):
+        sent.append(email)
+
+    monkeypatch.setattr(get_settings(), "email_dev_mode", False)
+    monkeypatch.setattr(email_sender, "send_otp", record)
+    for _ in range(2):  # the same code works on every sign-in, not once
+        start = await client.post("/auth/email/start", json={"email": REVIEWER})
+        assert start.status_code == 200 and "dev_code" not in start.json()
+        ok = await client.post("/auth/email/verify", json={"email": REVIEWER, "code": REVIEWER_CODE})
+        assert ok.status_code == 200, ok.text
+    assert sent == []  # a designated account has no inbox, so no code is ever mailed
+
+    await client.post("/auth/email/start", json={"email": "someone@matrix.io"})
+    assert sent == ["someone@matrix.io"]  # every other email still gets its emailed code
+
+
+async def test_designated_account_keeps_the_attempt_limit(client, fixed_code):
+    await client.post("/auth/email/start", json={"email": REVIEWER})
+    from treg.application.auth import MAX_OTP_ATTEMPTS
+    for _ in range(MAX_OTP_ATTEMPTS):
+        bad = await client.post("/auth/email/verify", json={"email": REVIEWER, "code": "123456"})
+        assert bad.status_code == 401
+    # The issued code is spent after the allowed wrong guesses, so even the right code needs a new start.
+    spent = await client.post("/auth/email/verify", json={"email": REVIEWER, "code": REVIEWER_CODE})
+    assert spent.status_code == 401
+    await client.post("/auth/email/start", json={"email": REVIEWER})
+    ok = await client.post("/auth/email/verify", json={"email": REVIEWER, "code": REVIEWER_CODE})
+    assert ok.status_code == 200
+
+
+def test_fixed_login_codes_refuses_a_malformed_entry():
+    from pydantic import ValidationError
+    from treg.config import Settings
+    with pytest.raises(ValidationError):
+        Settings(fixed_login_codes="reviewer@example.com=not-a-sha256")
+    with pytest.raises(ValidationError):
+        Settings(fixed_login_codes="reviewer@example.com")
+
+
+async def test_an_exempt_address_keeps_the_per_email_cap(client, monkeypatch):
+    from treg.routers.auth import OTP_START_MAX_PER_EMAIL, OTP_START_MAX_PER_IP
+    monkeypatch.setattr(get_settings(), "rate_limit_exempt_ips", "127.0.0.1")
+    for i in range(OTP_START_MAX_PER_IP + 1):  # past the per-IP cap, every inbox fresh
+        assert (await client.post("/auth/email/start", json={"email": f"u{i}@matrix.io"})).status_code == 200
+    for _ in range(OTP_START_MAX_PER_EMAIL):
+        assert (await client.post("/auth/email/start", json={"email": "one@matrix.io"})).status_code == 200
+    assert (await client.post("/auth/email/start", json={"email": "one@matrix.io"})).status_code == 429

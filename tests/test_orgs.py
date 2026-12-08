@@ -25,7 +25,7 @@ async def test_org_delete_clears_EVERY_org_scoped_table(clients):
     # is not named `org_id`: OAuthGrant.current_org_id (whole-family revocation) and
     # Referral.referred_org_id. A column-name walk missed Referral for as long as referrals existed,
     # so this walks FOREIGN KEYS to `org` instead: any way at all of pointing at a team counts.
-    handled_by_hand = {"OAuthGrant", "Referral"}
+    handled_by_hand = {"OAuthGrant", "Referral", "HubRun", "ShowcaseApp"}   # HubRun: caller_org_id; ShowcaseApp: its children key the entry
     missing = []
     for name, obj in vars(m).items():
         if not (inspect.isclass(obj) and issubclass(obj, SQLModel) and obj is not SQLModel):
@@ -38,15 +38,18 @@ async def test_org_delete_clears_EVERY_org_scoped_table(clients):
     assert not missing, (
         f"these models reference org but cascade_delete_org never deletes them: {missing}. "
         f"A team holding any of these rows cannot be deleted - the foreign key fails with a 500.")
-    # And there is only ONE list. The sandbox reaper and the demo reset each kept a private copy
-    # until 2026-09-02, when the copies had not learned about IdempotentCall and every sandbox
-    # mint returned a 500. A reaper that names its own tables is the bug coming back.
-    from treg.application.onboard import demo, sandbox
-    from treg.domain.governance.teams import cascade_delete_org
+    # These name a team with no foreign key, so the walk above cannot see them.
+    from treg.domain.governance.teams import ORG_ROWS_AFTER_GUARD_ONLY, ORG_ROWS_WITHOUT_FOREIGN_KEY
+    without_foreign_key = {model.__name__ for model in ORG_ROWS_WITHOUT_FOREIGN_KEY}
+    after_guard_only = {model.__name__ for model in ORG_ROWS_AFTER_GUARD_ONLY}
+    assert after_guard_only <= without_foreign_key and not after_guard_only & covered
+    assert without_foreign_key - after_guard_only <= covered
+    assert not any(fk.column.table.name == "org" for model in ORG_ROWS_WITHOUT_FOREIGN_KEY
+                   for fk in model.__table__.foreign_keys)
+    # And there is only ONE list: a reaper that names its own tables misses the next one added.
+    from treg.application.onboard import demo
 
-    for module in (sandbox, demo):
-        assert not hasattr(module, "_ORG_MODELS"), f"{module.__name__} keeps its own org-table list"
-    assert sandbox.cascade_delete_org is cascade_delete_org
+    assert not hasattr(demo, "_ORG_MODELS"), f"{demo.__name__} keeps its own org-table list"
 
 
 async def test_a_team_with_a_BALANCE_can_still_be_deleted(clients):

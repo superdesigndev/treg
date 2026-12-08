@@ -3,640 +3,782 @@ title: Running & deploying the server
 status: shipped
 sources:
   - pyproject.toml
+  - hatch_build.py
+  - scripts/build-dashboard.sh
+  - scripts/build-web.sh
+  - scripts/frontend-e2e-server.sh
   - src/treg/__main__.py
   - src/treg/maintenance.py
   - src/treg/alembic/env.py
+  - src/treg/alembic/versions/0034_managed_api_keys.py
+  - src/treg/alembic/versions/0035_default_key_generation.py
+  - src/treg/alembic/versions/0036_activity_key_indexes.py
   - src/treg/worker.py
   - src/treg/web/selfhost.sh
   - src/treg/config.py
   - src/treg/infra/db.py
+  - src/treg/infra/money_admission.py
+  - scripts/bench_money_admission.py
+  - scripts/bench_money_scaling.py
   - src/treg/email.py
   - src/treg/audit.py
   - scripts/dev-local.sh
-  - render.yaml
+  - deploy/render.example.yaml
 related:
   - ops/capacity.md
   - architecture/data-model.md
   - architecture/ads-conversions.md
-  - foundation/charter.md
 ---
 
 # Running & deploying
 
-MillionVerifier platform calls require `TREG_PLATFORM_KEY_MILLIONVERIFIER` in the secret store
-and `millionverifier` in the existing `TREG_PLATFORM_PROVIDERS` allow-list. The listing adds
-the settings slot and a `sync: false` web-service key entry in `render.yaml`. The capacity
-sweep cron reads the same key through `fromService`. Operators supply the secret and enable
-the provider on deployment. Teams can connect their own keys without platform configuration.
-
-QuickEnrich uses `TREG_PLATFORM_KEY_QUICKENRICH` plus `quickenrich` in
-`TREG_PLATFORM_PROVIDERS`. The Render blueprint forwards the key to the capacity worker.
-Capacity uses the API-reported remaining credits; no separate plan setting is required.
-No auto-purchase or auto-top-up is configured. Supplying the key does not alter the serving
-allow-list. Local verification used the supplied root `.env`; no production secrets were changed.
+What every operator needs to run or self-host a registry. The hosted service's topology, live
+settings, schedules and rollout state are private (`treg-internal`).
 
 ## Entry point (`__main__.py`)
-`python -m treg upgrade` runs the explicit release phase. `maintenance._upgrade_schema()` runs
-`alembic upgrade head` for an empty or stamped database. A non-empty unstamped database is now refused
-without writes: adoption ended with 0.14.x, so the operator must install
-`tools-registry[server]==0.14.*`, run `python -m treg upgrade` there once, then continue onward. A
-database stamped at a revision this build does not know is also refused because explicit upgrade may
-not cross the rollback floor. The ordered, idempotent release-task registry runs only after schema
-success; it currently contains the provider companion-tool backfill and never provisions a local user.
 
-The default `python -m treg` serve path runs that same upgrade phase and then
-`api._bootstrap_single_user()`, then disposes the async engine inside the pre-serve event loop before calling
-`uvicorn.run("treg.api:app", host="0.0.0.0", port=int($PORT or 18790))` (`--reload` optional). It honors
-`$PORT` (Render/Heroku route + health-check that port). `python -m treg keygen` prints a Fernet key for
-`TREG_SECRET_KEY` without importing the server maintenance stack. `treg.api:app` is
-`bootstrap.create_app(role="all")`.
+`python -m treg upgrade` is the explicit release phase: `alembic upgrade head` for an empty or
+stamped database, then the ordered, idempotent release tasks (never provisioning a local user). A
+non-empty unstamped database is refused without writes: adoption ended with 0.14.x, so install
+`tools-registry[server]==0.14.*`, run `python -m treg upgrade` there once, then continue. A database
+stamped at a revision this build does not know is also refused, because an explicit upgrade may not
+cross the rollback floor.
 
-The FastAPI lifespan calls read-only `verify_db()`. It refuses an unstamped database or a known
-revision behind head, directing raw-ASGI operators to `python -m treg upgrade`. An unknown-newer
-revision means this code is older than the schema: startup warns and serves because additive revisions
-tolerate rollback; a revision marked `contract = True` is the documented hard rollback floor. Every
-role startup manifest is schema-write-free. Render runs upgrade as `preDeployCommand`; the existing
-`startCommand: python -m treg` repeats the fast idempotent release phase for self-hosted parity.
+`python -m treg` runs the same upgrade phase, bootstraps the single local user when enabled, and
+serves `treg.api:app` on `$PORT` (default 18790). On a database stamped at a revision this build
+does not know (`maintenance.SchemaNewerThanBuild`) and that reads as a later revision of this
+project (all digits and above this build's head, `db.stamped_newer_than_build`) it logs a warning,
+skips the release tasks and serves anyway, as the ASGI entry (`verify_db`) does: a newer release
+whose upgrade committed one revision and then failed on the next leaves such a stamp, and the old
+release must still restart on it. Any other unknown stamp (another Alembic project's id, a typo)
+is still refused. Both pre-Uvicorn paths dispose the async engine
+before their `asyncio.run()` loop closes, so the serving loop never receives connections bound to a
+closed loop; calling `maintenance.upgrade()` directly does not dispose it. `python -m treg keygen`
+prints a Fernet key for `TREG_SECRET_KEY`.
 
-Both pre-Uvicorn entry paths dispose the engine before their `asyncio.run()` loop closes: the default
-serve path does so after single-user bootstrap, and `python -m treg upgrade` does so after all release
-tasks. The next event loop therefore creates fresh pooled connections instead of receiving connections
-bound to a closed maintenance loop. Calling `maintenance.upgrade()` directly does not dispose the engine.
+Settings come from the environment and `.env`. With `TREG_AWS_SECRET_ID` set to a Secrets Manager
+ARN, startup also reads that secret, a JSON object keyed by the same `TREG_*` names, and its values
+win over the environment; a secret that cannot be read stops startup. The region is the ARN's, and
+boto3 takes credentials from the standard `AWS_*` variables.
+
+Stored credentials move to KMS in three deploys ([auth & secrets](../architecture/auth-secrets.md),
+Encryption): `TREG_KMS_KEY_ID` on every process that reads credentials, then `TREG_KMS_ENCRYPT_NEW`
+on all of them, then `treg-worker admin reencrypt-credentials` (`--dry-run` first) until it reports
+nothing left to re-seal. The KMS key stays as long as any row is sealed with it.
+
+Rotating `TREG_SECRET_KEY`: deploy `old,new` to every process that decrypts, so processes
+overlapping a rolling deploy can open what updated ones write; then deploy `new,old` everywhere;
+run `treg-worker admin rotate-fernet` until it reports nothing left (it covers Arena payloads and
+any stored credential still on Fernet); then set every process to `new` alone. Keep the old key
+out of the environment but retrievable for as long as a database backup from before the rotation
+can still be restored.
+
+The lifespan and every worker command call read-only `verify_db()`: an unstamped database or a known
+revision behind head is refused; an unknown newer revision (code older than schema: all digits and
+above this build's head) warns and serves, because additive revisions tolerate rollback; any other
+unknown stamp is refused. Startup never creates tables, stamps or runs release
+tasks. If `TREG_SECRET_KEY` is empty on a non-SQLite database, `verify_db()` raises.
 
 ## Schema upgrade safety
-- **Alembic is authoritative:** migration scripts ship inside `src/treg/alembic/` in the wheel.
-  `maintenance._alembic_config()` resolves that installed package resource, supplies the escaped
-  configured URL, and runs Alembic in a worker thread so its internal event loop never nests inside
-  the maintenance loop.
-- **The adoption floor is final:** an unstamped existing database must pass through release 0.14.x.
-  Current code does not inspect, repair, or stamp it.
-- **Startup is read-only:** `verify_db()` checks the stamped revision through packaged Alembic metadata.
-  It never creates tables, stamps versions, or runs release tasks. Worker commands use the same check.
-- **Schema changes are revision-only:** an autogenerate drift guard requires Alembic head and
-  `SQLModel.metadata` to match exactly. `reset_db()` uses `create_all` only for fast test isolation and
-  stamps that test schema directly at head.
-- **Fails loud on a missing key + real DB:** if `TREG_SECRET_KEY` is empty and `database_url` isn't
-  SQLite, `verify_db` raises (an ephemeral key would make every stored secret undecryptable after a
-  restart — silent total loss). On SQLite dev it only logs a warning.
-- **Three pools, one database (the bulkhead).** `POOL_SPECS` in `infra/db.py` is the whole policy:
 
-  | pool | maker | slots | serves |
-  |---|---|---|---|
-  | `api` | `session_maker` | 5 + 10 | every request handler, via `get_session` or directly |
-  | `admin` | `admin_session_maker` | 3 + **0** | `/admin/*` only, via `get_admin_session` |
-  | `background` | `background_session_maker` | 8 + **0** | audit (one batching writer), archive writes (two), ads worker, the observation reader, the error-evidence sweep |
+- **Rollback floors.** A revision marked `contract = True` is a hard floor: never run older code
+  against it. `0034` (managed keys) is one because old code cannot enforce stored disable or revoke
+  state. `0078` drops `onboardingprofile`; code older than it touches that table only while a
+  `TREG_ONBOARDING_V2*` setting is on, so keep those off on any rollback past it. `0106` rebuilds
+  `agentpayer` with a per-network key; code older than it writes that table only while
+  `TREG_AGENT_PAYMENTS_ENABLED` is on, so keep it off on any rollback past it. `0114` removes
+  queued call charges whose call is already settled, because a fold now applies every row it
+  claims. With the database at `0114`, code may go back no further than the build whose charge
+  writer takes back a re-queued settled call; that build and later ones run unchanged on what
+  is left. An earlier writer can queue such a row again, and `0114`, already recorded, does not
+  run on the next upgrade. If an earlier writer has run, then before a build with the new fold
+  starts: stop writes, let transactions in flight end, and run the revision's statement by hand
+  (`DELETE FROM callcharge WHERE EXISTS (SELECT 1 FROM ledgerentry WHERE ledgerentry.call_id =
+  callcharge.call_id AND ledgerentry.org_id = callcharge.org_id AND ledgerentry.kind =
+  'settle')`).
+- **Rolling back past `0146` (end-user connections).** Older code takes a customer's connection for
+  the team's own. Once a team has the feature on, never run a build older than `0146` on that schema:
+  run the downgrade first, which deletes those connections. Turn the feature on for a first team only
+  when every service and worker runs `0146` or later.
+- **Rolling back past a revision.** A build cannot downgrade a revision it does not ship, and its
+  `python -m treg upgrade` refuses a newer stamp, so a rollback deploy whose release phase runs
+  `upgrade` fails there until the schema is back at that build's head. Downgrade first, with the
+  newer build (a running instance of it, or a checkout of its commit pointed at the database):
+  `alembic downgrade <older build's head>`. An upgrade that committed some revisions and then
+  failed leaves the old build serving on a newer stamp (`verify_db` warns) with no running
+  instance that has those downgrades; rolling forward resumes at the revision that failed. A
+  revision that only drops a constraint the old code never relied on can stay applied: revert the
+  code with a forward commit that keeps the revision file, never by deleting it.
+- **Revision-only schema.** An autogenerate drift guard requires Alembic head and
+  `SQLModel.metadata` to match exactly. `reset_db()` uses `create_all` only to build a missing test
+  schema and stamps it at head.
+- **Deploy schema first**, then application and worker code that expects the new revision. A
+  platform whose scheduled workers update independently must sequence them accordingly.
 
-  Each class of work can exhaust only its own slots. Before this there was ONE pool of 15, and on
-  2026-09-03 a single admin browser tab polling `/admin/archive/panel` (every 5 s, no in-flight
-  guard, fanning a `/admin/archive/keys` request out per endpoint row) held a third of it for two
-  hours; ~10,300 real `/call/` requests were refused as saturated. Neither sizing nor a semaphore
-  would have prevented it — a semaphore bounds only the module that remembers to take one
-  (`audit.py` did, `archive.py` did not), while a pool bounds every module routed to it. Overflow
-  is **0** on both minor pools for the same reason: it is the escape hatch a bulkhead must not have.
+**Release order with scheduled workers.** Every `treg-worker` command refuses a database behind its
+build (`verify_db()`), so a scheduled service that redeploys on its own the moment a revision is
+merged fails every run until the web upgrade has applied it, and keeps failing if that upgrade
+refused. Turn automatic deploys off for scheduled services and redeploy them from the release
+script, only after the web pre-deploy upgrade passed:
 
-  **Every number above is PER PROCESS, and the reference deployment runs two.** Render sets
-  `WEB_CONCURRENCY=2` on the web service's 2c-4g plan (not a dashboard variable - injected at
-  runtime, and absent on the crons) and uvicorn honors it: the boot log shows `Started parent
-  process` then two `Started server process` lines. Each worker opens its own three pools, runs its
-  own copy of every in-process background task (ads, archive refresh, prune, the gauge), and a
-  rolling deploy runs two instances for about a minute. So the budget is
-  `per_process × 2 workers × 2 instances` against `max_connections` (103 on the 1c-2g plan), and
-  `infra/db.connection_budget` logs it at boot:
+1. Merge; the web service builds and its pre-deploy step runs `python -m treg upgrade`.
+2. If the upgrade refused (lock timeout budget spent, or the long-lock-holder check), stop: the
+   database is unchanged or stamped part-way, and both the old web code and the old scheduled
+   workers keep running against it. Fix the cause and redeploy the web service.
+3. Once the upgrade passed and the new web code serves, redeploy each scheduled service.
 
-  | specs | per process | per instance | deploy peak | 103? |
-  |---|---|---|---|---|
-  | code defaults 15 + 3 + 13 (until 2026-09-07) | 31 | 62 | **124** | over |
-  | code defaults 15 + 3 + 8 (since 2026-09-07) | 26 | 52 | 104 | over by one |
-  | dashboard override 15 + 2 + 4 | 21 | 42 | 84 | fits |
+**PostgreSQL lock queueing.** While an `ALTER TABLE` waits for its `ACCESS EXCLUSIVE` lock, every
+later query on that table queues behind it. So migrations set `lock_timeout` to
+`TREG_MIGRATION_LOCK_TIMEOUT_S` (2 s, at most 5 s), the longest stall a deploy may inflict, and no
+revision may raise it for an `ALTER`. The value stays above PostgreSQL's default `deadlock_timeout`
+(1 s): that is when a waiting `ALTER` makes an ordinary autovacuum on the table give up its lock,
+and a wait of exactly 1 s can time out at that same instant. `env.py` sets the timeouts again after
+every revision (`on_version_apply`), so an index revision that restores fixed values does not
+lengthen the next revision's wait. A deploy waits longer by retrying instead: `maintenance` re-runs
+`alembic upgrade head` up to `TREG_MIGRATION_LOCK_RETRY_ATTEMPTS` times (30) after a lock timeout,
+within `TREG_MIGRATION_LOCK_RETRY_BUDGET_S` (600 s),
+pausing a random time between half and all of `TREG_MIGRATION_LOCK_RETRY_PAUSE_S` (2 s) so short
+transactions drain, and `env.py` commits each revision on its own (`transaction_per_migration`) so a
+retry resumes at the revision that timed out. Any other error fails the deploy at once.
 
-  That is the post-mortem of the 2026-09-04 defaults: `background = 13` did not overload the
-  database, it opened 124 connections at every deploy and restart until the override cut it to 84.
-  Every earlier passage in this file that multiplied by two instances only was counting half the
-  connections. Any resize must clear the deploy-peak column first; within it there are 2 spare
-  per process today (23 → 92). Batching the audit writer (4 → 1) and halving the archive semaphore
-  (4 → 2) on 2026-09-07 cut the derived `background` from 13 to 8, so a pool of 6 now serves every
-  consumer but two archive writers at once and still fits (15 + 2 + 6 = 23 → 92); the way to more
-  is `WEB_CONCURRENCY=1`, a larger database plan, or a pooler -
-  not a bigger number in the override.
+**Dropping a constraint ahead of the deploy.** A revision that drops a constraint and reads
+`pg_constraint` first (0140) takes no lock when the constraint is already gone, so an operator may
+drop it at a quiet moment before the deploy. That avoids the release's `ALTER`, not the check below:
+the preflight reads which tables a revision names, not whether it will lock them, so a session
+holding the table past the threshold still stops the upgrade. Wait for it, or skip the check for
+that revision as described below.
 
-  Two sizing rules, both learned by getting them wrong first:
+**Writers and deleters of two builds.** Between the drop of `callrecord`'s foreign key and the end
+of a rolling deploy, an old process's audit writer (no team guard) or old team deletion (no audit
+guard, no last pass over `callrecord`) can leave a deleted team's `callrecord` row behind; an old
+deletion beside new folds can also leave its ledger and tag rows. Pause team deletion from the drop
+until every old process has exited, then look for `callrecord` rows of teams that no longer exist
+in the id range written meanwhile.
 
-  - **`background` is derived, not chosen.** `BACKGROUND_CONSUMERS` lists everything that can hold
-    one of its slots at the same moment and the pool is `sum()` of it. Sizing below real demand
-    makes the bounds fight: the loser waits `pool_timeout` then drops its row — for audit, the
-    failure evidence a burst just produced. The first cut sized it as `audit(4) + archive(4)` and
-    shipped a test asserting exactly that, which passed while four more consumers drew on the same
-    slots (`adsconv` holds one across two Google round trips, the pruner across a whole sweep). Add
-    a background consumer, add it to that dict.
-  - **A handler that opens a SECOND session needs a spare slot.** At `admin=2`, `/admin/errors`
-    nesting the retention sweep inside itself consumed the entire pool. That sweep now runs on
-    `background` (it is a sweep, not a read) and is single-flighted so N concurrent readers cannot
-    run N bulk UPDATEs; `admin` is 3.
+**Refusing behind a long lock holder.** Retrying helps only against holders that let go soon.
+PostgreSQL never cancels an anti-wraparound autovacuum for a waiting `ALTER`, and an open
+transaction keeps its locks until it ends; behind either, every attempt repeats the stall. So
+before every attempt (the first and each retry), `maintenance._refuse_behind_long_lock_holder`
+reads `pg_locks` and `pg_stat_activity` (read-only, PostgreSQL only) for the tables the pending
+revisions name (string literals in their files, docstrings excluded), together with their
+partitions (`pg_partition_tree`) and TOAST tables (`reltoastrelid`), and refuses at once, naming
+the session, when an anti-wraparound autovacuum or a transaction older than
+`TREG_MIGRATION_LOCK_HOLDER_MAX_XACT_S` (30 s) holds a conflicting lock on one of them. Only
+conflicting modes count: a pending revision that plainly changes rows takes ROW EXCLUSIVE, so
+readers and autovacuum do not stop it; any other revision is taken to need ACCESS EXCLUSIVE,
+which every mode blocks. `maintenance._takes_access_exclusive` reads a revision fail-closed: it
+is data-only only when every call in `upgrade()` and the module functions it calls is
+`op.execute` of literal UPDATE/INSERT/DELETE/SELECT SQL, `op.bulk_insert`, a
+`sa.text`/`sa.table`/`sa.column` expression or another module function, and no string there or
+in a module constant names a DDL keyword (`DO` included) anywhere once SQL comments are removed.
+Any other call (`op.get_bind()`, an imported helper, a class, `sa.Index(...).create`) means ACCESS
+EXCLUSIVE. Table names are read from the revision's strings, docstrings and error messages left
+out. Nothing ran after the check; wait for the holder (never cancel an anti-wraparound vacuum) or
+end the transaction, then deploy again. To go ahead behind the bounded lock wait for this one
+deploy, set `TREG_MIGRATION_LOCK_HOLDER_CHECK_SKIP` to the head revision id the refusal names: it
+applies only while that revision is the head and stops by itself when a later one ships (a value
+that no longer matches is ignored with a warning). `TREG_MIGRATION_LOCK_HOLDER_CHECK=false` still
+turns the check off, for this one deploy only, then remove it; every upgrade logs a warning
+while either bypass is in force. `pg_locks` and `pg_class` are readable by every role, but to a role without
+`pg_read_all_stats` PostgreSQL shows another role's sessions, autovacuum included, with NULL
+`backend_type`, `xact_start` and `query`. The check keeps those rows: one holding `SHARE UPDATE
+EXCLUSIVE` on a table whose `age(relfrozenxid)` or `mxid_age(relminmxid)` has reached
+`autovacuum_freeze_max_age` (or its multixact twin; a lower per-table reloption wins) is taken as
+an anti-wraparound autovacuum and refused; any other hidden holder is logged as a warning naming
+its pid, lock and table, and the upgrade continues, bounded by the lock wait. Granting
+`pg_read_all_stats` to the migration role gives the check full sight.
 
-  `get_admin_session` is a separate dependency callable rather than a flag because FastAPI caches
-  dependencies per request BY IDENTITY: `require_superadmin` names the same one its handlers do, or
-  an admin request would check out one connection from each of two pools.
+**Retry time budget.** Beside the attempt count, retries stop once the next pause would pass
+`TREG_MIGRATION_LOCK_RETRY_BUDGET_S` (600 s) since the first attempt, with an error naming the
+setting; revisions committed before the timeout stay applied. The budget keeps the whole retry
+loop well inside a platform's pre-deploy time limit even when each attempt runs long revisions
+before it times out.
 
-- **`TREG_DB_POOL_OVERRIDES`** (`"admin.pool_size=4,background.pool_size=16"`) patches `POOL_SPECS`
-  at startup. Pool sizing can only be validated in production — too small and real traffic gets
-  503s, too large and the bulkhead is decorative, and no test distinguishes them — so a wrong number
-  must be a dashboard edit, not a deploy. Unknown pools, unknown FIELD names, non-integers and
-  out-of-range values are each logged and skipped: this knob gets reached for mid-incident, so a
-  typo must neither stop the server booting nor pass silently and leave the operator believing they
-  resized something. The range check is not pedantry — SQLAlchemy reads `pool_size=0` and
-  `max_overflow=-1` as **unlimited**, and `pool_size=0` sets `_max_overflow=-1` too, so `-1` typed
-  to mean "no overflow" would uncap connections against the ~100 ceiling (`max_connections` on the
-  1c-2g plan reads **103**): the 2026-08-15 outage, entered through the knob added to prevent
-  outages.
+- Hot-table ALTERs belong in their own revision, add only nullable columns without defaults
+  (metadata-only in PostgreSQL), and leave backfills and `NOT NULL` to later steps.
+- `CREATE/DROP INDEX CONCURRENTLY` permits ordinary reads and writes, so such a revision may use
+  longer bounded timeouts; it restores the caller's timeouts, rebuilds an invalid index left by an
+  interrupted build, and keeps a partial removal retryable. An index build on a large table may lift
+  `statement_timeout` for that one statement (the lock timeout stays bounded); deploy it in a quiet
+  window. On a busy database, an index removal can be done out of band with
+  `DROP INDEX CONCURRENTLY IF EXISTS` first, so the deploy only records the revision.
 
-  **The live value outlives the code, so read it before trusting `POOL_SPECS`.** The reference
-  deployment ran `admin.pool_size=2,background.pool_size=4` from before the 2026-09-04 bulkhead
-  work until 2026-09-05 — pinning both minor pools BELOW the defaults that work had just raised
-  (`admin` to 3, `background` to the derived 13), including the exact `admin=2` whose post-mortem
-  is two bullets up. A `background` of 4 against 7 consumers needing 13 (8 since 2026-09-07) does
-  not 503; it silently drops audit rows. The knob being a dashboard edit rather than a deploy is what makes it useful
-  mid-incident and what lets it survive the fix. Today it reads
-  `admin.pool_size=2,background.pool_size=4` - and those two entries are no longer "stale": with
-  two uvicorn workers (§ above) they are what keeps a rolling deploy at 84 connections instead of
-  124, so removing them is not a cleanup, it is the 2026-09-04 outage again. `api.pool_size=10` was
-  added on 2026-09-05 and removed on 2026-09-06: against a database that is waiting on DISK (below),
-  five more slots meant five more readers of the same cold pages, and the worst hour on record
-  (2,136 pool faults at 11:00, on a third of the previous day's traffic) followed.
-- **The pools are measured, not argued about: `db_pool_gauge`.** `bootstrap.pool_gauge` samples
-  `infra/db.pool_snapshot()` once a second and emits one PostHog event a minute per instance:
-  `<pool>_peak` (most connections that pool had checked out in the minute), `<pool>_capacity`
-  (`pool_size + max_overflow`) and `<pool>_headroom`. Telemetry, not a database consumer, so it is
-  not in `ROLE_BACKGROUND_TASKS` and runs in every role. Read it like this: a pool whose peak sits
-  at capacity is one whose waiters are timing out (`api`: `503 treg_saturated`; `background`: an
-  audit or archive row dropped after `pool_timeout`); a pool whose peak never nears capacity is
-  holding connections nothing uses. **Resize from the gauge, never from the arithmetic** - the
-  arithmetic got both minor pools wrong once each (above), and the 2026-09-05 `api` raise made the
-  saturation it meant to fix worse. The protocol: one pool at a time, one override at a time, each
-  setting across at least one full daily peak (the 01:00-04:00 UTC batch window), judged by the same
-  hour on consecutive days on three numbers - db_pool faults, `/call/` 503 rate, and the gap between
-  `tool_called` events and `callrecord` rows (dropped audit). A change that raises the 503 rate at
-  equal traffic is reverted, not tuned around.
+## Database pools
 
-    ```
-    SELECT toStartOfHour(timestamp) h, max(toFloat(properties.background_peak)) bg_peak,
-           any(properties.background_capacity) bg_cap, max(toFloat(properties.api_peak)) api_peak
-    FROM events WHERE event = 'db_pool_gauge' AND timestamp > now() - INTERVAL 2 DAY
-    GROUP BY h ORDER BY h DESC
-    ```
-- **No statement timeout yet.** The pools bound how many connections a class of work can hold, not
-  how long a query may run; `alembic/env.py` still has the only timeouts in the app. Adding per-pool
-  `statement_timeout` is deliberately a SEPARATE change: it is a behavior change on every query,
-  it can only be validated against production data volumes, and it would land on reads already
-  known to be far over any sane bound (the 2026-09-03 admin report measured 133 s, and
-  `admin_stats` / `admin_users` / `admin_tools` still read their tables unbounded). Splitting it
-  out keeps "the bulkhead broke something" and "a timeout broke something" distinguishable.
-- **Other Postgres pool hygiene:** `pool_pre_ping=True`, `pool_recycle=300`, and `pool_timeout=5` on
-  every pool. A request that gets no slot in 5 s is answered `503 {"treg_saturated": true}` with
-  `Retry-After: 2` (`bootstrap_handlers._pool_saturated`) instead of SQLAlchemy's default 30 s wait
-  and an anonymous 500. A `/call/` holds no connection during its upstream round trip —
-  `call_tool` commits before `relay()` (`require_member` commits before it returns the `Caller`, so
-  the request-scoped session is idle by then); holding one there deadlocked 15 concurrent calls for
-  30 s on 2026-08-24 (see [proxy-model](../architecture/proxy-model.md) § Connection discipline).
-- **The bulkhead isolates CONNECTIONS, not the database's CPU** — and that is why "the API's 15
-  slots are plenty" was wrong for a year. Three pools stop `admin` and `background` work from
-  taking `api`'s slots; they do nothing about the fact that all three share ONE Postgres with one
-  vCPU. A query that scans `callrecord` makes every ordinary 3 ms request query queue behind it,
-  so `api` checkouts stretch from milliseconds to seconds and 15 slots empty. Measured 2026-09-05:
-  db_pool faults ran all day (peak 714 in the 14:00 hour) while non-`/call/` routes sat at p50 3 ms
-  and only ~22 requests were in flight — an order of magnitude below what the pool arithmetic says
-  it should take, because the pool was never the constraint. The scans were: 2.94M-row / 1.68 GB
-  `callrecord` taking 80,932 sequential scans for 27 BILLION tuples, plus 1.60 BILLION tuples read
-  through `ix_callrecord_endpoint_id_id` because no index carried `created_at` (revision 0020
-  adds the pairs). **Reach for a pool size only after ruling out a scan;** raising it buys headroom
-  and hides the cause.
+`POOL_SPECS` in `infra/db.py` defines three PostgreSQL pools: `api` (request handlers), `admin`
+(`/admin/*`) and `background` (audit, archive and other background work). Each class can exhaust
+only its own slots: a pool's cap is `pool_size + max_overflow`, and both are bounded, so overflow
+stays inside the bulkhead. A new class of work gets an appropriate pool, not only a module-local
+semaphore. `tests/test_db_pool_isolation.py` pins the routing.
 
-  That diagnosis was half right. Re-measured 2026-09-06 with wait events instead of response
-  times: 88 % of active backends sat in `IO DataFileRead` / `IPC BufferIO` (waiting for a page, or
-  for ANOTHER backend reading the same page), 18 of 879 samples were on CPU. The database is not
-  CPU-bound; it is a 512 MB buffer cache in front of 35 GB, and the query holding the pool was
-  not on `callrecord` at all: 674 of 879 active samples were `ledger.spent_today` on
-  `ledgerentry`, the fail-closed daily cap that runs inside EVERY metered call's reserve
-  transaction on an api-pool connection, scanning the whole platform's day because no index paired
-  `org_id` with `created_at` (revision 0021 adds it; `ledgerentry` had read 6.5 BILLION heap
-  blocks, four times `callrecord`). Whenever a large scan evicts the day's ledger pages - the
-  30-day observation refresh, the `/billing` page's backward index walk, the per-call
-  `idempotentcall` sweep, a concurrent index build - every in-flight `spent_today` stalls together
-  for tens of seconds, and 20 slots are gone. 0021 fixed light orgs and `/billing` only: the two
-  orgs writing half the day sit on every page of the day and the planner kept walking it, so
-  revision 0022 moved the cap to a counter on the org row (one primary-key read) and 0023 gave the
-  per-user cap its triple on `callrecord`. Two lessons: **sample `wait_event_type`, not
-  latency**, and on a disk-bound database a bigger pool is more contention, not more throughput.
-- **SQLite aliases all three to one engine.** It has no pool to protect and file-level write locks
-  it cannot share, so three engines against one file would only manufacture "database is locked".
-  Tests therefore pin the ROUTING (which maker each module reaches for), not the isolation.
+Every process opens its own pools. Compute the connection peak from pool capacities, process count
+and the maximum overlap during a rolling deploy, and keep it below the database ceiling with
+headroom. The two halves of a capacity cost differently. A pool opens connections lazily, not
+at startup, and keeps up to `pool_size` of them open after they are returned: once a process has
+used that many at once, it holds them while idle, and old processes still hold theirs during a
+rolling deploy. Overflow connections close when returned, so they cost only while busy, at the
+price of a new connection per burst. Moving capacity from `pool_size` to `max_overflow` lowers
+what stays open after traffic subsides; the full-load peak is still `pool_size + max_overflow`
+per pool. `connection_budget()` reports both, per process and per instance
+(`per_instance`, `retained_per_instance`).
 
-## Config (`config.py`)
-`Settings` (pydantic-settings, env prefix `TREG_`, reads `.env`), cached via `get_settings()`:
-- `database_url` — default `sqlite+aiosqlite:///./treg.db` (SQLite dev, Postgres on Render, same code).
-  A `field_validator` rewrites a bare `postgres://` / `postgresql://` URL → `postgresql+asyncpg://`, so
-  Render's `fromDatabase`-injected URL works unedited (the async engine needs the asyncpg driver).
-- `db_pool_overrides` — `"admin.pool_size=4,background.pool_size=12"`, patching `POOL_SPECS` at
-  startup; empty uses the defaults. Bad entries are logged and skipped. See § Three pools above.
-- `oauth_review_pending` — comma-separated provider-registry review keys. The reference deployment
-  starts with `instagram-login,page-messages`. Remove `page-messages` after Page messaging approval;
-  set an explicit empty value after direct Instagram approval. Restart the service after each change.
-- `secret_key` — the Fernet key; empty → an ephemeral key is minted at startup (secrets won't survive a
-  restart). See [auth-secrets](../architecture/auth-secrets.md).
-- `public_url` — default `https://treg.to`; the reference deployment is cut over in STAGES —
-  render.yaml deliberately still sets the OLD domain so the migration code deploys inert, and the
-  flip (then email, then client releases) each land as their own change. Both prod hostnames stay
-  valid forever (`config.PUBLIC_HOST_ALIASES`); marketing pages 301 old→canonical only. Verify each
-  phase with `scripts/smoke-domain.sh pre|post`. Self-hosters set
-  `TREG_PUBLIC_URL`. Used to build the OAuth callback URI.
-- `api_token` — a bootstrap caller token (MVP leftover; per-user tokens are the real auth).
-- `topup_min_usd`, `topup_default_usd`, `topup_presets`, `topup_bonus_tiers`, `topup_default_cap_usd`
-  — Stripe top-up amounts in whole USD. The reference defaults are a $10 minimum, $10 first default,
-  presets of $10, $50, $100 and $200 (plus "Other"), bonus tiers `{10: 0, 50: 5, 100: 10, 200: 15}`
-  (percent of a MANUAL top-up granted as a separate `bonus` block), and a $50 cap on the preselected
-  amount's climb after each payment; `billing_state` publishes presets, tiers and the per-org default
-  to the dashboard.
-- `admin_token` — the cross-tenant **super-admin** bearer (`TREG_ADMIN_TOKEN`); empty disables the env
-  path (only `is_superadmin` users reach `/admin`). Keep it long + secret. See
-  [super-admin](../architecture/super-admin.md).
-- **Registry OAuth-marketplace apps** — treg's OWN approved OAuth clients, so a member can connect a
-  provider without registering an app themselves. `google_client_id`/`_secret` backs both Google login
-  AND the Google registry connects (Search Console / Analytics / Business Profile) via `/oauth/callback`
-  — register both redirect URIs. Google **Ads** is special: `google_ads_client_id`/`_secret` is a
-  DEDICATED client in its own Cloud project (a developer token is welded to one project), plus
-  `google_ads_developer_token` (treg's token from OUR approved manager account, injected on every Ads
-  call as a **platform binding** — see [proxy-model](../architecture/proxy-model.md)). The other
-  providers each take a `<name>_client_id`/`_secret` pair: `linkedin_*`, `slack_*`, `x_*`, `tiktok_*`
-  (separate sandbox vs prod app), `meta_*` (Facebook Pages, Meta Ads, and Instagram Page tools),
-  and `instagram_*` (the separate Instagram App ID and secret for direct Instagram Login), and the
-  Advertising OAuth platforms `microsoft_ads_*`, `snapchat_ads_*`, `tiktok_ads_*`, `pinterest_*` (all
-  unset by default, so those providers ship **unconfigured** until a deployment registers a dev app).
-  Empty for a provider ⇒ it lists as **unconfigured** rather than failing part-way through a consent.
-- **Ad conversion tracking** — `google_ads_customer_id` (the target Ads account) and
-  `ads_conv_refresh_token` (treg's OWN long-lived refresh token for the Data Manager uploader,
-  minted once, out of band, by an operator via the OAuth playground with scope
-  `https://www.googleapis.com/auth/datamanager`, then pasted in as a platform setting). **Both**
-  must be set or the whole feature is off (`adsconv.enabled()`): the capture script is empty,
-  attribution cookies are ignored, conversions are not queued, and the background uploader is not
-  started. The refresh token is exchanged for an access token against the SAME client it was issued
-  against — `google_ads_client_id`/`_secret` above, reused here rather than duplicated — never
-  against `google_client_id` or a customer's own OAuth app; the exchanged access token is cached in
-  process memory with its expiry so the uploader (which drains every ~300s) doesn't re-exchange on
-  every pass. `google_ads_developer_token` is NOT part of this feature — Data Manager has no
-  developer-token header at all; that setting only backs the read-side Ads catalog calls through
-  `oauth_providers.GOOGLE_ADS`. For manager-account auth, set optional
-  `google_ads_login_customer_id` to the manager MCC id; direct client auth leaves it empty. This is
-  a PLATFORM credential, deliberately separate from a customer's `google-ads` OAuth connection
-  (which grants only `adwords`, never `datamanager` — that scope would otherwise show up on every
-  customer's consent screen for a permission only treg's own marketing uploader uses). Self-hosters
-  and the test suite carry zero ad-conversion machinery by default. See
-  [ads-conversions](../architecture/ads-conversions.md).
-- **Landing live-wire (optional):** `demo_stripe_key` (`TREG_DEMO_STRIPE_KEY`, a Stripe **sandbox
-  restricted** key) powers the landing sandbox's ONE real upstream call — a sandbox call to the exact
-  seeded `stripe` tool relays for real with this key injected; the key exists in no sandbox org. Empty ⇒
-  every sandbox call synthesizes, exactly as before the wire existed. `demo_stripe_webhook_secret`
-  (`TREG_DEMO_STRIPE_WEBHOOK_SECRET`, `whsec_…`) signs the landing payments feed; empty ⇒ `POST
-  /stripe/webhook` is off (`404`, so a deploy without it exposes no unauthenticated POST surface). See
-  [api](../interface/api.md).
-- **Frictionless local mode** (`single_user`, `single_user_token_file`): `curl {BASE}/selfhost.sh | sh`
-  brings up a registry on the caller's own machine that they are **already signed into** — no account,
-  email or password. The default serve pre-phase calls `_bootstrap_single_user()`, which idempotently creates the
-  `you@local.treg` owner + `personal` team and writes the token (0600) for the installer to hand to the
-  CLI; the token is **stable across restarts** (re-minted only if the file is deleted), and `dashboard()`
-  attaches a session when there is none. It adopts an org **only through a membership this identity
-  already has** — never by looking one up by the slug `personal`. On a database that is not fresh (a
-  restored dump, a hosted registry run locally) that lookup joined a team belonging to someone else **as
-  owner**, and an owner is exempt from every ACL (round-4 finding #5). A new team therefore takes a free
-  slug via `_unique_slug` (`personal-2`, …) instead of colliding; a fresh box still gets the clean name.
-  Gated by **`single_user_ok`**, which mirrors `expose_dev_code`:
-  it demands a **local sqlite** DB **and** a **loopback `public_url`**, so a stray `TREG_SINGLE_USER=true`
-  on a real deploy does nothing. A no-login dashboard on a public host would hand over the whole registry.
-- `github_client_id` / `github_client_secret` / `session_secret` — GitHub OAuth login for the dashboard
-  (`TREG_GITHUB_*`, `TREG_SESSION_SECRET`); empty hides the GitHub button. Callback must be
-  `<public_url>/auth/github/callback`. See [dashboard](../interface/dashboard.md).
-- `email_dev_mode` — default **False** (returning the OTP in the response is an unauth account-takeover
-  vector in prod). When true, `/auth/email/start` returns + logs the 6-digit code so dummy emails are
-  testable without a mail sender; when false, the code is **emailed via Resend** (see below). Enable it
-  **only** on a trusted dev box (`TREG_EMAIL_DEV_MODE=true`); real deploys must not. **Double guard:** the
-  code is exposed only through `Settings.expose_dev_code`, which requires `email_dev_mode` **and** a
-  **local sqlite** `database_url` — so even a stray `TREG_EMAIL_DEV_MODE=true` on Postgres (a real deploy)
-  can never leak a login code.
-- `promo_grant_micro` (`TREG_PROMO_GRANT_MICRO`, default 1,000,000) gives one signup grant per
-  new verified user. Set it to zero and deploy to pause automatic grants without changing existing
-  balances. For the `0033` rollout, keep it zero while migrating and replacing old application
-  processes; restore it only after all serving processes enforce the user claim. Application
-  rollback must retain zero because old code still grants per team. The migration leaves existing
-  users ineligible, without debiting balances or rewriting historical grants.
-- `blocked_email_domains` (`TREG_BLOCKED_EMAIL_DOMAINS`, default empty) - the WHOLE email-domain
-  blocklist: comma-separated domains refused at every identity door and at both team-creating doors
-  (`POST /users` and `POST /orgs`). There is no list in the code; an empty value blocks
-  no domains. Verification and the once-per-user signup claim enforce credit eligibility
-  independently of this blocklist. Example: `example-one.io,example-two.net`. Case-insensitive; a listed domain also blocks
-  its subdomains; a leading `@` or `.` and surrounding whitespace are tolerated; a dotless entry
-  (`com`) is ignored so one typo cannot refuse every address on earth. Edit it in the Render
-  dashboard the moment a new domain appears; changing it restarts the service. Existing accounts on
-  a listed domain must be suspended separately (`/admin`); the list only stops new sessions and new
-  teams, not tokens already issued. Each block writes one
-  `event=signup_blocked_domain door=... domain=...` log line, so a burst is countable. See
-  [multi-tenancy](../architecture/multi-tenancy.md).
-- `run_proof` (`TREG_RUN_PROOF`) — the **isolated-runner proof** for `treg run --local`. A local run whose
-  grant would return a secret the caller does **not** own (a shared-key tool a member may run but not read)
-  must present this value in the `X-Treg-Run-Proof` header — a value held **only** by the root-installed
-  `treg-run` runner, never by the member. Empty = shared-key local runs are refused (runs against a
-  secret the caller owns still work). To enable shared local runs, set it on the server **and** install it
-  via `treg setup-local-run --run-proof`. See [local-run](../architecture/local-run.md).
-- `run_allowed_bins` (`TREG_RUN_ALLOWED_BINS`) — the **command allow-list** for `treg run --server`. The
-  server executes an entrypoint only if it is a catalog-known CLI (stripe/gh/vercel/…) **or** named in this
-  comma-separated list — so a member cannot ask the server to run `bash`/`python` and execute arbitrary
-  code as the server user. Extend it as new CLIs are approved.
-- `run_rlimits` (`TREG_RUN_RLIMITS`, default **true**) + `run_cpu_seconds` (`TREG_RUN_CPU_SECONDS`,
-  default 300) + `run_fsize_mb` (`TREG_RUN_FSIZE_MB`, default 100) — the **resource-limit sandbox** for
-  `treg run --server` (`runner._rlimit_preexec`): every run's child gets a CPU-seconds cap, a max-file-size
-  cap, and core dumps disabled, so a runaway/hostile CLI can't exhaust the host. A no-op where the POSIX
-  `resource` module is unavailable. No address-space/process-count cap (would break Go CLIs / is per-uid).
-  This is the **DoS** half of the sandbox; full filesystem/network isolation needs a **container deploy**
-  (a planned follow-up — the current Render runtime is the native Python one, which can't run it).
-- `proxy_ssrf_check` (`TREG_PROXY_SSRF_CHECK`) — the **call-time SSRF guard** on the proxy: resolve the
-  upstream host and refuse an internal/private target. **On by default**; only the test suite disables it
-  (its upstream is an in-process ASGI transport, not real DNS).
-- `claude_connector_enabled` (`TREG_CLAUDE_CONNECTOR_ENABLED`) — enables the catalog-only Claude
-  connector at `/mcp/v2/`. The default is false. Keep it false during normal deployment. Set it to
-  true for a controlled test window. Set it back to false to disable V2 without changing the existing
-  `/mcp/` connector.
-- `connect_demo_enabled` (`TREG_CONNECT_DEMO_ENABLED`) — enables the developer OAuth test page and
-  callback at `/connect-demo`. The default is false, and both routes return 404 when it is false. The
-  local development script enables it. Staging can enable it explicitly for controlled tests; leave
-  it false in production.
-- `intercom_app_id` / `intercom_secret` (`TREG_INTERCOM_APP_ID` / `TREG_INTERCOM_SECRET`) — support
-  chat via the **Intercom Messenger** (treg's own workspace). Empty app_id = the widget is OFF
-  everywhere — `/meta`
-  serves `""` and every page's loader stays inert, so self-hosters ship no third-party chat. The
-  app_id is public; the secret signs `user_hash` (identity verification) and never reaches the browser.
-- `resend_api_key` / `email_from` — transactional email via **Resend** (`src/treg/email.py`): the OTP
-  sign-in code + team invitations. Empty key = no real send (dev mode still returns the code; prod
-  without a key silently skips — best-effort, never breaks the flow). `email_from` **must** be a
-  Resend-verified domain — `treg.to` is **verified** (DKIM + SPF records on the treg.to zone;
-  `treg.superdesign.dev` stays verified as a fallback), so the default is `no-reply@treg.to`. **On Render:** set
-  `TREG_RESEND_API_KEY`, optionally `TREG_EMAIL_FROM`, and leave `TREG_EMAIL_DEV_MODE` false.
+During a rolling deploy both generations hold connections, each with its own specs. Budget the
+overlap as a sum, not a doubling: `old per-process figure x old process count + new per-process
+figure x new process count`, with process count = instances x workers. The first deploy that
+changes `TREG_DB_POOL_OVERRIDES` still runs the old processes on the old specs, so only later
+deploys see the new figure on both sides. Use the capacity for the worst case and the retained
+figure for what an idle overlap keeps open. `TREG_DB_POOL_OVERRIDES` (`"admin.pool_size=4,background.pool_size=12"`) patches
+`POOL_SPECS` at startup; invalid entries are logged and skipped, and zero or negative values must
+never pass through because SQLAlchemy treats some as unlimited. `bootstrap.pool_gauge` emits
+per-pool peak, capacity and headroom: resize from measurements, one pool at a time. A larger pool
+does not repair a slow scan, lock queue or missing index.
 
-## Web dashboard
-`GET /` serves the single-file dashboard (`src/treg/web/index.html`) same-origin; the whole `web/` dir
-(incl. `tutorial.js` at `/tutorial.js` and `tutorial.html` at `/tutorial`) ships in the wheel because it
-lives inside the `treg` package (the `packages` inclusion covers non-.py assets). See
-[dashboard](../interface/dashboard.md).
+A connection the pool closes or terminates has its socket aborted afterwards if it is still open
+(`_abort_socket_after_close`). asyncpg marks a connection closing before its graceful close waits
+on anything, and its abort does nothing once that mark is set, so a close interrupted by a
+cancellation (a request cancelled again while its checkout pre-ping fails) used to leave the
+socket open with nothing owning it: the server kept the session `idle in transaction` after the
+pre-ping's `BEGIN` until the process exited, holding one of the database's connection slots. Such
+a session has no xid and no snapshot (`backend_xid` and `backend_xmin` are null), so it does not
+hold back `CREATE INDEX CONCURRENTLY`; for a build that waits, look for conflicting locks on the
+table or a session with an old `backend_xmin`. `tests/test_db_cancelled_close.py` pins the abort
+against a real server.
 
-## Current hosting (shipped)
-Deployed on **Render** at `https://treg.to` (with `treg.superdesign.dev` attached as the legacy
-alias — never remove it: installed CLIs/skills point there with tokens) via the Blueprint below (one web service + a
-managed Postgres). The Fernet key lives only in the service's environment — **back it up**; losing it
-makes every stored secret unrecoverable. For local dev, `scripts/dev-local.sh up` runs the server with
-its own sqlite DB and email dev mode.
+`TREG_BACKGROUND_DATABASE_URL` sends the background pool through a transaction-pooling PgBouncer
+in front of the same database. The API and admin pools, the read pool, migrations (`maintenance.py`
+reads `_db_url`) and startup checks keep `TREG_DATABASE_URL`. Only the background pool may go
+there: PgBouncer reports a full server pool only by closing the client connection after
+`query_wait_timeout`, which asyncpg raises as `ConnectionDoesNotExistError`, the same error as a
+dropped connection and far later than `pool_timeout`, so a request pool would wait instead of
+answering the typed 503; and PgBouncer refuses the read pool's `default_transaction_read_only`
+startup parameter. Startup (`verify_background_database`) refuses the URL when it reaches another
+database, role, schema or server, or when asyncpg's prepared statements reach the server under
+their own names: asyncpg prepares every statement, so the pooler must track prepared statements
+(PgBouncer 1.21 or later, `max_prepared_statements` above 0). Behind it the pool's retained
+connections are held by PgBouncer, so `connection_budget()` leaves the pool out: the database sees
+the transactions in flight plus the server connections PgBouncer keeps until its idle timeout,
+which count against the ceiling together with the direct pools. Keep the background cap times
+every process that can run at once, both deploy generations included, below the pooler's server
+pool, so a background checkout never waits there for a server. Nothing survives a transaction
+there: session-level state (session advisory locks, a plain `SET`, `LISTEN`, temporary tables) is
+allowed only where `tests/test_db_pooler.py` lists it.
 
-## Render (Blueprint)
-`render.yaml` at the repo root deploys the whole thing as **one web service + a managed Postgres**
-(region `oregon`): `buildCommand: pip install ".[server]"` — the base install is the **CLI only**, so the
-server deploy needs the `[server]` extra (FastAPI/DB/crypto); the wheel ships every web asset via the package.
-`preDeployCommand: python -m treg upgrade`, `startCommand: python -m treg`, and health check on `/meta`.
-The pre-deploy migration must succeed before Render replaces the serving instance; the start command
-repeats the idempotent phase for installations without a pre-deploy facility. The DB URL is auto-wired via `fromDatabase`
-(config's validator adds the asyncpg driver). Secrets are **dashboard-managed** (`sync: false` — the
-Fernet key, session/admin tokens, GitHub OAuth pair, Resend key, and the optional landing live-wire pair
-`TREG_DEMO_STRIPE_KEY` + `TREG_DEMO_STRIPE_WEBHOOK_SECRET`); `TREG_PUBLIC_URL`,
-`TREG_EMAIL_DEV_MODE=false`, and `TREG_EMAIL_FROM` are set inline. `asyncpg` is a dependency (Postgres
-async driver, alongside `aiosqlite`).
+A request that gets no slot within `pool_timeout` receives `503 {"treg_saturated": true}` with
+`Retry-After: 2` (`bootstrap_handlers._pool_saturated`). The database refusing a new connection
+(asyncpg `TooManyConnectionsError`, including "remaining connection slots are reserved", and
+`CannotConnectNowError`, raw or inside a SQLAlchemy `OperationalError` or `InterfaceError`, the
+`DB_BUSY_WRAPPERS`) is the same condition and gets the same response; `infra/db.py` `DB_BUSY_ERRORS`,
+`is_db_busy` and `answers_db_busy` name it. Any other error type, even one whose cause is a refused
+connection, stays a server error the call router stamps itself. A settle that meets it retries
+once on a fresh session, like a pool timeout, because the error arises before any statement runs.
+SQLite aliases all three makers to one
+engine: it has file-level write locks it cannot share, so separate engines would only manufacture
+lock failures.
 
-**Fresh-Postgres verified:** an empty database runs the pure Alembic chain to head. Existing unstamped
-deployments are refused and must pass through the 0.14.x adoption release.
-**Timestamps must be naive UTC:** the datetime columns
-are `TIMESTAMP WITHOUT TIME ZONE`, and asyncpg rejects tz-aware values, so `models._now()` returns naive
-UTC (SQLite is lax and hid this; it only bites on Postgres — the deploy target).
+Web roles and workers emit local money-transaction diagnostics (`money_trace_gauge`,
+`money_txn_slow`, `money_txn_end`) independently of the PostHog key; join `money_txn_*` records within
+their timestamp intervals because connections are reused. Read the coverage limits in
+[data-model](../architecture/data-model.md#product-analytics-writer-analyticspy) before
+interpreting missing records.
 
-**Migration portability.** Every production schema change is an Alembic revision exercised on SQLite
-and in the serial Postgres CI migration set. `env.py` bounds Postgres lock and statement wait time so
-a contended migration fails before it queues the serving database behind DDL.
+A web worker whose event loop stops for seconds writes `loop_stall` to stderr with the loop thread's
+stack while it is stopped, and `loop_stall_end` with the gap between heartbeats for every stall,
+seen in progress or not (`infra/loop_stall.py`). A stack with `stack_reliable: false` was taken
+after the GIL came back and does not name the holder.
 
-**Audit back-pressure (`audit.py`).** Audit rows are written off the request path (fire-and-forget):
-`record_call` appends to an in-process queue and ONE writer task per process drains it `_BATCH` rows
-per INSERT on a **background**-pool connection (since 2026-09-07; before that four writers each took
-one row per session, which cost four slots per process for millisecond inserts). A burst can therefore
-never starve real requests, only other background work. Two limits still apply: a loop-bound semaphore
-holds the writer to `_MAX_CONCURRENT_WRITES` (1), which keeps `drain()` deterministic on SQLite, where
-all three makers share one engine, and under an extreme burst `_enqueue` **sheds** load — it drops any
-audit row past `_MAX_PENDING` queued rows rather than let the queue grow without bound. A batch the
-database refuses is retried row by row, so one bad row costs one row. Audit must never OOM or wedge the
-server. Shedding is the *only* loss that should ever happen: `record_call` splats its telemetry dict
-into `CallRecord(**fields)`, so a key with no matching column used to raise inside `_write`, where the
-except swallowed it, and the whole row disappeared — a telemetry field deployed one commit ahead of its
-migration would have silently emptied the table. `_known_fields` now drops unknown keys (logging which
-ones), and `_write`'s swallow logs the traceback at **ERROR** — as does the back-pressure shed. The level
-is the whole point: `FaultCaptureHandler` starts at ERROR, so at WARNING a lost row reached container
-stdout and nothing else, and the only way to learn audit was dropping was to already suspect it and go
-grep. **A quiet audit table is now a bug you can alert on**, not one you find out about weeks later.
+### Dashboard reports
 
-**Archive memory bound (`archive.py`).** Each pending archive recording holds its `body` bytes in a
-task closure — up to `_MAX_PENDING` (512) tasks × `archive_max_body_bytes` (2 MB) = 1 GB worst case.
-After #363 reduced `_MAX_CONCURRENT_WRITES` from 4 to 2, backlog built faster than it drained under
-heavy `/call` + MCP traffic, and the 2026-09-07T00:43:06Z OOM killed the web service at 4 GB.
-`_MAX_PENDING_BYTES` (256 MiB) caps body bytes in the DB queue: `record()` sheds when
-EITHER the task count OR the bytes threshold is exceeded. The done callback releases bytes when a
-task completes; a regression test pins the bound. R2 uploads have a separate
-`archive_r2_max_pending_bytes` budget (128 MiB by default), so the two queues together can
-retain **384 MiB** of body bytes. This is not an RSS ceiling: SDK buffers, compression and
-mandatory terminal evidence (outside the best-effort queues) need additional headroom.
+Team reports that aggregate whole windows of the audit and ledger tables (`/orgs/{id}/usage`,
+`/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`), and `GET /calls` with its pages of whole
+audit rows, take `get_report_session`, which opens
+`read_session_maker` (the replica when configured, else the API pool). At most `_REPORT_SLOTS`
+reports run per process; a report that cannot get a slot within `_REPORT_WAIT_S`, or exceeds
+`_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, answers
+`429 {"report_busy": "busy" | "timeout"}` with `Retry-After: 2`. That is not `treg_saturated` and
+records no `db_pool` fault. The deadline is an `asyncio.timeout` around the dependency's yield:
+FastAPI runs a dependency body and the endpoint in one task, and cancelling an in-flight asyncpg
+query cancels it on the server.
 
-The proxy is thin and IO-bound (a relay, low CPU/memory), so cheap machines scale it.
+Authorization finishes on `get_session` first (`require_member` commits), so that session holds no
+connection while the report runs, and `/call/` keeps the rest of the API pool.
+`tests/test_report_session.py` pins which routes take the report session. The dashboard runs per-tag
+reports one at a time and retries a 429 with backoff. The gate bounds a slow report but cannot make
+it fast; the usage counts read the daily usage rollup, not the audit table.
 
-## The per-org daily spend cap
+### Optional read replica
 
-`TREG_PLATFORM_DAILY_CAP_USD` (default **$100**) is the per-org, per-UTC-day ceiling on tier-4 spend
-*and* the ceiling a team may raise its own `Org.daily_cap_micro` to. The effective cap is the lower of
-the two (`api._effective_daily_cap`).
+`TREG_READ_DATABASE_URL` adds a datasource exposed as `read_session_maker` (`sqlite+aiosqlite` or
+`postgresql+asyncpg`; bare `postgres://` URLs normalize as for the primary). Empty, the read maker
+aliases `session_maker`, writes included, with no extra pool. A configured URL always gets an
+independent engine, even when it names the primary:
 
-It was $5, which is a sane blast radius for one team and fatal for a platform running its whole
-customer base through a single org — they hit it on day one. Raising it per-team is now a `PATCH
-/orgs/{id}/settings` a team can make itself up to the ceiling, so onboarding a high-volume builder is
-a conversation rather than an env-var edit that lifts the rail for every team at once.
+- PostgreSQL: a `read` pool (overridable as `read.pool_size` / `read.max_overflow`) whose
+  connections set `default_transaction_read_only=on`.
+- SQLite: `PRAGMA query_only=ON` on every new read connection. A plain URL still creates a missing
+  file; `?mode=ro&uri=true` opens an existing file read-only. A separate in-memory URL starts empty.
 
-It is a **blast-radius limit**, not a billing control: it exists because auto-top-up refills the
-balance, so the balance alone is not a ceiling against a runaway agent or a mispriced catalog entry.
-Enforced fail-closed.
+These settings guard accidental writes; they are not an authorization boundary. Use a read-only
+database role or filesystem controls. Failures propagate with no fallback to the primary. Setting a
+URL does not establish replication; operators provision a compatible schema and data.
 
-## X pay-per-use billing (switch ON since 2026-08-18)
+`/admin/errors` reads evidence from this datasource with a 3-second statement limit (it shares the
+read pool with dashboard reports); authorization stays on the admin pool and releases its connection
+first, and with no read URL it keeps using the admin pool. `/admin/archive` and
+`/admin/reconcile/*` read the same datasource through `get_admin_report_session`: one report per
+process, a 60-second statement limit, the same fallback to the admin pool (where that limit is
+what protects the primary). Further callers must tolerate replica lag
+and keep writes, cursor advancement and concurrency control on the primary. `connection_budget()`
+covers only primary pools: budget the read pool against its own target, and add both when they share
+a server. Schema upgrades, startup verification and test resets target the primary.
 
-`TREG_OAUTH_BILLED_PROVIDERS` — comma-separated providers whose upstream bill lands on TREG's
-developer app (X moved to pay-per-use: the app owner pays per call, whoever's token made it). A
-provider named here has its registry-connect calls metered against the org balance, `tier: oauth`
-in the ledger. Empty = those calls are free (the pre-2026-08-18 behaviour). Currently `x`.
-BYO-app connections are never metered. Ongoing spend is visible in the reconcile reports under
-`tier: oauth`; the burn from the free period is only in console.x.com.
+### Connection budget
 
-## Routed discovery — the steering switch (2026-08-29)
+Per process, the primary connections are the sum over `api`, `admin` and `background` of
+`pool_size + max_overflow` (`connection_budget()["per_process"]`). The ceiling to stay under is
+`per_process * processes alive at once`, where processes alive is `WEB_CONCURRENCY * instances`, doubled
+for the rolling-deploy overlap (`deploy_peak`), plus every worker, cron and admin process, all measured
+against the database `max_connections` minus its reserved slots. Pools open lazily and a healthy
+database holds far fewer than the capacity, but a slow database keeps connections checked out and the
+peak approaches it. Do not shrink the `api` overflow to fit: a smaller api pool turns a short database
+slowdown into saturation 503s. Before adding web workers or instances, put a connection pooler in
+transaction mode between the services and the database (the code uses only `SET LOCAL` and
+transaction-level advisory locks; asyncpg then needs its statement caches off). `python -m treg
+upgrade` and Alembic use session-level settings and must keep a direct database URL, never the pooler's.
 
-`TREG_ROUTED_DISCOVERY` (`on` by default, `off` to disable) decides whether DISCOVERY steers to
-`treg.<capability>` rows. Off, search and the platform browse view stop showing them and
-`/skill.md` + `/llms.txt` stop teaching them — while the endpoints stay generated, priced,
-`catalog get`-able and callable by id, so agents that already hold one keep working. A dashboard
-flip, no redeploy, like `TREG_PLATFORM_PROVIDERS` and `TREG_OVERFLOW_MODE`.
+## Configuration (`config.py`)
 
-It exists because two questions are separate: whether the router ANSWERS well (measured — the
-people-search bench puts the routed path at parity with the hand-written policy it replaces) and
-whether every agent should be LED to it by default (only traffic answers that). Flip it rather than
-reverting the feature.
+`Settings` uses the `TREG_` prefix, reads `.env`, and is cached by `get_settings()`. Settings whose
+meaning is not obvious from the field:
 
-## Market data platform keys (2026-08-16)
+- `public_url` builds OAuth callbacks and public links; self-hosters must set their canonical URL.
+- `secret_key` empty creates an ephemeral key, fit only for local development.
+- `admin_token` is the cross-tenant super-admin bearer and the only credential `/admin` accepts;
+  empty closes `/admin`.
+- Empty OAuth client credentials make a provider unconfigured instead of failing mid-consent.
+- `paused_providers` / `paused_provider_messages` pause provider services this deployment cannot
+  serve; malformed JSON fails at boot, and removing an id restores the provider with no reconnect
+  (`interface/api.md` § `503 provider_paused`).
+- `promo_grant_micro` = 0 pauses new signup grants without changing balances.
+- `blocked_email_domains` is a sign-in and team-creation speed bump, not a substitute for suspending
+  a user.
+- `run_proof` empty refuses shared-key local runs while owner-key runs keep working.
+- `connect_demo_enabled` gates the developer OAuth test page; leave it off on public deployments.
+- `email_from` must use a domain verified with the operator's mail provider.
+- `TREG_PLATFORM_PROVIDERS` is the shared-serving allow-list; most providers also need a platform
+  key, but a `platform_auth: anonymous` endpoint needs only the allow-list.
+- `TREG_PLATFORM_DAILY_CAP_USD` is the default per-UTC-day shared-provider limit for a team without
+  its own (0 = none); the team's setting wins either way.
+- `TREG_OAUTH_BILLED_PROVIDERS` names OAuth providers whose upstream bill lands on the operator;
+  own-app connections are never metered by it.
+- `TREG_ROUTED_DISCOVERY` steers discovery to routed tools without making endpoint ids uncallable.
+- `TREG_SEARCH_EXPERIMENT` ([find](../architecture/find.md)) and
+  `TREG_FIND_ENGINE` ([find](../architecture/find.md)) are their own kill switches.
+- `TREG_REQUIRED_EXTENSIONS` names installed [policy extensions](../architecture/policy-extensions.md)
+  so a build that lost one fails to start instead of serving without it.
+- `TREG_PARAM_CHECK` is `log` (the default; any value but `refuse` reads as it) or `refuse`. Log
+  mode relays a catalog request that breaks a declared type, enum or range as before and logs a
+  `catalog_parameter_would_refuse` line; read those lines before turning on `refuse`, which answers
+  them 400 ([proxy model](../architecture/proxy-model.md#catalog-request-checks)).
+- `TREG_TIME_ORDERED_IDS` (off by default) makes new ledger entry, credit block and call ids
+  time-ordered (UUID version 7) instead of random; old rows keep their ids, and turning it off
+  returns new ids to random ([data model](../architecture/data-model.md#callrecord-and-ledgerentry-indexes-are-throughput)).
 
-Five more `TREG_PLATFORM_KEY_*` env vars beside the originals, and the providers must ALSO be in
-`TREG_PLATFORM_PROVIDERS` (both halves, or tier 4 refuses):
+Credentials stay in the deployment secret store.
 
-- `TREG_PLATFORM_KEY_COINGECKO` — PRO key; billed $0.00029/credit
-- `TREG_PLATFORM_KEY_MARKETSTACK` — billed $0.000999/call against a 10,000/mo vendor cap
-- `TREG_PLATFORM_KEY_FINNHUB`, `_TWELVEDATA`, `_TIINGO` — FREE-tier keys serving $0 trial pools,
-  capped per team per day from fx.yaml (`treg_trial`). These are free accounts: if one is
-  terminated, the pool dies gracefully (calls refuse, nothing bills) — replace the key or demote
-  the provider to own-key-only by removing it from the allow-list.
+**Public host aliases.** `TREG_PUBLIC_HOST_ALIASES` is the complete JSON list of extra hostnames
+accepted for social-login callbacks, MCP hosts, origins and token audiences, the hub self-relay
+guard, and the host of invite-email links and Stripe return URLs; setting it replaces the list.
+Those links never take any other `Host`: `routers/auth_helpers.trusted_public_base` falls back to
+`TREG_PUBLIC_URL`, so a forged header cannot send an invite token elsewhere. It does not change `TREG_PUBLIC_URL`, canonical links or
+provider-connect callbacks. Register each alias's `/auth/google/callback` and
+`/auth/github/callback` with the OAuth clients first, and list it in Turnstile's widget hostnames
+(a non-empty `TREG_TURNSTILE_HOSTNAMES` overrides the server-side fallback and must list every
+host). Apply alias configuration before deploying code that consumes it.
 
-## Enrichment platform keys (2026-08-20)
+**Per-host OAuth apps.** `TREG_OAUTH_HOST_APPS` (a secret, JSON) lets a provider connect started on an
+alias use a different registered app for one `TREG_<APP>_CLIENT_ID` / `_CLIENT_SECRET` pair, for
+example a second Instagram app while it is in a platform's review. The callback stays
+`<TREG_PUBLIC_URL>/oauth/callback`, so register that URL with the second app. Keep an override
+while connections made through it exist: refresh and App Secret Proof read that app's secret from
+here, so removing it breaks those connections wherever either is needed. Reconnecting moves a
+connection to the app of the host the reconnect starts on.
+A host missing from `TREG_PUBLIC_HOST_ALIASES` never matches, and that is not a startup error,
+because services that read the same secret store may run without the alias list.
 
-Seven more slots (`TREG_PLATFORM_KEY_COMPANYENRICH`, `_OCEANIO`, `_PREDICTLEADS` — base64 of
-`api_key:api_token` —, `_FINDYMAIL`, `_BRANDDEV`, `_ICYPEAS`, `_LEADSFORGE`), all UNFUNDED at merge:
-declared in `render.yaml` and `config.py` so tier 4 can be turned on per provider by funding the
-account, setting the env var, and adding the service to `TREG_PLATFORM_PROVIDERS`. Ocean.io stays
-refused even with a key until `fx.yaml` gets a real `usd` rate (its plan price is not machine-readable).
-Tomba has NO slot on purpose: its data routes need a key+secret header pair and the platform-binding
-path injects one value — wire a paired platform binding before offering tomba on tier 4.
+**Admin port.** `TREG_ADMIN_PORT` makes the server listen on a second port and serve `/admin/...`
+only there ([super-admin](../architecture/super-admin.md#authorization)). Never publish it; point
+the operator console at it over the private network before setting it. It must differ from `PORT`.
 
-## Creator-data platform key (2026-08-21)
+**Client address.** Per-IP limits need an address the client cannot write. Behind Cloudflare set
+`TREG_CLIENT_IP_HEADER=cf-connecting-ip`; otherwise set `TREG_TRUSTED_PROXY_HOPS` to the number of
+proxies appending to `X-Forwarded-For` (0 when clients connect directly). Each process logs
+`event=client_ip_sources` once and `event=client_ip_header_missing` when the configured header does
+not arrive ([multi-tenancy](../architecture/multi-tenancy.md), "Client address"). For an authorized
+security test or a probe that must not be throttled, list its addresses in
+`TREG_RATE_LIMIT_EXEMPT_IPS` for the engagement and remove them after; the setting is read at startup.
 
-`TREG_PLATFORM_KEY_INFLUENCERSCLUB` — the dashboard API key (a JWT), sent as `Authorization: Bearer`.
-Declared in `config.py` and `render.yaml`; the catalog's 12 priced routes are platform-eligible
-(`fx.yaml` $0.598/credit = our own $299/mo-for-500-credits plan, bought 2026-08-21; the public
-page's "as low as $0.23" is the top of the volume slider, not what we pay. Every per-route credit
-count was observed live). The account is FUNDED: set the env var and add `influencersclub` to
-`TREG_PLATFORM_PROVIDERS`. Mind the 60s gateway 504 on cold enrichment calls: under `per_success`
-settlement a 504 relays as a failure and settles at 0, but the vendor charged two of ours — a small,
-bounded leak on the 0.03 tier, worth watching in the first reconcile report.
+**Call events** ([call-events](../architecture/call-events.md)) need `TREG_CALL_EVENTS_URL` and
+`TREG_CALL_EVENTS_HMAC_SECRET` on every process that serves calls or settles async tasks. Keep the
+secret stable: changing it breaks every join across the change.
 
-## Crustdata and Aviato platform keys (2026-08-25)
+**Provider client codes.** A provider file's `client_header` is filled only once
+`TREG_CLIENT_ID_SECRET` is set on the processes that relay calls. Turn it on after the provider is
+ready to read the header, and keep the secret stable: changing it gives every team a new code at
+every provider.
 
-`TREG_PLATFORM_KEY_CRUSTDATA` and `TREG_PLATFORM_KEY_AVIATO` are funded pay-as-you-go keys. Add both
-services to `TREG_PLATFORM_PROVIDERS` to serve them on tier 4. Crustdata's platform binding also
-injects the provider metadata pin `x-api-version: 2025-11-01`; Aviato uses its normal Bearer header.
-The `fx.yaml` rates are the replacement costs configured on the accounts: Crustdata $150/500 credits
-($0.30), Aviato $10/1,000 credits ($0.01). Crustdata settles from `X-Credits-Used`; Aviato fixed and
-conditional prices are derived from the authenticated rate card plus request/response shape.
+**Provider partner names.** A provider file's `partner_header` is filled only once
+`TREG_PLATFORM_PARTNERS`, a JSON object of provider to name, holds the name that provider issued
+for the deployment's account. An extra account in `TREG_PLATFORM_ACCOUNTS` names its own
+`platform_partner` or sends none. A value that is not such an object, or a name that is not
+letters, digits, `.`, `_` and `-`, stops startup.
 
-## Exa platform key (2026-08-27)
+**Agent payments.** `TREG_AGENT_PAYMENTS_ENABLED` lets a caller with no treg credential pay a
+catalog call with MPP or x402. It needs `TREG_AGENT_PAYMENTS_SECRET` (32+ characters), at least one
+of `TREG_AGENT_PAYMENTS_MPP_ENABLED` / `TREG_AGENT_PAYMENTS_X402_ENABLED`, and each enabled rail's
+recipient address; the defaults are testnets. The web app and `treg-worker agentpay reconcile`
+refuse to start with one error naming every missing setting; other workers start without them, so
+the payment secrets belong on those two, and the Stripe key also wherever
+`treg-worker agentpay stripe-address` runs. A value of the wrong type still stops every process.
+On mainnet the x402 facilitator is Coinbase's
+(`TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.cdp.coinbase.com/platform/v2/x402`) and needs
+`TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID` and `_SECRET`, plus Base mainnet USDC as
+`TREG_AGENT_PAYMENTS_X402_ASSET` with `TREG_AGENT_PAYMENTS_X402_ASSET_NAME="USD Coin"`.
+Tempo's facilitator replaces it when `TREG_AGENT_PAYMENTS_X402_TEMPO_SETTLEMENT` names the Tempo
+address to pay out to: then `TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.tempo.xyz/v1/x402`,
+`TREG_AGENT_PAYMENTS_X402_PAY_TO` is the Base deposit address its `GET /supported` names, no CDP key,
+and Tempo's API key (scope `mpp:write`) as `TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY` or, when empty,
+the Tempo RPC key. No Base RPC is needed then: the reconciler asks the facilitator, not the chain.
+Switching an x402 rail that already took payments through another facilitator to Tempo's: keep
+`TREG_AGENT_PAYMENTS_X402_RPC_URL` set until its earlier `settling` and `credit` rows have cleared,
+or they wait on the chain reader for good.
+`TREG_AGENT_PAYMENTS_SETTLEMENT` is `wallet` (the recipients are treg's own wallet) or `stripe` (they
+are Stripe deposit addresses from `treg-worker agentpay stripe-address`; needs
+`TREG_AGENT_PAYMENTS_STRIPE_SECRET_KEY`, the key of the Stripe account with stablecoins enabled, or
+`TREG_STRIPE_SECRET_KEY` when that is the same account, and an explicit
+`TREG_AGENT_PAYMENTS_TEMPO_CURRENCY`). Tempo's hosted RPC takes `TREG_AGENT_PAYMENTS_TEMPO_RPC_URL`
+with `TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY`. x402 on Base mainnet through Coinbase's facilitator
+also needs its own `TREG_AGENT_PAYMENTS_X402_RPC_URL` (a paid node: the reconciler reads it at
+`TREG_AGENT_PAYMENTS_X402_BLOCK_TAG`, default `finalized`). Keyless traffic is capped by
+`TREG_AGENT_PAYMENTS_MAX_PAYMENTS_PER_IP_MINUTE`, `TREG_AGENT_PAYMENTS_MAX_QUOTES_PER_IP_MINUTE`
+(unpaid requests) and `TREG_AGENT_PAYMENTS_MAX_VERIFICATIONS_MINUTE` (payment and proof checks
+that reach a chain or facilitator, across all clients). The x402 sign-in-with-x proof names `TREG_PUBLIC_URL`, so it must be the
+origin agents call. See [agent payments](../architecture/agent-payments.md).
 
-`TREG_PLATFORM_KEY_EXA` is Jason's own Exa API key (dollar-metered, $20 signup credit + $10/month
-free tier; top up on the Exa dashboard). Add `exa` to `TREG_PLATFORM_PROVIDERS` to serve its nine
-routes on tier 4. Binding is the plain `x-api-key` header; no `fx.yaml` row because Exa prices in
-USD. Platform billing settles every call from the response's `costDollars.total`, so a 20-result
-search or a contents call with three content types bills exactly what Exa charged, not the catalog
-base. Verified on the dev server before merge: reserve $0.007 → settle $0.009 on a 12-result search.
+## Optional money admission
 
-## Worker commands and scheduled settlement
+Org pause, rate and concurrency admission is separate: see
+[org-flow-control](../architecture/org-flow-control.md) (its "Configuration, migration and
+rollback" section covers enabling it, Redis failure behavior and the retired
+`TREG_ORG_CONCURRENCY_*` settings).
 
-`treg-worker` (console script, `[server]` extra) hosts the scheduled maintainer commands -
-`capacity sweep` and `overflow verify --all` (see `ops/capacity.md`). `render.yaml` describes only the
-first as a cron service (`treg-capacity-sweep`, hourly), with the DB URL, Fernet key and every
-`TREG_PLATFORM_KEY_*` pulled from the web service via `fromService`.
+`TREG_MONEY_ADMISSION_ENABLED` (default off) queues same-org balance work in a shared Redis lease
+before the money session opens. Enabling it requires `TREG_KV_URL`, and every participating web
+and money-worker process must use the same store and rollout settings; no migration is needed.
+`TREG_MONEY_ADMISSION_ORG_IDS` selects an opt-in subset (`[]` = all orgs). Wait, lease and retry
+semantics are in [money](../architecture/money.md#optional-admission-before-the-settlement-session).
 
-> **`render.yaml` is not applied (checked 2026-09-02).** No Render Blueprint is registered for this
-> repo - the web service, both cron jobs and the database were made in the dashboard, the web
-> service has auto-deploy off, and the live environment has drifted far from the file (87 variables
-> live vs 24 in the file; `TREG_OVERFLOW_MODE` is `on` live and `off` in the file). Treat the file
-> as a statement of intent until a Blueprint is registered - and register one only after the file
-> has been reconciled to the live services, because a Blueprint sync overwrites what it manages.
-> The overflow re-verify cron (`treg-overflow-verify`, Mondays 06:00 UTC, dashboard-made, command
-> `treg-worker overflow verify --all && treg-worker overflow sync` since 2026-09-08 - before that
-> `verify --all` alone, so its stamps never opened or decayed a route until someone synced by hand)
-> is deliberately absent from the file for that reason.
+`TREG_MONEY_EMPTY_MARK_TTL_S` (default `0`, off) is the lifetime in seconds of the balance-empty
+mark: a team refused for its balance is refused again from a mark in the key-value store, before
+the admission lease and the database, until a credit clears the mark or it expires
+([money](../architecture/money.md#the-balance-empty-mark)). It needs no migration and is safe to
+turn off at any time: marks already written expire on their own. Use a few seconds (10 at
+most); the value is also the longest a team can keep being refused after money arrives if a
+clear is lost. Set it on
+every process that moves money (web and workers) with the same `TREG_KV_URL`: a process with it
+off credits a balance without clearing the mark, which then waits out its lifetime.
 
-**Running the overflow routine by hand** (until a Blueprint schedules verify → sync): two one-off
-jobs on the verify cron service, in order - `render jobs create <cron-id> --start-command
-"treg-worker overflow verify --all"`, then the same with `overflow sync` - and read the
-`verified N, failed N, inconclusive N, aggregator errors N, skipped N` line of the first and the
-`enabled` count of the second. Verify only
-stamps; sync is what opens routes.
+`TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose free platform calls (untagged, or
+with tags no tag budget limits) skip the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
+`TREG_HOLDLESS_FREE_ALL_ORGS` (default `false`) does the same for every org except those in
+`TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`, which never skip the hold. To put one org back on the hold
+path, add it to `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`; removing it from the list works only while
+the all-orgs switch is off. No migration is needed.
 
-Pricier routes need no special run since 2026-09-08: a route that is enabled or was stamped
-before renews under `--renew-max-usd` (default $1), which covers Influencers Club's $0.66
-enrichment and the 3¢–65¢ routes the 2¢ cap had let decay; the whole run is bounded by
-`--budget-usd` (default $15). The 2¢ `--max-usd` only gates never-verified pairs under `--all`.
-A one-off `--only <provider>` run (comma-separated IDs) is still the way to bring a newly seeded
-provider in mid-week: `treg-worker overflow verify --only influencersclub`, then `overflow sync`.
-Email enrichment for Influencers Club has no test request and stays unverified. A verification
-run alone does not enable routes.
+`TREG_MONEY_ALLOWANCE_ORG_IDS` (default `[]`) lists orgs whose eligible metered calls spend from
+a standing allowance instead of one hold per call ([money](../architecture/money.md), "Allowance");
+`TREG_MONEY_ALLOWANCE_ALL_ORGS=true` puts every org on it instead, and
+`TREG_MONEY_ALLOWANCE_EXCLUDED_ORG_IDS` (default `[]`) keeps the orgs it lists off either way, so
+one team is taken off without turning the rest back. Every listed org's calls that keep their own
+hold are counted by reason in one `allowance_skips` line per reason a minute per process; the orgs
+in `TREG_MONEY_ALLOWANCE_ORG_IDS` also get `allowance_skipped` lines of their own. The allowance needs `TREG_KV_URL` and PostgreSQL, and is ignored on SQLite. `TREG_MONEY_ALLOWANCE_CHUNK_MICRO` is what a refill brings the counter up
+to, `TREG_MONEY_ALLOWANCE_FRESH_S` how long a refill keeps admitting calls, and
+`TREG_MONEY_ALLOWANCE_LINGER_MS` how long finished calls wait to share one insert.
+`TREG_MONEY_ALLOWANCE_REFILL_WINDOW_S` (default `0`, off) sizes a refill to what the team took
+from its counter over that many seconds instead (at most twice what it took since the last
+refill), never below the chunk; the allowance hold then carries at most
+`TREG_MONEY_ALLOWANCE_REFILL_MAX_MICRO`, at most `TREG_MONEY_ALLOWANCE_REFILL_BALANCE_PERCENT` of
+the team's balance and at most that share of what its daily cap has left, and a call on the
+exact path that the balance alone cannot pay for gets the counter back first when it holds
+enough to make up the difference. A window longer
+than `TREG_MONEY_ALLOWANCE_FRESH_S` buys nothing more. Processes started with it back at `0`
+refill to the chunk again, with nothing else to undo, and processes of different settings can
+run side by side. With the switch off, removing an id
+returns that org's new calls to the hold path at once; no migration is needed. With the switch
+on, removing an id only stops its own skip lines: the org stays on, and counted, until it is excluded. The allowance's
+background loop (`application/allowance_sweep.py`) applies queued charges to the ledger and
+closes idle allowances. It runs in the `all` and `control` roles and is two more consumers of
+the `background` pool, which is two connections larger per process for it: the pass, and the
+lane that folds the stalest starved team beside it. A `TREG_DB_POOL_OVERRIDES` that sets
+`background.pool_size` must leave room for both, or the lane waits for a slot the pool's other
+consumers hold. At most
+`TREG_MONEY_ALLOWANCE_FOLD_SHARDS` processes (default 4) fold at once, each over its own share of
+the teams; raise it when the queue's oldest charge keeps growing and the database has room, or
+set `1` to go back to one process folding every team. The listing it folds by needs revision
+`0126`, so a build from before it cannot be deployed again once `0126` has run (its `upgrade`
+refuses the newer schema): withdraw the shares with `1`, or with a forward release that reverts
+the code and keeps the revision; request processes do
+not fold, so a deployment that turns the allowance on must run at least one process in one of
+those roles. A queued charge is applied as it stands: a fold does not ask the ledger whether
+its call was settled before. What makes that true is the charge writer, which takes back a
+charge it re-queued for a settled call, so an upgrade to this behaviour from a build whose
+writer did not do that is done in this order: stop every process of the earlier build and let
+its transactions in flight end; run `python -m treg upgrade` (revision `0114` removes any such
+row left queued); start the new build. The order matters: an earlier process still serving
+calls after `0114` has run can queue another such row, the revision does not run a second
+time, and the new build's fold would charge that call twice. Where every process already runs
+a build with the writer's cleanup, no such row can be queued any more and the upgrade needs no
+stop. The
+allowance trusts the store to keep the writes it acknowledged for as long as the server
+runs. A server that starts again (a restart that dropped its last writes, a restore from a
+snapshot, a promoted replica) is recognised by its `run_id`: every counter built before is
+discarded and rebuilt by the next refill. Nothing needs doing then, on two conditions.
+Every process that serves calls runs a build with this check: an earlier one does not look
+at the run and spends from a counter that went back until a newer process touches it. And
+the store runs the counter's scripts, which call `INFO`: it must permit `INFO` inside a
+script (some managed offerings refuse it there whatever the ACL grants) and allow it to the
+store's user (ACL category `@dangerous`); where it does not, no counter operation answers
+and every call takes the hold path. After a restart a team whose credit was all in its hold
+is refused until the idle close returns it, since no refill can add the chunk a new counter
+is built from. While processes of an earlier build share the store with newer ones, a
+counter an earlier process builds is discarded by the next newer one that touches it: each
+time, a chunk waits in the hold for the idle close. A freeze an earlier process wrote is
+kept.
 
-Aggregator keys
-(`TREG_OVERFLOW_KEY_ORTHOGONAL` / `_MONID`) are dashboard-managed on the web service and flow the same
-way. `TREG_OVERFLOW_MODE` (`off` default | `shadow` | `on`) and `TREG_OVERFLOW_DAILY_BUDGET_USD` (code
-default 20; production sets its own value in the private Blueprint)
-govern the overflow child cycle (`ops/capacity.md`); the keys serve nothing while the mode is `off`.
+Not recognised: a server that goes back to older data WITHOUT starting again (a reload in
+place; a server that kept running, took older data from another primary and became primary
+again), and a restart while processes of an earlier build still serve calls. Either can
+admit the same money twice, with no bound on amount or time while the allowance stays on,
+and what a team's credit cannot cover is the platform's cost. After such an event, take every
+team off: `TREG_MONEY_ALLOWANCE_ALL_ORGS=false` and `TREG_MONEY_ALLOWANCE_ORG_IDS=[]` together
+(emptying the list alone leaves every team on while the switch is on). Put a team back, or turn
+the switch on again, only when all of these can be seen:
 
-`treg-worker asynctasks settle` is the second cron command. `treg-asynctasks-settle` runs every two
-minutes with the database URL, provider allow-list, and MiniMax/OpenRouter/Replicate platform keys
-inherited from the web service. It never originates money; it only completes request-path holds.
-Candidates are claimed by conditional update only after acquiring a concurrency slot. Each claim
-has a 60-second lease and an attempt-version fence; processing is bounded to 30 seconds and network
-polling to 10 seconds. Consecutive errors back off to 15 minutes. Caller terminal polls can complete
-the original hold before cron. Migration `0019` adds the failure counter with a server default;
-run the normal pre-deploy upgrade before either the web service or cron uses the new code.
+- every process that serves calls has restarted with every team off (the settings are read
+  per process, so one still running the old value keeps admitting from the counter);
+- calls admitted before that have ended and their charges are written. A process that still
+  runs logs when it could not confirm call charges and when they are written; the team having
+  no `callcharge` rows shows only that the queue in the database is empty. A process that
+  exited with unconfirmed charges took them with it, and no later log or row shows that:
+  compare the team's calls with its `settle` entries for the interval;
+- the team has no `hold` row with `allowance` set (the idle sweep closes it once no refill has
+  stamped it for the hold lifetime plus its margin);
+- the team's counter in the store has been retired or has expired. With every team off no
+  call reaches a refill, so nothing else removes it; the sweep retires it after closing the
+  hold, and that write is not retried. A counter still there when the team is back on is
+  replaced by the first refill, which does not count what it shows.
 
-## A `src/treg/infra/db.py` change needs a Postgres-shaped deploy plan
+When only some teams' counters were affected, list those teams in
+`TREG_MONEY_ALLOWANCE_EXCLUDED_ORG_IDS` instead and remove them from
+`TREG_MONEY_ALLOWANCE_ORG_IDS`, with the same restart of every process that serves calls and the
+same checks for each before taking it out of the exclusion list. An exclusion wins over the
+switch and the list, but a process built before the exclusion list existed reads only
+`TREG_MONEY_ALLOWANCE_ORG_IDS`, and keeps admitting a team still named there.
 
-SQLite cannot catch this class: it has no connection pool and no lock queue. Two rules, both from the
-2026-08-15 outage (an ALTER on `callrecord` queued behind live traffic, every new query queued behind
-the ALTER, both instances starved, and the shared Postgres stayed wedged until a database restart):
+Raising `TREG_MONEY_ADMISSION_WAIT_S` lengthens no other timeout: Redis command budgets, the
+upstream `call_timeout_s`, hold age (`call_timeout_s + hold_grace_s`), CLI, local-proxy and MCP
+client timeouts, the async settlement worker's processing deadline, hub and Arena deadlines and the
+hosting edge all stay as they are, so a long queue can outlive its caller or its hold. Longer queues
+hold more pending requests without adding a hot org's transaction throughput. Roll out by comparing
+`money_admission_gauge` waits, fallback and lease-loss counters against the disabled baseline for a
+small org set; disabling restores the database path, which remains authoritative throughout.
 
-- Alembic migrations run with `lock_timeout = 5s` and `statement_timeout = 120s` (set in `env.py`,
-  Postgres only). A contended
-  deploy therefore FAILS CLEANLY — prod keeps serving the old code — and the right response is to
-  redeploy at a quieter moment, not to raise the timeout.
-  **The one sanctioned exception is `CREATE INDEX CONCURRENTLY`, and only in its own revision.**
-  The 5 s floor exists because an `ALTER` takes `ACCESS EXCLUSIVE`: it queues behind live traffic
-  and every new query then queues behind IT — the 2026-08-15 wedge. A concurrent index build is not
-  in that class. Its `SHARE UPDATE EXCLUSIVE` conflicts with neither `SELECT` nor
-  `INSERT`/`UPDATE`/`DELETE`; it blocks no reads or writes while it builds, and a statement WAITING
-  for it holds nothing and blocks nobody. What it does contend with is **autovacuum**, which takes
-  the same lock and runs constantly on a large, write-heavy table — 0020 died on
-  `LockNotAvailableError` in 5 s against exactly that, on the first try, at 00:37 UTC. Such a
-  revision raises both timeouts inside its `autocommit_block` and restores `env.py`'s values before
-  the block ends; it must not raise them for anything else in the same revision.
-  **A killed concurrent build leaves an INVALID index** — present in `pg_class`, unusable by the
-  planner, and never repaired — so a rebuilt-by-hand `IF NOT EXISTS` silently skips it and the scan
-  it was meant to remove stays, with nothing failing. 0020's first attempt left exactly that. Such a
-  revision therefore checks `pg_index.indisvalid` per index: valid ⇒ skip, invalid ⇒ drop
-  concurrently and rebuild, absent ⇒ build.
-  **Merging a revision breaks the crons before the web deploy applies it.** The three cron services
-  auto-deploy from `main` while the web service does not, so between the merge and the pre-deploy
-  they run new code against the old schema and `verify_db` refuses them (`Database schema revision
-  N is behind this build`). It is bounded and self-correcting, and it cannot be rolled back by
-  pinning a cron to the old commit — Render refuses `deploys create --commit` on a cron job. Deploy
-  the web service IMMEDIATELY after merging a revision, or revert the merge.
-- The pools are per instance and a rolling deploy runs two: keep the SUM of `pool_size +
-  max_overflow` across every entry in `POOL_SPECS` such that DOUBLE it stays under the database
-  plan's connection ceiling. A guard test pins this and counts all three deliberately — splitting
-  one pool into three protects the API and is also a way to walk back into this outage.
-- A new class of work gets a POOL, not a semaphore: "the maker you import decides what you can
-  exhaust" replaces "the author remembers to bound themselves", which is the rule that failed.
-  `tests/test_db_pool_isolation.py` pins which maker each module reaches for.
+`tests/test_money_admission_postgres.py` and `scripts/bench_money_admission.py` need disposable
+loopback services via `TREG_TEST_DB_URL` and `TREG_TEST_KV_URL` (skipped without them); the bench
+requires database names starting `treg_admission_test` and resets that schema. Its timings are
+local synthetic evidence, not deployed throughput.
 
-If a deploy fails with a lock timeout in the logs, that is the mechanism working. If the database
-itself stops accepting connections, restart the POSTGRES resource, not the web service — an app
-restart cannot release server-side slots (learned the hard way).
+`scripts/bench_money_scaling.py` takes the same two services and the same database-name guard. It
+runs the reserve and the settle of each call from separate OS processes and prints, per process
+count, one team's throughput, latency and database statements per call (BEGIN and COMMIT
+included), then checks the ledger.
+Use it to see whether a change lets a team's throughput grow with processes; its timings are
+local synthetic evidence too.
 
-Kitt AI platform serving requires `TREG_PLATFORM_KEY_TRYKITT` and `trykitt` in the
-platform-provider allow-list. `render.yaml` declares the secret on the web service
-and passes it to the capacity worker. Adding the code does not enable the provider
-on an existing deployment or copy a local `.env` key to production.
+## Safe local mode
 
+`single_user` and `single_user_token_file` support `curl {BASE}/selfhost.sh | sh`: the serve
+pre-phase creates the local identity and team and writes a stable 0600 token, re-minted only if
+the file is deleted. Gated by `single_user_ok`, which requires a local SQLite database and a
+loopback `public_url`, so a stray `TREG_SINGLE_USER=true` on a public deployment does nothing.
+`email_dev_mode` exposes a login code only on local SQLite; hosted deployments leave it false.
 
-The ContactOut server platform-key slot (`TREG_PLATFORM_KEY_CONTACTOUT`) is forwarded to the
-worker by `render.yaml`. The provider allow-list still controls serving; see
-[ContactOut](../architecture/contactout.md) for informational capacity checks.
+## Web service and building
 
-Arena adds one `arena_insights.worker` consumer to the background pool (default total nine).
-Its public snapshot endpoint makes a single primary-key read on the API pool; aggregation remains
-on the background worker. The default per-process budget is now 27 slots; with two workers and
-two instances a rolling deployment can reach 108. Existing deployment overrides remain necessary
-for the 103-connection plan; this merge does not alter production overrides.
+`GET /app`, the catalog pages and shared links serve the Vite-built Vue application; there is no
+frontend switch, so a frontend rollback is a deploy of the previous build. Run
+`bash scripts/build-dashboard.sh` before building a Python package: Hatch's build hook rejects a
+wheel or sdist without the dashboard entry. Node and npm are build tools, not runtime services.
+Hosted-page MP4 demos are excluded from wheels and sdists. The Hatch target exclusions in
+`pyproject.toml` keep worktrees, plans, evidence, databases and env files out of public artifacts;
+release validation inspects both archives, because a clean Git diff alone is not sufficient.
+
+`TREG_FRONTEND_DEV=true` serves the authored entry through Vite on port 5173 and is accepted only
+with SQLite and a loopback public URL (`scripts/dev-local.sh up` manages both). For previews from
+another device, build the dashboard and run with `TREG_FRONTEND_DEV=false`. A feature flag set in the
+calling shell reaches the dev server only through `dev-local.sh`'s passthrough list (tmux sessions
+inherit the tmux server's environment); add a flag there to pass it through. The browser tests'
+server runs on a port Playwright finds free each run (`TREG_E2E_PORT`).
+
+[`deploy/render.example.yaml`](../../../deploy/render.example.yaml) is a generic self-hosting
+example (one web service, one PostgreSQL database, build with `bash scripts/build-web.sh`, run
+`python -m treg upgrade` before serving, health check `/meta`). It is not the hosted Blueprint.
+
+### Build from the lock file
+
+A deployment built from a checkout must install the dependency set `uv.lock` records, which is the
+set CI tests (`uv sync --locked`). `pip install ".[server]"` does not read the lock: it resolves
+every open range in `pyproject.toml` afresh, so a build made after a dependency publishes a breaking
+release ships that release with no commit here, and the suite that passed on the lock proves nothing
+about it. `--locked` refuses a stale lock instead of resolving, `--no-dev` leaves test tooling out,
+and `--active` installs into the virtual environment the platform activated. Every process sharing a
+database (web and scheduled workers) must build the same way. Render's bundled `uv` is older than
+`[tool.uv] required-version` accepts; set `UV_VERSION` on the service. Upgrading a dependency is a
+`uv lock --upgrade-package <name>` commit that CI tests first. The published wheel carries no lock,
+so a wheel operator pins versions in their own requirements.
+
+**Release order.** The served installer installs the CLI from PyPI, so a server change that needs a
+new CLI ships only after that CLI is released. After a release is on PyPI, set `TREG_CLI_LATEST_VERSION` to it so
+older CLIs are told to update; set `TREG_CLI_MIN_VERSION` when a server change stops an older CLI
+from working. A binary version there must be the one the stable channel serves, since a Python
+CLI's update moves it to stable (a prerelease such as `1.0.0-beta.7` is shown as written), and only
+makes sense with `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100: below it, the rest of the Python CLIs
+update into the Python CLI again and keep being told.
+
+**The binary CLI** is released by pushing a `v1.2.3` tag (`v1.3.0-beta.1` for beta), which runs
+the `CLI release` workflow; it needs the `cli-release` environment's `MINISIGN_SECRET_KEY` (an
+unencrypted Ed25519 key from `minisign -G -W`, plus `-E` on minisign 2) and the `TREG_UPDATE_KEY`
+variable (its public key line). A channel whose version the operator names
+(`TREG_CLI_BETA_VERSION` for beta, `TREG_CLI_STABLE_VERSION` for stable) moves only when the
+operator moves it; one left empty, or at a 0.x value, follows the newest GitHub release
+([cli-binary](../interface/cli-binary.md)). A download mirror needs the `cli-mirror` environment
+(variables `R2_ENDPOINT` and `R2_BUCKET`, secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` for
+an S3-compatible bucket served publicly) and `TREG_CLI_MIRROR_BASE_URL` naming where that bucket's
+`cli/v{version}` is served; copy any release published before with the `CLI mirror` workflow, and
+name a version on a channel only once its copy is there.
+
+## Audit, archive and spool back-pressure
+
+`audit.record_call` enqueues rows off the request path; one batching writer per process drains them
+through the background pool. `_MAX_PENDING` bounds queued rows, so overload sheds audit instead of
+growing memory. A rejected batch retries row by row; unknown model fields are dropped with an error
+log rather than discarding the record.
+A batch holds each named team's guard shared and leaves out the rows of a team that is gone or
+being deleted ([data-model](../architecture/data-model.md), "Call-path tables have no foreign key
+to `org`").
+
+Archive recording has independent task-count and byte limits (`_MAX_PENDING_BYTES` for database
+writes, `archive_r2_max_pending_bytes` for object-store work). These are admission budgets, not an
+RSS ceiling: SDK buffers and compression need additional headroom.
+
+Spooled settlement evidence (`spooled_response`, proxy-model.md) writes large metered answers to the
+process temp directory: `TREG_SPOOL_BUDGET_BYTES` bounds disk use per process, `TREG_SPOOL_MAX_BYTES`
+one answer, `TREG_SPOOL_PARSE_CONCURRENCY` transient parse memory (up to about three times the body
+each), and `TREG_SPOOL_DIR` overrides the directory. Size the budget against the host's ephemeral
+disk: a platform that evicts an instance over its local-storage allowance turns an oversized budget
+into a restart.
+
+## Worker commands
+
+`treg-worker` (console script in the `[server]` extra) hosts scheduled commands without importing
+the database stack into the light `treg` CLI. Each calls `verify_db()` first and needs only its own
+job's credentials. `treg-worker --help` lists them; what follows is what a scheduler must know.
+
+Unlike active commands, `treg-worker compare collect` remains a compatibility no-op: it accepts
+`--max-seconds`, skips database setup, prints `{"status": "removed"}` and exits successfully.
+
+- **Analytics rollups.** `catalog stats`, `spend rollup` and `usage rollup` exist so no web process
+  aggregates `callrecord` beside the money path; `callrecord` is read only through the cursors they
+  own. Run them every few minutes. A first run backfills over as many runs as `--max-rows` needs.
+  If `usage rollup` stops, reports read the tail after its cursor live and slow down as it grows;
+  deleting `callusagecursor` returns reports to the live aggregate, but suspend the schedule first,
+  because the next run clears the old rollup and backfills again.
+- **`tagspend rollup`** rolls closed UTC days of settled tag spend into `TagSpendDay`, which the
+  monthly tag spend cap reads instead of the month's tag rows. Run it hourly. Its first run starts at
+  the first day of the current month; `--max-days` caps one run. A run rolls nothing while a client
+  transaction older than the run is still open after `WAIT_S` (`waiting` in its output). Its
+  database role must see every session's transaction start (superuser or `pg_read_all_stats`): a
+  session it cannot see counts as open, so without that it keeps waiting. If it stops
+  or keeps waiting, the cap reads the days after its cursor from `tagspend` and slows down as they
+  grow; it never counts less.
+- **`catalog stats`** also repairs marked endpoint/day buckets within `--max-dirty-buckets`,
+  `--max-repair-seconds` and `--bucket-timeout-seconds` (zero pauses repairs, not folding). Web
+  readers read only these summaries: missing or stale worker evidence shows reliability as
+  unmeasured, and the reader logs `endpoint stats fold unavailable`. A persistently failing bucket
+  needs investigation, not unlimited time. Writers older than the summary schema must be retired
+  before a historical correction, or their unmarked changes need another one. `repair_pending > 0`
+  on active buckets is normal.
+- **`rankings refresh`** rebuilds /rankings from `endpointdaystat`, as its own job so a failure only
+  leaves rankings a run older.
+- **`capacity sweep`**, **`overflow verify`** (spends real money) and **`overflow sync`**: see
+  [capacity](capacity.md); verify must be followed by sync. The sweep reads
+  `TREG_PLATFORM_OPENROUTER_MANAGEMENT_KEY` and `TREG_PLATFORM_FISHAUDIO_WORKSPACE_ID` when those
+  balances should be observed.
+- **`asynctasks settle`** completes durable holds for asynchronous upstream operations. Where
+  teams spend from an allowance it needs `TREG_KV_URL` too: a task that settles past its hold
+  freezes its team's counter, and without the store the job cannot. Every worker command
+  waits a bounded time before it exits for the freezes it owes (a hub check settles child calls
+  too), waking any that were pausing before another attempt, and says on stderr how many it
+  lost.
+- **`billing reconcile`** checks the top-ups Stripe collected against the ledger
+  ([money](../architecture/money.md), "Reconciliation against Stripe"); run it at least daily with an
+  overlapping `--hours`. It exits 1 on a gap and posts to `TREG_OPS_SLACK_WEBHOOK_URL` when set.
+- **`billing autotopup-blocked`** posts the paying teams whose auto top-up is held against their wish
+  ([money](../architecture/money.md), "An operator hears when a team's own settings refuse it"); run
+  it hourly with `TREG_OPS_SLACK_WEBHOOK_URL` set. It reads `callrecord` outside the rollup cursors,
+  but only per team through `(org_id, created_at)`, two hours of each team already below its
+  threshold, so a run reads no more rows than those teams sent. It reads the replica when the
+  read database URL is set, pages the candidates by id, and takes one short transaction per team.
+  With `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` set it also emails each posted team's owner (money.md,
+  same section), from that sender with `TREG_AUTOTOPUP_BLOCKED_EMAIL_REPLY_TO`, through
+  `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY`, a key allowed to send from the sender's domain; its outcome
+  goes to stderr as one JSON line.
+- **`lifecycle free-credit-used-up`** emails the owners of teams that never bought credit and are
+  refused for balance ([lifecycle email](../architecture/lifecycle-email.md)); run it hourly with
+  `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
+  set. A run reads the replica when the read database URL is set and prints one JSON line of counts
+  per step.
+- **`arena insights`** needs the archive object-store settings when R2 reads are on.
+- **`showcase activity`** is needed only where the showcase leaderboard is served.
+- **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are
+  off until `TREG_MEDIA_STORE_ENDPOINT`, its keys, `TREG_MEDIA_STAGING_BUCKET` and
+  `TREG_MEDIA_PUBLIC_BUCKET` are set (SECURITY.md, "Picture storage"); `TREG_MEDIA_BASE_URL` empty
+  means treg serves the bucket at `/media-files/`.
+- **`idempotency prune`**: hourly. Deletes expired retry answers for every team and drops a live
+  row's copy of an answer the archive holds (`--skip-trim` keeps copies). On PostgreSQL a second
+  instance answers `busy` and does nothing (a session advisory lock on a connection of its own, so
+  a one-connection API pool is enough); on SQLite there is no such lock and the scheduler must keep
+  to one run at a time. The trim stops after `--trim-max-seconds` (1500 s), also inside a page,
+  and the next run resumes after the last row it decided (`Ephemeral` namespace `idempotency`,
+  saved after every committed page, never by `--dry-run`; `--trim-after` overrides). Exits nonzero
+  only on an incomplete prune; a negative `--trim-after` or a time budget that is not a finite
+  positive number is refused before anything runs.
+- **`archive retain`**: does nothing until `TREG_ARCHIVE_RETENTION_ENABLED=true`; `--dry-run` counts
+  what it would delete either way. Each run stops at `TREG_ARCHIVE_RETENTION_MAX_SECONDS` and the
+  next resumes from its cursor (also after `TREG_ARCHIVE_RETENTION_MAX_KEYS` deletions); a second
+  instance answers `busy` and does nothing (a session advisory lock: connect the worker to
+  PostgreSQL directly, not through a transaction-mode pooler); run one at a time, with the archive object-store settings
+  when R2 writes are on. Objects of deleted rows go in a later run, once
+  `TREG_ARCHIVE_RETENTION_OBJECT_GRACE_S` (900 s) has passed ([archive](../architecture/archive.md),
+  "Row retention").
+- **`admin purge-evidence`** and **`admin purge-ad-clicks`**: daily. Without them expired rows stop
+  being shown or read but stay in the database.
+- **`hub check`** runs each live [hub](../architecture/hub.md) tool's `check.json` as its maker
+  (spending the maker's balance); health is derived from the last three runs.
+- **`jev xboost`** needs `TREG_JEV_TREG_TOKEN` (a member token, so its spend is an ordinary bill) and
+  `TREG_AI_GATEWAY_API_KEY`, also set on the web service for the visitor judge endpoint.
+- **`agentpay reconcile`** resolves agent payments whose settlement went unanswered (older than
+  `TREG_AGENT_PAYMENTS_RECONCILE_MIN_AGE_S`, default 300) from the chain, and with settlement
+  `stripe` records settled payments to Stripe. Run it every few minutes when agent payments are on;
+  it exits at once when they are off. **`agentpay stripe-address --network tempo|base`** creates one
+  reusable Stripe crypto deposit address and prints it (setup for settlement `stripe`; run once per
+  network).

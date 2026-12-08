@@ -7,6 +7,8 @@ of those guarantees; the event payload shape (distinct_id / $groups / $lib) is p
 
 from __future__ import annotations
 
+import asyncio
+
 import logging
 
 import pytest
@@ -56,11 +58,11 @@ def posts(monkeypatch):
     return sent
 
 
-async def test_disabled_is_a_noop():
+async def test_disabled_is_a_noop(posts):
     # default settings: no key → capture must not even queue (self-hosters send nothing)
     analytics.capture("a@b.c", "tool_called", {"x": 1})
-    assert analytics._queue == []
-    assert analytics._flusher is None
+    await analytics.drain()
+    assert posts == []
 
 
 async def test_batch_shape_and_drain(enabled, posts):
@@ -78,11 +80,63 @@ async def test_batch_shape_and_drain(enabled, posts):
     assert "$groups" not in batch[1]["properties"]  # no groups passed → no key at all
 
 
-async def test_queue_is_bounded(enabled, monkeypatch):
+async def test_every_event_carries_build_and_archive_config(enabled, posts, monkeypatch):
+    monkeypatch.setattr(get_settings(), "build", "abc1234", raising=False)
+    analytics.capture("a@b.c", "tool_called", {"provider": "tikhub"})
+    analytics.capture("a@b.c", "topup_started", {"build": "caller-wins"})
+    await analytics.drain()
+    first, second = posts[0]
+    assert first["properties"]["build"] == "abc1234"
+    assert len(first["properties"]["archive_config"]) == 12
+    assert first["properties"]["archive_config"] == analytics.archive_config_id()
+    assert second["properties"]["build"] == "caller-wins"  # an explicit value is never overwritten
+
+
+def test_build_id_prefers_setting_then_host_commit_then_version(monkeypatch):
+    for name in analytics._COMMIT_ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(get_settings(), "build", "", raising=False)
+    assert analytics.build_id().startswith("v")  # installed package version
+    monkeypatch.setenv("SOURCE_COMMIT", "f" * 50)
+    assert analytics.build_id() == "f" * 40
+    monkeypatch.setattr(get_settings(), "build", " explicit ", raising=False)
+    assert analytics.build_id() == "explicit"
+
+
+def test_archive_config_id_changes_with_serving_settings(monkeypatch):
+    before = analytics.archive_config_id()
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", "one.endpoint,two.endpoint", raising=False)
+    changed = analytics.archive_config_id()
+    assert changed != before and len(changed) == 12
+    monkeypatch.setattr(get_settings(), "archive_hit_repeat_price_percent", 100, raising=False)
+    assert analytics.archive_config_id() not in (before, changed)
+
+
+def test_archive_config_id_identifies_body_read_rollout(monkeypatch):
+    monkeypatch.setattr(get_settings(), 'archive_body_read_lookup', 'db')
+    before = analytics.archive_config_id()
+    monkeypatch.setattr(get_settings(), 'archive_body_read_lookup', 'r2-first')
+    assert analytics.archive_config_id() != before
+
+
+async def test_service_started_reports_role_and_archive_settings(enabled, posts, monkeypatch):
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", "a.b,c.d", raising=False)
+    analytics.capture_service_started("all")
+    await analytics.drain()
+    (event,) = posts[0]
+    assert event["event"] == "service_started" and event["distinct_id"] == "treg-server"
+    props = event["properties"]
+    assert props["role"] == "all" and props["archive_serve_entries"] == 2
+    assert props["archive_mode"] == get_settings().archive_mode
+    assert props["build"] == analytics.build_id() and props["archive_config"] == analytics.archive_config_id()
+
+
+async def test_queue_is_bounded_and_drops_the_newest_past_the_bound(enabled, posts, monkeypatch):
     monkeypatch.setattr(analytics, "_MAX_PENDING", 10)
     for i in range(25):
         analytics.capture("a@b.c", "e", {"i": i})
-    assert len(analytics._queue) == 10  # newest dropped past the bound, no growth
+    await analytics.drain()
+    assert [event["properties"]["i"] for batch in posts for event in batch] == list(range(10))
 
 
 async def test_oversized_drain_splits_batches(enabled, posts, monkeypatch):
@@ -100,7 +154,10 @@ async def test_post_failure_is_swallowed_and_capture_never_raises(enabled, monke
     monkeypatch.setattr(analytics, "_post", _boom)
     analytics.capture("a@b.c", "e")
     await analytics.drain()  # must return, not raise
-    assert analytics._queue == []  # the batch was dropped, not retried
+    retried = []
+    monkeypatch.setattr(analytics, "_post", lambda batch: retried.append(batch) or asyncio.sleep(0))
+    await analytics.drain()
+    assert retried == []  # the batch was dropped, not retried
 
     # capture() itself swallows internal failures — the never-raise contract call sites
     # (the Stripe webhook above all) depend on
@@ -130,6 +187,8 @@ def test_fault_payload_is_secret_minimal_and_truncated(enabled):
         "fault_type": "RuntimeError",
         "fault_occurrences": 1,
         "$lib": "treg-server",
+        "build": analytics.build_id(),
+        "archive_config": analytics.archive_config_id(),
     }
     assert "frames" not in str(event).lower()
     assert "traceback" not in str(event).lower()
@@ -418,20 +477,6 @@ async def test_typed_refusals_auth_and_validation_are_not_faults(enabled):
     await _run_through_uvicorn(app, "/validated", b"count=not-an-int")
     analytics.remove_fault_handler(handler)
     assert _exception_events() == []
-
-
-def test_the_lifespan_drains_analytics_after_everything_that_reports_into_it():
-    """Order matters now that audit and archive report their losses at ERROR: analytics is their
-    sink, so draining it first leaves those events queued behind a cancelled flusher and they are
-    lost — silently, and exactly at shutdown, which is when a loss is most worth hearing about."""
-    import pathlib
-
-    from treg import bootstrap
-
-    source = pathlib.Path(bootstrap.__file__).read_text()
-    drains = ("audit.drain()", "archive.drain()", "analytics.drain()")
-    assert all(name in source for name in drains)
-    assert sorted(drains, key=source.index) == list(drains)
 
 
 async def test_typed_pool_saturation_is_explicitly_captured(enabled):

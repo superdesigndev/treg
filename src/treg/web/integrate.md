@@ -1,6 +1,6 @@
 ---
 name: treg-integration
-description: Integrate treg into your own product — give your users ~2,600 external API tools without owning the keys, and bill each of your customers for what they used. Covers MCP, CLI and HTTP, per-customer attribution, spend limits, and invoicing.
+description: Integrate treg into your own product — give your users {ENDPOINTS} external API tools without owning the keys, and bill each of your customers for what they used. Covers MCP, CLI and HTTP, per-customer attribution, spend limits, and invoicing.
 ---
 
 # Integrating treg into your product
@@ -9,8 +9,8 @@ You are a coding agent. A human has pointed you at this file because they want *
 product. Read this whole file before writing code — the billing section changes how you write the
 plumbing, so writing the plumbing first means rewriting it.
 
-**What treg is:** one base URL and one token that reach ~2,600 external API endpoints (SEO, SERP,
-backlinks, social, enrichment, ads, scraping) across ~40 providers, plus whatever the team registered
+**What treg is:** one base URL and one token that reach {ENDPOINTS} external API endpoints (SEO, SERP,
+backlinks, social, enrichment, ads, scraping) across {PROVIDERS} providers, plus whatever the team registered
 themselves. treg holds the provider credentials and injects them server-side; your caller makes the
 real upstream request and gets the provider's real response back. Calls served on treg's own key are
 metered per call from a prepaid balance at cost — **0% markup**.
@@ -49,16 +49,25 @@ GET {BASE}/catalog/endpoints/<id>              # params, method, example
 Two response headers matter on every call:
 
 - **`X-Treg-Cost-Micro`** — what this call cost, in integer micro-USD (1e-6 USD). Present only on a
-  metered call; absent means it ran on the team's own key and was not billed.
+  metered call; absent means it ran on the team's own key and was not billed. An idempotent replay
+  reports `0` and puts the first call's charge in `X-Treg-Original-Cost-Micro`. On a call that starts a
+  slow job it is the amount treg reserved, and the final charge can be higher or lower: when the job is
+  done, read `charged_micro` from `GET {BASE}/calls/<id>`.
 - **`X-Treg-Call-Id`** — a stable id for this call. **Store it on your side.** It is how you join
   treg's records to yours later, and it resolves via `GET {BASE}/calls/<id>`.
+  `GET {BASE}/calls/<id>/result` returns the stored response of a successful catalog call, so an
+  answer your code threw away after paying for it can be recovered.
 
 Neither lives in the provider's body, which treg relays unchanged — including its errors. A 4xx/5xx
 from the provider costs nothing. One request header matters when you resell with a budget:
 
-- **`X-Treg-Route-Max-Cost: <usd>`** — a hard ceiling for this one call. If the reserve would exceed
+- **`X-Treg-Route-Max-Cost: <usd>`** — a ceiling for this one call. If the reserve would exceed
   it treg answers **402** `error: route_max_cost` with `max_cost_micro` and `estimated_cost_micro`,
-  and nothing is charged. Direct calls have no default ceiling; only the header caps them.
+  and nothing is charged. Where the provider accepts a ceiling parameter, treg forwards the
+  remaining ceiling upstream so settlement cannot exceed it; a refusal from that parameter is a
+  non-2xx and costs nothing. For every other provider the header is a pre-reservation guard.
+  The reservation is the price at the requested size rounded up to the provider's billing block (one billed per 25 results holds a whole block for 5 rows), plus treg's margin, so catalog price × limit can fall short; when a provider's hold does not fit, `_treg.tried` names the hold and the ceiling left.
+  Direct calls have no default ceiling; only the header caps them.
 
 The catalog's `~$/call` figure is an estimate at the default page size: a `per_result` price with
 `unit: row` scales with your `limit`; with `unit: target` / `domain` / `keyword` it scales with how
@@ -73,10 +82,10 @@ Point your client at `{BASE}/mcp/` with `Authorization: Bearer <token>`. Tools: 
 
 Tokens come in two kinds and the difference will cost you an afternoon:
 
-- **Org-scoped** (`treg org agent-new <name>`) — belongs to one team, works as a bare bearer.
-  **Use this in a product.**
+- **Org-scoped** (`treg org agent-new <name>`) — belongs to one team, needs no `X-Treg-Org`:
+  send it as `X-Treg-Token` (REST) or `Authorization: Bearer` (MCP). **Use this in a product.**
 - **Identity** (`treg login`) — belongs to a *person*, who may be in several teams. Recent versions
-  pin it to the active team so it also works bare; an older or unpinned one answers
+  pin it to the active team so it also works without `X-Treg-Org`; an older or unpinned one answers
   `400 choose an org (send X-Treg-Org)`. If you see that, either send `X-Treg-Org: <slug>` or mint an
   org-scoped token instead.
 
@@ -98,7 +107,7 @@ A malformed bag is a `422` **before** anything is relayed, so it costs nothing.
 
 Do **not** expose the tag as an argument your LLM fills in. A model will omit it somewhere in a long
 chain, and a number you cannot reconcile is worse than no number. Your backend already knows which
-user a request belongs to and already sets the `Authorization` header — set the tag at that same call
+user a request belongs to and already sets the `X-Treg-Token` header — set the tag at that same call
 site:
 
 ```ts
@@ -163,8 +172,8 @@ These carry nothing about your treg account — no balance, no top-up link — s
 ```
 
 **Never proxy a treg error body to your end user blindly.** The team-level ones (`402
-insufficient_balance`, `429 platform_daily_cap_reached`) contain *your* balance and a top-up URL.
-Handle those yourself.
+insufficient_balance`, `429 platform_daily_cap_reached`, `403 funds_required`) contain *your*
+balance or a top-up URL. Handle those yourself.
 
 > **Per-customer caps are advisory, not exact.** They are checked against an aggregate, so concurrent
 > calls can overshoot by roughly one call's estimate per in-flight request. Your prepaid balance is
@@ -209,9 +218,68 @@ treg org agent-new cust-8123-bot --pin customer=cust_8123
 That token can only ever bill `cust_8123`; naming another customer is a `403`. **Tag for counting,
 token for control.** Start everyone on tags and upgrade the few who need real separation.
 
+A pinned key cannot use Managed Auth (section 6): treg refuses it there.
+
 ---
 
-## 6. Before you ship
+## 6. Managed Auth
+
+A team can let its **end users** connect their own accounts, such as Google Search Console, through
+treg's apps, and then call tools as one of them. treg must turn this on for the
+team first, and chooses which providers it covers.
+
+**Connect.** The team's server asks for a one-time link and sends the end user to its `consent_url`:
+
+```bash
+curl -X POST "{BASE}/end-users/cust_8123/connect" \
+  -H "X-Treg-Token: $TREG_TOKEN" -H 'content-type: application/json' \
+  -d '{"provider": "google-search-console"}'
+```
+
+The link asks only to read, where the provider has that level. Send `"capability": "post"` (or `write`,
+`manage`) to ask for more. `GET /end-users/cust_8123` shows the levels granted (`capabilities`) and the
+chosen account's id (`account_id`). On Facebook, `me` as the `page_id` also names the chosen Page.
+
+Facebook asks for `business_management` at every level: treg needs it to find Pages that belong to a
+business or an agency.
+
+**Call.** `X-Treg-End-User` runs the call on that end user's account, never on the team's:
+
+```bash
+curl "{BASE}/call/google-search-console.sites" \
+  -H "X-Treg-Token: $TREG_TOKEN" \
+  -H "X-Treg-End-User: cust_8123" \
+  -H "X-Treg-Meta: customer=cust_8123"
+```
+
+- **Call from the team's server, with an unpinned key.** Pinned keys are refused, and an unpinned key
+  reaches every end user, so it must never leave the server.
+- **Search and data tools work as usual**, on the team's own key first. Tools that work on the team's
+  own account, such as Slack, are refused for an end user (`end_user_own_account`, `403`).
+- **Start and read a job as the same end user.** One end user cannot read a job that another one, or the
+  team, started (`async_resource_not_owned`, `404`).
+- **Keep sending `X-Treg-Meta`.** `X-Treg-End-User` chooses the account; it does not tag the call. Without
+  the tag, spend is unattributed and the tag limits of section 3 do not apply.
+
+**Limit.** A team admin sets what each end user may use per day (UTC) in Team > Managed Auth, or over the
+API: calls, and dollars from the team's balance (calls on treg's keys, and X calls on the end user's own
+account, which X charges for). Both are unlimited until set. One end user can have their own
+limits; `null` follows the team's, `-1` is no limit:
+
+```bash
+curl -X PATCH "{BASE}/orgs/1/settings" ... \
+  -d '{"end_user_calls_per_day": 500, "end_user_daily_cap_micro": 2000000}'
+curl -X PUT "{BASE}/end-users/cust_8123/limits" ... -d '{"calls_per_day": 5000, "daily_cap_micro": -1}'
+```
+
+Past a limit the call is refused with `429` (`end_user_call_cap_reached`, `end_user_spend_cap_reached`) and
+`Retry-After`, the seconds until midnight UTC. treg reserves the most a call can cost before it runs, so the
+dollar limit can refuse a call a little before the limit is used up. The same settings hold `end_user_providers`, the platforms
+end users may connect, and `connect_return_hosts`, the domains a connect link may send them back to.
+
+---
+
+## 7. Before you ship
 
 - [ ] One function wraps every treg call, and it sets `X-Treg-Meta` from request context.
 - [ ] `X-Treg-Call-Id` is stored on your usage rows.
@@ -223,5 +291,6 @@ token for control.** Start everyone on tags and upgrade the few who need real se
 
 **A provider's own error is relayed to you verbatim**, so a `4xx`/`5xx` may be theirs, not treg's.
 treg stamps **`X-Treg-Error: 1`** on its own refusals — branch on that header, not on the status code.
+`X-Treg-Error-Code` names the refusal in one word (`target_not_found`, `end_user_not_connected`).
 Failed upstream calls are not billed; a `per_call`-priced endpoint does bill a genuine `4xx` caused by
 your own bad input, but never one caused by a credential or quota problem.

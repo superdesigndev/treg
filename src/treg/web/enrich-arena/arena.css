@@ -234,6 +234,21 @@ dialog form>.primary { width:100%; margin-top:5px; }
 .social-buttons button { width:100%; font-size:13px; }
 .fine { font-size:11px!important; color:var(--muted); line-height:1.7; margin-top:17px; }
 .auth-error { color:#9A5A43; font-size:12px; margin:12px 0; }
+.arena-login form>.primary { margin-top:4px; }
+.arena-login .arena-auth-options { margin-top:10px; }
+.arena-login .arena-auth-options>button { width:100%; }
+.arena-login .arena-auth-divider { display:flex; align-items:center; gap:12px; margin:22px 0 14px; color:var(--muted); font-size:11px; white-space:nowrap; }
+.arena-login .arena-auth-divider::before,.arena-login .arena-auth-divider::after { content:""; height:1px; flex:1; background:var(--line); }
+.arena-login .arena-auth-method { display:flex; align-items:center; justify-content:center; gap:9px; }
+.arena-login .arena-auth-method::before { content:""; display:block; width:17px; height:17px; flex:none; background:var(--method-icon) center/contain no-repeat; }
+.arena-login .arena-auth-method.primary::before { filter:invert(1); }
+.arena-login .method-mail { --method-icon:url('/media/signin/mail.svg'); }
+.arena-login .method-sso { --method-icon:url('/media/signin/shield.svg'); }
+.arena-login .method-back { --method-icon:url('/media/signin/arrow-left.svg'); }
+.arena-login .method-google { --method-icon:url('/media/aeo/logos/google.svg'); }
+.arena-login .method-github { --method-icon:url('/media/recruit/github.svg'); }
+.arena-login .arena-sso-teams { margin-top:14px; font-size:12px; }
+.arena-login .arena-sso-teams button { width:100%; margin-top:8px; }
 .loader-fallback { text-align:center; padding:80px 20px; }
 .input-method { display:flex; align-items:center; gap:7px; margin:0; color:var(--muted); font-size:12px; }
 .input-method select { border:0; background:transparent; padding:3px 20px 3px 0; font-size:12px; color:var(--muted); }
@@ -519,8 +534,8 @@ dialog form>.primary { width:100%; margin-top:5px; }
 .setup-dialog .agent-card.on { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); background:var(--bg); }
 .setup-footer { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:22px; padding-top:16px; border-top:1px solid var(--line); }
 .setup-dialog .sub { color:var(--muted); }
-.setup-dialog .lc-codewrap { position:relative; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:48px 16px 16px; }
-.setup-dialog pre { font-family:var(--mono); font-size:13px; line-height:1.6; margin:0; }
+.setup-dialog .lc-codewrap { position:relative; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 90px 16px 16px; }
+.setup-dialog pre { font-family:var(--mono); font-size:13px; line-height:1.6; margin:0; padding:0; background:transparent; border-radius:0; }
 .setup-dialog .lc-cp { position:absolute; right:10px; top:10px; padding:5px 10px; font-size:12px; border-radius:7px; }
 .setup-dialog .btn { padding:10px 14px; border:1px solid var(--line); border-radius:10px; }
 @media(max-width:560px){
@@ -787,10 +802,9 @@ dialog form>.primary { width:100%; margin-top:5px; }
 .vendor-request-success>p { font-size:14px; line-height:1.6; color:var(--muted); margin:0; }
 .vendor-selfserve { border-top:1px solid var(--line); padding-top:20px; margin-top:22px; }
 .vendor-selfserve h3 { font-family:inherit; font-size:14px; font-weight:600; margin:0 0 6px; }
-.vendor-selfserve .vendor-listing-prompt { min-height:94px; resize:none; font:12px/1.65 var(--mono); margin-top:12px; }
 .vendor-selfserve-actions { display:flex; align-items:center; justify-content:space-between; margin-top:12px; }
-.vendor-copy-prompt { background:#f4f7f5; color:#315e50; border:1px solid #dbe5df; border-radius:9px; padding:8px 12px; font-family:inherit; font-size:12px; cursor:pointer; }
-.vendor-copy-prompt:hover { background:#eaf1ed; }
+.vendor-console-link { display:inline-block; background:#f4f7f5; color:#315e50; border:1px solid #dbe5df; border-radius:9px; padding:8px 12px; font-family:inherit; font-size:12px; text-decoration:none; cursor:pointer; }
+.vendor-console-link:hover { background:#eaf1ed; }
 
 /* Shared landing-page community links, kept visible beside the account controls. */
 .masthead>nav[aria-label="Arena account"] { flex-wrap:nowrap; justify-content:flex-end; }
@@ -870,7 +884,7 @@ body:has(dialog[open]) { overflow:hidden; }
   dialog input,dialog select,dialog textarea { font-size:16px; }
   dialog button { min-height:44px; }
   .setup-dialog .agent-card { min-width:0; padding:10px 8px; overflow-wrap:anywhere; }
-  .setup-dialog .lc-codewrap { padding-inline:12px; }
+  .setup-dialog .lc-codewrap { padding:44px 12px 12px; }
 }
 @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
 

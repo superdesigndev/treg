@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shlex
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -64,9 +65,26 @@ def classify_terminal(descriptor: dict, response: object) -> str:
     status = str(value)
     if status in {str(item) for item in status_rule.get("success", [])}:
         return "success"
+    if status in {str(item) for item in status_rule.get("billed_failure", [])}:
+        return "billed_failure"
     if status in {str(item) for item in status_rule.get("failure", [])}:
         return "failure"
     return "progress"
+
+
+def is_pending_response(descriptor: dict, status_code: int, response: object) -> bool:
+    rule = descriptor.get("pending_response") or {}
+    return (status_code == rule.get("status")
+            and str(json_path(response, str(rule.get("path") or ""))) == str(rule.get("equals")))
+
+
+def finished_on_submission(descriptor: dict | None, document: object) -> bool:
+    """The submission already carries the finished answer: the descriptor allows it
+    (`terminal_on_submission`) and the submission's own status is a success word. Such a call is
+    ordinary: settled on the response, no wait, no poll, no pending task."""
+    descriptor = descriptor or {}
+    return (descriptor.get("terminal_on_submission") is True
+            and classify_terminal(descriptor, document) == "success")
 
 
 def artifact(descriptor: dict, terminal: object) -> dict:
@@ -97,6 +115,25 @@ def artifact(descriptor: dict, terminal: object) -> dict:
     return view
 
 
+def poll_inputs(param: dict, task_id: object) -> tuple[tuple[tuple[str, str], ...], dict | None]:
+    """Where a static poll carries the task id: (query items, JSON body). A body id is the whole
+    JSON object a POST poll sends (Icypeas reads a search by `{"id": ...}`); a path or query id
+    rides as a query item, and the call path fills a path parameter from it."""
+    name, value = str(param.get("name") or ""), str(task_id)
+    if param.get("in") == "body":
+        return (), {name: value}
+    return ((name, value),), None
+
+
+def poll_command(endpoint: str, param: dict, task_id: object) -> str:
+    """The `treg call` line that polls a task by hand, shell-safe like `fetch_command`."""
+    query, body = poll_inputs(param, task_id)
+    if body is not None:
+        return f"treg call {shlex.quote(endpoint)} --data {shlex.quote(json.dumps(body))}"
+    name, value = query[0]
+    return f"treg call {shlex.quote(endpoint)} -p {shlex.quote(name + '=' + value)}"
+
+
 def fetch_command(fetch: dict) -> str:
     """The `treg call` line that retrieves a fetch-mode artifact, shell-safe: the value is the
     provider's, so it is quoted wherever a human might paste the line (CLI stderr, the dashboard)."""
@@ -118,8 +155,17 @@ def next_check(now: datetime, attempts: int) -> datetime:
     return now + timedelta(seconds=min(60, 30 + max(0, attempts) * 10))
 
 
-def expired(created_at: datetime, now: datetime) -> bool:
-    return now - created_at >= MAX_AGE
+def max_age(descriptor: dict | None) -> timedelta:
+    """How long a task is polled: the descriptor's `max_age` seconds when the provider asks to stop
+    sooner (BounceBan: stop after five minutes and submit again), never more than MAX_AGE."""
+    seconds = (descriptor or {}).get("max_age")
+    if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and seconds > 0:
+        return min(MAX_AGE, timedelta(seconds=seconds))
+    return MAX_AGE
+
+
+def expired(created_at: datetime, now: datetime, descriptor: dict | None = None) -> bool:
+    return now - created_at >= max_age(descriptor)
 
 
 def next_failure_check(now: datetime, failures: int) -> datetime:

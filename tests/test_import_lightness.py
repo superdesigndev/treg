@@ -24,6 +24,7 @@ _LIGHTWEIGHT_MODULES = (
 )
 _SERVER_DEPENDENCY_ROOTS = (
     "obstore",
+    "phonenumbers",
     "aiosqlite",
     "alembic",
     "asyncpg",

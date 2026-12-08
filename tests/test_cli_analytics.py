@@ -43,8 +43,14 @@ def test_real_cli_sdk_delivery_and_opt_out(tmp_path, ingestion):
            'TREG_CLI_POSTHOG_KEY': 'phc_test', 'TREG_CLI_POSTHOG_HOST': host}
 
     def run(*args):
-        return subprocess.run([sys.executable, '-m', 'treg.cli', *args], env=env,
-                              capture_output=True, text=True, timeout=10)
+        # This test asserts delivery, which the production one-second best-effort budget
+        # cannot guarantee during cold SDK imports under xdist load. Exercise the real
+        # CLI/SDK with a longer test-only join; the slow-ingestion test below separately
+        # verifies the unchanged production exit budget.
+        entry = ('from treg import cli, cli_analytics; '
+                 'cli_analytics.EXIT_WAIT_SECONDS = 10; cli.main()')
+        return subprocess.run([sys.executable, '-c', entry, *args], env=env,
+                              capture_output=True, text=True, timeout=30)
 
     result = run('version')
     assert result.returncode == 0
@@ -58,6 +64,7 @@ def test_real_cli_sdk_delivery_and_opt_out(tmp_path, ingestion):
     assert props['exit_code'] == 0
     assert props['duration_ms'] >= 0
     assert props['cli_version'] and props['os']
+    assert len(props['session']) == 16 and props['agent']
     identifier = (tmp_path / 'analytics-id').read_text()
     assert event.get('distinct_id', props.get('distinct_id')) == identifier
 
@@ -73,6 +80,11 @@ def test_real_cli_sdk_delivery_and_opt_out(tmp_path, ingestion):
     assert 'private-name' not in json.dumps(events)
     assert run('--help').returncode == 0
     assert len(events) == 2
+    result = run('balance', '--bogus=private-value')
+    assert result.returncode == 2 and 'unrecognized arguments: --bogus=private-value' in result.stderr
+    usage = events[-1]['batch'][0]['properties']
+    assert usage['command'] == 'usage_error' and usage['options'] == ['--bogus']
+    assert 'private-value' not in json.dumps(events)
     assert 'secret-token' not in json.dumps(events)
     env['TREG_TELEMETRY'] = '0'
     count = len(events)

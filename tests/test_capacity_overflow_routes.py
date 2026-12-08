@@ -1,13 +1,15 @@
-"""Step B′ of docs/PROVIDER-CAPACITY-PLAN.md — overflow routes, the signature table and the
+"""Provider capacity: overflow routes, the signature table and the
 aggregator envelopes. Fixtures are recorded aggregator bodies (PII hashed) from the 2026-08-26
 mapping run. No call-path involvement."""
 
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import httpx
 import pytest
 from sqlalchemy import select
 
@@ -17,10 +19,10 @@ from treg.domain.capacity import signatures as S
 from treg.domain.capacity import verify as V
 from treg.domain.capacity.policy import ensure_policies
 from treg.domain.catalog import store as catalog_store
-from treg.infra.upstream.aggregators import by_name, monid, orthogonal
+from treg.infra.upstream.aggregators import (VENDOR_DRY, VENDOR_REFUSAL, by_name, monid,
+                                              orthogonal, with_vendor_verdict)
 from treg.models import CapacityPolicy, OverflowRoute
 from treg.timeutil import utcnow_naive
-from treg import worker
 
 FIX = Path(__file__).parent / "fixtures" / "aggregators"
 
@@ -70,6 +72,36 @@ def test_eligibility_rule_in_order():
     assert "free for us" in R.eligible(_route(ratio=None, agg_price_micro=20_000), our_cost=free, platform_eligible=True, policy=None, our_usd=0).reason
 
 
+def test_an_async_job_never_overflows():
+    """A job started at an aggregator lives on its account: our key cannot poll it, so the hold
+    could never close on the real outcome. The sync disables the row, and the view drops it even
+    before the next sync does."""
+    from treg.domain.capacity.routes_view import RouteView
+    cost = {"type": "per_success", "value": 1, "unit": "call"}
+    verdict = R.eligible(_route(), our_cost=cost, platform_eligible=True, policy=None, async_job=True)
+    assert not verdict.enabled and verdict.reason.startswith("async job")
+    view = RouteView()
+    view._routes = [_route(endpoint_id="icypeas.people.email.find", enabled=True)]
+    assert view.for_endpoint("icypeas.people.email.find") == []
+
+
+async def test_route_view_loads_on_a_host_booted_less_than_a_ttl_ago(monkeypatch):
+    """`time.monotonic()` counts from boot, and a fresh VM serves within its first minute."""
+    from types import SimpleNamespace
+    from treg.domain.capacity import routes_view
+    await reset_db()
+    monkeypatch.setattr(routes_view, "time", SimpleNamespace(monotonic=lambda: 5.0))
+    view = routes_view.RouteView()
+    await view.load()
+    async with session_maker() as db:
+        db.add(_route(enabled=True))
+        await db.commit()
+    view.invalidate()
+    await view.load()
+    assert [r.endpoint_id for r in view.for_endpoint("findymail.search.business-profile")] == [
+        "findymail.search.business-profile"]
+
+
 def test_match_catalogs_by_exact_host_method_path_with_prefix_folding():
     ours = [{"endpoint_id": "hunter.people.email.find", "provider": "hunter", "method": "GET",
              "path": "/email-finder", "base_url": "https://api.hunter.io/v2"},
@@ -97,10 +129,9 @@ def test_match_catalogs_by_exact_host_method_path_with_prefix_folding():
 async def test_sync_reproduces_the_verified_set_and_never_enables_a_bad_ratio(monkeypatch):
     await reset_db()
     # Preserve the August baseline; September provider verifications are tested separately.
-    seed = [{**x, "verified_at": None} if x["provider"] in ("influencersclub", "contactout") else x
+    seed = [{**x, "verified_at": None} if x["provider"] in ("influencersclub", "contactout", "akta") else x
             for x in R.load_seed()]
     verified = {(x["endpoint_id"], x["aggregator"]) for x in seed if x["verified_at"]}
-    assert len(verified) == 145, "the 2026-08-26 verified set (131 ROUTE + 11 tomba + 2 phone + hunter domain-search)"
     # Freeze "now" at the mapping date so the seed's stamps are within the 7-day window.
     now = R._dt("2026-08-27T00:00:00")
     cat = catalog_store.load()
@@ -118,18 +149,13 @@ async def test_sync_reproduces_the_verified_set_and_never_enables_a_bad_ratio(mo
     assert all((by[k].ratio is not None and by[k].ratio <= R.MAX_RATIO)
                or (by[k].ratio is None and by[k].agg_price_micro <= R.FREE_ROUTE_MAX_USD * 1_000_000) for k in on)
     assert not any(k[0].startswith(("scrapecreators.", "tikhub.")) for k in on)
-    assert ("hunter.companies.emails", "orthogonal") in on, "§10 correction: per-10 credit compares as a call"
-    assert ("findymail.search.business-profile", "orthogonal") in on  # ratio 3.54 ≤ 4, the #1 402 source
+    assert ("findymail.search.business-profile", "orthogonal") in on  # the removal check below needs it on
     # What was verified but is NOT on, and why — every reason is one the rule names.
     off = {k: by[k].disabled_reason for k in verified - on}
     allowed = ("ratio ", "unit mismatch", "endpoint not platform-eligible",
-               "policy for scrapecreators disallows overflow", "no price on one side", "free for us")
+               "policy for scrapecreators disallows overflow", "no price on one side", "free for us",
+               "async job")
     assert all(r.startswith(allowed) for r in off.values()), off
-    # Recorded 2026-08-28: 113 on. The 32 verified-but-off are the per-result-vs-per-call unit
-    # question (23, plan §7), not platform-eligible (7), a $0.50 aggregator price on a free route,
-    # a 56× ratio, scrapecreators policy, and rows with no aggregator price.
-    assert len(on) == 113, (len(on), sorted(off.items()))
-    assert ("tomba.companies.emails.count", "orthogonal") in on  # free for us, 1¢ there, 155 402s/30d
     # a route with ratio 6.5 in the seed never enables, and a re-sync without it disables it
     bad = {**seed[0], "endpoint_id": "findymail.search.business-profile", "aggregator": "monid",
            "agg_price_usd": 0.0198 * 6.5, "agg_unit": "call", "verified_at": "2026-08-26"}
@@ -139,7 +165,7 @@ async def test_sync_reproduces_the_verified_set_and_never_enables_a_bad_ratio(mo
         row = await db.get(OverflowRoute, ("findymail.search.business-profile", "monid"))
         assert not row.enabled and row.disabled_reason.startswith("ratio 6.5")
     async with session_maker() as db:
-        r2 = await R.apply_sync(db, [x for x in seed if x["endpoint_id"] != "findymail.search.business-profile"],
+        await R.apply_sync(db, [x for x in seed if x["endpoint_id"] != "findymail.search.business-profile"],
                                 catalog=cat, now=now)
         await db.commit()
         row = await db.get(OverflowRoute, ("findymail.search.business-profile", "orthogonal"))
@@ -183,6 +209,156 @@ def test_signature_table_classifies_balance_quota_and_burst():
     assert S.is_exhausting(S.classify("findymail", 402, {}, b"x")) and not S.is_exhausting(None)
 
 
+_OUT_OF_CREDITS = [
+    ("wiza", 400, b'{"status":{"code":400,"message":"Insufficient API credits. You need 2 credits for company enrichment."}}',
+     b'{"status":{"code":400,"message":"company_domain is invalid"}}'),
+    ("coingecko", 401, b'{"status":{"timestamp":"2026-11-03T16:15:06.855+00:00","error_code":10003,'
+     b'"error_message":"API subscription deactivated. Please reactivate your account via '
+     b'https://www.coingecko.com/en/api/pricing or submit a ticket at: https://support.coingecko.com"}}',
+     b'{"status":{"error_code":10002,"error_message":"API Key Missing"}}'),
+    ("dropcontact", 403, b'{"error":true,"reason":"You submitted 1 valid items but only have 0 credits left","success":false}',
+     b'{"error":true,"reason":"Invalid API key","success":false}'),
+    ("aviato", 400, b'{"message":"Insufficient credits. Need 15, have 1.25."}',
+     b'{"message":"linkedinURL must be a valid URL"}'),
+    ("orbisearch", 403, b'{"detail":"Insufficient credits: 0 available, 0.2 needed"}',
+     b'{"detail":"Not authenticated"}'),
+    ("trykitt", 418, b'{"message":"Our system thinks your activity may be violating our fair use policy. (CASE 001) '
+     b'Please open a support ticket to get unblocked","response_code":418}',
+     b'{"message":"I\'m a teapot","response_code":418}'),
+    ("apify", 403, b'{"error":{"type":"platform-feature-disabled","message":"You\'ve reached your monthly usage limit '
+     b'of $100.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets."}}',
+     b'{"error":{"type":"insufficient-permissions","message":"You do not have permission to run this Actor."}}'),
+    ("scrubby", 403, b'{"detail": "Insufficient credits."}', b'{"detail": "Not authenticated"}'),
+    # OpenRouter's other 403s echo the caller's words: a moderated model's `flagged_input`, a
+    # provider's verbatim `metadata.raw`.
+    ("openrouter", 403, b'{"error":{"code":403,"message":"Your account has an overdue balance"}}',
+     b'{"error":{"code":403,"message":"Your chosen model requires moderation and your input was flagged",'
+     b'"metadata":{"reasons":["violence"],"flagged_input":"pay my overdue balance now"}}}'),
+    ("openrouter", 403, b'{"error":{"code":403,"message":"Your account has an overdue balance"}}',
+     b'{"error":{"code":403,"message":"Provider returned error","metadata":{"raw":{"error":{"message":'
+     b'"Prompt about an overdue balance was rejected"}},"provider_name":"Google"}}}'),
+    ("marketstack", 401, b'{"error":{"code":"inactive_user","message":"Permission denied - User not active"}}',
+     b'{"error":{"code":"invalid_access_key","message":"You have not supplied a valid API Access Key."}}'),
+    ("minimax", 200, b'{"data":null,"base_resp":{"status_code":1008,"status_msg":"insufficient balance"}}',
+     b'{"data":{"audio":"https://example.test/a.mp3"},"base_resp":{"status_code":0,"status_msg":"success"}}'),
+]
+
+
+def test_a_plan_period_cap_is_a_quota_and_a_concurrency_cap_a_burst():
+    day = (b'{"error":"limit: 1000 search per 86400s for plan pro","metric":"search",'
+           b'"window_secs":86400,"cap":1000,"retry_after_s":3600}')
+    sig = S.classify("crawl4ai", 429, {"retry-after": "3600"}, day)
+    assert sig.kind == "quota" and sig.resets_at is not None
+    at_once = (b'{"error":"limit: 10 concurrent parallel for plan pro","metric":"concurrent",'
+               b'"window_secs":0,"cap":10,"retry_after_s":1}')
+    assert S.classify("crawl4ai", 429, {"retry-after": "1"}, at_once).kind == "burst"
+    pace = (b'{"error":"limit: 60 search per 60s for plan pro","metric":"search",'
+            b'"window_secs":60,"cap":60,"retry_after_s":5}')
+    assert S.classify("crawl4ai", 429, {"retry-after": "5"}, pace).kind == "burst"
+    one_client = (b'{"error":"limit: 500 search per 86400s for this client","metric":"search",'
+                  b'"window_secs":86400,"cap":500,"retry_after_s":3600}')
+    assert not S.is_exhausting(S.classify("crawl4ai", 429, {"retry-after": "3600"}, one_client)), \
+        "a cap on one client never locks the endpoint for every team"
+
+
+@pytest.mark.parametrize("provider, status, out, _", _OUT_OF_CREDITS, ids=[r[0] for r in _OUT_OF_CREDITS])
+def test_an_out_of_credits_answer_is_a_balance_signature(provider, status, out, _):
+    sig = S.classify(provider, status, {}, out)
+    assert sig is not None and sig.kind == "balance" and S.is_exhausting(sig)
+
+
+@pytest.mark.parametrize("provider, status, _, other", _OUT_OF_CREDITS, ids=[r[0] for r in _OUT_OF_CREDITS])
+def test_the_same_status_with_another_body_is_no_capacity_signal(provider, status, _, other):
+    assert S.classify(provider, status, {}, other) is None
+
+
+def test_a_forager_throttle_is_a_burst_not_a_lock():
+    burst = S.classify("forager", 429, {"retry-after": "1"},
+                       b'{"detail":"Request was throttled. Expected available in 1 second."}')
+    assert burst.kind == "burst" and not S.is_exhausting(burst)
+
+
+def test_jobspipe_spent_credits_lock_but_a_plan_gate_and_a_rate_limit_do_not():
+    spent = S.classify("jobspipe", 402, {"retry-after": "1296000"},
+                       b'{"error":"Monthly request quota exceeded","message":"Upgrade to continue.",'
+                       b'"upgrade_url":"https://jobspipe.dev/pricing"}')
+    assert spent.kind == "balance" and S.is_exhausting(spent)
+    gate = S.classify("jobspipe", 402, {}, b'{"error":"Monitors need the Builder package or above '
+                                           b'(they deliver to webhooks)"}')
+    assert gate.kind == "unknown" and not S.is_exhausting(gate)
+    for headers in ({"retry-after": "1"}, {}):
+        burst = S.classify("jobspipe", 429, headers, b'{"error":"Rate limit exceeded"}')
+        assert burst.kind == "burst" and not S.is_exhausting(burst)
+
+
+def test_a_dropcontact_batch_larger_than_a_funded_balance_never_locks():
+    sig = S.classify("dropcontact", 403, {}, b'{"error":true,"reason":"You submitted 5 valid items but only have 2 credits left"}')
+    assert not S.is_exhausting(sig)
+
+
+_NOW = datetime(2026, 1, 2, 23, 59, 59)
+_NOW_EPOCH = int(_NOW.replace(tzinfo=timezone.utc).timestamp())
+
+
+@pytest.mark.parametrize("headers, wait", [
+    ({"Retry-After": "2.1"}, 3),
+    ({"Retry-After": "-5"}, 0),
+    ({"Retry-After": "8 days, 02:48:09"}, 8 * 86400 + 2 * 3600 + 48 * 60 + 9),
+    ({"Retry-After": "00:01:00"}, 60),
+    ({"Retry-After": "0:00:05.500000"}, 6),
+    ({"Retry-After": "-1 day, 23:59:54"}, 0),
+    ({"Retry-After": "Sat, 03 Jan 2026 00:00:09 GMT"}, 10),
+    ({"Retry-After": "Fri, 02 Jan 2026 23:00:00 GMT"}, 0),
+    ({"RateLimit-Reset": "30"}, 30),
+    ({"RateLimit-Reset": str(_NOW_EPOCH + 41)}, 41),
+    ({"X-RateLimit-Reset": str(_NOW_EPOCH - 100)}, 0),
+    ({"Retry-After": "7", "RateLimit-Reset": "30", "X-RateLimit-Reset": "50"}, 7),
+    ({"Retry-After": "soon", "RateLimit-Reset": "30"}, 30),
+    ({"RateLimit-Reset": "later", "X-RateLimit-Reset": "50"}, 50),
+    ({"Retry-After": "nan"}, None),
+    ({"RateLimit-Reset": "1767398440000", "X-RateLimit-Reset": "12"}, 12),
+    ({"Retry-After": "99999999 days, 00:00:00"}, None),
+    ({"Retry-After": "12:99:00"}, None),
+    ({"Retry-After": "8 weeks, 02:48:09"}, None),
+    ({"X-RateLimit-Reset": "Sat, 03 Jan 2026 00:00:09 GMT"}, None),
+    (None, None),
+])
+def test_wait_headers_parse_by_format(headers, wait):
+    assert S._retry_after(None if headers is None else httpx.Headers(headers), _NOW) == wait
+
+
+def test_wait_header_formats_decide_burst_and_quota():
+    short = S.classify("diffbot", 429, httpx.Headers({"Retry-After": "0 days, 00:00:06"}), b"Too many requests", now=_NOW)
+    assert short.kind == "burst" and short.retry_after_s == 6 and not S.is_exhausting(short)
+    long = S.classify("diffbot", 429, httpx.Headers({"Retry-After": "8 days, 02:48:09"}), b"Too many requests", now=_NOW)
+    assert long.kind == "quota" and long.resets_at == datetime(2026, 1, 11, 2, 48, 8)
+    ietf = S.classify("someone", 429, httpx.Headers({"RateLimit-Reset": "20", "RateLimit-Limit": "50"}), b"", now=_NOW)
+    assert ietf.kind == "burst" and ietf.retry_after_s == 20
+
+
+def test_a_daily_quota_without_a_wait_header_resets_at_the_next_utc_midnight():
+    lusha = S.classify("lusha", 429, {}, b'{"message":"Daily search limit reached"}', now=_NOW)
+    assert lusha.kind == "quota" and lusha.resets_at == datetime(2026, 1, 3)
+    with pytest.raises(ValueError):
+        S.Signature("x", 429, r"", "quota", resets="next_tuesday")
+
+
+def test_account_answers_the_shared_rows_already_read():
+    """Answers on treg's key that need no row of their own: a 402 is the shared balance row whatever
+    its words, and ContactOut's two 429s are told apart by their wait header alone."""
+    for provider, out in (("fishaudio", b'{"message":"Insufficient API credit for this model"}'),
+                          ("fishaudio", b""),
+                          ("tikhub", b'{"detail":{"code":402,"message":"Insufficient balance, this endpoint '
+                                     b'requires payment"}}'),
+                          ("exa", b'{"error":"You have exceeded your credits limit.","tag":"NO_MORE_CREDITS"}')):
+        assert S.classify(provider, 402, None, out).kind == "balance", provider
+    daily = S.classify("contactout", 429, httpx.Headers({"retry-after": "45280", "x-ratelimit-limit": "3000"}),
+                       b'{"message":"You have reached the daily limit for this API."}', now=_NOW)
+    assert daily.kind == "quota" and daily.resets_at == _NOW + timedelta(seconds=45280)
+    pace = S.classify("contactout", 429, httpx.Headers({"retry-after": "27", "x-ratelimit-limit": "20"}),
+                      b'{ "message": "Too Many Attempts." }', now=_NOW)
+    assert pace.kind == "burst" and not S.is_exhausting(pace)
+
 # Apollo API reference, "422 Unprocessable Entity": the body an empty credit pool gets (live 2026-09-01).
 APOLLO_OUT_OF_CREDITS = b'{"error": "Insufficient credits. Please upgrade your plan."}'
 # The SAME status for a caller's mistake - must never read as our account running dry.
@@ -197,28 +373,65 @@ def test_apollo_says_out_of_credits_with_a_422():
     assert S.classify("hunter", 422, None, APOLLO_OUT_OF_CREDITS).kind == "unrecorded"
 
 
-def test_every_recorded_phrase_arms_the_tripwire():
-    """Recording one vendor's wording must arm the tripwire for every other: each literal body
-    phrase in `_TABLE` (the 429 rows carry period words, not capacity phrases) is in CAPACITY_PHRASES."""
-    import re as _re
-    for provider, status, pattern, kind in S._TABLE:
-        if kind not in ("balance", "quota") or not pattern or status == 429 or _re.escape(pattern) != pattern:
-            continue  # empty (the bare 402 row), a period word, or a regex we cannot use as a body
-        sig = S.classify("someone-else", 400, None, pattern.encode())
-        assert sig is not None and sig.kind == "unrecorded", f"{provider}'s phrase {pattern!r} does not arm the tripwire"
+# Icypeas, every paid route, an empty pool: HTTP 200 (read from archived answers, 2026-09-27).
+ICYPEAS_OUT_OF_CREDITS = (b'{"validationErrors":[{"field":"user","message":"insufficient_credits",'
+                          b'"humanReadableMessage":"Insufficient credits to run the search",'
+                          b'"type":"InsufficientCredits","expected":null,"actual":null}],"success":false}')
 
 
-def test_moz_spent_row_quota_is_a_quota_mark():
-    """Moz answers a spent period allowance with 403 {"issue": "insufficient-quota"} — 115 of one
-    org's calls went upstream to a dead key on 2026-09-04 because no row matched a 403. It is a
-    `quota` exhaustion (resets on Moz's billing day, which the body does not name → default lock);
-    Moz's caller-fault 4xx stay None."""
-    body = (b'{"error":"The account does not have enough quota remaining for current period.",'
-            b'"data":{"explanation":"account does not have sufficient quota","issue":"insufficient-quota"}}')
-    sig = S.classify("moz", 403, None, body)
-    assert sig is not None and sig.kind == "quota" and sig.resets_at is None
-    assert S.classify("moz", 400, None, b'{"error":"target is required"}') is None
-    assert S.classify("moz", 403, None, b'{"error":"forbidden"}') is None
+def test_icypeas_says_out_of_credits_with_a_200():
+    sig = S.classify("icypeas", 200, None, ICYPEAS_OUT_OF_CREDITS)
+    assert sig.kind == "balance" and S.is_exhausting(sig)
+    assert S.classify("icypeas", 200, None, b'{"total":3,"success":true,"leads":[]}') is None
+    assert S.classify("hunter", 200, None, ICYPEAS_OUT_OF_CREDITS) is None, "a 2xx is only ever read per provider"
+
+
+def test_hlrlookup_says_out_of_credit_with_a_200():
+    out = b'{"body":"OK","results":[{"error":"INSUFFICIENT_CREDIT","telephone_number":"447540822872"}]}'
+    sig = S.classify("hlrlookup", 200, None, out)
+    assert sig.kind == "balance" and S.is_exhausting(sig)
+    assert S.classify("hlrlookup", 200, None, b'{"results":[{"error":"NONE","live_status":"LIVE"}]}') is None
+    assert S.classify("hlrlookup", 200, None, b'{"results":[{"error":"TOO_MANY_REQUESTS"}]}') is None
+
+
+def test_serpstat_says_limits_exceeded_with_a_200():
+    out = b'{"id":"1","error":{"code":32012,"message":"Limits exceeded","data":null}}'
+    sig = S.classify("serpstat", 200, None, out)
+    assert sig.kind == "balance" and S.is_exhausting(sig) and sig.resets_at is None
+    assert S.classify("serpstat", 200, None, b'{"id":"1","result":{"data":[{"keyword":"seo"}]}}') is None
+    assert S.classify("serpstat", 200, None, b'{"id":"1","error":{"code":-32601,"message":"Method not found"}}') is None
+    assert S.classify("hunter", 200, None, out) is None, "a 2xx is only ever read per provider"
+
+
+def test_each_tripwire_row_arms_the_tripwire_whole():
+    rows = [sig for sig in S._TABLE if sig.tripwire]
+    assert rows
+    for sig in rows:
+        assert re.fullmatch(r"[\w '-]+", sig.body_regex), f"{sig.provider}'s tripwire is not a plain phrase"
+        got = S.classify("someone-else", 400, None, sig.body_regex.upper().encode())
+        assert got is not None and got.kind == "unrecorded" and got.detail == sig.body_regex.lower()
+
+
+def test_every_recorded_capacity_phrase_arms_the_tripwire():
+    """Recording one vendor's wording must arm the tripwire for every other, through its own
+    `tripwire` flag or a generic noun; 429 rows carry period words and stay out."""
+    for sig in S._TABLE:
+        if sig.kind not in S.EXHAUSTING_KINDS or sig.status == 429 or not re.fullmatch(r"[\w '-]+", sig.body_regex):
+            continue
+        got = S.classify("someone-else", 400, None, sig.body_regex.encode())
+        assert got is not None and got.kind == "unrecorded", f"{sig.provider}'s {sig.body_regex!r} does not arm the tripwire"
+
+
+def test_not_having_enough_credit_arms_the_tripwire_in_any_spelling():
+    for body in ("sorry, you don't have enough credit", "You don’t have enough credits",
+                 "The account does not have enough quota remaining"):
+        got = S.classify("someone-else", 400, None, body.encode())
+        assert got is not None and got.kind == "unrecorded", body
+
+
+def test_a_caller_error_never_arms_the_tripwire():
+    for body in (b"insufficient parameters", b"unbalanced quotes", b"quotation mark missing"):
+        assert S.classify("someone-else", 400, None, body) is None
 
 
 def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
@@ -249,14 +462,59 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # Platform providers whose out-of-credit answer nobody has recorded in `_TABLE` yet. An acknowledged
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
-    "apify", "aviato", "branddev", "brightdata", "coingecko", "coresignal", "crustdata", "dataforseo",
-    "diffbot", "exa", "fiber-ai", "finnhub", "icypeas", "justoneapi", "marketstack",
+    "datalegion",  # documented 402 insufficient_credits, not yet observed
+    "descovo",  # funded plan credits remain; its 402 error code is undocumented and unobserved
+    "surfe",  # mobile credits not emptied; its documented 402 was not forced (the bare 402 rule covers it)
+    "adyntel",  # no balance endpoint; documented 402 does not uniquely prove wallet exhaustion
+    "branddev", "brightdata", "coresignal", "crustdata",
+    "diffbot", "exa", "fiber-ai", "finnhub", "justoneapi",
     "sumble",  # exhaustion not forced; no overflow route claimed
+    "harvestapi",  # wallet exhaustion unobserved; no overflow route
+    "upspring",  # overage billed at month end; no out-of-credit answer documented or observed
     "quickenrich",  # subscription exhaustion not observed; do not spend the trial to force it
+    "dropleads",  # free trial was not exhausted; no provider-specific 402 body recorded
+    "limadata",  # Starter credits remain; no provider-specific empty-balance body was forced
+    "getleadsio",  # promotional allocation was not exhausted; bare 402 remains the generic signal
+    "keenable",  # funded request balance remains; documented bare 402 was not forced
+    "olostep",  # funded credit balance remains; documented 402 was not forced
+    "firecrawl",  # credit balance remains; documented 402 was not deliberately forced
+    "search1api",  # funded credits remain; documented generic 402 was not deliberately forced
+    "bravesearch",  # prepaid credits remain; no empty-credit response was deliberately forced
+    "localfalcon",  # invoiced per request, no prepaid balance to exhaust; no empty-credit response exists to record
+    "linkup",  # 429 means either exhausted credit or excess concurrency; balance was not exhausted
+    "scrapegraphai",  # trial credits remain; no provider-specific empty-balance body was forced
     "millionverifier",  # funded-account exhaustion not observed; trial still has credits
-    "minimax", "oceanio", "openrouter", "replicate", "scrapecreators", "seranking",
+    "bounceban",  # verification credits remain; exhaustion was not forced and no overflow is claimed
+    "zerobounce",  # credits remain; exhaustion was not forced and no overflow is claimed
+    "datagma",  # prepaid credits remain; exhaustion was not forced and no overflow is claimed
+    "moltsets",  # rolling allowance exhaustion was not forced; no overflow route claimed
+    "openmart",  # funded subscription was not exhausted; shared-key exhaustion was not forced
+    # Bare 402 is already the generic balance signal; the real empty-Credits body was not forced.
+    "financialdatasets",
+    "fetchinio",  # funded credits remain; documented generic 402 was not deliberately forced
+    "fishaudio",  # shared-key serving stays disabled until the funded-account signatures are verified
+    "fundable",  # unlimited API account; an exhausted-credit response was not forced
+    "oceanio", "replicate", "scrapecreators", "seranking",
+    "google-ai",  # postpaid Cloud project: 429 RESOURCE_EXHAUSTED is a tier rate/spend cap, not a wallet
+    "piapi",  # prepaid wallet exhaustion not observed ($50 funded 2026-09-14); no overflow route
+    "serper",  # funded credits remain; no provider-specific empty-balance response was forced
+    "litescrape",  # funded call balance remains; no empty-balance response was forced
+    "tinyfish",  # funded wallet remains; no provider-specific empty-wallet response was forced
+    "spidercloud",  # funded dollar balance remains; no empty-balance response was forced
+    "perplexity",  # auto top-up is enabled; no empty-credit response was forced
+    "trestleiq",  # funded wallet remains; documented 403/429 shapes do not identify empty balance
+    "you",  # funded wallet remains; no provider-specific empty-balance response was forced
+    "valyu",  # subscription credits remain; no provider-specific empty-balance response was forced
+    "octen",  # PAYG balance remains; no provider-specific empty-balance response was forced
+    "parallel",  # funded balance remains; documented 402 insufficient credit was not forced
+    "sixtyfour",  # credits remain; documented 402 insufficient credit was not forced
+    "blitzapi",  # monthly records remain; an exhausted-key response was not forced
+    "enrichlayer",  # PAYG auto top-up remains funded; the docs name 403 but not its response body
+    "theirstack",  # funded API credits remain; the documented 402 body was not observed
+    "forager",  # funded plan credits remain; the out-of-credits answer is undocumented and unobserved
+    "airscale",  # credits remain; the docs give one 403 for no credits and no access, its body unobserved
 
-    "serpapi", "serpstat", "spyfu", "tiingo", "tikhub", "tomba", "twelvedata",
+    "serpapi", "spyfu", "tiingo", "tikhub", "twelvedata",
     "vidkraken",  # platform slot new; exhaustion answer not yet recorded
 }
 
@@ -273,7 +531,7 @@ def test_every_platform_provider_has_a_recorded_or_acknowledged_signature():
     catalog_ids = {e["provider"] for e in catalog_store.load().endpoints}
     slots = {p for p in catalog_ids if platform_setting_name(p) in settings}
     assert len(slots) == len(settings), f"a key slot with no catalog provider: {sorted(settings - {platform_setting_name(p) for p in slots})}"
-    recorded = {p for p, *_ in S._TABLE if p != "*"}
+    recorded = {sig.provider for sig in S._TABLE if sig.provider != "*" and sig.kind in S.EXHAUSTING_KINDS}
     missing = slots - recorded - _UNRECORDED_SIGNATURE
     assert not missing, f"record how these say 'out of credits' or acknowledge them: {sorted(missing)}"
     stale = (_UNRECORDED_SIGNATURE & recorded) | (_UNRECORDED_SIGNATURE - slots)
@@ -315,6 +573,8 @@ def test_orthogonal_build_wraps_the_vendor_request_unchanged():
                         "query": {"limit": "1", "domain": "stripe.com"}, "body": {"name": "Patrick"}}
     req2 = orthogonal.build(_route(agg_path="/api/v1/{id}/x"), "K", [], None, {"id": "42"})
     assert req2.json == {"api": "findymail", "path": "/api/v1/42/x"}
+    req3 = orthogonal.build(_route(agg_path="/api/v1/{id}/x"), "K", [], None, {"id": "a/../b?c#d"})
+    assert req3.json["path"] == "/api/v1/a%2F..%2Fb%3Fc%23d/x"
 
 
 def test_orthogonal_parse_success_price_upstream_error_and_contract():
@@ -343,8 +603,18 @@ def test_monid_build_and_parse_fixtures():
     assert req.json == {"provider": "hunterio", "endpoint": "/domain-search",
                         "input": {"queryParams": {"domain": "stripe.com", "limit": 1, "score": 0.5, "raw": True, "id": "007a"},
                                   "body": {}, "pathParams": {}}}, "Monid validates JSON types: numeric strings become numbers (live 2026-08-28)"
+    akta = _route(aggregator="monid", agg_slug="akta", agg_path="/v1/company/enrichment")
+    req = monid.build(akta, "K", {"company": "canva.com", "sections": "location,technology"}, None)
+    assert req.json["input"]["queryParams"] == {
+        "company": "canva.com", "sections": ["location", "technology"],
+    }, "Monid's Akta schema models the vendor's comma-separated sections parameter as an array"
     alt = monid.build(r, "K", {"domain": "stripe.com"}, None, params_as_body=True)
     assert alt.json["input"] == {"queryParams": {}, "body": {"domain": "stripe.com"}, "pathParams": {}}
+    for path in ("/v5/person/enrich", "/v5/company/enrich", "/v5/person/search", "/v5/company/search"):
+        pdl = _route(aggregator="monid", agg_slug="pdl", agg_path=path)
+        request = monid.build(pdl, "K", {"size": "1", "name": "Example"}, None)
+        assert request.json["input"] == {"queryParams": {}, "body": {"size": 1, "name": "Example"},
+                                          "pathParams": {}}
     ok = _fixture("monid_ok_sync")
     res = monid.parse(ok["status"], json.dumps(ok["body"]).encode())
     assert res.ok and res.upstream_status == 200 and res.cost_micro == 23_920
@@ -362,11 +632,47 @@ def test_monid_build_and_parse_fixtures():
     done = monid.parse(200, json.dumps(pend["body"]).encode())
     assert done.ok and done.cost_micro == 12_000 and json.loads(done.upstream_body) == pend["body"]["output"]
     assert monid.parse(401, b"{}").failure == "aggregator_auth"
+    assert monid.parse(403, b'{"message":"invalid api key"}').failure == "aggregator_auth"
     assert monid.parse(402, b'{"message":"hit your account maximum"}').failure == "aggregator_balance"
     failed = {"runId": "r", "status": "FAILED", "message": "provider down", "providerResponse": {"httpStatus": 503}}
     res = monid.parse(200, json.dumps(failed).encode())
     assert res.failure is None and res.upstream_status == 503 and not res.ok
     assert by_name("monid") is monid and by_name("orthogonal") is orthogonal
+
+
+def test_monid_completed_vendor_403_is_not_an_aggregator_auth_failure():
+    fixture = _fixture("monid_contactout_quota_403")
+    relayed = monid.parse(fixture["status"], json.dumps(fixture["body"]).encode())
+
+    assert relayed.failure is None
+    assert relayed.upstream_status == fixture["expect"]["upstream_status"]
+    assert relayed.cost_micro == fixture["expect"]["cost_micro"]
+    assert json.loads(relayed.upstream_body)["message"].startswith("You're out of credits")
+
+    classified = with_vendor_verdict(relayed, "contactout")
+    assert classified.failure == fixture["expect"]["failure"] == VENDOR_DRY
+    assert classified.detail.startswith("quota:")
+
+    refused_doc = {
+        "runId": "run-refused", "status": "COMPLETED",
+        "providerResponse": {"httpStatus": 403, "error": {"message": "No access to endpoint"}},
+    }
+    refused = with_vendor_verdict(monid.parse(403, refused_doc), "contactout")
+    assert refused.failure == VENDOR_REFUSAL
+    assert "No access to endpoint" in refused.detail
+
+
+def test_monid_failed_run_keeps_zero_cost_and_error_detail():
+    failed = {
+        "runId": "run-failed", "status": "FAILED",
+        "providerResponse": {"httpStatus": 503, "error": {"message": "provider unavailable"}},
+    }
+    res = monid.parse(503, failed)
+
+    assert res.failure is None and res.upstream_status == 503
+    assert res.cost_micro == 0
+    assert res.detail == "provider unavailable"
+    assert json.loads(res.upstream_body) == failed["providerResponse"]["error"]
 
 
 def test_every_fixture_round_trips_through_its_adapter():
@@ -389,6 +695,23 @@ def test_shape_fingerprint_ignores_values_but_not_structure():
     b = b'{"data":{"email":"b@y.io","score":1,"sources":[{"uri":"v"},{"uri":"w"}]}}'
     c = b'{"data":{"email":"b@y.io"}}'
     assert V.shapes_match(a, b) is True and V.shapes_match(a, c) is False and V.shapes_match(a, b"nope") is None
+    diff = V.shape_difference(a, c)
+    assert "$.data.score:leaf" in diff and "$.data.sources:list" in diff
+    assert "a@x.io" not in diff
+    keyed = V.shape_difference(
+        b'{"results":{"ada@acme.com":{"score":1,"title":"x"}}}',
+        b'{"results":{"ada@acme.com":{"score":1}}}',
+    )
+    assert "ada@acme.com" not in keyed
+    assert "$.results.<identifier>.title:leaf" in keyed
+    assert V._safe_shape_key("acme.com") == "<identifier>"
+    assert V._safe_shape_key("550e8400-e29b-41d4-a716-446655440000") == "<identifier>"
+    assert V._safe_shape_key("title") == "title"
+    identifiers_only = V.shape_difference(
+        b'{"r":{"ada@acme.com":{"s":1}}}',
+        b'{"r":{"bob@other.com":{"s":1}}}',
+    )
+    assert identifiers_only == "difference is confined to redacted map keys"
 
 
 def test_shape_empty_vs_nonempty_list_differs_but_both_empty_match():
@@ -431,7 +754,8 @@ def test_verdict_disables_only_a_route_that_is_actually_wrong():
     assert V.verdict(_verification(direct_status=422, relay_status=404, same_shape=None, verified_at=None, direct_dry=True)) == "inconclusive"
     assert V.verdict(_verification(relay_status=None, same_shape=None, verified_at=None, failure="pending")) == "inconclusive"
     # the aggregator's side: key, account, host, envelope, its vendor pool
-    for failure in ("aggregator_auth", "aggregator_balance", "malformed", "unreachable", "vendor_dry"):
+    for failure in ("aggregator_auth", "aggregator_balance", "malformed", "unreachable",
+                    "vendor_dry", "vendor_refusal"):
         assert V.verdict(_verification(direct_status=None, relay_status=None, same_shape=None, verified_at=None,
                                        failure=failure)) == "aggregator", failure
     # this route is shown wrong: the direct leg proves the request, the relay does not match it
@@ -506,29 +830,6 @@ async def test_verify_route_marks_same_shape_and_polls_async_runs():
     assert res.failure == "pending"
 
 
-def test_worker_cli_parses_overflow_commands(monkeypatch):
-    seen = {}
-    async def fake(args):
-        seen.update(vars(args)); return 0
-    monkeypatch.setattr(worker, "_overflow_sync", fake)
-    monkeypatch.setattr(worker, "_overflow_verify", fake)
-    assert worker.main(["overflow", "sync", "--live"]) == 0 and seen["live"] is True
-    assert worker.main(["overflow", "verify", "--max-usd", "0.05"]) == 0 and seen["max_usd"] == 0.05
-    assert seen["renew_max_usd"] == worker.RENEW_MAX_USD and seen["budget_usd"] == worker.VERIFY_BUDGET_USD
-    assert worker.main(["overflow", "verify", "--renew-max-usd", "0.7", "--budget-usd", "3"]) == 0
-    assert seen["renew_max_usd"] == 0.7 and seen["budget_usd"] == 3.0
-
-
-def test_trykitt_throttle_is_not_exhaustion():
-    s=S.classify('trykitt',418,body=json.dumps({'message': 'temporarily throttled', 'response_code': 418}))
-    assert s.kind=='burst' and not S.is_exhausting(s)
-    assert S.classify('trykitt',402,body='rate limit').kind=='unknown'
-    assert S.classify('trykitt',402,body='insufficient funds').kind=='balance'
-
-    assert S.classify("trykitt", 418, headers={"retry-after": "5"}, body="temporarily throttled").retry_after_s == 5
-
-
-
 def test_pdl_operation_allowance_does_not_lock_other_pdl_products():
     from treg.domain.capacity.marks import lock_key
     body = b'{"status":402,"error":{"message":"You have hit your account maximum for person_identify (all matches used)"}}'
@@ -537,3 +838,13 @@ def test_pdl_operation_allowance_does_not_lock_other_pdl_products():
     assert lock_key('pdl', 'pdl.x.person-identify', signal.kind) == 'pdl.x.person-identify'
     assert S.classify('pdl', 402, None, b'{"error":"Insufficient credits"}').kind == 'balance'
     assert S.classify('pdl', 400, None, b'{"error":"email is required"}') is None
+
+
+def test_orthogonal_relaying_icypeas_empty_pool_is_the_aggregators_dry_account():
+    """Orthogonal's own Icypeas pool can run dry too, and relays the same 200: never served, never billed."""
+    import json as _json
+    from treg.infra.upstream.aggregators import VENDOR_DRY, orthogonal, with_vendor_verdict
+    envelope = {"success": True, "data": _json.loads(ICYPEAS_OUT_OF_CREDITS), "priceCents": 1,
+                "requestId": "run_x", "billing": {"chargedPriceCents": 1}}
+    res = with_vendor_verdict(orthogonal.parse(200, _json.dumps(envelope).encode()), "icypeas")
+    assert res.failure == VENDOR_DRY

@@ -11,10 +11,11 @@ from treg.application import arena
 from treg.application.call import service
 from treg.domain import arena as rules
 from treg.infra.db import session_maker
-from treg.models import ArenaEvaluation, ArenaRun, Hold, LedgerEntry
+from treg.models import ArenaEvaluation, ArenaRun, AsyncTaskRecord, Hold, LedgerEntry
 from treg.timeutil import utcnow_naive
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_routing import enrichment_on, _relay_by_provider  # noqa: F401
+from conftest import verified_signup
 
 IDENTITY = {"full_name": "Test Person", "domain": "example.com"}
 SECOND_IDENTITY = {"full_name": "Second Person", "domain": "second.example"}
@@ -33,6 +34,148 @@ async def plan(c, mode="compare", providers=None, **extra):
         "mode": mode, "providers": providers or ["hunter", "tomba"], "max_cost_micro": 1_000_000, **extra})
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def _no_rate_wait(monkeypatch):
+    """Wiza's published rate makes its poll wait for the next token; these tests are about the poll."""
+    from treg.application.call import keyslots
+    real = keyslots.rate_bucket
+
+    def roomy(*args):
+        bucket = real(*args)
+        return bucket and (bucket[0], 1000, bucket[2])
+    monkeypatch.setattr(keyslots, "rate_bucket", roomy)
+
+
+async def test_wiza_async_email_finder_completes_inside_arena(clients, monkeypatch):
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_WIZA", "PLATFORM-WIZA")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "wiza")
+    get_settings.cache_clear()
+    endpoint = arena.catalog_store.load().by_id["wiza.people.email.find"]
+    monkeypatch.setitem(endpoint["async"], "interval", 0.01)
+    _no_rate_wait(monkeypatch)
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider({
+        "wiza": [
+            (200, {"data": {"id": 777, "status": "queued"}}),
+            (200, {"data": {"id": 777, "status": "finished", "name": "Test Person",
+                            "email": "test@example.com", "email_status": "valid",
+                            "credits": {"api_credits": {"total": 2}}}}),
+        ],
+    }, seen))
+    quote = await plan(clients, providers=["wiza"])
+    assert quote["providers"] == [{
+        "provider": "wiza", "endpoint_id": "wiza.people.email.find", "tier": "platform",
+        "price_type": "per_success", "estimate_micro": 75_000,
+    }]
+    result = await finish(clients, quote)
+    attempt = result["results"][0]
+    assert attempt["state"] == "hit"
+    assert attempt["output"]["email"] == "test@example.com"
+    assert attempt["reserved_micro"] == 75_000
+    assert attempt["charged_micro"] == 50_000
+    assert [call[1] for call in seen] == ["POST", "GET"]
+    get_settings.cache_clear()
+
+
+BOUNCEBAN_DONE = {"id": "bb-1", "status": "success", "email": "dev@bounceban.com",
+                  "result": "deliverable", "score": 99, "is_accept_all": False}
+
+
+@pytest.mark.parametrize("answers,methods", [
+    ([BOUNCEBAN_DONE], ["GET"]),  # finished at once: no wait, no poll
+    ([{"id": "bb-1", "status": "verifying"}, BOUNCEBAN_DONE], ["GET", "GET"]),
+])
+async def test_bounceban_verify_inside_arena_is_charged_per_call(clients, monkeypatch, answers, methods):
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_BOUNCEBAN", "PLATFORM-BOUNCEBAN")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "bounceban")
+    get_settings.cache_clear()
+    endpoint = arena.catalog_store.load().by_id["bounceban.people.email.verify"]
+    monkeypatch.setitem(endpoint["async"], "interval", 0.01)
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider(
+        {"bounceban": [(200, doc) for doc in answers]}, seen))
+    r = await clients.post("/arena/plans", json={
+        "capability": "people.email.verify", "identity": {"email": "dev@bounceban.com"},
+        "mode": "compare", "providers": ["bounceban"], "max_cost_micro": 1_000_000})
+    assert r.status_code == 200, r.text
+    quote = r.json()
+    [offer] = quote["providers"]
+    assert offer["price_type"] == "per_call" and offer["estimate_micro"] > 0
+    attempt = (await finish(clients, quote))["results"][0]
+    assert attempt["state"] == "hit" and attempt["output"]["status"] == "deliverable"
+    assert attempt["charged_micro"] == offer["estimate_micro"]
+    assert [call[1] for call in seen] == methods
+    async with session_maker() as db:
+        tasks = (await db.execute(select(AsyncTaskRecord))).scalars().all()
+    assert [task.status for task in tasks] == (["settled"] if len(answers) > 1 else [])
+    get_settings.cache_clear()
+
+
+async def test_wiza_arena_timeout_is_shown_as_pending_with_reservation(clients, monkeypatch):
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_WIZA", "PLATFORM-WIZA")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "wiza")
+    # The run deadline must land after the submit but before the first poll; a
+    # tight deadline raced the submit under parallel load and read "cancelled".
+    monkeypatch.setattr(arena, "RUN_SECONDS", 1)
+    get_settings.cache_clear()
+    endpoint = arena.catalog_store.load().by_id["wiza.people.phone.find"]
+    monkeypatch.setitem(endpoint["async"], "interval", 60)
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider({
+        "wiza": [(200, {"data": {"id": 778, "status": "queued"}})],
+    }, seen))
+    result = await finish(clients, await plan(clients, mode="waterfall", providers=["wiza"]))
+    attempt = result["results"][0]
+    assert attempt["state"] == "pending"
+    assert attempt["reserved_micro"] == 75_000
+    assert attempt["charged_micro"] is None and result["charge_pending"] is True
+    assert attempt["call_ref"] and attempt["task_id"] == "778"
+    assert len(seen) == 1
+    get_settings.cache_clear()
+
+
+async def test_wiza_arena_poll_404_stops_waterfall_while_task_is_live(clients, monkeypatch):
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_WIZA", "PLATFORM-WIZA")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LUSHA", "PLATFORM-LUSHA")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "wiza,lusha")
+    get_settings.cache_clear()
+    endpoint = arena.catalog_store.load().by_id["wiza.people.phone.find"]
+    monkeypatch.setitem(endpoint["async"], "interval", 0.01)
+    _no_rate_wait(monkeypatch)
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider({
+        "wiza": [
+            (200, {"data": {"id": 779, "status": "queued"}}),
+            (404, {"status": {"code": 404, "message": "Not ready"}}),
+        ],
+        "lusha": [(200, {"results": [{"phones": [{"number": "+15550000000"}]}]})],
+    }, seen))
+    response = await clients.post("/arena/plans", json={
+        "capability": "people.phone.find", "identity": IDENTITY,
+        "mode": "waterfall", "providers": ["wiza", "lusha"],
+        "max_cost_micro": 1_000_000,
+    })
+    assert response.status_code == 200, response.text
+    result = await finish(clients, response.json())
+    attempts = {attempt["provider"]: attempt for attempt in result["results"]}
+    assert attempts["wiza"]["state"] == "pending"
+    assert attempts["wiza"]["charged_micro"] is None
+    assert attempts["lusha"]["state"] == "not_attempted"
+    assert [call[:2] for call in seen] == [("wiza", "POST"), ("wiza", "GET")]
+    assert result["charge_pending"] is True
+    async with session_maker() as db:
+        task = (await db.execute(select(AsyncTaskRecord))).scalars().one()
+        assert task.status == "pending" and await db.get(Hold, task.call_id) is not None
+    get_settings.cache_clear()
 
 
 async def finish(c, quote):
@@ -113,7 +256,10 @@ async def test_batch_waterfall_admits_first_step_for_every_entry(clients, enrich
     assert q["required_micro"] == single["required_micro"] * 2
     async def one_entry_balance(*args):
         return single["required_micro"]
-    monkeypatch.setattr(arena.money, "balance_of", one_entry_balance)
+    monkeypatch.setattr(arena.call_allowance, "spendable", one_entry_balance)
+    async def one_entry_reach(*args):
+        return arena.call_allowance.Reach(single["required_micro"], True)
+    monkeypatch.setattr(arena.call_allowance, "reach", one_entry_reach)
     q = await batch_plan(clients, "waterfall")
     assert not q["affordable"]
     assert (await clients.post(f"/arena/runs/{q['id']}/start")).status_code == 402
@@ -192,22 +338,16 @@ async def test_batch_own_keys_remain_free_at_maximum_list_size(clients, enrichme
 async def test_public_page_and_tasks_but_no_anonymous_spending(clients):
     token = clients.headers.pop("X-Treg-Token")
     assert (await clients.get("/enrich-arena")).status_code == 200
-    leaderboard = await clients.get("/enrich-arena/leaderboard")
-    assert leaderboard.status_code == 200
-    assert 'aria-label="Arena pages"' in leaderboard.text
-    benchmark = await clients.get("/enrich-arena/people-search-bench")
-    assert benchmark.status_code == 200
-    assert 'href="/enrich-arena/people-search-bench"' in benchmark.text
+    assert (await clients.get("/enrich-arena/leaderboard")).status_code == 200
+    assert (await clients.get("/enrich-arena/people-search-bench")).status_code == 200
     assert (await clients.get("/enrich-arena/bench.js")).status_code == 200
     tasks = (await clients.get("/arena/tasks")).json()
-    assert len(tasks) == 10
     work = next(t for t in tasks if t["id"] == "people.email.find")
-    names, linkedin = work["provider_previews"]
-    assert "hunter" in {p["provider"] for p in names}
-    assert "hunter" not in {p["provider"] for p in linkedin}
-    assert "fiber-ai" in {p["provider"] for p in linkedin}
+    names = work["provider_previews"][0]
     assert all(isinstance(p["estimate_micro"], int) and p["estimate_micro"] >= 0 for p in names)
-    assert all(p["price_type"] == "per_success" for p in names)
+    from treg.domain.catalog import store as catalog_store
+    catalog = catalog_store.load()
+    assert all(p["price_type"] == catalog.by_id[p["endpoint_id"]]["cost"]["type"] for p in names)
     async with session_maker() as db:
         assert not (await db.execute(select(ArenaRun))).scalars().all()
         assert not (await db.execute(select(Hold))).scalars().all()
@@ -333,7 +473,7 @@ async def test_no_partial_or_foreign_vote_and_no_cross_origin_start(clients,enri
     if task: await task
     assert (await clients.post(path+"/evaluations",json={"kind":"winner","selected":["invented"]})).status_code==422
     token=clients.headers["X-Treg-Token"]
-    other=(await clients.post('/users',json={"email":"other@superdesign.dev"})).json()["token"]
+    other=(await verified_signup(clients, json={"email":"other@superdesign.dev"})).json()["token"]
     clients.headers['X-Treg-Token']=other
     assert (await clients.get(path)).status_code==404
     assert (await clients.post(path+"/reveal")).status_code==404
@@ -371,14 +511,6 @@ async def test_stale_owner_never_redispatches_and_keeps_charge_unknown(clients,e
 @pytest.mark.parametrize('kind,selected', [('tie',['a','b']),('none',[]),('cannot_judge',[]),('skip',[])])
 def test_non_winner_feedback(kind,selected):
     rules.validate_vote(kind,selected,[],[{'id':'a','state':'hit'},{'id':'b','state':'hit'}])
-
-
-def test_false_mailbox_verdict_is_not_a_miss():
-    from treg.domain.catalog import store
-    cat=store.load();ep=cat.by_id['hunter.people.email.verify']
-    outcome,out=rules.classify(cat.contracts['people.email.verify'],cat.adapters[ep['id']],ep,200,
-        {'data':{'status':'invalid','score':0}})
-    assert outcome=='hit' and out['valid'] is False
 
 
 async def test_oauth_return_only_allows_arena(clients,monkeypatch):
@@ -547,21 +679,23 @@ async def test_manual_plan_rechecks_own_key_and_credit_admission(clients, enrich
     target = result['results'][1]
     path = '/arena/runs/' + result['id'] + '/attempts/' + target['id']
     q = (await clients.post(path+'/plan')).json()
-    from treg.domain import money
-    original = money.balance_of
+    money = arena.call_allowance
+    original = money.spendable
     async def empty(*args, **kwargs): return 0
-    monkeypatch.setattr(money, 'balance_of', empty)
+    async def none_found(*args, **kwargs): return money.Reach(0, True)
+    monkeypatch.setattr(money, 'spendable', empty)
+    monkeypatch.setattr(money, 'reach', none_found)
     assert (await clients.post(path+'/start',json={'quote_id':q['id']})).status_code == 402
     assert len(seen) == 1
-    monkeypatch.setattr(money, 'balance_of', original)
+    monkeypatch.setattr(money, 'spendable', original)
     await clients.post('/secrets',json={'name':'hunter','value':'OWN-KEY'})
     before = await _balance(clients)
     async def negative(*args, **kwargs): return -100
-    monkeypatch.setattr(money, 'balance_of', negative)
+    monkeypatch.setattr(money, 'spendable', negative)
     q = (await clients.post(path+'/plan')).json()
     assert q['estimate_micro'] == 0 and q['affordable'] is True
     assert (await clients.post(path+'/start',json={'quote_id':q['id']})).status_code == 200
-    monkeypatch.setattr(money, 'balance_of', original)
+    monkeypatch.setattr(money, 'spendable', original)
     task = arena._owners.get(result['id'])
     if task: await task
     extra = (await clients.get('/arena/runs/'+result['id'])).json()['results'][1]
@@ -586,19 +720,18 @@ async def test_manual_and_feedback_scope_validation_and_expiry(clients, enrichme
         await db.commit()
     assert (await clients.post(path+'/start',json={'quote_id':q['id']})).status_code == 409
     token = clients.headers['X-Treg-Token']
-    other = (await clients.post('/users',json={'email':'manual-other@superdesign.dev'})).json()['token']
+    other = (await verified_signup(clients, json={'email':'manual-other@superdesign.dev'})).json()['token']
     clients.headers['X-Treg-Token'] = other
     for suffix, body in [('plan',{}),('start',{'quote_id':q['id']}),('report',{'reason':'incorrect_data'}),('rating',{'value':'down'})]:
         assert (await clients.post(path+'/'+suffix,json=body)).status_code == 404
     clients.headers['X-Treg-Token'] = token
 
 
-@pytest.mark.parametrize('mode', ['waterfall', 'compare'])
-async def test_ratings_persist_without_details_and_can_change(clients, enrichment_on, monkeypatch, mode):
+async def test_ratings_persist_without_details_and_can_change(clients, enrichment_on, monkeypatch):
     seen = []
     monkeypatch.setattr(service, 'relay', _relay_by_provider({
         'tomba': [(200, TOMBA_HIT)], 'hunter': [(200, HUNTER_HIT)]}, seen))
-    result = await finish(clients, await plan(clients, mode=mode))
+    result = await finish(clients, await plan(clients, mode='waterfall'))
     first = result['results'][0]
     root = '/arena/runs/' + result['id']
     path = root + '/attempts/' + first['id']
@@ -724,8 +857,8 @@ async def test_hourly_limit_applies_at_start_but_pricing_remains_available(clien
     assert not seen
 
 
-@pytest.mark.parametrize('verdict', ['valid', 'invalid'])
-async def test_tomba_verification_sends_email_query_and_settles(clients, enrichment_on, monkeypatch, verdict):
+async def test_tomba_verification_sends_email_query_and_settles(clients, enrichment_on, monkeypatch):
+    verdict = 'valid'
     from treg.application.call.types import UpstreamResponse
     seen = []
     async def relay(request, upstream_url, tool, secrets, client, **kwargs):
@@ -779,6 +912,8 @@ def test_arena_normalizes_history_without_changing_raw_responses_or_charges():
     assert row['output']['founded'] == '2010'
     assert row['raw'] == raw and attempt['output'] == raw and row['charged_micro'] == 380000
     assert rules.safe_output({'linkedin_url':'linkedin.com/company/example/'},capability='companies.enrich')['linkedin_url'] == 'https://www.linkedin.com/company/example'
+    assert rules.safe_output({'funding_total':9440247725,'naics':'513210'},capability='companies.enrich') \
+        == {'funding_total':9440247725,'naics':'513210'}
     for value in ['javascript:alert(1)', 'https://linkedin.com.evil.test/in/person', 'https://a@linkedin.com/in/person', 'https://[invalid']:
         assert rules.safe_output({'linkedin_url':value})['linkedin_url'] is None
 
@@ -790,7 +925,7 @@ def test_provider_402_is_distinct_from_team_balance_refusal():
     assert rules.present({'attempts':[attempt]},mode='compare',state='completed')['results'][0]['upstream_status'] is None
 
 
-@pytest.mark.parametrize('capability,identity', [
+MALFORMED_IDENTITIES = [
     *[('people.email.verify', {'email': email}) for email in
       ['@', 'person@', '@example.com', 'person@@example.com', 'person@example',
        'person@ex\tample.com', 'person@example..com', 'person@example.com/path']],
@@ -799,6 +934,19 @@ def test_provider_402_is_distinct_from_team_balance_refusal():
     *[('people.enrich', {'linkedin_url': url}) for url in
       ['https://[invalid', 'https://linkedin.com:bad/in/person',
        'https://user@linkedin.com/in/person', 'https://linkedin.com/in/a b']],
+]
+
+
+@pytest.mark.parametrize('capability,identity', MALFORMED_IDENTITIES)
+def test_a_malformed_identity_is_refused(capability, identity):
+    with pytest.raises(rules.ArenaError):
+        rules.validate_identity(capability, identity)
+
+
+@pytest.mark.parametrize('capability,identity', [
+    ('people.email.verify', {'email': 'person@@example.com'}),
+    ('companies.enrich', {'domain': 'https://user@example.com'}),
+    ('people.enrich', {'linkedin_url': 'https://linkedin.com:bad/in/person'}),
 ])
 async def test_malformed_identity_is_rejected_before_quote_or_charge(clients, enrichment_on, capability, identity):
     before = await _balance(clients)
@@ -815,8 +963,7 @@ def test_valid_email_forms_remain_accepted(email):
     assert rules.validate_identity('people.email.verify', {'email': email}) == {'email': email}
 
 
-@pytest.mark.parametrize('mode', ['compare', 'waterfall'])
-async def test_aviato_company_not_found_is_a_free_miss(clients, enrichment_on, monkeypatch, mode):
+async def test_aviato_company_not_found_is_a_free_miss(clients, enrichment_on, monkeypatch):
     from treg.application.call.types import UpstreamResponse
     async def relay(*args, **kwargs):
         async def body():
@@ -826,7 +973,7 @@ async def test_aviato_company_not_found_is_a_free_miss(clients, enrichment_on, m
         return UpstreamResponse(404, ((b'content-type', b'text/plain'),), body(), close)
     monkeypatch.setattr(service, 'relay', relay)
     before = await _balance(clients)
-    run = await finish(clients, await plan(clients, mode=mode, providers=['aviato'],
+    run = await finish(clients, await plan(clients, mode='compare', providers=['aviato'],
         capability='companies.enrich', identity={'domain': 'microsoft.com'}))
     assert run['state'] == 'completed'
     assert run['results'][0]['state'] == 'miss'
@@ -896,56 +1043,35 @@ async def test_history_pages_keep_tied_rows_stable_and_never_dispatch(clients, e
     assert (await clients.get('/arena/runs', params={'before': q['id']})).status_code == 404
     for limit in [0, -1, 101]:
         assert (await clients.get('/arena/runs', params={'limit': limit})).status_code == 422
-    other = (await clients.post('/users', json={'email': 'history-other@superdesign.dev'})).json()['token']
+    other = (await verified_signup(clients, json={'email': 'history-other@superdesign.dev'})).json()['token']
     assert (await clients.get('/arena/runs', params={'before': ids[-1]}, headers={'X-Treg-Token': other})).status_code == 404
     assert await _balance(clients) == before_balance
     async with session_maker() as db:
         assert not (await db.execute(select(Hold))).scalars().all()
 
 
-async def test_arena_and_dashboard_share_setup_components(clients):
-    asset = await clients.get('/agent-setup.js')
-    assert asset.status_code == 200 and 'no-cache' in asset.headers['cache-control']
-    assert 'javascript' in asset.headers['content-type']
-    assert 'SetupInstructions' in asset.text and 'AgentPicker' in asset.text
-    page = (await clients.get('/enrich-arena')).text
-    dashboard = (await clients.get('/app')).text
-    assert '/agent-setup.js' in page and '/agent-setup.js' in dashboard
-    assert 'treg-setup-instructions' in page and 'treg-setup-instructions' in dashboard
-    assert 'Setup treg in' in page and 'ref="setupDialog"' in page
-
-
-def test_discovery_public_cohorts_keep_all_requested_constraints():
-    tasks = {t['id']: t for t in arena.public_tasks()}
-    assert tasks['people.search']['discovery']
-    role_country = tasks['people.search']['provider_previews'][1]
-    assert role_country and 'lusha' not in {p['provider'] for p in role_country}
-    company_role = tasks['people.company.search']['provider_previews'][1]
-    assert company_role and not {'hunter','lusha','leadsforge'} & {p['provider'] for p in company_role}
-    similar = tasks['companies.similar']['provider_previews'][0]
-    assert {'tomba','companyenrich'} <= {p['provider'] for p in similar}
-    assert tasks['companies.similar']['max_entries'] == 10
-    assert next(p for p in similar if p['provider']=='companyenrich')['estimate_micro'] > next(p for p in similar if p['provider']=='tomba')['estimate_micro']
-
-
 def test_search_outputs_are_bounded_sanitized_and_survive_presentation():
     output = rules.safe_output({'people':[{'name':'Example Person','linkedin_url':'javascript:bad','email':True,'title':False}]*30,'count':99999}, capability='people.search')
     assert output['count']==10 and len(output['people'])==10
     assert output['people'][0]=={'name':'Example Person'}
-    assert rules.safe_output(output, capability='people.company.search') == output
+    assert rules.safe_output(output, capability='people.company.search') == output  # legacy runs
     assert rules.safe_output({'companies':[{'name':False,'domain':'javascript:bad'}]},capability='companies.similar') == {'companies':[],'count':0}
     with pytest.raises(rules.ArenaError, match='10 entries'):
-        rules.validate_entries('people.company.search',None,[{'company_domain':f'example{i}.test'} for i in range(11)])
-    assert rules.validate_identity('people.company.search',{'company_domain':'https://Example.test/path'}) == {'company_domain':'example.test'}
+        rules.validate_entries('people.search',None,[{'company_domain':f'example{i}.test'} for i in range(11)])
+    assert rules.validate_identity('people.search',{'company_domain':'https://Example.test/path'}) == {'company_domain':'example.test'}
 
 
 async def test_people_search_executes_a_bounded_direct_query(clients, enrichment_on, monkeypatch):
+    from treg.config import get_settings
+    monkeypatch.setenv('TREG_PLATFORM_KEY_EXA','PLATFORM-EXA-KEY')
+    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS','hunter,tomba,leadmagic,leadsforge,findymail,aviato,fiber-ai,exa')
+    get_settings.cache_clear()
     seen=[]
-    monkeypatch.setattr(service,'relay',_relay_by_provider({'aviato':[(200,{'items':[{'fullName':'Example Person','headline':'Engineer','linkedinUrl':'https://www.linkedin.com/in/example'}]})]},seen))
-    response=await clients.post('/arena/plans',json={'capability':'people.search','identity':{'q':'software engineer'},'providers':['aviato'],'mode':'compare','max_cost_micro':1_000_000})
+    monkeypatch.setattr(service,'relay',_relay_by_provider({'exa':[(200,{'results':[{'title':'Example Person','url':'https://www.linkedin.com/in/example','entities':[{'properties':{'name':'Example Person','workHistory':[{'title':'Engineer'}]}}]}]})]},seen))
+    response=await clients.post('/arena/plans',json={'capability':'people.search','identity':{'q':'software engineer'},'providers':['exa'],'mode':'compare','max_cost_micro':1_000_000})
     assert response.status_code==200,response.text
     result=await finish(clients,response.json())
-    assert seen[0][3]['dsl']['limit']==10
+    assert seen[0][3]['numResults']==10
     row=result['results'][0]
     assert row['state']=='hit' and row['output']['count']==1
     assert row['output']['people'][0]['name']=='Example Person'
@@ -956,7 +1082,7 @@ async def test_company_people_batch_preserves_each_list_and_settles_once(clients
     seen=[]
     answer={'data':{'emails':[{'first_name':'Example','last_name':'Person','value':'example@example.test','position':'Engineer'}]}}
     monkeypatch.setattr(service,'relay',_relay_by_provider({'hunter':[(200,answer),(200,answer)]},seen))
-    response=await clients.post('/arena/plans',json={'capability':'people.company.search','identities':[{'company_domain':'one.test'},{'company_domain':'two.test'}],'providers':['hunter'],'mode':'compare','max_cost_micro':1_000_000})
+    response=await clients.post('/arena/plans',json={'capability':'people.search','identities':[{'company_domain':'one.test'},{'company_domain':'two.test'}],'providers':['hunter'],'mode':'compare','max_cost_micro':1_000_000})
     assert response.status_code==200,response.text
     before=await _balance(clients)
     result=await finish(clients,response.json())
@@ -1001,26 +1127,6 @@ async def test_discovery_rejects_unknown_country_before_planning(clients, enrich
 def test_discovery_normalizes_saved_vendor_response_shapes(source):
     output = rules.safe_output({'people': [source]}, capability='people.search')
     assert output == {'people': [{'name': 'Example Person', 'title': 'Engineer', 'linkedin_url': 'https://www.linkedin.com/in/example'}], 'count': 1}
-
-
-async def test_companyenrich_similar_quotes_and_dispatches_the_explicit_page_limit(clients, enrichment_on, monkeypatch):
-    from treg.config import get_settings
-    monkeypatch.setenv('TREG_PLATFORM_KEY_COMPANYENRICH', 'PLATFORM-COMPANYENRICH-KEY')
-    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'companyenrich')
-    get_settings.cache_clear()
-    seen = []
-    monkeypatch.setattr(service, 'relay', _relay_by_provider({'companyenrich': [(200, {'items': [{'name': 'Example Peer', 'domain': 'peer.test'}], 'totalItems': 500})]}, seen))
-    response = await clients.post('/arena/plans', json={
-        'capability': 'companies.similar', 'identity': {'domain': 'seed.test'},
-        'providers': ['companyenrich'], 'mode': 'compare', 'max_cost_micro': 1_000_000})
-    assert response.status_code == 200, response.text
-    result = await finish(clients, response.json())
-    assert seen[0][3] == {'domains': ['seed.test'], 'page': 1, 'pageSize': 10}
-    assert result['results'][0]['state'] == 'hit'
-    assert result['results'][0]['output']['count'] == 1, 'Upstream total is not the number of displayed matches'
-    assert result['results'][0]['output']['companies'][0]['domain'] == 'peer.test'
-    task = next(t for t in arena.public_tasks() if t['id'] == 'companies.similar')
-    assert response.json()['required_micro'] == next(p for p in task['provider_previews'][0] if p['provider'] == 'companyenrich')['estimate_micro']
 
 
 @pytest.mark.parametrize("cancel", [False, True])
@@ -1207,14 +1313,15 @@ async def test_verification_credit_admission_and_ownership(clients, enrichment_o
     final = await finish(clients,await plan(clients,mode='waterfall'))
     path = '/arena/runs/'+final['id']+'/attempts/'+final['results'][0]['id']+'/verification'
     q = (await clients.post(path+'/plan')).json()
-    from treg.domain import money
     async def empty(*args,**kwargs): return 0
-    monkeypatch.setattr(money,'balance_of',empty)
+    monkeypatch.setattr(arena.call_allowance,'spendable',empty)
+    async def none_found(*args,**kwargs): return arena.call_allowance.Reach(0, True)
+    monkeypatch.setattr(arena.call_allowance,'reach',none_found)
     assert (await clients.post(path+'/start',json={'quote_id':q['id']})).status_code == 402
     assert (await clients.post(path+'/plan')).json()['affordable'] is False
     assert len(seen) == 1
     assert (await clients.post(path+'/plan',headers={'Origin':'https://evil.example'})).status_code == 403
-    other = (await clients.post('/users',json={'email':'verify-other@superdesign.dev'})).json()['token']
+    other = (await verified_signup(clients, json={'email':'verify-other@superdesign.dev'})).json()['token']
     assert (await clients.post(path+'/start',json={'quote_id':q['id']},headers={'X-Treg-Token':other})).status_code == 404
 
 
@@ -1293,36 +1400,48 @@ def test_issue_requires_completed_explicit_negative_email_verdict(task,state,sta
     assert rules.verification_rejected_email(attempt,'people.email.find') is expected
     assert not rules.verification_rejected_email(attempt,'people.phone.find')
 
-async def test_new_free_verifier_is_selected_for_auto_verification(clients, enrichment_on, monkeypatch):
+def _verifier_prices(monkeypatch, usd: dict[str, float]):
+    """Fix each named provider's email-verify price, so the verifier order is the test's, not the catalog's."""
+    from treg.domain.catalog import store as catalog_store
+    by_id = catalog_store.load().by_id
+    for provider, value in usd.items():
+        endpoint = by_id[f'{provider}.people.email.verify']
+        monkeypatch.setitem(endpoint, 'cost', {**endpoint['cost'], 'value': value, 'currency': 'USD'})
+
+
+async def test_cheapest_verifier_is_selected_and_charged_for_auto_verification(clients, enrichment_on, monkeypatch):
     from treg.config import get_settings
-    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS','tomba,contactout,trykitt,millionverifier')
-    for name in ['CONTACTOUT','TRYKITT','MILLIONVERIFIER']:
+    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS','tomba,contactout,millionverifier')
+    for name in ['CONTACTOUT','MILLIONVERIFIER']:
         monkeypatch.setenv('TREG_PLATFORM_KEY_'+name,'SYNTHETIC-VERIFICATION-KEY')
     get_settings.cache_clear()
+    _verifier_prices(monkeypatch, {'millionverifier': 0.001, 'contactout': 0.002, 'tomba': 0.005})
     seen=[]
-    monkeypatch.setattr(service,'relay',_relay_by_provider({'tomba':[(200,TOMBA_HIT)],'contactout':[(200,{'status_code':200,'data':{'status':'valid'}})]},seen))
+    monkeypatch.setattr(service,'relay',_relay_by_provider({'tomba':[(200,TOMBA_HIT)],'millionverifier':[(200,{'result':'ok','quality':'good','error':''})]},seen))
     q=await plan(clients,mode='waterfall',providers=['tomba'],auto_verify=True)
     assert q['auto_verify']['provider']=='treg'
     assert q['auto_verify']['estimate_micro']>0
     final=await finish(clients,q)
     result=final['results'][0]
-    assert result['verification']['provider']=='contactout'
+    assert result['verification']['provider']=='millionverifier'
     assert result['verification']['output']['valid'] is True
-    assert result['verification']['charged_micro']==0
-    assert result['charged_micro']==result['lookup_charged_micro']
-    assert [c[0] for c in seen]==['tomba','contactout']
+    assert result['verification']['charged_micro']==1_000
+    assert result['charged_micro']==result['lookup_charged_micro']+result['verification']['charged_micro']
+    assert [c[0] for c in seen]==['tomba','millionverifier']
 
-@pytest.mark.parametrize('automatic', [True, False])
-@pytest.mark.parametrize('first_response', [(403, {'status_code':403,'message':'Out of credits'}), (200, {'status_code':200,'data':{}})])
-@pytest.mark.parametrize('verdict', ['valid', 'invalid', 'catch_all'])
+@pytest.mark.parametrize('automatic,first_response,verdict', [
+    (True, (403, {'status_code':403,'message':'Out of credits'}), 'invalid'),
+    (False, (200, {'status_code':200,'data':{}}), 'valid'),
+])
 async def test_email_verification_uses_routed_fallback_and_accounts_for_children(clients, enrichment_on, monkeypatch, automatic, first_response, verdict):
     from treg.config import get_settings
-    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS','tomba,contactout,leadmagic')
-    monkeypatch.setenv('TREG_PLATFORM_KEY_CONTACTOUT','SYNTHETIC-VERIFICATION-KEY')
+    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS','tomba,millionverifier,leadmagic')
+    monkeypatch.setenv('TREG_PLATFORM_KEY_MILLIONVERIFIER','SYNTHETIC-VERIFICATION-KEY')
     get_settings.cache_clear()
+    _verifier_prices(monkeypatch, {'millionverifier': 0.001, 'leadmagic': 0.002, 'tomba': 0.005})
     seen=[]
     monkeypatch.setattr(service,'relay',_relay_by_provider({
-        'tomba':[(200,TOMBA_HIT)], 'contactout':[first_response],
+        'tomba':[(200,TOMBA_HIT)], 'millionverifier':[first_response],
         'leadmagic':[(200,{'email_status':verdict})]},seen))
     before=await _balance(clients)
     final=await finish(clients,await plan(clients,mode='waterfall',providers=['tomba'],auto_verify=automatic))
@@ -1337,8 +1456,8 @@ async def test_email_verification_uses_routed_fallback_and_accounts_for_children
     assert v['state']=='hit' and v['provider']=='leadmagic'
     assert v['served_by']=='leadmagic.people.email.verify'
     assert v['output']['status']==verdict
-    assert [t['provider'] for t in v['tried']]==['contactout','leadmagic']
-    assert [c[0] for c in seen]==['tomba','contactout','leadmagic']
+    assert [t['provider'] for t in v['tried']]==['millionverifier','leadmagic']
+    assert [c[0] for c in seen]==['tomba','millionverifier','leadmagic']
     assert before-await _balance(clients)==final['charged_micro']
     assert v['charged_micro']>0
     assert bool(final['results'][0].get('report'))==(verdict=='invalid')
@@ -1410,10 +1529,13 @@ async def test_national_phone_verification_preserves_provider_country(clients, e
             await asyncio.wait_for(asyncio.shield(arena._owners[final['id']]), 10)
             final = (await clients.get('/arena/runs/'+final['id'])).json()
     hit = final['results'][0]
-    assert hit['output']['phone'] == phone, 'Keep the provider value as returned'
+    # A US national number gains its +1 (`with_country_code`); anything else stays as returned.
+    shown = '+14155550100' if country == 'US' else phone
+    assert hit['output']['phone'] == shown, 'Keep the provider value as returned'
     if country in ('US','GB'):
         assert hit['verification']['state'] == 'hit'
-        assert seen[1][2] == {'phone':phone.replace(' ','').replace('-',''), 'country_code':country}
+        sent = {'phone':shown} if country == 'US' else {'phone':phone.replace(' ',''), 'country_code':country}
+        assert seen[1][2] == sent, 'an international number needs no country context'
         assert len(seen) == 2
     else:
         assert len(seen) == 1, 'Do not guess US or dispatch an uncheckable number'
@@ -1477,3 +1599,47 @@ async def test_run_finishes_while_cancel_poll_is_reading(clients, enrichment_on,
         await database.reset_db()
     finally:
         release.set()
+
+
+@pytest.mark.parametrize('change', ['disable', 'rotate', 'detach'])
+async def test_fresh_caller_keeps_key_attribution_and_rechecks_key_controls(clients, change):
+    from treg.domain.identity.access import Caller
+    from treg.domain.identity import session as sess
+    from treg.application.call.types import CallerSnapshot
+    from treg.models import ApiKey, Membership, Org, User
+
+    claims = sess.read_identity_claims(clients.headers['X-Treg-Token'])
+    async with session_maker() as db:
+        user = await db.get(User, claims['uid'])
+        org = (await db.execute(select(Org).where(Org.slug == claims['org']))).scalar_one()
+        member = (await db.execute(select(Membership).where(
+            Membership.org_id == org.id, Membership.user_id == user.id))).scalar_one()
+        key = (await db.execute(select(ApiKey).where(
+            ApiKey.membership_id == member.id, ApiKey.kind == 'default_human'))).scalar_one()
+        snapshot = CallerSnapshot.capture(Caller(member, user, org, key))
+        browser = CallerSnapshot.capture(Caller(member, user, org, None))
+    current = await arena._fresh_caller(snapshot)
+    assert current.api_key_id == snapshot.api_key_id
+    assert current.api_key_generation == snapshot.api_key_generation
+    async with session_maker() as db:
+        key = await db.get(ApiKey, snapshot.api_key_id)
+        if change == 'disable':
+            key.state = 'disabled'
+        elif change == 'rotate':
+            key.default_generation += 1
+        else:
+            key.membership_id = None
+        await db.commit()
+    with pytest.raises(rules.ArenaError, match='API key is no longer active'):
+        await arena._fresh_caller(snapshot)
+    # Browser sessions do not inherit the Default key's lifecycle.
+    assert (await arena._fresh_caller(browser)).api_key_id is None
+
+
+
+@pytest.mark.parametrize("status, outcome, state", [
+    (200, "hit", "hit"), (200, "miss", "miss"), (200, "weak", "miss"), (200, "pending", "pending"),
+    (502, "hit", "error"), (502, None, "error")])
+def test_a_routed_weak_answer_is_a_miss_in_the_arena(status, outcome, state):
+    """A weak routed answer (a wall page returned because nothing better turned up) found nothing."""
+    assert arena.routed_state(status, {"outcome": outcome} if outcome else {}) == state

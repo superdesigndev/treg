@@ -10,7 +10,8 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.datastructures import MutableHeaders
 
-from .config import LEGACY_PUBLIC_HOSTS, PUBLIC_HOST_ALIASES, get_settings
+from . import client_notice
+from .config import LEGACY_PUBLIC_HOSTS, get_settings
 from .domain.identity import session as sess
 
 
@@ -38,6 +39,23 @@ _REDIRECT_PATHS = {"/", "/login", "/terms", "/privacy", "/support", "/contact", 
 # sign in. Exact paths only; the /callback routes (and POST /oauth/authorize, the consent approval)
 # must keep serving in place — the middleware only touches GET/HEAD.
 _REDIRECT_ALWAYS = {"/auth/github", "/auth/google", "/oauth/authorize"}
+
+
+class _AdminPortMiddleware:
+    """Answer 404 for `/admin` and everything under it unless the connection arrived on
+    `admin_port`. The accepting socket decides, not anything the request says about itself."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] == "http" and (path == "/admin" or path.startswith("/admin/")):
+            admin_port = get_settings().admin_port
+            server = scope.get("server") or (None, None)
+            if admin_port is not None and server[1] != admin_port:
+                return await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+        return await self.app(scope, receive, send)
 
 
 class _LegacyHostRedirectMiddleware:
@@ -69,6 +87,41 @@ class _LegacyHostRedirectMiddleware:
         return await self.app(scope, receive, send)
 
 
+_CSP_SOURCES = {
+    "default-src": "'self'",
+    "script-src": "'self' {analytics} https://*.posthog.com https://widget.intercom.io "
+                  "https://js.intercomcdn.com https://challenges.cloudflare.com https://cdn.jsdelivr.net "
+                  "https://www.googletagmanager.com",
+    "style-src": "'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+    "font-src": "'self' data: https://fonts.gstatic.com https://js.intercomcdn.com https://fonts.intercomcdn.com",
+    "img-src": "'self' data: blob: https:",
+    "media-src": "'self' blob: https:",
+    "connect-src": "'self' {analytics} https://*.posthog.com https://*.intercom.io wss://*.intercom.io "
+                   "https://*.intercomcdn.com https://*.google-analytics.com https://*.googletagmanager.com "
+                   "https://challenges.cloudflare.com https://cdn.jsdelivr.net",
+    "frame-src": "'self' https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com "
+                 "https://*.intercom.io https://intercom-sheets.com",
+    "worker-src": "'self' blob:",
+    "object-src": "'none'",
+    "base-uri": "'self'",
+    "frame-ancestors": "'none'",
+}
+
+
+def _csp_report_only() -> tuple[str, str | None]:
+    """The report-only Content-Security-Policy for HTML pages, and its Reporting-Endpoints value.
+    Violations go to PostHog's CSP endpoint through the browser analytics host, sampled."""
+    s = get_settings()
+    analytics = s.posthog_page_host
+    directives = [f"{name} {sources.format(analytics=analytics)}" for name, sources in _CSP_SOURCES.items()]
+    if not s.posthog_key:
+        return "; ".join(directives), None
+    report = (f"{analytics}/report/?token={s.posthog_key}"
+              f"&sample_rate={s.csp_report_sample_rate:g}&v=1")
+    directives += [f"report-uri {report}", "report-to csp"]
+    return "; ".join(directives), f'csp="{report}"'
+
+
 class _SecurityHeadersMiddleware:
     """The dashboard is an authenticated app; ship the baseline hardening headers it was missing —
     nosniff, clickjacking protection (X-Frame-Options), and a tight Referrer-Policy. `setdefault`
@@ -91,9 +144,81 @@ class _SecurityHeadersMiddleware:
                 # HSTS pins the browser to https so a spoofed X-Forwarded-Proto can't downgrade the
                 # session cookie onto cleartext (browsers ignore it over http, so dev is unaffected).
                 headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+                if (headers.get("content-type", "").startswith("text/html")
+                        and "content-security-policy" not in headers):
+                    policy, endpoints = _csp_report_only()
+                    headers.setdefault("Content-Security-Policy-Report-Only", policy)
+                    if endpoints:
+                        headers.setdefault("Reporting-Endpoints", endpoints)
             await send(message)
 
         return await self.app(scope, receive, send_with_security_headers)
+
+
+class _ClientNoticeMiddleware:
+    """Answers a CLI that sends `X-Treg-Client-Version` with `X-Treg-Client-Notice` when the
+    operator's `cli_latest_version` or `cli_min_version` says it is behind (client_notice.py)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        settings = get_settings()
+        if not (settings.cli_latest_version or settings.cli_min_version):
+            return await self.app(scope, receive, send)
+        version = next((v.decode("latin-1") for k, v in scope.get("headers", [])
+                        if k == b"x-treg-client-version"), "")
+        text = client_notice.notice(version, latest=settings.cli_latest_version,
+                                    minimum=settings.cli_min_version)
+        if not text:
+            return await self.app(scope, receive, send)
+
+        async def send_with_notice(message):
+            if message["type"] == "http.response.start":
+                message = dict(message, headers=list(message.get("headers", [])))
+                MutableHeaders(scope=message)[client_notice.NOTICE_HEADER] = text
+            await send(message)
+
+        return await self.app(scope, receive, send_with_notice)
+
+
+class _DevTitleMiddleware:
+    """On a local dev server, every page's `<title>` starts with "[dev] ", so its browser tab is told
+    apart from treg.to's at a glance. Registered only when `Settings.local_dev` holds; it buffers an
+    HTML response to rewrite it, and leaves every other response alone."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        start: dict | None = None
+        body: list[bytes] = []
+
+        async def send_marked(message):
+            nonlocal start
+            if message["type"] == "http.response.start":
+                ctype = MutableHeaders(scope=message).get("content-type", "")
+                if not ctype.startswith("text/html"):
+                    return await send(message)
+                start = message
+                return None
+            if start is None:
+                return await send(message)
+            body.append(message.get("body", b""))
+            if message.get("more_body"):
+                return None
+            html = b"".join(body).replace(b"<title>", b"<title>[dev] ", 1)
+            headers = MutableHeaders(scope=dict(start, headers=list(start.get("headers", []))))
+            if "content-length" in headers:
+                headers["content-length"] = str(len(html))
+            await send(dict(start, headers=headers.raw))
+            await send({"type": "http.response.body", "body": html})
+
+        return await self.app(scope, receive, send_marked)
 
 
 _BODY_ENC_HEADER = b"x-treg-body-encoding"
@@ -174,9 +299,8 @@ class _BodyDecodeMiddleware:
         return await self.app(new_scope, receive_decoded, send)
 
 
-# The qualified names are a frozen composition-snapshot and import compatibility surface. Retire
-# when the Stage 4 close-out deliberately refreshes the composition snapshot to the truthful module paths.
 for _middleware in (
+    _AdminPortMiddleware,
     _LegacyHostRedirectMiddleware,
     _SecurityHeadersMiddleware,
     _BodyDecodeMiddleware,

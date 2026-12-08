@@ -36,8 +36,12 @@ this pipe was ever at risk from.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
+import os
 from collections import OrderedDict
 from datetime import datetime, timezone
+from importlib import metadata as _metadata
 import logging
 import re
 import threading
@@ -66,6 +70,23 @@ _FAULT_VALUE_MAX = 500
 _FAULT_WINDOW_S = 10.0     # one event per (fault type, site) per window; the rest are counted
 _FAULT_MAX_KEYS = 500      # bound the ledger — it is what caps the cost, so it must be finite
 _FAULT_QUEUE_SHARE = 0.5   # faults may fill at most this much of the shared queue
+_QUOTA_WINDOW_S = 60.0
+_QUOTA_MAX_EXAMPLES = 10
+
+
+class _QuotaWindow:
+    __slots__ = ("opened", "admissions", "target_count", "examples", "truncated")
+
+    def __init__(self, now: float):
+        self.opened = now
+        self.admissions = 0
+        self.target_count = 0
+        self.examples: dict[tuple[int, str], None] = {}
+        self.truncated = False
+
+
+_quota_lock = threading.Lock()
+_quota_window: _QuotaWindow | None = None
 
 
 class _FaultWindow:
@@ -105,12 +126,75 @@ def enabled() -> bool:
     return bool(get_settings().posthog_key)
 
 
+async def flag_variant(key: str, distinct_id: str, timeout_s: float = 0.8) -> str | None:
+    """The variant PostHog's flag service serves `distinct_id` for the multivariate flag `key`.
+    None when analytics is off, the flag is off for them, or the service does not answer within
+    `timeout_s`; callers then show their default and record no exposure."""
+    if not enabled():
+        return None
+    s = get_settings()
+    try:
+        async with httpx.AsyncClient(timeout=timeout_s) as client:
+            r = await client.post(f"{s.posthog_host.rstrip('/')}/flags/?v=2", json={
+                "api_key": s.posthog_key, "distinct_id": distinct_id, "flag_keys_to_evaluate": [key]})
+        flag = (r.json().get("flags") or {}).get(key) or {}
+    except Exception:  # noqa: BLE001 - a flag that cannot be read is a flag that is off
+        return None
+    return flag.get("variant") if flag.get("enabled") and isinstance(flag.get("variant"), str) else None
+
+
+# Commit variables the common hosts and CI systems export, checked in this order when TREG_BUILD is
+# empty. A generic list on purpose: the point is that every event says which code produced it.
+_COMMIT_ENV_NAMES = ("SOURCE_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "HEROKU_SLUG_COMMIT",
+                     "VERCEL_GIT_COMMIT_SHA", "GITHUB_SHA")
+
+
+def build_id() -> str:
+    """Which code produced an event: TREG_BUILD, else the host's commit variable, else the package
+    version. Analyses filter on it so a property that did not exist before a deploy is never read
+    as a value of that property (a null from an older build looks like a state otherwise)."""
+    explicit = get_settings().build.strip()
+    if explicit:
+        return explicit[:40]
+    for name in _COMMIT_ENV_NAMES:
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value[:40]
+    try:
+        return "v" + _metadata.version("tools-registry")
+    except _metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def archive_config_id() -> str:
+    """A short digest of the archive settings that change what a call does (mode, serving
+    allowlist and percentage, repeat price, age ceilings, body storage, change observation).
+    Two events with the same `archive_config` were produced under the same cache configuration;
+    a configuration-only deploy changes it without changing `build`."""
+    s = get_settings()
+    material = {
+        "mode": s.archive_mode,
+        "serve_endpoints": s.archive_serve_endpoints,
+        "serve_percent": s.archive_serve_percent,
+        "repeat_price_percent": s.archive_hit_repeat_price_percent,
+        "serve_max_age_s": s.archive_serve_max_age_s,
+        "body_write": s.archive_body_write,
+        "body_read_lookup": s.archive_body_read_lookup,
+        "body_read_result": s.archive_body_read_result,
+        "body_read_terminal": s.archive_body_read_terminal,
+        "change_observation": s.archive_change_observation_enabled,
+    }
+    return hashlib.sha256(json.dumps(material, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
 def capture(distinct_id: str, event: str, properties: dict | None = None,
             *, groups: dict[str, str] | None = None) -> None:
     """Queue one event. Synchronous, non-blocking, never raises.
 
     `groups` lands as $groups (e.g. {"team": org_slug}) so server events aggregate on the
-    same PostHog group the browser stamps via posthog.group('team', slug).
+    same PostHog group the browser stamps via posthog.group('team', slug). Every event also
+    carries `build` and `archive_config` (see build_id / archive_config_id) so a query can be
+    bounded to one code version or one cache configuration.
     """
     try:
         if not enabled() or len(_queue) >= _MAX_PENDING:
@@ -119,6 +203,8 @@ def capture(distinct_id: str, event: str, properties: dict | None = None,
         if groups:
             props["$groups"] = groups
         props["$lib"] = "treg-server"
+        props.setdefault("build", build_id())
+        props.setdefault("archive_config", archive_config_id())
         _queue.append({
             "event": event,
             "distinct_id": distinct_id,
@@ -128,6 +214,87 @@ def capture(distinct_id: str, event: str, properties: dict | None = None,
         _ensure_flusher()
     except Exception:  # noqa: BLE001 — analytics must never surface into a caller's path
         pass
+
+
+def relay(distinct_id: str, event: str, properties: dict, *, timestamp: str,
+          uuid: str | None = None) -> None:
+    """Queue one event a CLI sent through `/cli/events`. Unlike `capture` it carries no server build
+    or archive configuration: the event describes the client. `uuid` lets PostHog drop a resend."""
+    try:
+        if not enabled() or len(_queue) >= _MAX_PENDING:
+            return
+        item = {"event": event, "distinct_id": distinct_id,
+                "properties": {**properties, "$lib": "treg-cli"}, "timestamp": timestamp}
+        if uuid:
+            item["uuid"] = uuid
+        _queue.append(item)
+        _ensure_flusher()
+    except Exception:  # noqa: BLE001 - analytics must never surface into a caller's path
+        pass
+
+
+def capture_quota_fail_open(targets: tuple[tuple[int, str], ...]) -> None:
+    """Count one logical admission of trusted canonical targets; never block on I/O or raise."""
+    global _quota_window
+    try:
+        if not targets or not enabled():
+            return
+        with _quota_lock:
+            if _quota_window is None:
+                _quota_window = _QuotaWindow(time.monotonic())
+            _quota_window.admissions += 1
+            _quota_window.target_count += len(targets)
+            for target in targets:
+                if target in _quota_window.examples:
+                    continue
+                if len(_quota_window.examples) < _QUOTA_MAX_EXAMPLES:
+                    _quota_window.examples[target] = None
+                else:
+                    _quota_window.truncated = True
+        _ensure_flusher()
+    except Exception:  # noqa: BLE001 — observation cannot change a permitted call
+        pass
+
+
+def _quota_summary_pending() -> bool:
+    with _quota_lock:
+        return _quota_window is not None
+
+
+def _emit_quota_summary(*, force: bool = False) -> None:
+    global _quota_window
+    with _quota_lock:
+        window = _quota_window
+        if window is None or (not force and time.monotonic() - window.opened < _QUOTA_WINDOW_S):
+            return
+        _quota_window = None
+    capture(SERVER_DISTINCT_ID, "org_endpoint_quota_fail_open", {
+        "admissions": window.admissions,
+        "target_count": window.target_count,
+        "target_examples": [
+            {"org_id": org_id, "endpoint_id": endpoint_id} for org_id, endpoint_id in window.examples
+        ],
+        "targets_truncated": window.truncated,
+    })
+
+
+def capture_service_started(role: str) -> None:
+    """One event per process start, from the lifespan: the moment a build or a cache configuration
+    began serving. Queried next to `tool_called.build` / `archive_config`, it dates every change
+    in the data without anyone having to remember a deploy time."""
+    s = get_settings()
+    served = [item for item in s.archive_serve_endpoints.split(",") if item.strip()]
+    capture("treg-server", "service_started", {
+        "role": role,
+        "archive_mode": s.archive_mode,
+        "archive_serve_percent": s.archive_serve_percent,
+        "archive_serve_entries": len(served),
+        "archive_hit_repeat_price_percent": s.archive_hit_repeat_price_percent,
+        "archive_body_write": s.archive_body_write,
+        "archive_body_read_lookup": s.archive_body_read_lookup,
+        "archive_body_read_result": s.archive_body_read_result,
+        "archive_body_read_terminal": s.archive_body_read_terminal,
+    })
 
 
 def _fault_properties(fault: tuple[str, str, str, str | None], occurrences: int) -> dict:
@@ -160,7 +327,7 @@ def _note_fault(key: tuple[str, str], fault: tuple[str, str, str, str | None],
             _fault_windows.move_to_end(key)
             while len(_fault_windows) > _FAULT_MAX_KEYS:
                 # Evict the oldest window that is NOT holding a count. Evicting one that is would
-                # discard occurrences nobody has reported — the exact loss this rewrite removes.
+                # discard occurrences nobody has reported.
                 # If every key holds one, the ledger runs over until the next sweep clears them.
                 # `k != key` because the window just opened is the only clean one in that case, and
                 # evicting it means this key is never in the ledger, so every occurrence opens and
@@ -298,9 +465,10 @@ def _ensure_flusher() -> None:
 
 
 async def _flush_loop() -> None:
-    while _queue or _fault_summaries_pending():
+    while _queue or _fault_summaries_pending() or _quota_summary_pending():
         await asyncio.sleep(_FLUSH_INTERVAL_S)
         _emit_fault_summaries()
+        _emit_quota_summary()
         while _queue:
             batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
             try:
@@ -327,6 +495,7 @@ async def drain() -> None:
     """
     global _flusher
     _emit_fault_summaries(force=True)
+    _emit_quota_summary(force=True)
     if _flusher is not None and not _flusher.done():
         _flusher.cancel()
         try:

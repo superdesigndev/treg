@@ -5,16 +5,18 @@ instead of an aggregate over the platform's whole day (revision 0022). These tes
 semantics the journal view (`spent_today_from_ledger`) has always had: settled today plus still
 held from today, reset at the UTC day boundary, with a hold opened yesterday belonging to yesterday.
 """
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
+from sqlalchemy import event, update
 
 from treg.api import app
 from treg.domain import money as ledger
+from treg.infra import db as infra_db
 from treg.infra.db import reset_db, session_maker
 from treg.models import Hold, Org
+from treg.timeutil import utcnow_naive
 from conftest import make_upstream, verified_signup
 
 EP = "acme.thing.get"
@@ -39,6 +41,26 @@ async def _both(org_id: int) -> tuple[int, int]:
     """(counter, journal) — every assertion below checks them against each other too."""
     async with session_maker() as db:
         return await ledger.spent_today(db, org_id), await ledger.spent_today_from_ledger(db, org_id)
+
+
+async def test_releasing_a_zero_hold_leaves_the_team_row_alone(c: AsyncClient):
+    org_id = await _org(c)
+    async with session_maker() as db:
+        call_id = await ledger.reserve(db, org_id, EP, 0)
+    statements: list[str] = []
+
+    def seen(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement.lstrip().upper())
+
+    engine = infra_db._engine.sync_engine
+    event.listen(engine, "before_cursor_execute", seen)
+    try:
+        async with session_maker() as db:
+            assert await ledger.release(db, call_id, reason="free") == 0
+    finally:
+        event.remove(engine, "before_cursor_execute", seen)
+    assert not [s for s in statements if s.startswith('UPDATE "ORG"') or s.startswith("UPDATE ORG")]
+    assert await _both(org_id) == (0, 0)
 
 
 async def test_counter_follows_reserve_settle_and_release(c: AsyncClient):
@@ -86,7 +108,7 @@ async def test_counter_resets_on_a_new_utc_day(c: AsyncClient):
     assert await _both(org_id) == (spent, spent)
 
     # Move the counter to "yesterday" - as the day rolling over would leave it - and it reads 0.
-    yesterday = date.today() - timedelta(days=1)
+    yesterday = utcnow_naive().date() - timedelta(days=1)
     async with session_maker() as db:
         await db.execute(update(Org).where(Org.id == org_id).values(spent_today_day=yesterday))
         await db.commit()

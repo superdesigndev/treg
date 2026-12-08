@@ -1,0 +1,21 @@
+{
+  "data": {
+    "completes_by_ms": 1796738395498,
+    "job_id": "j_us-0f3c1a9e5b7d4e2a8c6b1d9f0e7a3c51",
+    "poll": "/tools/jobs/j_us-0f3c1a9e5b7d4e2a8c6b1d9f0e7a3c51",
+    "status": "pending",
+    "urls": 1,
+    "usage": {
+      "boxes": [
+        "jobs"
+      ],
+      "units": 1
+    }
+  },
+  "request_id": "req_…",
+  "took_ms": 27,
+  "tool": "chatgpt-answer",
+  "usage": {
+    "credits": null
+  }
+}

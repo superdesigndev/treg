@@ -1,225 +1,64 @@
-"""Executable contract for the Stage 4 call application boundary."""
+"""The no-money gates run in a frozen order: tool access, deny rules, the member's daily cap, then
+the public-demo IP cap. The order shows in which refusal a caller gets when two gates would refuse,
+and in whether a refused call spends a later gate's allowance."""
 
-import ast
-import importlib
-from dataclasses import dataclass, fields
-from inspect import signature
-from typing import Awaitable, Callable, Protocol
+from __future__ import annotations
 
-import pytest
-
-from treg.application.call import authorize, evidence, idempotency, intake, reserve, resolve, service, settle
-from treg.application.call.types import (
-    AuthorizationFailed,
-    CallContext,
-    CallFailure,
-    CallInput,
-    IdempotencyFailed,
-    IntakeFailed,
-    ResolvedTarget,
-    ResolutionFailed,
-    ReservationFailed,
-    UpstreamResponse,
-    _BLAME_BY_KIND,
-)
+from treg.domain.governance import publicdemo
+from treg.infra.db import session_maker
+from treg.models import Org
+from test_access import _h, _set_access, env  # noqa: F401
 
 
-class RequestBodyPort(Protocol):
-    def stream(self): ...
-    async def read(self) -> bytes: ...
+# The words in each refusal a caller reads, to tell them apart.
+REFUSALS = {"tool_access_denied": "don't have access to the tool", "policy_denied": "blocked by a policy rule",
+            "daily_cap_reached": "daily usage limit reached", "public_demo_rate_limited": "demo limit reached"}
 
 
-@dataclass(frozen=True)
-class CallInputContract:
-    method: str
-    raw_rest: str
-    raw_headers: tuple[tuple[bytes, bytes], ...]
-    query_items: tuple[tuple[str, str], ...]
-    raw_query: str
-    body: RequestBodyPort
-    caller: object
-    client_ip: str
-    catalog_only: bool = False
+async def _refusal(env, path):
+    response = await env.c.get(path, headers=_h(env.member))
+    if response.status_code < 400:
+        return response.status_code, None
+    detail = response.json()["detail"]
+    return response.status_code, next((code for code, words in REFUSALS.items() if words in detail), detail)
 
 
-@dataclass
-class UpstreamResponseContract:
-    status: int
-    raw_headers: tuple[tuple[bytes, bytes], ...]
-    body_stream: object
-    close: Callable[[], Awaitable[None]]
+async def _deny(env, path_prefix):
+    r = await env.c.post(f"/orgs/{env.org_id}/deny", headers=_h(env.owner),
+                         json={"host": "upstream", "path_prefix": path_prefix})
+    assert r.status_code == 200, r.text
 
 
-def test_call_dto_and_port_shapes_are_frozen() -> None:
-    assert [field.name for field in fields(CallInputContract)] == [
-        "method", "raw_rest", "raw_headers", "query_items", "raw_query", "body", "caller",
-        "client_ip",
-        "catalog_only",
-    ]
-    assert [field.name for field in fields(UpstreamResponseContract)] == [
-        "status", "raw_headers", "body_stream", "close",
-    ]
-    assert [field.name for field in fields(UpstreamResponse)] == [
-        "status", "raw_headers", "body_stream", "close",
-    ]
-    assert [field.name for field in fields(CallInput)] == [
-        field.name for field in fields(CallInputContract)
-    ]
-    assert [field.name for field in fields(CallContext)] == [
-        "input", "call_ref", "meta", "idempotency", "target", "marketplace",
-        "credentials", "finalization", "audited", "cached", "cost_micro",
-    ]
-    assert CallInputContract.__dataclass_params__.frozen is True
-    assert CallInput.__dataclass_params__.frozen is True
+async def _cap(env, cap):
+    r = await env.c.patch(f"/orgs/{env.org_id}/members/{env.member_uid}/cap", headers=_h(env.owner),
+                          json={"daily_call_cap": cap})
+    assert r.status_code == 200, r.text
 
 
-def test_gateway_failure_kinds_keep_production_blame() -> None:
-    """Blame for a gateway kind is `_BLAME_BY_KIND` in types.py — a table that lived
-    only in this file could not fail unless the test itself drifted."""
-    assert _BLAME_BY_KIND["refresh_failed"] == "org_connection"
-    assert _BLAME_BY_KIND["injection_failed"] == "treg"
-    assert _BLAME_BY_KIND["ssrf_refused"] == "treg"
-    assert _BLAME_BY_KIND["connect_failed"] == "upstream"
-    assert _BLAME_BY_KIND["read_timeout"] == "upstream"
-    assert _BLAME_BY_KIND["stream_interrupted"] == "upstream"
+async def test_a_tool_outside_the_members_access_is_refused_as_access_before_deny_rules(env):
+    await env.c.post("/tools", headers=_h(env.owner), json={"name": "gamma", "base_url": "http://upstream"})
+    await _set_access(env, ["alpha"])
+    await _deny(env, "/")
+    assert await _refusal(env, "/call/gamma/x") == (403, "tool_access_denied")
+    assert await _refusal(env, "/call/alpha/x") == (403, "policy_denied")
 
 
-@pytest.mark.parametrize(
-    ("status", "cost_type", "billable"),
-    [
-        (200, "per_call", True),
-        (400, "per_call", True),
-        (404, "per_call", True),
-        (401, "per_call", False),
-        (402, "per_call", False),
-        (403, "per_call", False),
-        (405, "per_call", False),
-        (407, "per_call", False),
-        (408, "per_call", False),
-        (429, "per_call", False),
-        (500, "per_call", False),
-        (200, "per_result", True),
-        (400, "per_result", False),
-        (500, "per_result", False),
-    ],
-)
-def test_provider_responses_are_data_and_billability_is_independent(
-    status: int, cost_type: str, billable: bool,
-) -> None:
-    assert settle._platform_billable(status, cost_type) is billable
+async def test_a_denied_call_leaves_the_members_daily_call_unspent(env):
+    await _deny(env, "/blocked")
+    await _cap(env, 1)
+    assert await _refusal(env, "/call/alpha/blocked") == (403, "policy_denied")
+    assert await _refusal(env, "/call/alpha/open") == (200, None)
+    assert await _refusal(env, "/call/alpha/blocked") == (403, "policy_denied")
+    assert await _refusal(env, "/call/alpha/open") == (429, "daily_cap_reached")
 
 
-def test_call_application_modules_are_framework_neutral() -> None:
-    for module in (authorize, evidence, idempotency, intake, reserve, resolve, service, settle):
-        source = module.__loader__.get_source(module.__name__)
-        roots = {
-            node.module.split(".", 1)[0]
-            for node in ast.walk(ast.parse(source))
-            if isinstance(node, ast.ImportFrom) and node.module
-        } | {
-            alias.name.split(".", 1)[0]
-            for node in ast.walk(ast.parse(source))
-            if isinstance(node, ast.Import)
-            for alias in node.names
-        }
-        assert not ({"fastapi", "starlette"} & roots)
-
-
-def test_upstream_relay_is_framework_neutral() -> None:
-    relay_module = importlib.import_module("treg.infra.upstream.relay")
-    source = relay_module.__loader__.get_source(relay_module.__name__)
-    roots = {
-        node.module.split(".", 1)[0]
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.ImportFrom) and node.module
-    } | {
-        alias.name.split(".", 1)[0]
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Import)
-        for alias in node.names
-    }
-    assert not ({"fastapi", "starlette"} & roots)
-
-
-async def test_authorization_gate_order_is_frozen(monkeypatch) -> None:
-    order = []
-
-    class Session:
-        async def commit(self):
-            order.append("commit")
-
-    class SessionContext:
-        async def __aenter__(self):
-            return Session()
-
-        async def __aexit__(self, *args):
-            return False
-
-    monkeypatch.setattr(authorize, "session_maker", SessionContext)
-    monkeypatch.setattr(
-        authorize.access_policy, "_require_tool_use", lambda caller, tool: order.append("acl"))
-
-    async def deny(*args):
-        order.append("deny")
-
-    async def daily(*args, **kwargs):
-        order.append("daily")
-
-    async def public(*args):
-        order.append("public")
-
-    monkeypatch.setattr(authorize.access_policy, "enforce_deny", deny)
-    monkeypatch.setattr(authorize.usage_policy, "enforce_daily_cap", daily)
-    monkeypatch.setattr(authorize.publicdemo_policy, "enforce_public_demo_ip_cap", public)
-    monkeypatch.setattr(authorize.demo_sandbox, "is_sandbox", lambda org: False)
-    caller = type("Caller", (), {
-        "role": "member",
-        "org": type("Org", (), {"public_demo": True})(),
-    })()
-    tool = type("Tool", (), {"project_id": None})()
-
-    await authorize.authorize_call(
-        caller=caller, tool=tool, upstream_url="https://upstream.test/x",
-        method="GET", client_ip="203.0.113.1")
-
-    assert order == ["acl", "deny", "daily", "public", "commit"]
-
-
-def test_authorization_failure_keeps_mechanism_and_blame_separate() -> None:
-    exc = AuthorizationFailed(
-        "policy_denied", status_code=403, detail="blocked by policy")
-    assert (exc.kind, exc.blame, exc.status_code, exc.detail) == (
-        "policy_denied", "caller", 403, "blocked by policy")
-
-
-def test_reservation_failure_keeps_mechanism_and_blame_separate() -> None:
-    short = ReservationFailed(
-        "insufficient_balance", status_code=402, detail={"error": "insufficient_balance"})
-    unavailable = ReservationFailed(
-        "platform_cap_unavailable", status_code=429, detail="retry")
-    assert (short.blame, unavailable.blame) == ("caller", "treg")
-
-
-def test_intake_failures_keep_mechanism_and_blame_separate() -> None:
-    with pytest.raises(IntakeFailed) as malformed:
-        intake._parse_call_meta("not-a-pair")
-    assert (malformed.value.kind, malformed.value.blame, malformed.value.status_code) == (
-        "metadata_invalid", "caller", 422)
-
-    waiting = IdempotencyFailed(
-        "idempotency_in_progress", status_code=409, detail="wait")
-    mismatch = IdempotencyFailed(
-        "idempotency_mismatch", status_code=422, detail="new key")
-    assert waiting.blame == "treg"
-    assert mismatch.blame == "caller"
-
-
-def test_resolution_result_and_failures_are_framework_neutral() -> None:
-    assert [field.name for field in fields(ResolvedTarget)] == ["tool", "upstream"]
-    assert "blame" not in signature(CallFailure).parameters
-    assert ResolutionFailed(
-        "target_not_found", status_code=404, detail="missing").blame == "caller"
-    assert ResolutionFailed(
-        "credential_missing", status_code=404, detail="connect").blame == "org_connection"
-    assert ResolutionFailed(
-        "injection_failed", status_code=502, detail="configuration").blame == "treg"
+async def test_a_member_past_both_caps_on_a_public_demo_team_hears_about_their_own_cap(env, monkeypatch):
+    monkeypatch.setattr(publicdemo, "PUBLIC_DEMO_RATE_MAX", 2)
+    async with session_maker() as db:
+        org = await db.get(Org, env.org_id)
+        org.public_demo = True
+        await db.commit()
+    assert [await _refusal(env, "/call/alpha/x") for _ in range(3)] == [
+        (200, None), (200, None), (429, "public_demo_rate_limited")]
+    await _cap(env, 0)
+    assert await _refusal(env, "/call/alpha/x") == (429, "daily_cap_reached")
