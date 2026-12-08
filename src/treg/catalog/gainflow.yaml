@@ -1,0 +1,123 @@
+provider: gainflow
+source:
+  docs: https://docs.gainflow.ai
+  openapi: https://api.gainflow.ai/openapi.json
+  curated: 2026-12-08
+pricing_url: https://gainflow.ai/pricing
+
+# The capability Context.dev's file (branddev.yaml) proposes for the same job, with its wording.
+proposed_capabilities:
+  companies.brand.assets: "Logos, brand colors and imagery for a company domain"
+proposed_people_data:
+  companies.brand.assets: false
+
+defaults:
+  provenance: {source: docs, source_url: 'https://docs.gainflow.ai/credits', checked: '2026-12-08', confidence: documented}
+  # Every answer states its own charge in meta.credits_used.
+  settle: {reported: {path: response.meta.credits_used, unit: credit}}
+endpoints:
+  - id: gainflow.web.extract
+    added: '2026-12-08'
+    capability: web.extract
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: "Read a web page"
+    summary: "Fetch one URL as it is now and return clean Markdown, HTML, links, images or schema.org fields; JavaScript pages are rendered in a browser and PDFs are read as text"
+    note: "An answer with meta.outcome `blocked` carries the site's error or block page, not the content: read meta.outcome before using data.markdown."
+    input:
+      body:
+        url: {type: string, required: true, example: "https://example.com"}
+        formats: {type: array, items: {type: string, enum: [markdown, html, raw_html, links, images, structured]}, required: false, default: [markdown], example: [markdown], note: "`structured` returns the page's schema.org JSON-LD and OpenGraph fields"}
+        only_main_content: {type: boolean, required: false, default: true}
+        max_tokens: {type: integer, required: false, min: 100, max: 200000, note: "token budget for the returned Markdown; a longer page is cut at a section or paragraph and meta says it was truncated", example: 4000}
+        max_age_sec: {type: integer, required: false, default: 86400, min: 0, max: 604800, note: "reuse a stored copy no older than this many seconds; 0 fetches the page now", example: 0}
+        render_js: {type: boolean, required: false, default: false, note: "force a browser; without it a page that comes back as an empty JavaScript shell is rendered in a browser anyway"}
+        proxy: {type: string, required: false, default: auto, enum: [auto, basic, stealth], note: "`basic` keeps the call at 1 credit; `auto` moves to Stealth Browser when a page needs it and `stealth` starts there, 2 credits when it is used"}
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2 country to fetch from; default US, or the country of a European country-code domain", example: "US"}
+        timeout_ms: {type: integer, required: false, default: 15000, min: 1000, max: 60000}
+    test_request:
+      body: {url: "https://example.com", formats: [markdown], max_age_sec: 0}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "2 credits when the page is opened with Stealth Browser. A page that answers with an error or block page (meta.outcome `blocked`) costs 1 credit; a site that never answers costs nothing."}
+    bill: {miss: charged}
+    miss: {when: {path: response.meta.outcome, op: equals, value: blocked}}
+    docs_url: https://docs.gainflow.ai/features/scrape
+
+  - id: gainflow.web.search
+    added: '2026-12-08'
+    capability: web.search
+    platform: web
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/search
+    name: "Search the web"
+    summary: "Search the web and return ranked results with title, URL, publication date and a query-focused excerpt of each page"
+    input:
+      body:
+        query: {type: string, required: true, example: "Model Context Protocol specification"}
+        limit: {type: integer, required: false, default: 5, min: 1, max: 20, example: 5}
+        country: {type: string, required: false, default: US, note: "ISO 3166-1 alpha-2", example: "US"}
+        language: {type: string, required: false, note: "two-letter ISO 639-1 code", example: "en"}
+        include_domains: {type: array, items: {type: string}, required: false, note: "up to 20 hostnames to keep"}
+        exclude_domains: {type: array, items: {type: string}, required: false, note: "up to 20 hostnames to leave out"}
+        freshness: {type: string, required: false, enum: [day, week, month, year]}
+        category: {type: string, required: false, enum: [news, research, developer, pdf]}
+        max_snippet_chars: {type: integer, required: false, default: 2000, min: 100, max: 4000}
+        max_age_sec: {type: integer, required: false, default: 900, min: 0, max: 86400, note: "reuse a stored answer no older than this many seconds; 0 searches now"}
+    test_request:
+      body: {query: "Model Context Protocol specification", limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "One price for 1 to 20 results; a stored answer costs the same."}
+    bill: {miss: charged}
+    miss: {when: {path: response.data.results, op: empty}}
+    docs_url: https://docs.gainflow.ai/features/search
+
+  - id: gainflow.web.map
+    added: '2026-12-08'
+    capability: web.map
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /v1/map
+    name: "Map a site"
+    summary: "List the URLs of a website from its sitemaps and links, optionally only those matching a word"
+    input:
+      body:
+        url: {type: string, required: true, example: "https://docs.gainflow.ai"}
+        search: {type: string, required: false, note: "keep only URLs that match this word", example: "pricing"}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 5000, example: 100}
+        include_subdomains: {type: boolean, required: false, default: false}
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2 country to fetch from", example: "US"}
+    test_request:
+      body: {url: "https://docs.gainflow.ai", limit: 5}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One price for up to 5,000 URLs."}
+    bill: {miss: charged}
+    miss: {when: {path: response.data.links, op: empty}}
+    docs_url: https://docs.gainflow.ai/features/map
+
+  - id: gainflow.companies.brand.assets
+    added: '2026-12-08'
+    capability: companies.brand.assets
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /v1/brands/{domain}
+    name: "Brand kit by domain"
+    summary: "Return a company's logos, colors by role, fonts, button shape, slogan, social links and legal name from its domain, as JSON or a ready DESIGN.md"
+    input:
+      pathParams:
+        domain: {type: string, required: true, note: "bare domain, no scheme", example: "stripe.com"}
+      queryParams:
+        include: {type: string, required: false, default: styleguide, enum: [styleguide, "styleguide,kyb"], note: "`styleguide,kyb` adds data.kyb: NAICS 2022, SIC and MCC codes, business model, policy checks and a quoted source line"}
+        format: {type: string, required: false, default: json, enum: [json, design_md], note: "`design_md` adds a Markdown design spec built from the same record"}
+        max_age_sec: {type: integer, required: false, default: 2592000, min: 0, max: 2592000, note: "reuse a stored record no older than this many seconds (default 30 days)"}
+        refresh: {type: boolean, required: false, default: false, note: "read the site now and replace the stored record"}
+    test_request:
+      pathParams: {domain: "stripe.com"}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "include=styleguide,kyb costs nothing extra. A stored record costs the same as a fresh one. A domain that does not resolve or a site that cannot be read costs nothing."}
+    miss: {status: [404], means: "the domain does not resolve"}
+    docs_url: https://docs.gainflow.ai/features/brands
