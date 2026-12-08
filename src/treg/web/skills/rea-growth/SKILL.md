@@ -53,7 +53,7 @@ feeds the "for your company" part of step 13. Ask for anything missing before th
 No target → `treg.web.search` {"q":"fastest growing <category> startups 2026"} → propose 3, let the
 user pick.
 
-## 1 · The site — ~$0.001
+## 1 · The site — one map plus the listed page reads, each billed at its catalog price
 
 - `treg.web.map` {"url":"https://TARGET"} → every URL. Group by path family (use cases, templates,
   integrations, partners, pricing, docs, blog, changelog, compare/vs).
