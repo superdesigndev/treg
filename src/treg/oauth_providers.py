@@ -2413,7 +2413,7 @@ ZERNIO = OAuthProvider(
         "Create a key and copy it.",
         "Connect the ad, messaging or social accounts you want to use in the Zernio dashboard.",
     ),
-    setup_note="No per-call fee: Zernio bills per connected account per month. The key check reads no data.",
+    setup_note="Zernio bills per connected account per month, with messages, managed ads and X usage metered on top. The key check reads no data.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",

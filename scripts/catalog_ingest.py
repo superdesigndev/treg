@@ -2776,7 +2776,7 @@ ZERNIO_OPENAPI = "https://zernio.com/openapi.yaml"
 ZERNIO_CHECKED = "2026-12-07"
 ZERNIO_PRICE = {
     "price": {"value": "0", "currency": "USD", "unit": "call",
-              "note": "no per-call fee: included with the Zernio workspace, billed per connected account per month"},
+              "note": "no fixed per-call fee: billed per connected account per month; messages, managed ads, website events, automation runs, X, phone numbers, SMS, calls, iMessage, RCS and Verify meter on top (zernio.com/pricing.md)"},
     "provenance": {"source": "docs", "source_url": "https://zernio.com/pricing.md",
                    "checked": ZERNIO_CHECKED, "confidence": "documented"},
 }
@@ -2793,7 +2793,7 @@ def ingest_zernio(refresh: bool) -> tuple[Path, dict]:
     """Every operation in Zernio's own OpenAPI document, minus the routes curated in zernio.yaml.
 
     Each route acts on the caller's own Zernio workspace (BYOK), so every row is own_account and
-    priced $0 per call: Zernio bills per connected account per month, not per call.
+    priced $0 per call: Zernio bills per connected account per month, plus metered usage.
     """
     provider = "zernio"
     spec = yaml.load(fetch(ZERNIO_OPENAPI, "zernio_openapi.yaml", refresh=refresh), Loader=_TolerantLoader)
@@ -2871,8 +2871,8 @@ def ingest_zernio(refresh: bool) -> tuple[Path, dict]:
         "",
         "BYOK, $0 PER CALL. Every route acts on the caller's own Zernio workspace, so every row is",
         "own_account and priced $0: Zernio bills per connected account per month",
-        "(https://zernio.com/pricing), plus pass-through costs some routes name in their description",
-        "(X API usage, phone numbers, messages past 10,000 a month, managed ad spend).",
+        "(https://zernio.com/pricing), plus the metered usage some routes incur (X API usage at X's",
+        "rates, phone numbers, SMS, calls, messages past 10,000 a month, managed ads past 500).",
     ]
     return write_extended(provider, _oauth_source("official openapi", [ZERNIO_OPENAPI]), endpoints, notes,
                           carry_capability=False, carry_input=False), {"deprecated_skipped": deprecated}
