@@ -954,11 +954,12 @@ def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str
 
 
 def flags_off(contract: Contract, identity: dict[str, Any]) -> dict[str, Any]:
-    """The identity without the bool filters that are off. An unsent or `false` flag asks for
+    """The identity without the bool filters that are off and the date filters not sent. An unsent or `false` flag asks for
     nothing, so it is no part of the question: a provider sample keyed on it would move every
     request that never sent the flag."""
     off = {k for k, spec in (contract.filters or {}).items()
-           if (spec or {}).get("type") == "boolean" and identity.get(k) is not True}
+           if ((spec or {}).get("type") == "boolean" and identity.get(k) is not True)
+           or ((spec or {}).get("format") == "date" and identity.get(k) in (None, ""))}
     return {k: v for k, v in identity.items() if k not in off} if off else identity
 
 

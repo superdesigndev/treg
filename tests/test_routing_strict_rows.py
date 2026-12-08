@@ -14,7 +14,7 @@ from treg.application.call.route import _strict_rows
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import row_filters as R
-from treg.domain.catalog.routing.contracts import invalid_identity, parse_contracts
+from treg.domain.catalog.routing.contracts import canonical_identity, flags_off, invalid_identity, parse_contracts
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_routing import _relay_by_provider
@@ -892,3 +892,11 @@ async def test_news_announced_before_from_and_in_effect_after_it_is_kept(clients
     r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": SINCE}, headers=headers)
     assert r.status_code == 200 and r.json()["output"]["articles"] == [ahead], r.text
     assert seen[1][0] == "predictleads" and "found_at_from" not in seen[1][2]
+
+
+def test_a_date_not_sent_leaves_provider_sampling_as_it_was():
+    contract = catalog_store.load().contracts["companies.news"]
+    def asked(**extra):
+        return flags_off(contract, canonical_identity(contract, {"domain": "example.com", **extra})[0])
+    assert asked() == asked(**{"from": ""}) == {"domain": "example.com", "limit": 10}
+    assert asked(**{"from": SINCE})["from"] == SINCE

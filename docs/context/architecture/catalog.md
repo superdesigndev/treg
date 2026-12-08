@@ -1220,8 +1220,8 @@ hands back the nested call's own), so the archived answer can be read later by e
   search price; call events record `contents`, so a route rule can put exa first for it. A `false`
   value is not counted as sent. When
   Exa fails the next provider answers without passages, and `_treg.ignored_filters` names `contents`.
-  A boolean filter must be `true` or `false` (422 `invalid_identity` otherwise), and one that is off
-  is left out of the provider-sample hash (`flags_off`), so a request that never sends it samples as
+  A boolean filter must be `true` or `false` (422 `invalid_identity` otherwise), and one that is off,
+  like a `format: date` filter not sent, is left out of the provider-sample hash (`flags_off`), so a request that never sends it samples as
   before the filter existed.
 - `fill_limit_when` lists identity key sets (`[[q]]`) on which the caller's own `limit` is a row
   count to reach, not only a page size. When the caller sent exactly one listed set and a `limit` of
