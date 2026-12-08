@@ -2617,6 +2617,31 @@ SCRAPECREATORS = OAuthProvider(
 )
 
 
+TOKPORTAL = OAuthProvider(
+    service="tokportal",
+    display_name="TokPortal",
+    auth_kind="key",
+    token_label="Workspace API key",
+    token_placeholder="sk_…",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://app.tokportal.com/developer/api-keys",
+    setup_action_label="Get your TokPortal workspace key",
+    setup_steps=(
+        "Sign in to the TokPortal workspace you want to use.",
+        "Open API Keys and create a key with read access.",
+    ),
+    setup_note="Quotes use the connected workspace’s rates. Previewing a quote is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Schedule posts and track results on TikTok and Instagram accounts operated by human managers.",
+    base_url="https://app.tokportal.com/api/ext",
+    docs_url="https://developers.tokportal.com",
+    probe_path="/me",
+)
+
 VIRLOAI = OAuthProvider(
     service="virloai",
     display_name="Virlo",
@@ -5205,6 +5230,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
         TYPESAFE,
+        TOKPORTAL,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
