@@ -1,44 +1,47 @@
 {
-  "meta": {
-    "blocked": [
-      "www.facebook.com"
-    ],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: meta-ads-advertiser: page 15087023444 · ALL · active · 20 ad(s) · one view · direct"
-    ]
-  },
-  "recipe": "meta-ads-advertiser",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 197,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [
+        "www.facebook.com"
+      ],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: meta-ads-advertiser: page 15087023444 · ALL · active · 20 ad(s) · one view · direct"
+      ]
     },
-    "units": 1
+    "recipe": "meta-ads-advertiser",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 197,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 2
   },
-  "version": 2,
+  "request_id": "req_…",
   "rows": [
     {
       "ad_archive_id": "1702938977100376",
@@ -140,5 +143,10 @@
       "title": "Camiseta de tirantes estampada cropped para mujer Nike Dri-FIT One - Negro",
       "videos": []
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "meta-ads-advertiser",
+  "usage": {
+    "credits": 1.65
+  }
 }

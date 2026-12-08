@@ -465,7 +465,7 @@ def test_hermes_reporting_is_opt_in_only_in_the_portable_package():
     skill = COPILOT_SKILL.read_text()
     hermes, copilot = skill.split("### Hermes\n", 1)[1].split("### GitHub Copilot only\n", 1)
     assert "only when the user explicitly asks" in hermes
-    for name in ("feedback", "review", "mark", "compare", "prior", "initialize", "hint"):
+    for name in ("feedback", "review", "mark", "prior", "initialize", "hint"):
         assert f"`{name}`" in hermes
     assert "When the user asks to verify the connection, call `catalog_get`" in skill
     assert "`endpoint_id: treg.web.search`" in skill and "This free lookup makes no provider call" in skill
@@ -663,7 +663,7 @@ def test_the_antigravity_skill_names_team_mcp_tools_and_keeps_marketplace_safety
     table = text.split("\n## tools\n", 1)[1].split("\n## ", 1)[0]
     rows = dict(re.findall(r"^\| `([a-z_]+)` \| (.+) \|$", table, re.MULTILINE))
     assert rows.keys() == set(_V1_TOOL_SCOPES) - {"hub_create", "hub_update", "hub_mine"}
-    for tool in ("feedback", "review", "mark", "compare"):
+    for tool in ("feedback", "review", "mark"):
         assert "**only when the user asks**" in rows[tool]
     for phrase in ("install.sh", "curl ", "| sh", "npx ", "uvx ", "pip install", "--token",
                    "call at the listed price without asking",

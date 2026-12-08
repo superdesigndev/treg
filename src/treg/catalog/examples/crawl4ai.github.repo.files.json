@@ -1,42 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: github-file: unclecode/crawl4ai main:README.md · 26913 bytes · text"
-    ]
-  },
-  "recipe": "github-file",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 197,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: github-file: unclecode/crawl4ai main:README.md · 26913 bytes · text"
+      ]
     },
-    "units": 1
+    "recipe": "github-file",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 197,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 2
   },
-  "version": 2,
+  "request_id": "req_…",
   "rows": [
     {
       "content": "# 🚀🤖 Crawl4AI: the open-source web crawler for LLMs and AI agents\n\n<div align=\"center\">\n\n<a href=\"https://trendshift.io/repositories/11716\" target=\"_blank\"><img src=\"https://trendshift.io/api/badge/repositories/11716\" alt=\"unclecode%2Fcrawl4ai | Trendshift\" style=\"width: 250px; height: 55px;\" width=…",
@@ -51,5 +54,10 @@
       "size": 26913,
       "url": "https://github.com/unclecode/crawl4ai/blob/main/README.md"
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "github-file",
+  "usage": {
+    "credits": 0.15
+  }
 }

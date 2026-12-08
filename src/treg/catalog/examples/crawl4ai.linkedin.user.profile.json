@@ -1,43 +1,46 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: step module: 1 null fields across 1 items",
-      "module: linkedin-profile: williamhgates · Bill Gates · 41000000 followers"
-    ]
-  },
-  "recipe": "linkedin-profile",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 199,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: step module: 1 null fields across 1 items",
+        "module: linkedin-profile: williamhgates · Bill Gates · 41000000 followers"
+      ]
     },
-    "units": 1
+    "recipe": "linkedin-profile",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 199,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 3
   },
-  "version": 3,
+  "request_id": "req_…",
   "rows": [
     {
       "about": "Chair of the Gates Foundation. Founder of Breakthrough Energy. Co-founder of Microsoft. Voracious reader. Avid traveler. Active blogger.",
@@ -49,5 +52,10 @@
       "school": "Harvard University",
       "url": "https://www.linkedin.com/in/williamhgates"
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "linkedin-profile",
+  "usage": {
+    "credits": 0.9
+  }
 }

@@ -203,9 +203,10 @@ configuration, and `OverflowSpend` must be watched directly.
 
 `infra/upstream/limiter.py` (per-bucket spacer, bounded wait, in-process, no DB) plus one bounded
 `retry-after` re-send for body-less GET/HEAD; see `architecture/proxy-model.md` § Burst smoothing.
-Rates come from `_RATE_LIMITS` (provider-wide) and `_ENDPOINT_RATE_LIMITS` (an endpoint with its
-own allowance, its own bucket) and travel in the published `LatestState.rate_limit`, so the request
-path never reads the policy table. The spacer is not a quota gate: a call whose computed wait
+Rates come from `_RATE_LIMITS` (provider-wide), `_ENDPOINT_RATE_LIMITS` (an endpoint with its
+own allowance, its own bucket) and `_ENDPOINT_RATE_FAMILIES` (endpoints sharing one allowance, one
+bucket under the family's name); the provider-wide rate travels in the published
+`LatestState.rate_limit`, so the request path never reads the policy table. The spacer is not a quota gate: a call whose computed wait
 exceeds `DEFAULT_MAX_WAIT_MS` proceeds, and a provider-wide rate is the tightest of the provider's
 endpoint families. A concurrency allowance is not a rate and goes in `_CONCURRENCY`, never into the
 token bucket.

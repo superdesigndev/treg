@@ -3,15 +3,15 @@
 The treg SDK for TypeScript and JavaScript (Node 18+, Deno, Bun, edge runtimes).
 
 - Call any catalog tool or one of your team's own tools, with no provider key in your code.
-- Let **your customers** connect their own accounts (Instagram, Facebook Pages, Search Console,
-  Google Analytics, Meta Ads, ...) through treg's approved apps, then call tools **as one of them**.
+- **Managed Auth:** let your end users connect their own accounts (Instagram, Facebook Pages, Search
+  Console, Google Analytics, Meta Ads, ...) through treg's approved apps, then call tools **as one of them**.
 
 ```bash
 npm install @superdesign/treg-sdk
 ```
 
 Use an org-scoped token (`treg org agent-new <name>`), on your backend only. A token pinned to a tag
-cannot act for your customers.
+cannot act for your end users.
 
 ```ts
 import { Treg } from "@superdesign/treg-sdk";
@@ -22,12 +22,16 @@ const r = await treg.call("google-search-console.sites");
 console.log(r.data, r.callId, r.costMicro);
 ```
 
-## Your customers' accounts
+For a call that starts a slow job, `costMicro` is the amount treg reserved, not the final charge. When the job
+is done, read `charged_micro` from `treg.calls.get(callId)`.
 
-**1. Once:** ask treg to turn this on for your team. Then a team admin lists the hosts treg may send customers back to:
-`PATCH /orgs/<team id>/settings {"connect_return_hosts": ["app.example.com"]}`.
+## Managed Auth: your end users' accounts
 
-**2. Make a consent link on your backend** and send the customer to it. Use your own id for them.
+**1. Once:** ask treg to turn this on for your team. Then a team admin opens
+**Team > Managed Auth** on the dashboard and sets the platforms, the limits for each end user, and the
+domains treg may send end users back to.
+
+**2. Make a consent link on your backend** and send the end user to it. Use your own id for them.
 
 ```ts
 const link = await treg.endUsers.connect("cust_42", {
@@ -35,10 +39,13 @@ const link = await treg.endUsers.connect("cust_42", {
   returnUrl: "https://app.example.com/integrations/done",
   label: "Ana's bakery",
 });
-// redirect the customer to link.consent_url (it works once, for link.expires_in_seconds)
+// redirect the end user to link.consent_url (it works once, for link.expires_in_seconds)
 ```
 
-**3. Read the outcome** when treg sends the customer back:
+The link asks only to read, where the provider has that level. Pass `capability` (`post`, `write`,
+`manage`) to ask for more; the end user's `capabilities` show what they granted.
+
+**3. Read the outcome** when treg sends the end user back:
 
 ```ts
 import { parseConnectReturn } from "@superdesign/treg-sdk";
@@ -46,13 +53,14 @@ import { parseConnectReturn } from "@superdesign/treg-sdk";
 parseConnectReturn(request.url); // { status: "connected" | "failed", provider, reason }
 ```
 
-**4. Call a catalog tool as that customer.** On an account provider only their
+**4. Call a catalog tool as that end user.** On an account provider only their
 connection serves the call, never your team's. Search and data tools run on your team's key or balance.
-Send `meta` too (`{"customer": "cust_42"}`): spend and limits per customer read only these tags.
+Send `meta` too (`{"customer": "cust_42"}`): spend reports and tag limits read only these tags.
 
 ```ts
 const ana = treg.forEndUser("cust_42");
 const sites = await ana.call("google-search-console.sites");
+await ana.calls.get(sites.callId!); // that end user's calls only
 ```
 
 **Manage them:**
@@ -61,6 +69,8 @@ const sites = await ana.call("google-search-console.sites");
 await treg.endUsers.list({ q: "cust", provider: "instagram", attention: true });
 for await (const c of treg.endUsers.iterate()) console.log(c.end_user, c.providers);
 await treg.endUsers.get("cust_42");                     // connections, status, expiry
+// their own limits per day: $2 from your balance, any number of calls (needs an admin's token)
+await treg.endUsers.setLimits("cust_42", { daily_cap_micro: 2_000_000, calls_per_day: -1 });
 await treg.endUsers.disconnect("cust_42", "instagram");
 await treg.endUsers.remove("cust_42");
 ```
@@ -79,7 +89,7 @@ Any non-2xx answer throws `TregError` with `status`, `code` (treg's error kind, 
 
 ## Call options
 
-`params`, `body` (JSON) or `rawBody`, `method`, `endUser`, `meta` (tags for spend and limits per customer),
+`params`, `body` (JSON) or `rawBody`, `method`, `endUser`, `meta` (tags for spend reports and tag limits),
 `maxCostUsd` (refuse the call when its hold would pass this many USD), `idempotencyKey`, `headers`,
 `signal`.
 

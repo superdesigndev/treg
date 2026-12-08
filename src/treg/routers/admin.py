@@ -612,8 +612,6 @@ async def admin_archive(
               "serve_max_age_s": get_settings().archive_serve_max_age_s,
               # Cumulative counters include observations from older comparison policies.
               "change_statistics_scope": "lifetime_mixed_comparison_modes",
-            "worker_on": archive_mod.worker_enabled(),
-            "refresh_daily_cap": get_settings().archive_refresh_daily_cap,
             "keys": int(totals[0]), "snapshots": int(totals[1]),
             "bodies_kept": int(totals[2]), "kept_bytes": int(totals[3]),
             "hits_today": int(hits_today), "refreshes_today": int(refreshes_today),
@@ -798,7 +796,7 @@ class BoolIn(BaseModel):
 
 class EndUsersIn(BaseModel):
     value: bool = True
-    # The providers the team's customers may connect; omit to keep the current list.
+    # The providers the team's end users may connect; omit to keep the current list.
     providers: list[str] | None = None
 
 
@@ -918,14 +916,14 @@ async def admin_suspend_org(
 async def admin_set_end_users(
     org_id: int, body: EndUsersIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
-    """Turn connecting the team's own customers on or off, and choose the providers they may connect.
-    Off refuses new connect links and calls as them and keeps every connection, so turning it on
+    """Turn Managed Auth on or off for a team, and choose the providers its end users may
+    connect. Off refuses new connect links and calls as them and keeps every connection, so turning it on
     again needs no new consent."""
     providers = sorted(set(body.providers or []))
     for service in providers:
         provider = oauth_providers.get(service)
         if provider is None or provider.auth_kind != "oauth":
-            raise HTTPException(status_code=422, detail=f"{service!r} is not a provider customers can connect")
+            raise HTTPException(status_code=422, detail=f"{service!r} is not a provider end users can connect")
     org = await db.get(Org, org_id)
     if org is None:
         raise HTTPException(status_code=404, detail="org not found")

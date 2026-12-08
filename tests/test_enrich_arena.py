@@ -912,6 +912,8 @@ def test_arena_normalizes_history_without_changing_raw_responses_or_charges():
     assert row['output']['founded'] == '2010'
     assert row['raw'] == raw and attempt['output'] == raw and row['charged_micro'] == 380000
     assert rules.safe_output({'linkedin_url':'linkedin.com/company/example/'},capability='companies.enrich')['linkedin_url'] == 'https://www.linkedin.com/company/example'
+    assert rules.safe_output({'funding_total':9440247725,'naics':'513210'},capability='companies.enrich') \
+        == {'funding_total':9440247725,'naics':'513210'}
     for value in ['javascript:alert(1)', 'https://linkedin.com.evil.test/in/person', 'https://a@linkedin.com/in/person', 'https://[invalid']:
         assert rules.safe_output({'linkedin_url':value})['linkedin_url'] is None
 

@@ -1,5 +1,5 @@
 ---
-title: End-user connections - a team's own customers connect accounts, calls act as one of them
+title: Managed Auth - a team's end users connect their accounts, calls act as one of them
 status: shipped
 sources:
   - src/treg/domain/connections/end_users.py
@@ -7,6 +7,7 @@ sources:
   - src/treg/domain/connections/team_secrets.py
   - src/treg/alembic/versions/0146_end_user.py
   - src/treg/alembic/versions/0147_enduserjob.py
+  - src/treg/alembic/versions/0148_end_user_limits.py
 related:
   - architecture/auth-secrets.md
   - architecture/proxy-model.md
@@ -14,9 +15,9 @@ related:
   - architecture/sdks.md
 ---
 
-# End-user connections
+# Managed Auth
 
-A team that builds a product can let **its own customers** ("end users") connect their accounts
+A team that builds a product can let its **end users** connect their accounts
 (Instagram, Search Console, ...) through treg's approved OAuth apps, then call tools **as one of
 them**. An end user never signs in to treg; the team names them with its own id (`cust_42`).
 
@@ -33,7 +34,7 @@ them**. An end user never signs in to treg; the team names them with its own id 
 - `org.connect_return_hosts`: the hosts a connect may send an end user back to (team settings,
   admin).
 - `org.end_users_enabled`: the feature is on for this team. Off by default; only
-  `POST /admin/orgs/{id}/end-users` sets it, because these customers consent to treg's own apps. Off
+  `POST /admin/orgs/{id}/end-users` sets it, because these people consent to treg's own apps. Off
   refuses new connect links and calls with the header (`end_users_disabled`, 403) and keeps every
   connection; reads and removals still work. The dashboard shows the tab only when it is on.
 - `org.end_user_providers`: the providers this team's end users may connect, set by the same route
@@ -41,6 +42,11 @@ them**. An end user never signs in to treg; the team names them with its own id 
   a provider off for every team's end users and wins over the list. Either one refuses new connect
   links and calls as an end user (`end_user_provider_off`, 403), keeps the connections, and leaves the
   team's own connections alone.
+- `org.end_user_providers_off`: the providers the team itself turned off, out of that list
+  (`end_user_providers` in the team settings, admin). Same refusal. Stored as what is off, so a provider
+  treg allows later is on.
+- `org.end_user_daily_cap_micro`, `org.end_user_calls_per_day`, and on `enduser` `daily_cap_micro`,
+  `calls_per_day` and the day's counter (`calls_today`, `calls_today_day`): "Limits" below.
 - `callrecord.end_user_id` (no index): the end user a call named, on every audit row of that call.
 
 ## Who may act for an end user
@@ -54,23 +60,25 @@ for a connect link or a disconnect (every connected provider, to remove the end 
 
 `POST /end-users/{external_id}/connect {provider, capability?, return_url?}` reuses
 `start_oauth_connection`: treg's own client only (no bring-your-own app), registry providers only,
-no name and no `connection_id`. One connection per (end user, provider, grant method): connecting
+no name and no `connection_id`. With no `capability` the link asks for `read` where the provider's default
+sign-in method has it; a team's own connect keeps the provider's default. A connection's view carries `account_id` and the
+`capabilities` its grant covers. One connection per (end user, provider, grant method): connecting
 again replaces it. The callback finds that connection when the consent completes, not when the link
 was made, so two links consented in turn leave one connection with the newest grant. The callback stores the connection with `end_user_id` and **provisions no tool**;
 an end user's connection is reached through the catalog, never a tool of its own.
 
 With `return_url`, the callback answers 303 to it with `treg_connect=connected|failed`, `provider`
-and, on failure, `reason` (`turned_off` when customer connections are off for the team or the
+and, on failure, `reason` (`turned_off` when Managed Auth is off for the team or the
 provider); never the code or the state. A refused link request answers `{"error", "message"}`. `domain/connections/end_users.py` holds the
 rules: https only, host exactly on the team's list, no user info, no fragment, no backslash or
 control character.
 
 The pages an end user sees name the team ("Acme uses treg to connect your account"), so a link sent to
-the wrong person can be noticed: whoever consents connects their own account to that customer id. A
+the wrong person can be noticed: whoever consents connects their own account to that end user's id. A
 team still called by its owner's email is shown as "This app".
 
 A link stops working when the member who made it leaves the team. It also stops when the team disconnects that
-end user's provider, or when customer connections are turned off for the team or the provider: the callback
+end user's provider, or when Managed Auth is turned off for the team or the provider: the callback
 checks before the code exchange and again just before it saves (`_end_user_off`). A reconnect whose account lookup
 fails drops the old account name, because the new grant may be another account.
 
@@ -111,12 +119,13 @@ its unused connect links; `removed` is 0 when there were only links) and
 `DELETE /end-users/{id}` (all connections, unfinished links, the row). Deleting forgets the token
 here; it does not revoke the grant at the platform. Team connection lists never show these rows.
 
-The dashboard shows them on **Your customers** (`frontend/src/pages/CustomersPage.vue`, state in
-`frontend/src/state/endUsers.js`, address `/app#customers`), the second tab of Connections
-(`ConnectionsHeader.vue`): each end user
-with its providers, expandable to its connections, with Remove and Disconnect for members who may
-register. Connect links are never made there; the team's backend makes them. A team switch clears
-the list, open rows and armed removes and drops the previous team's late answers (`resetEndUsers`).
+The dashboard shows them on **Team > Managed Auth** (`frontend/src/pages/team/ManagedAuth.vue`, state in
+`frontend/src/state/endUsers.js`, address `/app#orgs/managed-auth`; the old `/app#customers` opens it too): each
+end user with its providers, expandable to its connections, with Remove and Disconnect for members who
+may register, each behind a dialog that names the end user and the accounts. Admins also get the team's rules there, on a Settings pane (platforms, limits, allowed
+redirect domains; each saves alone), and each end user's own limits. The list shows 20 at a time; Previous uses the
+cursors the browser kept. Connect links are never made there; the team's backend makes them. A team switch clears
+the list, open rows and the dialog and drops the previous team's late answers (`resetEndUsers`).
 
 A connect link may carry `label`, the team's readable name for the end user; a later link with a
 label replaces it. `created_by` is the email of the member or agent key whose link created the end
@@ -124,6 +133,14 @@ user; each connection's `added_by` is its `secret.owner`.
 
 ## Limits
 
+- **Per end user and UTC day**, off until a team admin sets them: calls, and dollars from the team's balance
+  (every metered call: treg's keys, and an end user's connection to a `platform_billed` provider, X). The
+  team's figure is for every end user; `PUT /end-users/{id}/limits` gives one their own (null follows the
+  team's, -1 is no limit). Past one, 429 (`end_user_call_cap_reached`, `end_user_spend_cap_reached`) with
+  `Retry-After`. A root call takes its slot in one conditional update after idempotency intake, so a replay
+  and a routed or fallback child take none. Spend is the ledger's, read through an internal tag on the
+  call's hold (`intake.END_USER_TAG`) that no caller can send and no tag list shows; like tag budgets it can
+  overshoot by the calls in flight.
 - `end_users_max_per_team` (default 10,000): a link for a new end user beyond it is refused (409);
   an existing end user may always reconnect.
 - `end_user_links_per_team_minute` (default 60): connect links per team per minute, a sliding window
@@ -148,7 +165,11 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   (404). An end user's 2xx answer writes the ids it names to `enduserjob`
   (`asynctasks.remember_end_user_jobs`), as the row's `async` descriptor and `resource_ownership`
   (`produces`, `returns`) declare them; `_enforce_end_user_job` checks them. A result that the
-  background worker found belongs to the end user who started its task.
+  background worker found belongs to the end user who started its task. `/tasks/{call_id}` with the
+  header answers `task_not_found` (404) for a task that no answer gave to that end user.
+- **Platform tokens.** An answer on an end user's connection never carries an access token the
+  platform writes into it (`issued_token` on the provider; `proxy-model.md`, "Answers that quote a
+  credential").
 - **No fallback.** A call on an end user's connection is never sent again on treg's key (the own-key
   fallback, `proxy-model.md`): the fallback child refuses it before anything is sent.
 - **Own tools** refuse the header (`end_user_unsupported`, 422), as hub tools do, and publishing or
@@ -175,9 +196,6 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   answers as an unknown id does. The list covers the last 7 days (`CALL_LIST_DAYS`, because
   `callrecord.end_user_id` has no index); a read by id has no limit. The MCP `call_result` sends the
   session's header.
-- **Comparisons** hold the team's past input and answers, so a request with the header gets none: a
-  call carries no compare invitation, `GET /comparisons/next` answers 204 and a verdict 404. The MCP
-  `compare` sends the session's header.
 - **MCP sessions** forward the header on every internal request (`mcp._api`). `balance`, `my_tools`,
   `resources_list` and `hub_mine` show the team's own account, so they refuse
   (`end_user_unsupported`). `review` and `mark` accept only that end user's calls, and `catalog_get`

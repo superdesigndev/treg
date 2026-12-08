@@ -395,6 +395,16 @@ provider-connect callbacks. Register each alias's `/auth/google/callback` and
 (a non-empty `TREG_TURNSTILE_HOSTNAMES` overrides the server-side fallback and must list every
 host). Apply alias configuration before deploying code that consumes it.
 
+**Per-host OAuth apps.** `TREG_OAUTH_HOST_APPS` (a secret, JSON) lets a provider connect started on an
+alias use a different registered app for one `TREG_<APP>_CLIENT_ID` / `_CLIENT_SECRET` pair, for
+example a second Instagram app while it is in a platform's review. The callback stays
+`<TREG_PUBLIC_URL>/oauth/callback`, so register that URL with the second app. Keep an override
+while connections made through it exist: refresh and App Secret Proof read that app's secret from
+here, so removing it breaks those connections wherever either is needed. Reconnecting moves a
+connection to the app of the host the reconnect starts on.
+A host missing from `TREG_PUBLIC_HOST_ALIASES` never matches, and that is not a startup error,
+because services that read the same secret store may run without the alias list.
+
 **Admin port.** `TREG_ADMIN_PORT` makes the server listen on a second port and serve `/admin/...`
 only there ([super-admin](../architecture/super-admin.md#authorization)). Never publish it; point
 the operator console at it over the private network before setting it. It must differ from `PORT`.
@@ -411,34 +421,16 @@ security test or a probe that must not be throttled, list its addresses in
 `TREG_CALL_EVENTS_HMAC_SECRET` on every process that serves calls or settles async tasks. Keep the
 secret stable: changing it breaks every join across the change.
 
-**Pairwise comparisons** ([feedback](../architecture/feedback.md), "Pairwise comparisons") run as
-`treg-worker compare collect`, meant for an hourly cron job with the archive and platform-key
-settings of the web service; every run also removes rows a team deletion missed, so that latency is
-one run. Sampling is off unless `TREG_COMPARE_CAPABILITIES` lists a capability and
-`TREG_COMPARE_MAX_PER_DAY` and `TREG_COMPARE_DAILY_USD` are above 0; the call path then marks sampled calls (`TREG_COMPARE_RATE`) in `TREG_KV_URL`'s store, which the
-job and the web service must share. `TREG_COMPARE_LOOKBACK_HOURS` is at most 2, the marker's life,
-so the job must run at least that often. Each run makes at most `TREG_COMPARE_MAX_PER_RUN` calls on
-treg's key, sequentially; a day's spend is at most `TREG_COMPARE_DAILY_USD` of B's catalog prices,
-no request above `TREG_COMPARE_MAX_B_MICRO`, only where that price is the request's maximum cost.
-B is chosen per call among the capability's vendors and the calls bypass the shared provider
-limiter: check every vendor of a capability for price and capacity before listing it, and exclude
-any that must not be asked (`TREG_COMPARE_EXCLUDE`).
-Each run prints one JSON line; `skip_reasons` counts, per reason, the candidates that stopped
-before a call (`no_marker`, `a_not_archived`, `b_unavailable`, ...), so a run
-that calls nobody says where its candidates stopped.
-Migration 0137 moves the day's spend onto `compareattemptday.spent_micro` and fills each existing
-day from its stored comparisons; a job of an earlier build adds nothing to it, so no earlier job
-may run once that migration has: pause the cron before the web deploy that runs it and resume it
-on the new build. The fill cannot see what a team deleted earlier that day cost: when the day's
-`attempts` exceed its stored `callcomparison` rows, keep `TREG_COMPARE_MAX_PER_DAY=0` until the
-next UTC day.
-Rollback is `TREG_COMPARE_MAX_PER_DAY=0` with the cron kept: it then calls nobody and only
-removes orphaned rows, which removing the cron would stop.
-
 **Provider client codes.** A provider file's `client_header` is filled only once
 `TREG_CLIENT_ID_SECRET` is set on the processes that relay calls. Turn it on after the provider is
 ready to read the header, and keep the secret stable: changing it gives every team a new code at
 every provider.
+
+**Provider partner names.** A provider file's `partner_header` is filled only once
+`TREG_PLATFORM_PARTNERS`, a JSON object of provider to name, holds the name that provider issued
+for the deployment's account. An extra account in `TREG_PLATFORM_ACCOUNTS` names its own
+`platform_partner` or sends none. A value that is not such an object, or a name that is not
+letters, digits, `.`, `_` and `-`, stops startup.
 
 **Agent payments.** `TREG_AGENT_PAYMENTS_ENABLED` lets a caller with no treg credential pay a
 catalog call with MPP or x402. It needs `TREG_AGENT_PAYMENTS_SECRET` (32+ characters), at least one
@@ -451,13 +443,21 @@ On mainnet the x402 facilitator is Coinbase's
 (`TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.cdp.coinbase.com/platform/v2/x402`) and needs
 `TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID` and `_SECRET`, plus Base mainnet USDC as
 `TREG_AGENT_PAYMENTS_X402_ASSET` with `TREG_AGENT_PAYMENTS_X402_ASSET_NAME="USD Coin"`.
+Tempo's facilitator replaces it when `TREG_AGENT_PAYMENTS_X402_TEMPO_SETTLEMENT` names the Tempo
+address to pay out to: then `TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.tempo.xyz/v1/x402`,
+`TREG_AGENT_PAYMENTS_X402_PAY_TO` is the Base deposit address its `GET /supported` names, no CDP key,
+and Tempo's API key (scope `mpp:write`) as `TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY` or, when empty,
+the Tempo RPC key. No Base RPC is needed then: the reconciler asks the facilitator, not the chain.
+Switching an x402 rail that already took payments through another facilitator to Tempo's: keep
+`TREG_AGENT_PAYMENTS_X402_RPC_URL` set until its earlier `settling` and `credit` rows have cleared,
+or they wait on the chain reader for good.
 `TREG_AGENT_PAYMENTS_SETTLEMENT` is `wallet` (the recipients are treg's own wallet) or `stripe` (they
 are Stripe deposit addresses from `treg-worker agentpay stripe-address`; needs
 `TREG_AGENT_PAYMENTS_STRIPE_SECRET_KEY`, the key of the Stripe account with stablecoins enabled, or
 `TREG_STRIPE_SECRET_KEY` when that is the same account, and an explicit
 `TREG_AGENT_PAYMENTS_TEMPO_CURRENCY`). Tempo's hosted RPC takes `TREG_AGENT_PAYMENTS_TEMPO_RPC_URL`
-with `TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY`. x402 on Base mainnet also needs its own
-`TREG_AGENT_PAYMENTS_X402_RPC_URL` (a paid node: the reconciler reads it at
+with `TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY`. x402 on Base mainnet through Coinbase's facilitator
+also needs its own `TREG_AGENT_PAYMENTS_X402_RPC_URL` (a paid node: the reconciler reads it at
 `TREG_AGENT_PAYMENTS_X402_BLOCK_TAG`, default `finalized`). Keyless traffic is capped by
 `TREG_AGENT_PAYMENTS_MAX_PAYMENTS_PER_IP_MINUTE`, `TREG_AGENT_PAYMENTS_MAX_QUOTES_PER_IP_MINUTE`
 (unpaid requests) and `TREG_AGENT_PAYMENTS_MAX_VERIFICATIONS_MINUTE` (payment and proof checks
@@ -648,16 +648,18 @@ so a wheel operator pins versions in their own requirements.
 
 **Release order.** The served installer installs the CLI from PyPI, so a server change that needs a
 new CLI ships only after that CLI is released. After a release is on PyPI, set `TREG_CLI_LATEST_VERSION` to it so
-older CLIs are told to update (a Python version only: a 1.x value has every Python CLI update into the
-Python CLI again); set `TREG_CLI_MIN_VERSION` when a server change stops an older CLI
-from working.
+older CLIs are told to update; set `TREG_CLI_MIN_VERSION` when a server change stops an older CLI
+from working. A binary version there must be the one the stable channel serves, since a Python
+CLI's update moves it to stable (a prerelease such as `1.0.0-beta.7` is shown as written), and only
+makes sense with `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100: below it, the rest of the Python CLIs
+update into the Python CLI again and keep being told.
 
 **The binary CLI** is released by pushing a `v1.2.3` tag (`v1.3.0-beta.1` for beta), which runs
 the `CLI release` workflow; it needs the `cli-release` environment's `MINISIGN_SECRET_KEY` (an
-unencrypted `minisign -G -W` key) and the `TREG_UPDATE_KEY` variable (its public key line). A
-channel whose version the operator names (`TREG_CLI_BETA_VERSION` for beta,
-`TREG_CLI_STABLE_VERSION` for stable) moves only when the operator moves it; one
-left empty, or at a 0.x value, follows the newest GitHub release
+unencrypted Ed25519 key from `minisign -G -W`, plus `-E` on minisign 2) and the `TREG_UPDATE_KEY`
+variable (its public key line). A channel whose version the operator names
+(`TREG_CLI_BETA_VERSION` for beta, `TREG_CLI_STABLE_VERSION` for stable) moves only when the
+operator moves it; one left empty, or at a 0.x value, follows the newest GitHub release
 ([cli-binary](../interface/cli-binary.md)). A download mirror needs the `cli-mirror` environment
 (variables `R2_ENDPOINT` and `R2_BUCKET`, secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` for
 an S3-compatible bucket served publicly) and `TREG_CLI_MIRROR_BASE_URL` naming where that bucket's
@@ -690,6 +692,9 @@ into a restart.
 `treg-worker` (console script in the `[server]` extra) hosts scheduled commands without importing
 the database stack into the light `treg` CLI. Each calls `verify_db()` first and needs only its own
 job's credentials. `treg-worker --help` lists them; what follows is what a scheduler must know.
+
+Unlike active commands, `treg-worker compare collect` remains a compatibility no-op: it accepts
+`--max-seconds`, skips database setup, prints `{"status": "removed"}` and exits successfully.
 
 - **Analytics rollups.** `catalog stats`, `spend rollup` and `usage rollup` exist so no web process
   aggregates `callrecord` beside the money path; `callrecord` is read only through the cursors they

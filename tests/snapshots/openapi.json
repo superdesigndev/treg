@@ -642,6 +642,37 @@
         "title": "EndUserConnectIn",
         "type": "object"
       },
+      "EndUserLimitsIn": {
+        "properties": {
+          "calls_per_day": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": -1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calls Per Day"
+          },
+          "daily_cap_micro": {
+            "anyOf": [
+              {
+                "minimum": -1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cap Micro"
+          }
+        },
+        "title": "EndUserLimitsIn",
+        "type": "object"
+      },
       "EndUsersIn": {
         "properties": {
           "providers": {
@@ -1247,6 +1278,45 @@
               }
             ],
             "title": "Daily Cap Micro"
+          },
+          "end_user_calls_per_day": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End User Calls Per Day"
+          },
+          "end_user_daily_cap_micro": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End User Daily Cap Micro"
+          },
+          "end_user_providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End User Providers"
           },
           "member_daily_spend_cap_micro": {
             "anyOf": [
@@ -3336,7 +3406,7 @@
     },
     "/admin/orgs/{org_id}/end-users": {
       "post": {
-        "description": "Turn connecting the team's own customers on or off, and choose the providers they may connect.\nOff refuses new connect links and calls as them and keeps every connection, so turning it on\nagain needs no new consent.",
+        "description": "Turn Managed Auth on or off for a team, and choose the providers its end users may\nconnect. Off refuses new connect links and calls as them and keeps every connection, so turning it on\nagain needs no new consent.",
         "operationId": "admin_set_end_users_admin_orgs__org_id__end_users_post",
         "parameters": [
           {
@@ -7333,7 +7403,7 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -7343,7 +7413,7 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Comparison not found in this team."
           },
           "422": {
             "content": {
@@ -7361,7 +7431,7 @@
     },
     "/comparisons/next": {
       "get": {
-        "description": "The team's newest comparison waiting for a verdict, blinded: answer 1 and 2, no vendor.\n`compact`: the pair as a CLI prints it beside a call (`compare_app.compact_pair`), with the\nwords that ask for the verdict (`how_to_vote`), so they change without a CLI release.\nNone with `X-Treg-End-User`: a comparison holds the team's past input and answers.",
+        "description": "Compatibility endpoint for older clients. Always returns an empty 204 response.",
         "operationId": "next_comparison_comparisons_next_get",
         "parameters": [
           {
@@ -7406,12 +7476,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "422": {
@@ -8369,6 +8434,88 @@
           }
         },
         "summary": "End User Connection Remove"
+      }
+    },
+    "/end-users/{external_id}/limits": {
+      "put": {
+        "description": "Set what one end user may spend from the team's balance, and how many calls they may make, per day. Admin+.",
+        "operationId": "end_user_limits_end_users__external_id__limits_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndUserLimitsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End User Limits End Users  External Id  Limits Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End User Limits"
       }
     },
     "/feedback": {

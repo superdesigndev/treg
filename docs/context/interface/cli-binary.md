@@ -5,6 +5,7 @@ sources:
   - cli/.goreleaser.yaml
   - cli/cmd/treg/main.go
   - cli/internal/agents/agents.go
+  - cli/internal/agents/jsonedit.go
   - cli/internal/agents/mcp.go
   - cli/internal/api/client.go
   - cli/internal/api/failure.go
@@ -75,6 +76,8 @@ sources:
   - cli/internal/session/session.go
   - cli/internal/skillscan/cliprofile.go
   - cli/internal/skillscan/skillscan.go
+  - cli/internal/telemetry/lock_unix.go
+  - cli/internal/telemetry/lock_windows.go
   - cli/internal/telemetry/telemetry.go
   - cli/internal/term/term.go
   - cli/internal/update/detach_unix.go
@@ -107,7 +110,10 @@ what it prints for the same registry answers, exits with the same statuses and r
 same files. It is not the default install yet: `/install.sh` installs the Python CLI and
 `/install.sh?channel=beta` installs the binary. `TREG_CLI_BINARY_INSTALL_PERCENT` sends that share
 of new installs (no working `treg` on the machine) to the binary instead, bucketed by `cksum` of the
-`analytics-id` so a retry lands the same way; a `treg update` is never moved.
+`analytics-id` so a retry lands the same way. `TREG_CLI_BINARY_MIGRATE_PERCENT` does the same for
+a run over a Python CLI (a `0.x` `treg --version`), which is what its `treg update` does; the binary
+then removes the Python package (`update/legacy.go`). A run over the binary installs the binary
+again, on the channel its config names, and never falls back to the Python CLI.
 
 ## Compatibility with the Python CLI
 
@@ -172,14 +178,11 @@ of new installs (no working `treg` on the machine) to the binary instead, bucket
   from the controlling terminal, the auto top-up consent. Without a terminal the access is every
   tool, a pasted-key connect needs `--key-stdin`, and the consent is no, even for a `y` piped in;
   no command reads an agent's idle pipe.
-- **Commands only the binary has.** `treg mark`, `treg review --rows` and `treg compare`
-  ([feedback](../architecture/feedback.md), "Call marks" and "Compare"). The binary sends
-  `X-Treg-Hints: review,mark,feedback,compare`, so it is offered mark and compare invitations; on a
-  compare invitation it prints the waiting pair (`GET /comparisons/next?compact=true`) before the
-  words; the Python CLI sends
-  none and gets review and feedback only. For every invitation the binary prints the registry's
-  `X-Treg-Hint-Text` when sent (under `--json`, `_treg.hint_text`), and its built-in line, the
-  Python CLI's, when not. The Python CLI is frozen and always prints its own lines.
+- **Commands only the binary has.** `treg mark` and `treg review --rows`
+  ([feedback](../architecture/feedback.md), "Call marks" and "Call reviews"). The binary sends
+  `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
+  (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
+  The frozen Python CLI sends no declaration and prints its own review and feedback lines.
 - **Crashes.** Where the Python CLI dies with a traceback (a `--file` that does not exist), the
   binary prints the exception's last line and exits 1.
 - **Parity suite.** `tests/cli_go` runs both CLIs against a fake registry (canned status, headers
@@ -208,7 +211,12 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
 - **MCP.** The server written is `<registry>/mcp/`, the registry this CLI talks to (`TREG_URL`
   included, where the Python CLI wrote the configured base URL), never the binary's path. Files
   holding a token are replaced atomically and are `0600` from the first byte. Codex's table is cut
-  and appended as text, as the Python CLI does, and must parse before it lands.
+  and appended as text, as the Python CLI does, and must parse before it lands. In an existing JSON
+  config (Cursor, opencode, Copilot) the binary rewrites only its own entry's bytes, in the file's
+  indentation and line endings, and keeps an entry's headers when one names a value from the agent's
+  environment (`{env:X}`, `${...}`), so a user's token reference is never replaced with the token.
+  The frozen Python CLI rewrites the whole file and writes the token; both hold the same values
+  otherwise, which is what the parity suite compares.
 - **GitHub Copilot** is an MCP target of the binary only. Its user file is
   `$COPILOT_HOME/mcp-config.json` (`~/.copilot/mcp-config.json` when unset; `COPILOT_HOME` replaces
   the directory), read by Copilot CLI and by Copilot in VS Code alike. The entry sits under
@@ -333,9 +341,15 @@ command.
 At the end of a command the event is appended to `telemetry-queue.jsonl` beside the config; a later
 command sends the queue to its registry's `/cli/events` on a goroutine while it works, through the
 command's own connection pool (one per process, `api.Transport`), so no command waits on analytics
-and none is lost to a process that exits first. A sender claims the queue by renaming it, requeues
-what it could not send, picks up a claim a killed process left after a minute, and drops events for
-a registry without the relay. Each event carries a uuid, so PostHog drops a resend.
+and none is lost to a process that exits first. One process sends at a time, under a lock on
+`telemetry.lock` the operating system drops when its holder exits, so no two senders read one
+event. The sender takes the queue by renaming it, keeps what it could not send in
+`telemetry-pending.jsonl` for the next sender, and drops events for a registry without the relay.
+Every read stops at the queue's limit (256 KiB), so a relay that stays unreachable costs that much
+disk and memory, never more. Each event carries a uuid, so PostHog drops a resend. The per-sender
+claim files of earlier releases (`telemetry-*.sending`) are deleted unread, and
+`cli_telemetry_cleanup` records how many there were (`files`), their size (`bytes`) and the queue's
+(`queue_bytes`).
 
 `POST /cli/events` takes no token: each event's properties are checked against a fixed vocabulary
 and anything else is dropped, the caller's address is never forwarded (`$geoip_disable`), each

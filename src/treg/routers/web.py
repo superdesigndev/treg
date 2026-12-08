@@ -10,6 +10,7 @@ import html as html_mod
 import json
 from pathlib import Path
 import re
+import uuid
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
@@ -21,7 +22,7 @@ from sqlmodel import select
 import yaml
 
 from ..timeutil import utcnow_naive as _utcnow_naive
-from .. import adsconv, agent_pages, client_ip, oauth_providers
+from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers
 from ..domain import referrals
 from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
@@ -3351,6 +3352,40 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
 
 
 _SHARE_LINK_PARAMS = frozenset({"ref", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
+_HOME_PAGES = {"control": "landing.html", "v2": "home-v2.html"}
+_HOME_FLAG = "home-v2"  # the PostHog experiment's flag; its variants are the keys above
+_HOME_COOKIE = "treg_home"
+_CRAWLER_UA = re.compile(r"bot|crawl|spider|slurp|preview", re.I)
+
+
+def _posthog_distinct_id(request: Request) -> str:
+    """The visitor's posthog-js distinct id, from the cookie the browser SDK keeps, or ""."""
+    raw = request.cookies.get(f"ph_{get_settings().posthog_key}_posthog", "")
+    try:
+        value = json.loads(raw).get("distinct_id")
+    except (ValueError, AttributeError):
+        return ""
+    return value if isinstance(value, str) and 0 < len(value) <= 200 else ""
+
+
+async def _home_arm(request: Request) -> tuple[str, dict | None]:
+    """(arm of the homepage experiment, what posthog-js must be bootstrapped with). PostHog's
+    `home-v2` flag picks the arm once per visitor and `treg_home` keeps it, so a return visit never
+    waits on PostHog. No answer in time means control, no exposure and no cookie, so the next visit
+    asks again. `?home=v2|control` previews an arm outside the experiment; crawlers and
+    self-hosted registries always get control."""
+    forced = request.query_params.get("home", "")
+    if forced in _HOME_PAGES:
+        return forced, None
+    if not _hosted() or not analytics.enabled() or _CRAWLER_UA.search(request.headers.get("user-agent", "")):
+        return "control", None
+    if (kept := request.cookies.get(_HOME_COOKIE, "")) in _HOME_PAGES:
+        return kept, {"flag": _HOME_FLAG, "variant": kept}
+    distinct_id = _posthog_distinct_id(request) or str(uuid.uuid4())
+    variant = await analytics.flag_variant(_HOME_FLAG, distinct_id)
+    if variant not in _HOME_PAGES:
+        return "control", None
+    return variant, {"flag": _HOME_FLAG, "variant": variant, "distinct_id": distinct_id, "assigned": True}
 
 
 @app.get("/", include_in_schema=False)
@@ -3361,7 +3396,6 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     Query links go to the SPA, except referral links and SSO sign-in results, which use
     controls on the landing page.
     """
-    page = _WEB_DIR / "landing.html"
     ref = referrals.normalize_code(request.query_params.get("ref", ""))
     dub_click = bool(request.query_params.get("dub_id"))
     # Share links carry tracking-only parameters the SPA never reads: an influencer's short link
@@ -3371,7 +3405,13 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     sso_error = request.query_params.get("sso_error", "")
     sso_result = (sso_error in {"domain", "failed", "expired", "link"} and
                   set(request.query_params.keys()) <= {"sso_error", "team"})
-    if page.exists() and (not request.query_params or ((ref or dub_click) and ref_only) or sso_result):
+    query = [k for k in request.query_params.keys() if k != "home"]
+    if not query or ((ref or dub_click) and ref_only) or sso_result:
+        # Before any database read: the session holds no connection while PostHog is asked.
+        arm, bootstrap = await _home_arm(request)
+        page = _WEB_DIR / _HOME_PAGES[arm]
+        if not page.exists():
+            return await dashboard(request, treg_session, db)
         signed_in = bool(treg_session and await _user_from_session(treg_session, db))
         # The email-code door signs in on the page that opened it and reloads there, and the
         # OAuth sign-in modal opens on `/`, so a parked authorization must resume here as well.
@@ -3387,7 +3427,15 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         # The footer's hub links point at hosted-only pages; a self-hosted landing drops them.
         if not _hosted():
             html = re.sub(r"<!--hosted-->.*?<!--/hosted-->", "", html, flags=re.S)
+        if bootstrap:
+            # posthog-js starts with the arm the server served (no flash), then reads the flag once
+            # so PostHog records the exposure (sitetrack.js).
+            ab = json.dumps({k: v for k, v in bootstrap.items() if k != "assigned"}).replace("<", "\\u003c")
+            html = html.replace("</head>", f"<script>window.__tregExperiment={ab}</script>\n</head>", 1)
         resp = HTMLResponse(html, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
+        if bootstrap and bootstrap.get("assigned"):
+            resp.set_cookie(_HOME_COOKIE, arm, max_age=90 * 86400, path="/", samesite="lax",
+                            secure=_is_https(request))
         if ref:
             _remember_referral(resp, request, ref)
         _remember_affiliate_click(resp, request)
@@ -3577,6 +3625,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
     ("/local-business", "local-business.html", "0.8"),
+    ("/reviews", "reviews.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
     ("/doomscroll", "doomscroll.html", "0.8"),
@@ -3714,7 +3763,8 @@ def _install_script(ad_link: str = "", channel: str = "") -> PlainTextResponse:
             .replace("{CHANNEL}", channel or "stable")
             .replace("{POSTHOG_KEY}", settings.posthog_key)
             .replace("{POSTHOG_HOST}", settings.posthog_host.rstrip("/"))
-            .replace("{BINARY_PERCENT}", str(settings.cli_binary_install_percent)))
+            .replace("{BINARY_PERCENT}", str(settings.cli_binary_install_percent))
+            .replace("{MIGRATE_PERCENT}", str(settings.cli_binary_migrate_percent)))
     return PlainTextResponse(text, media_type="text/x-shellscript; charset=utf-8")
 
 
@@ -3938,6 +3988,14 @@ async def follower_analysis_skill_md():
     judged by Jev, and who they are and what they care about, out. The skill behind /follower-analysis.
     Bundled like recruit."""
     return _serve_md("skills/follower-analysis/SKILL.md")
+
+
+@app.get("/skills/review-analysis/SKILL.md", include_in_schema=False)
+async def review_analysis_skill_md():
+    """The review-analysis skill: a product (or competing apps) in; public reviews across App Store,
+    Google Play, Trustpilot and 13 more live catalog platforms stripped of PII, de-duplicated, sorted
+    by Jev and counted in code out. The skill behind /reviews. Bundled like follower-analysis."""
+    return _serve_md("skills/review-analysis/SKILL.md")
 
 
 @app.get("/skills/doomscroll/SKILL.md", include_in_schema=False)
@@ -4333,6 +4391,15 @@ async def local_business_page(request: Request):
     return _static_page("local-business.html", request)
 
 
+@app.get("/reviews", include_in_schema=False)
+async def reviews_page(request: Request):
+    """Landing page for the Jev × treg Reviews API launch: 2.5B+ public reviews across 16 live
+    platforms sorted by Jev, with live PII-free review clippings, switchable jobs, filterable review
+    dots, pipeline tree, expandable theme report and per-endpoint pricing. Served like /local-business:
+    canonical, in the sitemap."""
+    return _static_page("reviews.html", request)
+
+
 @app.get("/recruit", include_in_schema=False)
 async def recruit_page(request: Request):
     """Landing page for the recruiter launch ("OpenSource LinkedIn Recruiter") — the destination the
@@ -4623,6 +4690,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
     ("/local-business", "Jev × treg Local Business API", "2026-12-02",
      "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
+    ("/reviews", "Jev × treg Reviews API", "2026-12-02",
+     "2.5B+ public reviews across 16 live platforms: pull them live, strip names, remove duplicates, and sort every review with Jev."),
     ("/jobs-api", "Jev × treg Jobs API", "2026-11-16",
      "One API to any job data: find and rank open roles, reach the hiring manager, and check real posted pay."),
     ("/leads-signals", "Claude for Monitor Leads Signal", "2026-09-28",
@@ -5008,7 +5077,8 @@ async def well_known_skills_index():
                        ("lead-signals", "skills/lead-signals/SKILL.md"),
                        ("web-access", "skills/web-access/SKILL.md"), ("recruit", "skills/recruit/SKILL.md"),
                        ("doomscroll", "skills/doomscroll/SKILL.md"),
-                       ("follower-analysis", "skills/follower-analysis/SKILL.md")):
+                       ("follower-analysis", "skills/follower-analysis/SKILL.md"),
+                       ("review-analysis", "skills/review-analysis/SKILL.md")):
         fm = _skill_frontmatter(path)
         entry = {"name": fm.get("name", name), "description": fm.get("description", ""), "files": ["SKILL.md"]}
         if summary := (fm.get("metadata") or {}).get("summary"):
@@ -5060,6 +5130,12 @@ async def well_known_doomscroll_md():
 async def well_known_follower_analysis_md():
     """The seventh entry `index.json` promises; the same file as /skills/follower-analysis/SKILL.md."""
     return _serve_md("skills/follower-analysis/SKILL.md")
+
+
+@app.get("/.well-known/skills/review-analysis/SKILL.md", include_in_schema=False)
+async def well_known_review_analysis_md():
+    """The eighth entry `index.json` promises; the same file as /skills/review-analysis/SKILL.md."""
+    return _serve_md("skills/review-analysis/SKILL.md")
 
 
 @app.get("/connect-demo", include_in_schema=False)

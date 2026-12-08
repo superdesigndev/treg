@@ -426,6 +426,9 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         if amount is None and type(status) is int and status >= 400:
             # HarvestAPI answers a full queue (429) or no backend (503) as a 200 without `cost`.
             return 0
+        if mk.endpoint_id == "sixtyfour.people.search" and isinstance(doc.get("results"), list):
+            # Sixtyfour may leave its charge null: the rows it returned are the bill.
+            return _rows_billed_micro(mk, ep, len(doc["results"]))
         # Missing or invalid charge evidence leaves the normal miss/base rules in force.
     counted = (ep.get("cost") or {}).get("settle") if ep else None
     if isinstance(counted, dict) and mk.unit_micro > 0:

@@ -81,6 +81,12 @@
       "category": "productivity"
     },
     {
+      "name": "review-analysis",
+      "source": "./plugins/workflows/review-analysis",
+      "description": "Use when someone wants to read, group and count customer reviews across 2.5B+ public reviews on 16 live treg platforms — default fast stack App Store, Google Play and Trustpilot, plus Google Maps, Amazon, Tripadvisor, Yelp, Apple Maps, Walmart, TikTok Shop, Steam, Taobao/Tmall, Xiaohongshu, IMDb/Douban, Reddit and YouTube — including release regression checks by app version (\"which release broke it?\"), finding unshipped feature requests across a category (\"what to build\"), or quarterly competitor complaint tracking — judged by Jev and counted in code with linked short excerpts.",
+      "category": "productivity"
+    },
+    {
       "name": "web-access",
       "source": "./plugins/workflows/web-access",
       "description": "Use only when the agent's own web tools can't do the job. Use what you already have first (built-in web search and fetch, a browser, MCP servers the user installed); come here when none of them covers it, such as a page they can't read, structured data from a platform they have no tool for (X, LinkedIn, Reddit, TikTok, Instagram, YouTube, Xiaohongshu, Amazon, app stores, Google Maps, papers), or when the user asks for treg. Not for localhost, staging, internal pages or public docs your own fetch can read. Starts free, and treg falls back to the next vendor when one fails.",

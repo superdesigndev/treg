@@ -1,43 +1,46 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: trustpilot-reviews: Notion · TrustScore 2.2 from 438 reviews",
-      "module: trustpilot-reviews: 20 reviews kept (page 1, 1+ stars)"
-    ]
-  },
-  "recipe": "trustpilot-reviews",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 171,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: trustpilot-reviews: Notion · TrustScore 2.2 from 438 reviews",
+        "module: trustpilot-reviews: 20 reviews kept (page 1, 1+ stars)"
+      ]
     },
-    "units": 1
+    "recipe": "trustpilot-reviews",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 171,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 2
   },
-  "version": 2,
+  "request_id": "req_…",
   "rows": [
     {
       "author": "[redacted]",
@@ -69,5 +72,10 @@
       "url": "https://www.trustpilot.com/reviews/6ac11a8920916f362fc28d64",
       "verified": false
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "trustpilot-reviews",
+  "usage": {
+    "credits": 1.35
+  }
 }

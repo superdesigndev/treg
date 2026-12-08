@@ -76,7 +76,7 @@ async def test_each_page_answers_with_its_own_head(clients: AsyncClient):
 async def test_the_x402_row_shows_only_where_a_record_fills_it(clients: AsyncClient):
     for key, c in cp.COMPETITORS.items():
         html = (await clients.get(f"/compare/{cp.page_slug(key)}")).text
-        shown = "x402 or stablecoin pay per call</th>" in html
+        shown = "Pay per call with a wallet (x402 or MPP)</th>" in html
         assert shown == ("x402" in c["cells"] or "x402" not in cp.OPTIONAL_ROWS), key
         if shown and not cp.TREG_X402:
             assert cp.TREG_CELLS["x402"].startswith("Not yet"), key

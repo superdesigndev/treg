@@ -164,8 +164,7 @@ async def test_admin_review_pagination(clients, monkeypatch):
 
 
 async def test_mcp_review_relay(clients, monkeypatch):
-    from treg.application import compare, review_targets
-    from treg.infra import kv
+    from treg.application import review_targets
     from test_mcp import _call_tool as team_call, mcp_session
 
     monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
@@ -176,20 +175,18 @@ async def test_mcp_review_relay(clients, monkeypatch):
     row, = await rows()
     assert result == {'review_id': row.id, 'status': 'received'}
     assert row.usefulness == 'partly'
-    assert await kv.store().get_text(compare.answering_key(org['org_id']))
 
 
-async def test_mcp_review_without_compare_scope_does_not_mark_answering(clients, monkeypatch):
-    from treg.application import compare, review_targets
-    from treg.infra import kv
+async def test_mcp_review_works_without_read_scope(clients, monkeypatch):
+    from treg.application import review_targets
     from test_mcp_directory import _call_tool, paired_mcp_session
     from test_mcp_oauth import _grant
 
     monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
-    token, org_id = await _grant(clients, 'review-no-compare@example.test', scope='treg:catalog treg:call')
+    token, org_id = await _grant(clients, 'review-no-read@example.test', scope='treg:catalog treg:call')
     async with session_maker() as db:
         db.add(CallRecord(
-            org_id=org_id, user_email='review-no-compare@example.test',
+            org_id=org_id, user_email='review-no-read@example.test',
             tool_name='example', method='GET', path='/', status_code=200,
             call_ref='review-oauth-no-read', endpoint_id='example.search',
             credential_tier='platform',
@@ -202,7 +199,8 @@ async def test_mcp_review_without_compare_scope_does_not_mark_answering(clients,
             token, path='/mcp/',
         )
     assert result['status'] == 'received'
-    assert await kv.store().get_text(compare.answering_key(org_id)) is None
+    row, = await rows()
+    assert row.org_id == org_id and row.invited
 
 
 async def test_mcp_review_schema():

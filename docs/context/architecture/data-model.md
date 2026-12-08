@@ -530,6 +530,15 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
   never fall back to the primary. Authorization always stays on the primary. Replication and lag
   are the operator's job ([deploy](../ops/deploy.md), Optional read replica).
 
+### Statements that commit on their own
+
+`autocommit_connection()` is an API-pool connection in `AUTOCOMMIT`: each statement is its own
+transaction, committed by the server before it answers. Use it for one conditional UPDATE of a
+row many concurrent requests update, where the row lock would otherwise last until this process
+sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
+per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
+for the WAL flush.
+
 ### Commits that do not wait for the WAL
 
 `commit_loss_tolerant(session)` commits with `SET LOCAL synchronous_commit = off`: PostgreSQL
@@ -554,12 +563,10 @@ It is never for:
 - `IdempotentCall`: a claim lost after the call started lets a retry under the same key run, and
   be charged, a second time;
 - an archive recording that is not a caller's answer: a task's terminal answer
-  (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll, and a
-  refresh snapshot (`origin="refresh"`) is what `refresh_once` counts against treg's daily
-  paid-refresh cap; and a private recording (an org's or a connection's question) whose body
+  (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll; and a
+  private recording (an org's or a connection's question) whose body
   is already in object storage, since team erasure finds that object only through its snapshot;
-- the pruner and the refresh worker, which pair their rows with object deletes and treg's own
-  paid calls.
+- the pruner, which pairs its rows with object deletes.
 
 `tests/test_loss_tolerant_commit.py` names the callers and the tables they may write, and runs a
 metered call to show reserve and settle stay synchronous.
@@ -607,6 +614,19 @@ beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_c
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+`catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
+is present only when the first result is in the public catalog. It carries no query text.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
+The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
+OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
+token refreshes.
+
+`mcp_call_refused` counts preflight refusals for the MCP call tools by fixed `failure_kind`.
+It records endpoint, provider and capability only for a resolved catalog row, plus a suggestion
+count for unknown endpoints. `mcp_hint_rendered` records whether a hint header became an invitation
+in the tool result, with a fixed drop reason when it did not. `mcp_call_result_called` records
+call history and result reads, including paging. These events use fixed outcome and reason values
+and omit caller argument text, private tool IDs, validation messages and response bodies.
 
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
 class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`

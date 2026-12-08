@@ -349,12 +349,13 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
 
 def _routed_child_ids(call_ref: str) -> list[str]:
     """Every id a routed child of `call_ref` can carry: an attempt `rN` (N a candidate's place in
-    its plan, which never holds more than its capability's endpoints), the check `v`, the
-    upgrade `u`, and the attempts of a routed check or upgrade."""
+    its plan, which never holds more than its capability's endpoints), the checks `v`, `v2`
+    and `v3` (`route.MAX_WEAK_FALLBACKS` + 1; `v4` an upgraded answer's), the upgrade `u`, and the attempts of a routed check or upgrade."""
     width = _routed_width()
     attempts = [f"r{n}" for n in range(width)]
+    nested = ("v", "v2", "v3", "v4", "u")
     return [f"{call_ref}:{child}" for child in (
-        *attempts, "v", "u", *(f"{via}:{a}" for via in ("v", "u") for a in attempts))]
+        *attempts, *nested, *(f"{via}:{a}" for via in nested for a in attempts))]
 
 
 def _routed_width() -> int:
@@ -363,7 +364,7 @@ def _routed_width() -> int:
     return max((len(catalog.for_capability(cap)) for cap in routed), default=0)
 
 
-_ROUTED_OR_OVERFLOW = re.compile(r"r\d+(?:\.\d+)*|v|u|overflow")
+_ROUTED_OR_OVERFLOW = re.compile(r"r\d+(?:\.\d+)*|v\d*|u|overflow")
 
 
 def _speaks_for(call_ref: str, cid: str) -> bool:

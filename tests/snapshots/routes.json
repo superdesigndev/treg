@@ -964,6 +964,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "review_analysis_skill_md",
+    "path": "/skills/review-analysis/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "doomscroll_skill_md",
     "path": "/skills/doomscroll/SKILL.md"
   },
@@ -1317,6 +1326,15 @@
     ],
     "name": "local_business_page",
     "path": "/local-business"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "reviews_page",
+    "path": "/reviews"
   },
   {
     "kind": "APIRoute",
@@ -1715,6 +1733,15 @@
     ],
     "name": "well_known_follower_analysis_md",
     "path": "/.well-known/skills/follower-analysis/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "well_known_review_analysis_md",
+    "path": "/.well-known/skills/review-analysis/SKILL.md"
   },
   {
     "kind": "APIRoute",
@@ -2820,6 +2847,14 @@
     ],
     "name": "end_user_detail",
     "path": "/end-users/{external_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PUT"
+    ],
+    "name": "end_user_limits",
+    "path": "/end-users/{external_id}/limits"
   },
   {
     "kind": "APIRoute",

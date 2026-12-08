@@ -50,7 +50,9 @@ Two response headers matter on every call:
 
 - **`X-Treg-Cost-Micro`** — what this call cost, in integer micro-USD (1e-6 USD). Present only on a
   metered call; absent means it ran on the team's own key and was not billed. An idempotent replay
-  reports `0` and puts the first call's charge in `X-Treg-Original-Cost-Micro`.
+  reports `0` and puts the first call's charge in `X-Treg-Original-Cost-Micro`. On a call that starts a
+  slow job it is the amount treg reserved, and the final charge can be higher or lower: when the job is
+  done, read `charged_micro` from `GET {BASE}/calls/<id>`.
 - **`X-Treg-Call-Id`** — a stable id for this call. **Store it on your side.** It is how you join
   treg's records to yours later, and it resolves via `GET {BASE}/calls/<id>`.
   `GET {BASE}/calls/<id>/result` returns the stored response of a successful catalog call, so an
@@ -216,14 +218,14 @@ treg org agent-new cust-8123-bot --pin customer=cust_8123
 That token can only ever bill `cust_8123`; naming another customer is a `403`. **Tag for counting,
 token for control.** Start everyone on tags and upgrade the few who need real separation.
 
-A pinned key cannot use end-user connections (section 6): treg refuses it there.
+A pinned key cannot use Managed Auth (section 6): treg refuses it there.
 
 ---
 
-## 6. End-user connections
+## 6. Managed Auth
 
-A team can let its **end users** (the team's own customers) connect their accounts, such as Google
-Search Console, through treg's apps, and then call tools as one of them. treg must turn this on for the
+A team can let its **end users** connect their own accounts, such as Google Search Console, through
+treg's apps, and then call tools as one of them. treg must turn this on for the
 team first, and chooses which providers it covers.
 
 **Connect.** The team's server asks for a one-time link and sends the end user to its `consent_url`:
@@ -233,6 +235,13 @@ curl -X POST "{BASE}/end-users/cust_8123/connect" \
   -H "X-Treg-Token: $TREG_TOKEN" -H 'content-type: application/json' \
   -d '{"provider": "google-search-console"}'
 ```
+
+The link asks only to read, where the provider has that level. Send `"capability": "post"` (or `write`,
+`manage`) to ask for more. `GET /end-users/cust_8123` shows the levels granted (`capabilities`) and the
+chosen account's id (`account_id`). On Facebook, `me` as the `page_id` also names the chosen Page.
+
+Facebook asks for `business_management` at every level: treg needs it to find Pages that belong to a
+business or an agency.
 
 **Call.** `X-Treg-End-User` runs the call on that end user's account, never on the team's:
 
@@ -250,7 +259,23 @@ curl "{BASE}/call/google-search-console.sites" \
 - **Start and read a job as the same end user.** One end user cannot read a job that another one, or the
   team, started (`async_resource_not_owned`, `404`).
 - **Keep sending `X-Treg-Meta`.** `X-Treg-End-User` chooses the account; it does not tag the call. Without
-  the tag, spend is unattributed and the customer's limits do not apply.
+  the tag, spend is unattributed and the tag limits of section 3 do not apply.
+
+**Limit.** A team admin sets what each end user may use per day (UTC) in Team > Managed Auth, or over the
+API: calls, and dollars from the team's balance (calls on treg's keys, and X calls on the end user's own
+account, which X charges for). Both are unlimited until set. One end user can have their own
+limits; `null` follows the team's, `-1` is no limit:
+
+```bash
+curl -X PATCH "{BASE}/orgs/1/settings" ... \
+  -d '{"end_user_calls_per_day": 500, "end_user_daily_cap_micro": 2000000}'
+curl -X PUT "{BASE}/end-users/cust_8123/limits" ... -d '{"calls_per_day": 5000, "daily_cap_micro": -1}'
+```
+
+Past a limit the call is refused with `429` (`end_user_call_cap_reached`, `end_user_spend_cap_reached`) and
+`Retry-After`, the seconds until midnight UTC. treg reserves the most a call can cost before it runs, so the
+dollar limit can refuse a call a little before the limit is used up. The same settings hold `end_user_providers`, the platforms
+end users may connect, and `connect_return_hosts`, the domains a connect link may send them back to.
 
 ---
 
@@ -266,5 +291,6 @@ curl "{BASE}/call/google-search-console.sites" \
 
 **A provider's own error is relayed to you verbatim**, so a `4xx`/`5xx` may be theirs, not treg's.
 treg stamps **`X-Treg-Error: 1`** on its own refusals — branch on that header, not on the status code.
+`X-Treg-Error-Code` names the refusal in one word (`target_not_found`, `end_user_not_connected`).
 Failed upstream calls are not billed; a `per_call`-priced endpoint does bill a genuine `4xx` caused by
 your own bad input, but never one caused by a credential or quota problem.

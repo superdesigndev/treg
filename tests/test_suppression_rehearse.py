@@ -6,6 +6,7 @@ import gzip
 import json
 import random
 import threading
+import time
 
 import pytest
 from httpx import AsyncClient
@@ -60,9 +61,16 @@ async def _rehearsed(events) -> list[dict]:
     return [props for _, event, props, _ in events if event == "optout_answer_rehearsed"]
 
 
-def _try(answer, *, phone_tool: bool = False) -> dict:
+def _try(answer, *, phone_tool: bool = False, plain_lists: bool = False) -> dict:
     body = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
-    return rehearsal.rehearse(body, "", frozenset(), phone_tool)
+    return _counted(rehearsal.rehearse(body, "", frozenset(), phone_tool=phone_tool, plain_lists=plain_lists))
+
+
+def _counted(found: dict) -> dict:
+    """`found` without its CPU time, which every rehearsal reports."""
+    cpu_ms = found.pop("cpu_ms")
+    assert isinstance(cpu_ms, int) and cpu_ms >= 0
+    return found
 
 
 async def test_a_metered_answer_is_rehearsed_with_no_list_no_key_and_the_switch_off(
@@ -71,7 +79,7 @@ async def test_a_metered_answer_is_rehearsed_with_no_list_no_key_and_the_switch_
     r = await clients.get(CALL)
     assert r.status_code == 200 and r.content == ANSWER
     (event,) = await _rehearsed(events)
-    assert event.pop("ms") >= 0
+    assert event.pop("ms") >= 0 and event.pop("cpu_ms") >= 0
     assert event == {"endpoint_id": EP, "result": "would_cut", "rows": 1, "skipped_shared": {}, "skipped_phones": {},
                      "answer_bytes": len(ANSWER), "sample_percent": 100}
 
@@ -188,7 +196,7 @@ async def test_mode_off_and_a_zero_sample_start_no_task(clients: AsyncClient, pe
 async def test_one_scan_runs_at_a_time_and_the_others_are_skipped_and_counted(rehearse, events, monkeypatch):
     go, threads = threading.Event(), set()
 
-    def slow(*a):
+    def slow(*a, **kw):
         threads.add(threading.current_thread())
         go.wait(10)
         return {"result": "no_identifier"}
@@ -227,7 +235,7 @@ async def test_a_teams_own_tool_on_a_people_row_is_counted(clients: AsyncClient,
 def scanned(monkeypatch):
     """The bytes each rehearsal was given."""
     bodies = []
-    monkeypatch.setattr(rehearsal, "rehearse", lambda body, *a: bodies.append(body) or {"result": "no_identifier"})
+    monkeypatch.setattr(rehearsal, "rehearse", lambda body, *a, **kw: bodies.append(body) or {"result": "no_identifier"})
     return bodies
 
 
@@ -282,7 +290,8 @@ async def test_no_value_answer_key_or_team_in_any_event_or_log(
     written = json.dumps(props) + " ".join(r.getMessage() for r in caplog.records if r.name == "treg.suppression")
     for secret in ("jane", "Jane", "Omar", "zz", "4155"):
         assert secret not in written
-    assert set(props) == {"endpoint_id", "result", "rows", "skipped_shared", "skipped_phones", "answer_bytes", "ms", "sample_percent"}
+    assert set(props) == {"endpoint_id", "result", "rows", "skipped_shared", "skipped_phones", "answer_bytes", "ms",
+                          "cpu_ms", "sample_percent"}
 
 
 def test_a_one_word_name_is_its_own_reason():
@@ -328,6 +337,14 @@ def test_a_date_many_rows_share_is_never_the_listed_phone(seed):
     assert _try(people)["result"] == "would_cut"  # `every_row` if the date or the file name were picked
 
 
+@pytest.mark.parametrize("seed", range(20))
+def test_a_value_colleagues_share_is_never_the_listed_one(seed):
+    random.seed(seed)
+    people = [{**person, "company_email": "info@acme.example", "home_page_email": "hello@acme.example"}
+              for person in PEOPLE["people"]]
+    assert _try(people)["result"] == "would_cut"  # `every_row` if a shared email were picked
+
+
 @pytest.mark.parametrize("shared, expected", [
     ({"company": {"id": 4155550100, "phone": "+1 212 555 0100"}},
      {"result": "would_cut", "rows": 1, "skipped_shared": {"phone": 1}}),
@@ -336,16 +353,16 @@ def test_a_date_many_rows_share_is_never_the_listed_phone(seed):
 ])
 def test_each_reason_of_the_second_check_is_reported_and_what_it_skipped(shared, expected, monkeypatch):
     people = [{**person, **shared} for person in PEOPLE["people"]]
-    monkeypatch.setattr(answers, "sure_identifiers", lambda *a: {("email", "jane@example.com")})
+    monkeypatch.setattr(answers, "sure_identifiers", lambda *a, **kw: {("email", "jane@example.com")})
     found = _try(people)
     assert {key: value for key, value in found.items() if key != "skipped_phones"} == expected
 
 
 def test_a_compressed_answer_is_opened_and_an_unreadable_one_is_counted():
-    assert rehearsal.rehearse(gzip.compress(ANSWER), "gzip", frozenset(), False)["result"] == "would_cut"
+    assert rehearsal.rehearse(gzip.compress(ANSWER), "gzip", frozenset())["result"] == "would_cut"
     for body, encoding in ((ANSWER, "br"), (b"\xff\xfe\x00", ""),
                            (gzip.compress(b" " * (8 * 1024 * 1024 + 1)), "gzip")):
-        assert rehearsal.rehearse(body, encoding, frozenset(), False) == {"result": "unreadable"}
+        assert _counted(rehearsal.rehearse(body, encoding, frozenset())) == {"result": "unreadable"}
 
 
 def test_a_phone_tools_answer_skips_no_phone():
@@ -353,3 +370,40 @@ def test_a_phone_tools_answer_skips_no_phone():
               {"full_name": "Omar Example", "value": 1}]
     assert _try(answer, phone_tool=True) == {"result": "would_cut", "rows": 1, "skipped_shared": {}}
     assert _try(answer)["skipped_phones"] == {"other": 1}
+
+
+COMPANY_EMAILS = {"emails": ["jane@acme.example", "omar@acme.example"],
+                  "valid_emails": ["jane@acme.example", "omar@acme.example"], "count": 2}
+
+
+@pytest.mark.parametrize("capability, expected", [
+    ("companies.emails.list", {"result": "would_cut_value", "values": 2}),
+    ("companies.search", {"result": "would_cut_value", "values": 2}),
+    ("people.emails.find", {"result": "would_withhold", "reason": "no_row"}),
+    (None, {"result": "would_withhold", "reason": "no_row"}),
+])
+async def test_a_plain_list_is_cut_only_for_a_company_tool(rehearse, events, monkeypatch, capability, expected):
+    monkeypatch.setitem(catalog_store.load().by_id[EP], "capability", capability)
+    rehearsal.sample(_answered(json.dumps(COMPANY_EMAILS).encode()), _response())
+    (event,) = await _rehearsed(events)
+    assert {key: event[key] for key in expected} == expected
+
+
+@pytest.mark.parametrize("result, body, encoding", [
+    ("would_cut", ANSWER, ""), ("no_identifier", json.dumps({"results": []}).encode(), ""),
+    ("unreadable", b"\xff\xfe\x00", ""), ("too_large", gzip.compress(b"[" + b" " * rehearsal.SCAN_MAX + b"]"), "gzip"),
+], ids=lambda value: value if isinstance(value, str) else "")
+def test_every_rehearsal_reports_its_cpu_time(result, body, encoding):
+    found = rehearsal.rehearse(body, encoding, frozenset())
+    assert found["result"] == result and isinstance(found["cpu_ms"], int) and found["cpu_ms"] >= 0
+
+
+def test_the_cpu_time_is_the_scans_own(monkeypatch):
+    def busy(*a):
+        started = time.thread_time()
+        while time.thread_time() - started < 0.05:
+            pass
+        return {"result": "no_identifier"}
+
+    monkeypatch.setattr(rehearsal, "_scan", busy)
+    assert rehearsal.rehearse(ANSWER, "", frozenset())["cpu_ms"] >= 50
