@@ -450,6 +450,25 @@ async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_
     assert reports[0]['record_db_ms'] is None
 
 
+async def test_a_write_admitted_at_once_may_use_the_whole_budget(clients, r2, monkeypatch):
+    monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', 1.2)
+    real_store_locked = archive._store_locked
+    async def slow_store_locked(**kwargs):
+        await asyncio.sleep(0.6)
+        return await real_store_locked(**kwargs)
+    monkeypatch.setattr(archive, '_store_locked', slow_store_locked)
+    reports = []
+    monkeypatch.setattr(service.analytics, 'capture',
+                        lambda who, name, props, **kw: reports.append(props)
+                        if name == 'archive_body_stored' else None)
+    response = await clients.get(URL)
+    assert response.status_code == 200 and response.content == RAW
+    await archive.drain()
+    assert len(await snapshots()) == 1
+    assert len(reports) == 1
+    assert reports[0]['dropped'] is False and reports[0]['failure_phase'] is None
+
+
 @pytest.mark.parametrize('mode', ['both', 'r2'])
 async def test_upload_failure_falls_back_to_db_without_r2_pointer(clients, r2, monkeypatch, mode):
     monkeypatch.setattr(get_settings(), 'archive_body_write', mode)

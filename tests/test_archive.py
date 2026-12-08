@@ -804,6 +804,39 @@ async def test_a_touch_whose_slot_frees_after_the_waits_share_of_the_budget_open
     assert opened == [] and "late" not in archive._touched
 
 
+async def test_a_touch_admitted_at_once_may_use_the_whole_budget(
+        clients: AsyncClient, shadow, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg.infra import db as infra_db
+
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalars().one()
+        key.last_requested_at = None
+        s.add(key)
+        await s.commit()
+        key_hash = key.key_hash
+
+    real_session = infra_db.background_session_maker
+
+    @asynccontextmanager
+    async def slow_session():
+        await asyncio.sleep(0.6)
+        async with real_session() as s:
+            yield s
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_STORE_TIMEOUT_S", 1.2)
+    monkeypatch.setattr(infra_db, "background_session_maker", slow_session)
+    archive._touch(key_hash)
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    keys, _ = await _rows()
+    assert keys[0].last_requested_at is not None
+
+
 async def test_forced_touches_of_one_key_keep_one_in_flight(monkeypatch):
     """Failed recordings of one key each force a touch; while one waits on the key's row the
     rest are dropped, so they cannot take every write slot. One that finished lets the next in."""

@@ -388,12 +388,12 @@ change_outcomes: Counter[str] = Counter()
 
 @asynccontextmanager
 async def _admitted_write(budget_s: float, *gates: AbstractAsyncContextManager) -> AsyncIterator[None]:
-    write_s = budget_s / 3
+    deadline = asyncio.get_running_loop().time() + budget_s
     async with AsyncExitStack() as held:
-        async with asyncio.timeout(budget_s - write_s):
+        async with asyncio.timeout_at(deadline - budget_s / 3):
             for gate in gates:
                 await held.enter_async_context(gate)
-        async with asyncio.timeout(write_s):
+        async with asyncio.timeout_at(deadline):
             yield
 
 
