@@ -298,11 +298,12 @@ closed an idle one.
 The HTTP routes still require a team member. `GET /comparisons/next` accepts `compact` and
 returns 204. `POST /comparisons` accepts the existing verdict body and returns 404, which
 older CLIs treat as a missing comparison. The frozen `/mcp/v2/` call output schema retains
-the optional, nullable `compare` property. Call results leave it unset.
+the optional, nullable `compare` property; call results never populate it (leaving it `null` in
+structured output).
 
 The historical `callcomparison` and `compareattemptday` tables remain in the schema.
 Archive erasure removes a team's historical rows through `comparisons.delete_for_org`,
-and team deletion covers them through `ORG_SCOPED_MODELS`.
+and team deletion covers them through `ORG_SCOPED_MODELS` and `ORG_ROWS_WITHOUT_FOREIGN_KEY`.
 
 ## Published verdicts
 

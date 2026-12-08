@@ -54,3 +54,11 @@ def test_worker_compare_collect_is_a_no_op(monkeypatch):
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {"status": "removed"}
     assert result.stderr == ""
+
+
+def test_callcomparison_covered_in_post_delete_sweep():
+    from treg.domain.governance.teams import ORG_ROWS_WITHOUT_FOREIGN_KEY, ORG_SCOPED_MODELS
+    from treg.models import CallComparison
+
+    assert CallComparison in ORG_SCOPED_MODELS
+    assert CallComparison in ORG_ROWS_WITHOUT_FOREIGN_KEY

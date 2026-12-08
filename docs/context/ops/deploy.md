@@ -689,12 +689,12 @@ into a restart.
 
 ## Worker commands
 
-`treg-worker compare collect` remains a compatibility no-op. It accepts `--max-seconds`,
-prints `{"status": "removed"}` and exits successfully.
-
 `treg-worker` (console script in the `[server]` extra) hosts scheduled commands without importing
 the database stack into the light `treg` CLI. Each calls `verify_db()` first and needs only its own
 job's credentials. `treg-worker --help` lists them; what follows is what a scheduler must know.
+
+Unlike active commands, `treg-worker compare collect` remains a compatibility no-op: it accepts
+`--max-seconds`, skips database setup, prints `{"status": "removed"}` and exits successfully.
 
 - **Analytics rollups.** `catalog stats`, `spend rollup` and `usage rollup` exist so no web process
   aggregates `callrecord` beside the money path; `callrecord` is read only through the cursors they
