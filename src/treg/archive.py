@@ -32,10 +32,11 @@ import json
 import logging
 import time
 import weakref
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from urllib.parse import parse_qsl
 
 from .config import get_settings
@@ -385,6 +386,17 @@ _CHANGE_TIMEOUT_S = 3
 change_outcomes: Counter[str] = Counter()
 
 
+@asynccontextmanager
+async def _admitted_write(budget_s: float, *gates: AbstractAsyncContextManager) -> AsyncIterator[None]:
+    write_s = budget_s / 3
+    async with AsyncExitStack() as held:
+        async with asyncio.timeout(budget_s - write_s):
+            for gate in gates:
+                await held.enter_async_context(gate)
+        async with asyncio.timeout(write_s):
+            yield
+
+
 def _utcnow() -> datetime:
     # Naive UTC, matching every models.py datetime column (see models._now).
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -581,12 +593,8 @@ async def drain() -> None:
     await archive_bodies.drain()
     while _pending:
         tasks = list(_pending)
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         _pending.difference_update(tasks)
-        for r in results:
-            if isinstance(r, asyncio.TimeoutError | TimeoutError):
-                _log.error("archive recording dropped: database did not answer in %ss",
-                           _STORE_TIMEOUT_S)
     global _stat_flush_task
     # The budget starts before taking over the timer's flush: waiting out its endpoint in flight
     # is part of it, not extra.
@@ -939,31 +947,31 @@ async def _store(
 
         # Same-key waiters must queue before taking a scarce database-write slot. Otherwise four
         # duplicate recordings can occupy the whole semaphore while only one touches the database.
-        async with (
-            asyncio.timeout(_TERMINAL_DB_S if origin == "async_terminal" else _STORE_TIMEOUT_S),
+        async with _admitted_write(
+            _TERMINAL_DB_S if origin == "async_terminal" else _STORE_TIMEOUT_S,
             observation.wait(_get_key_lock(kh), "record_key_wait"),
+            observation.wait(_get_sem(), "record_sem_wait"),
         ):
-            async with observation.wait(_get_sem(), "record_sem_wait"):
-                # Wall time includes pool checkout, packing, SQL/commit and integrity retries.
-                with observation.measure("record_db"):
-                    # Postgres row locking handles other processes. A retry also covers the narrow
-                    # first-key race, multi-process SQLite, where SELECT FOR UPDATE is ignored, and
-                    # a key row retention deleted between the unlocked read and the lock.
-                    for attempt in range(4):
-                        try:
-                            change = await _store_locked(
-                                method=method, endpoint_id=endpoint_id, provider=provider, url=url,
-                                caller_body=caller_body, headers=headers, status_code=status_code,
-                                media_type=media_type, body=body, origin=origin,
-                                key_hash=kh, body_hash=ch, plan=plan, ignored_matches=ignored_matches,
-                                initial_results=initial_results, origin_org_id=origin_org_id, scope=scope,
-                                reported_headers=reported_headers)
-                            stored, reason, landed = plan.storage, plan.reason, True
-                            break
-                        except (IntegrityError, NoResultFound):
-                            if attempt == 3:
-                                raise
-                            await asyncio.sleep(0.01 * (attempt + 1))
+            # Wall time includes pool checkout, packing, SQL/commit and integrity retries.
+            with observation.measure("record_db"):
+                # Postgres row locking handles other processes. A retry also covers the narrow
+                # first-key race, multi-process SQLite, where SELECT FOR UPDATE is ignored, and
+                # a key row retention deleted between the unlocked read and the lock.
+                for attempt in range(4):
+                    try:
+                        change = await _store_locked(
+                            method=method, endpoint_id=endpoint_id, provider=provider, url=url,
+                            caller_body=caller_body, headers=headers, status_code=status_code,
+                            media_type=media_type, body=body, origin=origin,
+                            key_hash=kh, body_hash=ch, plan=plan, ignored_matches=ignored_matches,
+                            initial_results=initial_results, origin_org_id=origin_org_id, scope=scope,
+                            reported_headers=reported_headers)
+                        stored, reason, landed = plan.storage, plan.reason, True
+                        break
+                    except (IntegrityError, NoResultFound):
+                        if attempt == 3:
+                            raise
+                        await asyncio.sleep(0.01 * (attempt + 1))
         if change is not None and get_settings().archive_change_observation_enabled:
             previous_id, masked_by_ignore = change
             async with observation.wait(_get_sem(), "observe_sem_wait"):
@@ -1997,7 +2005,7 @@ def _touch(key_hash: str, *, force: bool = False) -> None:
         if len(_touched) >= _MAX_TOUCHED:
             del _touched[next(iter(_touched))]
     _touched[key_hash] = now
-    task = asyncio.create_task(asyncio.wait_for(_touch_write(key_hash), timeout=_STORE_TIMEOUT_S))
+    task = asyncio.create_task(_touch_write(key_hash))
     _pending.add(task)
     task.add_done_callback(_pending.discard)
     if force:
@@ -2017,7 +2025,7 @@ async def _touch_write(key_hash: str) -> None:
         # hundreds of sessions against the background pool at once. What gets dropped then is
         # `last_requested_at` — the demand signal `prune_once` reads — so a burst of hits would make
         # exactly those keys look undemanded and eligible for stripping.
-        async with _get_sem(), background_session_maker() as s:
+        async with _admitted_write(_STORE_TIMEOUT_S, _get_sem()), background_session_maker() as s:
             await s.execute(update(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
                             .values(last_requested_at=_utcnow()))
             await commit_loss_tolerant(s)

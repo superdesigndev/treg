@@ -776,6 +776,34 @@ async def test_a_touch_that_timed_out_is_tried_again_by_the_next_hit(monkeypatch
         assert attempts == ["write"] * tries and "slow" not in archive._touched
 
 
+async def test_a_touch_whose_slot_frees_after_the_waits_share_of_the_budget_opens_no_session(
+        monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg.infra import db as infra_db
+
+    opened: list[str] = []
+
+    @asynccontextmanager
+    async def session():
+        opened.append("session")
+        yield None
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_STORE_TIMEOUT_S", 1.2)
+    monkeypatch.setattr(infra_db, "background_session_maker", session)
+    sem = archive._get_sem()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        await sem.acquire()
+    loop = asyncio.get_running_loop()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        loop.call_later(1.0, sem.release)
+    archive._touch("late")
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    assert opened == [] and "late" not in archive._touched
+
+
 async def test_forced_touches_of_one_key_keep_one_in_flight(monkeypatch):
     """Failed recordings of one key each force a touch; while one waits on the key's row the
     rest are dropped, so they cannot take every write slot. One that finished lets the next in."""

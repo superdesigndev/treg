@@ -376,7 +376,7 @@ async def test_upload_precedes_pointer_and_call_does_not_wait(clients, r2, monke
 @pytest.mark.parametrize('phase', ['record_key_wait', 'record_sem_wait', 'record_db'])
 async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monkeypatch, phase):
     # The upstream answer and R2 object succeed even when archive indexing cannot finish.
-    monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', .05)
+    monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', .15)
     blocked = asyncio.Lock()
     await blocked.acquire()
     if phase == 'record_key_wait':
@@ -414,6 +414,40 @@ async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monke
         assert report['record_db_ms'] is None
     if phase == 'record_key_wait':
         assert report['record_sem_wait_ms'] is None
+
+
+async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_write(
+        clients, r2, monkeypatch):
+    monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', 1.2)
+    blocked = asyncio.Lock()
+    await blocked.acquire()
+    comparison_sem = asyncio.Semaphore(2)
+    calls = 0
+    def get_sem():
+        nonlocal calls
+        calls += 1
+        return comparison_sem if calls == 1 else blocked
+    monkeypatch.setattr(archive, '_get_sem', get_sem)
+    started = []
+    real_store_locked = archive._store_locked
+    async def store_locked(**kwargs):
+        started.append(kwargs['key_hash'])
+        return await real_store_locked(**kwargs)
+    monkeypatch.setattr(archive, '_store_locked', store_locked)
+    reports = []
+    monkeypatch.setattr(service.analytics, 'capture',
+                        lambda who, name, props, **kw: reports.append(props)
+                        if name == 'archive_body_stored' else None)
+    asyncio.get_running_loop().call_later(1.0, blocked.release)
+    response = await clients.get(URL)
+    assert response.status_code == 200 and response.content == RAW
+    await archive.drain()
+    assert started == []
+    assert await snapshots() == []
+    assert len(reports) == 1
+    assert reports[0]['drop_reason'] == 'record_timeout'
+    assert reports[0]['failure_phase'] == 'record_sem_wait'
+    assert reports[0]['record_db_ms'] is None
 
 
 @pytest.mark.parametrize('mode', ['both', 'r2'])

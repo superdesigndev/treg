@@ -445,7 +445,12 @@ pinned in `tests/test_audit.py`). A recorder crash cannot fail a call.
 Every write (`_store_locked`, `_touch_write`, `prune_once`) uses
 `background_session_maker` (`tests/test_db_pool_isolation.py`). At most two recordings touch the
 database at once (`_MAX_CONCURRENT_WRITES`, paid per process); the 30 s bound covers wait plus
-write so a stuck queue sheds rather than wedges. An in-process per-key lock is taken before the
+write so a stuck queue sheds rather than wedges. A recording or touch waits for its locks and slot
+for at most two thirds of that bound and gives up there, so the last third is always the write's
+own (`_admitted_write`). A write the deadline cancels mid-statement leaves its connection
+unusable: the pool drops it, and behind a transaction pooler the server connection is closed and
+reopened too. When writes arrive faster than the slots drain, the queue then sheds its excess
+instead of starting every write with too little time left. An in-process per-key lock is taken before the
 semaphore so duplicates do not consume both slots. Once admitted, the writer locks and refreshes
 the `ArchiveKey` row before reading the newest snapshot and allocating version N+1 (the refresh
 matters because the earlier unlocked lookup filled the identity map); the row lock serializes
