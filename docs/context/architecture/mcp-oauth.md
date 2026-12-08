@@ -4,6 +4,7 @@ status: shipped
 sources:
   - src/treg/application/auth.py
   - src/treg/mcp.py
+  - src/treg/jsonshape.py
   - src/treg/domain/identity/health.py
   - src/treg/domain/identity/mcp_oauth.py
   - src/treg/domain/identity/session.py
@@ -15,6 +16,7 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_jsonshape.py
   - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
   - tests/test_mcp_search_templates.py
@@ -149,8 +151,29 @@ shadowed by a same-named team tool. A change is incomplete if only one MCP test 
 - `call_media`, `resources_list` and `call_result` exist only on `/mcp/`. `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
-  pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`) with `page` (total, next offset)
-  ahead of the body, because clients cut long tool replies. `_fit_result_page` shortens an
+  pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`). Raw reads ask the archive API for
+  one page. A first page split by the character limit or the client's byte budget can include an
+  `outline` before the body. To build it, MCP fetches the full response when the prefix looks like
+  a JSON object or array, the whole response fits the archive API's page limit and `max_chars` is
+  at least 8,000. `jsonshape.build_outline` ranks paths by estimated compact UTF-8 bytes, adding
+  matching paths across array elements. It reports the root key or item count and up to 40 entries
+  within four levels and 3 KiB. It skips paths longer than 120 characters and omits the outline if
+  the walk exceeds 4,096 tracked path/type pairs or 100,000 nodes. The retry hint
+  accounts for the indented MCP text through `body_text` so it fits within 8 KiB.
+  With `call_id`, pass up to 20 `fields` from the outline and/or `max_items` (1-500). Paths
+  support dot-separated keys, repeated `[]` such as `market_caps[][]`, and JSON-quoted keys
+  such as `["@graph"][]["og:title"]`. Use `[].title` or `title` for a root array.
+  `jsonshape.project_json` caps each array before looking for fields and keeps keys and items in
+  source order. The projection's `page` can report `missing_fields` and up to 20
+  `truncated_arrays` (bounded to 2 KiB ahead of `body_text`, with `missing_fields_omitted` or
+  `truncated_arrays_omitted` when trimmed). Counts sum across truncated arrays at the same path and include arrays
+  whose retained prefix matched zero items. A present JSON null counts as a match. Repeat the
+  same selection arguments with `page.next_offset` to page the compact projected JSON, which
+  preserves number literals.
+  Projection and outline use the masked archive copy and a 64-container nesting limit. For
+  binary or incomplete bodies, malformed JSON, excessive nesting or non-finite numbers,
+  `fields_need_json` names the reason.
+  `_fit_result_page` shortens an
   oversized page to the caller's combined JSON envelope budget (224 KiB for ChatGPT `openai-mcp/`
   and Claude.ai `Claude-User` / `claude.ai` hosted chat connectors, 4.5 MiB otherwise) while
   keeping `page` and `result.response` cursors in sync, and `_fit_recent_calls` trims oversized
@@ -275,7 +298,8 @@ slugs already available to the tool, without additional database or HTTP request
 The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals.
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
 showed the invitation and why it was dropped if suppressed. Explicit `call_result` calls queue
-`mcp_call_result_called` with its mode and outcome. These
+`mcp_call_result_called` with its mode, outcome, projection use, field count, array limit and
+outline presence. These
 events reuse the same caller attribution. Refusals take team attribution from the identity claim
 when available and endpoint details from the catalog. Invitation and read events can also use a
 team slug the tool already resolved. The events carry no caller argument text or response body.
