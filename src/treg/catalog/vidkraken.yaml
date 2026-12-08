@@ -12,12 +12,19 @@ source:
 # rows override it with the /info protocol (different status vocabulary) and every synchronous or
 # utility row opts out with `async: false`.
 #
-# Billing (https://vidkraken.com/#pricing, reconciled live 2026-09-10 against GET /me):
-#   - Downloads are billed in BANDWIDTH only — the delivered file size, with a 20 MB minimum per
-#     download, drawn from the plan's monthly allowance. No per-download fee. The USD figure per GB
-#     is the plan's effective rate: Starter $99/mo for 400 GB = $0.25/GB (listed below as the
-#     documented price), Growth $399 for 2 TB = $0.20/GB, Scale $1,499 for 10 TB = $0.15/GB; overage
-#     $0.50 / $0.40 / $0.30 per GB respectively. Free plan: 10 GB and 10 downloads, lifetime.
+# Billing (https://vidkraken.com/#pricing; treg-key rate confirmed by the vendor 2026-12-08):
+#   - Downloads are billed in BANDWIDTH only — the delivered file size in whole MB, with a 20 MB
+#     minimum per download. No per-download fee; submission and failed jobs are free.
+#   - THE LISTED PRICE IS THE TREG-KEY (platform) PRICE: $2/GB. A completed job made with treg's
+#     own key carries `billedUsd` (= billedBandwidthMb / 1000 × $2, also returning
+#     `billedBandwidthMb`) on the terminal GET /download/{jobId} answer, and the download rows
+#     settle on exactly that figure (`settle: usage`). Smallest charge: 20 MB = $0.04. The reserve
+#     is a per-format table from the vendor's 30-day average file sizes at $2/GB; the fallback is
+#     the 1080p average. A big file can settle above its reserve (reconcile lists overruns).
+#   - Teams calling with their OWN Vid Kraken key pay their own plan directly, never this price:
+#     Starter $99/mo for 400 GB = $0.25/GB, Growth $399 for 2 TB = $0.20/GB, Scale $1,499 for
+#     10 TB = $0.15/GB; overage $0.50 / $0.40 / $0.30 per GB. Free plan: 10 GB and 10 downloads,
+#     lifetime. Normal customer keys do not get `billedUsd`.
 #     OBSERVED 2026-09-10: three downloads of 476 KB, 252 KB and 221 KB each moved
 #     balances.bandwidth_mb.used by exactly 20 (the floor) and download_count.used by 1.
 #   - Metadata lookups (POST /info) draw 1 "info request" from a per-plan quota (2× the download
@@ -81,16 +88,22 @@ endpoints:
       body: {url: "https://youtu.be/jNQXAC9IVRw", format: "360"}
     cost:
       type: per_success
-      value: 0.25
+      table:
+        - {when: {body.format: "1080"}, value: 0.62}
+        - {when: {body.format: "720"}, value: 0.2}
+        - {when: {body.format: "480"}, value: 0.18}
+        - {when: {body.format: "360"}, value: 0.1}
+      fallback:
+        value: 0.62
+        note: "Reserve ceiling for a request no row matches: the 1080p 30-day average file size at $2/GB. The terminal billedUsd settles, never the reserve."
       currency: USD
-      per: 1
-      unit: GB
-      display: {unit: "GB delivered (20 MB minimum)", variable: true}
+      settle: usage
+      usage: {path: billedUsd, unit: usd}
       source: docs
       source_url: https://vidkraken.com/#pricing
-      checked: '2026-09-10'
+      checked: '2026-12-08'
       confidence: documented
-      note: "Bandwidth at the delivered file size, 20 MB minimum per download — so the smallest possible charge is 0.02 GB ($0.005 at the Starter rate). $0.25/GB is the Starter plan's effective rate ($99/mo, 400 GB); Growth is $0.20/GB, Scale $0.15/GB; overage $0.50/$0.40/$0.30 per GB. Charged when the job COMPLETES; submission and failures are free. The test target ('Me at the zoo', 19 s) delivers ~0.5 MB at 360p and OBSERVED 2026-09-10 moved bandwidth_mb.used by exactly 20."
+      note: "treg-key price: $2/GB of delivered file size (whole MB), 20 MB minimum ($0.04 minimum charge); failures and submission are free. Settles on the terminal answer's `billedUsd` (billedBandwidthMb / 1000 × $2); the table reserves the vendor's 30-day average per format at $2/GB. Teams using their OWN Vid Kraken key pay their own plan directly (Starter $0.25/GB, Growth $0.20/GB, Scale $0.15/GB). OBSERVED 2026-09-10: the 19 s test target (~0.5 MB at 360p) moved bandwidth_mb.used by exactly 20."
     docs_url: https://vidkraken.com/docs/endpoint/submit-download
 
   - id: vidkraken.youtube.audio.download
@@ -114,16 +127,19 @@ endpoints:
       body: {url: "https://youtu.be/jNQXAC9IVRw", format: "audio"}
     cost:
       type: per_success
-      value: 0.25
+      table:
+        - {when: {body.format: audio}, value: 0.06}
+      fallback:
+        value: 0.62
+        note: "Reserve ceiling for a request no row matches: the 1080p 30-day average file size at $2/GB. The terminal billedUsd settles, never the reserve."
       currency: USD
-      per: 1
-      unit: GB
-      display: {unit: "GB delivered (20 MB minimum)", variable: true}
+      settle: usage
+      usage: {path: billedUsd, unit: usd}
       source: docs
       source_url: https://vidkraken.com/#pricing
-      checked: '2026-09-10'
+      checked: '2026-12-08'
       confidence: documented
-      note: "Bandwidth at the delivered file size with the same 20 MB minimum as video, at the plan's per-GB rate (Starter $0.25/GB listed). Audio files are far smaller than video, so most audio downloads settle at the 20 MB floor. OBSERVED 2026-09-10: a 252 KB audio file moved bandwidth_mb.used by exactly 20."
+      note: "treg-key price: $2/GB of delivered file size (whole MB), 20 MB minimum ($0.04 minimum charge); failures are free. Settles on the terminal `billedUsd`; reserves the 30-day audio average ($0.06). Most audio files settle at the 20 MB floor. Own-key teams pay their own plan directly (Starter $0.25/GB etc.). OBSERVED 2026-09-10: a 252 KB audio file moved bandwidth_mb.used by exactly 20."
     docs_url: https://vidkraken.com/docs/endpoint/submit-download
 
   - id: vidkraken.youtube.video.clip
@@ -149,16 +165,23 @@ endpoints:
       body: {url: "https://youtu.be/jNQXAC9IVRw", format: "360", startTime: 0, endTime: 5}
     cost:
       type: per_success
-      value: 0.25
+      table:
+        - {when: {body.format: "1080"}, value: 0.62}
+        - {when: {body.format: "720"}, value: 0.2}
+        - {when: {body.format: "480"}, value: 0.18}
+        - {when: {body.format: "360"}, value: 0.1}
+        - {when: {body.format: audio}, value: 0.06}
+      fallback:
+        value: 0.62
+        note: "Reserve ceiling for a request no row matches: the 1080p 30-day average file size at $2/GB. The terminal billedUsd settles, never the reserve."
       currency: USD
-      per: 1
-      unit: GB
-      display: {unit: "GB delivered (20 MB minimum)", variable: true}
+      settle: usage
+      usage: {path: billedUsd, unit: usd}
       source: docs
       source_url: https://vidkraken.com/#pricing
-      checked: '2026-09-10'
+      checked: '2026-12-08'
       confidence: documented
-      note: "Bandwidth at the delivered CLIP size, 20 MB minimum, at the plan's per-GB rate (Starter $0.25/GB listed). OBSERVED 2026-09-10: a 5-second 360p clip (221 KB) moved bandwidth_mb.used by exactly 20."
+      note: "treg-key price: $2/GB of the delivered CLIP size (whole MB), 20 MB minimum ($0.04 minimum charge); failures are free. Settles on the terminal `billedUsd`; reserves the full-video 30-day average per format, so a clip usually settles below its reserve. Own-key teams pay their own plan directly (Starter $0.25/GB etc.). OBSERVED 2026-09-10: a 5-second 360p clip (221 KB) moved bandwidth_mb.used by exactly 20."
     docs_url: https://vidkraken.com/docs/endpoint/submit-download
 
   - id: vidkraken.youtube.download.job.status

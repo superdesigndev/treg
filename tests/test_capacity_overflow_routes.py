@@ -257,6 +257,7 @@ _UNRECORDED_SIGNATURE = {
     "minimax", "oceanio", "openrouter", "replicate", "scrapecreators", "seranking",
 
     "serpapi", "serpstat", "spyfu", "tiingo", "tikhub", "tomba", "twelvedata",
+    "vidkraken",  # platform slot new; exhaustion answer not yet recorded
 }
 
 

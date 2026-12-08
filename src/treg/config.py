@@ -219,6 +219,7 @@ class Settings(BaseSettings):
     platform_key_minimax: str = ""    # Bearer key for asynchronous Hailuo generation
     platform_key_openrouter: str = ""  # Bearer key for asynchronous routed generation
     platform_key_replicate: str = ""  # Bearer token for official asynchronous models
+    platform_key_vidkraken: str = ""  # Bearer key; downloads settle on the terminal billedUsd ($2/GB)
     # Overflow aggregators (docs/PROVIDER-CAPACITY-PLAN.md §4.3): treg-owned accounts that serve the
     # SAME vendor endpoint when our direct account is out. Env only, never a Secret row, never logged.
     # Not platform_key_* on purpose: they are a credential RUNG (platform-overflow), not a provider.
