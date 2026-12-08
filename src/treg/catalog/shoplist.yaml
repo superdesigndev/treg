@@ -1,0 +1,197 @@
+provider: shoplist
+source:
+  docs: https://shoplist.co/docs
+  openapi: https://shoplist.co/docs/openapi/v1.json
+  curated: '2026-12-08'
+limits: "60 requests a minute per key; 5,000 requests a day per team"
+pricing_url: https://shoplist.co/pricing
+
+defaults:
+  provenance: {source: docs, source_url: 'https://shoplist.co/pricing', checked: '2026-12-08', confidence: documented}
+
+proposed_capabilities:
+  shopify.app.detail: "Get one Shopify App Store app by id or handle"
+  shopify.search.apps: "Search Shopify App Store apps by keyword or category"
+  companies.search.filters: "List the accepted values for a company-search filter"
+
+endpoints:
+
+  - id: shoplist.companies.enrich
+    added: '2026-12-08'
+    domain: companies
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/stores/{store}
+    name: "A Shopify store by domain or id"
+    summary: "Get a Shopify store's record from its domain: status, company, location, traffic tier and the apps it runs"
+    input:
+      pathParams:
+        store: {type: string, required: true, note: "storefront domain, or a Shoplist store id", example: "allbirds.com"}
+      queryParams:
+        include: {type: string, required: false, note: "comma-separated groups, default location,company,traffic,apps", example: "location,company,traffic,apps"}
+    test_request: {pathParams: {store: "allbirds.com"}}
+    price: {value: '3.00', currency: USD, per: 1000, unit: record, note: "Each distinct store counts once per billing period against the plan's allowance; a store already counted this period, and a 404, are free."}
+    miss: {status: [404], means: "no Shopify store on record for this domain"}
+    docs_url: https://shoplist.co/docs/api-reference/stores/get-one-store
+
+  - id: shoplist.companies.enrich.bulk
+    added: '2026-12-08'
+    domain: companies
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/stores/enrich
+    name: "Up to 100 Shopify stores by domain in one call"
+    summary: "Look up 1 to 100 storefront domains in order, each with an outcome and, when found, the store's record and apps"
+    input:
+      body:
+        domains: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "storefront domains or URLs", example: ["allbirds.com", "gymshark.com"]}
+        include: {type: array, items: {type: string, enum: [location, company, traffic, apps]}, required: false, note: "groups to return, default all four"}
+    test_request: {body: {domains: ["allbirds.com"]}}
+    price: {value: '3.00', currency: USD, per: 1000, unit: record, note: "Per distinct store found; not_found outcomes are free, and a store already counted this billing period is free."}
+    reserve: {entities: {from: body.domains, max: 100}}
+    miss: {when: {path: response.data.0.store, op: absent}, means: "the first domain is not a Shopify store on record"}
+    docs_url: https://shoplist.co/docs/api-reference/stores/look-up-stores-by-domain-in-bulk
+
+  - id: shoplist.companies.search
+    added: '2026-12-08'
+    domain: companies
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/stores/search
+    name: "Search Shopify stores by apps, country and category"
+    summary: "Find Shopify stores that run, or don't run, given apps, filtered by country, category, traffic tier, theme and Shopify Plus"
+    input:
+      body:
+        limit: {type: integer, required: false, min: 1, max: 100, note: "stores to return, default 25", example: 1}
+        cursor: {type: string, required: false, note: "the previous answer's next_cursor, with the same filters"}
+        sort: {type: string, required: false, enum: [top, newest, id], note: "default top; id walks a full result set without repeats"}
+        include: {type: array, items: {type: string, enum: [location, company, traffic, apps]}, required: false, note: "groups to return, default all four"}
+        filters:
+          type: object
+          required: true
+          note: "send {} for no filter; values come from shoplist.companies.search.filters"
+          properties:
+            apps_any: {type: array, items: {type: string}, required: false, note: "Shoplist app ids, at least one installed; find ids with shoplist.shopify.search.apps"}
+            apps_all: {type: array, items: {type: string}, required: false, note: "Shoplist app ids, all installed"}
+            apps_none: {type: array, items: {type: string}, required: false, note: "Shoplist app ids, none installed"}
+            countries: {type: array, items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 codes of where the store is based"}
+            categories: {type: array, items: {type: string}, required: false, note: "category ids"}
+            traffic_tiers: {type: array, items: {type: string}, required: false, note: "traffic tier labels"}
+            themes: {type: array, items: {type: string}, required: false, note: "theme ids"}
+            shopify_plus_only: {type: boolean, required: false, note: "only Shopify Plus stores"}
+            include_closed: {type: boolean, required: false, note: "default false"}
+    test_request: {body: {limit: 1, filters: {apps_any: ["8eb46e8b-9fce-4b13-acda-3884b137535c"], countries: ["US"]}}}
+    price: {value: '3.00', currency: USD, per: 1000, unit: record, note: "Per distinct store returned; a store already counted this billing period is free. Size the query first with shoplist.companies.search.count, which is free."}
+    reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    miss: {when: {path: response.data, op: empty}, means: "no store matches the filters"}
+    docs_url: https://shoplist.co/docs/api-reference/stores/search-matching-stores
+
+  - id: shoplist.companies.search.by_app
+    added: '2026-12-08'
+    domain: companies
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/apps/{app}/stores
+    name: "Shopify stores using one app"
+    summary: "List the Shopify stores where an app is currently detected, with optional store filters"
+    input:
+      pathParams:
+        app: {type: string, required: true, note: "Shoplist app id or Shopify App Store handle", example: "klaviyo-email-marketing"}
+      body:
+        limit: {type: integer, required: false, min: 1, max: 100, note: "stores to return, default 25", example: 1}
+        cursor: {type: string, required: false, note: "the previous answer's next_cursor"}
+        sort: {type: string, required: false, enum: [top, newest, id], note: "default top"}
+        filters: {type: object, required: false, note: "the filters of shoplist.companies.search"}
+    test_request: {pathParams: {app: "klaviyo-email-marketing"}, body: {limit: 1}}
+    price: {value: '3.00', currency: USD, per: 1000, unit: record, note: "Per distinct store returned; a store already counted this billing period is free."}
+    reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    miss: {status: [404], when: {path: response.data, op: empty}, means: "unknown app, or no store detected running it"}
+    docs_url: https://shoplist.co/docs/api-reference/apps/list-stores-using-a-shopify-app
+
+  - id: shoplist.companies.search.count
+    added: '2026-12-08'
+    domain: companies
+    capability: companies.search.count
+    platform: companies
+    scope: any_account
+    kind: utility
+    people_data: false
+    method: POST
+    path: /v1/stores/count
+    name: "Count Shopify stores matching filters (free)"
+    summary: "Count the Shopify stores a search would return, before paying for rows"
+    input:
+      body:
+        filters: {type: object, required: true, note: "the filters of shoplist.companies.search"}
+    test_request: {body: {filters: {apps_any: ["8eb46e8b-9fce-4b13-acda-3884b137535c"], countries: ["US"]}}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://shoplist.co/docs/api-reference/stores/count-matching-stores
+
+  - id: shoplist.companies.search.filters
+    added: '2026-12-08'
+    domain: companies
+    capability: companies.search.filters
+    platform: companies
+    scope: any_account
+    kind: utility
+    people_data: false
+    method: GET
+    path: /v1/taxonomy
+    name: "Store-search filter values (free)"
+    summary: "List the accepted countries, categories, traffic tiers, themes and other filter values, each with its active store count"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://shoplist.co/docs/api-reference/vocabulary/list-store-filter-options
+
+  - id: shoplist.shopify.app.detail
+    added: '2026-12-08'
+    capability: shopify.app.detail
+    platform: shopify
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/apps/{app}
+    name: "A Shopify App Store app (free)"
+    summary: "Get a Shopify App Store app by Shoplist id or handle: name, developer, category, rating and review count"
+    input:
+      pathParams:
+        app: {type: string, required: true, note: "Shoplist app id or Shopify App Store handle", example: "klaviyo-email-marketing"}
+    test_request: {pathParams: {app: "klaviyo-email-marketing"}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no Shopify App Store app with this id or handle"}
+    docs_url: https://shoplist.co/docs/api-reference/apps/get-a-shopify-app
+
+  - id: shoplist.shopify.search.apps
+    added: '2026-12-08'
+    capability: shopify.search.apps
+    platform: shopify
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/apps/search
+    name: "Search Shopify App Store apps (free)"
+    summary: "Find Shopify App Store apps by keyword or category, each with its Shoplist id for store searches"
+    input:
+      body:
+        query: {type: string, required: false, maxLength: 100, note: "text to match; omit to list by name", example: "klaviyo"}
+        category: {type: string, required: false, note: "exact primary App Store category name"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "apps to return, default 25", example: 1}
+        cursor: {type: string, required: false, note: "the previous answer's next_cursor"}
+    test_request: {body: {query: "klaviyo", limit: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.data, op: empty}, means: "no app matches"}
+    docs_url: https://shoplist.co/docs/api-reference/apps/search-shopify-apps

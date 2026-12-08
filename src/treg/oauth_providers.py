@@ -4821,6 +4821,44 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+SHOPLIST = OAuthProvider(
+    service="shoplist",
+    display_name="Shoplist",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Shoplist API key (sl_live_…)",
+    # Authorization: Bearer {secret}, the defaults, spelled out: the API takes the key nowhere else.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.shoplist.co/settings/api",
+    setup_action_label="Get your Shoplist API key",
+    setup_steps=(
+        "Sign up free at shoplist.co; every plan includes the REST API.",
+        "As a team owner, open Settings, then API keys, and select Create key.",
+        "Grant stores:read and apps:read, then copy the key Shoplist shows once.",
+    ),
+    setup_note=(
+        "Store lookups and searches count each distinct store returned once per billing period "
+        "against the plan's unique-store allowance; counts, filter values, app lookups and app "
+        "search are free, and a store not found is free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Find Shopify stores by the apps they run, country and category, count a market for free, "
+        "enrich store domains with their app stack, and look up Shopify App Store apps."
+    ),
+    base_url="https://api.shoplist.co",
+    docs_url="https://shoplist.co/docs",
+    # GET /v1/me is free and needs auth. A valid key gets 200 with the team and its scopes; a made-up
+    # key, or no Authorization header, gets 401 application/problem+json with code
+    # "unauthenticated" (checked 2026-12-08), so the default reject-on-status check is correct.
+    probe_path="/v1/me",
+)
+
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4842,7 +4880,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
-        INFLUENCERSCLUB, LEEWOU, VILLAGE,
+        INFLUENCERSCLUB, LEEWOU, VILLAGE, SHOPLIST,
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers
