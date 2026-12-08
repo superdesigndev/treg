@@ -2658,10 +2658,11 @@ async def test_missing_ignore_baseline_falls_back_to_bytes(clients, shadow, monk
     assert len(snaps) == 2 and (keys[0].stable_seen, keys[0].change_seen) == (0, 1)
 
 
-async def test_ignore_rechecks_baseline_after_concurrent_recording(clients, shadow, monkeypatch):
+async def test_ignore_rechecks_baseline_after_another_process_records(clients, shadow, monkeypatch):
     import asyncio
     monkeypatch.setitem(catalog_store.load().by_id[EP], 'cache',
                         {'mode': 'transient', 'ignore_paths': ['id']})
+    monkeypatch.setattr(archive, '_get_key_lock', lambda key: asyncio.Lock())
     common = dict(method='GET', endpoint_id=EP, provider='tikhub', url='https://example.com/race',
                   caller_body=b'', headers={}, status_code=200, media_type='application/json')
     await archive._store(**common, body=b'{"id":1,"value":1}')

@@ -446,11 +446,14 @@ Every write (`_store_locked`, `_touch_write`, `prune_once`) uses
 `background_session_maker` (`tests/test_db_pool_isolation.py`). At most two recordings touch the
 database at once (`_MAX_CONCURRENT_WRITES`, paid per process); the 30 s bound covers wait plus
 write so a stuck queue sheds rather than wedges. A recording or touch waits for its locks and slot
-for at most two thirds of that bound and gives up there; the write then has whatever is left of
-the bound, never less than the last third (`_admitted_write`). A write the deadline cancels mid-statement leaves its connection
-unusable: the pool drops it, and behind a transaction pooler the server connection is closed and
-reopened too. When writes arrive faster than the slots drain, the queue then sheds its excess
-instead of starting every write with too little time left. An in-process per-key lock is taken before the
+once, for at most two thirds of that bound, and gives up there; a recording's comparison
+(`_ignored_matches`) and write then run in that one slot with whatever is left of the bound, never
+less than the last third (`_admitted_write`). A write the deadline cancels mid-statement leaves its
+connection unusable: the pool drops it, and behind a transaction pooler the server connection is
+closed and reopened too. A recording that queued twice, once to compare and again to write, met
+the second queue behind every later arrival's first, so under sustained load it reached its write
+slot with no time left. When writes arrive faster than the slots drain, the queue now sheds its
+excess and every slot it grants goes to a write that can land. An in-process per-key lock is taken before the
 semaphore so duplicates do not consume both slots. Once admitted, the writer locks and refreshes
 the `ArchiveKey` row before reading the newest snapshot and allocating version N+1 (the refresh
 matters because the earlier unlocked lookup filled the identity map); the row lock serializes
@@ -702,7 +705,9 @@ After `_store_locked` commits, `_observe_change` emits `archive_change_observed`
 origin, comparing against the baseline that actually drove learning. It reports only
 structural JSON paths, counts and `masked_by_ignore`, never values, call references or key
 identities; reported paths are not evidence a field is safe to ignore. It runs under the archive
-semaphore with its own budget, reads bodies through the pointer-then-read pattern, cannot affect
+semaphore with its own budget, only when a slot is free at once (otherwise it is skipped and
+counted as `skipped_busy`, so it never queues against writes), reads bodies through the
+pointer-then-read pattern, cannot affect
 admission, learning, storage or serving, and is disabled by
 `TREG_ARCHIVE_CHANGE_OBSERVATION_ENABLED=false`.
 

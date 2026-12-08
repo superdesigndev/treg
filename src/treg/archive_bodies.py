@@ -82,8 +82,8 @@ class StorageReport:
                       "archive_body_queue_wait_ms": 0.0, "archive_body_upload_attempts": 0,
                       "archive_body_upload_retry_reason": "none",
                       "archive_body_upload_retry_recovered": False}
-        self.timings = dict.fromkeys(("compare_sem_wait", "compare", "record_key_wait",
-                                     "record_sem_wait", "record_db", "observe_sem_wait", "observe"))
+        self.timings = dict.fromkeys(("record_key_wait", "record_sem_wait", "compare", "record_db",
+                                     "observe"))
         self.failure_phase = None
         self.dropped = False
 

@@ -388,11 +388,15 @@ change_outcomes: Counter[str] = Counter()
 
 @asynccontextmanager
 async def _admitted_write(budget_s: float, *gates: AbstractAsyncContextManager) -> AsyncIterator[None]:
-    deadline = asyncio.get_running_loop().time() + budget_s
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + budget_s
+    admit_by = deadline - budget_s / 3
     async with AsyncExitStack() as held:
-        async with asyncio.timeout_at(deadline - budget_s / 3):
+        async with asyncio.timeout_at(admit_by):
             for gate in gates:
                 await held.enter_async_context(gate)
+        if loop.time() > admit_by:
+            raise TimeoutError
         async with asyncio.timeout_at(deadline):
             yield
 
@@ -940,10 +944,6 @@ async def _store(
         ignore_paths = cache.get("ignore_paths", []) if isinstance(cache, dict) else []
         ignored_matches = set()
         initial_results = {}
-        if plan.storage is not None and origin == "caller":
-            async with observation.wait(_get_sem(), "compare_sem_wait"):
-                with observation.measure("compare"):
-                    ignored_matches = await _ignored_matches(kh, body, ignore_paths, initial_results)
 
         # Same-key waiters must queue before taking a scarce database-write slot. Otherwise four
         # duplicate recordings can occupy the whole semaphore while only one touches the database.
@@ -952,6 +952,9 @@ async def _store(
             observation.wait(_get_key_lock(kh), "record_key_wait"),
             observation.wait(_get_sem(), "record_sem_wait"),
         ):
+            if plan.storage is not None and origin == "caller":
+                with observation.measure("compare"):
+                    ignored_matches = await _ignored_matches(kh, body, ignore_paths, initial_results)
             # Wall time includes pool checkout, packing, SQL/commit and integrity retries.
             with observation.measure("record_db"):
                 # Postgres row locking handles other processes. A retry also covers the narrow
@@ -974,9 +977,13 @@ async def _store(
                         await asyncio.sleep(0.01 * (attempt + 1))
         if change is not None and get_settings().archive_change_observation_enabled:
             previous_id, masked_by_ignore = change
-            async with observation.wait(_get_sem(), "observe_sem_wait"):
-                with observation.measure("observe"):
-                    await _observe_change(previous_id, body, endpoint_id, provider, masked_by_ignore)
+            sem = _get_sem()
+            if sem.locked():
+                change_outcomes["skipped_busy"] += 1
+            else:
+                async with sem:
+                    with observation.measure("observe"):
+                        await _observe_change(previous_id, body, endpoint_id, provider, masked_by_ignore)
     except asyncio.CancelledError:
         reason = "cancelled"
         raise
