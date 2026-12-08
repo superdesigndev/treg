@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "treg": {
+      "type": "streamable-http",
+      "url": "https://treg.to/mcp/",
+      "authorization_token": "REPLACE_WITH_TREG_TEAM_TOKEN",
+      "headers": {
+        "Authorization": "Bearer ${authorization_token}"
+      }
+    }
+  }
+}
