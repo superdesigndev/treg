@@ -43,7 +43,8 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
     A key the adapter declares soft (`Adapter.soft`) reaches the provider only as a hint, so its rows
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
     leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
-    used = _used_keys(adapter)
+    # An `always` row filter is applied to the answer's rows, whatever the provider takes.
+    used = _used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)

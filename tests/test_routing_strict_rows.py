@@ -850,12 +850,12 @@ async def test_news_without_from_sends_no_date_and_keeps_every_row(clients: Asyn
     assert all(not {"start_date", "found_at_from"} & set(query) for _, _, query, _ in seen)
 
 
-async def test_news_from_reaches_both_providers_and_drops_old_events(clients: AsyncClient, news):
+async def test_news_from_drops_old_events_and_is_no_ignored_filter(clients: AsyncClient, news):
     seen = news((200, NO_NEWS), (200, {"data": [STALE, FRESH, UNDATED]}))
     r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": SINCE})
     body = r.json()
     assert r.status_code == 200 and body["output"]["articles"] == [FRESH, UNDATED], r.text
-    assert seen[0][2]["start_date"] == SINCE and seen[1][2]["found_at_from"] == SINCE
+    assert seen[0][2]["start_date"] == SINCE and "found_at_from" not in seen[1][2]
     assert body["raw"]["data"] == [STALE, FRESH, UNDATED]
     assert body["_treg"]["strict_filtered"]["by"] == {"from": 1} and "ignored_filters" not in body["_treg"]
 
@@ -883,3 +883,12 @@ async def test_news_from_reaches_the_provider_as_sent_however_old(clients: Async
     r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": _ago(700)})
     assert r.status_code == 200 and r.json()["output"]["articles"] == [STALE], r.text
     assert seen[0][2]["start_date"] == _ago(700)
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-Treg-Route-Strict-Filters": "1"}])
+async def test_news_announced_before_from_and_in_effect_after_it_is_kept(clients: AsyncClient, news, headers):
+    ahead = _event("ahead", _ago(25), f"{_ago(35)}T01:00:00Z")
+    seen = news((200, NO_NEWS), (200, {"data": [ahead]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": SINCE}, headers=headers)
+    assert r.status_code == 200 and r.json()["output"]["articles"] == [ahead], r.text
+    assert seen[1][0] == "predictleads" and "found_at_from" not in seen[1][2]

@@ -2315,7 +2315,7 @@ adapters:
   predictleads.companies.news_events:
     accepts: [[domain]]
     in:  {domain: pathParams.company_id_or_domain}
-    in_expr: {queryParams.limit: limit, queryParams.found_at_from: from}
+    in_expr: {queryParams.limit: limit}
     out: {articles: data}
 
   justoneapi.x.tiktok-search-user-v1:

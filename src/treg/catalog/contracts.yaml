@@ -928,7 +928,8 @@ contracts:
     filters:
       from: {type: string, format: date, default: null, note: "YYYY-MM-DD: only news dated that day or later, so fewer than `limit` rows may come back. An event counts by the day it happened, or the day it was found when that is unknown. Akta looks back at most 6 months off its Enterprise plan. Absent, no date filter"}
       limit: {type: integer, default: 10}
-    # PredictLeads filters on when it found an event, so a fresh find of an old event passes its filter.
+    # PredictLeads filters only on when it found an event: an old event found lately passes, and one
+    # announced before the day it takes effect does not. So `from` is judged on the rows alone there.
     row_filters:
       from: {test: since, field: [attributes.effective_date, attributes.found_at, published_date], always: true}
     output:
