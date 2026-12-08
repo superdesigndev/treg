@@ -3114,14 +3114,14 @@ DESEARCH = OAuthProvider(
         "Create or copy a key.",
     ),
     setup_note=(
-        "Search, Web Search, Extract and X Search are billed per result, search, page or post. "
+        "Search, Web Search and X Search are billed per result, search or post. "
         "treg checks the key on the free balance endpoint when you connect it."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="SEO",
-    summary="Search the web with cited answers, read search results, extract pages and search X posts.",
+    summary="Search the web with cited answers, read search results pages and search X posts.",
     base_url="https://api.desearch.ai",
     docs_url="https://desearch.ai/docs",
     probe_path="/desearch/balance",

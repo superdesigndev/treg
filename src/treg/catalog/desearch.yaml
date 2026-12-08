@@ -28,6 +28,7 @@ endpoints:
     settle: {reported: {path: response.cost_usd, unit: usd}}
     miss: {when: {path: response.data, op: empty}}
     docs_url: https://www.desearch.ai/docs/api-reference/get-web
+    example_response: examples/desearch.web.search.json
 
   - id: desearch.web.answer
     added: '2026-12-08'
@@ -58,27 +59,7 @@ endpoints:
     settle: {reported: {path: response.cost_usd, unit: usd}}
     miss: {when: {path: response.results, op: empty}}
     docs_url: https://www.desearch.ai/docs/api-reference/post-search
-
-  - id: desearch.web.extract
-    added: '2026-12-08'
-    capability: web.extract
-    platform: web
-    domain: extract
-    scope: any_account
-    method: GET
-    path: /web/extract
-    name: Extract a web page
-    summary: Fetch a public URL and return its content as plain text, Markdown or HTML.
-    input:
-      queryParams:
-        url: {type: string, required: true, example: "https://example.com/"}
-        format: {type: string, required: false, default: text, enum: [text, markdown, html], example: markdown, note: "The answer is text/plain, text/markdown or text/html, not JSON."}
-        full_page: {type: string, required: false, default: "false", enum: ["true", "false"], note: "With format=text, all visible text of the page instead of its main content."}
-        js: {type: string, required: false, default: "false", enum: ["false"], note: "Headless-browser rendering (js=true) is billed on a separate tier and is not listed here."}
-    test_request: {queryParams: {url: "https://example.com/", format: markdown}}
-    price: {value: '0.50', currency: USD, per: 1000, unit: page, note: "A page that cannot be served answers with an error_code and is not charged."}
-    settle: {reported: {header: x-desearch-cost-usd, unit: usd}}
-    docs_url: https://www.desearch.ai/docs/api-reference/get-web-extract
+    example_response: examples/desearch.web.answer.json
 
   - id: desearch.x.search.posts
     added: '2026-12-08'
@@ -116,3 +97,4 @@ endpoints:
     bill: {miss: charged}
     miss: {when: {path: response, op: empty}}
     docs_url: https://www.desearch.ai/docs/api-reference/get-twitter
+    example_response: examples/desearch.x.search.posts.json

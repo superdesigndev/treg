@@ -3676,6 +3676,10 @@ adapters:
     const: {body.mode: pro}
     out: {results: results, count: "len(results)"}
     miss: "coalesce(results, []) == []"
+  desearch.web.search:
+    accepts: [[q]]
+    in: {q: queryParams.query}
+    out: {results: data, count: "len(data)"}
   tavily.web.search:
     accepts: [[q]]
     in: {q: body.query}

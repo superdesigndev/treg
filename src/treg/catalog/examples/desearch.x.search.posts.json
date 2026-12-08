@@ -1,0 +1,182 @@
+[
+  {
+    "user": {
+      "id": "1223756024617873408",
+      "url": "https://x.com/LukitaTao",
+      "name": "Lukiτa",
+      "username": "LukitaTao",
+      "created_at": "Sat Feb 01 23:54:16 +0000 2020",
+      "description": "Seeking truth • Neτworking \n\n📍Network School",
+      "favourites_count": 18926,
+      "followers_count": 1857,
+      "followings_count": 650,
+      "listed_count": null,
+      "media_count": 1010,
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1876768437353029632/ol1EOPwK_normal.jpg",
+      "profile_banner_url": "https://pbs.twimg.com/profile_banners/1223756024617873408/1714512898/1500x500",
+      "statuses_count": 4926,
+      "verified": false,
+      "is_blue_verified": true,
+      "entities": {
+        "description": {
+          "urls": []
+        },
+        "url": {
+          "urls": []
+        }
+      },
+      "can_dm": null,
+      "can_media_tag": false,
+      "location": null,
+      "pinned_tweet_ids": [],
+      "professional": {
+        "professional_type": "Creator",
+        "category": []
+      },
+      "website": "https://taomerch.store"
+    },
+    "id": "2130070075218755965",
+    "text": "https://t.co/60MxAtZ7Mm",
+    "reply_count": 0,
+    "view_count": 339,
+    "retweet_count": 0,
+    "like_count": 2,
+    "quote_count": 0,
+    "bookmark_count": 0,
+    "url": "https://x.com/LukitaTao/status/2130070075218755965",
+    "created_at": "Mon Dec 07 22:40:55 +0000 2026",
+    "media": [],
+    "is_quote_tweet": false,
+    "is_retweet": false,
+    "lang": "zxx",
+    "conversation_id": "2130070075218755965",
+    "in_reply_to_screen_name": null,
+    "in_reply_to_status_id": null,
+    "in_reply_to_user_id": null,
+    "quoted_status_id": null,
+    "quote": null,
+    "replies": null,
+    "display_text_range": [
+      0,
+      23
+    ],
+    "entities": {
+      "hashtags": [],
+      "media": [],
+      "symbols": [],
+      "timestamps": [],
+      "urls": [
+        {
+          "display_url": "x.com/i/article/2127…",
+          "expanded_url": "https://x.com/i/article/2127821045235068928",
+          "url": "https://t.co/60MxAtZ7Mm",
+          "indices": [
+            0,
+            23
+          ]
+        }
+      ],
+      "user_mentions": []
+    },
+    "extended_entities": null,
+    "retweet": null,
+    "edit_control": {
+      "edit_tweet_ids": [
+        "2130070075218755965"
+      ],
+      "editable_until_msecs": "1796686855000",
+      "edits_remaining": "5",
+      "is_edit_eligible": false
+    },
+    "possibly_sensitive": false
+  },
+  {
+    "user": {
+      "id": "1842841545164173312",
+      "url": "https://x.com/Kronzysol",
+      "name": "Kronzy 🍀",
+      "username": "Kronzysol",
+      "created_at": "Sun Oct 06 08:17:27 +0000 2024",
+      "description": "Research. Defi. MOD @cypherpex",
+      "favourites_count": 2782,
+      "followers_count": 1293,
+      "followings_count": 536,
+      "listed_count": null,
+      "media_count": 393,
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2047964798504374272/T1sdTRNa_normal.jpg",
+      "profile_banner_url": "https://pbs.twimg.com/profile_banners/1842841545164173312/1737201723/1500x500",
+      "statuses_count": 2960,
+      "verified": false,
+      "is_blue_verified": true,
+      "entities": {
+        "description": {
+          "urls": []
+        },
+        "url": {
+          "urls": []
+        }
+      },
+      "can_dm": null,
+      "can_media_tag": true,
+      "location": null,
+      "pinned_tweet_ids": [
+        "2066405452619911627"
+      ],
+      "professional": null
+    },
+    "id": "2130006681018909149",
+    "text": "I asked an AI team to find me a job. Here's what happened. https://t.co/UoxugOqfAP",
+    "reply_count": 0,
+    "view_count": 190,
+    "retweet_count": 0,
+    "like_count": 1,
+    "quote_count": 0,
+    "bookmark_count": 1,
+    "url": "https://x.com/Kronzysol/status/2130006681018909149",
+    "created_at": "Mon Dec 07 18:29:01 +0000 2026",
+    "media": [],
+    "is_quote_tweet": false,
+    "is_retweet": false,
+    "lang": "en",
+    "conversation_id": "2130006681018909149",
+    "in_reply_to_screen_name": null,
+    "in_reply_to_status_id": null,
+    "in_reply_to_user_id": null,
+    "quoted_status_id": null,
+    "quote": null,
+    "replies": null,
+    "display_text_range": [
+      0,
+      82
+    ],
+    "entities": {
+      "hashtags": [],
+      "media": [],
+      "symbols": [],
+      "timestamps": [],
+      "urls": [
+        {
+          "display_url": "x.com/i/article/2129…",
+          "expanded_url": "https://x.com/i/article/2129994128297779200",
+          "url": "https://t.co/UoxugOqfAP",
+          "indices": [
+            59,
+            82
+          ]
+        }
+      ],
+      "user_mentions": []
+    },
+    "extended_entities": null,
+    "retweet": null,
+    "edit_control": {
+      "edit_tweet_ids": [
+        "2130006681018909149"
+      ],
+      "editable_until_msecs": "1796671741000",
+      "edits_remaining": "5",
+      "is_edit_eligible": false
+    },
+    "possibly_sensitive": false
+  }
+]
