@@ -5269,6 +5269,11 @@ endpoints:
     input:
       bodyType: json
       body:
+        find:
+          type: string
+          required: false
+          enum: [people]
+          note: "optional; only people"
         where:
           type: object
           required: false
