@@ -841,6 +841,23 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+SOCIALBU = OAuthProvider(
+    service="socialbu",
+    display_name="SocialBu",
+    auth_uri="https://socialbu.com/oauth/authorize",
+    token_uri="https://socialbu.com/oauth/token",
+    # SocialBu grants account access without OAuth scopes.
+    scopes={"write": []},
+    client_id_setting="socialbu_client_id",
+    client_secret_setting="socialbu_client_secret",
+    category="Social media",
+    summary="Schedule social media posts and read their performance.",
+    base_url="https://socialbu.com/api/v1",
+    docs_url="https://socialbu.com/developers/docs",
+    probe_path="/accounts",
+    pkce=True,
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4826,7 +4843,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SOCIALBU, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,

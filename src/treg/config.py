@@ -1507,6 +1507,10 @@ class Settings(BaseSettings):
     # on the plan page too, so the app can be made before choosing a plan.
     postiz_client_id: str = ""
     postiz_client_secret: str = ""
+    # A SocialBu authorization-code client with {public_url}/oauth/callback as its redirect.
+    # Register a REST API client; dynamically registered MCP clients cannot call REST endpoints.
+    socialbu_client_id: str = ""
+    socialbu_client_secret: str = ""
     # Comma-separated registry review keys that do not yet have production access. Remove one key
     # when its review is approved; set an explicit empty value when all reviews are complete.
     oauth_review_pending: str = "instagram-login,page-messages,page-engagement"
