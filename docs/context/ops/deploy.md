@@ -421,30 +421,6 @@ security test or a probe that must not be throttled, list its addresses in
 `TREG_CALL_EVENTS_HMAC_SECRET` on every process that serves calls or settles async tasks. Keep the
 secret stable: changing it breaks every join across the change.
 
-**Pairwise comparisons** ([feedback](../architecture/feedback.md), "Pairwise comparisons") run as
-`treg-worker compare collect`, meant for an hourly cron job with the archive and platform-key
-settings of the web service; every run also removes rows a team deletion missed, so that latency is
-one run. Sampling is off unless `TREG_COMPARE_CAPABILITIES` lists a capability and
-`TREG_COMPARE_MAX_PER_DAY` and `TREG_COMPARE_DAILY_USD` are above 0; the call path then marks sampled calls (`TREG_COMPARE_RATE`) in `TREG_KV_URL`'s store, which the
-job and the web service must share. `TREG_COMPARE_LOOKBACK_HOURS` is at most 2, the marker's life,
-so the job must run at least that often. Each run makes at most `TREG_COMPARE_MAX_PER_RUN` calls on
-treg's key, sequentially; a day's spend is at most `TREG_COMPARE_DAILY_USD` of B's catalog prices,
-no request above `TREG_COMPARE_MAX_B_MICRO`, only where that price is the request's maximum cost.
-B is chosen per call among the capability's vendors and the calls bypass the shared provider
-limiter: check every vendor of a capability for price and capacity before listing it, and exclude
-any that must not be asked (`TREG_COMPARE_EXCLUDE`).
-Each run prints one JSON line; `skip_reasons` counts, per reason, the candidates that stopped
-before a call (`no_marker`, `a_not_archived`, `b_unavailable`, ...), so a run
-that calls nobody says where its candidates stopped.
-Migration 0137 moves the day's spend onto `compareattemptday.spent_micro` and fills each existing
-day from its stored comparisons; a job of an earlier build adds nothing to it, so no earlier job
-may run once that migration has: pause the cron before the web deploy that runs it and resume it
-on the new build. The fill cannot see what a team deleted earlier that day cost: when the day's
-`attempts` exceed its stored `callcomparison` rows, keep `TREG_COMPARE_MAX_PER_DAY=0` until the
-next UTC day.
-Rollback is `TREG_COMPARE_MAX_PER_DAY=0` with the cron kept: it then calls nobody and only
-removes orphaned rows, which removing the cron would stop.
-
 **Provider client codes.** A provider file's `client_header` is filled only once
 `TREG_CLIENT_ID_SECRET` is set on the processes that relay calls. Turn it on after the provider is
 ready to read the header, and keep the secret stable: changing it gives every team a new code at
@@ -712,6 +688,9 @@ disk: a platform that evicts an instance over its local-storage allowance turns 
 into a restart.
 
 ## Worker commands
+
+`treg-worker compare collect` remains a compatibility no-op. It accepts `--max-seconds`,
+prints `{"status": "removed"}` and exits successfully.
 
 `treg-worker` (console script in the `[server]` extra) hosts scheduled commands without importing
 the database stack into the light `treg` CLI. Each calls `verify_db()` first and needs only its own

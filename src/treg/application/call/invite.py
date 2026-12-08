@@ -8,16 +8,13 @@ budget in the shared store caps HOW MANY a team is asked about, whatever its cal
 hammering one endpoint 2,000 times in an hour is asked `review_budget_per_hour` times, not 100.
 Once that budget is spent, a call on an endpoint short of reviews (or new to the team) may draw
 on a second, smaller one, `review_target_budget_per_hour`.
-The feedback hint asks for nothing and stays purely sampled. A comparison invitation
-(`compare`) is decided from a flag the comparison worker sets when a team has a pair waiting
-(application/compare.py), so it reads no database either, and is rationed per team per hour.
+The feedback hint asks for nothing and stays purely sampled.
 """
 from __future__ import annotations
 
 from typing import Literal
 
 from ... import hints
-from .. import compare, review_targets
 from ...config import get_settings
 from ...hints import (
     LEGACY_KINDS as LEGACY_KINDS,
@@ -25,9 +22,10 @@ from ...hints import (
     accepted_kinds as accepted_kinds,
 )
 from ...infra import kv
+from .. import review_targets
 from .types import CallContext
 
-Kind = Literal["compare", "review", "mark", "feedback"]
+Kind = Literal["review", "mark", "feedback"]
 BUDGET_WINDOW_S = 3600
 
 
@@ -86,8 +84,6 @@ async def invitation(context: CallContext, status: int, *, replayed: bool,
     review even when its name matches an endpoint."""
     if not (200 <= status < 300) or replayed or context.cached:
         return None
-    if "compare" in accepts and await _compare_waiting(context):
-        return "compare"
     marketplace = context.marketplace
     platform = marketplace is not None and getattr(marketplace, "tier", None) == "platform"
     routed = marketplace is None and context.route_summary is not None
@@ -115,18 +111,3 @@ async def invitation(context: CallContext, status: int, *, replayed: bool,
     if "feedback" in accepts and hints.sampled("feedback", context.call_ref):
         return "feedback"
     return None
-
-
-async def _compare_waiting(context: CallContext) -> bool:
-    """The caller can compare, the team has a pair waiting, and its invitation budget has room."""
-    settings = get_settings()
-    caller = context.input.caller
-    if getattr(context.meta, "end_user_id", None) is not None:
-        return False
-    if not compare.caller_allowed(caller) or not compare.configured():
-        return False
-    store = kv.store()
-    if not await store.has_flag(compare.ready_key(caller.org_id)):
-        return False
-    return await store.take(compare.hint_budget_key(caller.org_id), settings.compare_budget_per_hour,
-                            BUDGET_WINDOW_S)

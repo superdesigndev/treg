@@ -98,8 +98,7 @@ Gmail dots) share it.
   gives the whole answer. If your client cuts the reply, ask again with a smaller `max_chars`.
 - the team's own tools → `my_tools`; durable provider objects such as cloned voices →
   `resources_list`; the balance → `balance`; feedback → `feedback`; a review → `review`; a result
-  you later found wrong or confirmed → `mark`; a comparison a call result invites (optional) →
-  `compare`.
+  you later found wrong or confirmed → `mark`.
 
 ## Find a tool and call it
 
@@ -520,10 +519,6 @@ succeeded: `treg feedback submit <quality|pricing|friction|other> "message" --ca
 When a result invites a review, rate that call after using it: `treg review CALL_ID USEFULNESS
 [--reason "..."]` or MCP `review`, with `useful`, `partly`, `not_useful` or `not_sure`. A reason may
 be quoted on the tool's catalog page without naming your team, so write about the tool.
-
-When invited to compare, judge which anonymous answer better serves the input. Use `treg compare`
-in the binary CLI to see the pair and `treg compare ID 1|2|tie|both_bad --reason "..."` to vote, or
-use the `compare` tool on team MCP. Voting is free. Then continue the task.
 
 When you learn a result was wrong, or confirm it was right, mark that call: an email bounced,
 another source disagreed, the user corrected it. `treg mark CALL_ID 2/email:wrong --basis bounced`

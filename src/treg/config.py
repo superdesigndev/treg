@@ -237,37 +237,6 @@ class Settings(BaseSettings):
     mark_hint_per_hour: int = Field(default=3, ge=1)
     mark_hint_texts: list[str] = Field(default_factory=list)
     ranking_tiers: str = ""
-    # Pairwise comparisons (application/compare.py, docs feedback.md "Pairwise comparisons"): the
-    # hourly `treg-worker compare collect` run asks a second vendor the input of a recent routed
-    # call the call path marked as sampled, on treg's key, and the team's agent is later invited to
-    # judge the two answers blinded. Only the capabilities are configured: A is the vendor that
-    # served, B is chosen per call among the capability's vendors. Off unless capabilities are
-    # listed, `compare_max_per_day` is above 0 and `compare_daily_usd` is above 0.
-    compare_capabilities: list[str] = Field(default_factory=list)
-    # Providers never asked as B (A is whoever served, so this never limits which calls count).
-    compare_exclude: list[str] = Field(default_factory=list)
-    # B's catalog price for one request at most, in micro-USD; a dearer endpoint is never asked.
-    compare_max_b_micro: int = Field(default=100_000, ge=0)
-    # All runs of one UTC day together: B's catalog prices summed (the claims' `b_cost_micro`).
-    compare_daily_usd: float = Field(default=0, ge=0)
-    compare_rate: float = Field(default=0, ge=0, le=1)
-    # Second-vendor calls one run makes, and all runs of one UTC day together (counted in the table).
-    compare_max_per_run: int = Field(default=20, ge=0)
-    compare_max_per_day: int = Field(default=0, ge=0)
-    # How far back a run looks for routed calls; never past the life of a call's eligibility
-    # marker (`compare.MARKER_TTL_S`, two hours).
-    compare_lookback_hours: int = Field(default=2, ge=1, le=2)
-    # Compare invitations a team receives per hour.
-    compare_budget_per_hour: int = Field(default=3, ge=1)
-    # A team holding this many comparisons of one capability and pair in the window is not sampled.
-    compare_team_cap: int = Field(default=10, ge=1)
-    compare_window_days: int = Field(default=14, ge=1)
-    # A team is compared only if its agent answered a review invitation this recently, on a surface
-    # that shows a compare invitation (application/compare._answering_teams). Shortening it acts at
-    # once; lengthening it reaches CLI answers noted in the last `ANSWERING_NOTE_DAYS` (30), and
-    # beyond that only answers made after the change.
-    compare_answer_days: int = Field(default=7, ge=1)
-    compare_max_answer_bytes: int = Field(default=65536, ge=1024)
     # The shared key-value store (Redis protocol). Empty = an in-process fallback; see infra/kv.py.
     kv_url: str = ""
     # Per process: connections the store may hold, how long an operation waits for a free one
@@ -889,17 +858,6 @@ class Settings(BaseSettings):
     review_judge_praise: bool = True
     review_judge_praise_days: int = Field(default=28, ge=1, le=90)
     review_judge_praise_per_run: int = Field(default=1000, ge=1, le=10000)
-    # Jev's blind verdicts on stored comparisons (`application.compare_judge`), in the review judge's
-    # run. Off: no comparison is judged (its rollback switch). Only capabilities whose answers can be
-    # judged by reading them; finding or verifying emails and phones, or people, cannot be.
-    compare_judge: bool = True
-    compare_judge_capabilities: list[str] = Field(default_factory=lambda: [
-        "google.serp.organic", "google.serp.maps", "web.search", "web.extract"])
-    compare_judge_per_run: int = Field(default=200, ge=1, le=5000)
-    # Pairs per Jev request (each pair is asked in both orders, so two requests per batch), and each
-    # answer shortened to this many characters (`body_view.shrink`) for the judge.
-    compare_judge_batch: int = Field(default=4, ge=1, le=25)
-    compare_judge_answer_chars: int = Field(default=6000, ge=22, le=20000)
     # Calls before this moment are never read back as their archived answer: older call rows do not
     # say whether they came through `/table/`, whose caller got a reshaped answer. A deployment that
     # had `/table/` on sets it to when the last instance of a build before `callrecord.surface`
@@ -1651,20 +1609,6 @@ class Settings(BaseSettings):
             raise ValueError("route_provider_sample_pct must map lowercase providers to integer percentages from 0 to 100")
         return v
 
-    @field_validator("compare_capabilities")
-    @classmethod
-    def _compare_capabilities_shape(cls, v: list[str]) -> list[str]:
-        if not all(_CAPABILITY_NAME.fullmatch(c) for c in v):
-            raise ValueError("compare_capabilities must list lowercase capability names")
-        return v
-
-    @field_validator("compare_exclude")
-    @classmethod
-    def _compare_exclude_shape(cls, v: list[str]) -> list[str]:
-        if not all(_PROVIDER_NAME.fullmatch(p) for p in v):
-            raise ValueError("compare_exclude must list lowercase provider names")
-        return v
-
     @field_validator("ranking_tiers")
     @classmethod
     def _ranking_tiers_shape(cls, v: str) -> str:
@@ -1674,12 +1618,6 @@ class Settings(BaseSettings):
     @property
     def ranking_tier_map(self) -> dict[str, dict[str, str]]:
         return _parse_ranking_tiers(self.ranking_tiers)
-
-    @property
-    def compare_configured(self) -> bool:
-        """Capabilities, a daily call limit and a daily spend limit: what a run needs at all."""
-        return bool(self.compare_capabilities and self.compare_max_per_day > 0
-                    and self.compare_daily_usd > 0)
 
     @property
     def route_provider_sample_percentages(self) -> dict[str, int]:

@@ -125,12 +125,12 @@ async def test_openai_clients_get_no_review_tool_or_review_instruction(clients):
 
     for ua in ("openai-mcp/1.0.0", "codex-mcp-client/0.160.1"):
         instructions, names = await surface(ua)
-        assert not {"review", "mark", "compare"} & names and "catalog_search" in names, ua
+        assert not {"review", "mark"} & names and "catalog_search" in names, ua
         assert "review(" not in instructions and "mark(" not in instructions, ua
         assert "catalog_search" in instructions, ua
     instructions, names = await surface("claude-code/2.1.291 (cli)")
-    assert {"review", "mark", "compare"} <= names and "review(" in instructions and "mark(" in instructions
-    assert "compare(" in instructions
+    assert {"review", "mark"} <= names and "review(" in instructions and "mark(" in instructions
+    assert "compare" not in names and "compare(" not in instructions
 
 
 async def _tool_names(clients, token):
@@ -477,7 +477,7 @@ async def test_every_tool_declares_what_it_can_do(clients):
 
     ann = {t.name: t.annotations for t in await server.list_tools()}
     assert set(ann) == {"catalog_search", "catalog_get", "call", "call_media", "resources_list", "balance", "my_tools",
-                        "catalog_request", "feedback", "review", "mark", "compare", "hub_create", "hub_update",
+                        "catalog_request", "feedback", "review", "mark", "hub_create", "hub_update",
                         "hub_mine", "call_result"}
     assert all(a.title is None for a in ann.values())
     for name in ("catalog_search", "catalog_get", "resources_list", "balance", "my_tools", "call_result"):
@@ -490,7 +490,7 @@ async def test_every_tool_declares_what_it_can_do(clients):
         assert a.destructive_hint is True and a.open_world_hint is True
     # These write nothing upstream and spend nothing, but their text reaches the treg team (and a
     # review's reason may be quoted on a public catalog page), so they are open world.
-    for name in ("catalog_request", "feedback", "review", "mark", "compare"):
+    for name in ("catalog_request", "feedback", "review", "mark"):
         a = ann[name]
         assert a.read_only_hint is False, name
         assert a.destructive_hint is False and a.open_world_hint is True, name
@@ -848,7 +848,7 @@ async def test_discover_shows_review_instructions_only_to_eligible_clients(clien
     assert r.status_code == 200, r.text
     instructions = r.json()["result"]["instructions"]
     assert "catalog_search" in instructions
-    assert all((f"{tool}(" in instructions) is review_visible for tool in ("review", "mark", "compare"))
+    assert all((f"{tool}(" in instructions) is review_visible for tool in ("review", "mark"))
 
 
 async def test_subscription_listen_is_not_served(clients) -> None:
@@ -1650,37 +1650,17 @@ async def test_overflow_call_on_mcp_keeps_overflow_hint_and_preserves_invitation
     from unittest.mock import AsyncMock, MagicMock
 
     from test_marketplace_call import _fake_relay
-    from treg import analytics, hints
-    from treg.application import compare, review_targets
+    from treg import analytics
+    from treg.application import review_targets
     from treg.application.call import service as call_service
     from treg.config import get_settings
-    from treg.domain.feedback import comparisons
     from treg.infra import kv
-    from treg.infra.db import session_maker
-    from treg.models import CallComparison
 
     token = clients.headers["X-Treg-Token"]
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     await _overflow_rescued(monkeypatch)
-    monkeypatch.setattr(get_settings(), "compare_capabilities", ["web.search"])
-    monkeypatch.setattr(get_settings(), "compare_max_per_day", 5)
-    monkeypatch.setattr(get_settings(), "compare_daily_usd", 1.0)
-    monkeypatch.setattr(get_settings(), "compare_budget_per_hour", 1)
-    monkeypatch.setattr(get_settings(), "mark_hint_per_hour", 1)
     monkeypatch.setattr(get_settings(), "review_budget_per_hour", 1)
     monkeypatch.setattr(review_targets, "sampled", lambda *_: True)
-    monkeypatch.setattr(hints, "sampled", lambda *_: True)
-    async with session_maker() as db:
-        db.add(CallComparison(
-            org_id=org_id, user_email="tim@superdesign.dev", call_ref="overflow-wait",
-            capability="web.search", a_endpoint="tavily.web.search", a_provider="tavily",
-            b_endpoint="exa.web.search", b_provider="exa", status=comparisons.READY,
-            first="a", input='{"q":"espresso"}', a_body='{"results":[{"title":"A"}]}',
-            b_body='{"results":[{"title":"B"}]}',
-        ))
-        await db.commit()
     store = kv.store()
-    await store.set_flag(compare.ready_key(org_id), 60)
     take = AsyncMock(wraps=store.take)
     monkeypatch.setattr(store, "take", take)
     capture = MagicMock()
@@ -1692,17 +1672,17 @@ async def test_overflow_call_on_mcp_keeps_overflow_hint_and_preserves_invitation
         assert overflow_out.get("status") == 200, overflow_out
         assert overflow_out["served_via"] == "overflow:orthogonal"
         assert "overflow relay (orthogonal)" in (overflow_out.get("hint") or "")
-        assert "compare" not in overflow_out
+        assert "review(" not in overflow_out["hint"]
         take.assert_not_awaited()
         assert "hint_attached" not in [entry.args[1] for entry in capture.call_args_list]
 
-        # The team's single hourly compare budget is intact for the next direct 200 call.
+        # The team's single hourly review budget is intact for the next direct 200 call.
         monkeypatch.setattr(call_service, "relay", _fake_relay(200, json.dumps(VENDOR_BODY).encode()))
         direct_out = await _call_tool(c, "call", {"endpoint_id": "tikhub.tiktok.video.comments",
                                                   "params": {"aweme_id": "8"}}, token=token)
     assert direct_out.get("status") == 200, direct_out
     assert "served_via" not in direct_out
-    assert direct_out["compare"]["capability"] == "web.search"
+    assert "review(" in direct_out["hint"]
     assert "hint_attached" in [entry.args[1] for entry in capture.call_args_list]
 
 
@@ -2125,11 +2105,11 @@ async def test_call_rejects_invalid_max_cost_usd_before_relay(clients, platform_
 
 @pytest.mark.parametrize(("status", "detail", "headers", "hint"), [
     (200, {}, {"X-Treg-Upstream-Failed": "status=error", "X-Treg-Cost-Micro": "1250",
-               "X-Treg-Hint": "compare"},
+               "X-Treg-Hint": "review"},
      "The provider returned no match. cost_usd shows what was billed."),
-    (200, {}, {"X-Treg-Idempotent-Replay": "true", "X-Treg-Hint": "compare"},
+    (200, {}, {"X-Treg-Idempotent-Replay": "true", "X-Treg-Hint": "review"},
      "this is the stored answer"),
-    (200, {}, {"X-Treg-Served-Via": "overflow:relay", "X-Treg-Hint": "compare"},
+    (200, {}, {"X-Treg-Served-Via": "overflow:relay", "X-Treg-Hint": "review"},
      "served through the overflow relay"),
     (404, {}, {"X-Treg-Review-Pending-Text": "Pending provider review."}, "Pending provider review."),
     (402, {"error": "insufficient_balance"}, {"X-Treg-Error": "1"}, "the team's prepaid balance"),
@@ -2157,32 +2137,25 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
     async def org(_client):
         return 1, "example", None
 
-    async def fail_inline(*_args, **_kwargs):
-        raise AssertionError("_inline_comparison must not run when invitations are blocked")
-
     monkeypatch.setattr(mcp, "_api", api)
     monkeypatch.setattr(mcp, "_resolve_org", org)
-    monkeypatch.setattr(mcp, "_inline_comparison", fail_inline)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     result = await mcp.call("tomba.people.email.find", ctx=ctx)
     assert result["result_state"] == "empty"
     assert result["hint"].startswith(hint)
-    assert "compare" not in result
+    assert "review(" not in result["hint"]
     if "X-Treg-Upstream-Failed" in headers:
         assert result["upstream_failed"] == "status=error"
         assert result["cost_usd"] == 0.00125
         assert result["hint"] == hint
 
 
-@pytest.mark.parametrize("kind", ["compare", "compare_missing", "review", "mark", "feedback"])
+@pytest.mark.parametrize("kind", ["review", "mark", "feedback"])
 async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch, kind):
     from treg import analytics, hints
-    from treg.application import compare
     from treg.application.call import service as call_service
     from treg.config import get_settings
-    from treg.infra import kv
 
-    from test_compare import _compare_on, _org_id, _seed
     from test_marketplace_call import _fake_relay
     from test_mcp_directory import _call_tool, paired_mcp_session
 
@@ -2194,16 +2167,7 @@ async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch
     monkeypatch.setattr(analytics, "capture", lambda *args, **kw: events.append((args, kw)))
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data":{"email":null}}'))
     try:
-        cid = None
-        if kind in ("compare", "compare_missing"):
-            _compare_on(monkeypatch)
-            monkeypatch.setattr(hints, "sampled", lambda _kind, _ref: False)
-            org_id = await _org_id(clients)
-            await kv.store().set_flag(compare.ready_key(org_id), 60)
-            if kind == "compare":
-                cid = await _seed(org_id, first="b", call_ref=f"empty-inline-{kind}")
-        else:
-            monkeypatch.setattr(hints, "sampled", lambda candidate, _ref: candidate == kind)
+        monkeypatch.setattr(hints, "sampled", lambda candidate, _ref: candidate == kind)
 
         args = {
             "endpoint_id": "tomba.people.email.find",
@@ -2220,16 +2184,7 @@ async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch
         assert "try other providers automatically" in result["suggestion"]
         assert result["hint"].startswith(empty_prefix)
 
-        if kind == "compare":
-            assert result["compare"] == {
-                "comparison_id": cid, "capability": "web.search", "input": '{"q":"x"}',
-                "answer_1": '"answer B"', "answer_2": '"answer A"',
-            }
-            assert result["hint"] == f"{empty_prefix} {hints.compare_inline_hint(cid)}"
-        elif kind == "compare_missing":
-            assert "compare" not in result
-            assert result["hint"] == empty_prefix
-        elif kind == "review":
+        if kind == "review":
             assert result["hint"] == f"{empty_prefix} {hints.review_hint(result['call_id'])}"
         elif kind == "mark":
             assert result["hint"] == f"{empty_prefix} {hints.mark_hint(result['call_id'])[1]}"
@@ -2238,7 +2193,7 @@ async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch
 
         attached = [a[2] for a, _ in events if a[1] == "hint_attached"]
         assert len(attached) == 1
-        assert attached[0]["kind"] == ("compare" if kind == "compare_missing" else kind)
+        assert attached[0]["kind"] == kind
         assert attached[0]["call_id"] == result["call_id"]
     finally:
         get_settings.cache_clear()
