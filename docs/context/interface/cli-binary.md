@@ -110,7 +110,10 @@ what it prints for the same registry answers, exits with the same statuses and r
 same files. It is not the default install yet: `/install.sh` installs the Python CLI and
 `/install.sh?channel=beta` installs the binary. `TREG_CLI_BINARY_INSTALL_PERCENT` sends that share
 of new installs (no working `treg` on the machine) to the binary instead, bucketed by `cksum` of the
-`analytics-id` so a retry lands the same way; a `treg update` is never moved.
+`analytics-id` so a retry lands the same way. `TREG_CLI_BINARY_MIGRATE_PERCENT` does the same for
+a run over a Python CLI (a `0.x` `treg --version`), which is what its `treg update` does; the binary
+then removes the Python package (`update/legacy.go`). A run over the binary installs the binary
+again, on the channel its config names, and never falls back to the Python CLI.
 
 ## Compatibility with the Python CLI
 
