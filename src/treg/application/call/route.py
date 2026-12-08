@@ -51,6 +51,8 @@ whose own field breaks a filter the caller sent leaves `output`, counted in `_tr
 price either way. An answer left with no row is a miss and the walk goes on: at most two more
 providers, counted with the weak answers (one bound), each billed as usual. When nothing better
 turns up, the first such answer comes back as the miss, its rows still in `raw`.
+A row filter marked `always` (a date lower bound a provider cannot apply itself) works the same way
+without the header.
 
 `X-Treg-Route-Confirm` makes a hit count only once a second provider returns the same value of the
 contract's `confirm` field: the waterfall goes on after an unconfirmed hit, each attempt at its own
@@ -900,15 +902,15 @@ def _merge_rows(field: str, answers: list[tuple], limit: int | None = None):
     return out
 
 
-def _strict_rows(contract, identity: dict, given: dict, core: dict) -> tuple[dict, dict | None]:
-    """`core` without the list rows that break a filter the caller sent (`contract.row_filters`),
-    and what was removed; `(core, None)` when no declared filter was sent."""
+def _strict_rows(contract, identity: dict, given: dict, core: dict, strict: bool) -> tuple[dict, dict | None]:
+    """`core` without the list rows that break a filter the caller sent (`contract.row_filters`;
+    only those marked `always` unless `strict`), and what was removed; `(core, None)` when no declared filter was sent."""
     field_name = _list_field(contract)
     rows = core.get(field_name) if field_name else None
     if not isinstance(rows, list):
         return core, None
     sent = {k for k, v in given.items() if v not in (None, "") and v is not False}
-    result = row_filters.apply(contract.row_filters, identity, sent, rows, datetime.now(UTC).date())
+    result = row_filters.apply(tuple(f for f in contract.row_filters if strict or f.always), identity, sent, rows, datetime.now(UTC).date())
     if result is None:
         return core, None
     out = {**core, field_name: result.rows}
@@ -917,8 +919,8 @@ def _strict_rows(contract, identity: dict, given: dict, core: dict) -> tuple[dic
     return out, result.note()
 
 
-def _strict_detail(note: dict) -> str:
-    return ("strict filters removed every row: "
+def _strict_detail(note: dict, strict: bool) -> str:
+    return (("strict filters" if strict else "filters") + " removed every row: "
             + ", ".join(f"{k} {n}" for k, n in note["by"].items()) + "; raw keeps them")
 
 
@@ -1763,7 +1765,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     person = {**plan.identity, "full_name": _full_name(given)}
     checks: dict[str, dict] = {}   # X-Treg-Route-Verify: strict: value found -> its check, each value checked once
     failed_checks: list[dict] = []   # X-Treg-Route-Verify: strict: the check of every hit it rejected, in order
-    strict_emptied: list[tuple] = []   # X-Treg-Route-Strict-Filters: answers whose every row broke a sent filter
+    strict_emptied: list[tuple] = []   # answers whose every row broke a sent filter
     strict_notes: dict[int, dict] = {}  # id(candidate) -> what the row filters removed from its answer
     errored: list[tuple[Attempt, str]] = []     # answered-but-failed attempts and their child call ids
     answered_by: dict[int, str] = {}   # id(candidate) -> the child call ref whose answer it holds
@@ -2128,8 +2130,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 break
             continue
         doc, core = outcome.doc, outcome.core
-        if outcome.kind == "hit" and options.strict_filters and plan.contract.row_filters:
-            core, note = _strict_rows(plan.contract, plan.identity, given, core)
+        if outcome.kind == "hit" and plan.contract.row_filters:
+            core, note = _strict_rows(plan.contract, plan.identity, given, core, options.strict_filters)
             if note is not None:
                 strict_notes[id(cand)] = note
                 outcome = replace(outcome, rows=note["kept"])
@@ -2137,7 +2139,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     # The provider answered and its call settles at its own price; none of its rows
                     # meets the filters, so the walk goes on as after a miss. `raw` keeps the body.
                     tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
-                                         _strict_detail(note), ignored=ignored))
+                                         _strict_detail(note, options.strict_filters), ignored=ignored))
                     strict_emptied.append((cand, doc, core, raw))
                     if not options.waterfall:
                         winner = strict_emptied[0]

@@ -2334,7 +2334,7 @@ adapters:
   akta.companies.news:
     accepts: [[domain]]
     in:  {domain: queryParams.company}
-    in_expr: {queryParams.limit: limit}
+    in_expr: {queryParams.limit: limit, queryParams.start_date: from}
     out: {articles: data, count: total}
     miss: "data == []"
   predictleads.companies.news_events:
