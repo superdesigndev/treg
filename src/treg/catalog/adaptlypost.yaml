@@ -1,0 +1,284 @@
+provider: adaptlypost
+source:
+  docs: https://adaptlypost.com/docs/introduction
+  openapi: https://post.adaptlypost.com/post/api/v1/openapi.json
+  curated: 2026-12-08
+
+limits: "600 requests a minute per key"
+pricing_url: https://adaptlypost.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://adaptlypost.com/pricing', checked: '2026-12-08', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's AdaptlyPost plan"}
+  people_data: false
+
+proposed_capabilities:
+  adaptlypost.accounts.list: "List the social accounts connected to your workspace"
+  adaptlypost.account.connect: "Create a link where someone connects social accounts to your workspace"
+  adaptlypost.post.validate: "Check a post for problems before scheduling it"
+  adaptlypost.post.create: "Publish, schedule or draft a post to your social accounts"
+  adaptlypost.posts.list: "List your posts by status, platform and date"
+  adaptlypost.post.detail: "Get one post with its per-account status"
+  adaptlypost.post.results: "Get how a post went out on each account"
+  adaptlypost.post.delete: "Delete a post"
+  adaptlypost.analytics.overview: "Get your accounts' views, likes, followers and engagement for a date range"
+  adaptlypost.analytics.posts: "List per-post analytics for a date range"
+  adaptlypost.inbox.comments.list: "List the comments on your posts"
+  adaptlypost.inbox.comment.reply: "Reply to a comment on your post"
+
+endpoints:
+  - id: adaptlypost.adaptlypost.accounts.list
+    added: '2026-12-08'
+    capability: adaptlypost.accounts.list
+    platform: adaptlypost
+    scope: own_account
+    method: GET
+    path: /social-accounts
+    name: "Your AdaptlyPost social accounts: id, platform, status"
+    summary: "List the social accounts connected to the workspace, with id, platform, display name, username and connection status"
+    note: "an account's `id` is what adaptlypost.post.create takes in `accountIds`. An account in `unauthorized` status does not publish until it is reconnected"
+    test_request: {queryParams: {}}
+    docs_url: https://adaptlypost.com/docs/api-social-accounts
+
+  - id: adaptlypost.account.identity
+    added: '2026-12-08'
+    capability: account.identity
+    platform: account
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /me
+    name: "Check the connected AdaptlyPost key: workspace, role"
+    summary: "Check which workspace an AdaptlyPost key acts in, its role and permissions, and whether it can draft, schedule and publish"
+    test_request: {queryParams: {}}
+    docs_url: https://adaptlypost.com/docs/api-me
+
+  - id: adaptlypost.adaptlypost.account.connect
+    added: '2026-12-08'
+    capability: adaptlypost.account.connect
+    platform: adaptlypost
+    scope: own_account
+    kind: action
+    method: POST
+    path: /connect-links
+    name: "AdaptlyPost link to connect social accounts"
+    summary: "Create a link where a client connects their social accounts to your workspace without an AdaptlyPost login"
+    note: "needs an Admin key. The link works for 7 days unless expiresAt or neverExpires says otherwise"
+    input:
+      body:
+        name: {type: string, required: false, maxLength: 80, example: "Acme Coffee"}
+        allowedPlatforms: {type: array, items: {type: string}, required: false, note: "platforms the link offers, default every one: FACEBOOK, INSTAGRAM, THREADS, TIKTOK, TWITTER, BLUESKY, LINKEDIN, PINTEREST, YOUTUBE, MASTODON, TELEGRAM, GOOGLE_BUSINESS, TUMBLR, WORDPRESS, REDDIT", example: ["INSTAGRAM", "TIKTOK"]}
+        visibility: {type: string, required: false, enum: [PUBLIC, PRIVATE], default: PUBLIC, note: "PRIVATE shows the client only the accounts they connected through this link"}
+        maxAccounts: {type: integer, required: false, min: 1}
+        expiresAt: {type: string, required: false, note: "ISO 8601 with an offset, 1 hour to 365 days ahead"}
+        neverExpires: {type: boolean, required: false}
+        returnUrl: {type: string, required: false, note: "https URL the client returns to afterwards"}
+    unverified: "write action: creates a connect link in the connected workspace"
+    docs_url: https://adaptlypost.com/docs/api-connect-links
+
+  - id: adaptlypost.adaptlypost.post.validate
+    added: '2026-12-08'
+    capability: adaptlypost.post.validate
+    platform: adaptlypost
+    scope: own_account
+    kind: utility
+    method: POST
+    path: /social-posts/validate
+    name: "Check an AdaptlyPost post before creating it"
+    summary: "Dry-run a post with the body adaptlypost.post.create takes and get every problem per account, the outcome it would have and the permissions it needs, without creating anything"
+    input:
+      body:
+        contentType: {type: string, required: true, enum: [TEXT, IMAGE, VIDEO, CAROUSEL, DOCUMENT], example: "TEXT"}
+        text: {type: string, required: false, example: "We just shipped dark mode."}
+        accountIds: {type: array, items: {type: string}, required: false, note: "account ids from adaptlypost.accounts.list; this or platforms with their connection ids is required"}
+        mediaUrls: {type: array, items: {type: string}, required: false, note: "public HTTPS URLs"}
+        scheduledAt: {type: string, required: false, note: "ISO 8601"}
+        timezone: {type: string, required: true, example: "UTC"}
+        saveAsDraft: {type: boolean, required: false}
+    unverified: "the body takes account ids from the connected workspace"
+    docs_url: https://adaptlypost.com/docs/api-validate-post
+
+  - id: adaptlypost.adaptlypost.post.create
+    added: '2026-12-08'
+    capability: adaptlypost.post.create
+    platform: adaptlypost
+    scope: own_account
+    kind: action
+    method: POST
+    path: /social-posts
+    name: "Publish, schedule or draft an AdaptlyPost post"
+    summary: "Publish a post to one or more of your social accounts now, schedule it, add it to a posting queue or save it as a draft, with text, images, video, a carousel or a document"
+    note: "without scheduledAt or saveAsDraft it publishes now. Publishing needs an Admin or Editor key; a Contributor key can only save drafts. Per-platform text, first comments and platform settings are in the docs"
+    input:
+      body:
+        contentType: {type: string, required: true, enum: [TEXT, IMAGE, VIDEO, CAROUSEL, DOCUMENT], example: "TEXT"}
+        text: {type: string, required: false, note: "the caption for every account", example: "We just shipped dark mode."}
+        accountIds: {type: array, items: {type: string}, required: false, note: "account ids from adaptlypost.accounts.list; this or platforms with their connection ids is required"}
+        mediaUrls: {type: array, items: {type: string}, required: false, note: "public HTTPS URLs; a CAROUSEL takes 2 or more", example: ["https://example.com/photo.jpg"]}
+        scheduledAt: {type: string, required: false, note: "ISO 8601; a future time schedules the post", example: "2026-12-14T10:00:00Z"}
+        timezone: {type: string, required: true, example: "UTC"}
+        saveAsDraft: {type: boolean, required: false}
+        queueId: {type: string, required: false, note: "a posting queue id; the post takes the queue's next free time instead of scheduledAt"}
+        labelIds: {type: array, items: {type: string}, required: false, note: "up to 10 label ids"}
+        twitterKeepLinks: {type: boolean, required: false, default: false, note: "true keeps links in X text clickable, for 20 AI credits per X post"}
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's AdaptlyPost plan; an X post that keeps a link spends 20 of the workspace's AI credits"}
+    docs_url: https://adaptlypost.com/docs/api-create-post
+
+  - id: adaptlypost.adaptlypost.posts.list
+    added: '2026-12-08'
+    capability: adaptlypost.posts.list
+    platform: adaptlypost
+    scope: own_account
+    method: GET
+    path: /social-posts
+    name: "Your AdaptlyPost posts by status, platform and date"
+    summary: "List the workspace's posts with text, media, schedule, status and per-account entries, filtered by status, platform, label and date"
+    note: "an unknown query parameter answers 400. Array filters repeat the key: statuses=SCHEDULED&statuses=FAILED"
+    input:
+      queryParams:
+        statuses: {type: array, items: {type: string, enum: [DRAFT, SCHEDULED, PENDING, PUBLISHING, AWAITING_MANUAL, COMPLETED, PARTIAL_FAILURE, FAILED]}, required: false, example: ["SCHEDULED"]}
+        platforms: {type: array, items: {type: string}, required: false, note: "FACEBOOK, INSTAGRAM, THREADS, TIKTOK, TWITTER, BLUESKY, LINKEDIN, PINTEREST, YOUTUBE, MASTODON, TELEGRAM, GOOGLE_BUSINESS, TUMBLR, WORDPRESS, REDDIT", example: ["LINKEDIN"]}
+        labelIds: {type: array, items: {type: string}, required: false}
+        startDate: {type: string, required: false, note: "ISO 8601", example: "2026-12-01T00:00:00Z"}
+        endDate: {type: string, required: false, note: "ISO 8601", example: "2026-12-31T23:59:59Z"}
+        sortOrder: {type: string, required: false, enum: [NEWEST, OLDEST]}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://adaptlypost.com/docs/api-list-posts
+
+  - id: adaptlypost.adaptlypost.post.detail
+    added: '2026-12-08'
+    capability: adaptlypost.post.detail
+    platform: adaptlypost
+    scope: own_account
+    method: GET
+    path: /social-posts/{id}
+    name: "AdaptlyPost post by id: status per account"
+    summary: "Get one post with its text, media, schedule, status, labels and each account's entry and status"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from adaptlypost.posts.list or adaptlypost.post.create"}
+    miss: {status: [404], means: "no post with this id in the workspace"}
+    unverified: "the path takes a post id from the connected workspace"
+    docs_url: https://adaptlypost.com/docs/api-get-post
+
+  - id: adaptlypost.adaptlypost.post.results
+    added: '2026-12-08'
+    capability: adaptlypost.post.results
+    platform: adaptlypost
+    scope: own_account
+    method: GET
+    path: /social-posts/{id}/results
+    name: "AdaptlyPost publish results by post id"
+    summary: "Get how a post went out on each account: status, the platform's post id, the error message and when it was published"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from adaptlypost.posts.list or adaptlypost.post.create"}
+    unverified: "the path takes a post id from the connected workspace"
+    docs_url: https://adaptlypost.com/docs/api-post-results
+
+  - id: adaptlypost.adaptlypost.post.delete
+    added: '2026-12-08'
+    capability: adaptlypost.post.delete
+    platform: adaptlypost
+    scope: own_account
+    kind: action
+    method: DELETE
+    path: /social-posts/{id}
+    name: "Delete an AdaptlyPost post by id"
+    summary: "Delete a draft, scheduled or published post record with its per-account entries"
+    note: "a post that is publishing right now answers 409"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from adaptlypost.posts.list"}
+    unverified: "write action: deletes a post in the connected workspace"
+    docs_url: https://adaptlypost.com/docs/api-delete-post
+
+  - id: adaptlypost.adaptlypost.analytics.overview
+    added: '2026-12-08'
+    capability: adaptlypost.analytics.overview
+    platform: adaptlypost
+    scope: own_account
+    method: GET
+    path: /analytics/overview
+    name: "AdaptlyPost analytics overview for a date range"
+    summary: "Get views, likes, comments, shares, followers, post count, average views per post and engagement rate across your accounts for a date range, each beside the previous range"
+    note: "Mastodon, Telegram, Tumblr and WordPress have no analytics. `partialMetrics` names the metrics some platforms do not report"
+    input:
+      queryParams:
+        from: {type: string, required: true, note: "ISO 8601", example: "2026-11-01T00:00:00Z"}
+        to: {type: string, required: true, note: "ISO 8601, not before from", example: "2026-12-01T00:00:00Z"}
+        platforms: {type: array, items: {type: string}, required: false, example: ["INSTAGRAM"]}
+        connectionIds: {type: array, items: {type: string}, required: false, note: "account ids from adaptlypost.accounts.list"}
+    test_request:
+      queryParams: {from: "2026-11-01T00:00:00Z", to: "2026-11-08T00:00:00Z"}
+    docs_url: https://adaptlypost.com/docs/api-analytics-overview
+
+  - id: adaptlypost.adaptlypost.analytics.posts
+    added: '2026-12-08'
+    capability: adaptlypost.analytics.posts
+    platform: adaptlypost
+    scope: own_account
+    method: GET
+    path: /analytics/posts
+    name: "AdaptlyPost per-post analytics for a date range"
+    summary: "List the posts published in a date range with views, likes, comments, shares, saves, clicks, impressions and engagement rate, sorted by any of them"
+    input:
+      queryParams:
+        from: {type: string, required: true, note: "ISO 8601", example: "2026-11-01T00:00:00Z"}
+        to: {type: string, required: true, note: "ISO 8601, not before from", example: "2026-12-01T00:00:00Z"}
+        platforms: {type: array, items: {type: string}, required: false, example: ["INSTAGRAM"]}
+        connectionIds: {type: array, items: {type: string}, required: false, note: "account ids from adaptlypost.accounts.list"}
+        sortBy: {type: string, required: false, enum: [VIEWS, LIKES, COMMENTS, SHARES, SAVES, CLICKS, IMPRESSIONS, ENGAGEMENT_RATE, PUBLISHED_AT], default: PUBLISHED_AT, example: "VIEWS"}
+        page: {type: integer, required: false, min: 1, default: 1}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 10}
+    test_request:
+      queryParams: {from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z", limit: 1}
+    docs_url: https://adaptlypost.com/docs/api-analytics-posts
+
+  - id: adaptlypost.adaptlypost.inbox.comments.list
+    added: '2026-12-08'
+    capability: adaptlypost.inbox.comments.list
+    platform: adaptlypost
+    scope: own_account
+    method: GET
+    path: /inbox/comments
+    name: "Comments on your AdaptlyPost accounts' posts"
+    summary: "List comments on your posts on Facebook, Instagram, Threads, YouTube, LinkedIn, Bluesky and Mastodon, with author, text, the post, read status and what you can do with each"
+    input:
+      queryParams:
+        statuses: {type: array, items: {type: string, enum: [UNREAD, READ, DONE]}, required: false, example: ["UNREAD"]}
+        platforms: {type: array, items: {type: string}, required: false, example: ["INSTAGRAM"]}
+        accountIds: {type: array, items: {type: string}, required: false, note: "up to 50 account ids from adaptlypost.accounts.list"}
+        postId: {type: string, required: false, note: "only comments on this AdaptlyPost post"}
+        since: {type: string, required: false, note: "ISO 8601", example: "2026-12-01T00:00:00Z"}
+        search: {type: string, required: false, maxLength: 200, note: "matches text and author"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, example: 10}
+        cursor: {type: string, required: false, note: "the previous page's `nextCursor`"}
+    test_request:
+      queryParams: {limit: 1}
+    miss: {when: {path: response.comments, op: empty}}
+    docs_url: https://adaptlypost.com/docs/api-inbox-comments
+    people_data: true
+
+  - id: adaptlypost.adaptlypost.inbox.comment.reply
+    added: '2026-12-08'
+    capability: adaptlypost.inbox.comment.reply
+    platform: adaptlypost
+    scope: own_account
+    kind: action
+    method: POST
+    path: /inbox/comments/{id}/reply
+    name: "Reply to a comment from AdaptlyPost by comment id"
+    summary: "Post a reply to a comment on your post from the account it was left on, and get the reply back"
+    note: "needs an Admin or Editor key. Check the comment's `capabilities.canReply` first; a platform that refuses answers 400"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a comment id from adaptlypost.inbox.comments.list"}
+      body:
+        text: {type: string, required: true, maxLength: 10000, note: "held to the platform's own limit", example: "Thanks, glad it helped!"}
+    unverified: "write action: posts a reply on a real social account"
+    docs_url: https://adaptlypost.com/docs/api-inbox-comments
+    people_data: true

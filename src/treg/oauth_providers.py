@@ -841,6 +841,33 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+ADAPTLYPOST = OAuthProvider(
+    service="adaptlypost",
+    display_name="AdaptlyPost",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="adaptly_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://adaptlypost.com/api-tokens",
+    setup_action_label="Create an AdaptlyPost API key",
+    setup_steps=(
+        "Sign in to AdaptlyPost on a paid plan or its 7-day trial and open API Tokens.",
+        "Create a key in the workspace whose social accounts it should post to. Its role sets what it "
+        "can do: Admin and Editor schedule and publish, Contributor only saves drafts, Viewer only reads.",
+        "Copy the key; AdaptlyPost shows it only once.",
+    ),
+    setup_note="Every call is included with the AdaptlyPost plan. An X post that keeps its links "
+               "spends 20 of the workspace's AI credits.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Schedule and publish posts to your own social accounts on 15 platforms, read their "
+            "analytics and reply to comments.",
+    base_url="https://post.adaptlypost.com/post/api/v1",
+    docs_url="https://adaptlypost.com/docs/introduction",
+    probe_path="/me",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4828,6 +4855,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
+        ADAPTLYPOST,
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
