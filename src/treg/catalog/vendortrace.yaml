@@ -1,0 +1,106 @@
+provider: vendortrace
+source:
+  docs: https://vendortrace.dev/docs
+  openapi: https://vendortrace.dev/openapi.json
+  curated: '2026-12-08'
+limits: 60 requests per minute per key by default
+pricing_url: https://vendortrace.dev/pricing
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://vendortrace.dev/v1/pricing', checked: '2026-12-08', confidence: documented}
+endpoints:
+  - id: vendortrace.companies.tech_stack
+    added: '2026-12-08'
+    capability: companies.tech_stack
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/stack
+    name: Get company signals by domain
+    summary: "Enrich a domain with technology, hiring, trust and marketing signals. Vendor detections include source evidence."
+    people_data: false
+    input:
+      queryParams:
+        domain: {type: string, required: true, example: vanta.com}
+        include_subprocessors: {type: boolean, default: true, note: Include public trust and vendor disclosure signals, example: true}
+        refresh: {type: boolean, default: false, note: Request a fresh lookup, example: false}
+    test_request:
+      queryParams: {domain: vanta.com}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.resolved, op: equals, value: false}}
+    docs_url: https://vendortrace.dev/docs
+
+  - id: vendortrace.companies.discover.count
+    added: '2026-12-08'
+    capability: companies.search.count
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/discover/count
+    kind: utility
+    name: Count matching companies
+    summary: "Count companies matching technology, hiring, trust, and marketing filters before retrieving results."
+    people_data: false
+    input:
+      queryParams: &discovery_filters
+        vendor: {type: string, note: Canonical vendor slug, example: anthropic}
+        uses_ai: {type: boolean, example: true}
+        has_trust_center: {type: boolean, example: true}
+        hiring_ai_ml: {type: boolean, example: true}
+        hiring_gtm_engineering: {type: boolean, example: true}
+        hiring_security_compliance: {type: boolean, example: true}
+        has_enterprise_tier: {type: boolean, example: true}
+        has_meta_ads: {type: boolean, note: Meta advertising tag present, example: true}
+        has_linkedin_ads: {type: boolean, note: LinkedIn advertising tag present, example: true}
+        has_google_ads: {type: boolean, note: Google advertising tag present, example: true}
+        has_comparison_pages: {type: boolean, example: true}
+        blocks_ai_search_bots: {type: boolean, example: true}
+    test_request:
+      queryParams: {uses_ai: true}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://vendortrace.dev/docs
+
+  - id: vendortrace.companies.discover
+    added: '2026-12-08'
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/discover
+    name: Find companies by public signals
+    summary: "Find indexed companies by combining technology, hiring, trust, pricing and marketing signals."
+    people_data: false
+    input:
+      queryParams:
+        <<: *discovery_filters
+        limit: {type: integer, min: 1, max: 100, default: 50, example: 10}
+        offset: {type: integer, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {uses_ai: true, limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.companies, op: empty}}
+    docs_url: https://vendortrace.dev/docs
+
+  - id: vendortrace.companies.funding.feed
+    added: '2026-12-08'
+    capability: companies.funding.feed
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/funding
+    name: Find recent technology funding filings
+    summary: "Browse recent SEC Form D filings for operating technology businesses and review the reported offering amounts."
+    people_data: true
+    input:
+      queryParams:
+        min_sold_usd: {type: number, min: 0, example: 1000000}
+        min_offering_usd: {type: number, min: 0, example: 1000000}
+        since_days: {type: integer, min: 1, max: 180, default: 30, example: 30}
+        state: {type: string, maxLength: 4, example: CA}
+        has_verified_domain: {type: boolean, example: true}
+        limit: {type: integer, min: 1, max: 100, default: 50, example: 10}
+        offset: {type: integer, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {since_days: 30, limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.filings, op: empty}}
+    docs_url: https://vendortrace.dev/docs
