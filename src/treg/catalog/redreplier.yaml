@@ -4,7 +4,7 @@ source:
   openapi: https://ai.redreplier.com/ai-app/api/v1/openapi.json
   curated: 2026-12-08
 
-limits: "600 requests a minute per key"
+limits: "600 requests a minute per connection"
 pricing_url: https://redreplier.com/pricing
 defaults:
   provenance: {source: docs, source_url: 'https://redreplier.com/pricing', checked: '2026-12-08', confidence: documented}

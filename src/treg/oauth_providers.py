@@ -2234,27 +2234,20 @@ TINYFISH = OAuthProvider(
 REDREPLIER = OAuthProvider(
     service="redreplier",
     display_name="RedReplier",
-    auth_kind="key",
-    token_label="API key",
-    token_placeholder="redreplier_…",
-    token_header="Authorization",
-    token_format="Bearer {secret}",
-    setup_url="https://redreplier.com/api-tokens",
-    setup_action_label="Create a RedReplier API key",
-    setup_steps=(
-        "Sign in to RedReplier on a paid plan (Starter, Pro or Business) and open API Tokens.",
-        "Create a key with the Admin or Editor role; Viewer and Contributor keys are refused on "
-        "every call.",
-        "Copy the key; RedReplier shows it only once.",
-    ),
-    setup_note="Every call is included with the RedReplier plan. Describing a website without a "
-               "description uses one of the plan's monthly AI generations.",
-    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    auth_uri="https://cultured-oxygen-23.authkit.app/oauth2/authorize",
+    token_uri="https://cultured-oxygen-23.authkit.app/oauth2/token",
+    scopes={"write": ["openid", "profile", "email", "offline_access"]},
+    client_id_setting="redreplier_client_id",
+    client_secret_setting="redreplier_client_secret",
+    pkce=True,
     category="Social media",
-    summary="Find conversations on Reddit, X, Bluesky, Hacker News and Facebook that match your "
-            "keywords, scored for relevance, with an AI reply draft for each.",
+    summary=(
+        "Find conversations on Reddit, X, Bluesky, Hacker News and Facebook that match your "
+        "keywords, scored for relevance, with an AI reply draft for each."
+    ),
     base_url="https://ai.redreplier.com/ai-app/api/v1",
     docs_url="https://redreplier.com/docs/api-introduction",
+    resource_label="workspace",
     probe_path="/websites",
 )
 

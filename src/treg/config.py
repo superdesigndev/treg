@@ -1502,6 +1502,10 @@ class Settings(BaseSettings):
     # the Facebook Login app credentials above.
     instagram_client_id: str = ""
     instagram_client_secret: str = ""
+    # OAuth app in RedReplier's production AuthKit (cultured-oxygen-23.authkit.app), redirect URL
+    # {public_url}/oauth/callback. RedReplier creates it and sends treg the id and secret.
+    redreplier_client_id: str = ""
+    redreplier_client_secret: str = ""
     # A Postiz OAuth app (pca_ client id, pcs_ secret), created under Developers on
     # platform.postiz.com with the redirect URL {public_url}/oauth/callback. The Developers link is
     # on the plan page too, so the app can be made before choosing a plan.
