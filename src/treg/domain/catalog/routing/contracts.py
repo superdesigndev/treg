@@ -1176,8 +1176,7 @@ def load_routing(directory: Path, endpoints_by_id: dict[str, dict], read_yaml, r
 def row_filter_fields_unread(contracts: dict[str, Contract], adapters: dict[str, Adapter],
                              endpoints_by_id: dict[str, dict], read_example) -> list[str]:
     """`row_filters` fields of a contract without a `row` (its rows are the providers' own) that
-    no verified routed adapter's example answer carries in any row of the list output. An example
-    object cut short (`_truncated`) may have carried the field, so it counts as carrying it."""
+    no verified routed adapter's example answer carries in any row of the list output."""
     out = []
     for cap, contract in contracts.items():
         if not contract.row_filters or contract.row_of:
@@ -1194,7 +1193,6 @@ def row_filter_fields_unread(contracts: dict[str, Contract], adapters: dict[str,
             except Exception:  # noqa: BLE001 - an adapter that cannot read its example shows no fields
                 continue
             for row in (r for k in lists for r in (core.get(k) or []) if isinstance(r, dict)):
-                seen |= {f for f in wanted if P.get_path(row, f) not in (None, "", [], {})
-                         or P.get_path(row, f"{f.rpartition('.')[0]}._truncated".lstrip("."))}
+                seen |= {f for f in wanted if P.get_path(row, f) not in (None, "", [], {})}
         out += [f"{cap}.{rf.key}: {f}" for rf in contract.row_filters for f in rf.fields if f not in seen]
     return out

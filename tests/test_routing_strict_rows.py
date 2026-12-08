@@ -618,6 +618,10 @@ def test_the_loader_refuses_a_field_no_providers_row_carries():
         jobs, row_filters=(R.RowFilter("posted_within_days", "within_days", ("posted_on",)),))}
     assert row_filter_fields_unread(wrong, cat.adapters, cat.by_id, example) == [
         "companies.jobs.search.posted_within_days: posted_on"]
+    typo = {**cat.contracts, "companies.news": replace(
+        cat.contracts["companies.news"], row_filters=(R.RowFilter("from", "since", ("attributes.effective_dtae",), True),))}
+    assert row_filter_fields_unread(typo, cat.adapters, cat.by_id, example) == [
+        "companies.news.from: attributes.effective_dtae"]
 
 
 # ---- through the routed call ------------------------------------------------------------------

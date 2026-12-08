@@ -1562,8 +1562,7 @@ an invalid extra never disables the primary.
   from `q` (`on_site`, as `no_result_on_site`) and judges nothing it cannot read (`site:.edu`,
   `site:*.a.com`, a `/url?` redirect link, a percent-encoded address); `within_days` compares the
   row's date as a UTC day, and `since` does so against the day the caller sent. For a contract without a `row` the loader refuses a field no verified
-  adapter's example row carries (`row_filter_fields_unread`; an object the example cut short,
-  `_truncated`, counts as carrying it). Declared on
+  adapter's example row carries (`row_filter_fields_unread`). Declared on
   `people.search` (place, company domain), `companies.jobs.search` (place, posting date) and the
   `site:` searches (`web.search`, `google.serp.organic`). A call without the header is unchanged,
   save for an entry marked `always: true`: it is judged whenever the caller sends its key, header
