@@ -666,8 +666,7 @@ endpoints:
         profileId: {type: string, required: true, note: "a profile id from the workspace"}
         queueId: {type: string, required: false, note: "defaults to the profile's default queue"}
       note: "a profile with no queue schedule answers 404. To post into the slot, send queuedFromProfile to zernio.post.create"
-    test_request: {queryParams: {profileId: "69d7c41ff9eb7875b7cb39c8"}}
-    unverified: "the query takes a profile id from the connected workspace; the test profile has no queue, so it answers the documented 404"
+    unverified: "the query takes a profile id from the caller's workspace, so no key-agnostic test_request: checked against openapi.yaml and the docs"
     docs_url: https://docs.zernio.com/queue/get-next-queue-slot
 
   - id: zernio.zernio.post.insights
@@ -743,8 +742,7 @@ endpoints:
         profileId: {type: string, required: true, note: "the profile the account joins"}
         redirect_url: {type: string, required: false, note: "absolute URL to land on after connecting"}
       note: "the answer's authUrl is for a person to open in a browser; the account appears in zernio.accounts.list once they finish"
-    test_request: {pathParams: {platform: linkedin}, queryParams: {profileId: "69d7c41ff9eb7875b7cb39c8"}}
-    unverified: "the query takes a profile id from the connected workspace"
+    unverified: "the query takes a profile id from the caller's workspace, so no key-agnostic test_request: checked against openapi.yaml and the docs"
     docs_url: https://docs.zernio.com/connect/get-connect-url
 
   - id: zernio.account.usage
