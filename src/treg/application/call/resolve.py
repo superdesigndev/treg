@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, case, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -371,13 +371,13 @@ async def _marketplace_secret(
 ) -> Secret | None:
     """Tier 2's credential: an org secret tagged with this provider (registry connects), else one
     NAMED exactly for it (`treg secret add tikhub …`). Newest wins — a reconnect supersedes."""
-    if credentials is not None:
-        tagged_rows = [s for s in credentials.secrets.values() if s.provider == service]
-    else:
-        tagged_query = (select_team_secrets().where(Secret.org_id == org_id, Secret.provider == service)
-                        .order_by(Secret.id.desc()))
-        tagged_rows = (await db.execute(tagged_query if methods else tagged_query.limit(1))).scalars().all()
     if methods:
+        if credentials is not None:
+            tagged_rows = [s for s in credentials.secrets.values() if s.provider == service]
+        else:
+            tagged_rows = (await db.execute(
+                select_team_secrets().where(Secret.org_id == org_id, Secret.provider == service)
+                .order_by(Secret.id.desc()))).scalars().all()
         # Rows are newest first. Preserve the first row for each method; assigning every row into
         # a comprehension would let the oldest reconnect overwrite the newest one.
         by_method: dict[str, Secret] = {}
@@ -387,14 +387,33 @@ async def _marketplace_secret(
             if method in by_method:
                 return by_method[method]
         return None
-    if tagged_rows:
-        return tagged_rows[0]
     if credentials is not None:
-        return next((s for s in credentials.secrets.values() if s.name == service), None)
+        rows = list(credentials.secrets.values())
+        return (next((s for s in rows if s.provider == service), None)
+                or next((s for s in rows if s.name == service), None))
     return (await db.execute(
-        select_team_secrets().where(Secret.org_id == org_id, Secret.name == service)
-        .order_by(Secret.id.desc())
+        select_team_secrets()
+        .where(Secret.org_id == org_id, or_(Secret.provider == service, Secret.name == service))
+        .order_by(case((Secret.provider == service, 0), else_=1), Secret.id.desc()).limit(1)
     )).scalars().first()
+
+
+async def _own_key_providers(
+    services: set[str], org_id: int, db: AsyncSession | None,
+    *, credentials: CatalogCredentials | None = None,
+) -> set[str]:
+    """Which of `services` the team holds its own credential for: those `_marketplace_secret` would
+    find one for, read with one query."""
+    if not services:
+        return set()
+    if credentials is not None:
+        rows = [(s.provider, s.name) for s in credentials.secrets.values()]
+    else:
+        names = sorted(services)
+        rows = (await db.execute(select_team_secrets(Secret.provider, Secret.name).where(
+            Secret.org_id == org_id, or_(Secret.provider.in_(names), Secret.name.in_(names)),
+        ))).all()
+    return {value for row in rows for value in row} & services
 
 
 class EndUserRef(NamedTuple):
