@@ -4,14 +4,14 @@ source:
   openapi: https://analytics.flowsery.com/analytics/api/v1/openapi.json
   curated: 2026-12-08
 
-limits: "600 requests a minute per key"
+limits: "600 requests a minute per connection"
 pricing_url: https://flowsery.com/pricing
 defaults:
   provenance: {source: docs, source_url: 'https://flowsery.com/pricing', checked: '2026-12-08', confidence: documented}
   price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Flowsery plan"}
 
 proposed_capabilities:
-  flowsery.websites.list: "List the websites your Flowsery key can read"
+  flowsery.websites.list: "List the websites in your Flowsery workspace"
   flowsery.traffic.overview: "Get a website's headline traffic and revenue for a date range"
   flowsery.traffic.timeseries: "Get a website's traffic and revenue over time"
   flowsery.traffic.breakdown: "Break down a website's visitors by page, source, campaign, place or device"
@@ -33,8 +33,8 @@ endpoints:
     method: GET
     path: /websites
     name: "Your Flowsery websites: id, domain, timezone"
-    summary: "List the websites this key can read, with id, domain, timezone and currency"
-    note: "a workspace token passes a website's `id` as `websiteId`, or its `domain`, on every report call. A website key returns its one website"
+    summary: "List the websites in the connected Flowsery workspace, with id, domain, timezone and currency"
+    note: "every report call names one website: its `id` as `websiteId`, or its `domain`"
     test_request: {queryParams: {}}
     docs_url: https://flowsery.com/docs/api-websites
     people_data: false
@@ -50,7 +50,7 @@ endpoints:
     summary: "Get a website's visitors, sessions, bounce rate, session duration, revenue and conversion rate for a date range, as one row"
     input:
       queryParams:
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
         startAt: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-11-01T00:00:00Z"}
         endAt: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-01T00:00:00Z"}
@@ -73,7 +73,7 @@ endpoints:
     summary: "Get a website's visitors, sessions, revenue and conversion rate per hour, day, week or month, with totals for the range"
     input:
       queryParams:
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
         interval: {type: string, required: false, enum: [hour, day, week, month], default: day, example: "week"}
         startAt: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-11-01T00:00:00Z"}
@@ -97,7 +97,7 @@ endpoints:
     input:
       queryParams:
         dimension: {type: string, required: true, note: "one of device, page, entry_page, exit_link, hostname, referrer, channel, campaign, goal, country, region, city, browser, browser_version, os, os_version, utm_source, utm_medium, utm_campaign, utm_term, utm_content, ref, source, via, all_params", example: "page"}
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
         startAt: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-11-01T00:00:00Z"}
         endAt: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-01T00:00:00Z"}
@@ -120,7 +120,7 @@ endpoints:
     summary: "List a website's goals with how many completions and unique visitors each had in a date range"
     input:
       queryParams:
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
         startAt: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-11-01T00:00:00Z"}
         endAt: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-01T00:00:00Z"}
@@ -142,7 +142,7 @@ endpoints:
     summary: "Count the visitors active on a website in the last 5 minutes"
     input:
       queryParams:
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
     test_request:
       queryParams: {domain: "flowsery.com"}
@@ -161,7 +161,7 @@ endpoints:
     note: "returns at most 1,000 visitors. `name` and `email` are filled only for visitors the website identified"
     input:
       queryParams:
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
     test_request:
       queryParams: {domain: "flowsery.com"}
@@ -179,7 +179,7 @@ endpoints:
     summary: "List the bugs Flowsery's AI found in a website's session recordings, with title, severity, status, affected sessions, steps to reproduce and open, in-progress and resolved counts"
     input:
       queryParams:
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
         status: {type: string, required: false, enum: [open, in_progress, resolved, suspended], example: "open"}
         severity: {type: string, required: false, enum: [low, medium, high, critical], example: "high"}
@@ -206,7 +206,7 @@ endpoints:
       pathParams:
         issueId: {type: string, required: true, note: "an id from flowsery.issues.list"}
       queryParams:
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
     miss: {status: [404], means: "no issue with this id on the website"}
     unverified: "the path takes an issue id from the connected account"
@@ -227,7 +227,7 @@ endpoints:
       pathParams:
         issueId: {type: string, required: true, note: "an id from flowsery.issues.list"}
       queryParams:
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
       body:
         status: {type: string, required: true, enum: [open, in_progress, resolved, suspended], example: "resolved"}
@@ -249,7 +249,7 @@ endpoints:
       pathParams:
         visitorId: {type: string, required: true, note: "a `visitorId` from flowsery.realtime.visitors"}
       queryParams:
-        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; required with a workspace token, ignored by a website key", example: "flowsery.com"}
+        domain: {type: string, required: false, note: "the website, from flowsery.websites.list; this or websiteId is required", example: "flowsery.com"}
         websiteId: {type: string, required: false, note: "alternative to domain"}
     miss: {status: [404], means: "no visitor with this id on the website"}
     unverified: "the path takes a visitor id from the connected account"

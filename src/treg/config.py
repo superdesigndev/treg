@@ -1435,6 +1435,10 @@ class Settings(BaseSettings):
     # can't work without this) rather than silently reusing the wrong client.
     google_ads_client_id: str = ""
     google_ads_client_secret: str = ""
+    # OAuth app in Flowsery's production AuthKit (united-phantom-76.authkit.app), redirect URL
+    # {public_url}/oauth/callback. Flowsery creates it and sends treg the id and secret.
+    flowsery_client_id: str = ""
+    flowsery_client_secret: str = ""
     # Google Ads conversion upload. This customer id and the refresh token below are both required;
     # if either is empty the whole feature is OFF (tests stay inert and self-hosters send nothing) —
     # the same gate shape analytics.py uses for posthog_key.

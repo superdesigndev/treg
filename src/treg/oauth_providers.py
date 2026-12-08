@@ -3078,27 +3078,20 @@ LOCALFALCON = OAuthProvider(
 FLOWSERY = OAuthProvider(
     service="flowsery",
     display_name="Flowsery",
-    auth_kind="key",
-    token_label="API token",
-    token_placeholder="flow_ws_…",
-    token_header="Authorization",
-    token_format="Bearer {secret}",
-    setup_url="https://flowsery.com/api-tokens",
-    setup_action_label="Create a Flowsery API token",
-    setup_steps=(
-        "Sign in to Flowsery and open API Tokens to create a workspace token (flow_ws_…), which "
-        "reads every website in the workspace.",
-        "Or open one website's Settings, then API, for a website key (flow_…) scoped to that site.",
-        "Copy the token; Flowsery shows it only once.",
-    ),
-    setup_note="Every call is included with the Flowsery plan. With a workspace token, report calls "
-               "name the website with websiteId or domain.",
-    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    auth_uri="https://united-phantom-76.authkit.app/oauth2/authorize",
+    token_uri="https://united-phantom-76.authkit.app/oauth2/token",
+    scopes={"write": ["openid", "profile", "email", "offline_access"]},
+    client_id_setting="flowsery_client_id",
+    client_secret_setting="flowsery_client_secret",
+    pkce=True,
     category="SEO",
-    summary="Traffic, revenue and realtime visitors for your own websites, and the bugs Flowsery's AI "
-            "found in their session recordings.",
+    summary=(
+        "Traffic, revenue and realtime visitors for your own websites, and the bugs Flowsery's AI "
+        "found in their session recordings."
+    ),
     base_url="https://analytics.flowsery.com/analytics/api/v1",
     docs_url="https://flowsery.com/docs/api-introduction",
+    resource_label="workspace",
     probe_path="/websites",
 )
 
