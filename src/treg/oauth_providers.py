@@ -4849,6 +4849,31 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+TOKPORTAL = OAuthProvider(
+    service="tokportal",
+    display_name="TokPortal",
+    auth_kind="key",
+    token_label="Workspace API key",
+    token_placeholder="sk_…",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://app.tokportal.com/developer/api-keys",
+    setup_action_label="Get your TokPortal workspace key",
+    setup_steps=(
+        "Sign in to the TokPortal workspace you want to use.",
+        "Open API Keys and create a key with read access.",
+    ),
+    setup_note="Quotes use the connected workspace’s rates. Previewing a quote is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Schedule posts and track results on TikTok and Instagram accounts operated by human managers.",
+    base_url="https://app.tokportal.com/api/ext",
+    docs_url="https://developers.tokportal.com",
+    probe_path="/me",
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4863,7 +4888,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, TOKPORTAL,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,

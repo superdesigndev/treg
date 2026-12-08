@@ -1,0 +1,61 @@
+provider: tokportal
+source:
+  docs: https://developers.tokportal.com
+  openapi: https://developers.tokportal.com/openapi.json
+  curated: 2026-12-08
+pricing_url: https://api.tokportal.com/pricing
+defaults:
+  price: {value: '0', currency: USD, unit: call}
+  provenance: {source: docs, source_url: 'https://developers.tokportal.com/openapi.json', checked: '2026-12-08', confidence: documented}
+
+proposed_capabilities:
+  account.managed.countries: "List available countries for new managed social accounts"
+  account.managed.quote: "Preview the workspace price of a managed social account"
+  account.managed.list: "List the workspace’s managed social accounts"
+
+endpoints:
+  - id: tokportal.account.managed.countries
+    added: '2026-12-08'
+    capability: account.managed.countries
+    platform: account
+    scope: any_account
+    method: GET
+    path: /countries
+    name: "Available countries for managed accounts"
+    summary: "List country codes for new accounts and countries available only for video orders on existing accounts."
+    test_request: {queryParams: {}}
+    docs_url: https://developers.tokportal.com/openapi.json
+
+  - id: tokportal.account.managed.quote
+    added: '2026-12-08'
+    capability: account.managed.quote
+    platform: account
+    scope: own_account
+    method: GET
+    path: /bundles/account-quote
+    name: "Preview a managed account quote"
+    summary: "Get your workspace’s upfront cost, recurring Coverage cost and billing period for a managed TikTok or Instagram account."
+    note: "Requesting the quote is free. The returned credit amounts describe a future order. Send Cache-Control: no-cache to get a fresh quote."
+    input:
+      queryParams:
+        platform: {type: string, required: true, enum: [tiktok, instagram], example: instagram}
+        country: {type: string, required: true, example: USA, note: "Use a country code available for new accounts from the countries list."}
+    test_request: {queryParams: {platform: instagram, country: USA}}
+    docs_url: https://developers.tokportal.com/openapi.json
+
+  - id: tokportal.account.managed.list
+    added: '2026-12-08'
+    capability: account.managed.list
+    platform: account
+    scope: own_account
+    people_data: true
+    method: GET
+    path: /accounts
+    name: "List your managed accounts"
+    summary: "List the TikTok and Instagram accounts managed in your TokPortal workspace."
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100, default: 25, example: 1}
+    test_request: {queryParams: {page: 1, per_page: 1}}
+    docs_url: https://developers.tokportal.com/openapi.json
