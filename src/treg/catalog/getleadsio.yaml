@@ -40,7 +40,7 @@ endpoints:
           maxItems: 1
           example: [{email: nobody-treg-20260916@example.invalid}]
           note: Each item needs an email string.
-      note: Exactly one item is accepted. A charge is made only when that result has success=true.
+      note: Exactly one item is accepted. A charge is made only when that result has success=true. Emails carry getleadsio's own email_status label (e.g. VALID); treg passes it through unchanged and it is not a deliverability guarantee. Reverify with a verification service before outreach.
     test_request:
       body: {items: [{email: nobody-treg-20260916@example.invalid}]}
     price:
@@ -83,7 +83,7 @@ endpoints:
           example: [{linkedin_url: https://www.linkedin.com/in/example}]
           note: Each item needs linkedin_url.
         limit_per_item: {type: integer, required: false, default: 1, min: 1, max: 10}
-      note: Exactly one item is accepted. A charge is made only when that result has success=true.
+      note: Exactly one item is accepted. A charge is made only when that result has success=true. Emails carry getleadsio's own email_status label (e.g. VALID); treg passes it through unchanged and it is not a deliverability guarantee. Reverify with a verification service before outreach.
     test_request:
       body: {items: [{linkedin_url: https://www.linkedin.com/in/treg-nonexistent-20260916}], limit_per_item: 1}
     price:
@@ -125,7 +125,7 @@ endpoints:
           maxItems: 1
           example: [{first_name: Jane, last_name: Doe, email_domain: example.com}]
           note: Each item needs first_name and last_name plus company_name or email_domain.
-      note: Exactly one item is accepted. A charge is made only when that result has success=true.
+      note: Exactly one item is accepted. A charge is made only when that result has success=true. Emails carry getleadsio's own email_status label (e.g. VALID); treg passes it through unchanged and it is not a deliverability guarantee. Reverify with a verification service before outreach.
     test_request:
       body: {items: [{first_name: Treg, last_name: Nonexistent, email_domain: treg-nonexistent-20260916.invalid}]}
     price:
@@ -161,7 +161,7 @@ endpoints:
     input:
       queryParams:
         email: {type: string, required: true, example: jane.doe.example@gmail.com, note: "A personal address (Gmail, Outlook and similar). For a work address use getleadsio.people.enrich.from_email."}
-      note: Returns one contact or success=false.
+      note: Returns one contact or success=false. Emails carry getleadsio's own email_status label (e.g. VALID); treg passes it through unchanged and it is not a deliverability guarantee. Reverify with a verification service before outreach.
     test_request:
       queryParams: {email: nobody-treg-20261127@example.invalid}
     cost:
@@ -220,7 +220,7 @@ endpoints:
     method: POST
     path: /api/v1/contacts/lookup/colleagues
     name: List colleagues at an organization
-    summary: Find verified-email contacts by domain or LinkedIn organization URL.
+    summary: Find contacts by domain or LinkedIn organization URL.
     input:
       body:
         email_domain: {type: string, required: false, example: stripe.com}
@@ -228,7 +228,7 @@ endpoints:
         job_titles: {type: array, items: {type: string}, required: false, example: [Engineer]}
         limit_per_item: {type: integer, required: false, default: 100, min: 1, max: 5000}
         offset: {type: integer, required: false, default: 0, min: 0}
-      note: Provide email_domain or linkedin_company_url, not both. Continue with next_offset while has_more is true. Charged per returned record.
+      note: Provide email_domain or linkedin_company_url, not both. Continue with next_offset while has_more is true. Emails carry getleadsio's own email_status label (e.g. VALID); treg passes it through unchanged and it is not a deliverability guarantee. Reverify with a verification service before outreach. Charged per returned record.
     test_request:
       body: {email_domain: treg-nonexistent-20260916.invalid, limit_per_item: 1, offset: 0}
     cost:
@@ -265,7 +265,7 @@ endpoints:
         linkedin_company_url: {type: string, required: false, example: https://www.linkedin.com/company/stripe/}
         limit: {type: integer, required: false, default: 5000, min: 1, max: 5000}
         offset: {type: integer, required: false, default: 0, min: 0}
-      note: Provide exactly one company identifier. Continue with next_offset while has_more is true. Results have VALID email status. Charged per returned record.
+      note: Provide exactly one company identifier. Continue with next_offset while has_more is true. Emails carry getleadsio's own email_status label (e.g. VALID); treg passes it through unchanged and it is not a deliverability guarantee. Reverify with a verification service before outreach. Charged per returned record.
     test_request:
       body: {domain: treg-nonexistent-20260916.invalid, limit: 1, offset: 0}
     cost:
@@ -307,7 +307,7 @@ endpoints:
         max_per_company: {type: integer, required: false, min: 1, max: 50}
         columns: {type: array, items: {type: string}, required: false}
         where_sql: {type: string, required: false, maxLength: 4000, note: Advanced predicate over the provider's internal columns. Use dedicated filters when possible.}
-      note: Paginate with next_offset while has_more is true. Offset walks are reliable only below 50,000 matches. Run getleadsio.people.search.count first. Charged per returned record.
+      note: Paginate with next_offset while has_more is true. Offset walks are reliable only below 50,000 matches. Run getleadsio.people.search.count first. Emails carry getleadsio's own email_status label (e.g. VALID); treg passes it through unchanged and it is not a deliverability guarantee. Reverify with a verification service before outreach. Charged per returned record.
     test_request:
       body: {filters: {domains: [treg-nonexistent-20260916.invalid], email_status: [VALID]}, limit: 1, offset: 0}
     cost:
