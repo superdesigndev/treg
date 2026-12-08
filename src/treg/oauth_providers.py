@@ -841,6 +841,31 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+LOTSSOCIAL = OAuthProvider(
+    service="lotssocial",
+    display_name="LotsSocial",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sk_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.lotstech.com/api",
+    setup_action_label="Get your LotsSocial API key",
+    setup_steps=(
+        "Sign in at lotstech.com/api with your Lots account (free to create).",
+        "Generate a LotsSocial key and copy it.",
+    ),
+    setup_note="Calls are included with your LotsSocial plan; listing your workspaces is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Plan, schedule and publish posts on 11 networks, and read how they performed.",
+    base_url="https://api.lots.social/api/v1/lotssocial",
+    docs_url="https://api.lots.social/docs",
+    resource_label="workspace",
+    probe_path="/workspaces",  # free; an invalid key gets a 401 here
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4826,7 +4851,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, LOTSSOCIAL, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
