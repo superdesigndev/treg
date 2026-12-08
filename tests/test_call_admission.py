@@ -14,8 +14,9 @@ from sqlmodel import select
 
 from treg import audit, policy
 from treg.domain import money as ledger
+from treg.domain.governance import teams
 from treg.infra.db import session_maker
-from treg.models import Hold, LedgerEntry, Membership, User
+from treg.models import Hold, LedgerEntry, Membership, Org, User
 
 from test_marketplace_call import EP, EP_MICRO, _balance, platform_on  # noqa: F401 - fixture reuse
 from test_mcp_directory import _call_tool as _directory_call_tool, paired_mcp_session
@@ -289,7 +290,7 @@ async def _refund(org_id: int, block_id) -> None:
 
 async def _facts(org_id: int):
     async with session_maker() as db:
-        return await admission_rules._team_facts(db, org_id)
+        return await admission_rules._team_facts(db, org_id, None)
 
 
 async def test_a_paid_teams_facts_are_reused_and_the_decision_is_not(
@@ -375,7 +376,30 @@ async def test_each_team_has_its_own_facts(clients):
     assert (await _facts(org_id)).has_paid
     other = await _facts(901)
     assert (other.has_paid, other.owner_email) == (False, None)
-    assert list(admission_rules._paid_teams) == [org_id]
+    assert list(admission_rules._paid_teams) == [(org_id, None)]
+
+
+async def test_a_new_team_on_a_deleted_teams_id_has_its_own_facts(clients, admission):
+    """SQLite gives out the highest deleted id again; here the id is named, so Postgres runs it too."""
+    from conftest import seed_teams
+    mk = SimpleNamespace(endpoint_id=EP, provider="tikhub", billed_oauth=False, estimate_micro=17)
+
+    async def ask():
+        async with session_maker() as db:
+            org = await db.get(Org, 901)
+            caller = SimpleNamespace(org_id=901, user=SimpleNamespace(id=1, email=SIGNUP_EMAIL),
+                                     org=SimpleNamespace(created_at=org.created_at), api_key_id=None)
+            await admission_rules.admit(db, mk, caller)
+
+    await seed_teams(901)
+    await _pay(901)
+    await ask()
+    async with session_maker() as db:
+        await teams.cascade_delete_org(await db.get(Org, 901), db)
+        await db.commit()
+    await seed_teams(901)
+    await ask()
+    assert [ctx.org_has_paid for ctx, _ in admission["asked"]] == [True, False]
 
 
 async def test_the_facts_kept_are_bounded(clients, monkeypatch):
@@ -384,8 +408,8 @@ async def test_the_facts_kept_are_bounded(clients, monkeypatch):
     monkeypatch.setattr(admission_rules, "_read_team_facts", read)
     monkeypatch.setattr(admission_rules, "FACTS_MAX_TEAMS", 2)
     for org_id in (1, 2, 3):
-        await admission_rules._team_facts(None, org_id)
-    assert list(admission_rules._paid_teams) == [2, 3]
+        await admission_rules._team_facts(None, org_id, None)
+    assert list(admission_rules._paid_teams) == [(2, None), (3, None)]
 
 
 async def test_a_failed_read_fails_the_call_and_is_not_kept(clients, admission, monkeypatch, pass_time):
@@ -398,7 +422,7 @@ async def test_a_failed_read_fails_the_call_and_is_not_kept(clients, admission, 
     async def broken(_db, _org_id):
         raise OperationalError("select", {}, Exception("down"))
     monkeypatch.setattr(admission_rules, "_read_team_facts", broken)
-    caller = SimpleNamespace(org_id=org_id)
+    caller = SimpleNamespace(org_id=org_id, org=SimpleNamespace(created_at=None))
     async with session_maker() as db:
         for _ in range(2):
             with pytest.raises(OperationalError):

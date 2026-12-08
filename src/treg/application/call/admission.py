@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import and_, exists, not_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,22 +44,24 @@ class TeamFacts:
     has_paid: bool
 
 
-# Paid teams only, as (expires at, facts) in the order they were read.
-_paid_teams: OrderedDict[int, tuple[float, TeamFacts]] = OrderedDict()
+# Paid teams only, by (id, created at) since SQLite gives a deleted team's id out again, as
+# (expires at, facts) in the order they were read.
+_paid_teams: OrderedDict[tuple[int, datetime | None], tuple[float, TeamFacts]] = OrderedDict()
 _now = time.monotonic
 
 
-async def _team_facts(db: AsyncSession, org_id: int) -> TeamFacts:
+async def _team_facts(db: AsyncSession, org_id: int, created_at: datetime | None) -> TeamFacts:
     """The team's facts, at most `FACTS_TTL_S` old for a paid team and fresh for any other, so a
     purchase counts on the next call in every process."""
     now = _now()
-    kept = _paid_teams.get(org_id)
+    team = (org_id, created_at)
+    kept = _paid_teams.get(team)
     if kept is not None and now < kept[0]:
         return kept[1]
     facts = await _read_team_facts(db, org_id)
-    _paid_teams.pop(org_id, None)
+    _paid_teams.pop(team, None)
     if facts.has_paid:
-        _paid_teams[org_id] = (now + FACTS_TTL_S, facts)
+        _paid_teams[team] = (now + FACTS_TTL_S, facts)
         while len(_paid_teams) > FACTS_MAX_TEAMS:
             _paid_teams.popitem(last=False)
     return facts
@@ -85,7 +88,7 @@ async def admit(db: AsyncSession, mk: MarketplaceCall, caller: CallerSnapshot) -
     """Return when the call may spend treg's money; raise `AdmissionDenied` when not."""
     if not policy.registry.asks_call_admission:
         return
-    facts = await _team_facts(db, caller.org_id)
+    facts = await _team_facts(db, caller.org_id, caller.org.created_at)
     await db.commit()
     decision = await policy.registry.call_admission(policy.CallAdmissionContext(
         org_id=caller.org_id,
