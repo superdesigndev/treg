@@ -90,7 +90,7 @@ endpoints:
     path: /creators/report
     name: "Get a creator's audience, fake followers and growth"
     summary: "Get a creator's full report: audience and engagers by country, city, age, gender, language and interests; credibility and follower types; engagement benchmark; monthly growth; estimated post prices; top and sponsored posts; lookalikes"
-    note: "Decide on creators with this report rather than search rows: it holds the full audience breakdown and credibility. format summary returns a compact digest sized for agents. A 503 data_collecting with Retry-After means the report is being computed: retry after that delay."
+    note: "Decide on creators with this report rather than search rows: it holds the full audience breakdown and credibility. format summary returns a compact digest sized for agents. A creator new to our index answers 202 status preparing (free): the report takes about 20 minutes, so retry after Retry-After."
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
@@ -101,7 +101,7 @@ endpoints:
       body: {platform: "instagram", username: "redbull", format: "summary"}
     price: {value: '65', currency: credit, per: 1, unit: call, note: "the same creator is free again for 30 days"}
     settle: {reported: {header: x-credits-charged, unit: credit}}
-    miss: {status: [404], means: "no creator with this handle, or the account is private or unavailable"}
+    miss: {status: [404], ok_when: {path: response.status, op: equals, value: preparing}, means: "404: no creator with this handle, or the account is private or unavailable; 202 status preparing: the report is being prepared (about 20 minutes, free)"}
     example_response: examples/leewou.creators.analytics.json
     docs_url: https://api.leewou.com/docs
 
@@ -137,7 +137,7 @@ endpoints:
     name: "Get a creator's full profile, contacts and audience"
     people_data: true
     summary: "Get everything on one creator in one call: profile and stats, published emails and links, audience by country, age, gender and interests, fake-follower share, growth, estimated post prices, top and sponsored posts, lookalikes"
-    note: "The same call as leewou.creators.analytics with every section. A 503 data_collecting with Retry-After means the report is being computed: retry after that delay."
+    note: "The same call as leewou.creators.analytics with every section. A creator new to our index answers 202 status preparing (free): the report takes about 20 minutes, so retry after Retry-After."
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
@@ -147,7 +147,7 @@ endpoints:
       body: {platform: "instagram", username: "nasa"}
     price: {value: '65', currency: credit, per: 1, unit: call, note: "the same creator is free again for 30 days, here and on leewou.creators.analytics"}
     settle: {reported: {header: x-credits-charged, unit: credit}}
-    miss: {status: [404], means: "no creator with this handle, or the account is private or unavailable"}
+    miss: {status: [404], ok_when: {path: response.status, op: equals, value: preparing}, means: "404: no creator with this handle, or the account is private or unavailable; 202 status preparing: the report is being prepared (about 20 minutes, free)"}
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.socials.connected
