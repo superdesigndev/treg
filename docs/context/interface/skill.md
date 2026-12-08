@@ -116,7 +116,7 @@ Constraints the hosts impose, which the code cannot explain:
 - Hermes reads that same portable plugin. Its namespaced manifest extension declares the `treg`
   MCP server untrusted so write-capable tools require approval. A same-name OAuth profile entry
   replaces the plugin server, so the setup guide preserves trust on that entry. Only the portable
-  build adds Hermes's reporting policy. Feedback, reviews, marks, comparisons and the optional
+  build adds Hermes's reporting policy. Feedback, reviews, marks and the optional
   review attached to a call require an explicit user request in Hermes. The portable skill offers
   a free catalog lookup when the user asks to verify the connection. Setup uses the bundled MCP server.
 - ClawHub's scan flags a skill that pipes an installer into a shell, puts a token in a command,

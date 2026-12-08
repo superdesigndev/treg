@@ -1,6 +1,6 @@
 ---
 name: make-ugc
-description: Make AI UGC videos end to end through treg. Pull the trending TikTok and Instagram videos in a vertical, extract the hook patterns, create a character with the same vibe as a presenter the user picks, generate 5-10 talking-head hook clips on Seedance 2.5 (less-restriction route), add a voiced demo clip, burn captions, and report the bill per clip. Use when the user asks for UGC ads, creator-style product videos, TikTok/Reels hooks, or an AI presenter for their product.
+description: Make AI UGC videos end to end through treg. Pull the trending TikTok and Instagram videos in a vertical, extract the hook patterns, create a character with the same vibe as a presenter the user picks, draft 10 hooks and generate talking-head clips of the 3-5 the user picks on Seedance 2.5 (less-restriction route), add a voiced demo clip, burn captions, and report the bill per clip. Use when the user asks for UGC ads, creator-style product videos, TikTok/Reels hooks, or an AI presenter for their product.
 metadata:
   summary: Makes short UGC-style video ads. It studies trending hooks in your niche, creates a presenter, generates talking-head clips and burns in captions.
 ---
@@ -24,10 +24,10 @@ hook, an optional voiced demo clip, and `bill.md` with what each step cost.
   curl -fsSL {BASE}/install.sh | sh
   treg login
   ```
-  `treg balance` before starting. A full run of 4 hook clips of 12-18 s costs about $13-20 at
+  `treg balance` before starting. A full run of 3-5 hook clips of 12-18 s costs about $10-25 at
   720p ($0.27 a second); say the estimate before each paid step.
 - **Two sibling skills** this one delegates to. Read each before its step, do not paraphrase them:
-  - `portrait-clone` (the character): https://raw.githubusercontent.com/agentara/skills/refs/heads/main/skills/aigc/portrait-clone/SKILL.md
+  - `portrait-clone` (the character): https://raw.githubusercontent.com/superdesigndev/treg/main/.agents/skills/portrait-clone/SKILL.md
   - `ugc-talking-head-video` (the clips and captions): https://raw.githubusercontent.com/superdesigndev/treg/main/.agents/skills/ugc-talking-head-video/SKILL.md
     with its `scripts/seedance_treg.py` and `scripts/caption_burn.py` beside it.
 - `ffmpeg`, Python 3 with PIL. `OPENAI_API_KEY` only if you burn captions (Whisper word timings).
@@ -113,6 +113,6 @@ verify yourself: voice likeness and lip-sync are judged by ear and eye, not by t
 - Every generation and reference upload goes through `treg call` and `treg host`. Never hand a
   vendor a paste-host link, and never hold a vendor key for this loop.
 - State the price before each paid step. When you call an endpoint directly rather than through
-  the runner, send treg's max-cost header so one task cannot exceed the price you quoted.
+  the runner, send `X-Treg-Route-Max-Cost` so one task cannot exceed the price you quoted.
 - Rerun one thing at a time; there is no seed, and a rerun can regress something else.
 - The three stops are the product. A run that skips them makes clips nobody asked for.
