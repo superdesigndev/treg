@@ -4751,8 +4751,7 @@ NEWSCATCHER = OAuthProvider(
     auth_kind="key",
     token_label="API key",
     token_placeholder="your NewsCatcher API key",
-    # The raw key in x-api-key; `Authorization: Bearer <key>` is also accepted. One key and one
-    # NCC credit balance cover both the News API (/news-api) and the research Agent API (/agent).
+    # The raw key in x-api-key; `Authorization: Bearer <key>` is also accepted.
     token_header="x-api-key",
     token_format="{secret}",
     setup_url="https://platform.newscatcherapi.com",
@@ -4761,13 +4760,13 @@ NEWSCATCHER = OAuthProvider(
         "Sign up or sign in at platform.newscatcherapi.com (the Free plan includes 10,000 credits every 30 days).",
         "Create an API key and copy it.",
     ),
-    setup_note="News searches cost 1, 5 or 10 credits by effort, an article page 5 and a story 1; research runs cost 500+ credits. Refused or failed requests are free; the account check is free.",
+    setup_note="A news search costs 1, 5 or 10 credits by effort. Refused or failed requests are free; the account check is free.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Research & public data",
-    summary="Search news in every language, list every article matching a boolean query over 12 months, and run research agents that turn news into verified event or company tables.",
-    # One host serves both products, so paths carry their /news-api or /agent prefix.
+    summary="Search the last 30 days of news in every language, ranked and grouped into stories.",
+    # Paths carry the product prefix: the host also serves NewsCatcher's other APIs.
     base_url="https://api.newscatcherapi.com",
     docs_url="https://www.newscatcherapi.com/docs",
     probe_path="/news-api/subscription",  # free; a bad key gets HTTP 401 {"message": "The 'x-api-key' parameter has an invalid value. ...", "status_code": 401}
@@ -4867,7 +4866,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
-        # News search and research
+        # News search
         NEWSCATCHER,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,

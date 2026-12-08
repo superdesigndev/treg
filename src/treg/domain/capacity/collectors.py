@@ -138,7 +138,7 @@ async def _search1api(c, key):
 
 async def _newscatcher(c, key):
     # GET /news-api/subscription is free; credits_balance is cached up to 2 minutes and lags usage
-    # by 1-3 minutes (newscatcherapi.com/docs/get-started/rate-limits). One balance pays both APIs.
+    # by 1-3 minutes (newscatcherapi.com/docs/get-started/rate-limits).
     d = await _get(c, "https://api.newscatcherapi.com/news-api/subscription", headers={"x-api-key": key})
     balance = d.get("credits_balance") if isinstance(d, dict) else None
     if type(balance) not in (int, float) or not math.isfinite(balance) or balance < 0:
