@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import datetime
 from typing import Any
 from urllib.parse import unquote_plus
 
@@ -304,15 +304,6 @@ def at_most(v: Any, ceiling: Any) -> int:
         return max(1, min(int(v), int(ceiling)))
     except (TypeError, ValueError):
         return int(ceiling)
-
-
-def within_lookback(day: Any, days: Any) -> str | None:
-    """`within_lookback(from, 180)`: a YYYY-MM-DD lower bound, moved up to `days` before today (UTC)
-    for a provider that may refuse an older one. None for anything but a date."""
-    try:
-        return max(date.fromisoformat(day), datetime.now(UTC).date() - timedelta(days=int(days))).isoformat()
-    except (TypeError, ValueError):
-        return None
 
 
 def linkedin_handle(v: Any) -> str | None:
@@ -1073,7 +1064,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
 TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
-              "list": as_list, "at_least": at_least, "at_most": at_most, "within_lookback": within_lookback, "ceil_to": ceil_to, "zero_based": zero_based,
+              "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2,

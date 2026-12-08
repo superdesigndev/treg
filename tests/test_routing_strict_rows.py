@@ -878,9 +878,8 @@ async def test_an_unreadable_from_is_refused_before_any_provider(clients: AsyncC
     assert "from must be a YYYY-MM-DD date" in r.json()["detail"]["message"]
 
 
-async def test_a_from_past_a_providers_lookback_is_sent_as_its_earliest_day(clients: AsyncClient, news):
+async def test_news_from_reaches_the_provider_as_sent_however_old(clients: AsyncClient, news):
     seen = news((200, NO_NEWS), (200, {"data": [STALE]}))
     r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": _ago(700)})
     assert r.status_code == 200 and r.json()["output"]["articles"] == [STALE], r.text
-    age = datetime.now(UTC).date() - date.fromisoformat(seen[0][2]["start_date"])
-    assert 180 <= age.days <= 181 and seen[1][2]["found_at_from"] == _ago(700)
+    assert seen[0][2]["start_date"] == _ago(700)
