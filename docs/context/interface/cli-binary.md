@@ -273,7 +273,9 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
   one and a bad release is held back without a new one; a channel left to GitHub moves with it. `GET /cli/latest/<os>-<arch>[?channel=beta]` is
   the same answer as a redirect to the archive, a download link that never changes.
 - `install-bin.sh` runs as `sh -c` with no arguments, because every older `treg update` runs the
-  served installer that way. `install.sh` runs it with `--channel stable` and its own `--token` and
+  served installer that way. It runs the binary with `TREG_NO_AUTO_UPDATE`: a Python `treg update`
+  imports from its own package as it exits, so the binary removes that package on the next command,
+  not during the install. `install.sh` runs it with `--channel stable` and its own `--token` and
   `--skills` for a new install in the binary's share, falling back to the Python CLI when it does not
   finish, and when its Python install fails on a machine with no working `treg`. It reads `/cli/latest`, checks the archive against the answer's `sha256`, or
   without one the release's `SHA256SUMS` (a shell has no signature tool; the binary verifies

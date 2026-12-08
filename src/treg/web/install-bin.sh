@@ -222,6 +222,7 @@ cp "$TMP/x/$EXE" "$DIR/.$EXE.new" && chmod 755 "$DIR/.$EXE.new" && mv -f "$DIR/.
 if [ "$(command -v treg 2>/dev/null || true)" = "$BIN" ]; then
   ON_PATH=true
 fi
+export TREG_NO_AUTO_UPDATE=1
 "$BIN" config --base-url "$BASE" --channel "$CHANNEL" >/dev/null || {
   REASON=run; fail "the installed $(shown "$BIN") does not run"; }
 if [ -n "$AD_LINK" ]; then
@@ -246,7 +247,7 @@ report installed
 say ""
 say "Installed treg $VERSION to $(shown "$BIN")"
 if [ "$ON_PATH" = true ]; then
-  [ -n "$TOKEN" ] || say "Next: treg login"
+  [ -n "$TOKEN" ] || "$BIN" whoami >/dev/null 2>&1 || say "Next: treg login"
 else
   case "${SHELL:-}" in
     */zsh) rc="$HOME/.zshrc" ;;
