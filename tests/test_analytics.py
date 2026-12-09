@@ -238,6 +238,16 @@ async def test_post_failure_is_swallowed_and_capture_never_raises(enabled, monke
 
     monkeypatch.setattr(analytics, "_ensure_flusher", _explode)
     analytics.capture("a@b.c", "e")  # must not raise
+    monkeypatch.undo()
+
+    def _bad_tls(**kwargs):
+        raise RuntimeError("broken CA bundle")
+
+    monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite", raising=False)
+    monkeypatch.setattr(analytics.httpx, "AsyncClient", _bad_tls)
+    analytics.capture("a@b.c", "e")
+    await analytics.drain()
+    assert analytics._queue == []
 
 
 def _exception_events() -> list[dict]:

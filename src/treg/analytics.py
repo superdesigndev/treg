@@ -33,6 +33,7 @@ this pipe was ever at risk from.
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 import hashlib
 import json
@@ -61,7 +62,7 @@ _BATCH_MAX = 500           # events per /batch/ POST
 _FLUSH_INTERVAL_S = 2.0    # max staleness before a flush
 
 _flusher: asyncio.Task | None = None
-_flush_client: ContextVar[httpx.AsyncClient | None] = ContextVar("_flush_client", default=None)
+_flush_client: ContextVar[list[httpx.AsyncClient | None] | None] = ContextVar("_flush_client", default=None)
 
 SERVER_DISTINCT_ID = "treg-server"
 _SERVER_DISTINCT_ID = SERVER_DISTINCT_ID  # older name, kept for callers
@@ -468,22 +469,33 @@ def _ensure_flusher() -> None:
         _flusher = loop.create_task(_flush_loop())
 
 
+@asynccontextmanager
+async def _flush_scope():
+    box: list[httpx.AsyncClient | None] = [None]
+    token = _flush_client.set(box)
+    try:
+        yield
+    finally:
+        _flush_client.reset(token)
+        if box[0] is not None:
+            try:
+                await box[0].aclose()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 async def _flush_loop() -> None:
-    async with httpx.AsyncClient(timeout=10) as client:
-        token = _flush_client.set(client)
-        try:
-            while _queue or _fault_summaries_pending() or _quota_summary_pending():
-                await asyncio.sleep(_FLUSH_INTERVAL_S)
-                _emit_fault_summaries()
-                _emit_quota_summary()
-                while _queue:
-                    batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
-                    try:
-                        await _post(batch)
-                    except Exception:  # noqa: BLE001 - a failed batch is dropped, the loop survives
-                        pass
-        finally:
-            _flush_client.reset(token)
+    async with _flush_scope():
+        while _queue or _fault_summaries_pending() or _quota_summary_pending():
+            await asyncio.sleep(_FLUSH_INTERVAL_S)
+            _emit_fault_summaries()
+            _emit_quota_summary()
+            while _queue:
+                batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
+                try:
+                    await _post(batch)
+                except Exception:  # noqa: BLE001 - a failed batch is dropped, the loop survives
+                    pass
 
 
 async def _post(batch: list[dict]) -> None:
@@ -491,12 +503,14 @@ async def _post(batch: list[dict]) -> None:
     url = f"{s.posthog_host.rstrip('/')}/batch/"
     payload = {"api_key": s.posthog_key, "batch": batch}
     try:
-        client = _flush_client.get()
-        if client is not None:
-            await client.post(url, json=payload)
+        box = _flush_client.get()
+        if box is not None:
+            if box[0] is None:
+                box[0] = httpx.AsyncClient(timeout=10)
+            await box[0].post(url, json=payload)
         else:
-            async with httpx.AsyncClient(timeout=10) as one_shot:
-                await one_shot.post(url, json=payload)
+            async with httpx.AsyncClient(timeout=10) as client:
+                await client.post(url, json=payload)
     except Exception:  # noqa: BLE001 - a PostHog hiccup costs this batch, nothing else
         pass
 
@@ -517,16 +531,10 @@ async def drain() -> None:
         except (asyncio.CancelledError, Exception):  # noqa: BLE001
             pass
     _flusher = None
-    if not _queue:
-        return
-    async with httpx.AsyncClient(timeout=10) as client:
-        token = _flush_client.set(client)
-        try:
-            while _queue:
-                batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
-                try:
-                    await _post(batch)
-                except Exception:  # noqa: BLE001 - drain runs in lifespan shutdown; never mask teardown
-                    pass
-        finally:
-            _flush_client.reset(token)
+    async with _flush_scope():
+        while _queue:
+            batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
+            try:
+                await _post(batch)
+            except Exception:  # noqa: BLE001 - drain runs in lifespan shutdown; never mask teardown
+                pass
