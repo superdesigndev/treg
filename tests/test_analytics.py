@@ -92,6 +92,68 @@ async def test_every_event_carries_build_and_archive_config(enabled, posts, monk
     assert second["properties"]["build"] == "caller-wins"  # an explicit value is never overwritten
 
 
+async def test_server_events_are_personless_and_disable_geoip_unless_opted_in(enabled, posts):
+    from treg.application import billing, signup
+    from treg.models import User
+
+    analytics.capture("a@b.c", "tool_called", {"provider": "tikhub"}, groups={"team": "acme"})
+    signup.track_signup(User(id=7, email="new@b.c"), {7}, method="email", entry_surface="site", client="cli")
+    billing._capture_topup_completed("payer@b.c", 11, "acme", {"amount_micro": 10_000_000})
+    billing._capture_topup_completed(None, 11, "acme", {"amount_micro": 10_000_000})
+    await analytics.drain()
+
+    by_event = [(e["event"], e["distinct_id"], e["properties"]) for e in posts[0]]
+    assert by_event[0][0] == "tool_called"
+    assert by_event[0][2]["$process_person_profile"] is False
+    assert by_event[0][2]["$geoip_disable"] is True
+
+    assert by_event[1][0] == "signup_completed"
+    assert by_event[1][2]["$process_person_profile"] is True
+    assert by_event[1][2]["$geoip_disable"] is True
+
+    assert by_event[2][:2] == ("topup_completed", "payer@b.c")
+    assert by_event[2][2]["$process_person_profile"] is True
+    assert by_event[2][2]["$geoip_disable"] is True
+
+    assert by_event[3][:2] == ("topup_completed", "org:11")
+    assert by_event[3][2]["$process_person_profile"] is False
+    assert by_event[3][2]["$geoip_disable"] is True
+
+
+async def test_flusher_reuses_one_http_client_across_batches_and_closes_it(enabled, monkeypatch):
+    monkeypatch.setattr(analytics, "_FLUSH_INTERVAL_S", 0.0)
+    clients: list[_FakeClient] = []
+    batches: list[int] = []
+
+    class _FakeClient:
+        def __init__(self, **kwargs):
+            self.closed = False
+            self.posts = 0
+            clients.append(self)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            self.closed = True
+
+        async def post(self, url, *, json):
+            assert not self.closed
+            self.posts += 1
+            batches.append(len(json["batch"]))
+
+    monkeypatch.setattr(analytics.httpx, "AsyncClient", _FakeClient)
+    for i in range(1200):
+        analytics.capture("a@b.c", "tool_called", {"i": i})
+    assert analytics._flusher is not None
+    await analytics._flusher
+
+    assert len(clients) == 1
+    assert clients[0].closed is True
+    assert clients[0].posts == 3
+    assert batches == [500, 500, 200]
+
+
 def test_build_id_prefers_setting_then_host_commit_then_version(monkeypatch):
     for name in analytics._COMMIT_ENV_NAMES:
         monkeypatch.delenv(name, raising=False)
@@ -187,6 +249,8 @@ def test_fault_payload_is_secret_minimal_and_truncated(enabled):
         "fault_type": "RuntimeError",
         "fault_occurrences": 1,
         "$lib": "treg-server",
+        "$process_person_profile": False,
+        "$geoip_disable": True,
         "build": analytics.build_id(),
         "archive_config": analytics.archive_config_id(),
     }

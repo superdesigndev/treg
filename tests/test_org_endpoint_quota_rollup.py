@@ -58,6 +58,8 @@ def test_burst_rolls_up_all_admissions_and_target_entries(telemetry):
         ],
         "targets_truncated": False,
         "$lib": "treg-server",
+        "$process_person_profile": False,
+        "$geoip_disable": True,
         "build": analytics.build_id(),
         "archive_config": analytics.archive_config_id(),
     }
