@@ -297,6 +297,9 @@ every field.
 - An unnamed one-person answer whose entries each hold a subject list with another spelling of the
   name (`Jane Doe`, `Janie Doe`) is taken for a list of people: one entry goes, the person stays.
 - The removed person named again elsewhere (another list, a note) with none of their identifiers stays.
+- Values not on the list: a person's row that holds only values not on the list stays, even when it
+  names them (two rows of Jane, one listed email; or a nameless row with the listed email cut beside
+  Jane's named row with another email). Only listing all of a person's values closes it.
 - An identifier written encoded (`jane%40example.com`, `&#64;`, `[at]`).
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
 - An identifier in an object key in another spelling than a value would have (a bare LinkedIn name as a
