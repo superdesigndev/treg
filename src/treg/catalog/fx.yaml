@@ -48,7 +48,7 @@ credit_rates_usd:
   valyu: {usd: 1.0, basis: "Pay-as-you-go replacement cost: $1 per credit. Subscription discounts and included credits do not reduce the stable shared-key replacement rate", source: "https://docs.valyu.ai/pricing", checked: "2026-09-30"}
   crawl4ai: {usd: 0.001, basis: "Prepaid packs from GET /v1/prices: $10 = 10,000, $25 = 27,500, $100 = 125,000 credits. Priced at the dearest, the $10 pack ($0.001 per credit), so a call never bills below what treg paid for its credits", source: "https://api.crawl4ai.com/v1/prices", checked: "2026-10-05"}
   firecrawl: {usd: 0.005, basis: "Public base-plan extra-credit rate: $5 / 1,000 credits = $0.005 per credit", source: "https://www.firecrawl.dev/pricing", checked: "2026-09-28"}
-  anchorbrowser: {usd: 1.00, basis: "Starter $50/mo for 50 credits = $1.00 per credit; overage is also $1.00 per credit", source: "https://docs.anchorbrowser.io/pricing", checked: "2026-11-26"}
+  anchorbrowser: {usd: 1.00, basis: "Starter $50/mo for 50 credits = $1.00 per credit; overage is also $1.00 per credit", source: "https://docs.anchorbrowser.io/pricing", checked: "2026-12-09"}
   scrapegraphai: {usd: 0.004, basis: "Acquired account rate: $4 / 1,000 credits = $0.004 per credit. Subscription versus one-time replenishment is not yet fixed, so this records the actual shared-account acquisition rate", source: "ScrapeGraphAI account purchase rate", checked: "2026-09-24"}
   descovo: {usd: 0.0198, basis: "Operator-supplied plan rate: $0.0198 per credit. Monthly plan credits; misses are free and every answer reports credits.charged", source: "Operator-supplied plan and https://descovo.com/pricing", checked: "2026-11-23"}
   millionphones: {usd: 0.0075, basis: "Operator-supplied negotiated rate: $0.0075 per credit. Credits never expire; misses, repeats and unknown verdicts are free", source: "Operator-supplied plan and https://millionphones.com/pricing", checked: "2026-11-24"}
@@ -128,7 +128,7 @@ unit_rates_usd:
   piapi:
     million_points: {usd: 0.1, basis: "PiAPI meters each task in points at 10,000,000 per dollar ($0.10 per million): the completed task body's data.meta.usage.consume is the charge, and the points consumed match PiAPI's published per-token USD rates for the models it passes through at cost. Rows read the points with a usage term that converts them to millions, so one point is never rounded to a whole micro-dollar", source: "https://piapi.ai/docs/gpt-image/gpt-image-api and live task bodies", checked: "2026-11-26"}
   anchorbrowser:
-    step: {usd: 0.05, basis: "An AI step costs $0.01, $0.05 or $0.10 by the tier of the model; the default model of Perform Web Task is in the $0.05 tier", source: "https://docs.anchorbrowser.io/pricing", checked: "2026-11-26"}
+    step: {usd: 0.05, basis: "An AI step costs $0.01, $0.05 or $0.10 by the tier of the model; the default model of Perform Web Task is in the $0.05 tier", source: "https://docs.anchorbrowser.io/pricing", checked: "2026-12-09"}
   tinyfish:
     step: {usd: 0.016, basis: "TinyFish Agent is billed at $0.016 for each agent step reported as num_of_steps on the terminal run", source: "https://www.tinyfish.ai/pricing", checked: "2026-09-23"}
   semrush:

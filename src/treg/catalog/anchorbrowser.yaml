@@ -2,7 +2,7 @@ provider: anchorbrowser
 source:
   docs: https://docs.anchorbrowser.io
   openapi: https://docs.anchorbrowser.io/openapi.yaml
-  curated: 2026-11-26
+  curated: 2026-12-09
 limits: "Web Unlocker: 2,000 requests a minute per key. Browser sessions: 25 concurrent and 25 created a minute on the Starter plan."
 pricing_url: https://docs.anchorbrowser.io/pricing
 proposed_capabilities:
@@ -15,11 +15,12 @@ proposed_capabilities:
   web.browser.screenshot: "Capture a browser session's screen"
   web.browser.click: "Click at a point in a browser session"
   web.browser.type: "Type text into a browser session"
+  web.unblock: "Fetch a page behind bot protection"
 defaults:
-  provenance: {source: docs, source_url: 'https://docs.anchorbrowser.io/pricing', checked: '2026-11-26', confidence: documented}
+  provenance: {source: docs, source_url: 'https://docs.anchorbrowser.io/pricing', checked: '2026-12-09', confidence: documented}
 endpoints:
   - id: anchorbrowser.web.browser.start
-    added: '2026-11-26'
+    added: '2026-12-09'
     capability: web.browser.start
     platform: web
     scope: own_account
@@ -84,6 +85,11 @@ endpoints:
               required: false
               properties:
                 active: {type: boolean, required: false, note: "patched Chromium build made to avoid bot detection; needs the Anchor proxy active", example: true}
+            keep_http_cache:
+              type: object
+              required: false
+              properties:
+                active: {type: boolean, required: false, default: false, note: "keeps the HTTP cache on; left out, the cache is off and every request carries Cache-Control: no-cache and Pragma: no-cache", example: true}
             adblock:
               type: object
               required: false
@@ -129,11 +135,11 @@ endpoints:
     test_request:
       body: {session: {initial_url: "https://example.com", timeout: {max_duration: 2, idle_timeout: 1}}}
     price: {value: '0.01', currency: credit, per: 1, unit: call, note: "charged for creating the browser; the running session then bills 0.05 credits per browser hour, and proxy data bills 8 credits per GB"}
-    provenance: {source: observed, source_url: 'https://docs.anchorbrowser.io/pricing', checked: '2026-11-26', confidence: verified}
+    provenance: {source: observed, source_url: 'https://docs.anchorbrowser.io/pricing', checked: '2026-12-09', confidence: verified}
     docs_url: https://docs.anchorbrowser.io/api-reference/browser-sessions/start-browser-session
 
   - id: anchorbrowser.web.browser.detail
-    added: '2026-11-26'
+    added: '2026-12-09'
     kind: utility
     capability: web.browser.detail
     platform: web
@@ -149,7 +155,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/browser-sessions/get-browser-session
 
   - id: anchorbrowser.web.browser.end
-    added: '2026-11-26'
+    added: '2026-12-09'
     kind: utility
     capability: web.browser.end
     platform: web
@@ -165,7 +171,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/browser-sessions/end-browser-session
 
   - id: anchorbrowser.web.browser.list
-    added: '2026-11-26'
+    added: '2026-12-09'
     kind: utility
     capability: web.browser.list
     platform: web
@@ -180,7 +186,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/browser-sessions/list-all-sessions-status
 
   - id: anchorbrowser.web.browser.navigate
-    added: '2026-11-26'
+    added: '2026-12-09'
     capability: web.browser.navigate
     platform: web
     scope: own_account
@@ -193,11 +199,11 @@ endpoints:
         sessionId: {type: string, required: true, note: "the id the start endpoint returned", example: "6508cbaa-3a29-4b26-8112-5812db3293cc"}
       body:
         url: {type: string, required: true, note: "fully qualified, with the scheme", example: "https://example.com"}
-    price: {value: '0', currency: USD, unit: call, note: "the session's browser time is billed by the session"}
+    price: {value: '0', currency: USD, unit: call, note: "the session bills its browser time and the data the page loads"}
     docs_url: https://docs.anchorbrowser.io/api-reference/os-level-control/navigate-to-url
 
   - id: anchorbrowser.web.browser.screenshot
-    added: '2026-11-26'
+    added: '2026-12-09'
     capability: web.browser.screenshot
     platform: web
     scope: own_account
@@ -213,7 +219,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/os-level-control/take-screenshot
 
   - id: anchorbrowser.web.browser.click
-    added: '2026-11-26'
+    added: '2026-12-09'
     capability: web.browser.click
     platform: web
     scope: own_account
@@ -232,7 +238,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/os-level-control/mouse-click
 
   - id: anchorbrowser.web.browser.type
-    added: '2026-11-26'
+    added: '2026-12-09'
     capability: web.browser.type
     platform: web
     scope: own_account
@@ -250,7 +256,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/os-level-control/type-text
 
   - id: anchorbrowser.web.agent.run
-    added: '2026-11-26'
+    added: '2026-12-09'
     capability: web.agent.run
     platform: web
     scope: own_account
@@ -264,7 +270,7 @@ endpoints:
       body:
         prompt: {type: string, required: true, note: "the task to complete", example: "Return the main heading of this page."}
         url: {type: string, required: false, note: "page to start from", example: "https://example.com"}
-        max_steps: {type: integer, required: false, default: 200, note: "upper limit on the agent's steps; each step is billed", example: 5}
+        max_steps: {type: integer, required: false, default: 200, note: "upper limit on the agent's steps; each step is billed, and a task limited to 1 step reported and billed 2", example: 5}
         output_schema: {type: object, required: false, note: "JSON Schema the result must match", example: {type: object, properties: {heading: {type: string}}}}
         agent: {type: string, required: false, default: browser-use, enum: [browser-use, openai-cua, gemini-computer-use, anthropic-cua, yutori, jev], example: "browser-use"}
         provider: {type: string, required: false, enum: [openai, gemini, groq, azure, xai], example: "openai"}
@@ -273,14 +279,14 @@ endpoints:
     test_request:
       body: {url: "https://example.com", prompt: "Return the main heading of this page.", max_steps: 5}
     price: {value: '0.05', currency: credit, per: 1, unit: step, note: "a step costs 0.01, 0.05 or 0.10 credits by the model's tier, and the default model is in the 0.05 tier; the task's browser adds 0.01 credits plus 0.05 credits per browser hour"}
-    provenance: {source: observed, source_url: 'https://docs.anchorbrowser.io/pricing', checked: '2026-11-26', confidence: verified}
+    provenance: {source: observed, source_url: 'https://docs.anchorbrowser.io/pricing', checked: '2026-12-09', confidence: verified}
     reserve: {rows: {param: body.max_steps, default: {value: 200, source: docs}, max: 200}}
     settle: {reported: {path: response.steps, unit: step}}
     expect: {path: response.status, op: equals, value: success}
     docs_url: https://docs.anchorbrowser.io/api-reference/ai-tools/perform-web-task
 
   - id: anchorbrowser.web.screenshot
-    added: '2026-11-26'
+    added: '2026-12-09'
     capability: web.screenshot
     platform: web
     scope: own_account
@@ -288,7 +294,7 @@ endpoints:
     path: /v1/tools/screenshot
     name: "Screenshot a web page"
     summary: "Capture a rendered web page as an image in one call, at the viewport size you set or at full page height"
-    note: "The answer is the image itself as binary, not a JSON envelope. The browser session the call opens stays running after the answer until its idle timeout, and that time is billed."
+    note: "The answer is the image itself as binary, not a JSON envelope. Its bytes are JPEG while Content-Type says image/png: read the format from the bytes. The browser session the call opens stays running after the answer until its idle timeout, and that time is billed."
     input:
       body:
         url: {type: string, required: true, note: "fully qualified, with the scheme", example: "https://example.com"}
@@ -301,11 +307,12 @@ endpoints:
     test_request:
       body: {url: "https://example.com", width: 1280, height: 800}
     price: {value: '0.01', currency: credit, per: 1, unit: call, note: "charged for the browser the call opens; its running time adds 0.05 credits per browser hour"}
-    provenance: {source: observed, source_url: 'https://docs.anchorbrowser.io/pricing', checked: '2026-11-26', confidence: verified}
+    provenance: {source: observed, source_url: 'https://docs.anchorbrowser.io/pricing', checked: '2026-12-09', confidence: verified}
     docs_url: https://docs.anchorbrowser.io/api-reference/tools/screenshot-webpage
 
-  - id: anchorbrowser.web.extract
-    capability: web.extract
+  - id: anchorbrowser.web.unblock
+    added: '2026-12-09'
+    capability: web.unblock
     platform: web
     domain: extract
     scope: any_account
@@ -325,12 +332,12 @@ endpoints:
     test_request:
       body: {url: "https://example.com"}
     price: {value: '0.005', currency: credit, per: 1, unit: call, note: "charged per 200 answer; 4xx and 5xx answers are free"}
-    provenance: {source: observed, source_url: 'https://docs.anchorbrowser.io/api-reference/tools/web-unlocker', checked: '2026-11-26', confidence: verified}
+    provenance: {source: observed, source_url: 'https://docs.anchorbrowser.io/api-reference/tools/web-unlocker', checked: '2026-12-09', confidence: verified}
     miss: {status: [422], means: "the URL could not be reached, its hostname did not resolve, or the challenge could not be solved"}
     docs_url: https://docs.anchorbrowser.io/api-reference/tools/web-unlocker
-    added: '2026-11-26'
 
   - id: anchorbrowser.account.usage
+    added: '2026-12-09'
     kind: account
     domain: account
     capability: account.usage
@@ -344,4 +351,3 @@ endpoints:
       queryParams: {}
     price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.anchorbrowser.io/api-reference/billing/get-billing-info
-    added: '2026-11-26'
