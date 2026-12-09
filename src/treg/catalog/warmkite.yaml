@@ -1,0 +1,382 @@
+# Warmkite: LinkedIn outreach for AI agents. The agent connects the user's own LinkedIn account
+# once (a sign-in link), then runs one campaign on it: invites, a first message after accept and up
+# to two follow-ups, at a human pace (daily caps, working hours, one fixed IP per account). Replies
+# come back as threads the agent reads and answers.
+#
+# Every row is about the CALLING team's own Warmkite workspace, kept apart on treg's shared key by
+# the per-team code in `client_header` (relay rewrite 6): Warmkite keys all data by that code. On a
+# team's own key the key itself names the workspace and the header is ignored. Answers are private
+# to the team (campaign texts, contacts, LinkedIn messages), so nothing is cached or retained.
+#
+# Testing: only the five endpoints that work without a signed-in LinkedIn account carry a
+# test_request (connect, status, campaign.list, threads.list, usage.get). Every other endpoint
+# acts on, or reads from, the caller's connected LinkedIn account and answers 409 no_account on a
+# fresh test key, like other connected-account providers (postiz, slack, x post.create).
+#
+# Billing: add_contacts and message.reply report their exact charge in `charge_usd`; every other
+# row is free. A contact is charged once, when it is added (15 cents, covering its invite, first
+# message and follow-ups). Sending months ($3 each, the account's dedicated IP) are charged upfront
+# at add time: enough months for the whole queue's worst-case finish. Adds that fit inside the paid
+# months pay contacts only. Nothing is sent after the paid months end. Removing a contact
+# not yet invited turns its cost into credit that later charges use first.
+provider: warmkite
+source:
+  docs: https://github.com/Velu-ai/warmkite-skill/blob/main/API.md
+  openapi: null
+  curated: '2026-12-09'
+pricing_url: https://warmkite.com/#pricing
+client_header: x-velu-client
+limits: >-
+  One LinkedIn account per workspace. Up to 500 contacts per add_contacts call. Sending follows
+  LinkedIn-safe daily caps that ramp up over the account's first weeks (invites: 5 a day in week 1,
+  10 in week 2, 15 in week 3, then 15 to 25), on weekdays in the account's working hours.
+defaults:
+  provenance: {source: docs, source_url: 'https://warmkite.com/#pricing', checked: '2026-12-09', confidence: documented}
+  platform: linkedin
+  scope: any_account
+  people_data: true
+  cache: forbidden
+  response_retention: forbidden
+  docs_url: https://github.com/Velu-ai/warmkite-skill/blob/main/API.md
+  error: {when: {path: response.error, op: present}}
+proposed_capabilities:
+  linkedin.account.connect: "Connect your LinkedIn account for outreach"
+  linkedin.account.status: "Check your outreach account's health and daily sending"
+  linkedin.account.disconnect: "Disconnect your outreach LinkedIn account"
+  linkedin.campaign.create: "Create a LinkedIn outreach campaign"
+  linkedin.campaign.update: "Change a campaign's message texts and cadence"
+  linkedin.campaign.add_contacts: "Add people to a LinkedIn outreach campaign"
+  linkedin.campaign.quote: "Price adding people to a LinkedIn campaign before doing it"
+  linkedin.campaign.get: "Get a campaign's progress, accept and reply rates"
+  linkedin.campaign.list: "List your LinkedIn outreach campaigns"
+  linkedin.campaign.pause: "Pause a LinkedIn outreach campaign"
+  linkedin.campaign.resume: "Resume a paused LinkedIn outreach campaign"
+  linkedin.contacts.list: "List a campaign's contacts and where each one is"
+  linkedin.contacts.update: "Set one contact's own message texts"
+  linkedin.contacts.remove: "Remove contacts not yet invited from a campaign"
+  linkedin.threads.list: "List LinkedIn conversations where someone replied"
+  linkedin.thread.get: "Read one LinkedIn conversation"
+  linkedin.message.reply: "Reply in a LinkedIn conversation"
+  linkedin.usage.get: "See what your outreach has been charged"
+proposed_people_data:
+  linkedin.account.connect: false
+  linkedin.account.status: false
+  linkedin.account.disconnect: false
+  linkedin.campaign.create: false
+  linkedin.campaign.update: false
+  linkedin.campaign.add_contacts: true
+  linkedin.campaign.quote: true
+  linkedin.campaign.get: false
+  linkedin.campaign.list: false
+  linkedin.campaign.pause: false
+  linkedin.campaign.resume: false
+  linkedin.contacts.list: true
+  linkedin.contacts.update: true
+  linkedin.contacts.remove: true
+  linkedin.threads.list: true
+  linkedin.thread.get: true
+  linkedin.message.reply: true
+  linkedin.usage.get: false
+endpoints:
+  # --- Account -------------------------------------------------------------------------------------
+  - id: warmkite.linkedin.account.connect
+    added: '2026-12-09'
+    capability: linkedin.account.connect
+    kind: action
+    people_data: false
+    method: POST
+    path: /v1/linkedin.account.connect
+    name: "Connect your LinkedIn account for outreach (sign-in link)"
+    summary: "Get a one-hour sign-in link for the user to connect their own LinkedIn account; set the account's timezone and working hours"
+    note: "Give connect_url to the user: they sign in to LinkedIn on that page and enter any code LinkedIn asks for. Then poll account.status until status is connected."
+    input:
+      bodyType: json
+      body:
+        timezone: {type: string, required: false, note: "IANA timezone of the account owner; sending happens in their working hours", example: "Asia/Kolkata"}
+        work_start: {type: string, required: false, default: "09:00", note: "HH:MM local", example: "09:00"}
+        work_end: {type: string, required: false, default: "17:00", note: "HH:MM local", example: "17:00"}
+    test_request: {body: {timezone: "Asia/Kolkata"}}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.account.status
+    added: '2026-12-09'
+    capability: linkedin.account.status
+    kind: data
+    people_data: false
+    method: POST
+    path: /v1/linkedin.account.status
+    name: "Check your outreach LinkedIn account and today's sending"
+    summary: "Get the connected account's status (connected, needs_reconnect, paused, disconnected), paid-until date, queue size, projected finish and today's caps and sends"
+    test_request: {body: {}}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.account.disconnect
+    added: '2026-12-09'
+    capability: linkedin.account.disconnect
+    kind: action
+    people_data: false
+    method: POST
+    path: /v1/linkedin.account.disconnect
+    name: "Disconnect your outreach LinkedIn account"
+    summary: "Disconnect the LinkedIn account and delete its stored email, password and session; contacts still queued become credit. With delete_data, also erase contacts, conversations and campaigns"
+    input:
+      bodyType: json
+      body:
+        delete_data: {type: boolean, required: false, note: "also erase the contacts, conversations, messages and campaigns of this and earlier disconnected accounts; billing totals are kept", example: false}
+    price: {value: '0', currency: USD, unit: call}
+
+  # --- Campaign ------------------------------------------------------------------------------------
+  - id: warmkite.linkedin.campaign.create
+    added: '2026-12-09'
+    capability: linkedin.campaign.create
+    kind: action
+    people_data: false
+    method: POST
+    path: /v1/linkedin.campaign.create
+    name: "Create a LinkedIn outreach campaign with follow-ups"
+    summary: "Create the campaign: invite note, first message after accept, up to two follow-ups and their delays. Texts take {{first_name}}, {{company}} and {{why_now}}"
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, example: "DevRel leads"}
+        message1: {type: string, required: true, note: "sent after the invite is accepted", example: "Hi {{first_name}}, saw {{why_now}}. Worth a quick chat?"}
+        invite_note: {type: string, required: false, maxLength: 200, note: "LinkedIn free accounts allow a few notes a month; without quota the invite goes without a note", example: "Hi {{first_name}}, {{why_now}}"}
+        followup1: {type: string, required: false, example: "Following up, {{first_name}}."}
+        followup2: {type: string, required: false, example: "Last note from me."}
+        message1_after_days: {type: integer, required: false, min: 0, example: 0}
+        followup1_after_days: {type: integer, required: false, min: 1, example: 3}
+        followup2_after_days: {type: integer, required: false, min: 1, example: 4}
+        withdraw_after_days: {type: integer, required: false, min: 1, note: "withdraw an invite not accepted after this many days", example: 21}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.campaign.update
+    added: '2026-12-09'
+    capability: linkedin.campaign.update
+    kind: action
+    people_data: false
+    method: POST
+    path: /v1/linkedin.campaign.update
+    name: "Change a LinkedIn campaign's texts and cadence"
+    summary: "Update the campaign's texts or delays; changes apply to steps not yet sent"
+    input:
+      bodyType: json
+      body:
+        campaign_id: {type: integer, required: false, note: "default: the workspace's campaign", example: 1}
+        name: {type: string, required: false, example: "DevRel leads"}
+        message1: {type: string, required: false, example: "Hi {{first_name}}"}
+        invite_note: {type: string, required: false, maxLength: 200, example: "Hi {{first_name}}"}
+        followup1: {type: string, required: false, example: "Following up."}
+        followup2: {type: string, required: false, example: "Last note."}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.campaign.quote
+    added: '2026-12-09'
+    capability: linkedin.campaign.quote
+    kind: utility
+    method: POST
+    path: /v1/linkedin.campaign.quote
+    name: "Price adding people to a LinkedIn campaign (free)"
+    summary: "Get the exact cost of an add_contacts call, after duplicates, skips, sending months and credit, without adding or charging anything"
+    note: "Send the same body you will send to add_contacts; its charge_usd is what add_contacts will charge if nothing changes in between. Use it as add_contacts' max_charge_usd."
+    input:
+      bodyType: json
+      body:
+        campaign_id: {type: integer, required: false, example: 1}
+        contacts:
+          type: array
+          required: true
+          note: "1-500 items, as for add_contacts"
+          items: {type: object}
+          example: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.campaign.add_contacts
+    added: '2026-12-09'
+    capability: linkedin.campaign.add_contacts
+    kind: action
+    method: POST
+    path: /v1/linkedin.campaign.add_contacts
+    name: "Add people to a LinkedIn outreach campaign (15¢ per contact)"
+    summary: "Queue LinkedIn profiles for invites and messages, each with a first name, company, signal and why-now line; returns the charge, skipped profiles and projected finish"
+    note: "Call campaign.quote with the same body first and show the user its charge_usd. Needs a connected account (409 otherwise). A profile already in any campaign of the workspace is skipped and not charged."
+    input:
+      bodyType: json
+      body:
+        campaign_id: {type: integer, required: false, example: 1}
+        contacts:
+          type: array
+          required: true
+          note: "1-500 items: {profile_url, first_name, company, signal, why_now, texts?: {invite_note, message1, followup1, followup2}}"
+          items: {type: object}
+          example: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]
+        max_charge_usd: {type: number, required: true, min: 0.15, max: 100, note: "the cap on this call's cost, in USD: 15 cents per contact, plus $3 for each sending month the queue needs beyond the paid ones (campaign.quote gives the exact figure). Above it the call answers 400 over_max_charge with the exact cost, and nothing is added or charged", example: 10}
+    price: {value: '0.15', currency: USD, per: 1, unit: item, display: {unit: contact, value: '0.15', variable: true}, note: "per contact added; skipped profiles are free. Adds $3 for each sending month the queue's worst-case finish needs beyond the paid months, charged upfront (about 1 month for a few contacts, 2 for 100-150). Credit from removed contacts is used first. The answer's charge_usd is the bill, never above max_charge_usd."}
+    # The charge depends on the account's queue and paid period, so the caller names a cap that
+    # Warmkite enforces; treg holds the cap and settles the reported charge.
+    reserve: {money: {param: body.max_charge_usd, max: '100'}}
+    settle: {reported: {path: response.charge_usd, unit: usd}}
+
+  - id: warmkite.linkedin.campaign.get
+    added: '2026-12-09'
+    capability: linkedin.campaign.get
+    kind: data
+    people_data: false
+    method: POST
+    path: /v1/linkedin.campaign.get
+    name: "Get a LinkedIn campaign's progress and accept/reply rates"
+    summary: "Get the campaign with contact counts by state and accept and reply rates by signal"
+    input:
+      bodyType: json
+      body:
+        campaign_id: {type: integer, required: false, example: 1}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.campaign.list
+    added: '2026-12-09'
+    capability: linkedin.campaign.list
+    kind: data
+    people_data: false
+    method: POST
+    path: /v1/linkedin.campaign.list
+    name: "List your LinkedIn outreach campaigns"
+    summary: "List the workspace's campaigns with status and texts"
+    test_request: {body: {}}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.campaign.pause
+    added: '2026-12-09'
+    capability: linkedin.campaign.pause
+    kind: action
+    people_data: false
+    method: POST
+    path: /v1/linkedin.campaign.pause
+    name: "Pause a LinkedIn outreach campaign"
+    summary: "Stop sending invites and messages for the campaign until it is resumed"
+    input:
+      bodyType: json
+      body:
+        campaign_id: {type: integer, required: false, example: 1}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.campaign.resume
+    added: '2026-12-09'
+    capability: linkedin.campaign.resume
+    kind: action
+    people_data: false
+    method: POST
+    path: /v1/linkedin.campaign.resume
+    name: "Resume a paused LinkedIn outreach campaign"
+    summary: "Start sending again for a paused campaign"
+    input:
+      bodyType: json
+      body:
+        campaign_id: {type: integer, required: false, example: 1}
+    price: {value: '0', currency: USD, unit: call}
+
+  # --- Contacts ------------------------------------------------------------------------------------
+  - id: warmkite.linkedin.contacts.list
+    added: '2026-12-09'
+    capability: linkedin.contacts.list
+    kind: data
+    method: POST
+    path: /v1/linkedin.contacts.list
+    name: "List a LinkedIn campaign's contacts and their step"
+    summary: "List contacts with their state (queued, invited, accepted, messaged, replied), texts and the time of each step"
+    input:
+      bodyType: json
+      body:
+        campaign_id: {type: integer, required: false, example: 1}
+        state: {type: string, required: false, note: "e.g. QUEUED, INVITED, ACCEPTED, REPLIED", example: "ACCEPTED"}
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 500, example: 10}
+        offset: {type: integer, required: false, min: 0, example: 0}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.contacts.update
+    added: '2026-12-09'
+    capability: linkedin.contacts.update
+    kind: action
+    method: POST
+    path: /v1/linkedin.contacts.update
+    name: "Set one LinkedIn contact's own message texts"
+    summary: "Give one contact its own invite note, first message or follow-ups for steps not yet sent; an empty text goes back to the campaign's"
+    input:
+      bodyType: json
+      body:
+        profile_url: {type: string, required: true, example: "https://www.linkedin.com/in/williamhgates"}
+        texts: {type: object, required: true, note: "keys invite_note, message1, followup1, followup2", example: {message1: "Hi Bill"}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "the profile is not in the campaign"}
+
+  - id: warmkite.linkedin.contacts.remove
+    added: '2026-12-09'
+    capability: linkedin.contacts.remove
+    kind: action
+    method: POST
+    path: /v1/linkedin.contacts.remove
+    name: "Remove LinkedIn contacts not yet invited (refund as credit)"
+    summary: "Remove contacts that have not been invited yet; their cost becomes credit for later charges"
+    input:
+      bodyType: json
+      body:
+        profile_urls: {type: array, required: true, items: {type: string}, example: ["https://www.linkedin.com/in/williamhgates"]}
+    price: {value: '0', currency: USD, unit: call}
+
+  # --- Conversations -------------------------------------------------------------------------------
+  - id: warmkite.linkedin.threads.list
+    added: '2026-12-09'
+    capability: linkedin.threads.list
+    kind: data
+    method: POST
+    path: /v1/linkedin.threads.list
+    name: "List LinkedIn conversations where a contact replied"
+    summary: "List conversations with a reply: the contact, their campaign state, unread flag and the last message"
+    input:
+      bodyType: json
+      body:
+        unread_only: {type: boolean, required: false, example: true}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 50, example: 10}
+    test_request: {body: {limit: 1}}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: warmkite.linkedin.thread.get
+    added: '2026-12-09'
+    capability: linkedin.thread.get
+    kind: data
+    method: POST
+    path: /v1/linkedin.thread.get
+    name: "Read one LinkedIn conversation"
+    summary: "Get every message of a conversation, oldest first, and mark it read"
+    input:
+      bodyType: json
+      body:
+        thread_id: {type: integer, required: true, example: 1}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no such conversation in the workspace"}
+
+  - id: warmkite.linkedin.message.reply
+    added: '2026-12-09'
+    capability: linkedin.message.reply
+    kind: action
+    method: POST
+    path: /v1/linkedin.message.reply
+    name: "Reply in a LinkedIn conversation (5¢)"
+    summary: "Queue a reply in a conversation; it goes out in the account's next sending window"
+    input:
+      bodyType: json
+      body:
+        thread_id: {type: integer, required: true, example: 1}
+        text: {type: string, required: true, minLength: 1, maxLength: 8000, example: "Thanks! Does Tuesday work?"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call, note: "credit from removed contacts is used first; the answer's charge_usd is the bill"}
+    settle: {reported: {path: response.charge_usd, unit: usd}}
+
+  - id: warmkite.linkedin.usage.get
+    added: '2026-12-09'
+    capability: linkedin.usage.get
+    kind: data
+    people_data: false
+    method: POST
+    path: /v1/linkedin.usage.get
+    name: "See what your LinkedIn outreach has been charged"
+    summary: "Get contacts, sending months and replies charged, the total billed and credit left"
+    test_request: {body: {}}
+    price: {value: '0', currency: USD, unit: call}

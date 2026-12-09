@@ -2370,6 +2370,36 @@ JUSTONEAPI = OAuthProvider(
     probe_path="/api/tiktok/get-user-detail/v1?uniqueId=tiktok",
 )
 
+WARMKITE = OAuthProvider(
+    service="warmkite",
+    display_name="Warmkite",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="wk_…",
+    # Bearer. A made-up or missing key answers 401 {"error": {"code": "unauthorized"}} on the probe.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://warmkite.com",
+    setup_action_label="Get a Warmkite API key",
+    setup_steps=(
+        "Warmkite is sold through treg; most teams call it on treg's key and need no key of their own.",
+        "For your own key, email aravind@veludocs.com.",
+    ),
+    setup_note=(
+        "Adding contacts costs 15 cents each (plus $3 per extra 30 days of sending when the queue "
+        "outgrows the paid period); a reply costs 5 cents; everything else is free. "
+        "Connecting checks the free key-check endpoint."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Run LinkedIn outreach from your agent: invites, messages, follow-ups and replies on your own account.",
+    base_url="https://api.warmkite.com",
+    docs_url="https://github.com/Velu-ai/warmkite-skill/blob/main/API.md",
+    probe_path="/v1/account",  # free: checks the key, spends nothing
+)
+
 SCRAPECREATORS = OAuthProvider(
     service="scrapecreators",
     display_name="ScrapeCreators",
@@ -4835,7 +4865,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, WARMKITE,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
