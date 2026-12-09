@@ -68,7 +68,7 @@ endpoints:
             video_urls: {type: array, items: {type: string}, required: false, note: "Up to 3 public video URLs. The path must end in .mp4 or .mov (Seedance checks the extension, not Content-Type). `treg host <file>` prints a URL that satisfies this."}
             audio_urls: {type: array, items: {type: string}, required: false, note: "Up to 3 public audio URLs, 15 s total. The path must end in .mp3 or .wav (Seedance checks the extension, not Content-Type). `treg host <file>` prints a URL that satisfies this."}
             mode: {type: string, required: false, enum: [text_to_video, first_last_frames, omni_reference], note: "PiAPI detects the mode from the supplied references when it is omitted. omni_reference takes image, video and audio references, and is the mode for video editing and extension."}
-            omni_reference_task_type: {type: string, required: false, enum: [auto, reference, edit, extend], note: "Declares the omni_reference task so PiAPI checks its requirements at submission. edit needs a 4-30 s source in video_urls, aspect_ratio adaptive and duration -1; extend needs a source in video_urls and aspect_ratio adaptive, and duration is the output length."}
+            omni_reference_task_type: {type: string, required: false, default: auto, enum: [auto, reference, edit, extend], note: "Declares the omni_reference task so PiAPI checks its requirements at submission. edit needs a 4-30 s source in video_urls, aspect_ratio adaptive and duration -1; extend needs a source in video_urls and aspect_ratio adaptive, and duration is the output length."}
       bodyType: json
     test_request:
       body: {model: seedance, task_type: seedance-2.5, input: {prompt: "A paper boat drifts across a quiet pond at sunrise.", duration: 5, resolution: 480p, aspect_ratio: "16:9"}}
@@ -78,6 +78,9 @@ endpoints:
         - {when: {body.input.resolution: 480p, body.input.duration: -1}, value: 6.75}
         - {when: {body.input.resolution: 720p, body.input.duration: -1}, value: 15.75}
         - {when: {body.input.resolution: 1080p, body.input.duration: -1}, value: 36.0}
+        - {when: {body.input.resolution: 480p, body.input.duration: 5, body.input.omni_reference_task_type: edit}, value: 6.75}
+        - {when: {body.input.resolution: 720p, body.input.duration: 5, body.input.omni_reference_task_type: edit}, value: 15.75}
+        - {when: {body.input.resolution: 1080p, body.input.duration: 5, body.input.omni_reference_task_type: edit}, value: 36.0}
         - {when: {body.input.resolution: 480p}, value: 0.15, times: body.input.duration, times_min: 5}
         - {when: {body.input.resolution: 720p}, value: 0.35, times: body.input.duration, times_min: 5}
         - {when: {body.input.resolution: 1080p}, value: 0.80, times: body.input.duration, times_min: 5}
@@ -120,7 +123,7 @@ endpoints:
             video_urls: {type: array, items: {type: string}, required: false, note: "Up to 3 public video URLs. The path must end in .mp4 or .mov (Seedance checks the extension, not Content-Type). `treg host <file>` prints a URL that satisfies this."}
             audio_urls: {type: array, items: {type: string}, required: false, note: "Up to 3 public audio URLs, 15 s total. The path must end in .mp3 or .wav (Seedance checks the extension, not Content-Type). `treg host <file>` prints a URL that satisfies this."}
             mode: {type: string, required: false, enum: [text_to_video, first_last_frames, omni_reference], note: "PiAPI detects the mode from the supplied references when it is omitted. omni_reference takes image, video and audio references, and is the mode for video editing and extension."}
-            omni_reference_task_type: {type: string, required: false, enum: [auto, reference, edit, extend], note: "Declares the omni_reference task so PiAPI checks its requirements at submission. edit needs a 4-30 s source in video_urls, aspect_ratio adaptive and duration -1; extend needs a source in video_urls and aspect_ratio adaptive, and duration is the output length."}
+            omni_reference_task_type: {type: string, required: false, default: auto, enum: [auto, reference, edit, extend], note: "Declares the omni_reference task so PiAPI checks its requirements at submission. edit needs a 4-30 s source in video_urls, aspect_ratio adaptive and duration -1; extend needs a source in video_urls and aspect_ratio adaptive, and duration is the output length."}
             auto_upload_assets: {type: boolean, required: false, note: "Send false for a video edit (input.omni_reference_task_type edit) on this row: PiAPI then keeps the source video URL directly readable, and it measures the source duration to reserve credits."}
       bodyType: json
     test_request:
@@ -131,6 +134,9 @@ endpoints:
         - {when: {body.input.resolution: 480p, body.input.duration: -1}, value: 7.425}
         - {when: {body.input.resolution: 720p, body.input.duration: -1}, value: 17.325}
         - {when: {body.input.resolution: 1080p, body.input.duration: -1}, value: 39.6}
+        - {when: {body.input.resolution: 480p, body.input.duration: 5, body.input.omni_reference_task_type: edit}, value: 7.425}
+        - {when: {body.input.resolution: 720p, body.input.duration: 5, body.input.omni_reference_task_type: edit}, value: 17.325}
+        - {when: {body.input.resolution: 1080p, body.input.duration: 5, body.input.omni_reference_task_type: edit}, value: 39.6}
         - {when: {body.input.resolution: 480p}, value: 0.165, times: body.input.duration, times_min: 5}
         - {when: {body.input.resolution: 720p}, value: 0.385, times: body.input.duration, times_min: 5}
         - {when: {body.input.resolution: 1080p}, value: 0.88, times: body.input.duration, times_min: 5}
