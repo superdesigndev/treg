@@ -2399,6 +2399,38 @@ SCRAPECREATORS = OAuthProvider(
     token_verify_field="creditCount",
 )
 
+PROSPY = OAuthProvider(
+    service="prospy",
+    display_name="Prospy",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="psy_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://prospy.io/integrations/api",
+    setup_action_label="Get your Prospy API key",
+    setup_steps=(
+        "Sign in to Prospy on a Pro or Agency plan (starts with a 7-day trial).",
+        "Open Integrations -> API & MCP and create a read or full-scope API key.",
+        "Copy the key (psy_live_...) — it is shown once.",
+    ),
+    setup_note=(
+        "API calls are included in your Pro ($99/mo, 120 req/min) or Agency ($299/mo, 300 req/min) plan. "
+        "Read-scope keys allow GET requests only; full-scope keys allow writes within your project role."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Social listening and lead finding across X, Reddit, Hacker News, Bluesky, YouTube, "
+        "LinkedIn and 6 more platforms, with AI scoring and Google-ranking thread flags."
+    ),
+    base_url="https://prospy.io/api/v1",
+    docs_url="https://prospy.io/docs/api",
+    probe_path="/me",  # free; invalid or revoked key answers 401, inactive or Starter plan answers 403
+)
+
 
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
@@ -4835,7 +4867,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, PROSPY,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,

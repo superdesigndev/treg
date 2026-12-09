@@ -1,0 +1,391 @@
+# Every endpoint acts on the connected Prospy account's projects, keywords and mentions,
+# so every row is scope own_account and treg never serves it on its own key.
+#
+# Typical agent flow: call prospy.web.listening.projects.list to get a projectId, then search
+# scored mentions with prospy.web.mentions.search (filtering by intent, minLeadScore, platforms
+# or ranksOnGoogle), read individual threads with prospy.web.mention.detail, and triage them
+# with update/dismiss/translate.
+#
+# DELIBERATELY ABSENT (all 26 remaining routes are in the published OpenAPI 3.1 spec):
+# PATCH /projects/{projectId} (project/digest/public-page admin), keyword-groups CRUD (4),
+# categories CRUD (4), saved-views CRUD (4), alerts CRUD and test (5), and webhooks CRUD,
+# secret rotation, deliveries, replay and test (8).
+provider: prospy
+source:
+  docs: https://prospy.io/docs/api
+  openapi: https://prospy.io/api/v1/openapi.json
+  curated: 2026-12-09
+limits: "120 requests a minute on Pro, 300 on Agency; shared per user across all API keys and MCP"
+pricing_url: https://prospy.io/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://prospy.io/pricing', checked: '2026-12-09', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's Pro ($99/mo) or Agency ($299/mo) plan"}
+
+proposed_capabilities:
+  web.listening.projects.list: "List the social listening projects your account can access"
+  web.listening.project.create: "Create a social listening project and start its first scan"
+  web.listening.project.detail: "Get one social listening project's settings and role"
+  web.mentions.analytics: "Aggregate mention volume and sentiment over a date range"
+  web.mentions.search: "Search and filter scored social mentions with cursor pagination"
+  web.mention.detail: "Get one social mention with AI scores and Google rank"
+  web.mention.update: "Update a mention's triage status, feedback or category"
+  web.mention.dismiss: "Delete and block an irrelevant mention and optionally its author"
+  web.mention.translate: "Translate a mention into English"
+  web.listening.keywords.list: "List a project's monitored keywords and matching settings"
+  web.listening.keyword.create: "Add a monitored keyword to a project"
+  web.listening.keyword.update: "Update a monitored keyword's platforms, aliases or exclusions"
+  web.listening.keyword.delete: "Delete a monitored keyword from a project"
+
+proposed_people_data:
+  web.listening.projects.list: false
+  web.listening.project.create: false
+  web.listening.project.detail: false
+  web.mentions.analytics: true
+  web.mentions.search: true
+  web.mention.detail: true
+  web.mention.update: true
+  web.mention.dismiss: false
+  web.mention.translate: true
+  web.listening.keywords.list: false
+  web.listening.keyword.create: false
+  web.listening.keyword.update: false
+  web.listening.keyword.delete: false
+
+endpoints:
+  - id: prospy.account.identity
+    added: '2026-12-09'
+    capability: account.identity
+    platform: account
+    scope: own_account
+    kind: account
+    method: GET
+    path: /me
+    name: "Connected Prospy user identity"
+    summary: "Get the authenticated API key's user identifier and actor context"
+    people_data: false
+    test_request: {queryParams: {}}
+    docs_url: https://prospy.io/docs/api#get-me
+
+  - id: prospy.web.listening.projects.list
+    added: '2026-12-09'
+    capability: web.listening.projects.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /projects
+    name: "List your Prospy projects"
+    summary: "List every Prospy project the API key can access, with project IDs, settings and caller role"
+    test_request: {queryParams: {}}
+    docs_url: https://prospy.io/docs/api#list-projects
+
+  - id: prospy.web.listening.project.create
+    added: '2026-12-09'
+    capability: web.listening.project.create
+    platform: web
+    scope: own_account
+    kind: action
+    method: POST
+    path: /projects
+    name: "Create a Prospy project"
+    summary: "Create a social listening project with optional brand and competitor keywords and start its first scan"
+    note: "Requires a full-scope key; counts against the plan's project limit (3 on Pro, 10 on Agency). Send Idempotency-Key header to retry safely within 24 hours."
+    input:
+      body:
+        name: {type: string, required: true, minLength: 1, maxLength: 200, note: "product or company name; placeholder names are rejected", example: "Acme Analytics"}
+        url: {type: string, required: false, format: url, note: "product website URL (http or https)", example: "https://acme.example"}
+        timezone: {type: string, required: false, minLength: 1, maxLength: 100, note: "IANA timezone name", example: "UTC"}
+        brandKeywords: {type: array, required: false, maxItems: 100, items: {type: string, minLength: 1, maxLength: 200}, note: "brand and product phrases added to the Brand group", example: ["Acme Analytics"]}
+        competitorKeywords: {type: array, required: false, maxItems: 100, items: {type: string, minLength: 1, maxLength: 200}, note: "competitor phrases added to the Competitors group", example: ["Brand24"]}
+        platforms:
+          type: array
+          required: false
+          minItems: 1
+          maxItems: 12
+          items: {type: string, enum: [Twitter, Reddit, HackerNews, Bluesky, YouTube, LinkedIn, Threads, TikTok, Quora, ProductHunt, GitHub, Medium]}
+          note: "platforms the starting keywords watch; omit to watch every platform"
+          example: ["Reddit", "Twitter"]
+        categories:
+          type: array
+          required: false
+          maxItems: 50
+          items: {type: object}
+          note: "custom categories ({name, description?, color?}); replaces default mention categories"
+          example: [{name: "Buying intent", color: "green"}]
+    unverified: "write action: creates a project and triggers a scan in the connected account"
+    docs_url: https://prospy.io/docs/api#create-project
+
+  - id: prospy.web.listening.project.detail
+    added: '2026-12-09'
+    capability: web.listening.project.detail
+    platform: web
+    scope: own_account
+    method: GET
+    path: /projects/{projectId}
+    name: "Get a Prospy project"
+    summary: "Get one Prospy project's metadata, settings, public dashboard configuration and caller role"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+    miss: {status: [404], means: "project does not exist or caller lacks access"}
+    unverified: "takes a project UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#get-project
+
+  - id: prospy.account.usage
+    added: '2026-12-09'
+    capability: account.usage
+    platform: account
+    scope: own_account
+    kind: account
+    method: GET
+    path: /projects/{projectId}/usage
+    name: "Get Prospy monthly plan usage"
+    summary: "Get current monthly usage counts against the project owner's Prospy plan limits"
+    people_data: false
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+    unverified: "takes a project UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#get-usage
+
+  - id: prospy.web.mentions.analytics
+    added: '2026-12-09'
+    capability: web.mentions.analytics
+    platform: web
+    scope: own_account
+    method: GET
+    path: /projects/{projectId}/analytics
+    name: "Aggregate Prospy mention analytics"
+    summary: "Aggregate a project's mention volume, sentiment and platform breakdowns over an ISO date range"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+      queryParams:
+        from: {type: string, required: false, note: "inclusive ISO 8601 date-time with offset; defaults to 30 days before to", example: "2026-11-09T00:00:00Z"}
+        to: {type: string, required: false, note: "exclusive ISO 8601 date-time with offset; defaults to now", example: "2026-12-09T00:00:00Z"}
+    unverified: "takes a project UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#get-analytics
+
+  - id: prospy.web.mentions.search
+    added: '2026-12-09'
+    capability: web.mentions.search
+    platform: web
+    scope: own_account
+    method: GET
+    path: /projects/{projectId}/mentions
+    name: "Search scored Prospy mentions"
+    summary: "Search a project's AI-scored mentions across 12 platforms by intent, sentiment, lead score, text or Google rank"
+    note: "Returns {data, nextCursor}; pass nextCursor back as cursor with identical filters and sort. Array filters accept repeated query params or comma-separated values."
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+      queryParams:
+        from: {type: string, required: false, note: "inclusive ISO 8601 date-time with offset", example: "2026-11-09T00:00:00Z"}
+        to: {type: string, required: false, note: "exclusive ISO 8601 date-time with offset", example: "2026-12-09T00:00:00Z"}
+        platforms:
+          type: array
+          required: false
+          maxItems: 12
+          items: {type: string, enum: [Twitter, Reddit, HackerNews, Bluesky, YouTube, LinkedIn, Threads, TikTok, Quora, ProductHunt, GitHub, Medium]}
+          note: "filter to specific platforms; accepts repeated params or comma-separated list"
+          example: ["Reddit", "Twitter"]
+        statuses:
+          type: array
+          required: false
+          maxItems: 3
+          items: {type: string, enum: [open, done, follow_up]}
+          note: "filter by triage status"
+          example: ["open"]
+        sentiments:
+          type: array
+          required: false
+          maxItems: 3
+          items: {type: string, enum: [positive, neutral, negative]}
+          note: "filter by AI sentiment"
+          example: ["positive"]
+        intents:
+          type: array
+          required: false
+          maxItems: 6
+          items: {type: string, enum: [buyer, switching, question, complaint, praise, none]}
+          note: "filter by AI buying intent"
+          example: ["buyer", "switching"]
+        categoryIds: {type: array, required: false, maxItems: 100, items: {type: string}, note: "filter by category UUIDs"}
+        keywordIds: {type: array, required: false, maxItems: 100, items: {type: string}, note: "filter by keyword UUIDs"}
+        keywordGroupIds: {type: array, required: false, maxItems: 100, items: {type: string}, note: "filter by keyword group UUIDs"}
+        author: {type: string, required: false, minLength: 1, maxLength: 100, note: "case-insensitive author handle match (leading @ stripped)", example: "paulg"}
+        minLeadScore: {type: integer, required: false, min: 0, max: 100, note: "minimum AI lead score (0-100)", example: 70}
+        search: {type: string, required: false, minLength: 1, maxLength: 200, note: "substring search across mention title and content", example: "alternative"}
+        ranksOnGoogle: {type: boolean, required: false, note: "when true, returns only Reddit, Hacker News and YouTube threads ranking in US Google top 20", example: true}
+        sort: {type: string, required: false, enum: [newest, oldest, lead_score, engagement, google_rank], note: "default newest; google_rank orders best position first", example: "lead_score"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, note: "mentions per page", example: 10}
+        cursor: {type: string, required: false, maxLength: 500, note: "opaque pagination cursor from previous nextCursor"}
+    miss: {when: {path: response.data, op: empty}}
+    unverified: "takes a project UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#list-mentions
+
+  - id: prospy.web.mention.detail
+    added: '2026-12-09'
+    capability: web.mention.detail
+    platform: web
+    scope: own_account
+    method: GET
+    path: /mentions/{id}
+    name: "Get one Prospy mention"
+    summary: "Get one social mention with full text, author, platform URL, AI intent, lead score and Google rank"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "mention UUID from prospy.web.mentions.search", example: "00000000-0000-4000-8000-000000000001"}
+    miss: {status: [404], means: "mention does not exist or caller lacks access"}
+    unverified: "takes a mention UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#get-mention
+
+  - id: prospy.web.mention.update
+    added: '2026-12-09'
+    capability: web.mention.update
+    platform: web
+    scope: own_account
+    kind: action
+    method: PATCH
+    path: /mentions/{id}
+    name: "Update a Prospy mention status"
+    summary: "Update a mention's triage status, quality feedback or category assignment"
+    note: "Requires a full-scope key and editor or owner role on the mention's project."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "mention UUID from prospy.web.mentions.search", example: "00000000-0000-4000-8000-000000000001"}
+      body:
+        status: {type: string, required: false, enum: [open, done, follow_up], example: "follow_up"}
+        feedback: {type: string, required: false, enum: [good, bad], note: "pass null to clear existing feedback", example: "good"}
+        categoryId: {type: string, required: false, note: "category UUID, or null to unassign", example: "00000000-0000-4000-8000-000000000001"}
+    unverified: "write action: modifies a mention in the connected account"
+    docs_url: https://prospy.io/docs/api#update-mention-status
+
+  - id: prospy.web.mention.dismiss
+    added: '2026-12-09'
+    capability: web.mention.dismiss
+    platform: web
+    scope: own_account
+    kind: action
+    method: POST
+    path: /mentions/{id}/irrelevant
+    name: "Mark a Prospy mention irrelevant"
+    summary: "Delete a mention and block re-ingestion of that post, optionally blocking its author"
+    note: "Requires a full-scope key and editor or owner role; permanent deletion of the mention row."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "mention UUID from prospy.web.mentions.search", example: "00000000-0000-4000-8000-000000000001"}
+      body:
+        blockAuthor: {type: boolean, required: false, note: "when true, future posts from this author are also blocked", example: false}
+    unverified: "write action: permanently deletes a mention and adds a block rule"
+    docs_url: https://prospy.io/docs/api#mark-mention-irrelevant
+
+  - id: prospy.web.mention.translate
+    added: '2026-12-09'
+    capability: web.mention.translate
+    platform: web
+    scope: own_account
+    kind: action
+    method: POST
+    path: /mentions/{id}/translate
+    name: "Translate a Prospy mention to English"
+    summary: "Translate a non-English mention's title and content into English and return the updated mention"
+    note: "Requires a full-scope key and editor or owner role."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "mention UUID from prospy.web.mentions.search", example: "00000000-0000-4000-8000-000000000001"}
+    unverified: "write action: translates and persists English text on a mention"
+    docs_url: https://prospy.io/docs/api#translate-mention
+
+  - id: prospy.web.listening.keywords.list
+    added: '2026-12-09'
+    capability: web.listening.keywords.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /projects/{projectId}/keywords
+    name: "List a Prospy project's keywords"
+    summary: "List a project's monitored keywords with their platforms, aliases, exclusion terms and enabled state"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+    unverified: "takes a project UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#list-keywords
+
+  - id: prospy.web.listening.keyword.create
+    added: '2026-12-09'
+    capability: web.listening.keyword.create
+    platform: web
+    scope: own_account
+    kind: action
+    method: POST
+    path: /projects/{projectId}/keywords
+    name: "Create a Prospy keyword"
+    summary: "Add a monitored keyword phrase with optional platforms, aliases and exclusion terms to a project"
+    note: "Requires a full-scope key and editor or owner role; counts against the project's 5-keyword limit."
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+      body:
+        keyword: {type: string, required: true, minLength: 1, maxLength: 200, note: "single phrase to search for", example: "alternative to Brand24"}
+        groupId: {type: string, required: false, note: "keyword group UUID, or null for ungrouped"}
+        platforms:
+          type: array
+          required: false
+          maxItems: 12
+          items: {type: string, enum: [Twitter, Reddit, HackerNews, Bluesky, YouTube, LinkedIn, Threads, TikTok, Quora, ProductHunt, GitHub, Medium]}
+          note: "platforms to watch; null or omitted watches every source"
+          example: ["Reddit", "Twitter"]
+        aliases: {type: array, required: false, maxItems: 5, items: {type: string, minLength: 1, maxLength: 200}, note: "up to 5 tight synonyms or alternate spellings of this phrase", example: ["Brand24 alternative"]}
+        excludeTerms: {type: array, required: false, maxItems: 25, items: {type: string, minLength: 1, maxLength: 200}, note: "up to 25 terms that drop off-topic posts", example: ["hiring", "job"]}
+        exactMatch: {type: boolean, required: false, note: "true requires exact phrase; false requires all words in any order", example: false}
+        enabled: {type: boolean, required: false, note: "whether scheduled scans monitor this keyword", example: true}
+    unverified: "write action: adds a monitored keyword against the project's plan limit"
+    docs_url: https://prospy.io/docs/api#create-keyword
+
+  - id: prospy.web.listening.keyword.update
+    added: '2026-12-09'
+    capability: web.listening.keyword.update
+    platform: web
+    scope: own_account
+    kind: action
+    method: PATCH
+    path: /keywords/{id}
+    name: "Update a Prospy keyword"
+    summary: "Update a monitored keyword's phrase, platforms, aliases, exclusion terms, exact-match mode or enabled state"
+    note: "Requires a full-scope key and editor or owner role. Passing aliases or excludeTerms replaces the full list."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "keyword UUID from prospy.web.listening.keywords.list", example: "00000000-0000-4000-8000-000000000001"}
+      body:
+        keyword: {type: string, required: false, minLength: 1, maxLength: 200, example: "alternative to Brand24"}
+        groupId: {type: string, required: false, note: "keyword group UUID, or null to ungroup"}
+        platforms:
+          type: array
+          required: false
+          maxItems: 12
+          items: {type: string, enum: [Twitter, Reddit, HackerNews, Bluesky, YouTube, LinkedIn, Threads, TikTok, Quora, ProductHunt, GitHub, Medium]}
+          note: "platforms to watch, or null to watch every source"
+          example: ["Reddit", "HackerNews"]
+        aliases: {type: array, required: false, maxItems: 5, items: {type: string, minLength: 1, maxLength: 200}, note: "replaces the alias list (up to 5 tight synonyms)"}
+        excludeTerms: {type: array, required: false, maxItems: 25, items: {type: string, minLength: 1, maxLength: 200}, note: "replaces the exclusion list (up to 25 terms)"}
+        exactMatch: {type: boolean, required: false, example: true}
+        enabled: {type: boolean, required: false, example: false}
+    unverified: "write action: updates keyword matching settings in the connected account"
+    docs_url: https://prospy.io/docs/api#update-keyword
+
+  - id: prospy.web.listening.keyword.delete
+    added: '2026-12-09'
+    capability: web.listening.keyword.delete
+    platform: web
+    scope: own_account
+    kind: action
+    method: DELETE
+    path: /keywords/{id}
+    name: "Delete a Prospy keyword"
+    summary: "Delete a monitored keyword from a project while keeping mentions already collected"
+    note: "Requires a full-scope key and editor or owner role."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "keyword UUID from prospy.web.listening.keywords.list", example: "00000000-0000-4000-8000-000000000001"}
+    unverified: "write action: deletes a monitored keyword from the connected account"
+    docs_url: https://prospy.io/docs/api#delete-keyword
