@@ -841,6 +841,35 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+SOCIALAPI = OAuthProvider(
+    service="socialapi",
+    display_name="SocialAPI",
+    auth_uri="https://api.social-api.ai/oauth/authorize",
+    token_uri="https://api.social-api.ai/oauth/token",
+    # One capability: SocialAPI has a single scope, and the token acts on every social account the
+    # approving user has connected.
+    scopes={"write": ["social:all"]},
+    client_id_setting="socialapi_client_id",
+    client_secret_setting="socialapi_client_secret",
+    category="Social media",
+    summary=(
+        "Answer comments, DMs, reviews and mentions, and publish posts, across your social accounts."
+    ),
+    base_url="https://api.social-api.ai/v1",
+    docs_url="https://docs.social-api.ai/api-reference/introduction",
+    resource_label="account",
+    # SocialAPI's authorize endpoint requires an S256 PKCE challenge; Google's access_type/prompt
+    # defaults mean nothing to it.
+    auth_params={},
+    pkce=True,
+    # Access tokens last an hour; the token response carries a refresh_token that rotates on every
+    # refresh, which the refresh port already stores.
+    probe_path="/users/me",
+    identity_path="/users/me",
+    identity_id_path="id",
+    identity_label_path="email",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4854,7 +4883,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SOCIALAPI, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,

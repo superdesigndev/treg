@@ -1,0 +1,578 @@
+# unverified: every endpoint acts on the connected SocialAPI account, so it needs a treg connection
+# to a SocialAPI account before it can be called.
+#
+# One SocialAPI account holds many connected social accounts (Instagram, Facebook, Threads, TikTok,
+# YouTube, LinkedIn, X, Bluesky, Pinterest, Google Business Profile, WhatsApp and more), grouped
+# into brands. A connected account's `id` from socialapi.accounts.list is the `account_id` every
+# inbox, mention, analytics and post endpoint takes. The usual inbox flow: list accounts, list the
+# posts that have comments, read a post's comments, reply. DMs: list conversations, read the
+# messages, send one. Reviews: list review accounts, read one account's reviews, reply.
+#
+# DELIBERATELY ABSENT: disconnecting an account, deleting a comment, brand and API-key management,
+# webhooks, automations, WhatsApp phone-number registration and template management, migrations and
+# exports (account administration, not agent work), and the presigned media upload (a post's
+# `media` takes public URLs directly).
+provider: socialapi
+source:
+  docs: https://docs.social-api.ai/api-reference/introduction
+  openapi: https://docs.social-api.ai/api-reference/openapi.json
+  curated: 2026-12-09
+
+pricing_url: https://social-api.ai/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://social-api.ai/pricing', checked: '2026-12-09', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SocialAPI plan"}
+
+proposed_capabilities:
+  socialapi.user.detail: "Get the connected SocialAPI user and plan"
+  socialapi.accounts.list: "List your connected social accounts"
+  socialapi.brands.list: "List your brands"
+  socialapi.account.connect: "Create a link to connect a new social account"
+  socialapi.comment_posts.list: "List your posts with their comment counts"
+  socialapi.comments.list: "List the comments on one of your posts"
+  socialapi.comment.replies.list: "List the replies to a comment"
+  socialapi.comment.reply: "Reply to a comment or a post"
+  socialapi.comment.hide: "Hide a comment from the public"
+  socialapi.comment.private_reply: "Send a commenter a private DM"
+  socialapi.conversations.list: "List your DM conversations"
+  socialapi.messages.list: "List the messages in a DM conversation"
+  socialapi.message.send: "Send a DM in a conversation"
+  socialapi.review_accounts.list: "List your accounts that receive reviews"
+  socialapi.reviews.list: "List the reviews on one of your accounts"
+  socialapi.review.reply: "Reply to a review"
+  socialapi.mentions.list: "List posts that mention or tag your account"
+  socialapi.mention.reply: "Reply to a mention of your account"
+  socialapi.posts.list: "List your scheduled and published posts"
+  socialapi.post.detail: "Get one post and its delivery per account"
+  socialapi.post.create: "Publish, schedule or draft a post to your accounts"
+  socialapi.post.validate: "Check a post against each platform's rules"
+  socialapi.post.delete: "Delete or cancel a post"
+  socialapi.post.metrics: "Get a published post's engagement"
+  socialapi.analytics.overview: "Summarize how your posts performed over a date range"
+  socialapi.account.analytics: "Get an account's daily follower and reach history"
+  socialapi.usage.detail: "Get your plan's usage for the billing period"
+
+endpoints:
+  - id: socialapi.socialapi.user.detail
+    added: '2026-12-09'
+    kind: account
+    capability: socialapi.user.detail
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /users/me
+    name: "Your SocialAPI user: id, email, plan"
+    summary: "Get the SocialAPI user this connection acts on, with plan tier and the platforms the account can use"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.social-api.ai/api-reference/users/get-current-user
+
+  - id: socialapi.socialapi.accounts.list
+    added: '2026-12-09'
+    capability: socialapi.accounts.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /accounts
+    name: "Your connected social accounts: id, platform, status"
+    summary: "List the social accounts connected to SocialAPI, with id, platform, name, username, brand, permissions and status"
+    input:
+      queryParams:
+        brand_id: {type: string, required: false, note: "a brand id from socialapi.brands.list; returns only that brand's accounts"}
+      note: "an account's `id` is the `account_id` every inbox, mention, analytics and post endpoint takes. An account whose `status` asks for a reconnect needs its owner to reconnect it in SocialAPI"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.social-api.ai/api-reference/accounts/list-connected-accounts
+
+  - id: socialapi.socialapi.brands.list
+    added: '2026-12-09'
+    capability: socialapi.brands.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /brands
+    name: "Your SocialAPI brands: id, name, account count"
+    summary: "List the brands your connected accounts are grouped into, with id, name and how many accounts each holds"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.social-api.ai/api-reference/brands/list-brands
+
+  - id: socialapi.socialapi.account.connect
+    added: '2026-12-09'
+    kind: action
+    capability: socialapi.account.connect
+    platform: socialapi
+    scope: own_account
+    method: POST
+    path: /accounts/connect
+    name: "SocialAPI link to connect a new social account"
+    summary: "Start connecting a new social account and get the auth_url where its owner signs in to the platform"
+    input:
+      body:
+        platform: {type: string, required: true, note: "instagram, facebook, threads, tiktok, youtube, linkedin, twitter, bluesky, pinterest, google, whatsapp, ...", example: "instagram"}
+        brand_id: {type: string, required: false, note: "a brand id from socialapi.brands.list; without it a new brand is created"}
+        redirect_uri: {type: string, required: false, note: "an https URL the person is sent to once the account is connected", example: "https://example.com/connected"}
+      note: "open the returned auth_url in a browser to finish the connection; the new account then appears in socialapi.accounts.list"
+    unverified: "creates a connection in the connected SocialAPI account"
+    docs_url: https://docs.social-api.ai/api-reference/accounts/connect-a-social-account
+
+  - id: socialapi.socialapi.comment_posts.list
+    added: '2026-12-09'
+    capability: socialapi.comment_posts.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /inbox/comments
+    name: "Your posts with comment counts, newest first"
+    summary: "List your connected accounts' posts with their comment and like counts, newest published first, to find where to read and answer comments"
+    input:
+      queryParams:
+        account_id: {type: string, required: false, note: "an account id from socialapi.accounts.list"}
+        brand_id: {type: string, required: false}
+        platform: {type: string, required: false, note: "instagram, facebook, threads, tiktok, youtube, twitter, bluesky, whatsapp"}
+        min_comments: {type: integer, required: false, min: 0, default: 0, note: "1 keeps only posts that have comments", example: 1}
+        since: {type: string, required: false, note: "RFC 3339 time; only posts published at or after it", example: "2026-12-01T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, default: 25, example: 25}
+        cursor: {type: string, required: false, note: "the cursor from the previous page"}
+      note: "a post's `platform_id` is the `post_id` socialapi.comments.list and socialapi.comment.reply take, with its `account_id`"
+    test_request:
+      queryParams: {min_comments: 1, limit: 5}
+    docs_url: https://docs.social-api.ai/api-reference/inbox-comments/list-commented-posts
+
+  - id: socialapi.socialapi.comments.list
+    added: '2026-12-09'
+    capability: socialapi.comments.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /inbox/comments/{post_id}
+    name: "Comments on your post by post id: author, text"
+    summary: "List the comments on one of your posts, with author, text, time, reply count and what you can do with each (reply, hide, like, private reply)"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a post's platform_id from socialapi.comment_posts.list"}
+      queryParams:
+        account_id: {type: string, required: true, note: "the account that owns the post"}
+        limit: {type: integer, required: false, min: 1, default: 25, example: 25}
+        cursor: {type: string, required: false, note: "the cursor from the previous page"}
+      note: "each comment's `capabilities` says whether this platform lets you reply to, hide, like or privately answer it"
+    unverified: "the path takes a post id from the connected account"
+    docs_url: https://docs.social-api.ai/api-reference/inbox-comments/list-comments-on-a-post
+
+  - id: socialapi.socialapi.comment.replies.list
+    added: '2026-12-09'
+    capability: socialapi.comment.replies.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /inbox/comments/{post_id}/{comment_id}/replies
+    name: "Replies to a comment by post id and comment id"
+    summary: "List the replies under one comment on your post, in the same shape as the comments"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a post's platform_id from socialapi.comment_posts.list"}
+        comment_id: {type: string, required: true, note: "a comment id from socialapi.comments.list"}
+      queryParams:
+        account_id: {type: string, required: true, note: "the account that owns the post"}
+        limit: {type: integer, required: false, min: 1, default: 10, example: 10}
+        cursor: {type: string, required: false, note: "the cursor from the previous page"}
+    unverified: "the path takes a post and comment id from the connected account"
+    docs_url: https://docs.social-api.ai/api-reference/inbox-comments/list-replies-to-a-comment
+
+  - id: socialapi.socialapi.comment.reply
+    added: '2026-12-09'
+    kind: action
+    capability: socialapi.comment.reply
+    platform: socialapi
+    scope: own_account
+    method: POST
+    path: /inbox/comments/{post_id}
+    name: "Reply to a comment or post on your account"
+    summary: "Post a public reply to a comment on your post, or a new top-level comment on the post when no comment id is given"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a post's platform_id from socialapi.comment_posts.list"}
+      body:
+        account_id: {type: string, required: true, note: "the account that owns the post"}
+        text: {type: string, required: true, example: "Thanks for the kind words!"}
+        comment_id: {type: string, required: false, note: "a comment id from socialapi.comments.list; omit it to comment on the post itself"}
+    unverified: "write action: posts a public reply on a real social account"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SocialAPI plan; counts as one interaction (the free plan includes 50 a month)"}
+    docs_url: https://docs.social-api.ai/api-reference/inbox-comments/reply-to-a-comment
+
+  - id: socialapi.socialapi.comment.hide
+    added: '2026-12-09'
+    kind: action
+    capability: socialapi.comment.hide
+    platform: socialapi
+    scope: own_account
+    method: POST
+    path: /inbox/comments/{post_id}/{comment_id}/hide
+    name: "Hide a comment on your post by comment id"
+    summary: "Hide a comment on your post from the public, on Instagram, Facebook, Threads, X, YouTube, Bluesky and TikTok"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a post's platform_id from socialapi.comment_posts.list"}
+        comment_id: {type: string, required: true, note: "a comment id from socialapi.comments.list"}
+      body:
+        account_id: {type: string, required: true, note: "the account that owns the post"}
+      note: "check the comment's `capabilities.can_hide` first"
+    unverified: "write action: hides a comment on a real social account"
+    docs_url: https://docs.social-api.ai/api-reference/inbox-comments/hide-a-comment
+
+  - id: socialapi.socialapi.comment.private_reply
+    added: '2026-12-09'
+    kind: action
+    capability: socialapi.comment.private_reply
+    platform: socialapi
+    scope: own_account
+    method: POST
+    path: /inbox/comments/{post_id}/{comment_id}/private-reply
+    name: "Private DM reply to a commenter by comment id"
+    summary: "Send the author of a comment a direct message about it, on Instagram and Facebook"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a post's platform_id from socialapi.comment_posts.list"}
+        comment_id: {type: string, required: true, note: "a comment id from socialapi.comments.list"}
+      body:
+        account_id: {type: string, required: true, note: "the account that owns the post"}
+        text: {type: string, required: true, example: "Hi! Here is the link you asked about."}
+      note: "Meta allows one private reply per comment, within 7 days of the comment; check `capabilities.can_private_reply` first"
+    unverified: "write action: sends a DM from a real social account"
+    docs_url: https://docs.social-api.ai/api-reference/inbox-comments/send-a-private-reply-to-a-commenter
+
+  - id: socialapi.socialapi.conversations.list
+    added: '2026-12-09'
+    capability: socialapi.conversations.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /inbox/conversations
+    name: "Your DM conversations: participant, last message"
+    summary: "List the DM conversations across your connected accounts, with participant, last message, unread count and platform"
+    input:
+      queryParams:
+        account_id: {type: string, required: false, note: "an account id from socialapi.accounts.list"}
+        brand_id: {type: string, required: false}
+        platform: {type: string, required: false, note: "instagram, facebook, whatsapp, ..."}
+        status: {type: string, required: false, enum: [active, archived], default: active}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, example: 25}
+        cursor: {type: string, required: false, note: "the cursor from the previous page"}
+      note: "a conversation's `id` and `account_id` are what socialapi.messages.list and socialapi.message.send take"
+    test_request:
+      queryParams: {limit: 5}
+    docs_url: https://docs.social-api.ai/api-reference/inbox/list-inbox-conversations
+
+  - id: socialapi.socialapi.messages.list
+    added: '2026-12-09'
+    capability: socialapi.messages.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /inbox/conversations/{conversation_id}/messages
+    name: "Messages in a DM conversation by conversation id"
+    summary: "List the messages in one DM conversation, newest first, with sender, direction, text and attachments"
+    input:
+      pathParams:
+        conversation_id: {type: string, required: true, note: "a conversation id from socialapi.conversations.list"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 200, default: 25, example: 25}
+        cursor: {type: string, required: false, note: "the cursor from the previous page"}
+    unverified: "the path takes a conversation id from the connected account"
+    docs_url: https://docs.social-api.ai/api-reference/inbox/list-messages-in-a-conversation
+
+  - id: socialapi.socialapi.message.send
+    added: '2026-12-09'
+    kind: action
+    capability: socialapi.message.send
+    platform: socialapi
+    scope: own_account
+    method: POST
+    path: /inbox/conversations/{conversation_id}/messages
+    name: "Send a DM in a conversation by conversation id"
+    summary: "Send a direct message, with optional attachments, in one of your DM conversations"
+    input:
+      pathParams:
+        conversation_id: {type: string, required: true, note: "a conversation id from socialapi.conversations.list"}
+      body:
+        account_id: {type: string, required: true, note: "the conversation's account_id"}
+        text: {type: string, required: false, note: "required unless attachments are sent", example: "Thanks for reaching out! Your order ships tomorrow."}
+        attachments: {type: array, required: false, items: {type: object}, note: "[{source, source_type: url, type}] items with a public URL as source; type is image, video, audio or file; each is sent as its own message", example: [{source: "https://example.com/photo.jpg", source_type: "url", type: "image"}]}
+        reply_to_message_id: {type: string, required: false, note: "a message id from socialapi.messages.list to reply to; Instagram and Facebook only"}
+      note: "Instagram, Facebook and WhatsApp accept a free-form message within 24 hours of the person's last message"
+    unverified: "write action: sends a DM from a real social account"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SocialAPI plan; counts as one interaction (the free plan includes 50 a month)"}
+    docs_url: https://docs.social-api.ai/api-reference/inbox/send-a-message-in-a-conversation
+
+  - id: socialapi.socialapi.review_accounts.list
+    added: '2026-12-09'
+    capability: socialapi.review_accounts.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /inbox/reviews
+    name: "Your accounts with reviews: rating, review count"
+    summary: "List your connected accounts that receive reviews (Google Business Profile, App Store Connect), with average rating, review count and last review time"
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [google, app_store_connect]}
+    test_request: {queryParams: {}}
+    docs_url: https://docs.social-api.ai/api-reference/inbox-reviews/list-accounts-with-reviews
+
+  - id: socialapi.socialapi.reviews.list
+    added: '2026-12-09'
+    capability: socialapi.reviews.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /inbox/reviews/{account_id}
+    name: "Reviews on your account by account id: rating, text"
+    summary: "List the reviews on one of your Google Business Profile or App Store Connect accounts, with author, rating, text and your reply"
+    input:
+      pathParams:
+        account_id: {type: string, required: true, note: "an account_id from socialapi.review_accounts.list"}
+      queryParams:
+        order: {type: string, required: false, enum: [newest, rating_asc, rating_desc], default: newest}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 20}
+        cursor: {type: string, required: false, note: "the cursor from the previous page"}
+    unverified: "the path takes an account id from the connected account"
+    docs_url: https://docs.social-api.ai/api-reference/inbox-reviews/list-reviews-for-an-account
+
+  - id: socialapi.socialapi.review.reply
+    added: '2026-12-09'
+    kind: action
+    capability: socialapi.review.reply
+    platform: socialapi
+    scope: own_account
+    method: POST
+    path: /inbox/reviews/{review_id}/reply
+    name: "Reply to a review by review id"
+    summary: "Post a public reply to a review on Google Business Profile or App Store Connect"
+    input:
+      pathParams:
+        review_id: {type: string, required: true, note: "a review id from socialapi.reviews.list"}
+      body:
+        account_id: {type: string, required: true, note: "the account the review is on"}
+        text: {type: string, required: true, example: "Thank you for visiting, we hope to see you again soon!"}
+      note: "Google reviews a reply before it goes public: it comes back with state PENDING. On App Store Connect a new reply replaces the earlier one"
+    unverified: "write action: posts a public reply on a real business profile"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SocialAPI plan; counts as one interaction (the free plan includes 50 a month)"}
+    docs_url: https://docs.social-api.ai/api-reference/inbox-reviews/reply-to-a-review
+
+  - id: socialapi.socialapi.mentions.list
+    added: '2026-12-09'
+    capability: socialapi.mentions.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /accounts/{account_id}/mentions
+    name: "Mentions and tags of your account by account id"
+    summary: "List posts and comments that mention or tag one of your accounts, newest first, with author, content and link"
+    input:
+      pathParams:
+        account_id: {type: string, required: true, note: "an account id from socialapi.accounts.list"}
+      queryParams:
+        since: {type: string, required: false, note: "RFC 3339 time; only items after it", example: "2026-12-01T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 20}
+        cursor: {type: string, required: false, note: "the next_cursor from the previous page"}
+      note: "on Instagram this lists the media your account was tagged in"
+    unverified: "the path takes an account id from the connected account"
+    docs_url: https://docs.social-api.ai/api-reference/mentions/list-brand-mentions
+
+  - id: socialapi.socialapi.mention.reply
+    added: '2026-12-09'
+    kind: action
+    capability: socialapi.mention.reply
+    platform: socialapi
+    scope: own_account
+    method: POST
+    path: /accounts/{account_id}/mentions/reply
+    name: "Reply to a mention of your account"
+    summary: "Reply with a public comment to a post or comment that mentions your account, including on other people's posts, on Instagram, Facebook, Threads and Bluesky"
+    input:
+      pathParams:
+        account_id: {type: string, required: true, note: "the mentioned account's id"}
+      body:
+        media_id: {type: string, required: true, note: "the mention's id from socialapi.mentions.list"}
+        text: {type: string, required: true, example: "Thanks for the shout-out!"}
+        comment_id: {type: string, required: false, note: "only when the mention was in a comment: that comment's id; omit it for a mention in the post caption"}
+    unverified: "write action: posts a public comment from a real social account"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SocialAPI plan; counts as one interaction (the free plan includes 50 a month)"}
+    docs_url: https://docs.social-api.ai/api-reference/mentions/reply-to-a-mention
+
+  - id: socialapi.socialapi.posts.list
+    added: '2026-12-09'
+    capability: socialapi.posts.list
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your SocialAPI posts: text, status, schedule"
+    summary: "List the posts you drafted, scheduled or published through SocialAPI, with text, status, schedule and per-account delivery, filtered by status, platform, account or date"
+    input:
+      queryParams:
+        account_ids: {type: string, required: false, note: "comma-separated account ids from socialapi.accounts.list"}
+        brand_id: {type: string, required: false}
+        status: {type: string, required: false, enum: [draft, scheduled, publishing, published, partial, failed, cancelled]}
+        platform: {type: string, required: false, note: "instagram, facebook, linkedin, ..."}
+        from: {type: string, required: false, note: "RFC 3339 start of the date range", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "RFC 3339 end of the date range", example: "2026-12-31T23:59:59Z"}
+        search: {type: string, required: false, note: "case-insensitive text search"}
+        sort: {type: string, required: false, enum: [scheduled_asc, scheduled_desc, created_asc, created_desc], default: scheduled_asc}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, example: 25}
+        cursor: {type: string, required: false, note: "the cursor from the previous page"}
+    test_request:
+      queryParams: {limit: 5}
+    docs_url: https://docs.social-api.ai/api-reference/posts/list-all-posts
+
+  - id: socialapi.socialapi.post.detail
+    added: '2026-12-09'
+    capability: socialapi.post.detail
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /posts/{post_id}
+    name: "SocialAPI post by id: status per account, links"
+    summary: "Get one post with its status and delivery on each target account, including the platform post id and any error"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a post id from socialapi.posts.list or socialapi.post.create, or a published target's platform post id"}
+      note: "poll this after socialapi.post.create with publish_now: the status moves from publishing to published, partial or failed"
+    unverified: "the path takes a post id from the connected account"
+    docs_url: https://docs.social-api.ai/api-reference/posts/get-a-single-post
+
+  - id: socialapi.socialapi.post.create
+    added: '2026-12-09'
+    kind: action
+    capability: socialapi.post.create
+    platform: socialapi
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Publish, schedule or draft a post to your accounts"
+    summary: "Create one post for one or more of your connected accounts and publish it now, schedule it, or save it as a draft, with media from public URLs"
+    input:
+      body:
+        text: {type: string, required: false, note: "the post body; required unless every target sets its own text", example: "Our winter collection is live!"}
+        targets:
+          type: array
+          required: false
+          items: {type: object}
+          note: "one item per account, required unless saving a draft: {account_id, page_id?, board_id?, text?, title?, media?, platform_data?}; a target's own fields override the post-level ones"
+          example: [{account_id: "your-account-id"}]
+        publish_now: {type: boolean, required: false, note: "true publishes right away; without it or scheduled_at the post is saved as a draft", example: true}
+        scheduled_at: {type: string, required: false, note: "RFC 3339 time to publish at", example: "2026-12-15T10:00:00Z"}
+        media:
+          type: array
+          required: false
+          items: {type: object}
+          note: "ordered media: [{source, source_type: url, type}] with a public URL as source; type is image, video, audio or file"
+          example: [{source: "https://example.com/photo.jpg", source_type: "url", type: "image"}]
+        title: {type: string, required: false, note: "used by LinkedIn documents, YouTube and Google"}
+        first_comment: {type: string, required: false, note: "posted as the first comment after publishing, on Instagram, Facebook and YouTube"}
+        platform_data: {type: object, required: false, note: "platform-specific fields keyed by platform, such as {instagram: {content_type: reels}}", example: {instagram: {content_type: "feed"}}}
+      note: "run socialapi.post.validate first to catch platform limits. publish_now answers with status publishing; read socialapi.post.detail for the result. A post that breaks a platform's rules is refused with a 400 naming the problem"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SocialAPI plan; a published or scheduled post counts as one post (the free plan includes 10 a month), a draft is free"}
+    docs_url: https://docs.social-api.ai/api-reference/posts/create-or-schedule-a-post
+
+  - id: socialapi.socialapi.post.validate
+    added: '2026-12-09'
+    kind: utility
+    capability: socialapi.post.validate
+    platform: socialapi
+    scope: own_account
+    method: POST
+    path: /posts/validate
+    name: "Check a post against each platform's rules"
+    summary: "Check post text, media and schedule against each target platform's limits without publishing, and get errors and warnings"
+    input:
+      body:
+        text: {type: string, required: false, example: "Our winter collection is live!"}
+        account_ids: {type: array, required: false, items: {type: string}, note: "account ids from socialapi.accounts.list; their platforms are checked"}
+        platforms: {type: array, required: false, items: {type: string}, note: "platform names to check against instead", example: ["instagram", "linkedin"]}
+        media: {type: array, required: false, items: {type: object}, note: "the same media items socialapi.post.create takes"}
+        scheduled_at: {type: string, required: false, note: "RFC 3339 time"}
+    docs_url: https://docs.social-api.ai/api-reference/posts/validate-post-content
+
+  - id: socialapi.socialapi.post.delete
+    added: '2026-12-09'
+    kind: action
+    capability: socialapi.post.delete
+    platform: socialapi
+    scope: own_account
+    method: DELETE
+    path: /posts/{post_id}
+    name: "Delete or cancel a SocialAPI post by id"
+    summary: "Cancel a draft or scheduled post, or delete a published post from every platform that supports deletion, with a result per account"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a post id from socialapi.posts.list or socialapi.post.create"}
+    unverified: "write action: deletes posts on real social accounts"
+    docs_url: https://docs.social-api.ai/api-reference/posts/delete-or-cancel-a-post
+
+  - id: socialapi.socialapi.post.metrics
+    added: '2026-12-09'
+    capability: socialapi.post.metrics
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /posts/{post_id}/metrics
+    name: "Post engagement by post id: likes, views, shares"
+    summary: "Get a published post's engagement on each platform, such as likes, comments, shares, views and reach, per the platform's own metrics"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a post id from socialapi.posts.list, or a published target's platform post id"}
+    unverified: "the path takes a post id from the connected account"
+    docs_url: https://docs.social-api.ai/api-reference/posts/get-post-metrics
+
+  - id: socialapi.socialapi.analytics.overview
+    added: '2026-12-09'
+    capability: socialapi.analytics.overview
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /analytics/overview
+    name: "Post performance overview by date range"
+    summary: "Summarize how the posts published in a date range performed: totals against the previous range, breakdowns by platform and media type, top posts and best hours"
+    input:
+      queryParams:
+        from: {type: string, required: false, format: date, note: "first day; defaults to 29 days before `to`", example: "2026-11-01"}
+        to: {type: string, required: false, format: date, note: "last day; defaults to today", example: "2026-11-30"}
+        tz: {type: string, required: false, default: UTC, note: "IANA time zone days and hours are cut in", example: "Europe/Paris"}
+        account_id: {type: string, required: false}
+        brand_id: {type: string, required: false}
+        platform: {type: string, required: false}
+        sort: {type: string, required: false, enum: [engagements, likes, comments, shares, views], default: engagements, note: "order of top_posts"}
+    test_request: {queryParams: {}}
+    docs_url: https://docs.social-api.ai/api-reference/analytics/get-analytics-overview
+
+  - id: socialapi.socialapi.account.analytics
+    added: '2026-12-09'
+    capability: socialapi.account.analytics
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /accounts/{account_id}/analytics
+    name: "Account daily history by account id: followers, reach"
+    summary: "Get a connected account's daily history of followers, reach and the other metrics its platform publishes"
+    input:
+      pathParams:
+        account_id: {type: string, required: true, note: "an account id from socialapi.accounts.list"}
+      queryParams:
+        from: {type: string, required: false, format: date, note: "first day; defaults to 29 days before `to`", example: "2026-11-01"}
+        to: {type: string, required: false, format: date, note: "last day; defaults to today (UTC)", example: "2026-11-30"}
+        metrics: {type: string, required: false, note: "comma-separated metric names; defaults to every metric"}
+      note: "each series says whether it is a level (gauge) or a per-day count (flow)"
+    unverified: "the path takes an account id from the connected account"
+    docs_url: https://docs.social-api.ai/api-reference/analytics/get-account-analytics-history
+
+  - id: socialapi.socialapi.usage.detail
+    added: '2026-12-09'
+    kind: account
+    capability: socialapi.usage.detail
+    platform: socialapi
+    scope: own_account
+    method: GET
+    path: /usage
+    name: "Your SocialAPI plan usage: posts, interactions"
+    summary: "Get the posts, interactions and brands used in the current billing period against the plan's limits; -1 means unlimited"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.social-api.ai/api-reference/usage/get-resource-usage-for-the-current-billing-period
