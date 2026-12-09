@@ -183,6 +183,7 @@ capabilities:
   # carry the plain model name rather than an action phrase.
   video-gen.seedance-2-5.generate: "Seedance 2.5"
   video-gen.seedance-2-5-unrestricted.generate: "Seedance 2.5 (Less Restriction)"
+  image-gen.gemini-3-1-flash-image.generate: "Gemini 3.1 Flash Image (Nano Banana 2)"
   image-gen.gemini-3-pro-image.generate: "Gemini 3 Pro Image"
   image-gen.gemini-nano-banana-2-1.generate: "Nano Banana 2.1"
   image-gen.gpt-image-2.generate: "GPT Image 2"
