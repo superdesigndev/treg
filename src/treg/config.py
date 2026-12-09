@@ -1329,6 +1329,14 @@ class Settings(BaseSettings):
     github_authorize_url: str = "https://github.com/login/oauth/authorize"
     github_token_url: str = "https://github.com/login/oauth/access_token"
     github_api_url: str = "https://api.github.com"
+    github_device_code_url: str = "https://github.com/login/device/code"
+    # `treg login --github` (GitHub's device flow). GitHub caps code submissions at 50 an hour per
+    # app, so a separate OAuth app with Device Flow enabled can carry it; empty = github_client_id,
+    # whose app must then have Device Flow enabled. The device flow sends no client secret.
+    github_device_client_id: str = ""
+    # A terminal sign-in passes no browser check, so a new account's signup credit rests on the
+    # GitHub account's age: younger than this many days signs in without the credit. 0 = any age.
+    github_device_min_account_age_days: int = Field(default=30, ge=0)
 
     # Human login via Google OAuth (dashboard sessions). Create a Google "web" OAuth client with an
     # authorized redirect of <public_url>/auth/google/callback; empty disables the Google button.

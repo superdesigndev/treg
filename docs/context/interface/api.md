@@ -139,6 +139,16 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
 
 ### CLI pairing
 
+`POST /auth/github/device/start` and `POST /auth/github/device/poll` are `treg login --github`:
+GitHub's device flow, with no treg page. Start (per-IP window) asks GitHub for a device code under
+`github_device_client_id` (else `github_client_id`; that app needs Device Flow on), keeps it
+encrypted in `Ephemeral` under a hashed opaque login id, and returns that id, the code the person
+types and `https://github.com/login/device` (never GitHub's echo). Poll holds no session while
+GitHub answers; `authorization_pending` and `slow_down` read as pending (the latter with GitHub's
+new interval), a denial or expiry deletes the row, and an approval is consumed once with
+`DELETE RETURNING` before the user is provisioned and handed a bootstrap token. An optional `source`
+slug on start rides to the `signup_completed` event as `source`.
+
 `POST /auth/cli/start` mints a login id and a four-character code shown only in the terminal,
 never in a URL; the user types it on the `/login` page, which never reads a code from its link. `POST /auth/cli/approve` requires the session, the same-origin CSRF check, the
 matching code and membership in the chosen team; `GET /auth/cli/poll` hands over the Default key

@@ -35,6 +35,7 @@ or the CLI is enough, and having both is fine.
    ```bash
    treg login                            # browser sign-in; tell the human the short code it prints, to type on that page
    treg login --email you@company.com    # an emailed 6-digit code
+   treg login --github                   # binary CLI only: a GitHub code typed at github.com/login/device
    treg login --token <team-token>       # non-interactive, for agents and CI
    treg login --ref <code>               # binary CLI only: an affiliate partner's code the human gave you
    ```
