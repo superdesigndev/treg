@@ -1,0 +1,184 @@
+provider: youtubetranscriptapi
+source:
+  docs: https://youtubetranscriptapi.com/docs/api
+  openapi: https://youtubetranscriptapi.com/openapi.json
+  curated: '2026-12-09'
+limits: "300 requests a minute per key; 100 free credits on sign-up"
+pricing_url: https://youtubetranscriptapi.com/pricing
+proposed_capabilities:
+  youtube.channel.search: "Search a channel's videos by keyword"
+  youtube.playlist.videos: "List a playlist's videos"
+  youtube.channel.resolve: "Turn a channel @handle or URL into its channel ID"
+proposed_people_data:
+  youtube.channel.search: false
+  youtube.playlist.videos: false
+  youtube.channel.resolve: false
+
+# Billed in credits per successful (200) response only: a 404 (nothing found), a 4xx and a 5xx are
+# never charged. Every 200 states its charge in the X-Credits-Charged header.
+defaults:
+  settle: {reported: {header: x-credits-charged, unit: credit}}
+  # Every row's price matched the X-Credits-Charged header and the balance on 2026-12-09.
+  provenance: {source: observed, source_url: 'https://youtubetranscriptapi.com/pricing', checked: '2026-12-09', confidence: verified}
+endpoints:
+  - id: youtubetranscriptapi.youtube.video.captions
+    added: '2026-12-09'
+    capability: youtube.video.captions
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /youtube/transcript
+    name: "YouTube video transcript"
+    summary: "Get a YouTube video's transcript as timed segments or one text string, with its language and optional title, author and thumbnail"
+    note: "The language returned can differ from the one asked for when the video has no track in it: read `language` in the answer."
+    input:
+      queryParams:
+        video_url: {type: string, required: true, note: "an 11-character video ID, or a youtube.com, m.youtube.com, music.youtube.com or youtu.be URL (watch, shorts, embed, live)", example: "dQw4w9WgXcQ"}
+        language: {type: string, required: false, default: "en", note: "preferred caption language code, such as en, es or de", example: "en"}
+        format: {type: string, required: false, enum: [json, text], default: "json", note: "json returns segments; text returns one string", example: "json"}
+        include_timestamp: {type: boolean, required: false, default: true, note: "start and duration in seconds on each segment", example: true}
+        send_metadata: {type: boolean, required: false, default: false, note: "add the video title, author and thumbnail", example: false}
+    test_request:
+      queryParams: {video_url: "dQw4w9WgXcQ", format: "json"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "the video has no captions, is private, or was removed (code transcript_not_found); not charged"}
+    people_data: false
+    docs_url: https://youtubetranscriptapi.com/docs/api/transcript
+
+  - id: youtubetranscriptapi.youtube.search.videos
+    added: '2026-12-09'
+    capability: youtube.search.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /youtube/search
+    name: "Search YouTube videos"
+    summary: "Search YouTube videos by keyword: video ID, title, channel, length, view count, publish time and thumbnails"
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 200, example: "ted talk"}
+        type: {type: string, required: true, enum: [video], note: "fixed to video on this row", example: "video"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "results to return", example: 5}
+    test_request:
+      queryParams: {q: "ted talk", type: "video", limit: 1}
+    price: {value: '4', currency: credit, per: 1, unit: call, note: "one price for any limit up to 50"}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://youtubetranscriptapi.com/docs/api/search
+
+  - id: youtubetranscriptapi.youtube.search.channels
+    added: '2026-12-09'
+    capability: youtube.search.channels
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /youtube/search
+    name: "Search YouTube channels"
+    summary: "Search YouTube channels by keyword: channel ID, title, @handle, URL, description, subscriber count, verified flag and RSS URL"
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 200, example: "TED"}
+        type: {type: string, required: true, enum: [channel], note: "fixed to channel on this row", example: "channel"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "results to return", example: 5}
+    test_request:
+      queryParams: {q: "TED", type: "channel", limit: 1}
+    price: {value: '4', currency: credit, per: 1, unit: call, note: "one price for any limit up to 50"}
+    miss: {when: {path: response.results, op: empty}}
+    people_data: false
+    docs_url: https://youtubetranscriptapi.com/docs/api/search
+
+  - id: youtubetranscriptapi.youtube.channel.search
+    added: '2026-12-09'
+    capability: youtube.channel.search
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /youtube/channel/search
+    name: "Search inside a YouTube channel"
+    summary: "Search one channel's videos by keyword: video ID, title, length, view count and thumbnails"
+    input:
+      queryParams:
+        channel: {type: string, required: true, note: "an @handle, a bare handle, a UC… channel ID, or a youtube.com channel URL", example: "@TED"}
+        q: {type: string, required: true, minLength: 1, maxLength: 200, example: "climate"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 30, note: "results to return", example: 5}
+    test_request:
+      queryParams: {channel: "@TED", q: "climate", limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty `results` list is still a 200 and is charged"}
+    miss: {status: [404], means: "no such channel (code channel_not_found); not charged"}
+    docs_url: https://youtubetranscriptapi.com/docs/api/channel#search
+
+  - id: youtubetranscriptapi.youtube.channel.videos
+    added: '2026-12-09'
+    capability: youtube.channel.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /youtube/channel/videos
+    name: "List a YouTube channel's uploads"
+    summary: "List a channel's most recent uploads, newest first, up to 100 videos: video ID, title, length, view count and thumbnails"
+    note: "Only the first page is served: `continuation_token` is always null and `has_more` says whether older videos exist."
+    input:
+      queryParams:
+        channel: {type: string, required: true, note: "an @handle, a bare handle, a UC… channel ID, or a youtube.com channel URL", example: "@TED"}
+    test_request:
+      queryParams: {channel: "@TED"}
+    price: {value: '20', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such channel (code channel_not_found); not charged"}
+    docs_url: https://youtubetranscriptapi.com/docs/api/channel#videos
+
+  - id: youtubetranscriptapi.youtube.channel.videos.latest
+    added: '2026-12-09'
+    capability: youtube.channel.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /youtube/channel/latest
+    name: "Latest uploads of a YouTube channel (free)"
+    summary: "List a channel's 15 latest uploads from its RSS feed, newest first: video ID, title, publish time and view count"
+    input:
+      queryParams:
+        channel: {type: string, required: true, note: "an @handle, a bare handle, a UC… channel ID, or a youtube.com channel URL", example: "@TED"}
+    test_request:
+      queryParams: {channel: "@TED"}
+    settle: null
+    price: {value: '0', currency: USD, unit: call, note: "free, but the key's account needs a balance of at least 1 credit"}
+    miss: {status: [404], means: "no such channel (code channel_not_found)"}
+    docs_url: https://youtubetranscriptapi.com/docs/api/channel#latest
+
+  - id: youtubetranscriptapi.youtube.playlist.videos
+    added: '2026-12-09'
+    capability: youtube.playlist.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /youtube/playlist/videos
+    name: "List a YouTube playlist's videos"
+    summary: "List up to 100 videos of a public playlist in playlist order, with the playlist's title, owner and video count"
+    note: "Only the first page is served: `continuation_token` is always null and `has_more` says whether more videos exist."
+    input:
+      queryParams:
+        playlist: {type: string, required: true, note: "a playlist ID (PL…, UU…, LL…, FL…, OL…, RD…, UL… or PU…) or any URL with a list= parameter", example: "PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"}
+    test_request:
+      queryParams: {playlist: "PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"}
+    price: {value: '20', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such playlist or no public videos in it (code playlist_not_found); not charged"}
+    docs_url: https://youtubetranscriptapi.com/docs/api/playlist
+
+  - id: youtubetranscriptapi.youtube.channel.resolve
+    added: '2026-12-09'
+    capability: youtube.channel.resolve
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /youtube/channel/resolve
+    name: "Resolve a YouTube channel ID (free)"
+    summary: "Turn a channel @handle, URL or UC… ID into its canonical UC… channel ID"
+    kind: utility
+    input:
+      queryParams:
+        input: {type: string, required: true, minLength: 1, maxLength: 200, note: "an @handle, a bare handle, a UC… channel ID, or a youtube.com channel URL", example: "@TED"}
+    test_request:
+      queryParams: {input: "@TED"}
+    settle: null
+    price: {value: '0', currency: USD, unit: call, note: "free, but the key's account needs a balance of at least 1 credit"}
+    miss: {status: [404], means: "no such channel (code channel_not_found)"}
+    docs_url: https://youtubetranscriptapi.com/docs/api/channel#resolve
