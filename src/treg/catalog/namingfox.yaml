@@ -26,7 +26,7 @@ endpoints:
       produces: [{kind: single, path: id}]
     name: "Find domain names for a description"
     summary: "Start a search for domain names that fit a product description: names written for it, checked against the registry, scored 1 to 10 with reasons"
-    note: "Answers 202 with a search id at once; the search runs 2 to 9 minutes. Poll namingfox.web.domain_names.search.status until status is not running."
+    note: "Answers 202 with a search id at once; the search runs 1 to 9 minutes. Poll namingfox.web.domain_names.search.status until status is not running."
     async:
       id_from: id
       poll:
@@ -42,7 +42,7 @@ endpoints:
       max_age: 1200
     input:
       headers:
-        Idempotency-Key: {type: string, required: true, maxLength: 100, note: "unique per search, letters, digits and _ . : -; a retry with the same key and body returns the first search and is not charged twice; without it the API answers 400 idempotency_key_required", example: "treg-search-2026-12-09-1"}
+        Idempotency-Key: {type: string, required: false, maxLength: 100, note: "recommended; letters, digits and _ . : -; a retry with the same key and body returns the first search and is not charged twice; without it every POST starts a new search; a malformed key answers 400", example: "treg-search-2026-12-09-1"}
       body:
         description: {type: string, required: true, minLength: 10, maxLength: 600, note: "what the website or product does, in plain words", example: "A booking app for dog walkers in small towns."}
         rules:
