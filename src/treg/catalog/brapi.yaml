@@ -1,0 +1,341 @@
+provider: brapi
+source:
+  docs: https://brapi.dev/docs
+  openapi: https://brapi.dev/openapi.json
+  curated: 2026-12-09
+limits: "Monthly request quota per plan: Startup 150,000 requests, 4 at a time, 10 tickers per call; Pro 500,000, 16 at a time, 20 tickers per call. Quotes are delayed at least 15 minutes."
+pricing_url: https://brapi.dev/pricing
+# One credit is one request of the plan's monthly quota (fx.yaml). A call counts one request
+# however many tickers it names; news counts one per story returned. Answers that are not 2xx are
+# not counted. Every counted answer carries X-RateLimit-Remaining, the quota left.
+defaults:
+  provenance: {source: observed, source_url: 'https://brapi.dev/api/v2/user/usage', checked: '2026-12-09', confidence: verified}
+proposed_capabilities:
+  stocks.financials.income-statements: "Get company income statements"
+  stocks.financials.balance-sheets: "Get company balance sheets"
+  stocks.financials.cash-flow-statements: "Get company cash-flow statements"
+  stocks.screener.search: "Screen US public companies by financial filters"
+  markets.forex.quote: "Current exchange rate for a currency pair"
+  economics.indicators.history: "Get the history of official economic indicators"
+endpoints:
+  - id: brapi.stocks.quote.live
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.quote.live
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/stocks/quote
+    name: "Brazilian stock quote by ticker"
+    summary: "Get the current quote of B3 stocks, FIIs, ETFs, BDRs and indexes: price, change, volume, market cap, day range and 52-week range"
+    input:
+      queryParams:
+        symbols: {type: string, required: true, note: "comma-separated B3 tickers; up to 10 per call on Startup, 20 on Pro", example: "WEGE3,ITUB4"}
+    test_request: {queryParams: {symbols: "WEGE3"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many tickers symbols names."}
+    miss: {status: [404], means: "none of the tickers has a quote"}
+    docs_url: https://brapi.dev/docs/acoes/cotacao
+
+  - id: brapi.stocks.eod.history
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.eod.history
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/stocks/historical
+    name: "Brazilian stock price history by ticker"
+    summary: "Get daily or intraday open, high, low, close, adjusted close and volume for B3 tickers over a date range"
+    input:
+      queryParams:
+        symbols: {type: string, required: true, note: "comma-separated B3 tickers; indexes such as ^BVSP work too", example: "WEGE3"}
+        range: {type: string, required: false, enum: ['1d', '2d', '5d', '7d', '1mo', '3mo', '6mo', '1y', '2y', '5y', '10y', 'ytd', 'max'], note: "default 1mo; Startup reaches 1y back, Pro 10y and more", example: "1mo"}
+        interval: {type: string, required: false, enum: ['1m', '2m', '5m', '15m', '30m', '60m', '90m', '1h', '1d', '5d', '1wk', '1mo', '3mo'], note: "default 1d; intraday intervals cover the last 7 days", example: "1d"}
+        startDate: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-01-01"}
+        endDate: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-06-30"}
+        sortOrder: {type: string, required: false, enum: [asc, desc], note: "default desc", example: "desc"}
+    test_request: {queryParams: {symbols: "WEGE3", range: "5d", interval: "1d"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many tickers symbols names."}
+    miss: {status: [404], means: "no price history for any of the tickers"}
+    docs_url: https://brapi.dev/docs/acoes/historico
+
+  - id: brapi.stocks.actions.dividends
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.actions.dividends
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/stocks/dividends
+    name: "Brazilian stock dividends by ticker"
+    summary: "List cash dividends, interest on equity, bonus shares, splits and subscription rights for B3 stocks, with amount per share, record, ex and payment dates"
+    note: "Needs Startup or higher. Startup returns the last 12 months; Pro returns the full history."
+    input:
+      queryParams:
+        symbols: {type: string, required: true, note: "comma-separated B3 tickers", example: "WEGE3"}
+        startDate: {type: string, required: false, note: "YYYY-MM-DD; filters cash events by payment date", example: "2026-01-01"}
+        endDate: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-31"}
+        sortBy: {type: string, required: false, enum: [paymentDate, lastDatePrior, approvedOn, rate], note: "default paymentDate", example: "paymentDate"}
+        sortOrder: {type: string, required: false, enum: [asc, desc], note: "default desc", example: "desc"}
+    test_request: {queryParams: {symbols: "WEGE3", startDate: "2026-01-01"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many tickers symbols names."}
+    miss: {status: [404], means: "no dividends on record for any of the tickers"}
+    docs_url: https://brapi.dev/docs/acoes/dividendos
+
+  - id: brapi.stocks.company.profile
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.company.profile
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/stocks/profile
+    name: "Brazilian company profile by ticker"
+    summary: "Get the company behind a B3 ticker: legal name, CNPJ, sector, industry, B3 listing segment, address, website, employees and business description"
+    input:
+      queryParams:
+        symbols: {type: string, required: true, note: "comma-separated B3 tickers", example: "WEGE3"}
+    test_request: {queryParams: {symbols: "WEGE3"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many tickers symbols names."}
+    miss: {status: [404], means: "no company profile for any of the tickers"}
+    docs_url: https://brapi.dev/docs/acoes/perfil
+
+  - id: brapi.stocks.fundamentals.metrics
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.fundamentals.metrics
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/stocks/statistics
+    name: "Brazilian stock valuation multiples"
+    summary: "Get valuation multiples of B3 stocks: P/E, P/B, EV/EBIT, EV/EBITDA, beta, dividend yield, EPS, book value per share and market cap"
+    input:
+      queryParams:
+        symbols: {type: string, required: true, note: "comma-separated B3 tickers", example: "WEGE3"}
+        mode: {type: string, required: false, enum: [current, history], note: "default current; history needs Pro", example: "current"}
+        period: {type: string, required: false, enum: [annual, quarterly], note: "rows of mode=history; default annual", example: "annual"}
+        startDate: {type: string, required: false, note: "YYYY-MM-DD, period end date", example: "2024-01-01"}
+        endDate: {type: string, required: false, note: "YYYY-MM-DD, period end date", example: "2024-12-31"}
+    test_request: {queryParams: {symbols: "WEGE3"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many tickers symbols names."}
+    miss: {status: [404], means: "no multiples for any of the tickers"}
+    docs_url: https://brapi.dev/docs/acoes/estatisticas
+
+  - id: brapi.stocks.financials.income-statements
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.financials.income-statements
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/stocks/income-statement
+    name: "Brazilian company income statements"
+    summary: "Get income statements of B3 companies from their CVM filings: revenue, costs, gross profit, operating expenses, financial result, taxes and net income"
+    note: "Needs Startup or higher. Startup returns annual rows for the last 5 years; Pro adds quarters and years back to 2009."
+    input: &statement_input
+      queryParams:
+        symbols: {type: string, required: true, note: "comma-separated B3 tickers", example: "WEGE3"}
+        period: {type: string, required: false, enum: [annual, quarterly], note: "default annual; quarterly needs Pro", example: "annual"}
+        startDate: {type: string, required: false, note: "YYYY-MM-DD, period end date", example: "2024-01-01"}
+        endDate: {type: string, required: false, note: "YYYY-MM-DD, period end date", example: "2024-12-31"}
+    test_request: {queryParams: {symbols: "WEGE3", period: "annual", startDate: "2024-01-01", endDate: "2024-12-31"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many tickers symbols names."}
+    miss: {status: [404], means: "no statements for any of the tickers"}
+    docs_url: https://brapi.dev/docs/acoes/dre
+
+  - id: brapi.stocks.financials.balance-sheets
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.financials.balance-sheets
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/stocks/balance-sheet
+    name: "Brazilian company balance sheets"
+    summary: "Get balance sheets of B3 companies from their CVM filings: assets, liabilities and equity, one row per period"
+    note: "Needs Startup or higher. Startup returns annual rows for the last 5 years; Pro adds quarters and years back to 2009."
+    input: *statement_input
+    test_request: {queryParams: {symbols: "WEGE3", period: "annual", startDate: "2024-01-01", endDate: "2024-12-31"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many tickers symbols names."}
+    miss: {status: [404], means: "no statements for any of the tickers"}
+    docs_url: https://brapi.dev/docs/acoes/balanco-patrimonial
+
+  - id: brapi.stocks.financials.cash-flow-statements
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.financials.cash-flow-statements
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/stocks/cash-flow
+    name: "Brazilian company cash-flow statements"
+    summary: "Get cash-flow statements of B3 companies from their CVM filings: operating, investing and financing cash, capex and free cash flow"
+    note: "Needs Pro."
+    input: *statement_input
+    test_request: {queryParams: {symbols: "WEGE3", period: "annual", startDate: "2024-01-01", endDate: "2024-12-31"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many tickers symbols names."}
+    miss: {status: [404], means: "no statements for any of the tickers"}
+    docs_url: https://brapi.dev/docs/acoes/fluxo-de-caixa
+
+  - id: brapi.stocks.screener.search
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.screener.search
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/stocks/screener
+    name: "Brazilian stock screener"
+    summary: "Filter and rank every B3 stock, FII or BDR by price and fundamentals such as P/E, P/B, dividend yield, ROE and margins"
+    note: "Each metric takes <key>Min and <key>Max bounds, such as dividendYieldMin=0.06 (fractions: 0.06 is 6%). Price and valuation filters need Startup; ROE, margins, growth and debt filters need Pro."
+    input:
+      queryParams:
+        search: {type: string, required: false, note: "part of a ticker or company name", example: "BANCO"}
+        type: {type: string, required: false, enum: [stock, fund, bdr], note: "default stock", example: "stock"}
+        sector: {type: string, required: false, note: "sector name, partial match", example: "Finance"}
+        trailingPEMin: {type: number, required: false, example: 0}
+        trailingPEMax: {type: number, required: false, example: 8}
+        priceToBookMax: {type: number, required: false, example: 1.5}
+        dividendYieldMin: {type: number, required: false, note: "fraction: 0.06 is 6%", example: 0.06}
+        marketCapMin: {type: number, required: false, note: "in BRL", example: 1000000000}
+        sortBy: {type: string, required: false, note: "a metric key (dividendYield, marketCap, trailingPE, returnOnEquity…), symbol or name; default marketCap", example: "dividendYield"}
+        sortOrder: {type: string, required: false, enum: [asc, desc], note: "default desc", example: "desc"}
+        page: {type: integer, required: false, min: 1, note: "default 1", example: 1}
+        limit: {type: integer, required: false, min: 1, max: 200, note: "default 20", example: 20}
+    test_request: {queryParams: {dividendYieldMin: 0.06, sortBy: "dividendYield", limit: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request per page, an empty one too."}
+    bill: {miss: charged}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://brapi.dev/docs/acoes/screener
+
+  - id: brapi.stocks.tickers.search
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.tickers.search
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/tickers
+    name: "B3 ticker search"
+    summary: "Find B3 tickers by part of the ticker or company name, with name, type, sector, logo and a quote summary"
+    input:
+      queryParams:
+        search: {type: string, required: false, note: "part of a ticker, a company name or an old ticker", example: "WEGE"}
+        type: {type: string, required: false, enum: [stock, fund, bdr], example: "stock"}
+        sector: {type: string, required: false, example: "Finance"}
+        sortBy: {type: string, required: false, enum: [symbol, name, close, change, volume, marketCap], note: "default volume", example: "volume"}
+        sortOrder: {type: string, required: false, enum: [asc, desc], note: "default desc", example: "desc"}
+        page: {type: integer, required: false, min: 1, note: "default 1", example: 1}
+        limit: {type: integer, required: false, min: 1, max: 2000, note: "default 20", example: 20}
+    test_request: {queryParams: {search: "WEGE", limit: 1}}
+    price: {value: '0', currency: USD, unit: call, note: "Not counted against the quota."}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://brapi.dev/docs/tickers
+
+  - id: brapi.crypto.price.current
+    added: '2026-12-09'
+    domain: crypto
+    capability: crypto.price.current
+    platform: crypto
+    scope: any_account
+    method: GET
+    path: /v2/crypto
+    name: "Crypto price in BRL or another currency"
+    summary: "Get the current price, change, high, low and 24-hour volume of one or more coins in BRL, USD or another currency"
+    note: "Needs Startup or higher. An unknown coin answers 400 with details.invalidCoins, not counted."
+    input:
+      queryParams:
+        coin: {type: string, required: true, note: "comma-separated coin symbols", example: "BTC,ETH"}
+        currency: {type: string, required: false, note: "quote currency such as BRL, USD or EUR; default BRL", example: "BRL"}
+    test_request: {queryParams: {coin: "BTC", currency: "BRL"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many coins it names."}
+    docs_url: https://brapi.dev/docs/criptomoedas
+
+  - id: brapi.markets.forex.quote
+    added: '2026-12-09'
+    domain: forex
+    capability: markets.forex.quote
+    platform: markets
+    scope: any_account
+    method: GET
+    path: /v2/currency
+    name: "Currency exchange rate against the real"
+    summary: "Get the current bid, ask, high, low and daily change of currency pairs such as USD-BRL, using the Central Bank of Brazil PTAX where it covers the pair"
+    note: "Needs Startup or higher. An unsupported pair answers 400, not counted."
+    input:
+      queryParams:
+        currency: {type: string, required: true, note: "comma-separated FROM-TO pairs", example: "USD-BRL,EUR-BRL"}
+    test_request: {queryParams: {currency: "USD-BRL"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many pairs it names."}
+    docs_url: https://brapi.dev/docs/moedas
+
+  - id: brapi.economics.indicators.history
+    added: '2026-12-09'
+    domain: indicators
+    capability: economics.indicators.history
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /v2/macro
+    name: "Brazilian macroeconomic series"
+    summary: "Get the history of Brazilian economic series from the Central Bank: Selic, CDI, IPCA and IGP-M inflation, activity, unemployment and money supply"
+    note: "Needs Startup or higher. An unknown series code comes back in errors[], and the call still counts one request."
+    input:
+      queryParams:
+        symbols: {type: string, required: true, note: "up to 20 comma-separated series codes: selic, selicovernight, cdi, tr, ipca, ipca12m, inpc, igpm, igpdi, ibcbr, pibmensal, desemprego, m1, m4 and more", example: "selic,ipca"}
+        startDate: {type: string, required: false, note: "YYYY-MM-DD; default 12 months ago", example: "2026-01-01"}
+        endDate: {type: string, required: false, note: "YYYY-MM-DD; default today", example: "2026-06-30"}
+        sortOrder: {type: string, required: false, enum: [asc, desc], note: "default desc", example: "desc"}
+        limit: {type: integer, required: false, min: 1, note: "points per series, default 20", example: 20}
+    test_request: {queryParams: {symbols: "selic", limit: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many series it names."}
+    bill: {miss: charged}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://brapi.dev/docs/macro
+
+  - id: brapi.stocks.fundamentals.metrics.fii
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.fundamentals.metrics
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/fii/indicators
+    name: "Brazilian real estate fund (FII) indicators"
+    summary: "Get the latest indicators of Brazilian real estate funds (FIIs): price, NAV per share, P/NAV, 1- and 12-month dividend yield, shareholders, equity and segment"
+    note: "Needs Pro."
+    input:
+      queryParams:
+        symbols: {type: string, required: true, note: "up to 20 comma-separated FII tickers", example: "KNRI11,XPML11"}
+    test_request: {queryParams: {symbols: "KNRI11"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One request however many tickers symbols names."}
+    miss: {status: [404], means: "none of the tickers is a FII on record"}
+    docs_url: https://brapi.dev/docs/fiis/indicadores
+
+  - id: brapi.stocks.company.news
+    added: '2026-12-09'
+    domain: stocks
+    capability: stocks.company.news
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /v2/news
+    name: "Brazilian company news by ticker"
+    summary: "List news about B3 companies, newest first, each story with a summary, event type, sentiment, importance and its source articles"
+    note: "Needs Pro. Stories are AI-written summaries of the articles listed in sources. Page with nextCursor."
+    input:
+      queryParams:
+        tickers: {type: string, required: false, note: "up to 20 comma-separated tickers; a stock ticker includes the company's other share classes; none returns all companies", example: "WEGE3"}
+        eventTypes: {type: string, required: false, note: "comma-separated: earnings, dividends, guidance, mna, financing, buyback, rating, analyst, management, legal_regulatory, operations, market_move", example: "earnings,dividends"}
+        minImportance: {type: integer, required: false, min: 1, max: 5, note: "1 (minor) to 5 (moves the market), default 1", example: 3}
+        from: {type: string, required: false, note: "YYYY-MM-DD or ISO 8601", example: "2026-11-01"}
+        to: {type: string, required: false, note: "YYYY-MM-DD or ISO 8601", example: "2026-11-30"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "stories per page, default 20", example: 5}
+        cursor: {type: string, required: false, note: "nextCursor of the previous page, with the same filters"}
+    test_request: {queryParams: {tickers: "WEGE3", limit: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "One request per story returned; an empty page is free."}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 100}}
+    settle: {count: {path: response.results}}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://brapi.dev/docs/noticias/empresas

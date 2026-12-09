@@ -4444,6 +4444,41 @@ FINANCIALDATASETS = OAuthProvider(
     ),
 )
 
+BRAPI = OAuthProvider(
+    service="brapi",
+    display_name="brapi",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your brapi API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://brapi.dev/dashboard",
+    setup_action_label="Get your brapi API key",
+    setup_steps=(
+        "Create a brapi account and open the dashboard.",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Each data call counts one request against the plan's monthly quota (news counts one per "
+        "story returned). Dividends, currency, crypto and macro need Startup or higher; FIIs, cash "
+        "flow, quarterly statements and news need Pro. The key check is free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary=(
+        "Brazilian market data from B3: stock quotes, price history, dividends, financial "
+        "statements, FIIs, crypto, currency and macro series."
+    ),
+    base_url="https://brapi.dev/api",
+    docs_url="https://brapi.dev/docs",
+    # Free: the account's own quota, not counted against it. A made-up key answers 401
+    # {"error":true,"message":"Token de autenticação inválido","code":"INVALID_TOKEN"}. Not a
+    # quote: PETR4, VALE3, MGLU3 and ITUB4 answer 200 to any key as free test tickers.
+    probe_path="/v2/user/usage",
+)
+
 
 # Alpha Vantage is DELIBERATELY absent. Its API serves real quote data to a garbage key (bogus
 # key -> HTTP 200 with the IBM quote; even premium endpoints answer 200 with an upsell note), so a
@@ -4847,7 +4882,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
-        FINANCIALDATASETS,
+        FINANCIALDATASETS, BRAPI,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
