@@ -2231,6 +2231,45 @@ TINYFISH = OAuthProvider(
     probe_path="/v1/wallet",
 )
 
+RUSH = OAuthProvider(
+    service="rush",
+    display_name="Rush",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Rush API key (rk_live_…)",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    # Every run route carries the org the key belongs to: /o/{org}/sessions/... A key used under
+    # another org answers 404 NOT_FOUND, so the org id is the second half of the credential.
+    extra_credential_label="Org ID",
+    extra_credential_location="path",
+    extra_credential_param="org",
+    extra_credential_note=(
+        "Rush puts your org in the address of every run call. Add your org's id after the key "
+        "(the example requests on the console's Developers page show it as /o/<org>/sessions); "
+        "treg fills it in wherever a path says {org}."
+    ),
+    setup_url="https://cloud.getrush.ai",
+    setup_action_label="Get your Rush API key",
+    setup_steps=(
+        "Sign in at cloud.getrush.ai and open Developers.",
+        "Create an API key and copy it (it is shown once). Paste the key here, then add your org id.",
+    ),
+    setup_note=(
+        "A run started with a key uses Rush's models and its own cloud computer, billed per token "
+        "and per vCPU-second from prepaid credits after the account's one-time $1. Reading or "
+        "cancelling a run, and the key check, are free."
+    ),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Hand a task to an AI agent that works in its own cloud computer with a browser and returns an answer, files or a pull request.",
+    base_url="https://api.phoenix.so",
+    docs_url="https://getrush.ai/docs/",
+    # Free, and needs no org: 200 {"devices": [...]} for a good key, 401
+    # {"error": "Authentication required", "code": "AUTH_FAILED"} for a bad or missing one.
+    probe_path="/me/devices",
+)
+
 TIKHUB = OAuthProvider(
     service="tikhub",
     display_name="TikHub",
@@ -4861,7 +4900,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, GOOGLE_AI, TINYFISH, RUSH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
