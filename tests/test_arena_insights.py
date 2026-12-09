@@ -3,9 +3,10 @@ import json
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
 
-from treg import archive_bodies
+from treg import archive, archive_bodies
 from treg.application import arena_insights as service
 from treg.domain import arena_insights as rules
 from treg.domain.catalog import store
@@ -385,6 +386,80 @@ def test_the_rewind_asks_for_an_expression_postgresql_cannot_answer_by_walking_t
     sql = str(service.rewind_query(["a.b"], now()).compile(dialect=postgresql.dialect()))
     assert "min(callrecord.id + 0)" in sql
     assert "callrecord.endpoint_id IN" in sql and "callrecord.created_at >=" in sql
+
+
+async def test_the_rewind_reads_nothing_written_after_the_cutoff(clients):
+    """A cycle that finishes long after its cutoff must not read the rows written since."""
+    until = now() - timedelta(days=13)
+    await _bulk([(EP, until + timedelta(days=1))])
+    async with session_maker() as db:
+        assert (await db.execute(service.rewind_query([EP], until))).scalar_one() is None
+    await _bulk([(EP, until - timedelta(minutes=5))])
+    async with session_maker() as db:
+        late = (await db.execute(select(func.max(CallRecord.id)))).scalar_one()
+        assert (await db.execute(service.rewind_query([EP], until))).scalar_one() == late
+
+
+async def test_a_collector_statement_over_the_limit_is_cancelled(clients, monkeypatch):
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("statement_timeout is PostgreSQL's")
+    monkeypatch.setattr(service, "STATEMENT_TIMEOUT_MS", 50)
+    with pytest.raises(DBAPIError, match="statement timeout"):
+        async with service._bounded(session_maker) as db:
+            await db.execute(select(func.pg_sleep(5)))
+
+
+async def test_a_body_the_object_store_lacks_is_read_under_the_statement_limit(clients, monkeypatch):
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("statement_timeout is PostgreSQL's")
+    from treg.config import get_settings
+    monkeypatch.setattr(get_settings(), "archive_body_read_result", "r2-first")
+    await record("fallback", response={"data": {"email": "found@example.test"}})
+    limits, stored = [], archive._snapshot_body
+
+    async def seen(session, snapshot):
+        limits.append((await session.execute(text("SHOW statement_timeout"))).scalar_one())
+        return await stored(session, snapshot)
+
+    monkeypatch.setattr(archive, "_snapshot_body", seen)
+    assert not await service.collect_batch(session_maker)
+    assert limits == ["1min"]
+
+
+async def test_a_failed_prune_ends_the_pass(clients, monkeypatch):
+    async def cancelled(*args):
+        raise DBAPIError("DELETE", {}, Exception("statement timeout"))
+
+    async def collected(*args):
+        raise AssertionError("collected after a failed prune")
+
+    monkeypatch.setattr(service, "prune", cancelled)
+    monkeypatch.setattr(service, "collect_batch", collected)
+    assert await service.drain(session_maker) == {"batches": 0, "backlog": True, "failed": True}
+
+
+@pytest.mark.parametrize("failed", [True, False])
+async def test_the_web_arena_runs_only_after_a_good_pass(clients, monkeypatch, failed):
+    from types import SimpleNamespace
+    from treg import worker
+    from treg.application import web_arena, web_arena_calls, web_arena_publications
+    ran = []
+
+    async def drained(**kwargs):
+        return {"failed": failed}
+
+    async def collected():
+        ran.append("collect")
+
+    async def refreshed():
+        ran.append("refresh")
+
+    monkeypatch.setattr(service, "drain", drained)
+    monkeypatch.setattr(web_arena, "enabled", lambda: True)
+    monkeypatch.setattr(web_arena_calls, "collect", collected)
+    monkeypatch.setattr(web_arena_publications, "refresh_live_if_due", refreshed)
+    assert await worker._arena_insights(SimpleNamespace(max_seconds=1)) == int(failed)
+    assert ran == ([] if failed else ["collect", "refresh"])
 
 
 def test_the_batch_read_asks_each_arena_endpoint_on_its_own_index():

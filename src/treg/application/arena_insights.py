@@ -16,11 +16,13 @@ import logging
 import statistics
 import time
 import zlib
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
+from functools import partial
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
-from sqlalchemy import Integer, String, case, column, delete, func, literal_column, select, true, update, values
+from sqlalchemy import Integer, String, case, column, delete, func, literal_column, select, text, true, update, values
 
 from ..domain import arena, arena_insights as rules
 from .. import archive, archive_bodies
@@ -40,7 +42,18 @@ BATCH_SIZE = 100
 SCAN_SPAN = 200_000
 LATE = timedelta(minutes=10)
 MAX_BODY_BYTES = 2_000_000
+# The longest one collector statement may run on the primary.
+STATEMENT_TIMEOUT_MS = 60_000
 log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def _bounded(session_factory):
+    """A session whose first transaction cancels any statement over `STATEMENT_TIMEOUT_MS`."""
+    async with session_factory() as db:
+        if db.get_bind().dialect.name == "postgresql":
+            await db.execute(text(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}"))
+        yield db
 
 
 def _catalog():
@@ -117,13 +130,14 @@ def _decode(raw, enc):
 async def _evidence(records, session_factory=session_maker):
     # Metadata and exact-version selection use a short session. Neither the cursor lock nor
     # another request-owned connection may survive across object reads, including DB fallback.
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         keymap, pointers, _ = await _evidence_pointers(db, records)
     semaphore = asyncio.Semaphore(8)
     async def load(pair, pointer):
         async with semaphore:
             try:
-                raw = await archive_bodies.read(pointer, "arena", session_factory=session_factory)
+                raw = await archive_bodies.read(
+                    pointer, "arena", session_factory=partial(_bounded, session_factory))
             except zlib.error:
                 # Decompression now happens in the common reader. Preserve _decode's previous
                 # per-record handling so one corrupt DB body cannot stop the entire collector.
@@ -237,7 +251,7 @@ async def collect_batch(session_factory=session_maker):
     """
     cat, endpoints, version = _catalog()
     current = now()
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         stmt = _insert(db, ArenaInsightState).values(id=version, cursor=0, resume_cursor=0,
             scan_until=current - timedelta(seconds=60), updated_at=None, payload={})
         await db.execute(stmt.on_conflict_do_nothing(index_elements=["id"]))
@@ -254,7 +268,7 @@ async def collect_batch(session_factory=session_maker):
         cursor = state.cursor
         await commit_loss_tolerant(db)
 
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         window = (CallRecord.created_at >= until - timedelta(days=WINDOW_DAYS), CallRecord.created_at < until)
         if db.bind.dialect.name == "postgresql":
             span = await _batch_span(db, cursor, until)
@@ -277,7 +291,7 @@ async def collect_batch(session_factory=session_maker):
             next_cursor, backlog = (ids[-1] if ids else cursor), False
     evidence = await _evidence(records, session_factory)
 
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         state = (await db.execute(select(ArenaInsightState).where(
             ArenaInsightState.id == version).with_for_update())).scalar_one()
         # Another worker may have published while this batch fetched R2. Its cursor/cycle wins;
@@ -395,10 +409,11 @@ def rewind_query(endpoints, until: datetime):
     `ix_callrecord_endpoint_id_created_at`; `callrecord` has no bare `created_at` index. It asks
     for `min(id + 0)`, not `min(id)`: PostgreSQL answers a bare `min(id)` by walking the primary
     key from the oldest row and filtering every row until one matches, which reaches the last
-    ten minutes only after reading the whole table."""
+    ten minutes only after reading the whole table. Both ends are bounded: a cycle that took days
+    to catch up would otherwise read every Arena row written since its cutoff."""
     return select(func.min(CallRecord.id + literal_column("0"))).where(
         CallRecord.endpoint_id.in_(endpoints),
-        CallRecord.created_at >= until - LATE)
+        CallRecord.created_at >= until - LATE, CallRecord.created_at < until)
 
 
 async def prune(session_factory=session_maker) -> None:
@@ -411,7 +426,7 @@ async def prune(session_factory=session_maker) -> None:
     """
     _, _, version = _catalog()
     O = ArenaObservation
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         state = await db.get(ArenaInsightState, version)
         until = min(state.scan_until, now()) if state else now()
         await db.execute(delete(O).where(O.version == version, O.created_at < until - timedelta(days=WINDOW_DAYS)))
@@ -431,15 +446,16 @@ async def drain(session_factory=session_maker, *, max_seconds: float = 110.0) ->
 
     Sized for a two-minute cron: a pass that still has backlog at `max_seconds` stops and the next
     run resumes from the persisted cursor. The `REFRESH_SECONDS` gate inside `collect_batch` makes
-    an early re-run a no-op, so overlapping schedules cannot double-collect. A failed batch is
-    logged and ends the pass; the last published aggregate stays in place.
+    an early re-run a no-op, so overlapping schedules cannot double-collect. A failed prune or
+    batch is logged and ends the pass; the last published aggregate stays in place.
     """
     started = time.monotonic()
     batches = 0
     try:
         await prune(session_factory)
     except Exception:
-        log.exception("Arena observation prune failed; collecting anyway")
+        log.exception("Arena observation prune failed; retaining the last database aggregate")
+        return {"batches": 0, "backlog": True, "failed": True}
     while True:
         try:
             backlog = await collect_batch(session_factory)
