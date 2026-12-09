@@ -92,66 +92,76 @@ async def test_every_event_carries_build_and_archive_config(enabled, posts, monk
     assert second["properties"]["build"] == "caller-wins"  # an explicit value is never overwritten
 
 
-async def test_server_events_are_personless_and_disable_geoip_unless_opted_in(enabled, posts):
-    from treg.application import billing, signup
+async def test_grouped_and_lifecycle_events_keep_person_processing_while_system_events_do_not(
+    enabled, posts,
+):
+    from treg.application import signup
     from treg.models import User
 
     analytics.capture("a@b.c", "tool_called", {"provider": "tikhub"}, groups={"team": "acme"})
+    analytics.capture("anonymous", "tool_called", {"provider": "tikhub"})
+    analytics.capture("org:11", "topup_completed", {"amount_usd": 10}, groups={"team": "acme"})
     signup.track_signup(User(id=7, email="new@b.c"), {7}, method="email", entry_surface="site", client="cli")
-    billing._capture_topup_completed("payer@b.c", 11, "acme", {"amount_micro": 10_000_000})
-    billing._capture_topup_completed(None, 11, "acme", {"amount_micro": 10_000_000})
     await analytics.drain()
 
     by_event = [(e["event"], e["distinct_id"], e["properties"]) for e in posts[0]]
-    assert by_event[0][0] == "tool_called"
-    assert by_event[0][2]["$process_person_profile"] is False
+    assert by_event[0][:2] == ("tool_called", "a@b.c")
+    assert by_event[0][2]["$process_person_profile"] is True
     assert by_event[0][2]["$geoip_disable"] is True
 
-    assert by_event[1][0] == "signup_completed"
-    assert by_event[1][2]["$process_person_profile"] is True
+    assert by_event[1][:2] == ("tool_called", "anonymous")
+    assert by_event[1][2]["$process_person_profile"] is False
     assert by_event[1][2]["$geoip_disable"] is True
 
-    assert by_event[2][:2] == ("topup_completed", "payer@b.c")
+    assert by_event[2][:2] == ("topup_completed", "org:11")
     assert by_event[2][2]["$process_person_profile"] is True
     assert by_event[2][2]["$geoip_disable"] is True
 
-    assert by_event[3][:2] == ("topup_completed", "org:11")
-    assert by_event[3][2]["$process_person_profile"] is False
+    assert by_event[3][:2] == ("signup_completed", "new@b.c")
+    assert by_event[3][2]["$process_person_profile"] is True
     assert by_event[3][2]["$geoip_disable"] is True
 
 
-async def test_flusher_reuses_one_http_client_across_batches_and_closes_it(enabled, monkeypatch):
-    monkeypatch.setattr(analytics, "_FLUSH_INTERVAL_S", 0.0)
-    clients: list[_FakeClient] = []
+async def test_flusher_reuses_one_tcp_connection_across_batches(enabled, monkeypatch):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import json
+    import threading
+
     batches: list[int] = []
+    client_ports: set[int] = set()
 
-    class _FakeClient:
-        def __init__(self, **kwargs):
-            self.closed = False
-            self.posts = 0
-            clients.append(self)
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
 
-        async def __aenter__(self):
-            return self
+        def do_POST(self):
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            batches.append(len(payload["batch"]))
+            client_ports.add(self.client_address[1])
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
 
-        async def __aexit__(self, exc_type, exc, tb):
-            self.closed = True
+        def log_message(self, *args):
+            pass
 
-        async def post(self, url, *, json):
-            assert not self.closed
-            self.posts += 1
-            batches.append(len(json["batch"]))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        monkeypatch.setattr(get_settings(), "posthog_host", f"http://127.0.0.1:{server.server_port}", raising=False)
+        monkeypatch.setattr(analytics, "_FLUSH_INTERVAL_S", 0.0)
+        for i in range(1200):
+            analytics.capture("a@b.c", "tool_called", {"i": i})
+        assert analytics._flusher is not None
+        await analytics._flusher
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
 
-    monkeypatch.setattr(analytics.httpx, "AsyncClient", _FakeClient)
-    for i in range(1200):
-        analytics.capture("a@b.c", "tool_called", {"i": i})
-    assert analytics._flusher is not None
-    await analytics._flusher
-
-    assert len(clients) == 1
-    assert clients[0].closed is True
-    assert clients[0].posts == 3
     assert batches == [500, 500, 200]
+    assert len(client_ports) == 1
 
 
 def test_build_id_prefers_setting_then_host_commit_then_version(monkeypatch):

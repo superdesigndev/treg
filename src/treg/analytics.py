@@ -13,9 +13,7 @@ key the browser uses; /batch/ accepts it.
 
 Unlike audit.py there is no semaphore: that cap exists to protect the shared DB pool,
 which HTTP traffic to PostHog never touches. One flusher task micro-batches the queue
-(<= _BATCH_MAX per POST, at most every _FLUSH_INTERVAL_S) and holds one HTTP client on
-its own running loop while work continues, avoiding a module-level loop-bound client
-without opening a new TLS connection per batch.
+(<= _BATCH_MAX per POST, at most every _FLUSH_INTERVAL_S).
 
 Server faults share this intentionally lossy pipe. A root logging handler mirrors ERROR+
 records into PostHog's Error Tracking `$exception` event; Uvicorn's error logger gets the
@@ -205,9 +203,8 @@ def capture(distinct_id: str, event: str, properties: dict | None = None,
         if groups:
             props["$groups"] = groups
         props["$lib"] = "treg-server"
-        # PostHog /batch/ defaults person-profile processing on and GeoIPs the HTTP sender
-        # (this server, not the caller) unless disabled on each event.
-        person = event in _PERSON_EVENTS and not distinct_id.startswith("org:")
+        # PostHog /batch/ defaults person processing on, drops $groups when it is off, and GeoIPs the sender IP.
+        person = event in _PERSON_EVENTS or bool(groups)
         props.setdefault("$process_person_profile", person)
         props.setdefault("$geoip_disable", True)
         props.setdefault("build", build_id())
