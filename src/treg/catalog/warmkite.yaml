@@ -8,6 +8,11 @@
 # team's own key the key itself names the workspace and the header is ignored. Answers are private
 # to the team (campaign texts, contacts, LinkedIn messages), so nothing is cached or retained.
 #
+# Testing: only the five endpoints that work without a signed-in LinkedIn account carry a
+# test_request (connect, status, campaign.list, threads.list, usage.get). Every other endpoint
+# acts on, or reads from, the caller's connected LinkedIn account and answers 409 no_account on a
+# fresh test key, like other connected-account providers (postiz, slack, x post.create).
+#
 # Billing: add_contacts and message.reply report their exact charge in `charge_usd`; every other
 # row is free. A contact is charged once, when it is added (15 cents, covering its invite, first
 # message and follow-ups). Sending months ($3 each, the account's dedicated IP) are charged upfront
@@ -118,7 +123,6 @@ endpoints:
       bodyType: json
       body:
         delete_data: {type: boolean, required: false, note: "also erase the contacts, conversations, messages and campaigns of this and earlier disconnected accounts; billing totals are kept", example: false}
-    test_request: {body: {}}
     price: {value: '0', currency: USD, unit: call}
 
   # --- Campaign ------------------------------------------------------------------------------------
@@ -143,7 +147,6 @@ endpoints:
         followup1_after_days: {type: integer, required: false, min: 1, example: 3}
         followup2_after_days: {type: integer, required: false, min: 1, example: 4}
         withdraw_after_days: {type: integer, required: false, min: 1, note: "withdraw an invite not accepted after this many days", example: 21}
-    test_request: {body: {name: "treg check", message1: "Hi {{first_name}}"}}
     price: {value: '0', currency: USD, unit: call}
 
   - id: warmkite.linkedin.campaign.update
@@ -164,7 +167,6 @@ endpoints:
         invite_note: {type: string, required: false, maxLength: 200, example: "Hi {{first_name}}"}
         followup1: {type: string, required: false, example: "Following up."}
         followup2: {type: string, required: false, example: "Last note."}
-    test_request: {body: {name: "treg check"}}
     price: {value: '0', currency: USD, unit: call}
 
   - id: warmkite.linkedin.campaign.quote
@@ -186,8 +188,6 @@ endpoints:
           note: "1-500 items, as for add_contacts"
           items: {type: object}
           example: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]
-    test_request:
-      body: {contacts: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]}
     price: {value: '0', currency: USD, unit: call}
 
   - id: warmkite.linkedin.campaign.add_contacts
@@ -210,8 +210,6 @@ endpoints:
           items: {type: object}
           example: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]
         max_charge_usd: {type: number, required: true, min: 0.15, max: 100, note: "the cap on this call's cost, in USD: 15 cents per contact, plus $3 for each sending month the queue needs beyond the paid ones (campaign.quote gives the exact figure). Above it the call answers 400 over_max_charge with the exact cost, and nothing is added or charged", example: 10}
-    test_request:
-      body: {max_charge_usd: 10, contacts: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]}
     price: {value: '0.15', currency: USD, per: 1, unit: item, display: {unit: contact, value: '0.15', variable: true}, note: "per contact added; skipped profiles are free. Adds $3 for each sending month the queue's worst-case finish needs beyond the paid months, charged upfront (about 1 month for a few contacts, 2 for 100-150). Credit from removed contacts is used first. The answer's charge_usd is the bill, never above max_charge_usd."}
     # The charge depends on the account's queue and paid period, so the caller names a cap that
     # Warmkite enforces; treg holds the cap and settles the reported charge.
@@ -231,7 +229,6 @@ endpoints:
       bodyType: json
       body:
         campaign_id: {type: integer, required: false, example: 1}
-    test_request: {body: {}}
     price: {value: '0', currency: USD, unit: call}
 
   - id: warmkite.linkedin.campaign.list
@@ -259,7 +256,6 @@ endpoints:
       bodyType: json
       body:
         campaign_id: {type: integer, required: false, example: 1}
-    test_request: {body: {}}
     price: {value: '0', currency: USD, unit: call}
 
   - id: warmkite.linkedin.campaign.resume
@@ -275,7 +271,6 @@ endpoints:
       bodyType: json
       body:
         campaign_id: {type: integer, required: false, example: 1}
-    test_request: {body: {}}
     price: {value: '0', currency: USD, unit: call}
 
   # --- Contacts ------------------------------------------------------------------------------------
@@ -294,7 +289,6 @@ endpoints:
         state: {type: string, required: false, note: "e.g. QUEUED, INVITED, ACCEPTED, REPLIED", example: "ACCEPTED"}
         limit: {type: integer, required: false, min: 1, max: 1000, default: 500, example: 10}
         offset: {type: integer, required: false, min: 0, example: 0}
-    test_request: {body: {limit: 1}}
     price: {value: '0', currency: USD, unit: call}
 
   - id: warmkite.linkedin.contacts.update
@@ -310,7 +304,6 @@ endpoints:
       body:
         profile_url: {type: string, required: true, example: "https://www.linkedin.com/in/williamhgates"}
         texts: {type: object, required: true, note: "keys invite_note, message1, followup1, followup2", example: {message1: "Hi Bill"}}
-    test_request: {body: {profile_url: "https://www.linkedin.com/in/williamhgates", texts: {message1: "Hi Bill"}}}
     price: {value: '0', currency: USD, unit: call}
     miss: {status: [404], means: "the profile is not in the campaign"}
 
@@ -326,7 +319,6 @@ endpoints:
       bodyType: json
       body:
         profile_urls: {type: array, required: true, items: {type: string}, example: ["https://www.linkedin.com/in/williamhgates"]}
-    test_request: {body: {profile_urls: ["https://www.linkedin.com/in/williamhgates"]}}
     price: {value: '0', currency: USD, unit: call}
 
   # --- Conversations -------------------------------------------------------------------------------
@@ -358,7 +350,6 @@ endpoints:
       bodyType: json
       body:
         thread_id: {type: integer, required: true, example: 1}
-    test_request: {body: {thread_id: 1}}
     price: {value: '0', currency: USD, unit: call}
     miss: {status: [404], means: "no such conversation in the workspace"}
 
@@ -375,7 +366,6 @@ endpoints:
       body:
         thread_id: {type: integer, required: true, example: 1}
         text: {type: string, required: true, minLength: 1, maxLength: 8000, example: "Thanks! Does Tuesday work?"}
-    test_request: {body: {thread_id: 1, text: "Thanks!"}}
     price: {value: '0.05', currency: USD, per: 1, unit: call, note: "credit from removed contacts is used first; the answer's charge_usd is the bill"}
     settle: {reported: {path: response.charge_usd, unit: usd}}
 
