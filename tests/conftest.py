@@ -136,6 +136,7 @@ for _k in (
     "META_CLIENT_ID", "META_CLIENT_SECRET",
     "POSTHOG_KEY", "ADS_CONV_REFRESH_TOKEN",
     "INSTAGRAM_CLIENT_ID", "INSTAGRAM_CLIENT_SECRET",
+    "REDREPLIER_CLIENT_ID", "REDREPLIER_CLIENT_SECRET",
     "POSTIZ_CLIENT_ID", "POSTIZ_CLIENT_SECRET",
     # …and the tier-4 platform keys + their allow-list. A developer's .env carries real, FUNDED keys:
     # without this a suite run on their laptop could resolve tier 4 and spend actual money on the

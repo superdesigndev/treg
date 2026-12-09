@@ -2231,6 +2231,26 @@ TINYFISH = OAuthProvider(
     probe_path="/v1/wallet",
 )
 
+REDREPLIER = OAuthProvider(
+    service="redreplier",
+    display_name="RedReplier",
+    auth_uri="https://cultured-oxygen-23.authkit.app/oauth2/authorize",
+    token_uri="https://cultured-oxygen-23.authkit.app/oauth2/token",
+    scopes={"write": ["openid", "profile", "email", "offline_access"]},
+    client_id_setting="redreplier_client_id",
+    client_secret_setting="redreplier_client_secret",
+    pkce=True,
+    category="Social media",
+    summary=(
+        "Find conversations on Reddit, X, Bluesky, Hacker News and Facebook that match your "
+        "keywords, scored for relevance, with an AI reply draft for each."
+    ),
+    base_url="https://ai.redreplier.com/ai-app/api/v1",
+    docs_url="https://redreplier.com/docs/api-introduction",
+    resource_label="workspace",
+    probe_path="/websites",
+)
+
 TIKHUB = OAuthProvider(
     service="tikhub",
     display_name="TikHub",
@@ -4835,7 +4855,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, REDREPLIER,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
