@@ -512,6 +512,60 @@ async def auth_cli_poll(response: Response, login_id: str = "") -> dict:
         raise _cli_http_error(exc) from exc
 
 
+class GitHubDeviceStartIn(BaseModel):
+    source: str | None = None  # the tool that started the sign-in (`last30days`), for attribution
+
+
+class GitHubDevicePollIn(BaseModel):
+    login_id: str
+
+
+_DEVICE_HTTP_ERRORS = {
+    "github_not_configured": (503, "GitHub login not configured"),
+    "rate_limited": (429, "too many sign-ins from this address — try again later"),
+    "callback_failed": (502, "GitHub did not answer — try again"),
+    "device_expired": (400, "this login has expired — run `treg login --github` again"),
+    "device_denied": (403, "the sign-in was cancelled on GitHub"),
+    "github_no_verified_email": (400, "no verified email on your GitHub account"),
+    "machine_identity": (403, "this address cannot be used to sign in"),
+    "blocked_domain": (403, "this address cannot be used to sign in"),
+    "suspended": (403, "this account has been suspended"),
+}
+
+
+def _device_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, auth_use_cases.CliPairingError):
+        return _cli_http_error(exc)
+    status_code, detail = _DEVICE_HTTP_ERRORS.get(exc.kind, (502, "sign-in failed — try again"))
+    return HTTPException(status_code=status_code, detail=detail, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/auth/github/device/start")
+async def auth_github_device_start(request: Request, response: Response,
+                                   body: GitHubDeviceStartIn | None = None) -> dict:
+    """`treg login --github` calls this first: GitHub's device flow, signed in from the terminal with
+    no treg web page. Returns the code the person types at github.com/login/device and an opaque
+    login_id to poll with; the GitHub device code never leaves the server."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await auth_use_cases.start_github_device_login(
+            lambda: request.app.state.http, _client_ip(request), (body.source if body else "") or "")
+    except (auth_use_cases.CliPairingError, auth_use_cases.SocialLoginError) as exc:
+        raise _device_http_error(exc) from exc
+
+
+@app.post("/auth/github/device/poll")
+async def auth_github_device_poll(request: Request, response: Response, body: GitHubDevicePollIn) -> dict:
+    """Pending until the person approves on GitHub, then the identity token, exactly once."""
+    response.headers["Cache-Control"] = "no-store"
+    if not _LOGIN_ID_RE.fullmatch(body.login_id or ""):
+        raise _device_http_error(auth_use_cases.SocialLoginError("device_expired"))
+    try:
+        return await auth_use_cases.poll_github_device_login(lambda: request.app.state.http, body.login_id)
+    except (auth_use_cases.CliPairingError, auth_use_cases.SocialLoginError) as exc:
+        raise _device_http_error(exc) from exc
+
+
 # `treg login` mints the login_id with token_urlsafe(18) (24 chars); anything outside this shape is
 # not one of ours. It's echoed into the /login page's JS, so the whitelist is also the XSS guard.
 _LOGIN_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,128}")
