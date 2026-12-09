@@ -243,7 +243,7 @@ database returns `warming`. No production metrics ship in assets or fixtures.
 It must not run in web processes: every web process would contend for the cursor row and walk
 `callrecord` on the money-path database. Once caught up it re-aggregates only every
 `REFRESH_SECONDS`, because each aggregate scans the whole window. A statement over
-`STATEMENT_TIMEOUT_MS` is cancelled and fails the pass: the last published aggregate stays, and the
+`STATEMENT_TIMEOUT_MS`, the archive's database fallback included, is cancelled and fails the pass: the last published aggregate stays, and the
 job cannot hold the primary's disk. The rewind that revisits recent
 evidence is constrained to Arena endpoints so it rides `ix_callrecord_endpoint_id_created_at`,
 and asks for `min(id + 0)`: PostgreSQL answers a bare `min(id)` by walking the primary key from

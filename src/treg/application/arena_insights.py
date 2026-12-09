@@ -18,6 +18,7 @@ import time
 import zlib
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
+from functools import partial
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
@@ -135,7 +136,8 @@ async def _evidence(records, session_factory=session_maker):
     async def load(pair, pointer):
         async with semaphore:
             try:
-                raw = await archive_bodies.read(pointer, "arena", session_factory=session_factory)
+                raw = await archive_bodies.read(
+                    pointer, "arena", session_factory=partial(_bounded, session_factory))
             except zlib.error:
                 # Decompression now happens in the common reader. Preserve _decode's previous
                 # per-record handling so one corrupt DB body cannot stop the entire collector.

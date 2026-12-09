@@ -3,10 +3,10 @@ import json
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
-from treg import archive_bodies
+from treg import archive, archive_bodies
 from treg.application import arena_insights as service
 from treg.domain import arena_insights as rules
 from treg.domain.catalog import store
@@ -407,6 +407,23 @@ async def test_a_collector_statement_over_the_limit_is_cancelled(clients, monkey
     with pytest.raises(DBAPIError, match="statement timeout"):
         async with service._bounded(session_maker) as db:
             await db.execute(select(func.pg_sleep(5)))
+
+
+async def test_a_body_the_object_store_lacks_is_read_under_the_statement_limit(clients, monkeypatch):
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("statement_timeout is PostgreSQL's")
+    from treg.config import get_settings
+    monkeypatch.setattr(get_settings(), "archive_body_read_result", "r2-first")
+    await record("fallback", response={"data": {"email": "found@example.test"}})
+    limits, stored = [], archive._snapshot_body
+
+    async def seen(session, snapshot):
+        limits.append((await session.execute(text("SHOW statement_timeout"))).scalar_one())
+        return await stored(session, snapshot)
+
+    monkeypatch.setattr(archive, "_snapshot_body", seen)
+    assert not await service.collect_batch(session_maker)
+    assert limits == ["1min"]
 
 
 def test_the_batch_read_asks_each_arena_endpoint_on_its_own_index():
