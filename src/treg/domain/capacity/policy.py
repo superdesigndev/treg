@@ -317,10 +317,10 @@ _CONCURRENCY: dict[str, int] = {
     "litescrape": 100,
     # treg's own conservative setting for the shared account (catalog row `limits`).
     "fishaudio": 5,
-    # Filtrat allows 60 verifications in progress on treg's partner key (one more waits up to 10 s,
-    # then 503 SERVER_BUSY), and 40 finder searches on treg's finder key.
-    "filtrat": 60,
-    "filtrat-finder": 40,
+    # Filtrat caps verifications in progress on treg's partner key (one more waits up to 10 s, then
+    # 503 SERVER_BUSY) and, separately, finder searches on treg's finder key.
+    "filtrat": 90,
+    "filtrat-finder": 70,
     # GetLeads.io publishes no concurrency cap for the account. Add "getleadsio": N here once one
     # is agreed; its request rate is the GetLeads.io line in `_RATE_LIMITS`.
 }
