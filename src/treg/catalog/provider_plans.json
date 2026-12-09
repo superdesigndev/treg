@@ -1,0 +1,371 @@
+[
+  {
+    "provider": "apollo",
+    "display_name": "Apollo.io",
+    "entry_plan_usd_month": 49,
+    "plan_name": "Basic",
+    "billing_note": "Per seat per month, billed annually, 30,000 credits; the monthly-billed price did not render for our reader. Free plan has 900 credits.",
+    "source_url": "https://www.apollo.io/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "crustdata",
+    "display_name": "Crustdata",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "No USD price on the pricing page or docs; credit tiers, dashboard top-ups and enterprise pricing through sales.",
+    "source_url": "https://crustdata.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "lusha",
+    "display_name": "Lusha",
+    "entry_plan_usd_month": 49.9,
+    "plan_name": "Starter",
+    "billing_note": "Billed monthly, or $37.45/mo billed annually; the page does not clearly say whether it is per user. Free plan available.",
+    "source_url": "https://www.lusha.com/pricing/",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "pdl",
+    "display_name": "People Data Labs",
+    "entry_plan_usd_month": 98,
+    "plan_name": "Pro",
+    "billing_note": "Starting at $98/mo for 350 credits, annual billing saves 20%. Free tier up to 100 credits/mo.",
+    "source_url": "https://www.peopledatalabs.com/pricing/person",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "coresignal",
+    "display_name": "Coresignal",
+    "entry_plan_usd_month": 49,
+    "plan_name": "Mini",
+    "billing_note": "Self-serve Database API plan billed monthly with 2,500 credits valid one billing cycle; yearly about 10% off. Free tier available.",
+    "source_url": "https://coresignal.com/pricing/",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "hunter",
+    "display_name": "Hunter",
+    "entry_plan_usd_month": 49,
+    "plan_name": "Starter",
+    "billing_note": "Billed monthly, or $34/mo billed yearly; USD figure read in Hunter's official help center because the pricing page served EUR. Free plan available.",
+    "source_url": "https://help.hunter.io/en/articles/6001212-plans-overview",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "zerobounce",
+    "display_name": "ZeroBounce",
+    "entry_plan_usd_month": 99,
+    "plan_name": "ZeroBounce ONE",
+    "billing_note": "Monthly subscription, annual 20% off; pay-as-you-go also exists from $39 for 2,000 validations. Freemium plan available.",
+    "source_url": "https://www.zerobounce.net/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "millionverifier",
+    "display_name": "MillionVerifier",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Pay-as-you-go credits that never expire, no monthly plan; example packs $89 for 50,000 and $449 for 1 million.",
+    "source_url": "https://www.millionverifier.com/#pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "exa",
+    "display_name": "Exa",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Developer plan is prepaid pay-as-you-go credits with no subscription or minimum, search from $4 per 1k requests; Growth plan price not published.",
+    "source_url": "https://exa.ai/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "serpapi",
+    "display_name": "SerpApi",
+    "entry_plan_usd_month": 25,
+    "plan_name": "Starter",
+    "billing_note": "Month-to-month for 1,000 searches/mo, cancel anytime. Free plan gives 250 searches/mo.",
+    "source_url": "https://serpapi.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "dataforseo",
+    "display_name": "DataForSEO",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Pay-as-you-go with no subscriptions, minimum deposit $50.",
+    "source_url": "https://dataforseo.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "brightdata",
+    "display_name": "Bright Data",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Mixed product pricing: a $14/mo 10-IP proxy plan is listed without a clear proxy type, Web Scraper API is pay-as-you-go at $1.5 per 1K records; no single entry plan is counted.",
+    "source_url": "https://brightdata.com/pricing/proxy-network",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "apify",
+    "display_name": "Apify",
+    "entry_plan_usd_month": 19,
+    "plan_name": "Starter",
+    "billing_note": "Billed monthly, $17/mo billed annually. Free plan available.",
+    "source_url": "https://apify.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "crawl4ai",
+    "display_name": "Crawl4AI Cloud",
+    "entry_plan_usd_month": 10,
+    "plan_name": "Starter",
+    "billing_note": "10,000 credits/mo, extra credits $1.00 per 1k; prices marked soft launch and may change.",
+    "source_url": "https://api.crawl4ai.com/v1/prices",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "theirstack",
+    "display_name": "TheirStack",
+    "entry_plan_usd_month": 19,
+    "plan_name": "1,500 credits/month",
+    "billing_note": "One credit type covers app, API, webhooks and MCP. Free plan has 350 credits/mo.",
+    "source_url": "https://theirstack.com/en/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "sumble",
+    "display_name": "Sumble",
+    "entry_plan_usd_month": 99,
+    "plan_name": "Sumble Pro",
+    "billing_note": "Listed as $99 per month; the page does not say per seat or whether annual billing exists. Free Starter plan available.",
+    "source_url": "https://sumble.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "datagma",
+    "display_name": "Datagma",
+    "entry_plan_usd_month": 49,
+    "plan_name": "Regular",
+    "billing_note": "Billed monthly, $39/mo billed annually. Free plan available.",
+    "source_url": "https://datagma.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "aviato",
+    "display_name": "Aviato",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "No public pricing, the site only offers Book a demo.",
+    "source_url": "https://www.aviato.co/",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "fiber-ai",
+    "display_name": "Fiber AI",
+    "entry_plan_usd_month": 300,
+    "plan_name": "Prospector",
+    "billing_note": "Billed monthly with 15,000 credits/mo, $250/mo billed annually, self-serve checkout.",
+    "source_url": "https://www.fiber.ai/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "sixtyfour",
+    "display_name": "Sixtyfour",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Pricing page returned 404 and the docs list only per-row credit costs and point to sales.",
+    "source_url": "https://docs.sixtyfour.ai/guides/credits-and-pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "tomba",
+    "display_name": "Tomba",
+    "entry_plan_usd_month": 49,
+    "plan_name": "Basic",
+    "billing_note": "Billed monthly for 2,500 search and 2,500 verification credits. Free tier gives 25 searches.",
+    "source_url": "https://tomba.io/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "anymailfinder",
+    "display_name": "Anymail Finder",
+    "entry_plan_usd_month": 29,
+    "plan_name": "400 credits monthly",
+    "billing_note": "Billed monthly, 400 credits shared across the team, no per-seat pricing; 7-day trial.",
+    "source_url": "https://anymailfinder.com/pricing?currency=usd",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "findymail",
+    "display_name": "Findymail",
+    "entry_plan_usd_month": 99,
+    "plan_name": "Starter",
+    "billing_note": "Billed monthly for 5,000 finder and 5,000 verifier credits. Free account gets 10 test credits.",
+    "source_url": "https://www.findymail.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "trestleiq",
+    "display_name": "Trestle",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Self-serve is pay-as-you-go per query (Phone Validation $0.015, Reverse Phone $0.07) with no monthly plan.",
+    "source_url": "https://trestleiq.com/pricing/",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "hlrlookup",
+    "display_name": "HLR Lookup",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Pay-as-you-go credit bundles with no monthly plan; smallest bundle is 2,500 lookups for $16.26.",
+    "source_url": "https://www.hlrlookup.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "diffbot",
+    "display_name": "Diffbot",
+    "entry_plan_usd_month": 299,
+    "plan_name": "Startup",
+    "billing_note": "Monthly plan with 250,000 credits, $0.001 per credit overage. Free tier with no card.",
+    "source_url": "https://www.diffbot.com/pricing/",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "crunchbase",
+    "display_name": "Crunchbase",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "API access is Contact Sales only, no public API price.",
+    "source_url": "https://about.crunchbase.com/products/crunchbase-api/",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "predictleads",
+    "display_name": "PredictLeads",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Pay-as-you-go credits, no subscription, $10 minimum top-up, credits valid 12 months.",
+    "source_url": "https://predictleads.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "hirebase",
+    "display_name": "Hirebase",
+    "entry_plan_usd_month": 99,
+    "plan_name": "Starter",
+    "billing_note": "Billed monthly for 25,000 jobs/mo, $79/mo billed annually. Free tier 1,000 jobs/mo.",
+    "source_url": "https://www.hirebase.org/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "jobspipe",
+    "display_name": "JobsPipe",
+    "entry_plan_usd_month": 19.6,
+    "plan_name": "Seeker",
+    "billing_note": "Billed monthly for 10,000 credits/mo, $15.68/mo billed annually. Free tier 1,000 one-time credits.",
+    "source_url": "https://jobspipe.dev/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "firecrawl",
+    "display_name": "Firecrawl",
+    "entry_plan_usd_month": 19,
+    "plan_name": "Hobby",
+    "billing_note": "Billed monthly for 5,000 credits/mo, $16/mo billed annually. Free tier 1,000 credits/mo.",
+    "source_url": "https://www.firecrawl.dev/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "scrapecreators",
+    "display_name": "Scrape Creators",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Credit packs only and the page says no subscriptions; smallest pack is $47 one-time for 25,000 credits that never expire.",
+    "source_url": "https://scrapecreators.com/#pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "tikhub",
+    "display_name": "TikHub API",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "Pay-as-you-go at $0.001 to $0.01 per request, $5 minimum top-up, no subscription or monthly minimum.",
+    "source_url": "https://tikhub.io/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "semrush",
+    "display_name": "Semrush",
+    "entry_plan_usd_month": null,
+    "plan_name": "Advanced",
+    "billing_note": "Pricing page served only EUR to our reader (Advanced, the cheapest plan with API access, is EUR 526 monthly); API units are bought separately. USD price not read.",
+    "source_url": "https://www.semrush.com/pricing/seo-ai-search/",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "moz",
+    "display_name": "Moz API",
+    "entry_plan_usd_month": null,
+    "plan_name": null,
+    "billing_note": "moz.com returned a Cloudflare 403 to both our fetcher and browser, so no price was read.",
+    "source_url": "https://moz.com/api/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "seranking",
+    "display_name": "SE Ranking",
+    "entry_plan_usd_month": 129,
+    "plan_name": "Core",
+    "billing_note": "Core includes 25K API credits/mo; more API volume needs the API add-on or standalone API plan. Read on the API page because the main pricing page served EUR.",
+    "source_url": "https://seranking.com/api.html",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "serpstat",
+    "display_name": "Serpstat",
+    "entry_plan_usd_month": 100,
+    "plan_name": "Team",
+    "billing_note": "Per month billed annually ($1,200 upfront); cheapest plan with API access, Individual ($50/mo) has none. Monthly-billed price not shown.",
+    "source_url": "https://serpstat.com/page/pricing-plans/",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "akta",
+    "display_name": "Akta",
+    "entry_plan_usd_month": 49,
+    "plan_name": "Starter",
+    "billing_note": "1,000 credits/mo, overage $0.06 per credit, annual billing gives 2 months free. Free tier 50 credits/mo.",
+    "source_url": "https://akta.pro/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "tavily",
+    "display_name": "Tavily",
+    "entry_plan_usd_month": 30,
+    "plan_name": "Project",
+    "billing_note": "4,000 API credits/mo; pay-as-you-go is $0.008 per credit with no monthly fee. Free tier 1,000 credits/mo.",
+    "source_url": "https://www.tavily.com/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "leadmagic",
+    "display_name": "LeadMagic",
+    "entry_plan_usd_month": 99,
+    "plan_name": "Essential",
+    "billing_note": "Billed monthly with 5,000 credits and 1 user, API included, $990/yr annually.",
+    "source_url": "https://leadmagic.io/pricing",
+    "verified_date": "2026-12-08"
+  },
+  {
+    "provider": "prospeo",
+    "display_name": "Prospeo",
+    "entry_plan_usd_month": 49,
+    "plan_name": "Starter",
+    "billing_note": "Per user, billed monthly, or $37/mo per user billed yearly; 24,000 credits per user/year. Free plan 100 credits/mo.",
+    "source_url": "https://prospeo.io/pricing",
+    "verified_date": "2026-12-08"
+  }
+]
