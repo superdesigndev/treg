@@ -446,15 +446,16 @@ async def drain(session_factory=session_maker, *, max_seconds: float = 110.0) ->
 
     Sized for a two-minute cron: a pass that still has backlog at `max_seconds` stops and the next
     run resumes from the persisted cursor. The `REFRESH_SECONDS` gate inside `collect_batch` makes
-    an early re-run a no-op, so overlapping schedules cannot double-collect. A failed batch is
-    logged and ends the pass; the last published aggregate stays in place.
+    an early re-run a no-op, so overlapping schedules cannot double-collect. A failed prune or
+    batch is logged and ends the pass; the last published aggregate stays in place.
     """
     started = time.monotonic()
     batches = 0
     try:
         await prune(session_factory)
     except Exception:
-        log.exception("Arena observation prune failed; collecting anyway")
+        log.exception("Arena observation prune failed; retaining the last database aggregate")
+        return {"batches": 0, "backlog": True, "failed": True}
     while True:
         try:
             backlog = await collect_batch(session_factory)

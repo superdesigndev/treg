@@ -373,7 +373,7 @@ async def _arena_insights(args) -> int:
             result = await drain(max_seconds=args.max_seconds)
         finally:
             await analytics.drain()
-    if web_arena.enabled() or await web_arena_calls.seeded():
+    if not result["failed"] and (web_arena.enabled() or await web_arena_calls.seeded()):
         result["web_arena_calls"] = await web_arena_calls.collect()
         result["web_arena"] = await web_arena_publications.refresh_live_if_due()
     print(json.dumps(result, sort_keys=True))

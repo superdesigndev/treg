@@ -426,6 +426,42 @@ async def test_a_body_the_object_store_lacks_is_read_under_the_statement_limit(c
     assert limits == ["1min"]
 
 
+async def test_a_failed_prune_ends_the_pass(clients, monkeypatch):
+    async def cancelled(*args):
+        raise DBAPIError("DELETE", {}, Exception("statement timeout"))
+
+    async def collected(*args):
+        raise AssertionError("collected after a failed prune")
+
+    monkeypatch.setattr(service, "prune", cancelled)
+    monkeypatch.setattr(service, "collect_batch", collected)
+    assert await service.drain(session_maker) == {"batches": 0, "backlog": True, "failed": True}
+
+
+@pytest.mark.parametrize("failed", [True, False])
+async def test_the_web_arena_runs_only_after_a_good_pass(clients, monkeypatch, failed):
+    from types import SimpleNamespace
+    from treg import worker
+    from treg.application import web_arena, web_arena_calls, web_arena_publications
+    ran = []
+
+    async def drained(**kwargs):
+        return {"failed": failed}
+
+    async def collected():
+        ran.append("collect")
+
+    async def refreshed():
+        ran.append("refresh")
+
+    monkeypatch.setattr(service, "drain", drained)
+    monkeypatch.setattr(web_arena, "enabled", lambda: True)
+    monkeypatch.setattr(web_arena_calls, "collect", collected)
+    monkeypatch.setattr(web_arena_publications, "refresh_live_if_due", refreshed)
+    assert await worker._arena_insights(SimpleNamespace(max_seconds=1)) == int(failed)
+    assert ran == ([] if failed else ["collect", "refresh"])
+
+
 def test_the_batch_read_asks_each_arena_endpoint_on_its_own_index():
     """`endpoint_id IN (...) AND id > cursor ORDER BY id LIMIT n` is planned as a primary-key
     walk from the cursor that reads every endpoint's rows; one ordered probe per endpoint reads
