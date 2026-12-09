@@ -841,6 +841,34 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+MULTIGROUPPOSTER = OAuthProvider(
+    service="multigroupposter",
+    display_name="MultiGroupPoster",
+    auth_uri="https://mcp.multiplegroupposter.com/authorize",
+    token_uri="https://mcp.multiplegroupposter.com/token",
+    # One capability: a MultiGroupPoster token acts on the person's whole MultiGroupPoster account,
+    # and the server knows one scope, `mgp`. `offline_access` is the other scope it lists; a refresh
+    # token is issued either way.
+    scopes={"write": ["mgp", "offline_access"]},
+    client_id_setting="multigroupposter_client_id",
+    client_secret_setting="multigroupposter_client_secret",
+    pkce=True,  # MultiGroupPoster refuses an authorize request without an S256 challenge
+    auth_params={},  # it has no use for Google's access_type/prompt
+    # MultiGroupPoster's API is its MCP server (Streamable HTTP, stateless, JSON answers). The MCP
+    # SDK answers 406 unless Accept lists both types, so every call carries this header.
+    required_headers=(("Accept", "application/json, text/event-stream"),),
+    category="Social media",
+    summary=(
+        "Post to the Facebook groups you belong to, now or on a schedule, from your own Chrome "
+        "and Facebook account."
+    ),
+    # Every catalog endpoint is a JSON-RPC POST to /v2, the MCP endpoint MultiGroupPoster's docs give.
+    base_url="https://mcp.multiplegroupposter.com",
+    docs_url="https://multiplegroupposter.com/ai-assistant/",
+    resource_label="account",
+    # No probe_path or identity_path: the server has no GET route for a token (GET /v2 answers 405).
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4854,7 +4882,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, MULTIGROUPPOSTER, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,

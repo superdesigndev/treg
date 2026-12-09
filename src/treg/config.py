@@ -1508,6 +1508,13 @@ class Settings(BaseSettings):
     # on the plan page too, so the app can be made before choosing a plan.
     postiz_client_id: str = ""
     postiz_client_secret: str = ""
+    # A MultiGroupPoster OAuth client, registered for treg at
+    # https://mcp.multiplegroupposter.com/register (RFC 7591) with the redirect URL
+    # {public_url}/oauth/callback. MultiGroupPoster registers public clients only (PKCE, no secret
+    # issued) and ignores a client_secret in the token request, so set the secret to any non-empty
+    # placeholder.
+    multigroupposter_client_id: str = ""
+    multigroupposter_client_secret: str = ""
     # Comma-separated registry review keys that do not yet have production access. Remove one key
     # when its review is approved; set an explicit empty value when all reviews are complete.
     oauth_review_pending: str = "instagram-login,page-messages,page-engagement"
