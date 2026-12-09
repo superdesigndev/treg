@@ -395,10 +395,11 @@ def rewind_query(endpoints, until: datetime):
     `ix_callrecord_endpoint_id_created_at`; `callrecord` has no bare `created_at` index. It asks
     for `min(id + 0)`, not `min(id)`: PostgreSQL answers a bare `min(id)` by walking the primary
     key from the oldest row and filtering every row until one matches, which reaches the last
-    ten minutes only after reading the whole table."""
+    ten minutes only after reading the whole table. Both ends are bounded: a cycle that took days
+    to catch up would otherwise read every Arena row written since its cutoff."""
     return select(func.min(CallRecord.id + literal_column("0"))).where(
         CallRecord.endpoint_id.in_(endpoints),
-        CallRecord.created_at >= until - LATE)
+        CallRecord.created_at >= until - LATE, CallRecord.created_at < until)
 
 
 async def prune(session_factory=session_maker) -> None:

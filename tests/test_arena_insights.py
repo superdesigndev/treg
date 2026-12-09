@@ -3,7 +3,7 @@ import json
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from treg import archive_bodies
 from treg.application import arena_insights as service
@@ -385,6 +385,18 @@ def test_the_rewind_asks_for_an_expression_postgresql_cannot_answer_by_walking_t
     sql = str(service.rewind_query(["a.b"], now()).compile(dialect=postgresql.dialect()))
     assert "min(callrecord.id + 0)" in sql
     assert "callrecord.endpoint_id IN" in sql and "callrecord.created_at >=" in sql
+
+
+async def test_the_rewind_reads_nothing_written_after_the_cutoff(clients):
+    """A cycle that finishes long after its cutoff must not read the rows written since."""
+    until = now() - timedelta(days=13)
+    await _bulk([(EP, until + timedelta(days=1))])
+    async with session_maker() as db:
+        assert (await db.execute(service.rewind_query([EP], until))).scalar_one() is None
+    await _bulk([(EP, until - timedelta(minutes=5))])
+    async with session_maker() as db:
+        late = (await db.execute(select(func.max(CallRecord.id)))).scalar_one()
+        assert (await db.execute(service.rewind_query([EP], until))).scalar_one() == late
 
 
 def test_the_batch_read_asks_each_arena_endpoint_on_its_own_index():

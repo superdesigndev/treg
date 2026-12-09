@@ -245,7 +245,8 @@ It must not run in web processes: every web process would contend for the cursor
 `REFRESH_SECONDS`, because each aggregate scans the whole window. The rewind that revisits recent
 evidence is constrained to Arena endpoints so it rides `ix_callrecord_endpoint_id_created_at`,
 and asks for `min(id + 0)`: PostgreSQL answers a bare `min(id)` by walking the primary key from
-the oldest row, filtering every row until it reaches the last ten minutes (`rewind_query`). The
+the oldest row, filtering every row until it reaches the last ten minutes (`rewind_query`). It
+stops at the cycle's cutoff, so a cycle that finishes days late reads no row written since. The
 batch read has the same trap: `endpoint_id IN (...) AND id > cursor ORDER BY id LIMIT n` walks the
 primary key from the cursor through every endpoint's rows, and to the end of the table once fewer
 than `n` remain before the cycle's cutoff. On PostgreSQL it therefore asks one endpoint at a time
