@@ -1,0 +1,49 @@
+{
+  "query": "openai",
+  "user_count": 20,
+  "has_more": true,
+  "next_cursor": "mo8.DAAFCgABHZHCvWf__z8LAAIAAADwRW1QQzZ3QUFBZlEvZ0dKTjB2R3AvQUFBQUJRY0VMamVRVnRBQUJaSDgxR0lsa0FBR1FpTi9ROGFrQUFBQUFBQUEyVUtod0FBQUFBRmg3RW5BQUFBQUFKZSt0c0FBQUFBWE9JNWZnQUFBQUFRMXRGOEFBQUFBQVk1K0xZQUFBQUFCTFcxK3hhc3NKeWNGZ0FXSEVJVkpIR2F3QUFUeThRMThaUlFCUUFBQUFBQnVacW5BQUFBQVFZdHRVb0FBQUFBQXNWYkhBQUFBQUFJSDZvM0FBQUFBQkg3ZGVrQUFBQUFEWlNTMmdBQUFBQVZEOEpxCAADAAAAAgAA",
+  "users": [
+    {
+      "type": "user",
+      "id": "4398626122",
+      "userName": "OpenAI",
+      "name": "OpenAI",
+      "url": "https://x.com/OpenAI",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_400x400.jpg",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/4398626122/1777662919",
+      "description": "OpenAI’s mission is to ensure that artificial general intelligence benefits all of humanity. We’re hiring: http://openai.com/jobs",
+      "location": "",
+      "followers": 5608354,
+      "following": 4,
+      "tweets": 2295,
+      "listed": 34419,
+      "createdAt": "Sun Dec 06 22:51:08 +0000 2015",
+      "canDm": false
+    },
+    {
+      "type": "user",
+      "id": "28940967",
+      "userName": "lidangzzz",
+      "name": "lidang 立党 （劝人卖房/学CS/买SP500/纳100/OpenAI/Anthrop第一人）",
+      "url": "https://x.com/lidangzzz",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/1589854626282618880/Pl_kF0yY_400x400.jpg",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/28940967/1590188835",
+      "description": "co-founder @HedgehogLabHQ @Project_DARC\n（私信提问前请务必先到YouTube频道观看各期解答世间万物节目，有问题请到X Space上麦直接询问，未回私信证明你的问题已经在YouTube回答过了）",
+      "location": "Houston, TX",
+      "followers": 1609098,
+      "following": 2742,
+      "tweets": 51325,
+      "listed": 3970,
+      "createdAt": "Sun Apr 05 04:33:19 +0000 2009",
+      "canDm": true
+    },
+    "… 18 more item(s) truncated"
+  ]
+}

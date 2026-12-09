@@ -1,0 +1,607 @@
+provider: getxapi
+source:
+  docs: https://docs.getxapi.com
+  openapi: null
+  curated: '2026-12-09'
+# Every call is billed, a not-found and a refused request included; 429 and 5xx answers are free.
+# The batch post lookup costs twice a standard read, the expanded timeline three times and a thread
+# five times. Answers carry no charge, so each row's price is fixed: what is held is what is settled.
+limits: "No platform-level request cap on paid data routes. Busy routes answer 429 with retry_after; 429s and 5xx are not billed."
+pricing_url: https://www.getxapi.com/pricing
+
+proposed_capabilities:
+  x.post.batch: "Get up to 100 posts by id in one call"
+  x.post.thread: "Get a post's whole self-thread in order"
+  x.article.detail: "Read a long-form X Article"
+  x.user.status: "Check whether an account is alive, suspended or gone"
+  x.user.about: "Get an account's about page: country, signup and username history"
+  x.user.followers.verified: "List a user's verified followers"
+  x.user.follow_check: "Check whether one account follows another"
+  x.trending.locations: "List the places trends are available for"
+
+defaults:
+  provenance: {source: observed, source_url: 'https://www.getxapi.com/pricing', checked: '2026-12-09', confidence: verified}
+  docs_url: https://docs.getxapi.com
+
+endpoints:
+  - id: getxapi.x.search.posts
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.search.posts.json
+    capability: x.search.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/advanced_search
+    name: "Search X posts with advanced operators"
+    summary: "Posts matching a query with X's advanced search operators (from:, since:, until:, min_faves:, lang:), about 20 a page, newest or top first."
+    input:
+      queryParams:
+        q: {"type": "string", "required": true, "note": "the query, with X's advanced search operators", "example": "from:OpenAI"}
+        product: {"type": "string", "required": false, "enum": ["Latest", "Top"], "default": "Latest"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"q": "from:OpenAI", "product": "Latest"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.tweets, op: absent}, {path: response.tweets, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/tweets/advanced-search
+
+  - id: getxapi.x.post.detail
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.post.detail.json
+    capability: x.post.detail
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/detail
+    name: "Get an X post by id or URL"
+    summary: "One post with its text, counts, media, links, poll, link preview and author."
+    input:
+      queryParams:
+        id: {"type": "string", "required": true, "note": "post id, or the post's x.com URL", "example": "20"}
+    test_request: {queryParams: {"id": "20"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {status: [404], means: "No such post (deleted, private or never existed)."}
+    docs_url: https://docs.getxapi.com/docs/tweets/tweet-detail
+
+  - id: getxapi.x.post.batch
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.post.batch.json
+    capability: x.post.batch
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/batch_detail
+    name: "Get up to 100 X posts by id"
+    summary: "Up to 100 posts in one call, in the order asked, with not_found listing the ids that returned nothing."
+    input:
+      queryParams:
+        tweet_ids: {"type": "string", "required": true, "note": "comma-separated post ids, up to 100", "example": "20,21"}
+    test_request: {queryParams: {"tweet_ids": "20"}}
+    price: {value: '0.00066', currency: USD, per: 1, unit: call, note: "One price per request, for 1 id or 100, found or not."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/tweets/batch-tweet-detail
+
+  - id: getxapi.x.post.comments
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.post.comments.json
+    capability: x.post.comments
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/replies
+    name: "List replies to an X post"
+    summary: "Replies to a post, about 20 a page, each a full post object."
+    input:
+      queryParams:
+        id: {"type": "string", "required": true, "note": "post id", "example": "20"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"id": "20"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.replies, op: absent}, {path: response.replies, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/tweets/tweet-replies
+
+  - id: getxapi.x.post.reposters
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.post.reposters.json
+    capability: x.post.reposters
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/retweeters
+    name: "List who reposted an X post"
+    summary: "Accounts that reposted a post, about 20 a page."
+    input:
+      queryParams:
+        id: {"type": "string", "required": true, "note": "post id", "example": "20"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"id": "20"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.users, op: absent}, {path: response.users, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/tweets/retweeters
+
+  - id: getxapi.x.post.thread
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.post.thread.json
+    capability: x.post.thread
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/thread
+    name: "Get the whole self-thread of an X post"
+    summary: "The author's full thread in order from its first post, from any post in it; side replies from others are left out."
+    input:
+      queryParams:
+        id: {"type": "string", "required": true, "note": "id of any post in the thread", "example": "20"}
+    test_request: {queryParams: {"id": "20"}}
+    price: {value: '0.00165', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/tweets/tweet-thread
+
+  - id: getxapi.x.article.detail
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.article.detail.json
+    capability: x.article.detail
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/article/get
+    name: "Read an X Article"
+    summary: "The full text and metadata of a long-form X Article, from the id of the post that carries it."
+    input:
+      queryParams:
+        id: {"type": "string", "required": true, "note": "id of the post that carries the article", "example": "2030748979248660525"}
+    test_request: {queryParams: {"id": "2030748979248660525"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/articles/get-article
+
+  - id: getxapi.x.user.profile
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.profile.json
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/info
+    name: "Get an X profile by handle"
+    summary: "A public X profile: name, bio, location, link, verification, follower, following, post and media counts, and pinned posts."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {status: [404], means: "No account has that handle."}
+    docs_url: https://docs.getxapi.com/docs/users/user-info
+
+  - id: getxapi.x.user.profile.by_id
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.profile.by_id.json
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/info_by_id
+    name: "Get an X profile by numeric id"
+    summary: "The same public profile as by handle, from X's numeric user id."
+    input:
+      queryParams:
+        userId: {"type": "string", "required": true, "note": "numeric user id", "example": "4398626122"}
+    test_request: {queryParams: {"userId": "4398626122"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {status: [404], means: "No account has that id."}
+    docs_url: https://docs.getxapi.com/docs/users/user-info-by-id
+
+  - id: getxapi.x.user.status
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.status.json
+    capability: x.user.status
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/status
+    name: "Check if an X account is alive, suspended or gone"
+    summary: "Whether a handle is alive, suspended or not found (deleted, renamed or never existed), as a 200 answer."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/users/user-status
+
+  - id: getxapi.x.user.about
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.about.json
+    capability: x.user.about
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/user_about
+    name: "Get an X account's about page"
+    summary: "Account metadata from the about page: country it is based in, how it signed up, verification dates and username history."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/users/user-about
+
+  - id: getxapi.x.search.users
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.search.users.json
+    capability: x.search.users
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/search
+    name: "Search X accounts"
+    summary: "Accounts matching a name, handle, keyword or topic, about 20 a page, as X's People tab shows them."
+    input:
+      queryParams:
+        q: {"type": "string", "required": true, "example": "openai"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"q": "openai"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.users, op: absent}, {path: response.users, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/user-search
+
+  - id: getxapi.x.user.posts
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.posts.json
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/tweets
+    name: "List an X account's posts"
+    summary: "Posts from an account's Posts tab, about 20 a page, with full post objects."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": false, "note": "screen name without @; send this or userId", "example": "OpenAI"}
+        userId: {"type": "string", "required": false, "note": "numeric user id; wins over userName"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {status: [404], ok_when: {any: [{path: response.tweets, op: absent}, {path: response.tweets, op: empty}]}, means: "No account has that handle, or it has no posts."}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/user-tweets
+
+  - id: getxapi.x.user.posts.with_replies
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.posts.with_replies.json
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/tweets_and_replies
+    name: "List an X account's posts and replies"
+    summary: "Posts and replies from an account's Replies tab, about 20 a page."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.tweets, op: absent}, {path: response.tweets, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/user-tweets-and-replies
+
+  - id: getxapi.x.user.timeline
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.timeline.json
+    capability: x.user.timeline
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/tweets/complete
+    name: "List an X account's recent timeline with threads expanded"
+    summary: "Recent posts and replies with each self-thread filled in, 40 timeline items a page. Can take several seconds."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00099', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.tweets, op: absent}, {path: response.tweets, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/user-tweets-complete
+
+  - id: getxapi.x.user.media
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.media.json
+    capability: x.user.media
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/media
+    name: "List an X account's media posts"
+    summary: "Posts with photos, videos or GIFs from an account's Media tab, about 20 a page."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/users/user-media
+
+  - id: getxapi.x.user.followers
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.followers.json
+    capability: x.user.followers
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/followers
+    name: "List an X account's followers"
+    summary: "Followers, newest first, up to 200 a page, all the way through the list."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.followers, op: absent}, {path: response.followers, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/followers
+
+  - id: getxapi.x.user.followers.with_dm
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.followers.with_dm.json
+    capability: x.user.followers
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/followers_v2
+    name: "List an X account's followers with DM status"
+    summary: "Followers, newest first, 40 to 70 a page (X sets the size), each with canDm."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.followers, op: absent}, {path: response.followers, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/followers-v2
+
+  - id: getxapi.x.user.followers.verified
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.followers.verified.json
+    capability: x.user.followers.verified
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/verified_followers
+    name: "List an X account's verified followers"
+    summary: "Followers with a blue check, about 20 a page."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.verified_followers, op: absent}, {path: response.verified_followers, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/verified-followers
+
+  - id: getxapi.x.user.following
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.following.json
+    capability: x.user.following
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/following
+    name: "List accounts an X account follows"
+    summary: "Accounts followed, newest first, up to 200 a page."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.following, op: absent}, {path: response.following, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/following
+
+  - id: getxapi.x.user.following.with_dm
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.following.with_dm.json
+    capability: x.user.following
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/following_v2
+    name: "List accounts an X account follows, with DM status"
+    summary: "Accounts followed, newest first, 40 to 70 a page (X sets the size), each with canDm."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.following, op: absent}, {path: response.following, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/following-v2
+
+  - id: getxapi.x.user.follow_check
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.follow_check.json
+    capability: x.user.follow_check
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/check_follow_relationship
+    name: "Check if one X account follows another"
+    summary: "Whether the source follows the target and the target follows the source."
+    input:
+      queryParams:
+        source_user_name: {"type": "string", "required": true, "example": "sama"}
+        target_user_name: {"type": "string", "required": true, "example": "OpenAI"}
+    test_request: {queryParams: {"source_user_name": "sama", "target_user_name": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/users/check-follow-relationship
+
+  - id: getxapi.x.user.affiliates
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.user.affiliates.json
+    capability: x.user.affiliates
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/affiliates
+    name: "List a verified organization's affiliated accounts"
+    summary: "Accounts on an organization's Affiliates tab, about 20 a page; a regular account has none."
+    input:
+      queryParams:
+        userName: {"type": "string", "required": true, "note": "screen name without @", "example": "OpenAI"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"userName": "OpenAI"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.affiliates, op: absent}, {path: response.affiliates, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/users/user-affiliates
+
+  - id: getxapi.x.list.members
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.list.members.json
+    capability: x.list.members
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/list/members
+    name: "List the members of an X list"
+    summary: "Accounts in a public list, about 20 a page."
+    input:
+      queryParams:
+        listId: {"type": "string", "required": true, "note": "the id in x.com/i/lists/<id>", "example": "1505070704420524035"}
+        cursor: {"type": "string", "required": false, "note": "query param from the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {"listId": "1505070704420524035"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.members, op: absent}, {path: response.members, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/lists/list-members
+
+  - id: getxapi.x.community.detail
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.community.detail.json
+    capability: x.community.detail
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/community/info
+    name: "Get an X community's details"
+    summary: "A community's name, description, member and moderator counts, join policy, rules, topic, admin and creator."
+    input:
+      queryParams:
+        communityId: {"type": "string", "required": true, "note": "the id in x.com/i/communities/<id>", "example": "1493446837214187523"}
+    test_request: {queryParams: {"communityId": "1493446837214187523"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/community/community-info
+
+  - id: getxapi.x.space.detail
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.space.detail.json
+    capability: x.space.detail
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/spaces/info
+    name: "Get an X Space's details"
+    summary: "A Space's title, host, state, start and end times, listener counts and whether a replay exists."
+    input:
+      queryParams:
+        space_url: {"type": "string", "required": true, "note": "a Space URL or id", "example": "1mrGmBvwaBqJy"}
+    test_request: {queryParams: {"space_url": "1mrGmBvwaBqJy"}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/spaces/spaces-info
+
+  - id: getxapi.x.trending.topics
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.trending.topics.json
+    capability: x.trending.topics
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/trends
+    name: "Get X's top trends for a place"
+    summary: "Up to 50 current trends for a country or city in X's own order, each with a search link; worldwide by default."
+    input:
+      queryParams:
+        country: {"type": "string", "required": false, "note": "a country, city or ISO code, such as US, japan or london", "example": "US"}
+        woeid: {"type": "string", "required": false, "note": "a WOEID; wins over country"}
+        count: {"type": "integer", "required": false, "note": "at most 50"}
+    test_request: {queryParams: {"country": "US", "count": 5}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {any: [{path: response.trends, op: absent}, {path: response.trends, op: empty}]}}
+    bill: {miss: charged}
+    docs_url: https://docs.getxapi.com/docs/trends/get-trends
+
+  - id: getxapi.x.trending.locations
+    verified: '2026-12-09'
+    added: '2026-12-09'
+    example_response: examples/getxapi.x.trending.locations.json
+    capability: x.trending.locations
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/trends/locations
+    name: "List the places X has trends for"
+    summary: "Every country and city X offers trends for, with its WOEID."
+    test_request: {queryParams: {}}
+    price: {value: '0.00033', currency: USD, per: 1, unit: call, note: "Billed per call, found or not; a 404 or 400 answer is free."}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://docs.getxapi.com/docs/trends/trend-locations

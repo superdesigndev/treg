@@ -907,6 +907,17 @@ async def _descovo(c, key):
     return {"value": credits, "unit": "credits", "note": f"resets {data.get('resetsOn') or '?'}"}
 
 
+async def _getxapi(c, key):
+    # Free: GET /account/me never charges. Calls spend the plan credits first, then the PAYG ones.
+    d = await _get(c, "https://api.getxapi.com/account/me", headers={"Authorization": f"Bearer {key}"})
+    total = _finite(d.get("balance_total")) if isinstance(d, dict) else None
+    if total is None:
+        raise ValueError("GetXAPI returned no credit balance")
+    return {"value": total, "unit": "credits",
+            "note": f"plan {d.get('plan_credits_remaining')} (expires {d.get('plan_credits_expires_at') or '?'}), "
+                    f"pay-as-you-go {d.get('credits_remaining')}"}
+
+
 async def _surfe(c, key):
     # Free. Mobile, email and search credits are separate pools; the phone finder spends mobile.
     d = await _get(c, "https://api.surfe.com/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1257,6 +1268,7 @@ BALANCE_ROUTES = {
     "forager": _forager,
     "millionphones": _millionphones,
     "descovo": _descovo,
+    "getxapi": _getxapi,
     "upcell": _upcell,
     "surfe": _surfe,
     "dataforseo": _dataforseo,

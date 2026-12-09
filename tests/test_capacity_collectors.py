@@ -108,6 +108,23 @@ async def test_descovo_balance_uses_free_credits_route(monkeypatch):
         _refused(await _balance(monkeypatch, "descovo", client, "test-key"), "no credit balance")
 
 
+async def test_getxapi_balance_uses_free_account_route(monkeypatch):
+    def probe(request):
+        assert request.method == "GET"
+        assert str(request.url) == "https://api.getxapi.com/account/me"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"credits_remaining": 50.15, "plan_credits_remaining": 299.96,
+                                         "plan_credits_expires_at": "2027-01-08", "balance_total": 350.11})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "getxapi", client, "test-key")
+    assert row == {"value": 350.11, "unit": "credits",
+                   "note": "plan 299.96 (expires 2027-01-08), pay-as-you-go 50.15"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"credits_remaining": 1}))) as client:
+        _refused(await _balance(monkeypatch, "getxapi", client, "test-key"), "no credit balance")
+
+
 async def test_millionphones_balance_uses_free_credits_route(monkeypatch):
     def probe(request):
         assert request.method == "GET"
