@@ -3801,6 +3801,14 @@
     "methods": [
       "POST"
     ],
+    "name": "suppression_add_request",
+    "path": "/admin/suppression/request"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
     "name": "suppression_check",
     "path": "/admin/suppression/check"
   },
@@ -3812,6 +3820,14 @@
     ],
     "name": "suppression_list",
     "path": "/admin/suppression"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "suppression_remove_request",
+    "path": "/admin/suppression/request/{request_id}"
   },
   {
     "kind": "APIRoute",

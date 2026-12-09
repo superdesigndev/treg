@@ -318,8 +318,10 @@ class PeopleSuppression(SQLModel, table=True):
     """A person who asked treg never to return their contact details: one identifier per row, kept
     only as HMAC digests of its normalized forms (`domain.suppression`), never the address itself. A
     phone has more than one form: `digest` keys its full international number and `extra_digests`
-    the others. One `keycheck` row is no person: it proves which key wrote the list. Written only by
-    `application.suppression`; the call runtime reads every digest into memory."""
+    the others. The entries of one opt-out request share a random `request_id`; an entry added alone,
+    and the key-check row, have the empty one. One `keycheck` row is no person: it proves which key
+    wrote the list. Written only by `application.suppression`; the call runtime reads every digest
+    into memory."""
 
     id: int | None = Field(default=None, primary_key=True)
     kind: str                                     # email | phone | linkedin | keycheck (one row)
@@ -330,7 +332,10 @@ class PeopleSuppression(SQLModel, table=True):
     added_by: str = Field(default="")             # the staff member's email
     request_received_at: NaiveUTC | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
-    __table_args__ = (UniqueConstraint("kind", "digest", name="uq_peoplesuppression_kind_digest"),)
+    # The opt-out request this entry came with: random, holds nothing about the person. Appended last.
+    request_id: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    __table_args__ = (UniqueConstraint("kind", "digest", "request_id",
+                                       name="uq_peoplesuppression_kind_digest_request"),)
 
 
 class SignupPromoClaim(SQLModel, table=True):

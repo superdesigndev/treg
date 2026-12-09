@@ -336,6 +336,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/alembic/versions/0148_end_user_limits.py` | architecture/end-user-connections.md |
 | `src/treg/alembic/versions/0149_remove_unused_archive_indexes.py` | architecture/archive.md |
 | `src/treg/alembic/versions/0152_arena_observation_day.py` | interface/enrich-arena.md |
+| `src/treg/alembic/versions/0153_peoplesuppression_request_id.py` | architecture/suppression.md |
 | `src/treg/analytics.py` | architecture/data-model.md, architecture/org-endpoint-quota.md |
 | `src/treg/api.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/sdks.md, architecture/super-admin.md, interface/api.md, interface/seo.md |
 | `src/treg/application/__init__.py` | architecture/import-boundaries.md |
@@ -1058,7 +1059,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
 | `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |
-| `architecture/suppression.md` | `__init__.py`, `jsonvalues.py`, `answers.py`, `names.py`, `suppression.py`, `phone_keys.py`, `suppression.py`, `suppression_rehearse.py`, `suppression.py`, `0145_peoplesuppression.py`, `service.py`, `route.py`, `types.py`, `runner.py`, `health.py`, `call.py`, `test_suppression_domain.py`, `test_suppression_answers.py`, `test_suppression_staff.py`, `test_suppression_call.py`, `test_suppression_rehearse.py` |
+| `architecture/suppression.md` | `__init__.py`, `jsonvalues.py`, `answers.py`, `names.py`, `suppression.py`, `phone_keys.py`, `suppression.py`, `suppression_rehearse.py`, `suppression.py`, `0145_peoplesuppression.py`, `0153_peoplesuppression_request_id.py`, `service.py`, `route.py`, `types.py`, `runner.py`, `health.py`, `call.py`, `test_suppression_domain.py`, `test_suppression_answers.py`, `test_suppression_staff.py`, `test_suppression_call.py`, `test_suppression_rehearse.py` |
 | `architecture/table.md` | `__init__.py`, `table.py`, `table.py`, `call.py`, `call_surface.py`, `config.py`, `mcp_oauth.py`, `auth.py`, `auth.py`, `test_table.py`, `test_table_oauth.py` |
 | `architecture/tasks.md` | `tasks.py`, `tasks.py`, `asynctasks.py`, `0098_call_task.py`, `await.go`, `test_tasks.py`, `test_await_parity.py` |
 | `architecture/workbench-storage.md` | `models.py`, `0077_workbench_table_metadata.py`, `teams.py`, `test_workbench_table_schema.py`, `workbench_store.py`, `test_workbench_store.py`, `test_workbench_store_lifecycle.py` |

@@ -12,6 +12,7 @@ sources:
   - src/treg/application/call/suppression_rehearse.py
   - src/treg/routers/suppression.py
   - src/treg/alembic/versions/0145_peoplesuppression.py
+  - src/treg/alembic/versions/0153_peoplesuppression_request_id.py
   - src/treg/application/call/service.py
   - src/treg/application/call/route.py
   - src/treg/application/call/types.py
@@ -41,10 +42,29 @@ One `PeopleSuppression` row per identifier: an email, a phone or a LinkedIn slug
 HMAC digests of the normalized identifier (an email lowercase without its `+tag`, and on Gmail
 without dots and with `googlemail.com` read as `gmail.com`; a LinkedIn slug lowercase without a
 leading `@`; a phone's keys, below), keyed by `TREG_SUPPRESSION_KEY`, never the identifier. An
-email or a slug has one digest, in `digest`; `(kind, digest)` is unique. The key is used for
-nothing else. Only `application/suppression.py` writes the table, through the staff routes
-`/admin/suppression*` (add, check, list, remove). The pure rules (normalize, digest, find
+email or a slug has one digest, in `digest`; `(kind, digest, request_id)` is unique. The key is
+used for nothing else. Only `application/suppression.py` writes the table, through the staff routes
+`/admin/suppression*` (add, add a request, check, list, remove an entry, remove a request). The pure rules (normalize, digest, find
 identifiers in a request, the key check) are in `domain/suppression`.
+
+**One opt-out request.** `POST /admin/suppression/request` adds every value of one request (at most
+`REQUEST_MAX`) in one transaction, every value or none, under one new `request_id`
+(`secrets.token_urlsafe(24)`: random, holds nothing about the person) and answers it with the
+entries. The same value twice in one request is one entry. A value two requests listed is one row per
+request, so removing one person's request leaves the other's value blocked. An entry added alone
+(`POST /admin/suppression`) and the key-check row have the empty `request_id`, so two such rows for
+one value still collide, as before. Staff check answers every entry of a value (`entries`, the one
+added alone first, each with its `request_id`; `entry` is the first), so any one value the person
+gives finds the request. `DELETE /admin/suppression/request/{request_id}` removes every entry of that
+request and nothing else: never an entry added alone, never the key-check row. The call path loads
+every digest of every row into one set, so a value stays blocked while any row for it remains.
+
+**Undoing an opt-out is a staff act.** The request id alone never removes anything for a person: there
+is no self-serve form. Staff remove a request only after proof that the asker is the person (for
+example a reply from an email the request listed), and check by hand a value another request also
+listed before removing an entry added alone. Removing one entry by its id (the older staff path) leaves a value
+blocked while another request's or an entry added alone remains (the safe direction), so an opt back in
+uses the request removal.
 
 **The list cannot be re-keyed in place.** A changed key makes every stored digest stop matching,
 and the list holds only digests, so treg cannot rewrite it under a new key. A new key means emptying
@@ -53,7 +73,7 @@ was added), kept in a safe place outside treg; without it the list cannot be reb
 
 **The key-check row.** One row of kind `keycheck` holds, in `extra_digests`, the digest of a fixed
 public value (`KEYCHECK_VALUE`, under the kind `keycheck`) with the list's key. Its `digest` column
-holds the word `keycheck`, so `(kind, digest)` uniqueness allows one such row whatever the key. It
+holds the word `keycheck`, so `(kind, digest, request_id)` uniqueness allows one such row whatever the key. It
 names no one; it proves which key wrote the list. It is not an entry: the staff list hides it and
 never counts it, a delete by its id answers 404, staff check accepts only `email`, `phone` and
 `linkedin`, and the call path never puts it in the matching set. `domain.suppression.key_check_state`

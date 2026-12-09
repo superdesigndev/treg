@@ -258,6 +258,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/suppression', ('POST',), 'suppression_add'),
     ('/admin/suppression/check', ('POST',), 'suppression_check'),
     ('/admin/suppression', ('GET',), 'suppression_list'),
+    ('/admin/suppression/request', ('POST',), 'suppression_add_request'),
+    ('/admin/suppression/request/{request_id}', ('DELETE',), 'suppression_remove_request'),
     ('/admin/suppression/{entry_id}', ('DELETE',), 'suppression_remove'),
     ('/rankings', ('GET',), 'rankings_page'),
     ('/rankings/data/{board}', ('GET',), 'rankings_board'),
