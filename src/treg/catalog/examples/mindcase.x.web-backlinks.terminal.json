@@ -1,0 +1,19 @@
+{
+  "id": "9c458235-54b9-4ce8-a61c-b77672022335",
+  "agent": "web/backlinks",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.008,
+  "error": null,
+  "started_at": "2026-12-09T08:17:38.796483+00:00",
+  "completed_at": "2026-12-09T08:17:58.549034+00:00",
+  "created_at": "2026-12-09T08:17:38.789331+00:00",
+  "expires_at": null,
+  "request_id": "req_f69d1c609d9a4abbb66da0fe94314ec1",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0080.",
+  "charged": true,
+  "usd_charged": 0.008,
+  "billing_status": "settled"
+}

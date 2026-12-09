@@ -1,0 +1,19 @@
+{
+  "id": "af556a24-6a7e-4e1a-b313-ff009a687d24",
+  "agent": "naukri/job",
+  "status": "completed",
+  "row_count": 50,
+  "usd_used": 0.1,
+  "error": null,
+  "started_at": "2026-12-09T08:15:24.739199+00:00",
+  "completed_at": "2026-12-09T08:15:40.009815+00:00",
+  "created_at": "2026-12-09T08:15:24.731256+00:00",
+  "expires_at": null,
+  "request_id": "req_cf407bef855e4a6381bc7cb999d6fd65",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 50 rows delivered. You were charged $0.10.",
+  "charged": true,
+  "usd_charged": 0.1,
+  "billing_status": "settled"
+}

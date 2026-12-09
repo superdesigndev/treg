@@ -1,0 +1,19 @@
+{
+  "id": "38771bb2-6e70-48d1-a05c-3ce54531e704",
+  "agent": "twitter/trends",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.001,
+  "error": null,
+  "started_at": "2026-12-09T08:16:32.701513+00:00",
+  "completed_at": "2026-12-09T08:16:40.322232+00:00",
+  "created_at": "2026-12-09T08:16:32.694532+00:00",
+  "expires_at": null,
+  "request_id": "req_60832a3a64c8407682838cb358534988",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0010.",
+  "charged": true,
+  "usd_charged": 0.001,
+  "billing_status": "settled"
+}

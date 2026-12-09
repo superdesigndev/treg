@@ -1,0 +1,19 @@
+{
+  "id": "74130ac4-205b-448e-87fc-c12421c38bcf",
+  "agent": "wellfound/jobs",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.012,
+  "error": null,
+  "started_at": "2026-12-09T08:17:38.444333+00:00",
+  "completed_at": "2026-12-09T08:17:46.081549+00:00",
+  "created_at": "2026-12-09T08:17:38.436529+00:00",
+  "expires_at": null,
+  "request_id": "req_01f8779ed9f249ae9cda2523c8873f77",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.012,
+  "billing_status": "settled"
+}

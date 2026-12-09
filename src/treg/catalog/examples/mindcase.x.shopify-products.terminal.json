@@ -1,0 +1,19 @@
+{
+  "id": "fb81cf49-1666-4458-8c41-898cc1048a81",
+  "agent": "shopify/products",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.001,
+  "error": null,
+  "started_at": "2026-12-09T08:15:25.565096+00:00",
+  "completed_at": "2026-12-09T08:15:33.221503+00:00",
+  "created_at": "2026-12-09T08:15:25.559166+00:00",
+  "expires_at": null,
+  "request_id": "req_34fee054f197452081d7e179245be934",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0010.",
+  "charged": true,
+  "usd_charged": 0.001,
+  "billing_status": "settled"
+}

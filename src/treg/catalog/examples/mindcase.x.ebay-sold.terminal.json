@@ -1,0 +1,19 @@
+{
+  "id": "df9caa99-331d-4415-b76c-f50fa8557f2e",
+  "agent": "ebay/sold",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.01,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.170852+00:00",
+  "completed_at": "2026-12-09T08:13:24.967725+00:00",
+  "created_at": "2026-12-09T08:13:11.164110+00:00",
+  "expires_at": null,
+  "request_id": "req_46c020f18e144dd290f54b023fa33ed2",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.01,
+  "billing_status": "settled"
+}

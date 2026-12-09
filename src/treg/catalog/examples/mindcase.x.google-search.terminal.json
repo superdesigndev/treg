@@ -1,0 +1,19 @@
+{
+  "id": "c579e343-7694-4b24-92c7-7aa6bcedf7ab",
+  "agent": "google/search",
+  "status": "completed",
+  "row_count": 10,
+  "usd_used": 0.01,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.092468+00:00",
+  "completed_at": "2026-12-09T08:14:27.232001+00:00",
+  "created_at": "2026-12-09T08:14:18.086530+00:00",
+  "expires_at": null,
+  "request_id": "req_dcbd54dbefb143fdb09468a630b9ec2f",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 10 rows delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.01,
+  "billing_status": "settled"
+}

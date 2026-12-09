@@ -1,0 +1,19 @@
+{
+  "id": "ca894bcf-144b-446a-8f17-ecae21e98308",
+  "agent": "zillow/agents",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.003,
+  "error": null,
+  "started_at": "2026-12-09T08:17:39.454594+00:00",
+  "completed_at": "2026-12-09T08:17:53.141287+00:00",
+  "created_at": "2026-12-09T08:17:39.446659+00:00",
+  "expires_at": null,
+  "request_id": "req_26ff128f7a5f43d19725be6914030750",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0030.",
+  "charged": true,
+  "usd_charged": 0.003,
+  "billing_status": "settled"
+}

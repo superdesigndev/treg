@@ -1,0 +1,19 @@
+{
+  "id": "40d14b68-2606-4f40-8c31-bbd9f1f90969",
+  "agent": "google-maps/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0003,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.929638+00:00",
+  "completed_at": "2026-12-09T08:13:25.610910+00:00",
+  "created_at": "2026-12-09T08:13:11.922827+00:00",
+  "expires_at": null,
+  "request_id": "req_43695cdb5f254de3b7f0c312a5494448",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0003.",
+  "charged": true,
+  "usd_charged": 0.0003,
+  "billing_status": "settled"
+}

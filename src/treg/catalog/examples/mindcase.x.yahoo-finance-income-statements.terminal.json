@@ -1,0 +1,19 @@
+{
+  "id": "e7bde8db-cf88-4fc6-99ed-51f3d127847b",
+  "agent": "yahoo-finance/income-statements",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:17:38.521162+00:00",
+  "completed_at": "2026-12-09T08:17:47.691754+00:00",
+  "created_at": "2026-12-09T08:17:38.513887+00:00",
+  "expires_at": null,
+  "request_id": "req_71959e6146914073b55e4c4e0bbd2149",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "3ebef393-ee95-400d-9efe-7e6be380fe9f",
+  "agent": "telegram/search",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0065,
+  "error": null,
+  "started_at": "2026-12-09T08:16:31.630613+00:00",
+  "completed_at": "2026-12-09T08:16:39.254455+00:00",
+  "created_at": "2026-12-09T08:16:31.625313+00:00",
+  "expires_at": null,
+  "request_id": "req_89150f3e81f7440c8fdf04ea263da040",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0065.",
+  "charged": true,
+  "usd_charged": 0.0065,
+  "billing_status": "settled"
+}

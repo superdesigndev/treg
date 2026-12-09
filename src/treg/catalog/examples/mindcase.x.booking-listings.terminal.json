@@ -1,0 +1,19 @@
+{
+  "id": "9d05c6da-3907-48d7-b565-7427578a43fc",
+  "agent": "booking/listings",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.539192+00:00",
+  "completed_at": "2026-12-09T08:15:04.760049+00:00",
+  "created_at": "2026-12-09T08:12:04.529905+00:00",
+  "expires_at": null,
+  "request_id": "req_59fd68c487b24364b16aaca01299aabe",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

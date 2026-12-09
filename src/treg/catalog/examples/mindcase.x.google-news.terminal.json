@@ -1,0 +1,19 @@
+{
+  "id": "471bb3f3-8a0b-47d3-ad82-8d0aa9bb11ab",
+  "agent": "google/news",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.064441+00:00",
+  "completed_at": "2026-12-09T08:14:24.191764+00:00",
+  "created_at": "2026-12-09T08:14:18.057172+00:00",
+  "expires_at": null,
+  "request_id": "req_d4fe02893f4e4bd7b262addce0c3dea9",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

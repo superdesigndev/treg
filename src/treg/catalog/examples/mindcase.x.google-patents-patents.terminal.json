@@ -1,0 +1,19 @@
+{
+  "id": "e0dfa12f-394a-4afe-9d58-73e0b2de7577",
+  "agent": "google-patents/patents",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0105,
+  "error": null,
+  "started_at": "2026-12-09T08:13:12.089098+00:00",
+  "completed_at": "2026-12-09T08:13:26.412280+00:00",
+  "created_at": "2026-12-09T08:13:12.081492+00:00",
+  "expires_at": null,
+  "request_id": "req_e68ee11fcd9e4304930ee495671793f2",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.0105,
+  "billing_status": "settled"
+}

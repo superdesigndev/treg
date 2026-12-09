@@ -1,0 +1,7 @@
+{
+  "job_id": "7241b0f4-a141-4932-97e3-6a662cb32d53",
+  "request_id": "req_5e26a929b92449689aa33d23a9d5e305",
+  "agent": "llm/decisions",
+  "status": "queued",
+  "created_at": "2026-12-09T08:15:22.233686+00:00"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "750c075a-6ff8-42b9-a2c1-88966e281c81",
+  "agent": "ai/rerank",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.001,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.938063+00:00",
+  "completed_at": "2026-12-09T08:12:06.507327+00:00",
+  "created_at": "2026-12-09T08:12:04.933224+00:00",
+  "expires_at": null,
+  "request_id": "req_2e0ace8fd139499185d5e6b68689d49f",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0010.",
+  "charged": true,
+  "usd_charged": 0.001,
+  "billing_status": "settled"
+}

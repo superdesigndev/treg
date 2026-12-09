@@ -1,0 +1,19 @@
+{
+  "id": "2b5645e4-cdd1-4eb0-a146-2ba188d4fe71",
+  "agent": "realtor/listings",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.003,
+  "error": null,
+  "started_at": "2026-12-09T08:15:25.186906+00:00",
+  "completed_at": "2026-12-09T08:15:34.319445+00:00",
+  "created_at": "2026-12-09T08:15:25.180773+00:00",
+  "expires_at": null,
+  "request_id": "req_7bd9b9cfb3c9439b980e8ed8d449467b",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0030.",
+  "charged": true,
+  "usd_charged": 0.003,
+  "billing_status": "settled"
+}

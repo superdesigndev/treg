@@ -1,0 +1,19 @@
+{
+  "id": "99a2b326-f7af-40ab-ac9e-b8688e2f861c",
+  "agent": "companies/enrichment",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.052,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.751553+00:00",
+  "completed_at": "2026-12-09T08:12:13.900054+00:00",
+  "created_at": "2026-12-09T08:12:04.745325+00:00",
+  "expires_at": null,
+  "request_id": "req_84b24ef5e8f04ba281f116664002a8f3",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.05.",
+  "charged": true,
+  "usd_charged": 0.052,
+  "billing_status": "settled"
+}

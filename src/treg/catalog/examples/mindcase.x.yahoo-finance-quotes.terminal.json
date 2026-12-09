@@ -1,0 +1,19 @@
+{
+  "id": "be6be9da-7273-493f-95f4-51c4c32bf364",
+  "agent": "yahoo-finance/quotes",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:17:38.568500+00:00",
+  "completed_at": "2026-12-09T08:17:46.202845+00:00",
+  "created_at": "2026-12-09T08:17:38.564086+00:00",
+  "expires_at": null,
+  "request_id": "req_7c28ae529d8c4fe7a4fe267a3274c027",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

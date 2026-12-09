@@ -1,0 +1,19 @@
+{
+  "id": "bb61f94f-fd77-4ff3-9dcb-aec3c59c9120",
+  "agent": "youtube/channels",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0005,
+  "error": null,
+  "started_at": "2026-12-09T08:17:39.362700+00:00",
+  "completed_at": "2026-12-09T08:17:47.022335+00:00",
+  "created_at": "2026-12-09T08:17:39.355642+00:00",
+  "expires_at": null,
+  "request_id": "req_77f807f91cfe4bd9874f3ef622f2a36b",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0005.",
+  "charged": true,
+  "usd_charged": 0.0005,
+  "billing_status": "settled"
+}

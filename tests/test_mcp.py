@@ -1491,8 +1491,9 @@ async def test_search_survives_missing_a_few_words_of_an_agent_sentence(clients)
     # job ("enrich by name") must lead instead of 67 rows of noise (logged miss, 2026-08-20)
     rows, total = cs.search("K&L Gates company lookup", cat, 8)
     # Person-by-company lookup also matches this sentence. Keep a company lookup in the first
-    # three while rejecting the broad single-letter noise that caused the original miss.
-    assert 0 < total < 45
+    # three while rejecting the broad single-letter noise that caused the original miss. Mindcase's
+    # extended tier adds six genuine company/person lookup rows (39 -> 45), hence 55.
+    assert 0 < total < 55
     assert any(ep["capability"].startswith("companies.") for ep, _ in rows[:3])
     # the jobs rows must survive an industry qualifier the catalog never says ("law firm"), via
     # the openings->postings and firm->company aliases (logged miss, 2026-08-20)

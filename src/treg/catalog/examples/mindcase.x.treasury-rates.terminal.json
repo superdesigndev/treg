@@ -1,0 +1,19 @@
+{
+  "id": "4fc1bf4e-3d9b-4ff7-9270-06265d624b91",
+  "agent": "treasury/rates",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0015,
+  "error": null,
+  "started_at": "2026-12-09T08:20:59.560102+00:00",
+  "completed_at": "2026-12-09T08:21:07.188145+00:00",
+  "created_at": "2026-12-09T08:20:59.555013+00:00",
+  "expires_at": null,
+  "request_id": "req_65f4c9a300b240a4a645236d758f0157",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0015.",
+  "charged": true,
+  "usd_charged": 0.0015,
+  "billing_status": "settled"
+}

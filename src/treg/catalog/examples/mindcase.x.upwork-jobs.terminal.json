@@ -1,0 +1,19 @@
+{
+  "id": "9f596d90-619a-4540-a6ea-468fa5a79d9c",
+  "agent": "upwork/jobs",
+  "status": "completed",
+  "row_count": 5,
+  "usd_used": 0.015,
+  "error": null,
+  "started_at": "2026-12-09T08:17:38.427612+00:00",
+  "completed_at": "2026-12-09T08:17:53.663272+00:00",
+  "created_at": "2026-12-09T08:17:38.418737+00:00",
+  "expires_at": null,
+  "request_id": "req_cc37aeedae8c44168dd688c2e07b4afe",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 5 rows delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.015,
+  "billing_status": "settled"
+}

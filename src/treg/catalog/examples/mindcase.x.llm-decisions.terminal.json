@@ -1,0 +1,19 @@
+{
+  "id": "7241b0f4-a141-4932-97e3-6a662cb32d53",
+  "agent": "llm/decisions",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 1.2e-05,
+  "error": null,
+  "started_at": "2026-12-09T08:15:22.240736+00:00",
+  "completed_at": "2026-12-09T08:15:23.802327+00:00",
+  "created_at": "2026-12-09T08:15:22.233686+00:00",
+  "expires_at": null,
+  "request_id": "req_5e26a929b92449689aa33d23a9d5e305",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0000.",
+  "charged": true,
+  "usd_charged": 1.2e-05,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "69f4f698-37dc-4ee6-a9e5-53cfd56bff8d",
+  "agent": "g2/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.004,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.634249+00:00",
+  "completed_at": "2026-12-09T08:13:25.305128+00:00",
+  "created_at": "2026-12-09T08:13:11.626016+00:00",
+  "expires_at": null,
+  "request_id": "req_bb81c022a1a54ff5a9518cf41202d321",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0040.",
+  "charged": true,
+  "usd_charged": 0.004,
+  "billing_status": "settled"
+}

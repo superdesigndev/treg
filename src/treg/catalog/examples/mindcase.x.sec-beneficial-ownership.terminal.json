@@ -1,0 +1,19 @@
+{
+  "id": "a1633ba4-f98f-4f83-b0a4-935c1ab9c9a6",
+  "agent": "sec/beneficial-ownership",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.01,
+  "error": null,
+  "started_at": "2026-12-09T08:15:25.328814+00:00",
+  "completed_at": "2026-12-09T08:15:32.965666+00:00",
+  "created_at": "2026-12-09T08:15:25.321738+00:00",
+  "expires_at": null,
+  "request_id": "req_6a782135f58d4aa3b423d628ed14a5a0",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.01,
+  "billing_status": "settled"
+}

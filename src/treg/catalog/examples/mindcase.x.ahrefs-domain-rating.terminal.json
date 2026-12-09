@@ -1,0 +1,19 @@
+{
+  "id": "848debbd-262c-4157-bbeb-ebec6e23fe31",
+  "agent": "ahrefs/domain-rating",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.003,
+  "error": null,
+  "started_at": "2026-12-09T08:12:05.109260+00:00",
+  "completed_at": "2026-12-09T08:12:20.279885+00:00",
+  "created_at": "2026-12-09T08:12:05.102589+00:00",
+  "expires_at": null,
+  "request_id": "req_637d12198c9244539205e89e5078f423",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0030.",
+  "charged": true,
+  "usd_charged": 0.003,
+  "billing_status": "settled"
+}

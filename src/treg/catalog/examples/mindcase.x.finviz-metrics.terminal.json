@@ -1,0 +1,19 @@
+{
+  "id": "0cec1423-ac09-4aef-be4b-08f1f782640d",
+  "agent": "finviz/metrics",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:13:12.105068+00:00",
+  "completed_at": "2026-12-09T08:13:20.365744+00:00",
+  "created_at": "2026-12-09T08:13:12.097089+00:00",
+  "expires_at": null,
+  "request_id": "req_2ca9d6f3fbad4fe983e3fcc686e24761",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

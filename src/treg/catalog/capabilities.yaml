@@ -97,6 +97,37 @@ platforms:
   bigbasket: {label: "BigBasket (India grocery)", category: "E-commerce", summary: "Products, prices, MRP and stock from BigBasket, for the store serving an Indian pincode."}
   flipkart-minutes: {label: "Flipkart Minutes (India quick commerce)", category: "E-commerce", summary: "Products, prices, MRP and stock from Flipkart Minutes, for the store serving an Indian pincode."}
   amazon-now: {label: "Amazon Now (India quick commerce)", category: "E-commerce", summary: "Products, prices, MRP and stock from Amazon Now, for the dark store serving an Indian pincode."}
+  # Mindcase extended tier: retail, reviews, community, AI and public-records sources
+  embeddings: {label: "Embeddings & rerank", category: "AI generation", summary: "Embedding vectors and relevance reranking across models, with prices side by side."}
+  transcription: {label: "Audio transcription", category: "AI generation", summary: "Transcripts of audio and video files across transcription models."}
+  llm: {label: "LLM text generation", category: "AI generation", summary: "One prompt answered by the text model you pick, with files as context."}
+  aliexpress: {label: "AliExpress", category: "E-commerce", summary: "Product listings and reviews from AliExpress."}
+  asos: {label: "ASOS", category: "E-commerce", summary: "Fashion product listings and prices from ASOS."}
+  autozone: {label: "AutoZone", category: "E-commerce", summary: "Auto parts listings and prices from AutoZone."}
+  bestbuy: {label: "Best Buy", category: "E-commerce", summary: "Electronics listings, prices and ratings from Best Buy."}
+  farfetch: {label: "Farfetch", category: "E-commerce", summary: "Luxury fashion listings and prices from Farfetch."}
+  goat: {label: "GOAT", category: "E-commerce", summary: "Sneaker and apparel listings and prices from GOAT."}
+  stockx: {label: "StockX", category: "E-commerce", summary: "Sneaker and collectible listings and market prices from StockX."}
+  ikea: {label: "IKEA", category: "E-commerce", summary: "Furniture and home product listings and prices from IKEA."}
+  target: {label: "Target", category: "E-commerce", summary: "Product listings, prices and ratings from Target."}
+  samsclub: {label: "Sam's Club", category: "E-commerce", summary: "Product listings and prices from Sam's Club."}
+  mercadolibre: {label: "Mercado Libre", category: "E-commerce", summary: "Listings and prices from Mercado Libre across Latin America."}
+  shopee: {label: "Shopee", category: "E-commerce", summary: "Product listings and prices from Shopee across Southeast Asia and Brazil."}
+  flipkart: {label: "Flipkart", category: "E-commerce", summary: "Product reviews from Flipkart, India."}
+  myntra: {label: "Myntra", category: "E-commerce", summary: "Fashion product reviews from Myntra, India."}
+  ubereats: {label: "Uber Eats", category: "E-commerce", summary: "Restaurants, stores and menu items with prices from Uber Eats."}
+  realtor: {label: "Realtor.com", category: "E-commerce", summary: "Homes for sale and listing facts from Realtor.com."}
+  redfin: {label: "Redfin", category: "E-commerce", summary: "Homes for sale and rentals with listing facts from Redfin."}
+  fiverr: {label: "Fiverr", category: "E-commerce", summary: "Freelance gigs, sellers and prices from Fiverr."}
+  capterra: {label: "Capterra", category: "Reviews & Apps", summary: "Software reviews and ratings from Capterra."}
+  g2: {label: "G2", category: "Reviews & Apps", summary: "Software products, categories and reviews from G2."}
+  gartner: {label: "Gartner Peer Insights", category: "Reviews & Apps", summary: "Enterprise software reviews from Gartner Peer Insights."}
+  discord: {label: "Discord", category: "Community", summary: "Public Discord servers by keyword, and username availability."}
+  pexels: {label: "Pexels", category: "Research & public data", summary: "Free stock photos with photographer and licence details from Pexels."}
+  espn: {label: "ESPN", category: "Research & public data", summary: "Scores, schedules and results across leagues from ESPN."}
+  news: {label: "News", category: "Research & public data", summary: "News headlines and mentions across publishers."}
+  customs: {label: "Customs & trade records", category: "Research & public data", summary: "Import and export shipment records, trading companies and trade statistics from customs filings."}
+  sec: {label: "SEC filings", category: "Market data", summary: "US SEC filings, financials as reported, insider trades and ownership."}
 
   # --- Reviews & Apps: app stores and review sites ---------------------------------------------
   app-store: {label: "Apple App Store", category: "Reviews & Apps", featured: 1, summary: "App listings, rankings and reviews from the Apple App Store."}

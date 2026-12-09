@@ -1,0 +1,19 @@
+{
+  "id": "d43ac6a8-895a-4771-b5cd-020a1a595a55",
+  "agent": "app-store/app-keywords",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.003,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.181346+00:00",
+  "completed_at": "2026-12-09T08:12:11.811457+00:00",
+  "created_at": "2026-12-09T08:12:04.174677+00:00",
+  "expires_at": null,
+  "request_id": "req_64ac8f34161143b2b4e8addb52ab6b59",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0030.",
+  "charged": true,
+  "usd_charged": 0.003,
+  "billing_status": "settled"
+}

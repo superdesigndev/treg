@@ -1,0 +1,19 @@
+{
+  "id": "8fd40152-187a-4339-bfbb-f43876c06557",
+  "agent": "google/play/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0001,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.234674+00:00",
+  "completed_at": "2026-12-09T08:14:27.396834+00:00",
+  "created_at": "2026-12-09T08:14:18.227700+00:00",
+  "expires_at": null,
+  "request_id": "req_2c443e6481144271bb3b7ae20f8dd3aa",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0001.",
+  "charged": true,
+  "usd_charged": 0.0001,
+  "billing_status": "settled"
+}

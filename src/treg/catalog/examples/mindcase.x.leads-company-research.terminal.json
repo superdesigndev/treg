@@ -1,0 +1,19 @@
+{
+  "id": "ffec1956-1ecc-4d56-abd5-2b951b80d59f",
+  "agent": "leads/company-research",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.01,
+  "error": null,
+  "started_at": "2026-12-09T08:14:17.994223+00:00",
+  "completed_at": "2026-12-09T08:14:27.145516+00:00",
+  "created_at": "2026-12-09T08:14:17.986990+00:00",
+  "expires_at": null,
+  "request_id": "req_c8ee4ff6186f48b393a1a54fd24ddb9e",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.01,
+  "billing_status": "settled"
+}

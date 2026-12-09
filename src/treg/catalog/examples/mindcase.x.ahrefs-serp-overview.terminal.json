@@ -1,0 +1,19 @@
+{
+  "id": "78fddc07-bed9-4fbb-b23c-8a59bd4a1fe2",
+  "agent": "ahrefs/serp-overview",
+  "status": "completed",
+  "row_count": 2,
+  "usd_used": 0.052,
+  "error": null,
+  "started_at": "2026-12-09T08:23:17.074827+00:00",
+  "completed_at": "2026-12-09T08:23:23.175298+00:00",
+  "created_at": "2026-12-09T08:23:17.067842+00:00",
+  "expires_at": null,
+  "request_id": "req_1c2ae7fdb8094f38be54f70d87f5a20c",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 2 rows delivered. You were charged $0.05.",
+  "charged": true,
+  "usd_charged": 0.052,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ae48b966-f054-4597-8474-a3299fd62f07",
+  "agent": "aliexpress/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.006,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.164002+00:00",
+  "completed_at": "2026-12-09T08:12:17.845077+00:00",
+  "created_at": "2026-12-09T08:12:04.156628+00:00",
+  "expires_at": null,
+  "request_id": "req_a68bc53833b74f86b3c003fb15fd728b",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0060.",
+  "charged": true,
+  "usd_charged": 0.006,
+  "billing_status": "settled"
+}

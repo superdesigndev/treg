@@ -1,0 +1,19 @@
+{
+  "id": "05579d47-c3fb-41ba-91dc-7deaa70c642d",
+  "agent": "bestbuy/products",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.004,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.480896+00:00",
+  "completed_at": "2026-12-09T08:12:13.635496+00:00",
+  "created_at": "2026-12-09T08:12:04.473094+00:00",
+  "expires_at": null,
+  "request_id": "req_1f48de369c174125b553e4903c1ce7aa",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0040.",
+  "charged": true,
+  "usd_charged": 0.004,
+  "billing_status": "settled"
+}
