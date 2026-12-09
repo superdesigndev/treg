@@ -179,10 +179,13 @@ endpoints:
           note: "1-500 items: {profile_url, first_name, company, signal, why_now, texts?: {invite_note, message1, followup1, followup2}}"
           items: {type: object}
           example: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]
+        max_charge_usd: {type: number, required: true, min: 0.15, max: 200, note: "the cap on this call's cost, in USD: 15 cents per contact, plus $3 for each 30 days of sending the queue needs beyond the paid period. Above it the call answers 400 over_max_charge with the exact cost, and nothing is added or charged", example: 10}
     test_request:
-      body: {contacts: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]}
-    price: {value: '0.15', currency: USD, per: 1, unit: item, note: "per contact added; skipped profiles are free. Adds $3 per extra 30 days of sending when the queue outgrows the paid period. Credit from removed contacts is used first. The answer's charge_usd is the bill."}
-    reserve: {entities: {from: body.contacts, max: 500}}
+      body: {max_charge_usd: 10, contacts: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]}
+    price: {value: '0.15', currency: USD, per: 1, unit: item, note: "per contact added; skipped profiles are free. Adds $3 per 30 days of sending the queue needs beyond the paid period. Credit from removed contacts is used first. The answer's charge_usd is the bill, never above max_charge_usd."}
+    # The charge depends on the account's queue and paid period, so the caller names a cap that
+    # Warmkite enforces; treg holds the cap and settles the reported charge.
+    reserve: {money: {param: body.max_charge_usd, max: '200'}}
     settle: {reported: {path: response.charge_usd, unit: usd}}
 
   - id: warmkite.linkedin.campaign.get
