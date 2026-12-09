@@ -194,9 +194,9 @@ async def _litescrape(c, key):
     if type(raw) is not int or raw < 0:
         raise ValueError("Litescrape status returned an invalid remaining_calls")
     limit = d.get("concurrency_limit")
-    note = (f"concurrency limit {limit}" if type(limit) is int and limit > 0
-            else "concurrency limit unavailable")
-    return {"value": raw, "unit": "calls", "note": note}
+    if type(limit) is not int or limit <= 0:
+        return {"value": raw, "unit": "calls", "note": "concurrency limit unavailable"}
+    return {"value": raw, "unit": "calls", "note": f"concurrency limit {limit}", "concurrency": limit}
 
 
 async def _olostep(c, key):

@@ -4,7 +4,7 @@ source:
   openapi: https://api.litescrape.com/api/openapi.json
   curated: '2026-09-29'
 pricing_url: https://litescrape.com/pricing
-limits: The key status API reports a configured concurrency limit (100 on the funded key). No hourly, daily, monthly
+limits: The key status API reports a configured concurrency limit. No hourly, daily, monthly
   or per-second cap is published. Failed calls are unbilled.
 defaults:
   provenance: {source: docs, source_url: 'https://litescrape.com/pricing', checked: '2026-09-29', confidence: verified}

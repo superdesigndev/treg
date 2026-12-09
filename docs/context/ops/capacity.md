@@ -214,7 +214,10 @@ token bucket.
 ## Protect: fair share of a provider's concurrency
 
 A provider that caps the calls in progress on one account (`_CONCURRENCY`, read through
-`view.concurrency_pool`) is shared by every team on treg's key. An endpoint family with its own
+`view.concurrency_pool`) is shared by every team on treg's key. Where the account reports its own
+cap (a collector's `concurrency`), the sweep publishes it as `LatestState.concurrency` and it replaces
+the `_CONCURRENCY` default, per account; a failed read keeps the last reading, and one older than
+`STALE_AFTER` gives way to the default. An endpoint family with its own
 allowance (`_ENDPOINT_CONCURRENCY`: a name, a limit and its endpoints) has its own places, which
 replace the provider's for those endpoints and do not draw from them. `fair_share.py` applies max-min fairness
 on those places, DB-free, after the DB phase and around the relay (platform tier only):

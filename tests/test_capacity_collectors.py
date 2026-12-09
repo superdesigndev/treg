@@ -508,7 +508,7 @@ async def test_litescrape_capacity_uses_free_key_status(monkeypatch):
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
         row = await _balance(monkeypatch, "litescrape", client, "test")
-    assert row == {"value": 75765, "unit": "calls", "note": "concurrency limit 25"}
+    assert row == {"value": 75765, "unit": "calls", "note": "concurrency limit 25", "concurrency": 25}
     assert not any(word in row["note"].lower() for word in sweep._FORBIDDEN_IN_NOTE), \
         "the sweep withholds a note that looks like a credential"
 
