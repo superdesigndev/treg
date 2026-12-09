@@ -1,0 +1,329 @@
+# GenViral Partner API v1 listing for treg.
+# All 14 listed endpoints use 0 plan credits on any active Creator, Professional, Business,
+# or Scale subscription (rate limits apply per operation). Credit-consuming Studio AI,
+# slideshow generation, and video-editor render routes live in the OpenAPI spec and are
+# noted in the pull request.
+provider: genviral
+source:
+  docs: https://docs.genviral.io/api-reference/introduction
+  openapi: https://docs.genviral.io/api-reference/openapi.json
+  curated: '2026-12-09'
+limits: "Operation-scoped per-account limits: viral library search 20/min (200/day, 2,000 rows/day), viral post detail 60/min (300/day), transcript 30/min (100/day), TikTok account posts 30/min, hook analyzer 120/min (500/day). Recommended concurrency: 3-10."
+pricing_url: https://www.genviral.io/pricing
+proposed_capabilities:
+  tiktok.trends.brief: "Get a TikTok keyword trend brief with top hashtags, sounds, creators, and hook angles"
+  ugc.viral_posts.search: "Search curated viral short-form posts across TikTok, Instagram, Threads, and YouTube"
+  ugc.viral_posts.detail: "Get one curated viral short-form post's metadata, hook analysis, and slide texts"
+  ugc.viral_posts.transcript: "Get the stored spoken transcript for a curated viral short-form post"
+  ugc.hook.analyze: "Score a short-form content hook with dimension feedback and viral reference posts"
+  account.social_accounts.list: "List connected social accounts and their posting capabilities"
+  account.posts.list: "List scheduled, draft, and published posts with delivery status"
+  account.analytics.summary: "Get aggregate views, engagement series, and content mix across tracked social accounts"
+  account.slideshows.list: "List slideshow decks in the workspace with generation status and previews"
+  account.files.list: "List uploaded images, videos, and audio files in the media library"
+defaults:
+  provenance: {source: observed, source_url: 'https://www.genviral.io/pricing', checked: '2026-12-09', confidence: verified}
+  price: {value: '0', currency: USD, unit: call, note: "included with an active Creator ($29/mo) or higher subscription; uses 0 plan credits"}
+  expect: {path: response.ok, op: equals, value: true}
+endpoints:
+  - id: genviral.tiktok.user.videos
+    added: '2026-12-09'
+    capability: tiktok.user.videos
+    platform: tiktok
+    scope: any_account
+    method: POST
+    path: /slideshows/copy-tiktok/account-posts
+    name: "List a TikTok account's posts"
+    summary: "Fetch a public TikTok creator's recent videos and slideshows newest first with metrics and media URLs"
+    note: "Returns 404 tiktok_account_not_found for private, renamed, or missing handles. Pass next_cursor from the previous response to page."
+    input:
+      body:
+        profile: {type: string, required: true, note: "TikTok @handle or full profile URL", example: "@duolingo"}
+        cursor: {type: string, required: false, note: "Pagination cursor from next_cursor"}
+    test_request:
+      body: {profile: "@duolingo"}
+    miss: {status: [404], means: "TikTok account not found, private, or removed (tiktok_account_not_found)"}
+    docs_url: https://docs.genviral.io/api-reference/copy-tiktok-account-posts
+
+  - id: genviral.tiktok.trends.brief
+    added: '2026-12-09'
+    capability: tiktok.trends.brief
+    platform: tiktok
+    domain: search
+    scope: any_account
+    method: GET
+    path: /trends/brief
+    name: "Get a TikTok keyword trend brief"
+    summary: "Compile a TikTok trend brief for a keyword with top hashtags, sounds, creators, posting windows, hooks, and sample videos"
+    note: "Cached for 3 hours per keyword and range. Uncached calls take 10-20 seconds. Broad or nonsense keywords return loosely related TikTok matches."
+    input:
+      queryParams:
+        keyword: {type: string, required: true, note: "Topic or niche keyword to research", example: "skincare"}
+        platform: {type: string, required: false, enum: [tiktok], default: tiktok, example: "tiktok"}
+        limit: {type: integer, required: false, min: 1, max: 30, default: 10, note: "Number of sample videos to analyze", example: 5}
+        range: {type: string, required: false, enum: [24h, 7d, 30d], default: 7d, note: "Lookback window", example: "7d"}
+    test_request:
+      queryParams: {keyword: "skincare", limit: 5, range: "7d"}
+    miss: {when: {path: response.data.evidence.sample_videos, op: empty}}
+    docs_url: https://docs.genviral.io/api-reference/get-trend-brief
+
+  - id: genviral.reddit.search.posts
+    added: '2026-12-09'
+    capability: reddit.search.posts
+    platform: reddit
+    domain: search
+    scope: any_account
+    method: POST
+    path: /trends/reddit/search
+    name: "Search public Reddit posts"
+    summary: "Discover live public Reddit posts by keyword and optional subreddits with titles, permalinks, authors, and selftext"
+    note: "Fetched live via Reddit RSS; score, upvote_ratio, and comment_count return null on RSS hits. Restrict to subreddits for exact empty-result checks."
+    input:
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 200, example: "notion"}
+        subreddits: {type: array, items: {type: string}, required: false, maxItems: 5, note: "Up to 5 subreddit names without the r/ prefix", example: ["Notion"]}
+        sort: {type: string, required: false, enum: [relevance, top, new], default: relevance, example: "relevance"}
+        time_window: {type: string, required: false, enum: [day, week, month, year], default: month, example: "month"}
+        max_posts: {type: integer, required: false, min: 1, max: 50, default: 10, example: 1}
+    test_request:
+      body: {query: "notion", max_posts: 1, time_window: "month"}
+    miss: {when: {path: response.data.posts, op: empty}}
+    docs_url: https://docs.genviral.io/api-reference/search-reddit-posts
+
+  - id: genviral.reddit.post.comments
+    added: '2026-12-09'
+    capability: reddit.post.comments
+    platform: reddit
+    domain: search
+    scope: any_account
+    method: POST
+    path: /trends/reddit/threads
+    name: "Read Reddit thread comments"
+    summary: "Read post details and nested comment trees for 1 to 10 public Reddit thread permalinks"
+    note: "Reads live from Reddit; large batches run up to 150 seconds. Nonexistent permalinks return 503 provider_unavailable when Reddit returns no data."
+    input:
+      body:
+        permalinks: {type: array, items: {type: string, format: url}, required: true, minItems: 1, maxItems: 10, note: "Canonical https://www.reddit.com/r/.../comments/... URLs", example: ["https://www.reddit.com/r/Notion/comments/1ye4mu1/i_used_to_recommend_notion_to_everyone_this_week/"]}
+        max_comments_per_thread: {type: integer, required: false, min: 1, max: 100, default: 20, example: 2}
+        max_depth: {type: integer, required: false, min: 1, max: 5, default: 3, example: 1}
+    test_request:
+      body:
+        permalinks: ["https://www.reddit.com/r/Notion/comments/1ye4mu1/i_used_to_recommend_notion_to_everyone_this_week/"]
+        max_comments_per_thread: 2
+        max_depth: 1
+    miss: {when: {path: response.data.threads, op: empty}}
+    docs_url: https://docs.genviral.io/api-reference/read-reddit-threads
+
+  - id: genviral.ugc.viral_posts.search
+    added: '2026-12-09'
+    capability: ugc.viral_posts.search
+    platform: ugc
+    domain: search
+    scope: any_account
+    method: GET
+    path: /viral-library
+    name: "Search viral short-form posts"
+    summary: "Search curated high-performing TikTok, Instagram, Threads, and YouTube Shorts posts with hooks, metrics, and media URLs"
+    note: "slide_texts is always null on list results; fetch genviral.ugc.viral_posts.detail for full slide copy. offset + limit is capped at 1,000."
+    input:
+      queryParams:
+        q: {type: string, required: false, minLength: 1, maxLength: 200, note: "Semantic and keyword search query", example: "duolingo"}
+        category: {type: string, required: false, note: "Canonical category name such as Fitness, Technology, or Food & Cooking", example: "Education & Knowledge"}
+        business_type: {type: string, required: false, enum: [app, ecommerce, saas, service, affiliate, creator, game, book, other, unclassified], example: "app"}
+        platform: {type: string, required: false, enum: [tiktok, instagram, threads, youtube], example: "tiktok"}
+        content_type: {type: string, required: false, enum: [slideshow, video, mixed], example: "video"}
+        account: {type: string, required: false, minLength: 1, maxLength: 200, note: "Filter by creator handle"}
+        product: {type: string, required: false, minLength: 1, maxLength: 200, note: "Filter by linked app or product name"}
+        store_ids: {type: string, required: false, note: "Comma-separated iOS App Store IDs (up to 100)"}
+        max_slides: {type: integer, required: false, min: 1, max: 100}
+        ad: {type: string, required: false, enum: [ads, likely_or_ads, not_ads]}
+        creator_sponsored: {type: boolean, required: false}
+        language: {type: string, required: false, note: "Comma-separated ISO 639-1 codes, up to 20", example: "en"}
+        published_since: {type: string, format: date, required: false, example: "2026-01-01"}
+        published_until: {type: string, format: date, required: false, example: "2026-12-01"}
+        sort: {type: string, required: false, enum: [relevance, newest, latest_posted, most_views, most_likes, most_comments, most_slides], example: "most_views"}
+        limit: {type: integer, required: false, min: 1, max: 40, default: 12, example: 1}
+        offset: {type: integer, required: false, min: 0, max: 960, default: 0, example: 0}
+    test_request:
+      queryParams: {q: "duolingo", limit: 1}
+    miss: {when: {path: response.data.posts, op: empty}}
+    docs_url: https://docs.genviral.io/api-reference/search-viral-library
+
+  - id: genviral.ugc.viral_posts.detail
+    added: '2026-12-09'
+    capability: ugc.viral_posts.detail
+    platform: ugc
+    domain: search
+    scope: any_account
+    method: GET
+    path: /viral-library/{postId}
+    name: "Get viral short-form post detail"
+    summary: "Read one curated viral short-form post with full hook analysis, metrics, media URLs, linked product, and slide texts"
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "Post id from genviral.ugc.viral_posts.search", example: "sohezito-7701828942256262408"}
+    test_request:
+      pathParams: {postId: "sohezito-7701828942256262408"}
+    miss: {status: [404], means: "no viral library post with this id"}
+    docs_url: https://docs.genviral.io/api-reference/get-viral-library-post
+
+  - id: genviral.ugc.viral_posts.transcript
+    added: '2026-12-09'
+    capability: ugc.viral_posts.transcript
+    platform: ugc
+    domain: search
+    scope: any_account
+    method: GET
+    path: /viral-library/{postId}/transcript
+    name: "Get viral post spoken transcript"
+    summary: "Read the stored spoken transcript for a curated viral short-form video post"
+    note: "Returns data.transcript as null when a post exists in the corpus without stored speech audio (such as photo slideshows)."
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "Post id from genviral.ugc.viral_posts.search", example: "sohezito-7701828942256262408"}
+    test_request:
+      pathParams: {postId: "sohezito-7701828942256262408"}
+    miss: {status: [404], means: "no viral library post with this id"}
+    docs_url: https://docs.genviral.io/api-reference/get-viral-library-transcript
+
+  - id: genviral.ugc.hook.analyze
+    added: '2026-12-09'
+    capability: ugc.hook.analyze
+    platform: ugc
+    domain: search
+    scope: any_account
+    method: POST
+    path: /free-tools/hook-doctor/analyze
+    name: "Score a short-form content hook"
+    summary: "Score a short-form hook across clarity, specificity, curiosity, credibility, and audience fit with viral reference posts"
+    input:
+      body:
+        hook: {type: string, required: true, minLength: 1, maxLength: 280, note: "Opening line or on-screen hook text", example: "3 skincare habits dermatologists follow every morning"}
+        query: {type: string, required: false, minLength: 1, maxLength: 120, note: "Optional niche phrase to bias reference examples", example: "skincare"}
+    test_request:
+      body: {hook: "3 skincare habits dermatologists follow every morning"}
+    docs_url: https://docs.genviral.io/api-reference/analyze-hook
+
+  - id: genviral.account.usage
+    added: '2026-12-09'
+    capability: account.usage
+    platform: account
+    domain: account
+    kind: account
+    scope: own_account
+    method: GET
+    path: /subscription
+    name: "Check GenViral plan and credits"
+    summary: "Read the connected scope's active subscription tier, billing window, and remaining credit balance"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.genviral.io/api-reference/get-subscription
+
+  - id: genviral.account.social_accounts.list
+    added: '2026-12-09'
+    capability: account.social_accounts.list
+    platform: account
+    domain: account
+    kind: account
+    scope: own_account
+    method: GET
+    path: /accounts
+    name: "List connected social accounts"
+    summary: "List connected BYO and hosted social accounts with platform capabilities, health status, and posting times"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.genviral.io/api-reference/get-accounts
+
+  - id: genviral.account.posts.list
+    added: '2026-12-09'
+    capability: account.posts.list
+    platform: account
+    domain: account
+    kind: account
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "List workspace social posts"
+    summary: "List scheduled, draft, and published social posts with status summaries and per-account delivery states"
+    input:
+      queryParams:
+        status: {type: string, required: false, note: "Single status filter such as draft, scheduled, published, or failed"}
+        statuses: {type: string, required: false, note: "Comma-separated status filters"}
+        account_ids: {type: string, required: false, note: "Comma-separated connected account UUIDs"}
+        scheduled_from: {type: string, required: false, note: "ISO 8601 timestamp lower bound"}
+        scheduled_until: {type: string, required: false, note: "ISO 8601 timestamp upper bound"}
+        since: {type: string, required: false, note: "Created-at lower bound (ISO 8601)"}
+        until: {type: string, required: false, note: "Created-at upper bound (ISO 8601)"}
+        sort: {type: string, required: false, note: "Sort order"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://docs.genviral.io/api-reference/list-posts
+
+  - id: genviral.account.analytics.summary
+    added: '2026-12-09'
+    capability: account.analytics.summary
+    platform: account
+    domain: account
+    kind: account
+    scope: own_account
+    method: GET
+    path: /analytics/summary
+    name: "Get social analytics summary"
+    summary: "Read aggregate KPIs, interaction series, engagement trends, posting heatmap, streak, and content mix across tracked accounts"
+    input:
+      queryParams:
+        range: {type: string, required: false, enum: [14d, 30d, 90d, 1y, all], default: 30d, example: "30d"}
+        start: {type: string, format: date, required: false}
+        end: {type: string, format: date, required: false}
+        platforms: {type: string, required: false, note: "Comma-separated platforms: tiktok, instagram, youtube"}
+        accounts: {type: string, required: false, note: "Comma-separated analytics target UUIDs"}
+    test_request:
+      queryParams: {range: "30d"}
+    docs_url: https://docs.genviral.io/api-reference/get-analytics-summary
+
+  - id: genviral.account.slideshows.list
+    added: '2026-12-09'
+    capability: account.slideshows.list
+    platform: account
+    domain: account
+    kind: account
+    scope: own_account
+    method: GET
+    path: /slideshows
+    name: "List workspace slideshows"
+    summary: "List slideshow decks in the connected workspace with generation status, slide counts, and preview URLs"
+    input:
+      queryParams:
+        status: {type: string, required: false}
+        search: {type: string, required: false, note: "Filter by slideshow title"}
+        since: {type: string, required: false}
+        until: {type: string, required: false}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+        cursor: {type: string, required: false}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://docs.genviral.io/api-reference/list-slideshows
+
+  - id: genviral.account.files.list
+    added: '2026-12-09'
+    capability: account.files.list
+    platform: account
+    domain: account
+    kind: account
+    scope: own_account
+    method: GET
+    path: /files
+    name: "List media library files"
+    summary: "List uploaded images, videos, and audio files in the workspace media library with CDN URLs"
+    input:
+      queryParams:
+        type: {type: string, required: false, enum: [image, video, audio]}
+        context: {type: string, required: false}
+        since: {type: string, required: false}
+        until: {type: string, required: false}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://docs.genviral.io/api-reference/list-files

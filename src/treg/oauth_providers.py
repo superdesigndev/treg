@@ -2427,6 +2427,38 @@ SCRAPECREATORS = OAuthProvider(
     token_verify_field="creditCount",
 )
 
+GENVIRAL = OAuthProvider(
+    service="genviral",
+    display_name="GenViral",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="gva_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.genviral.io/api-keys",
+    setup_action_label="Get your GenViral API key",
+    setup_steps=(
+        "Sign in to GenViral (Creator, Professional, Business, or Scale plan) and open API Keys.",
+        "Create a personal or workspace key and copy the full gva_live_… token (shown once).",
+    ),
+    setup_note=(
+        "API keys are pinned to one personal or workspace scope. Research, posting, scheduling, "
+        "and analytics endpoints use 0 credits on an active Creator+ plan; AI Studio image/video "
+        "generation and rendering spend plan credits. GET /workspaces is free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Schedule and publish social videos and slideshows, research viral TikTok and Reddit "
+        "trends, and read cross-platform account analytics."
+    ),
+    base_url="https://www.genviral.io/api/partner/v1",
+    docs_url="https://docs.genviral.io",
+    probe_path="/workspaces",  # free; invalid key returns 401 invalid_token, no active plan returns 402
+)
+
 
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
@@ -4863,7 +4895,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, GENVIRAL,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
