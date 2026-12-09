@@ -1036,6 +1036,33 @@
       "GET",
       "HEAD"
     ],
+    "name": "routing_md",
+    "path": "/routing.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "agent_payments_md",
+    "path": "/agent-payments.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "hub_publish_md",
+    "path": "/hub-publish.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "favicon",
     "path": "/favicon.ico"
   },
