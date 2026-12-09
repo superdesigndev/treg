@@ -515,6 +515,7 @@ _UNRECORDED_SIGNATURE = {
     "airscale",  # credits remain; the docs give one 403 for no credits and no access, its body unobserved
 
     "serpapi", "spyfu", "tiingo", "tikhub", "twelvedata",
+    "vidkraken",  # platform slot new; exhaustion answer not yet recorded
 }
 
 
