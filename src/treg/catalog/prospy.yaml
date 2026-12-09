@@ -1,15 +1,15 @@
 # Every endpoint acts on the connected Prospy account's projects, keywords and mentions,
 # so every row is scope own_account and treg never serves it on its own key.
 #
-# Typical agent flow: call prospy.web.listening.projects.list to get a projectId, then search
-# scored mentions with prospy.web.mentions.search (filtering by intent, minLeadScore, platforms
-# or ranksOnGoogle), read individual threads with prospy.web.mention.detail, and triage them
-# with update/dismiss/translate.
+# Typical agent flow: call prospy.web.listening.projects.list to get a projectId, inspect
+# keywords/groups/categories, search scored mentions with prospy.web.mentions.search (filtering
+# by intent, minLeadScore, platforms or ranksOnGoogle), read individual threads with
+# prospy.web.mention.detail, and triage or translate them with update/translate.
 #
 # DELIBERATELY ABSENT (all 26 remaining routes are in the published OpenAPI 3.1 spec):
-# PATCH /projects/{projectId} (project/digest/public-page admin), keyword-groups CRUD (4),
-# categories CRUD (4), saved-views CRUD (4), alerts CRUD and test (5), and webhooks CRUD,
-# secret rotation, deliveries, replay and test (8).
+# account-mutating create/delete/admin endpoints (POST/PATCH projects, POST/DELETE keywords,
+# POST irrelevant deletion, keyword-groups/categories/saved-views/alerts/webhooks mutations,
+# saved-views list, webhook secret rotation/deliveries/replay/test, alert test).
 provider: prospy
 source:
   docs: https://prospy.io/docs/api
@@ -23,33 +23,33 @@ defaults:
 
 proposed_capabilities:
   web.listening.projects.list: "List the social listening projects your account can access"
-  web.listening.project.create: "Create a social listening project and start its first scan"
   web.listening.project.detail: "Get one social listening project's settings and role"
   web.mentions.analytics: "Aggregate mention volume and sentiment over a date range"
   web.mentions.search: "Search and filter scored social mentions with cursor pagination"
   web.mention.detail: "Get one social mention with AI scores and Google rank"
   web.mention.update: "Update a mention's triage status, feedback or category"
-  web.mention.dismiss: "Delete and block an irrelevant mention and optionally its author"
   web.mention.translate: "Translate a mention into English"
   web.listening.keywords.list: "List a project's monitored keywords and matching settings"
-  web.listening.keyword.create: "Add a monitored keyword to a project"
   web.listening.keyword.update: "Update a monitored keyword's platforms, aliases or exclusions"
-  web.listening.keyword.delete: "Delete a monitored keyword from a project"
+  web.listening.keyword_groups.list: "List a project's keyword groups"
+  web.listening.categories.list: "List a project's mention categories"
+  web.listening.alerts.list: "List a project's notification alert rules"
+  web.listening.webhooks.list: "List a project's webhook endpoints"
 
 proposed_people_data:
   web.listening.projects.list: false
-  web.listening.project.create: false
   web.listening.project.detail: false
   web.mentions.analytics: true
   web.mentions.search: true
   web.mention.detail: true
   web.mention.update: true
-  web.mention.dismiss: false
   web.mention.translate: true
   web.listening.keywords.list: false
-  web.listening.keyword.create: false
   web.listening.keyword.update: false
-  web.listening.keyword.delete: false
+  web.listening.keyword_groups.list: false
+  web.listening.categories.list: false
+  web.listening.alerts.list: false
+  web.listening.webhooks.list: false
 
 endpoints:
   - id: prospy.account.identity
@@ -77,42 +77,6 @@ endpoints:
     summary: "List every Prospy project the API key can access, with project IDs, settings and caller role"
     test_request: {queryParams: {}}
     docs_url: https://prospy.io/docs/api#list-projects
-
-  - id: prospy.web.listening.project.create
-    added: '2026-12-09'
-    capability: web.listening.project.create
-    platform: web
-    scope: own_account
-    kind: action
-    method: POST
-    path: /projects
-    name: "Create a Prospy project"
-    summary: "Create a social listening project with optional brand and competitor keywords and start its first scan"
-    note: "Requires a full-scope key; counts against the plan's project limit (3 on Pro, 10 on Agency). Send Idempotency-Key header to retry safely within 24 hours."
-    input:
-      body:
-        name: {type: string, required: true, minLength: 1, maxLength: 200, note: "product or company name; placeholder names are rejected", example: "Acme Analytics"}
-        url: {type: string, required: false, format: url, note: "product website URL (http or https)", example: "https://acme.example"}
-        timezone: {type: string, required: false, minLength: 1, maxLength: 100, note: "IANA timezone name", example: "UTC"}
-        brandKeywords: {type: array, required: false, maxItems: 100, items: {type: string, minLength: 1, maxLength: 200}, note: "brand and product phrases added to the Brand group", example: ["Acme Analytics"]}
-        competitorKeywords: {type: array, required: false, maxItems: 100, items: {type: string, minLength: 1, maxLength: 200}, note: "competitor phrases added to the Competitors group", example: ["Brand24"]}
-        platforms:
-          type: array
-          required: false
-          minItems: 1
-          maxItems: 12
-          items: {type: string, enum: [Twitter, Reddit, HackerNews, Bluesky, YouTube, LinkedIn, Threads, TikTok, Quora, ProductHunt, GitHub, Medium]}
-          note: "platforms the starting keywords watch; omit to watch every platform"
-          example: ["Reddit", "Twitter"]
-        categories:
-          type: array
-          required: false
-          maxItems: 50
-          items: {type: object}
-          note: "custom categories ({name, description?, color?}); replaces default mention categories"
-          example: [{name: "Buying intent", color: "green"}]
-    unverified: "write action: creates a project and triggers a scan in the connected account"
-    docs_url: https://prospy.io/docs/api#create-project
 
   - id: prospy.web.listening.project.detail
     added: '2026-12-09'
@@ -260,25 +224,6 @@ endpoints:
     unverified: "write action: modifies a mention in the connected account"
     docs_url: https://prospy.io/docs/api#update-mention-status
 
-  - id: prospy.web.mention.dismiss
-    added: '2026-12-09'
-    capability: web.mention.dismiss
-    platform: web
-    scope: own_account
-    kind: action
-    method: POST
-    path: /mentions/{id}/irrelevant
-    name: "Mark a Prospy mention irrelevant"
-    summary: "Delete a mention and block re-ingestion of that post, optionally blocking its author"
-    note: "Requires a full-scope key and editor or owner role; permanent deletion of the mention row."
-    input:
-      pathParams:
-        id: {type: string, required: true, note: "mention UUID from prospy.web.mentions.search", example: "00000000-0000-4000-8000-000000000001"}
-      body:
-        blockAuthor: {type: boolean, required: false, note: "when true, future posts from this author are also blocked", example: false}
-    unverified: "write action: permanently deletes a mention and adds a block rule"
-    docs_url: https://prospy.io/docs/api#mark-mention-irrelevant
-
   - id: prospy.web.mention.translate
     added: '2026-12-09'
     capability: web.mention.translate
@@ -311,37 +256,6 @@ endpoints:
     unverified: "takes a project UUID from the connected account"
     docs_url: https://prospy.io/docs/api#list-keywords
 
-  - id: prospy.web.listening.keyword.create
-    added: '2026-12-09'
-    capability: web.listening.keyword.create
-    platform: web
-    scope: own_account
-    kind: action
-    method: POST
-    path: /projects/{projectId}/keywords
-    name: "Create a Prospy keyword"
-    summary: "Add a monitored keyword phrase with optional platforms, aliases and exclusion terms to a project"
-    note: "Requires a full-scope key and editor or owner role; counts against the project's 5-keyword limit."
-    input:
-      pathParams:
-        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
-      body:
-        keyword: {type: string, required: true, minLength: 1, maxLength: 200, note: "single phrase to search for", example: "alternative to Brand24"}
-        groupId: {type: string, required: false, note: "keyword group UUID, or null for ungrouped"}
-        platforms:
-          type: array
-          required: false
-          maxItems: 12
-          items: {type: string, enum: [Twitter, Reddit, HackerNews, Bluesky, YouTube, LinkedIn, Threads, TikTok, Quora, ProductHunt, GitHub, Medium]}
-          note: "platforms to watch; null or omitted watches every source"
-          example: ["Reddit", "Twitter"]
-        aliases: {type: array, required: false, maxItems: 5, items: {type: string, minLength: 1, maxLength: 200}, note: "up to 5 tight synonyms or alternate spellings of this phrase", example: ["Brand24 alternative"]}
-        excludeTerms: {type: array, required: false, maxItems: 25, items: {type: string, minLength: 1, maxLength: 200}, note: "up to 25 terms that drop off-topic posts", example: ["hiring", "job"]}
-        exactMatch: {type: boolean, required: false, note: "true requires exact phrase; false requires all words in any order", example: false}
-        enabled: {type: boolean, required: false, note: "whether scheduled scans monitor this keyword", example: true}
-    unverified: "write action: adds a monitored keyword against the project's plan limit"
-    docs_url: https://prospy.io/docs/api#create-keyword
-
   - id: prospy.web.listening.keyword.update
     added: '2026-12-09'
     capability: web.listening.keyword.update
@@ -373,19 +287,62 @@ endpoints:
     unverified: "write action: updates keyword matching settings in the connected account"
     docs_url: https://prospy.io/docs/api#update-keyword
 
-  - id: prospy.web.listening.keyword.delete
+  - id: prospy.web.listening.keyword_groups.list
     added: '2026-12-09'
-    capability: web.listening.keyword.delete
+    capability: web.listening.keyword_groups.list
     platform: web
     scope: own_account
-    kind: action
-    method: DELETE
-    path: /keywords/{id}
-    name: "Delete a Prospy keyword"
-    summary: "Delete a monitored keyword from a project while keeping mentions already collected"
-    note: "Requires a full-scope key and editor or owner role."
+    method: GET
+    path: /projects/{projectId}/keyword-groups
+    name: "List a Prospy project's keyword groups"
+    summary: "List a project's built-in and custom keyword groups with IDs, names, kinds and display order"
     input:
       pathParams:
-        id: {type: string, required: true, note: "keyword UUID from prospy.web.listening.keywords.list", example: "00000000-0000-4000-8000-000000000001"}
-    unverified: "write action: deletes a monitored keyword from the connected account"
-    docs_url: https://prospy.io/docs/api#delete-keyword
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+    unverified: "takes a project UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#list-keyword-groups
+
+  - id: prospy.web.listening.categories.list
+    added: '2026-12-09'
+    capability: web.listening.categories.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /projects/{projectId}/categories
+    name: "List a Prospy project's categories"
+    summary: "List a project's mention categories with IDs, names, descriptions, colors and positions"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+    unverified: "takes a project UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#list-categories
+
+  - id: prospy.web.listening.alerts.list
+    added: '2026-12-09'
+    capability: web.listening.alerts.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /projects/{projectId}/alerts
+    name: "List a Prospy project's alert rules"
+    summary: "List a project's email, Slack, Discord and webhook alert rules with filters and enabled state"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+    unverified: "takes a project UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#list-alerts
+
+  - id: prospy.web.listening.webhooks.list
+    added: '2026-12-09'
+    capability: web.listening.webhooks.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /projects/{projectId}/webhooks
+    name: "List a Prospy project's webhooks"
+    summary: "List a project's configured webhook endpoints, subscribed event types and enabled state without signing secrets"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "project UUID from prospy.web.listening.projects.list", example: "00000000-0000-4000-8000-000000000001"}
+    unverified: "takes a project UUID from the connected account"
+    docs_url: https://prospy.io/docs/api#list-webhooks
