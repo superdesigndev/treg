@@ -2808,6 +2808,7 @@ async def test_routed_discovery_is_a_runtime_switch(clients: AsyncClient, enrich
         assert "<!--routed" not in body, f"{path} leaked a marker"
         if path == "/skill.md":  # the failure table lives in the skill; llms.txt links to it
             assert "provider_capacity_unavailable" in body, f"{path} lost the unrelated overflow guidance"
+    assert (await clients.get("/routing.md")).status_code == 404, "the routing reference follows the switch"
 
     # …but the endpoint is untouched: still callable, still priced, still found by id
     r = await clients.get("/catalog/endpoints/treg.people.email.find")

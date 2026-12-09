@@ -353,6 +353,13 @@ Past a limit the call is refused with `429` (`end_user_call_cap_reached`, `end_u
 dollar limit can refuse a call a little before the limit is used up. The same settings hold `end_user_providers`, the platforms
 end users may connect, and `connect_return_hosts`, the domains a connect link may send them back to.
 
+**Where it works.** treg turns Managed Auth on per team (`end_users_disabled` means it is off) and per
+platform (`end_user_provider_off`); ask dev@treg.to. It works on catalog tools, not on the team's own.
+Over MCP, `X-Treg-End-User` is set on the MCP connection itself, not passed in a tool call, and
+`call_result` then lists only that end user's calls of the last 7 days. `GET {BASE}/end-users?q=acme&provider=instagram`
+finds end users (`attention=true`: a connection is broken or about to expire), and `DELETE
+{BASE}/end-users/<id>` forgets one and every connection they made.
+
 ---
 
 ## 7. Before you ship

@@ -367,6 +367,7 @@ async def _agent_files(client: AsyncClient) -> list[str]:
 async def test_the_agent_files_say_nothing_about_wallets_while_payments_are_off(anon: AsyncClient):
     for body in await _agent_files(anon):
         assert "Pay with a wallet" not in body and "agentpay" not in body
+    assert (await anon.get("/agent-payments.md")).status_code == 404
 
 
 async def test_the_agent_files_teach_the_wallet_road_while_payments_are_on(anon: AsyncClient,
@@ -374,6 +375,7 @@ async def test_the_agent_files_teach_the_wallet_road_while_payments_are_on(anon:
     for body in await _agent_files(anon):
         assert "Pay with a wallet" in body
         assert "<!--agentpay-->" not in body and "<!--/agentpay-->" not in body
+    assert "Pay with a wallet" in (await anon.get("/agent-payments.md")).text
 
 
 # ---- polling a task the wallet started ------------------------------------------------------------
