@@ -43,8 +43,11 @@ LATE = timedelta(minutes=10)
 MAX_BODY_BYTES = 2_000_000
 # The longest one collector statement may run on the primary.
 STATEMENT_TIMEOUT_MS = 60_000
-# Facts one backfill transaction folds.
+# Facts one backfill transaction folds, facts one prune statement deletes, and how long one pass
+# spends deleting.
 BACKFILL_ROWS = 2_000
+PRUNE_ROWS = 2_000
+PRUNE_SECONDS = 20.0
 # `ArenaInsightState.rolled_until` once every fact of the version is in its day rows.
 ALL_ROLLED = datetime(9999, 1, 1)
 log = logging.getLogger(__name__)
@@ -570,9 +573,10 @@ async def prune(session_factory=session_maker) -> None:
     """Drop facts older than the window being collected and everything of superseded versions.
 
     Runs every pass, backlog or not: tying it to publication let the table grow without bound
-    while a backfill was unfinished. A superseded state row is kept until the current version has
-    published, because `public_snapshot` falls back to it until then; its cursor and its day rows
-    are reset with its facts, so a rolled-back collector rebuilds them instead
+    while a backfill was unfinished. Facts go in statements of `PRUNE_ROWS` for at most
+    `PRUNE_SECONDS`; what is left waits for the next pass. A superseded state row is kept until the
+    current version has published, because `public_snapshot` falls back to it until then; its cursor
+    and its day rows are reset before its facts go, so a rolled-back collector rebuilds them instead
     of publishing over the payload.
     """
     _, _, version = _catalog()
@@ -584,10 +588,8 @@ async def prune(session_factory=session_maker) -> None:
         # Locked first: a superseded collector still running can then not commit facts and day rows
         # between these statements.
         stale = (await db.execute(select(S.id).where(S.id != version).with_for_update())).scalars().all()
-        await db.execute(delete(O).where(O.version == version, O.created_at < start))
         await db.execute(delete(D).where(or_(D.version != version, D.day < start.date().isoformat())))
         if stale:
-            await db.execute(delete(O).where(O.version.in_(stale)))
             await db.execute(update(S).where(S.id.in_(stale),
                 (S.cursor != 0) | S.updated_at.is_not(None) | S.rolled_until.is_not(None))
                 .values(cursor=0, resume_cursor=0, updated_at=None, rolled_until=None,
@@ -595,6 +597,39 @@ async def prune(session_factory=session_maker) -> None:
             if ready:
                 await db.execute(delete(S).where(S.id.in_(stale)))
         await commit_loss_tolerant(db)
+    deadline = time.monotonic() + PRUNE_SECONDS
+    await _delete_facts(session_factory, version, start, deadline)
+    for superseded in (O.version < version, O.version > version):
+        while time.monotonic() < deadline:
+            async with _bounded(session_factory) as db:
+                found = (await db.execute(select(O.version).where(superseded)
+                                          .order_by(O.version).limit(1))).scalar_one_or_none()
+            if found is None:
+                break
+            await _delete_facts(session_factory, found, None, deadline)
+
+
+async def _delete_facts(session_factory, version: str, before: datetime | None, deadline: float) -> None:
+    """Delete a version's facts, oldest first, up to `before` (None: all) or the deadline. Each
+    statement starts at the last one's end, so none walks the index entries just deleted."""
+    O = ArenaObservation
+    reached = None
+    while time.monotonic() < deadline:
+        where = [O.version == version]
+        if before is not None:
+            where.append(O.created_at < before)
+        if reached is not None:
+            where.append(O.created_at >= reached)
+        async with _bounded(session_factory) as db:
+            found = (await db.execute(select(O.id, O.created_at).where(*where)
+                                      .order_by(O.created_at).limit(PRUNE_ROWS))).all()
+            if found:
+                reached = found[-1].created_at
+                # The current collector may have taken a superseded fact's id over meanwhile.
+                await db.execute(delete(O).where(O.id.in_([row.id for row in found]), O.version == version))
+                await commit_loss_tolerant(db)
+        if len(found) < PRUNE_ROWS:
+            return
 
 
 async def drain(session_factory=session_maker, *, max_seconds: float = 110.0) -> dict:

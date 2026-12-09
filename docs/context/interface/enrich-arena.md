@@ -277,7 +277,8 @@ collects, and a cycle whose rewind finds no recent row hands that to the next on
 - The version is a hash of `domain.arena_insights.RULES_VERSION` and `domain.arena.VERSION`: bump one
   when classification changes and the collector rebuilds. Catalog changes apply at aggregation time,
   not by moving the cursor. `prune` (every pass) drops current-version facts outside the window and
-  every superseded version's facts, and deletes superseded state rows once the current version has
+  every superseded version's facts, in statements of `PRUNE_ROWS` for at most `PRUNE_SECONDS` a
+  pass, and deletes superseded state rows once the current version has
   a ready payload; a superseded row's cursor and day rows are reset before its facts go, so a
   rolled-back collector rebuilds before publishing. Partial initial history is withheld; a refresh failure keeps the last
   aggregate and its timestamp.

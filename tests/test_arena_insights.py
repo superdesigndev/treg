@@ -691,6 +691,27 @@ async def test_a_publication_reads_no_fact(clients):
     assert len(reads) == 1 and "FROM arenaobservationday" in reads[0]
 
 
+async def test_prune_deletes_in_bounded_statements(clients, monkeypatch):
+    monkeypatch.setattr(service, "PRUNE_ROWS", 2)
+    old = dict(endpoint=EP, task="people.email.find", input="name_domain", request_hash="h", category="hit")
+    version = service._catalog()[2]
+    at = now() - timedelta(days=40)
+    async with session_maker() as db:
+        # Three share a timestamp: more than one statement holds.
+        for i in range(5):
+            db.add(ArenaObservation(id=10**9 + i, version=version, created_at=at + timedelta(seconds=max(0, i - 2)), **old))
+        for i, name in enumerate(("0-before", "z-after", "z-after")):
+            db.add(ArenaObservation(id=2 * 10**9 + i, version=name, created_at=now(), **old))
+        db.add(ArenaObservation(id=3, version=version, created_at=now(), **old))
+        await db.commit()
+    with monkeypatch.context() as spent:
+        spent.setattr(service, "PRUNE_SECONDS", 0)
+        await service.prune(session_maker)
+    assert await _observed() == 9
+    await service.prune(session_maker)
+    assert await _observed() == 1
+
+
 @pytest.mark.parametrize("ms", [0, 1, 127, 128, 129, 300, 999, 1000, 4095, 4096, 59_999, 10**7])
 def test_a_duration_bucket_is_within_one_percent(ms):
     bucket = rules.duration_bucket(ms)
