@@ -223,6 +223,7 @@ catalog search. Over MCP: `hub_create`. The skill below has the whole guide.
 - [Review analysis skill]({BASE}/skills/review-analysis/SKILL.md): pull public customer reviews across 16 platforms, strip PII, dedupe and sort with Jev, counted in code.
 - [Comparisons]({BASE}/compare): treg beside other tool gateways, app connectors and data
   platforms, each read from that product's own pages and dated.
+- [Treg Wrapped]({BASE}/wrapped): all-time API usage, agent stack, archetype, and skipped subscriptions summary for your team.
 <!--/hosted-->
 - [README](https://github.com/superdesigndev/treg/blob/main/README.md): overview and architecture.
 - [CLI reference](https://github.com/superdesigndev/treg/blob/main/USAGE.md): every command, with
