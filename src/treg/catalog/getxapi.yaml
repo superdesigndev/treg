@@ -19,7 +19,18 @@ proposed_capabilities:
   x.user.follow_check: "Check whether one account follows another"
   x.trending.locations: "List the places trends are available for"
 
+proposed_people_data:
+  x.post.batch: true
+  x.post.thread: true
+  x.article.detail: true
+  x.user.status: true
+  x.user.about: true
+  x.user.followers.verified: true
+  x.user.follow_check: true
+  x.trending.locations: false
+
 defaults:
+  people_data: true
   provenance: {source: observed, source_url: 'https://www.getxapi.com/pricing', checked: '2026-12-09', confidence: verified}
   docs_url: https://docs.getxapi.com
 
@@ -572,6 +583,7 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.trending.topics.json
     capability: x.trending.topics
+    people_data: false
     platform: x
     scope: any_account
     method: GET
@@ -595,6 +607,7 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.trending.locations.json
     capability: x.trending.locations
+    people_data: false
     platform: x
     scope: any_account
     method: GET
