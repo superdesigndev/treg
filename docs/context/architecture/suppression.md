@@ -62,7 +62,9 @@ every digest of every row into one set, so a value stays blocked while any row f
 **Undoing an opt-out is a staff act.** The request id alone never removes anything for a person: there
 is no self-serve form. Staff remove a request only after proof that the asker is the person (for
 example a reply from an email the request listed), and check by hand a value another request also
-listed before removing an entry added alone.
+listed before removing an entry added alone. Removing one entry by its id (the older staff path) leaves a value
+blocked while another request's or an entry added alone remains (the safe direction), so an opt back in
+uses the request removal.
 
 **The list cannot be re-keyed in place.** A changed key makes every stored digest stop matching,
 and the list holds only digests, so treg cannot rewrite it under a new key. A new key means emptying

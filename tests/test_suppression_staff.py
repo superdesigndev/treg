@@ -27,11 +27,11 @@ def staff(monkeypatch):
 async def test_add_check_list_remove(clients, staff):
     add = await clients.post("/admin/suppression", headers=staff, json={
         "kind": "email", "value": "Jane.Doe+news@Acme.com", "note": "email request",
-        "request_received_at": "2026-11-27T09:00:00Z", "actor": "shirley@superdesign.dev"})
+        "request_received_at": "2026-11-27T09:00:00Z", "actor": "staff@example.com"})
     assert add.status_code == 200, add.text
     entry = add.json()
     assert entry["created"] is True and entry["ref"].startswith("SUP-")
-    assert entry["added_by"] == "admin:shirley@superdesign.dev"
+    assert entry["added_by"] == "admin:staff@example.com"
     assert entry["request_received_at"] == "2026-11-27T09:00:00"
     assert "acme" not in add.text.lower()
 
@@ -551,7 +551,7 @@ async def test_every_add_takes_the_list_lock_before_it_reads_the_key_state(clien
 async def _request(clients, staff, *values, note="opt-out form"):
     return await clients.post("/admin/suppression/request", headers=staff, json={
         "values": [{"kind": kind, "value": value} for kind, value in values], "note": note,
-        "actor": "shirley@superdesign.dev"})
+        "actor": "staff@ops.invalid"})
 
 
 async def _blocked(kind: str, value: str) -> bool:
