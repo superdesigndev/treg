@@ -3058,6 +3058,35 @@ BRAVESEARCH = OAuthProvider(
     probe_path="/v1/web/search?q=example.com&count=1",
 )
 
+
+THESEOAGENT = OAuthProvider(
+    service="theseoagent",
+    display_name="The SEO Agent",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sk_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.theseoagent.ai/settings/api-keys",
+    setup_action_label="Mint a The SEO Agent API key",
+    setup_steps=(
+        "Sign in to The SEO Agent and open Settings -> API keys.",
+        "Create an API key (sk_live_...) and copy it once shown.",
+        "Paste it here.",
+    ),
+    setup_note="Connecting validates the key against GET /api/v1/projects (read-only).",
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="SEO",
+    summary="Run technical and AI-readiness site audits, live keyword research, fact-checked SEO article generation, and native CMS publishing.",
+    base_url="https://www.theseoagent.ai",
+    docs_url="https://www.theseoagent.ai/connect/api",
+    probe_path="/api/v1/projects",
+)
+
 LOCALFALCON = OAuthProvider(
     service="localfalcon", display_name="Local Falcon", auth_kind="key",
     token_label="API key", token_placeholder="your Local Falcon API key",
@@ -4838,7 +4867,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, THESEOAGENT,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
