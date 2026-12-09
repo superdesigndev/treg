@@ -66,7 +66,8 @@ related:
 `application.call.service` orchestrates resolution, authorization, reservation, relay and
 finalization. `application.call.resolve` selects the target and credential;
 `infra.upstream.relay.relay` only injects credentials and forwards bytes; treg never models an
-upstream API. The contract itself is AGENTS.md non-negotiable 4; this fragment maps it to code.
+upstream API. AGENTS.md non-negotiable 4 states the contract and names each change treg may make;
+this fragment holds each one's exact rules, bounds and switches, and maps them to code.
 
 Two operator admissions sit on this road and are specified elsewhere:
 [published Org flow control](org-flow-control.md) runs in `run_call_surface` after identity and
