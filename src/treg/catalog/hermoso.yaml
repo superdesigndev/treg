@@ -1,0 +1,171 @@
+# Hermoso REST API listing for treg. Every catalogued row is a call to Hermoso's tool route
+# (POST /v1/tools/<name>, the JSON body is the tool's arguments) that answers synchronously.
+# Prices are Hermoso credits at the public pay-as-you-go pack rate (see fx.yaml), metered as the
+# balance on GET /v1/credits before and after each call. Empty results are charged.
+provider: hermoso
+source:
+  docs: https://hermoso.ai/docs/api/
+  openapi: https://app.hermoso.ai/v1/openapi.json
+  curated: '2026-12-09'
+limits: "Tool calls answer x-ratelimit-limit 60 with x-ratelimit-remaining and x-ratelimit-reset; a 429 carries Retry-After."
+pricing_url: https://hermoso.ai/pricing
+defaults:
+  provenance: {source: observed, source_url: 'https://hermoso.ai/pricing', checked: '2026-12-09', confidence: verified}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  bill: {miss: charged}
+endpoints:
+  - id: hermoso.meta-ads.library.search
+    added: '2026-12-09'
+    capability: meta-ads.library.search
+    platform: meta-ads
+    domain: advertising
+    scope: any_account
+    method: POST
+    path: /tools/search_meta_ads
+    name: "Search Facebook and Instagram ads by keyword"
+    summary: "Search the Meta Ad Library by keyword across all advertisers: advertiser, ad copy, CTA, landing link, library URL, run dates and media per ad"
+    input:
+      body:
+        query: {type: string, required: true, note: "keyword matched against ad copy across all advertisers", example: "protein pancakes"}
+        country: {type: string, required: false, default: ALL, note: "2-letter country code or ALL", example: "US"}
+        status: {type: string, required: false, default: ALL, enum: [ACTIVE, INACTIVE, ALL], note: "ALL includes ads that have stopped running", example: "ALL"}
+        mediaType: {type: string, required: false, default: ALL, enum: [ALL, IMAGE, VIDEO, MEME, IMAGE_AND_MEME, NONE], example: "VIDEO"}
+        limit: {type: integer, required: false, default: 8, min: 1, max: 25, note: "ads returned; the price is per call, not per ad", example: 8}
+      bodyType: json
+    test_request: {body: {query: "protein pancakes", limit: 1}}
+    miss: {when: {path: response.data.ads, op: empty}}
+    docs_url: https://hermoso.ai/docs/reference/research/#s-structured-ad-spy
+
+  - id: hermoso.meta-ads.library.advertiser
+    added: '2026-12-09'
+    capability: meta-ads.library.advertiser
+    platform: meta-ads
+    domain: advertising
+    scope: any_account
+    method: POST
+    path: /tools/search_meta_ads
+    name: "Get a brand's Facebook and Instagram ads"
+    summary: "List one advertiser's Meta Ad Library ads by brand name and website, or by Facebook page id: ad copy, CTA, landing link, run dates and media per ad"
+    input:
+      body:
+        companyName: {type: string, required: false, note: "the brand name; send domain with it so the brand's own page is picked", example: "Allbirds"}
+        domain: {type: string, required: false, example: "allbirds.com"}
+        pageId: {type: string, required: false, note: "a Facebook page id, instead of companyName"}
+        country: {type: string, required: false, default: ALL, example: "US"}
+        status: {type: string, required: false, default: ALL, enum: [ACTIVE, INACTIVE, ALL], example: "ACTIVE"}
+        mediaType: {type: string, required: false, default: ALL, enum: [ALL, IMAGE, VIDEO, MEME, IMAGE_AND_MEME, NONE], example: "ALL"}
+        limit: {type: integer, required: false, default: 8, min: 1, max: 25, example: 8}
+      bodyType: json
+      note: "Send companyName (with domain) or pageId. A name with no confidently matching page answers no ads plus similarly named pages to retry by pageId."
+    test_request: {body: {companyName: "Allbirds", domain: "allbirds.com", limit: 1}}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "a companyName call pays the page lookup and the ads read"}
+    miss: {when: {path: response.data.ads, op: empty}}
+    docs_url: https://hermoso.ai/docs/reference/research/#s-structured-ad-spy
+
+  - id: hermoso.google.ads.transparency
+    added: '2026-12-09'
+    capability: google.ads.transparency
+    platform: google
+    domain: advertising
+    scope: any_account
+    method: POST
+    path: /tools/search_google_ads
+    name: "Get a brand's Google ads"
+    summary: "List one advertiser's ads from Google Ads Transparency by domain or advertiser id: format, creative URL, image and first and last shown dates"
+    input:
+      body:
+        domain: {type: string, required: false, note: "send domain or advertiserId", example: "nike.com"}
+        advertiserId: {type: string, required: false, note: "a Google advertiser id (AR…), for an ambiguous domain"}
+        region: {type: string, required: false, default: US, note: "2-letter region code", example: "US"}
+        limit: {type: integer, required: false, default: 8, min: 1, max: 25, example: 8}
+      bodyType: json
+    test_request: {body: {domain: "nike.com", limit: 1}}
+    miss: {when: {path: response.data.ads, op: empty}}
+    docs_url: https://hermoso.ai/docs/reference/research/#s-structured-ad-spy
+
+  - id: hermoso.linkedin.search.ads
+    added: '2026-12-09'
+    capability: linkedin.search.ads
+    platform: linkedin
+    domain: advertising
+    scope: any_account
+    method: POST
+    path: /tools/search_linkedin_ads
+    name: "Get a company's LinkedIn ads"
+    summary: "List one company's ads from the LinkedIn Ad Library: headline, description, CTA, link, media, run dates and impressions"
+    input:
+      body:
+        company: {type: string, required: false, note: "the advertiser's company name; send company or companyId", example: "HubSpot"}
+        companyId: {type: string, required: false, note: "a numeric LinkedIn company id, for an ambiguous name"}
+        countries: {type: string, required: false, note: "comma-separated 2-letter codes such as US,CA; omit or ALL for worldwide", example: "US"}
+        limit: {type: integer, required: false, default: 8, min: 1, max: 25, example: 8}
+      bodyType: json
+    test_request: {body: {company: "HubSpot", limit: 1}}
+    miss: {when: {path: response.data.ads, op: empty}}
+    docs_url: https://hermoso.ai/docs/reference/research/#s-structured-ad-spy
+
+  - id: hermoso.linkedin.search.ads.keyword
+    added: '2026-12-09'
+    capability: linkedin.search.ads
+    platform: linkedin
+    domain: advertising
+    scope: any_account
+    method: POST
+    path: /tools/search_linkedin_ads
+    name: "Search LinkedIn ads by keyword"
+    summary: "Search the LinkedIn Ad Library by keyword across all advertisers: headline, description, CTA, link, media, run dates and impressions"
+    input:
+      body:
+        keyword: {type: string, required: true, example: "crm software"}
+        countries: {type: string, required: false, note: "comma-separated 2-letter codes such as US,CA; omit or ALL for worldwide", example: "US"}
+        limit: {type: integer, required: false, default: 8, min: 1, max: 25, example: 8}
+      bodyType: json
+    test_request: {body: {keyword: "crm software", limit: 1}}
+    miss: {when: {path: response.data.ads, op: empty}}
+    docs_url: https://hermoso.ai/docs/reference/research/#s-structured-ad-spy
+
+  - id: hermoso.tiktok.search.videos
+    added: '2026-12-09'
+    capability: tiktok.search.videos
+    platform: tiktok
+    domain: search
+    scope: any_account
+    method: POST
+    path: /tools/search_tiktok
+    name: "Search TikTok videos by keyword"
+    summary: "Search organic TikTok videos by keyword or hashtag, ranked by plays: caption, creator handle, followers, plays, likes, comments, shares, length, post date, link and cover"
+    input:
+      body:
+        query: {type: string, required: true, note: "a keyword or hashtag, without #", example: "skincare"}
+        limit: {type: integer, required: false, default: 8, min: 1, max: 25, example: 8}
+        datePosted: {type: string, required: false, enum: [yesterday, this-week, this-month, last-3-months, last-6-months, all-time], example: "this-month"}
+        sortBy: {type: string, required: false, enum: [relevance, most-liked, date-posted], example: "relevance"}
+        region: {type: string, required: false, note: "2-letter code for where TikTok is read from, not where posts come from", example: "US"}
+        minViews: {type: number, required: false}
+        minSeconds: {type: number, required: false}
+        maxSeconds: {type: number, required: false}
+        maxPerCreator: {type: integer, required: false}
+      bodyType: json
+    test_request: {body: {query: "skincare", limit: 1}}
+    miss: {when: {path: response.data.videos, op: empty}}
+    docs_url: https://hermoso.ai/docs/reference/research/#s-structured-ad-spy
+
+  - id: hermoso.companies.similar
+    added: '2026-12-09'
+    capability: companies.similar
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /tools/find_competitors
+    name: "Find a brand's competitors"
+    summary: "Find a brand's competitors and similar brands from its website domain: name, domain, kind (competitor, similar or adjacent) and a one-line reason each"
+    input:
+      body:
+        domain: {type: string, required: true, example: "glossier.com"}
+        mode: {type: string, required: false, default: competitors, enum: [competitors, inspiration, company], note: "competitors leaves out the searched brand; inspiration adds brands known for strong ads and keeps the searched brand", example: "competitors"}
+      bodyType: json
+    test_request: {body: {domain: "glossier.com"}}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "one AI model call, billed at its measured usage"}
+    miss: {when: {path: response.data.candidates, op: empty}}
+    docs_url: https://hermoso.ai/docs/reference/research/#s-research-discovery

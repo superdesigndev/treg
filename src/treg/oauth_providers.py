@@ -4821,6 +4821,34 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+HERMOSO = OAuthProvider(
+    service="hermoso",
+    display_name="Hermoso",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="hmk_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.hermoso.ai/?tab=api-keys",
+    setup_action_label="Get your Hermoso API key",
+    setup_steps=(
+        "Sign up or sign in at app.hermoso.ai (the Free plan works, no card).",
+        "Open Settings, then API keys, create a key for the whole account and copy it (it starts with hmk_).",
+    ),
+    setup_note=(
+        "Ad-library searches and competitor discovery spend Hermoso credits per call, also when "
+        "nothing matches. The key check on GET /v1/credits is free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="Search the Meta, Google and LinkedIn ad libraries and organic TikTok, and find a brand's competitors.",
+    base_url="https://app.hermoso.ai/v1",
+    docs_url="https://hermoso.ai/docs/api/",
+    probe_path="/credits",  # free, read-only; an invalid key gets 401 invalid_api_key
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4849,7 +4877,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
-        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
+        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING, HERMOSO,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }
