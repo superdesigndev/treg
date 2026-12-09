@@ -1,0 +1,49 @@
+{
+  "tweetId": "20",
+  "user_count": 73,
+  "has_more": true,
+  "next_cursor": "HBbEjPei/57foDQAAA==",
+  "users": [
+    {
+      "type": "user",
+      "id": "1000000003",
+      "userName": "example_user_3",
+      "name": "Example User 3",
+      "url": "https://x.com/example_user_3",
+      "isVerified": false,
+      "isBlueVerified": false,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/example_400x400.jpg",
+      "coverPicture": null,
+      "description": "",
+      "location": "",
+      "followers": 0,
+      "following": 34,
+      "tweets": 34,
+      "listed": 0,
+      "createdAt": "Sat May 23 08:45:56 +0000 2026",
+      "canDm": false
+    },
+    {
+      "type": "user",
+      "id": "1000000004",
+      "userName": "example_user_4",
+      "name": "Example User 4",
+      "url": "https://x.com/example_user_4",
+      "isVerified": false,
+      "isBlueVerified": false,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/example_400x400.jpg",
+      "coverPicture": null,
+      "description": "",
+      "location": "",
+      "followers": 115,
+      "following": 5,
+      "tweets": 1493,
+      "listed": 0,
+      "createdAt": "Fri Aug 31 10:12:08 +0000 2018",
+      "canDm": false
+    },
+    "… 71 more item(s) truncated"
+  ]
+}

@@ -1393,6 +1393,10 @@ capability_people_data:
   linkedin.user.comments: true
   linkedin.user.reactions: true
   linkedin.search.people: true
+  x.user.profile: true
+  x.user.posts: true
+  x.post.comments: true
+  x.search.posts: true
   linkedin.company.people: true
   people.search.count: false
   people.search.filters: false

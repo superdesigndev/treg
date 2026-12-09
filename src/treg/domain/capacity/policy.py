@@ -25,6 +25,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "forager": ("monthly_quota", "quota_reset", "api"),
     "millionphones": ("credits", "subscription", "api"),
     "descovo": ("monthly_quota", "quota_reset", "api"),
+    "getxapi": ("credits", "manual", "api"),
     "datalegion": ("credits", "manual", "manual"),
     "upcell": ("credits", "manual", "api"),
     "surfe": ("credits", "manual", "api"),

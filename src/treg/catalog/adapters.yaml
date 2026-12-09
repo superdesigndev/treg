@@ -409,6 +409,11 @@ adapters:
     in:  {username: queryParams.screen_name, user_id: queryParams.rest_id}
     out: {posts: data.timeline, next_cursor: data.next_cursor}
     paging: {cursor: queryParams.cursor}
+  getxapi.x.user.posts:
+    accepts: [[username], [user_id]]
+    in:  {username: queryParams.userName, user_id: queryParams.userId}
+    out: {posts: tweets, next_cursor: next_cursor}
+    paging: {cursor: queryParams.cursor}
   scrapecreators.x.user.posts:
     accepts: [[username]]
     in:  {username: queryParams.handle}
@@ -1023,6 +1028,16 @@ adapters:
     in:  {username: queryParams.screen_name, user_id: queryParams.rest_id}
     out: {username: data.profile, user_id: data.rest_id, name: data.name, followers: data.sub_count,
           following: data.friends, posts_count: data.statuses_count, is_verified: data.blue_verified, description: data.desc}
+  getxapi.x.user.profile:
+    accepts: [[username]]
+    in:  {username: queryParams.userName}
+    out: {username: data.userName, user_id: data.id, name: data.name, followers: data.followers,
+          following: data.following, posts_count: data.statusesCount, is_verified: data.isBlueVerified, description: data.description}
+  getxapi.x.user.profile.by_id:
+    accepts: [[user_id]]
+    in:  {user_id: queryParams.userId}
+    out: {username: data.userName, user_id: data.id, name: data.name, followers: data.followers,
+          following: data.following, posts_count: data.statusesCount, is_verified: data.isBlueVerified, description: data.description}
   justoneapi.x.twitter-get-user-detail-v1:
     accepts: [[user_id]]
     in:  {user_id: queryParams.restId}
