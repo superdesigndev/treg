@@ -21,29 +21,37 @@ Semrush $139/mo, Moz $99/mo, Crunchbase $99/mo, Apollo $59/seat — behind signu
 public API at all (invite-only, partner-only, app-review-only). treg carries those accounts and
 bills fractions of a cent per call.
 
-## Two kinds of tool, one token
+## Skills
 
-- **The catalog** — external endpoints treg can serve with its own key or through a verified public
-  route that needs no provider key. Own-key calls use the team's prepaid balance; anonymous calls
-  are free. No account with the provider is needed. New verified accounts receive **$1.00 free**
-  once, when they create an eligible team.
-- **Your own tools** — anything a teammate registered: a paid API account, an OAuth connection, a
-  vendor CLI, a `SKILL.md`. **Your own key always wins over treg's, and those calls are never
-  metered.** If your key fails a catalog call (rejected, out of credit, rate-limited), treg sends
-  it once more on its own key, billed to the balance and disclosed on the response; a team can turn
-  that off.
+### treg skill
 
-The vocabulary for the second half:
+[`treg`](skills/treg/SKILL.md) is the one every agent needs: it finds and calls any tool in the catalog, plus your own tools. `install.sh` and the Claude Code plugin install it for you (see [Quickstart](#quickstart)).
 
-- **tool** = something the registry calls for you with the org's credential. Two kinds:
-  - **endpoint** — an upstream `base_url` + credential **bindings** (each binding injects one
-  secret into the request; a request can carry several, e.g. an OAuth bearer *and* a
-  `developer-token` header).
-  - **CLI** — a vendor binary (`stripe`, `gh`, `vercel`, ...) run with the credential injected.
-- **skill / bundle** = a recipe (`SKILL.md`) + its secrets + its tool(s), registered together.
+### Workflow skills
 
-**The one rule:** the proxy **relays, never models** the upstream, and **injects auth server-side**
-— so it survives upstream API changes and callers never hold keys.
+Ready-made recipes your agent runs end to end, every call through treg:
+
+<table>
+<tr><td width="25%" valign="top"><a href="https://x.com/treg_ai/status/2125546075855741424"><img src="src/treg/web/media/home-v2/launch/people.jpg" alt="People API" width="100%"></a><br><b><a href="https://x.com/treg_ai/status/2125546075855741424">People API</a></b> · <code>$0.07 / profile</code><br><sub>› who is behind this email?</sub><br><sub><a href="https://x.com/treg_ai/status/2125546075855741424">Post</a> · <a href="https://treg.to/people-search">Page</a></sub></td><td width="25%" valign="top"><a href="https://x.com/treg_ai/status/2128097126182010957"><img src="src/treg/web/media/home-v2/launch/local-business.jpg" alt="Local Business API" width="100%"></a><br><b><a href="https://x.com/treg_ai/status/2128097126182010957">Local Business API</a></b> · <code>$0.08 / business</code><br><sub>› plumbers in Sydney with no website</sub><br><sub><a href="https://x.com/treg_ai/status/2128097126182010957">Post</a> · <a href="https://treg.to/local-business">Page</a></sub></td><td width="25%" valign="top"><a href="https://x.com/treg_ai/status/2126270191881642236"><img src="src/treg/web/media/home-v2/launch/follower.jpg" alt="Follower API" width="100%"></a><br><b><a href="https://x.com/treg_ai/status/2126270191881642236">Follower API</a></b> · <code>$0.40 / 1k followers</code><br><sub>› find the buyers among our X followers</sub><br><sub><a href="skills/follower-analysis/SKILL.md">SKILL.md</a> · <a href="https://x.com/treg_ai/status/2126270191881642236">Post</a> · <a href="https://treg.to/follower-analysis">Page</a></sub></td><td width="25%" valign="top"><a href="https://x.com/treg_ai/status/2108151793603756185"><img src="src/treg/web/media/home-v2/launch/signals.jpg" alt="Signal monitor" width="100%"></a><br><b><a href="https://x.com/treg_ai/status/2108151793603756185">Signal monitor</a></b> · <code>$0.11 / 1k signals</code><br><sub>› monitor hot leads for our product every day</sub><br><sub><a href="skills/lead-signals/SKILL.md">SKILL.md</a> · <a href="https://x.com/treg_ai/status/2108151793603756185">Post</a> · <a href="https://treg.to/leads-signals">Page</a></sub></td></tr>
+<tr><td width="25%" valign="top"><a href="https://x.com/jasonzhou1993/status/2113224780723961954"><img src="src/treg/web/media/home-v2/launch/recruit.jpg" alt="Recruiter" width="100%"></a><br><b><a href="https://x.com/jasonzhou1993/status/2113224780723961954">Recruiter</a></b> · <code>$0.20 / candidate</code><br><sub>› find 50 candidates for this job post</sub><br><sub><a href="skills/recruit/SKILL.md">SKILL.md</a> · <a href="https://x.com/jasonzhou1993/status/2113224780723961954">Post</a> · <a href="https://treg.to/recruit">Page</a></sub></td><td width="25%" valign="top"><a href="https://x.com/treg_ai/status/2122647673056735318"><img src="src/treg/web/media/home-v2/launch/jobs.jpg" alt="Jobs API" width="100%"></a><br><b><a href="https://x.com/treg_ai/status/2122647673056735318">Jobs API</a></b> · <code>$0.03 / job hunt</code><br><sub>› who started hiring RevOps this week?</sub><br><sub><a href="https://x.com/treg_ai/status/2122647673056735318">Post</a> · <a href="https://treg.to/jobs-api">Page</a></sub></td><td width="25%" valign="top"><a href="https://x.com/treg_ai/status/2118660249150427243"><img src="src/treg/web/media/home-v2/launch/social.jpg" alt="Social API" width="100%"></a><br><b><a href="https://x.com/treg_ai/status/2118660249150427243">Social API</a></b> · <code>$0.05 / 1k ads</code><br><sub>› pull every ad our competitor is running</sub><br><sub><a href="https://x.com/treg_ai/status/2118660249150427243">Post</a> · <a href="https://treg.to/social">Page</a></sub></td><td width="25%" valign="top"><a href="https://treg.to/reviews"><img src="src/treg/web/media/home-v2/launch/reviews.jpg" alt="Review analysis" width="100%"></a><br><b><a href="https://treg.to/reviews">Review analysis</a></b> · <code>$0.135 / 5,585 reviews</code><br><sub>› which release broke our app?</sub><br><sub><a href="skills/review-analysis/SKILL.md">SKILL.md</a> · <a href="https://treg.to/reviews">Page</a></sub></td></tr>
+<tr><td width="25%" valign="top"><a href="https://x.com/jasonzhou1993/status/2111050345384452508"><img src="src/treg/web/media/home-v2/launch/web-access.jpg" alt="Web access" width="100%"></a><br><b><a href="https://x.com/jasonzhou1993/status/2111050345384452508">Web access</a></b> · <code>$0 / search & read</code><br><sub>› read this page my fetch tool can't open</sub><br><sub><a href="skills/web-access/SKILL.md">SKILL.md</a> · <a href="https://x.com/jasonzhou1993/status/2111050345384452508">Post</a> · <a href="https://treg.to/web-access">Page</a></sub></td><td width="25%" valign="top"><a href="https://x.com/treg_ai/status/2112137248200380614"><img src="src/treg/web/media/home-v2/launch/aeo.jpg" alt="AEO kit" width="100%"></a><br><b><a href="https://x.com/treg_ai/status/2112137248200380614">AEO kit</a></b> · <code>1¢ / prompt</code><br><sub>› which sources does ChatGPT cite for us?</sub><br><sub><a href="https://x.com/treg_ai/status/2112137248200380614">Post</a> · <a href="https://treg.to/aeo">Page</a></sub></td><td width="25%" valign="top"><a href="https://x.com/jasonzhou1993/status/2116122945605222637"><img src="src/treg/web/media/home-v2/launch/rea.jpg" alt="REA growth" width="100%"></a><br><b><a href="https://x.com/jasonzhou1993/status/2116122945605222637">REA growth</a></b> · <code>$0.58 / teardown</code><br><sub>› how does competitor.com grow?</sub><br><sub><a href="skills/rea-growth/SKILL.md">SKILL.md</a> · <a href="https://x.com/jasonzhou1993/status/2116122945605222637">Post</a> · <a href="https://treg.to/rea-growth">Page</a></sub></td><td width="25%" valign="top"><a href="https://x.com/treg_ai/status/2128807264320696621"><img src="src/treg/web/media/home-v2/launch/rea-seo.jpg" alt="REA SEO" width="100%"></a><br><b><a href="https://x.com/treg_ai/status/2128807264320696621">REA SEO</a></b><br><sub>› how did Lovable grow its Google traffic?</sub><br><sub><a href="skills/rea-seo/SKILL.md">SKILL.md</a> · <a href="https://x.com/treg_ai/status/2128807264320696621">Post</a> · <a href="https://treg.to/rea-seo">Page</a></sub></td></tr>
+<tr><td width="25%" valign="top"><a href="https://x.com/treg_ai/status/2120471820717719965"><img src="src/treg/web/media/home-v2/launch/ugc.jpg" alt="AI UGC" width="100%"></a><br><b><a href="https://x.com/treg_ai/status/2120471820717719965">AI UGC</a></b> · <code>$0.20 / second</code><br><sub>› turn this trending TikTok into our ad</sub><br><sub><a href="skills/make-ugc/SKILL.md">SKILL.md</a> · <a href="https://x.com/treg_ai/status/2120471820717719965">Post</a> · <a href="https://treg.to/ugc">Page</a></sub></td><td width="25%"></td><td width="25%"></td><td width="25%"></td></tr>
+</table>
+
+`install.sh` installs only `treg` and names the others in one line; your agent offers them after
+sign-in and the first call. Name the ones you want with
+`sh -s -- --skills lead-signals,recruit` (or `--skills all`; the opt-in `jev-memory` and `rea-growth` are never in that set). In Claude Code each one is
+also its own plugin in treg's marketplace: `/plugin install recruit@treg`, or pick them from `/plugin`. To add
+them to an existing agent instead ([skills.sh](https://skills.sh) CLI):
+
+```bash
+npx skills add superdesigndev/treg                        # every public skill
+npx skills add superdesigndev/treg --skill lead-signals   # just one
+treg skill bootstrap --skills all                         # the installer's set, with the treg CLI you already have
+```
+
+The workflow skills run on treg, so set it up first (the [Quickstart](#quickstart) below, or point your agent at
+[treg.to/llms.txt](https://treg.to/llms.txt)).
 
 ---
 
@@ -103,35 +111,6 @@ treg and sign in; the tools appear after it. Other agents: `npx skills add super
 (or see [Workflow skills](#workflow-skills) for the rest).
 See [docs/CLAUDE-PLUGIN.md](docs/CLAUDE-PLUGIN.md). MiniMax Code / MiniMax Agent users: the same
 skill ships via the MiniMax Plugin Marketplace ([docs/MINIMAX-PLUGIN.md](docs/MINIMAX-PLUGIN.md)).
-
-### Workflow skills
-
-Ready-made recipes your agent runs end to end, every call through treg:
-
-| Skill | What your agent can do |
-|---|---|
-| [`treg`](skills/treg/SKILL.md) | Find and call any tool in the catalog, plus your own tools |
-| [`web-access`](skills/web-access/SKILL.md) | When your agent's own web tools fall short, read the live web without local scrapers: free search and page reads first, then the right platform job for social, stores, reviews, maps and papers, with treg falling back to the next vendor when one fails |
-| [`lead-signals`](skills/lead-signals/SKILL.md) | Find in-market buyers from public signals (complaints, job changes, hiring, funding, tool adoption) and monitor a topic, competitor or account list for them ([treg.to/leads-signals](https://treg.to/leads-signals)) |
-| [`recruit`](skills/recruit/SKILL.md) | Turn a LinkedIn job post into a ranked shortlist: criteria from the post, people search, filters with reasons, one line on why each fits, cited evidence (posts, GitHub, talks, tenure, job change) under a per-candidate spend cap, then a checked personal email and phone, with a run file of counts, evidence and the vendor trail per candidate |
-| [`doomscroll`](skills/doomscroll/SKILL.md) | Catch up on any topic over the last hours: the best posts, clips and reactions from X, TikTok, YouTube, Reddit, Hacker News and Product Hunt, grouped into stories with links, only what is new since the last scroll |
-| [`make-ugc`](skills/make-ugc/SKILL.md) | Make AI UGC videos: trending hooks, a presenter, talking-head clips, captions ([treg.to/ugc](https://treg.to/ugc)) |
-| [`jev-memory`](skills/jev-memory/SKILL.md) | Give Claude Code a memory: a Claude Code mod where Jev judges each prompt after the turn and keeps your lasting preferences, installed ready-made or built from one prompt ([the mod](examples/claude-code-mods/jev-memory)) |
-
-`install.sh` installs only `treg` and names the others in one line; your agent offers them after
-sign-in and the first call. Name the ones you want with
-`sh -s -- --skills lead-signals,recruit` (or `--skills all`; the opt-in `jev-memory` and `rea-growth` are never in that set). In Claude Code each one is
-also its own plugin in treg's marketplace: `/plugin install recruit@treg`, or pick them from `/plugin`. To add
-them to an existing agent instead ([skills.sh](https://skills.sh) CLI):
-
-```bash
-npx skills add superdesigndev/treg                        # every public skill
-npx skills add superdesigndev/treg --skill lead-signals   # just one
-treg skill bootstrap --skills all                         # the installer's set, with the treg CLI you already have
-```
-
-The workflow skills run on treg, so set it up first (the Quickstart above, or point your agent at
-[treg.to/llms.txt](https://treg.to/llms.txt)).
 
 ### Claude.ai connector
 
