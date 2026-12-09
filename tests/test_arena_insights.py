@@ -1,9 +1,11 @@
 """Synthetic database evidence only; no production metrics or network calls."""
 import json
+import random
+import statistics
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, event, func, select, text
 from sqlalchemy.exc import DBAPIError
 
 from treg import archive, archive_bodies
@@ -11,7 +13,7 @@ from treg.application import arena_insights as service
 from treg.domain import arena_insights as rules
 from treg.domain.catalog import store
 from treg.infra.db import session_maker
-from treg.models import ArenaInsightState, ArenaObservation, ArchiveKey, ArchiveSnapshot, CallRecord
+from treg.models import ArenaInsightState, ArenaObservation, ArenaObservationDay, ArchiveKey, ArchiveSnapshot, CallRecord
 from treg.timeutil import utcnow_naive as now
 
 EP = "tomba.people.email.find"
@@ -73,7 +75,7 @@ async def test_database_stats_reclassify_deduplicate_and_exclude_errors(clients)
     row=next(r for r in snapshot["rows"] if r["endpoint"]==EP)
     assert row["hits"]==2 and row["misses"]==2
     assert row["unique_requests"]==3 and row["unique_rate"]==33.33
-    assert row["median_hit_ms"]==200 and row["timed_hits"]==2
+    assert row["median_hit_ms"]==pytest.approx(200, rel=0.01) and row["timed_hits"]==2
     assert row["excluded"]==4 and row["unresolved"]==1
     # Optional metric collector never trusts the audit hit flag or publishes evidence.
     assert "example.test" not in json.dumps(snapshot)
@@ -119,7 +121,7 @@ async def test_rules_change_serves_previous_snapshot_until_new_one_is_complete(c
     refreshed = await service.public_snapshot(session_maker)
     assert refreshed["status"] == "ready"
     assert refreshed["rows"][0]["unique_requests"] == 2
-    assert refreshed["rows"][0]["median_hit_ms"] == 200
+    assert refreshed["rows"][0]["median_hit_ms"] == pytest.approx(200, rel=0.01)
     async with session_maker() as db:
         state = await db.get(ArenaInsightState, "next-catalog")
         assert refreshed["updated_at"] == state.payload["updated_at"]
@@ -545,3 +547,173 @@ async def test_an_arena_row_committed_after_a_later_id_is_read_by_the_next_cycle
         await db.commit()
     assert not await service.collect_batch(session_maker)
     assert await _observed() == 1
+
+
+def _facts(rng, ids, at):
+    """Synthetic facts over a few requests, days and outcomes, as `collect_batch` builds them."""
+    return [dict(id=i, version="v", endpoint=rng.choice(["a.x", "b.x"]), task="people.email.find",
+                 input=rng.choice(["name_domain", "linkedin_url", "unknown"]), request_hash=rng.choice(["", "p", "q", "r"]),
+                 category=rng.choice(["hit", "miss", "hit", "miss", "excluded_scope", "unresolved_404"]),
+                 duration_ms=rng.choice([None, -1, rng.randrange(60_000)]),
+                 created_at=at - timedelta(hours=rng.randrange(32 * 24))) for i in ids]
+
+
+def _expected(facts, start):
+    """The published rows, computed from every fact of the window."""
+    groups = {}
+    for f in facts:
+        if f["input"] != "unknown" and f["created_at"] >= start:
+            groups.setdefault((f["task"], f["input"], f["endpoint"]), []).append(f)
+    rows = {}
+    for key, group in groups.items():
+        decided = [f for f in group if f["category"] in ("hit", "miss")]
+        latest = {f["request_hash"]: f for f in sorted(decided, key=lambda f: (f["created_at"], f["id"])) if f["request_hash"]}
+        hits = [f for f in decided if f["category"] == "hit"]
+        times = [f["duration_ms"] for f in hits if f["duration_ms"] is not None and f["duration_ms"] >= 0]
+        unique_hits = sum(f["category"] == "hit" for f in latest.values())
+        rows[key] = {"hits": len(hits), "misses": len(decided) - len(hits), "unique_requests": len(latest),
+            "unique_rate": round(100 * unique_hits / len(latest), 2) if latest else None, "timed_hits": len(times),
+            "excluded": sum(f["category"].startswith("excluded_") for f in group),
+            "unresolved": sum(f["category"].startswith("unresolved_") for f in group),
+            "median_hit_ms": pytest.approx(statistics.median(times), rel=0.01) if times else None}
+    return rows
+
+
+async def _published(until):
+    async with session_maker() as db:
+        payload = await service._aggregate(db, "v", until, ["a.x", "b.x"])
+    return {(r["task"], r["input"], r["endpoint"]): {k: v for k, v in r.items()
+            if k not in ("task", "input", "endpoint", "provider")} for r in payload["rows"]}
+
+
+@pytest.mark.parametrize("seed", range(4))
+async def test_day_rows_publish_what_the_facts_say(clients, monkeypatch, seed):
+    """Batches, revisits that change a fact's outcome, days leaving the window and a rebuild from
+    the stored facts all publish what a scan of the window would."""
+    rng, until = random.Random(seed), now()
+    stored = {}
+
+    async def check(until):
+        facts = list(stored.values())
+        assert await _published(until) == _expected(facts, service._window_start(until))
+
+    for _ in range(12):
+        ids = rng.sample(range(1, 121), 15)
+        batch = _facts(rng, ids, until)
+        for fact in batch:
+            # A revisit may change what an audit row says, never when or where it was written.
+            if known := stored.get(fact["id"]):
+                fact.update({k: known[k] for k in ("endpoint", "request_hash", "created_at")})
+        async with session_maker() as db:
+            await service._store(db, "v", batch, service._window_start(until))
+            await db.commit()
+        stored.update((fact["id"], fact) for fact in batch)
+        await check(until)
+
+    later = until + timedelta(days=5)
+    await check(later)
+    batch = _facts(rng, range(200, 230), later)
+    async with session_maker() as db:
+        await service._store(db, "v", batch, service._window_start(later))
+        await db.commit()
+    stored.update((fact["id"], fact) for fact in batch)
+    await check(later)
+
+    monkeypatch.setattr(service, "BACKFILL_ROWS", 7)
+    async with session_maker() as db:
+        db.add(ArenaInsightState(id="v", scan_until=later, payload={}))
+        await db.commit()
+    steps = 1
+    while True:
+        async with session_maker() as db:
+            done = await service._backfill(db, await db.get(ArenaInsightState, "v"))
+            await db.commit()
+        if done:
+            break
+        steps += 1
+    assert steps > 3
+    await check(later)
+
+
+async def test_a_decided_request_revisited_as_undecided_falls_back_to_its_previous_answer(clients):
+    at = now() - timedelta(days=2)
+    fact = dict(version="v", endpoint="a.x", task="people.email.find", input="name_domain",
+                request_hash="p", duration_ms=10)
+    first = dict(fact, id=1, category="hit", created_at=at)
+    second = dict(fact, id=2, category="miss", created_at=at + timedelta(days=1))
+    start = service._window_start(now())
+    rates = []
+    for batch in ([first], [second], [dict(second, category="unresolved_404")], [second], [second]):
+        async with session_maker() as db:
+            await service._store(db, "v", batch, start)
+            await db.commit()
+        row = (await _published(now()))["people.email.find", "name_domain", "a.x"]
+        rates.append((row["unique_requests"], row["unique_rate"]))
+    assert rates == [(1, 100.0), (1, 0.0), (1, 100.0), (1, 0.0), (1, 0.0)]
+
+
+async def test_facts_from_before_the_day_rows_are_folded_before_anything_is_collected(clients, monkeypatch):
+    await record("first", response={"data": {"email": "found@example.test"}})
+    assert not await service.collect_batch(session_maker)
+    before = await service.public_snapshot(session_maker)
+    await record("second", response={"data": {"email": "other@example.test"}}, ago=130)
+    async with session_maker() as db:
+        await db.execute(delete(ArenaObservationDay))
+        state = (await db.execute(select(ArenaInsightState))).scalar_one()
+        state.rolled_until, state.updated_at = None, now() - timedelta(seconds=service.REFRESH_SECONDS + 1)
+        await db.commit()
+    monkeypatch.setattr(service, "BACKFILL_ROWS", 1)
+    assert await service.collect_batch(session_maker)
+    assert await _observed() == 1
+    assert await service.public_snapshot(session_maker) == before
+    assert not await service.collect_batch(session_maker)
+    row = (await service.public_snapshot(session_maker))["rows"][0]
+    assert row["hits"] == 2 and row["unique_requests"] == 2
+
+
+async def test_a_publication_reads_no_fact(clients):
+    await record("first", response={"data": {"email": "found@example.test"}})
+    await service.collect_batch(session_maker)
+    _, endpoints, version = service._catalog()
+    seen = []
+
+    def note(conn, cursor, statement, *_):
+        seen.append(statement)
+
+    engine = session_maker.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", note)
+    try:
+        async with session_maker() as db:
+            assert (await service._aggregate(db, version, now(), endpoints))["rows"]
+    finally:
+        event.remove(engine, "before_cursor_execute", note)
+    reads = [s for s in seen if "FROM" in s]
+    assert len(reads) == 1 and "FROM arenaobservationday" in reads[0]
+
+
+async def test_prune_deletes_in_bounded_statements(clients, monkeypatch):
+    monkeypatch.setattr(service, "PRUNE_ROWS", 2)
+    old = dict(endpoint=EP, task="people.email.find", input="name_domain", request_hash="h", category="hit")
+    version = service._catalog()[2]
+    at = now() - timedelta(days=40)
+    async with session_maker() as db:
+        # Three share a timestamp: more than one statement holds.
+        for i in range(5):
+            db.add(ArenaObservation(id=10**9 + i, version=version, created_at=at + timedelta(seconds=max(0, i - 2)), **old))
+        for i, name in enumerate(("0-before", "z-after", "z-after")):
+            db.add(ArenaObservation(id=2 * 10**9 + i, version=name, created_at=now(), **old))
+        db.add(ArenaObservation(id=3, version=version, created_at=now(), **old))
+        await db.commit()
+    with monkeypatch.context() as spent:
+        spent.setattr(service, "PRUNE_SECONDS", 0)
+        await service.prune(session_maker)
+    assert await _observed() == 9
+    await service.prune(session_maker)
+    assert await _observed() == 1
+
+
+@pytest.mark.parametrize("ms", [0, 1, 127, 128, 129, 300, 999, 1000, 4095, 4096, 59_999, 10**7])
+def test_a_duration_bucket_is_within_one_percent(ms):
+    bucket = rules.duration_bucket(ms)
+    assert abs(bucket - ms) <= 0.008 * ms
+    assert rules.duration_bucket(bucket) == bucket
