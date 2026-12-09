@@ -17,6 +17,7 @@ sources:
   - src/treg/domain/catalog/outcome.py
   - src/treg/domain/plugins/__init__.py
   - src/treg/domain/plugins/anyapi.py
+  - src/treg/domain/plugins/apify.py
   - scripts/catalog_schema.py
   - scripts/catalog_shrink_only.py
   - scripts/catalog_v2.py
@@ -25,6 +26,7 @@ sources:
   - tests/test_catalog_params.py
   - tests/test_catalog_v2_codemod.py
   - tests/plugins/test_anyapi.py
+  - tests/plugins/test_apify.py
 related:
   - architecture/catalog.md
   - architecture/money.md
@@ -58,8 +60,9 @@ filter, output and row fields alike, uses one vocabulary (`catalog/params.py`):
 - **`type`** is one of JSON Schema's `string`, `integer`, `number`, `boolean`, `array` and `object`,
   or a list of two or more of them for a parameter that takes either (`[boolean, object]`).
 - **`items`** says what each member of an `array` is, as a spec of its own.
-- **`format`** annotates a string: `url` or `email`. It is never a type; a routed identity
-  field of `format: url` is read as a URL (`invalid_identity`), and a row field of it is never cut.
+- **`format`** annotates a string: `url`, `email` or `date` (YYYY-MM-DD). It is never a type; a routed identity
+  field of `format: url` is read as a URL (`invalid_identity`), and a row field of it is never cut;
+  a routed filter of `format: date` that is not such a day is refused the same way.
 - **Range keys match the type**: `min`/`max` bound a number or an integer, `minLength`/`maxLength` a
   string, `minItems`/`maxItems` an array.
 - **`enum`** names whole values: on an array it lists whole arrays; an enum of each item goes in
@@ -114,7 +117,8 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   per_call when a miss is charged; else per_success), a price table as today's equality maps
   (omitted when a condition is not one equality; its floor `table_min` is served either way),
   `reserve.rows` (its `platform_max` included) with its parameter back in
-  `queryParams`/`pathParams`, `reserve.entities` as `{entities: {}}`, `settle.count` and a
+  `queryParams`/`pathParams`, `reserve.entities` as `{entities: {}}`, `price.base` as `call_fee`
+  (the per-call fee routing's ranking adds), `settle.count` and a
   `settle.reported` path (`reported_charge`) with answer-relative paths, and `settle: usage` with its
   meters; `round` is not shown. Every view, eligibility check and price display that reads `cost`
   reads a v2 row unchanged; billing never reads it
@@ -191,8 +195,8 @@ and `settle.usage.unit` resolve to a rate in `fx.yaml` (a price may name a credi
 declared `usd: null`, which keeps the row off treg's key; a settle may not), a free price inherits
 no `settle.reported` (it opts out with `settle: null`, as today's spelling refuses
 `reported_charge` beside `type: free`), usage `terms` are in USD, and the request
-paths of `reserve.rows.param`, `reserve.entities.from` and `price.table` (`when` and `times`) name
-declared input fields; an equality-only table also meets today's table checks (enum and range, a
+paths of `reserve.rows.param`, `reserve.entities.from`, `reserve.money.param` (a number or
+string field) and `price.table` (`when` and `times`) name declared input fields; an equality-only table also meets today's table checks (enum and range, a
 bounded `times`, a fallback at least every row's maximum), except that it may compare an optional
 field without a default: an equality on an absent field does not hold, so a later row or the
 fallback prices that request. A
@@ -217,6 +221,38 @@ in at most one of the provider's two files. Per top-level key: a row's value win
 (`cache`, `expect`, `async`, `ceiling_param`, `response_retention`) in either of the provider's
 files.
 
+`people_data: true | false` says a tool handles a real person's data. It is not a cost key, so
+both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
+which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
+`proposed_people_data:`; two provider files proposing opposite values for one capability fail
+the load). Every loaded row carries `people_data` (false when nobody decided) and
+`people_data_set` (whether anyone did). Neither key is served by any public view.
+
+The validator reads each row's decision from the loaded catalog (`people_data_set` and the
+resolved `platform`, which falls back to the capability's prefix). It fails a row (retired ones
+too) that nobody decided when it takes a top-level input whose name, lowercased with `-` and `_`
+removed, contains `email`, `phone`, `mobile`, `linkedin`, `firstname`, `lastname`, `fullname` or
+`profileurl` (nested names are not read), or when its platform is `people` or `linkedin`. It also
+fails a proposed `people.*` capability with no
+`proposed_people_data`, and a routed `treg.*` capability with no `capability_people_data` entry
+whenever any child that can serve it takes such an input, is on either platform or resolves
+`people_data_set`. A catalog that does not load fails the validator with these checks skipped.
+
+## A row whose answers quote the credential
+
+`echoes_credential: true` is a provider fact on the endpoint row (`RowBase`, both spellings): the
+provider writes the credential treg injected into a successful answer, as Meta's Graph API writes
+the request's `access_token` into `paging.next` and `paging.previous`. Set it in the provider's
+`defaults:` when every row of the provider does so (each Graph file: `facebook`, `instagram`,
+`meta-ads`, `meta-ad-library`), or on one endpoint; under a default a row's `false` or `null` opts
+out. The loader serves a plain boolean on every row it reads from a provider file (`True` only for
+a literal `true`, else `False`); a routed `treg.*` row carries none. On the call path only a
+marked row's answers are held whole and searched for the credential, and its free answer on
+treg's key is never streamed unread; every other row's answer is relayed as it comes
+([proxy-model](proxy-model.md#answers-that-quote-a-credential)).
+Mark a row only on evidence that its provider quotes the credential in a 2xx, since holding an
+answer delays its first byte to its last.
+
 ## Summary and note
 
 A row has two prose fields, and each caveat has one home.
@@ -232,6 +268,10 @@ A row has two prose fields, and each caveat has one home.
   filter". Routing counts a key mapped into it as not applied only when the endpoint's contract has
   that filter; otherwise the mark changes only the `catalog get` text, and the validator warns
   ([catalog](catalog.md)).
+- **A body field a provider moved** under a nested object on a `body_allowlist` row lists the old
+  top-level key in its property's `formerly` (`country: {..., formerly: [countries]}`), only when
+  the old key meant the same thing; the 400 for a body still sending the old key then says where it
+  goes. The validator holds each old key to one property.
 
 The writing rules no check can judge:
 
@@ -280,6 +320,14 @@ pull request that adds an entry the base branch lacks. Fix the data; never grow 
   (`miss: {plugin: <module>.<function>}`) when its row moves to v2. Any outcome plugin (`expect`,
   `error`, `miss`, `not_found`) may be called without the request, since stats and routing judge an
   answer alone.
+- `platform_check: {plugin: <module>.<function>}` is a request check treg's key runs before any
+  hold (`resolve._enforce_platform_check`): the plugin reads the query and the body (a strict JSON
+  object, or a strict JSON array on a row whose `input.body` declares the whole body an array) and
+  returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
+  `catalog_parameter_invalid`. Unlike the other hooks it fails closed: a check that raises refuses
+  the call. A team's own key never runs it. It holds a request shape the row's words cannot say
+  (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap), so the
+  core names no provider.
 - In the editor JSON Schemas (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
   fact, account term, deployment switch, catalog curation) and credential placement carries
   `x-gated`.

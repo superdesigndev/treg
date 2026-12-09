@@ -1,42 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: youtube-search: 'rust programming' · 20 videos · api"
-    ]
-  },
-  "recipe": "youtube-search",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 154,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: youtube-search: 'rust programming' · 20 videos · api"
+      ]
     },
-    "units": 1
+    "recipe": "youtube-search",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 154,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 2
   },
-  "version": 2,
+  "request_id": "req_…",
   "rows": [
     {
       "channel": "BekBrace",
@@ -58,5 +61,10 @@
       "video_id": "BpPEoZW5IiY",
       "views": 1259066
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "youtube-search",
+  "usage": {
+    "credits": 0.9
+  }
 }

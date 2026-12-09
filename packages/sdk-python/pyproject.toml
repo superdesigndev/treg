@@ -1,0 +1,33 @@
+[project]
+name = "treg-sdk"
+dynamic = ["version"]
+description = "treg SDK: call the tool catalog and your own tools, and let your end users connect their accounts and call tools as them."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.9"
+dependencies = ["httpx>=0.24,<1"]
+keywords = ["treg", "sdk", "oauth", "agents", "tools", "mcp"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://treg.to"
+Source = "https://github.com/superdesigndev/treg/tree/main/packages/sdk-python"
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/treg_sdk/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/treg_sdk"]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

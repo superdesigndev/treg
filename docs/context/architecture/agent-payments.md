@@ -22,7 +22,6 @@ sources:
   - src/treg/alembic/versions/0106_agentpayer_per_network.py
   - src/treg/ratestore.py
   - tests/test_agent_payments.py
-  - tests/test_agentpayer_network_migration.py
 related:
   - architecture/money.md
   - architecture/proxy-model.md
@@ -171,7 +170,9 @@ payer team's balance before anything is settled. When the balance already covers
 presented payment is not settled: it only proves key control, is recorded as used (status `credit`)
 and expires unused. Otherwise it is settled and topped up. So a call at or above the floor pays
 exactly once on chain, and a call below it buys floor-sized credit that the next calls from the same
-address draw down.
+address draw down. Through Tempo's facilitator this does not apply: there `X402Rail` sets
+`deferrable_payments = False`, so every payment is settled as an MPP payment is, a wallet with
+credit proves itself only with SIWX, and a poll refuses a payment (`signature_needed`).
 
 **Short-lived proofs (x402).** A payment treg does not settle stays valid until it expires, and anyone
 holding it may submit it. So `admit` lets it draw credit (or prove a poll) only when its
@@ -291,12 +292,28 @@ JSON-RPC (`infra/agent_payments/evm.py`), no session open:
   `Chain.logs` asks in spans of `LOG_SPAN` blocks. Base can reorg recent blocks, so the window ends
   at the head tagged `..._x402_block_tag` (default `finalized`): a transfer counts as landed, and a
   payment as expired, only once a block that no reorg can undo shows it.
+- x402 through Tempo's facilitator: no chain is read. While a row is `settling` it keeps the
+  payment as presented (`agentpayment.retry_credential`, from `Verified.retry`; cleared when the
+  row is settled or failed), and `find` settles it again. Tempo's facilitator answers a payment it
+  already settled with the same transaction, even past `validBefore`, and never moves the money
+  twice. An answer that names a transaction is judged by Tempo's payout record, as on the request
+  path (below): paid out to treg's address, `landed` (after any other failure, only once
+  `confirmed`); paid out elsewhere, `absent` (`payout_mismatch`); no record yet, a fee or a failed
+  payout, `pending`. It settles again with the payout terms the kept
+  payment names (`verify` admits one only when its `accepted.extra.tempoSettlement` is treg's),
+  so a payment still waiting when the setting changes is checked against the address of its own
+  time. Stripe recording checks the current address, so a payout to an earlier one becomes
+  `unrecordable:payout_mismatch` and is recorded by hand. A refusal with no transaction is `absent` only
+  once the authorization has expired (until then the payer may still fund it); anything else is
+  `pending`. The signature moves the payer's tokens only to Tempo's Base deposit address.
 
 The answer is `landed` (a successful receipt with a transfer of at least that amount of that asset
 from the payer to `pay_to`): `_credit` books the same `topup` under the same `agentpay:<proof id>`
 reference, so a request and the reconciler crediting together book it once. `absent` (expired
 unsettled, reverted, or a transaction that moved something else): the row becomes `failed`, only if
-still `settling`. `pending` (not knowable yet, node unavailable): left for the next run.
+still `settling`. `pending` (not knowable yet, node unavailable): left for the next run, at the
+back of the queue (the batch is taken by `updated_at`, which a pending answer moves), so rows that
+stay pending never hold back newer ones.
 
 A `credit` row (x402 only: MPP draws credit with a proof, which leaves no row) is looked up the same way, once, after its `expires_at` plus `CREDIT_PROOF_GRACE`,
 when the chain's answer is final. `landed` (someone submitted the payment anyway): the row moves to
@@ -325,7 +342,15 @@ rows that can be resolved. They count in `stuck` until that rail is configured a
   per Stripe account, so `agent_payments_stripe_secret_key` may name another account than
   `stripe_secret_key` (card top-ups); empty, the two are one. Startup refuses `stripe` with neither
   key, and without an explicit Tempo currency (one Stripe accepts). x402 on mainnet
-  still settles through Coinbase's facilitator in this mode.
+  settles through Coinbase's facilitator to the Base deposit address, or through Tempo's
+  facilitator (below), which pays the same amount out on Tempo to the Tempo deposit address.
+  Before recording a payment, the reconciler asks its rail for the transaction Stripe must see
+  (`PaymentRail.payout`): the settlement itself, or Tempo's payout of it. A payout not yet
+  confirmed waits for a later run (`payouts_pending`), at the back of the queue (taken by
+  `updated_at`, as the `settling` one is); a failed one, or one that withheld a fee,
+  paid less or paid another address, is logged and counted in `record_errors` once, never
+  recorded: its `error` becomes `unrecordable:<reason>` and the row leaves the recording queue, so
+  it never holds back later payments. Clearing that `error` puts it back.
 
 ## Rails (`infra/agent_payments/`)
 
@@ -357,6 +382,27 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   (`EdDSA` for an Ed25519 secret, `ES256` for a legacy EC PEM), bound to Coinbase's host and the
   request's path. Startup refuses a CDP key with any other facilitator URL. The `x402` and
   Coinbase SDKs are not used.
+  With `..._x402_tempo_settlement` set, the facilitator is Tempo's instead (one of
+  `config.TEMPO_X402_FACILITATORS`): buyers still pay USDC on Base, to Tempo's Base deposit
+  address (`..._x402_pay_to`, the `payTo` its `GET /supported` names), and Tempo pays the same
+  amount out in OUSD on Tempo to that settlement address. Requests carry Tempo's API key
+  (`tempo-api-key`, scope `mpp:write`). The offer's `extra` names `tempoSettlement` and asks for
+  the `nonce-v1` binding: the EIP-3009 signature does not cover the payout address, so a buyer
+  that supports the binding commits its nonce to it and sends the salt in the payload, which
+  treg forwards unchanged; Tempo then pays that authorization out nowhere else. Buyers that do
+  not bind still pay, so for them the payout address is whatever the first settle of that
+  payment named, possibly the payer's own. Tempo then refuses a settle with other terms
+  (`payment_conflict`, naming the Base transaction) and keeps the first record. So a `success`
+  that names a Base transaction credits the payer only after `GET /settlements/{transaction}`, Tempo's stored record (it exists as soon as
+  the settle returns), pays the whole amount out to treg's settlement address with no fee. Paid
+  out elsewhere is `settlement_failed` (the row fails, the call is not made). A record Tempo marks
+  `failed`, or one with a fee, gives no credit and leaves the row `settling` (it shows in `stuck`,
+  for treg and Tempo to settle by hand). No readable record, or a failure that names a
+  transaction (`payment_conflict` included: it does not show the earlier settle succeeded), is
+  `settlement_unknown`: the call answers `payment_outcome_unknown`, and the reconciler credits it
+  only once the record is `confirmed` with those same terms. treg's own retry with the same terms
+  answers `success`. This holds in `wallet` and `stripe` settlement. The same record, once
+  `confirmed`, gives the Tempo payout transaction Stripe records, and `stripe_network` is `tempo`.
 
 treg holds no private key for either rail: it broadcasts the client's signed transaction or asks
 the facilitator. Settlement is synchronous, before the relay, to treg's own recipient address.
@@ -372,8 +418,10 @@ Tempo: `..._tempo_recipient`,
 `..._tempo_currency`; x402: `..._x402_pay_to`, `..._x402_network` (`eip155:84532` Base Sepolia by
 default), `..._x402_asset`, `..._x402_asset_name`, `..._x402_asset_version`,
 `..._x402_facilitator_url`, `..._x402_max_timeout_s`, `..._x402_rpc_url` (empty: the network's
-public RPC; required on Base mainnet), `..._x402_block_tag` (`latest` | `safe` | `finalized`,
-default `finalized`), `..._x402_cdp_api_key_id` and `..._x402_cdp_api_key_secret` (both or neither);
+public RPC, or none through Tempo's facilitator; required on Base mainnet otherwise), `..._x402_block_tag` (`latest` | `safe` | `finalized`,
+default `finalized`), `..._x402_cdp_api_key_id` and `..._x402_cdp_api_key_secret` (both or neither),
+`..._x402_tempo_settlement` (set: Tempo's facilitator) and `..._x402_tempo_api_key` (empty:
+`..._tempo_rpc_api_key`);
 `agent_payments_settlement` (`wallet` | `stripe`), `agent_payments_stripe_secret_key` (empty:
 `stripe_secret_key`), `agent_payments_reconcile_min_age_s`,
 `agent_payments_stuck_after_s`, `agent_payments_max_payments_per_ip_minute`,
@@ -389,8 +437,9 @@ with one error that names every problem (`Settings.check_agent_payments`): a mal
 a CDP key missing one half, always; with the feature on, also the secret; at least one rail switch; each enabled
 rail's recipient; for `stripe` settlement a Stripe key and an explicit Tempo currency; a Tempo RPC API key only
 with its RPC URL; on Base
-mainnet a CDP key, its own RPC URL, Base mainnet USDC as the asset and its EIP-712 name `USD Coin`; a CDP key only
-with Coinbase's facilitator URL; and both rails on the same kind of network (Tempo 4217 with Base
+mainnet a CDP key and its own RPC URL (neither through Tempo's facilitator), Base mainnet USDC as the asset and its EIP-712 name `USD Coin`; a CDP key only
+with Coinbase's facilitator URL; through Tempo's facilitator, one of its URLs, a Tempo API key and
+no CDP key; and both rails on the same kind of network (Tempo 4217 with Base
 mainnet, or both testnets).
 
 ## Reading credit (`GET /agentpay/credit`)

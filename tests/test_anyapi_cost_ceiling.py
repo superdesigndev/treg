@@ -178,7 +178,7 @@ async def test_routed_max_cost_exceeded_is_a_failed_attempt(clients, monkeypatch
             "code": "max_cost_exceeded",
             "error": "max_cost_exceeded: no source serves this request within $0.01; the cheapest is $0.02 per request (no charge)",
         })],
-        "crawl4ai": [(200, {"results": [{"title": "t", "url": "https://example.com", "snippet": "s"}]})],
+        "crawl4ai": [(200, {"rows": [{"title": "t", "url": "https://example.com", "snippet": "s"}]})],
     }, seen))
     before = await _balance(clients)
     response = await clients.post(

@@ -11,6 +11,8 @@ import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
 from treg.infra import db
 from treg.models import Org
@@ -81,12 +83,19 @@ async def _indexes() -> dict[str, bool]:
 
 
 async def _plan(sql: str) -> str:
-    async with db._engine.connect() as connection:
-        if connection.dialect.name == "postgresql":
+    if db._engine.dialect.name == "postgresql":
+        async with db._engine.connect() as connection:
             await connection.execute(sa.text("SET enable_seqscan = off"))
             return "\n".join((await connection.execute(sa.text(f"EXPLAIN {sql}"))).scalars())
-        return "\n".join(str(r[-1]) for r in (await connection.execute(sa.text(
-            f"EXPLAIN QUERY PLAN {sql}"))).all())
+    # SQLite plans EXPLAIN QUERY PLAN against the schema a connection last read, and any pooled
+    # connection may have read it before the index existed (it then answers SCAN): plan on a new one.
+    fresh = create_async_engine(db._engine.url, poolclass=NullPool)
+    try:
+        async with fresh.connect() as connection:
+            return "\n".join(str(r[-1]) for r in (await connection.execute(sa.text(
+                f"EXPLAIN QUERY PLAN {sql}"))).all())
+    finally:
+        await fresh.dispose()
 
 
 def _ddl(statements: list[str]) -> list[str]:

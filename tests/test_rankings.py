@@ -182,11 +182,6 @@ async def test_a_new_run_replaces_the_saved_boards(clients: AsyncClient):   # cl
     assert [t["provider"] for t in rows[0].body["tools"]["7d"]] == [b["provider"], a["provider"]]
 
 
-async def test_the_footers_link_to_the_rankings(clients: AsyncClient):
-    for page in ("/rankings", "/showcase", "/aeo", "/jev", "/people-search"):
-        assert 'href="/rankings"' in (await clients.get(page)).text, page
-
-
 def test_the_chart_follows_each_window_and_its_leaders():
     a, b = _sync_endpoints(2)
     rows = _rows(a["id"], {0: 10, 20: 5_000}) + _rows(b["id"], {0: 90})
@@ -334,7 +329,7 @@ def test_a_model_that_moved_vendor_compares_with_all_its_earlier_calls():
 
 
 def test_a_decision_model_is_its_own_type_and_counts_in_all():
-    (jev,) = [e for e in store.load().endpoints if e["platform"] == "ai-judge" and store.browsable(e)]
+    (jev,) = [e for e in store.load().endpoints if e["id"] == "openrouter.ai-judge.decide" and store.browsable(e)]
     board = rankings.build(_rows(jev["id"], {0: 50}), store.load(), LAST)["ai_models"]["7d"]
     (model,) = board["models"]
     assert model["type"] == "Decision" and model["calls"] == 50

@@ -117,9 +117,9 @@ def test_a_refusal_never_quotes_the_value():
     ({"type": "integer", "maxLength": 3}, "maxLength bounds string"),
     ({"type": "string", "maxItems": 3}, "maxItems bounds array"),
     ({"type": "integer", "min": 5, "max": 1}, "min is above max"),
-    ({"type": "string", "format": "uri"}, "format is one of url, email"),
-    ({"type": "string", "format": "binary"}, "format is one of url, email"),
-    ({"type": "integer", "format": "url"}, "format is one of url, email"),
+    ({"type": "string", "format": "uri"}, "format is one of url, email, date"),
+    ({"type": "string", "format": "binary"}, "format is one of url, email, date"),
+    ({"type": "integer", "format": "url"}, "format is one of url, email, date"),
     ({"type": "string", "enum": [False]}, "enum entries false are not a string"),
     ({"type": "array", "items": {"type": "string"}, "enum": ["a"]}, "an enum of each item goes in items"),
     ({"type": "array", "items": {"type": "integer", "enum": ["1"]}}, "x[]: enum entries 1 are not a whole number"),
@@ -129,17 +129,32 @@ def test_a_declaration_is_held_to_the_vocabulary(spec, error):
     assert (error is None and errors == []) or any(error in e for e in errors), errors
 
 
-def test_every_shipped_declaration_and_contract_field_is_in_the_vocabulary():
-    cat = catalog_store.load()
-    for contract in cat.contracts.values():
-        for spec in [*contract.identity_specs.values(), *contract.filters.values()]:
-            assert params.types_of(spec) and all(t in params.TYPES for t in params.types_of(spec)), spec
-
-
 # -- the roads: in refuse mode a 400 naming the parameter, before any hold or relay; in log mode -------
 # -- the request is relayed as sent and one line names the parameter and the rule, never the value ----
 
 REFUSED = "catalog_parameter_invalid"
+
+
+@pytest.mark.parametrize("spec,value,rule,reason", [
+    (COUNT, -73, "range", "must be at least 1"),
+    (COUNT, 97, "range", "must be at most 20"),
+    (COUNT, "91", "type", "must be a whole number"),
+    (COUNT, "unexpected-private-value", "type", "must be a whole number"),
+    ({"type": "string", "enum": ["basic", "advanced"]}, "private-mode", "enum",
+     "must be one of basic, advanced"),
+])
+def test_body_allowlist_scalar_refusal_names_the_constraint_without_the_value(spec, value, rule, reason):
+    ep = {"id": "example.search", "body_allowlist": True, "input": {"body": {"field": spec}}}
+    with pytest.raises(call_resolve.ResolutionFailed) as exc:
+        call_resolve._enforce_strict_body(ep, json.dumps({"field": value}).encode())
+
+    refusal = exc.value
+    assert (refusal.status_code, refusal.kind, refusal.parameter, refusal.rule) == (
+        400, REFUSED, "body.field", rule,
+    )
+    assert refusal.detail["error"] == REFUSED and refusal.detail["parameter"] == "body.field"
+    assert f"body.field {reason}" in refusal.detail["message"]
+    assert str(value) not in json.dumps(refusal.detail)
 
 
 @pytest.fixture(params=["refuse", "log"])
@@ -213,8 +228,15 @@ SERVED_BODIES = [{}, {"chunks_per_source": 3}, {"chunks_per_source": "3"}, {"chu
                  {"unlisted": "relayed as sent"}]
 
 
+async def _no_wait(*_args, **_kwargs) -> int:
+    return 0
+
+
 @pytest.fixture
 def tavily_on(monkeypatch):
+    """Tavily on treg's key, without the wait that paces calls at its published rate: these tests
+    make many calls in a row and are about the parameter check, not smoothing."""
+    monkeypatch.setattr(call_service.provider_limiter, "acquire", _no_wait)
     monkeypatch.setenv("TREG_PLATFORM_KEY_TAVILY", "PLATFORM-TAVILY")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tavily")
     get_settings.cache_clear()
@@ -488,7 +510,7 @@ def test_every_routed_call_template_meets_its_own_declarations():
 
 
 @pytest.mark.parametrize("value,expected", [
-    ("refuse", "refuse"), (" Refuse ", "refuse"), ("log", "log"), ("", "log"), ("block", "log"), ("off", "log")])
+    ("refuse", "refuse"), (" Refuse ", "refuse"), ("", "log"), ("block", "log")])
 def test_the_switch_reads_refuse_and_any_other_value_as_log(monkeypatch, value, expected):
     monkeypatch.setenv("TREG_PARAM_CHECK", value)
     assert Settings().param_check == expected

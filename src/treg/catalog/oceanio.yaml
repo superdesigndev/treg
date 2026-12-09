@@ -60,6 +60,8 @@ proposed_capabilities:
   companies.segment.results: "Read a finished segmentation's segments"
   companies.segment.feedback: "Mark companies as good or poor fit for a segmentation"
   companies.segment.attribute: "Assign new companies to an existing segment"
+proposed_people_data:
+  people.search.autocomplete: false
 
 endpoints:
   # ---------------------------------------------------------------- company enrichment ---------

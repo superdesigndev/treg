@@ -43,7 +43,8 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
     A key the adapter declares soft (`Adapter.soft`) reaches the provider only as a hint, so its rows
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
     leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
-    used = _used_keys(adapter)
+    # An `always` row filter is applied to the answer's rows, whatever the provider takes.
+    used = _used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
@@ -168,7 +169,7 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
         return int(round(usd * units * 1_000_000)) + fee
     t = cost_view.get("type")
     per = cost_view.get("per") or 1
-    if t in ("per_result", "quota_rows"):
+    if t == "per_result":
         n = 1
         for k in ("limit", "count", "size", "per_page", "num"):
             v = (request or {}).get(k)
@@ -183,10 +184,18 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
 
 
 def _call_fee_micro(cost: dict | None) -> int:
-    """An Apify-style `call_fee` (USD) that every run bills on top of its rows, hit or miss.
+    """An Apify-style `call_fee` that every run bills on top of its rows, hit or miss, in the
+    cost's own currency: converted at the rate the view priced its unit at (`usd` per `value`).
     Settlement multiplies it by each `call_fee_per` list's length; ranking prices one."""
-    fee = (cost or {}).get("call_fee")
-    return int(round(float(fee) * 1_000_000)) if isinstance(fee, (int, float)) and fee > 0 else 0
+    cost = cost or {}
+    fee = cost.get("call_fee")
+    if not isinstance(fee, (int, float)) or fee <= 0:
+        return 0
+    value, usd = cost.get("value"), cost.get("usd")
+    if (cost.get("currency", "USD") != "USD" and isinstance(value, (int, float)) and value > 0
+            and isinstance(usd, (int, float))):
+        fee = fee * usd * (cost.get("per") or 1) / value
+    return int(round(float(fee) * 1_000_000))
 
 
 def bills_miss(cost: dict | None) -> bool:
@@ -390,7 +399,8 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
         v = adapter_accepts(ad, identity)
         if v is None:
             # Say what WOULD unlock it — an agent that also knows the LinkedIn URL can add it.
-            wants = " | ".join("{" + ", ".join(a) + "}" for a in ad.accepts)
+            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email else k for k in a) + "}"
+                               for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
             continue
         out.append((ep, ad, v))

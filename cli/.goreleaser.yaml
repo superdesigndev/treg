@@ -4,7 +4,7 @@
 #
 # TREG_UPDATE_KEY (the minisign public key's base64 line) is built into each binary: it is the key
 # `treg update` verifies SHA256SUMS against, so a release without it is refused. MINISIGN_KEY_FILE
-# is the secret half, unencrypted (`minisign -G -W`).
+# is the secret half, unencrypted Ed25519 (`minisign -G -W`, plus `-E` on minisign 2).
 version: 2
 project_name: treg
 

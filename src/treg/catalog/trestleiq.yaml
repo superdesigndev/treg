@@ -12,6 +12,9 @@ limits: Default self-serve limit is 10 requests per second. Monthly quota depend
 proposed_capabilities:
   people.contact.verify: Verify that supplied contact details are consistent and reachable
   people.address.verify: Validate and normalize a US postal address
+proposed_people_data:
+  people.contact.verify: true
+  people.address.verify: false
 endpoints:
   - id: trestleiq.people.phone.verify
     domain: contacts

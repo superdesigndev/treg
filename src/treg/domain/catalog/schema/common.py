@@ -36,6 +36,7 @@ class ParamSpec(Model):
     minimum: int | float | None = None
     maximum: int | float | None = None
     applied: Literal["soft"] | None = None
+    formerly: list[str] | None = None
     # JSON Schema words nothing reads; each row using one is on the shrink-only list
     description: str | None = None
     examples: list[Json] | None = None
@@ -98,6 +99,7 @@ class RowBase(Model):
     platform: str | None = None
     domain: str | None = None
     kind: Literal["data", "action", "account", "utility"] | None = None
+    people_data: bool | None = field(kind="C")
 
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] | None = field(kind="P")
     path: str | None = field(kind="P")
@@ -139,6 +141,7 @@ class RowBase(Model):
 
     cache: str | dict[str, Json] | None = field(kind="P")
     spooled_response: bool | None = field(kind="P")
+    echoes_credential: bool | None = field(kind="P")
     resource_ownership: dict[str, Json] | None = field(kind="P")
     managed_resource: dict[str, Json] | None = field(kind="P")
     response_retention: str | None = field(kind="P")

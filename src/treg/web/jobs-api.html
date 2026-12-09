@@ -860,6 +860,7 @@
     .st, .sg, .chart .blk, .chart .band, .chart .med { transition: none !important; opacity: 1 !important; transform: none !important; }
   }
 
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 </style>
 <script src="/captcha.js" defer></script>
 </head>
@@ -875,7 +876,7 @@
 
 <header class="hero">
   <div class="kick"><img src="logos/jev.png" alt="Jev"><span class="x">×</span><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg><span>Jev × treg · Jobs API</span></div>
-  <h1 id="heroA"><span class="hw">Job Data</span><br><span class="hw hl">for <span class="hero-agents"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/people-search/codex.png" alt="Codex" title="Codex"><img src="logos/agents/grokbot.png" alt="Grokbot" title="Grokbot"><img src="media/jobs/muse.png" alt="Muse" title="Muse"></span></span></h1>
+  <h1 id="heroA"><span class="hw">Job Data</span><br><span class="hw hl">for <span class="vh">Claude Code, Codex, Grokbot and Muse</span><span class="hero-agents" aria-hidden="true"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/people-search/codex.png" alt="Codex" title="Codex"><img src="logos/agents/grokbot.png" alt="Grokbot" title="Grokbot"><img src="media/jobs/muse.png" alt="Muse" title="Muse"></span></span></h1>
   <p class="sub">Your agent searches <strong>every open role</strong>, ranks each one against your resume with <strong>Jev</strong>, finds the <strong>hiring manager</strong> and checks <strong>real posted pay</strong>. Pay per call, no plan.</p>
   <div class="ctas">
     <a class="pill dark" href="/app?ref=jobs-api" id="ctaHero">Set up treg</a>
@@ -891,7 +892,7 @@
     <div class="st"><div class="viz" role="img" aria-label="Job posts sorted against a resume into strong fits"><div class="vz-rank" data-viz="rank">
   <div class="vr-feed"><div class="vr-h">Open roles <b data-n>4,182</b></div><div class="vr-rows"></div></div>
   <div class="vr-fit"><div class="vr-h g">Strong fit <b data-f>0</b></div><div class="vr-list"></div></div>
-</div></div><div class="sb"><div class="sn">01</div><h3>Find and rank every open role</h3><div class="chips"><span class="chip">treg.companies.jobs.search</span><span class="chip">Greenhouse · Lever · Ashby boards <b>free</b></span><span class="chip">hirebase.jobs.match</span><span class="chip">Jev scores fit</span></div></div></div>
+</div></div><div class="sb"><div class="sn">01</div><h3>Find and rank every open role</h3><div class="chips"><span class="chip">treg.companies.jobs.search</span><span class="chip">Greenhouse · Lever · Ashby boards <b>free</b></span><span class="chip">hirebase.jobs.match</span><span class="chip">openrouter.ai-judge.decide <b>Jev scores fit</b></span></div></div></div>
     <div class="st"><div class="viz" role="img" aria-label="An org chart lit down to the hiring manager"><div class="vz-org" data-viz="org">
   <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path data-l="cto" d="M50 13 V26.5 H30 V40"/><path data-l="ppl" d="M50 13 V26.5 H72 V40"/><path data-l="vpe" d="M30 40 V53.0 H20 V66"/><path data-l="tal" d="M72 40 V53.0 H72 V66"/><path data-l="em" d="M20 66 V78.0 H28 V90"/></svg><div class="vo-n" data-k="ceo" style="left:50%;top:13%"><img src="media/jobs/faces/w01.jpg" alt=""><span><b>Erik Lind</b><i>CEO</i></span></div><div class="vo-n" data-k="cto" style="left:30%;top:40%"><img src="media/jobs/faces/w10.jpg" alt=""><span><b>Daniel Cho</b><i>CTO</i></span></div><div class="vo-n" data-k="ppl" style="left:72%;top:40%"><img src="media/jobs/faces/w06.jpg" alt=""><span><b>Ines Roy</b><i>VP People</i></span></div><div class="vo-n" data-k="vpe" style="left:20%;top:66%"><img src="media/jobs/faces/w00.jpg" alt=""><span><b>Theo Mensah</b><i>VP Engineering</i></span></div><div class="vo-n" data-k="tal" style="left:72%;top:66%"><img src="media/jobs/faces/w05.jpg" alt=""><span><b>Ava Laurent</b><i>Talent Partner</i></span></div><div class="vo-n" data-k="em" style="left:28%;top:90%"><img src="media/jobs/faces/lena.jpg" alt=""><span><b>Lena Park</b><i>EM, Payments</i></span></div>
   <div class="vo-x">recruiter ≠ owner</div>
@@ -946,7 +947,7 @@
     <div class="pr-row"><div class="w"><b>Roles that closed</b><s>hirebase.jobs.expired</s></div><div class="p free">free</div></div>
     <div class="pr-row"><div class="w"><b>Salary percentiles + histogram</b><s>hirebase.jobs.salary.insights</s></div><div class="p">$0.01<small>/ call</small></div></div>
     <div class="pr-row"><div class="w"><b>Full salary benchmark report</b><s>hirebase.jobs.salary.benchmark</s></div><div class="p">$0.25<small>/ report</small></div></div>
-    <div class="pr-row"><div class="w"><b>Fit score with Jev</b><s>typesafe/jev-1.13 · billed by input tokens</s></div><div class="p">&lt;$0.001<small>/ job</small></div></div>
+    <div class="pr-row"><div class="w"><b>Fit score with Jev</b><s>openrouter.ai-judge.decide · billed by input tokens</s></div><div class="p">&lt;$0.001<small>/ job</small></div></div>
   </div>
   <p class="fineprint">Current catalog rates. New teams start with $1.00 free.</p>
 </section>
@@ -960,8 +961,8 @@
   </div>
   <div class="cmd">
     <span class="ps">›</span>
-    <span class="cline">find DevRel roles in SF that fit my resume, rank them, find each hiring manager and the pay</span>
-    <button type="button" data-copy="Find DevRel roles in San Francisco that fit my resume, rank them, find each hiring manager and tell me the pay range. Use treg.">copy</button>
+    <span class="cline">rank DevRel roles in SF against my resume with Jev, find each hiring manager and the pay</span>
+    <button type="button" data-copy="Find DevRel roles in San Francisco that fit my resume, rank them with Jev (openrouter.ai-judge.decide), find each hiring manager and tell me the pay range. Use treg.">copy</button>
   </div>
   <div class="ctas">
     <a class="pill dark" href="/app?ref=jobs-api" id="ctaFinal">Get started</a>
@@ -998,11 +999,11 @@
     </div>
     <nav class="bf-cols" aria-label="Site">
       <div class="bf-col"><div class="lab">Explore</div>
-        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><!--hosted--><a href="/showcase">Showcase</a><!--/hosted--><a href="/rankings">Rankings</a><!--hosted--><a href="/gtm-engineering">GTM engineering</a><!--/hosted--><a href="/agents/claude-code">Agents</a><a href="/blog">Blog</a></div>
+        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><!--hosted--><a href="/showcase">Showcase</a><!--/hosted--><a href="/rankings">Rankings</a><!--hosted--><a href="/gtm-engineering">GTM engineering</a><!--/hosted--><!--hosted--><a href="/ai-ads">AI ads</a><!--/hosted--><!--hosted--><a href="/ai-seo">AI SEO</a><!--/hosted--><a href="/agents/claude-code">Agents</a><a href="/blog">Blog</a></div>
       <div class="bf-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="bf-col"><div class="lab">Company</div>
-        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
     </nav>
   </div>
   <div class="bf-tag">© 2026 treg — OpenRouter for agent tools</div>

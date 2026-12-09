@@ -44,6 +44,10 @@ proposed_capabilities:
   companies.profile.url: "Find a company's professional profile URL from its name or domain"
   people.job.results: "Collect the finished rows of a contact-data job"
   people.job.status: "Check how far a bulk contact-data job has got"
+proposed_people_data:
+  people.profile.url: true
+  people.job.results: true
+  people.job.status: true
 
 endpoints:
   - id: icypeas.people.email.find
@@ -267,6 +271,7 @@ endpoints:
       fallback: {value: 5000, note: "5,000 rows at the dearest rate, one credit each."}
       currency: credit
       unit: row
+      display: {unit: row, value: 1, maximum: true}
       settle: usage
       usage:
         unit: credit
@@ -511,7 +516,8 @@ endpoints:
       confidence: documented
       note: "1 credit per found URL; a miss is free"
     # A miss is HTTP 200 with a status other than FOUND; this is what settles it at zero.
-    expect: {json_path: status, equals: FOUND}
+    # NOT_FOUND is a completed lookup (the answer), not a failed request.
+    expect: {json_path: status, equals: FOUND, misses: [NOT_FOUND]}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.profile.url.json
@@ -544,7 +550,8 @@ endpoints:
       confidence: documented
       note: "1 credit per found URL; a miss is free"
     # A miss is HTTP 200 with a status other than FOUND; this is what settles it at zero.
-    expect: {json_path: status, equals: FOUND}
+    # NOT_FOUND is a completed lookup (the answer), not a failed request.
+    expect: {json_path: status, equals: FOUND, misses: [NOT_FOUND]}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.companies.profile.url.json

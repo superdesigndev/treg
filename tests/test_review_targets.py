@@ -1,6 +1,7 @@
 """Targeted review invitations: endpoints short of reviews are invited more often."""
 import asyncio
 import itertools
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,7 @@ from treg.application.call import invite
 from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.models import CallReview, Org
+from treg.timeutil import utcnow_naive
 from test_hints import _platform_call
 from test_marketplace_call import platform_on  # noqa: F401 - pytest fixture
 from test_routing import enrichment_on  # noqa: F401 - pytest fixture
@@ -125,6 +127,78 @@ async def test_a_team_that_filled_an_endpoint_gets_no_invitation_there(clients, 
     assert response.headers.get('X-Treg-Hint') is None
 
 
+async def test_a_spent_budget_still_asks_about_a_short_endpoint_from_the_extra_one(
+        clients, targeting, monkeypatch):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
+    _platform_call(monkeypatch)
+    monkeypatch.setattr(targeting, 'review_sample_rate', 0.5)  # below the boost of 1.0
+    monkeypatch.setattr(targeting, 'feedback_hint_rate', 0)
+    monkeypatch.setattr(targeting, 'review_budget_per_hour', 1)
+    monkeypatch.setattr(targeting, 'review_target_budget_per_hour', 1)
+    await review_targets.warm()  # example.search holds no reviews: short of its target
+
+    async def hint():
+        response = await clients.get('/call/example.search')
+        assert response.status_code == 200
+        return response.headers.get('X-Treg-Hint')
+
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda *args, **kw: events.append(args))
+    assert await hint() == 'review'  # the team budget
+    assert await hint() == 'review'  # spent: the extra one, for a short endpoint
+    assert await hint() is None      # both spent
+    assert [a[2]['budget'] for a in events if a[1] == 'hint_attached'] == ['main', 'extra']
+
+
+async def test_the_extra_budget_is_not_spent_on_a_full_endpoint_or_when_off(clients, targeting,
+                                                                            monkeypatch):
+    clients.headers["X-Treg-Client"] = "claude-code"
+    _platform_call(monkeypatch)
+    monkeypatch.setattr(targeting, 'review_sample_rate', 0.5)  # below the boost of 1.0
+    monkeypatch.setattr(targeting, 'feedback_hint_rate', 0)
+    monkeypatch.setattr(targeting, 'review_budget_per_hour', 1)
+    await review_targets.warm()
+    assert (await clients.get('/call/example.search')).headers.get('X-Treg-Hint') == 'review'
+    # Off (the default): a spent budget asks nothing more, even about a short endpoint.
+    assert (await clients.get('/call/example.search')).headers.get('X-Treg-Hint') is None
+    monkeypatch.setattr(targeting, 'review_target_budget_per_hour', 5)
+    await add_reviews(clients, 'example.search', teams=10, each=10)  # at its target
+    await review_targets.warm()
+    assert not review_targets.boosted('example.search')
+    assert (await clients.get('/call/example.search')).headers.get('X-Treg-Hint') is None
+    assert review_targets.boosted('unreviewed.search')
+
+
+async def test_both_budgets_are_one_store_operation(clients, targeting, monkeypatch):
+    from treg.infra import kv
+    clients.headers["X-Treg-Client"] = "claude-code"
+    _platform_call(monkeypatch)
+    monkeypatch.setattr(targeting, 'review_sample_rate', 0.5)
+    monkeypatch.setattr(targeting, 'feedback_hint_rate', 0)
+    monkeypatch.setattr(targeting, 'review_target_budget_per_hour', 3)
+    await review_targets.warm()  # example.search is short: boosted
+    real = kv.store()
+    seen = []
+
+    class Counting:
+        async def take(self, *args):
+            seen.append('take')
+            return await real.take(*args)
+
+        async def take_first(self, budgets, ttl_s):
+            seen.append(('take_first', [limit for _, limit in budgets]))
+            return await real.take_first(budgets, ttl_s)
+
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+    monkeypatch.setattr(kv, '_store', Counting())
+    response = await clients.get('/call/example.search')
+    assert response.headers.get('X-Treg-Hint') == 'review'
+    assert seen == [('take_first', [targeting.review_budget_per_hour, 3])]
+
+
 async def test_invited_is_recomputed_with_the_targeted_rate(clients, targeting, monkeypatch):
     monkeypatch.setattr(targeting, 'review_sample_rate', 0)
     await review_targets.warm()
@@ -152,12 +226,14 @@ async def test_a_routed_review_recomputes_invited_with_the_credited_child(client
     from treg.models import CallRecord
     monkeypatch.setattr(targeting, 'review_sample_rate', 0)
     await review_targets.warm()
-    org = await seed(clients, endpoint_id='treg.search', provider='treg', credential_tier='routed')
+    at = utcnow_naive()
+    org = await seed(clients, endpoint_id='treg.search', provider='treg', credential_tier='routed',
+                     created_at=at)
     async with session_maker() as db:
         db.add(CallRecord(org_id=org['org_id'], user_email='tim@superdesign.dev', tool_name='example',
                           method='GET', path='/', call_ref='review-call:r0',
                           status_code=200 if child else 503, endpoint_id='winner.search',
-                          provider='winner'))
+                          provider='winner', created_at=at - timedelta(seconds=1)))
         await db.commit()
     assert (await submit(clients, org)).status_code == 201
     row, = await rows()
@@ -177,11 +253,16 @@ async def test_a_real_routed_call_is_targeted_by_its_successful_child(clients, e
     monkeypatch.setattr(targeting, 'review_sample_rate', 0)
     monkeypatch.setattr(targeting, 'feedback_hint_rate', 0)
     await review_targets.warm()
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda *args, **kw: events.append(args))
     ask = {'full_name': 'Patrick Collison', 'domain': 'stripe.com'}
     first = await clients.post(f'/call/{ROUTED}', json=ask)
     assert first.status_code == 200, first.text
     assert first.headers.get('X-Treg-Hint') == 'review'
     child = first.json()['_treg']['served_by']  # one hit, no confirm: also the credited child
+    sent, = [a[2] for a in events if a[1] == 'hint_attached']
+    assert (sent['endpoint_id'], sent['credited_endpoint']) == (ROUTED, child)
     await add_reviews(clients, child, teams=10, each=10)
     await review_targets.warm()
     second = await clients.post(f'/call/{ROUTED}', json=ask | {'full_name': 'John Collison'})

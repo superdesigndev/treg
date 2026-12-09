@@ -104,7 +104,8 @@ collector, its `_KNOWN` / `_RATE_LIMITS` entry, its signature row or its catalog
 - **`policy.py`** - `CapacityPolicy` defaults per account (`_KNOWN`). The population is every
   `platform_key_*` slot, each further account of one, plus `overflow:orthogonal` /
   `overflow:monid` (aggregators are prepaid accounts too). `ensure_policies` inserts missing rows only (a hand-edited row is never
-  overwritten) and returns the providers still `unknown`, which a person must classify; code never
+  overwritten; a stored `rate_limit` still equal to a default listed in `_PREVIOUS_RATE_LIMITS`
+  was seeded, not edited, and moves to the current default) and returns the providers still `unknown`, which a person must classify; code never
   guesses. A further account's row takes its provider's classification. `latest_state()` is the
   pure rule: no, failed or old (`STALE_AFTER`) observation is `stale` and never refuses a call;
   `remaining < EMPTY_BELOW` on an exact observation (a spent float pool can read a few millionths,
@@ -169,7 +170,13 @@ parsed by format, never by provider; a 429 no row matched is a burst when the wa
 and a quota when longer. Exhaustion can arrive as any status, including a 2xx: the call path reads
 a platform 2xx through the table too, so such an answer is released rather than settled, never
 archived, counted as a strike, eligible for overflow and otherwise the typed 503. Bare HTTP 402
-uses the shared balance signature. Two guards against the next unrecorded vendor:
+uses the shared balance signature. A row names what only treg's account causes (empty, unpaid,
+deactivated, unverified), never an answer a request can draw: where a provider gives a wrong token
+the same answer as a revoked one, the row stands only because no caller credential reaches the
+provider on treg's key (a query or header credential the provider also reads is refused before
+any hold, e.g. through the row's `platform_request`). A phrase the provider's answer may echo from
+the request (a moderation error quoting the caller's input) is anchored to the provider's own
+field. Two guards against the next unrecorded vendor:
 
 - `unrecorded`: a 4xx no row matched whose body still names credits, quota or balance (generic
   nouns plus each row's `tripwire` phrase; a row's regex never joins by itself, since alternations
@@ -196,9 +203,10 @@ configuration, and `OverflowSpend` must be watched directly.
 
 `infra/upstream/limiter.py` (per-bucket spacer, bounded wait, in-process, no DB) plus one bounded
 `retry-after` re-send for body-less GET/HEAD; see `architecture/proxy-model.md` § Burst smoothing.
-Rates come from `_RATE_LIMITS` (provider-wide) and `_ENDPOINT_RATE_LIMITS` (an endpoint with its
-own allowance, its own bucket) and travel in the published `LatestState.rate_limit`, so the request
-path never reads the policy table. The spacer is not a quota gate: a call whose computed wait
+Rates come from `_RATE_LIMITS` (provider-wide), `_ENDPOINT_RATE_LIMITS` (an endpoint with its
+own allowance, its own bucket) and `_ENDPOINT_RATE_FAMILIES` (endpoints sharing one allowance, one
+bucket under the family's name); the provider-wide rate travels in the published
+`LatestState.rate_limit`, so the request path never reads the policy table. The spacer is not a quota gate: a call whose computed wait
 exceeds `DEFAULT_MAX_WAIT_MS` proceeds, and a provider-wide rate is the tightest of the provider's
 endpoint families. A concurrency allowance is not a rate and goes in `_CONCURRENCY`, never into the
 token bucket.
@@ -206,7 +214,10 @@ token bucket.
 ## Protect: fair share of a provider's concurrency
 
 A provider that caps the calls in progress on one account (`_CONCURRENCY`, read through
-`view.concurrency_pool`) is shared by every team on treg's key. An endpoint family with its own
+`view.concurrency_pool`) is shared by every team on treg's key. Where the account reports its own
+cap (a collector's `concurrency`), the sweep publishes it as `LatestState.concurrency` and it replaces
+the `_CONCURRENCY` default, per account; a failed read keeps the last reading, and one older than
+`STALE_AFTER` gives way to the default. An endpoint family with its own
 allowance (`_ENDPOINT_CONCURRENCY`: a name, a limit and its endpoints) has its own places, which
 replace the provider's for those endpoints and do not draw from them. `fair_share.py` applies max-min fairness
 on those places, DB-free, after the DB phase and around the relay (platform tier only):

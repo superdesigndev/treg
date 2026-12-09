@@ -126,6 +126,23 @@ def enabled() -> bool:
     return bool(get_settings().posthog_key)
 
 
+async def flag_variant(key: str, distinct_id: str, timeout_s: float = 0.8) -> str | None:
+    """The variant PostHog's flag service serves `distinct_id` for the multivariate flag `key`.
+    None when analytics is off, the flag is off for them, or the service does not answer within
+    `timeout_s`; callers then show their default and record no exposure."""
+    if not enabled():
+        return None
+    s = get_settings()
+    try:
+        async with httpx.AsyncClient(timeout=timeout_s) as client:
+            r = await client.post(f"{s.posthog_host.rstrip('/')}/flags/?v=2", json={
+                "api_key": s.posthog_key, "distinct_id": distinct_id, "flag_keys_to_evaluate": [key]})
+        flag = (r.json().get("flags") or {}).get(key) or {}
+    except Exception:  # noqa: BLE001 - a flag that cannot be read is a flag that is off
+        return None
+    return flag.get("variant") if flag.get("enabled") and isinstance(flag.get("variant"), str) else None
+
+
 # Commit variables the common hosts and CI systems export, checked in this order when TREG_BUILD is
 # empty. A generic list on purpose: the point is that every event says which code produced it.
 _COMMIT_ENV_NAMES = ("SOURCE_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "HEROKU_SLUG_COMMIT",

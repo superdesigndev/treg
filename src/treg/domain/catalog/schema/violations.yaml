@@ -17,8 +17,6 @@ endpoint_keys:
   team_label: {provider: crawl4ai}
   token_type: {provider: instagram}
 cost_keys:
-  call_fee: {provider: apify}
-  call_fee_per: {provider: apify}
   contactout: {provider: contactout}
   enrichlayer: {provider: enrichlayer}
   octen_rates: {provider: octen}
@@ -27,10 +25,6 @@ cost_keys:
 # Rows (or a file header's queryParams) whose parameter specs use JSON Schema words nothing
 # reads, until the provider's batch rewrites them.
 unread_input_words:
-  openmart.companies.search: [additionalProperties]
-  openmart.deny-rules.check: [additionalProperties]
-  openmart.deny-rules.create: [additionalProperties]
-  openmart.deny-rules.delete: [additionalProperties]
   replicate.x.alibaba-happyhorse-1-0: [description]
   replicate.x.alibaba-happyhorse-1-1: [description]
   replicate.x.alibaba-wan-3: [description]

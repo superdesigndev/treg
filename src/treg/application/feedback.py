@@ -7,8 +7,8 @@ from datetime import timedelta
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
-from .. import ratestore
-from . import review_targets
+from .. import audit, ratestore
+from . import end_users, review_targets
 from ..domain import feedback
 from ..domain.feedback import marks, reviews, verdicts
 from ..domain.governance.access import pinned_tag_predicates
@@ -77,7 +77,8 @@ class ReviewOwnTool(Exception):
     pass
 
 
-async def _attributable_call(db, *, org_id: int, call_id: str, pinned_tags: dict | None) -> CallRecord:
+async def _attributable_call(db, *, org_id: int, call_id: str, pinned_tags: dict | None,
+                             end_user: str | None = None) -> CallRecord:
     """The caller's own audit record of a catalog call, under the same read scope as `/calls`.
 
     A pinned caller may only name a call carrying its pin, so a foreign reference is a 404 rather
@@ -85,6 +86,7 @@ async def _attributable_call(db, *, org_id: int, call_id: str, pinned_tags: dict
     record = (await db.execute(select(CallRecord).where(
         CallRecord.org_id == org_id, CallRecord.call_ref == call_id,
         *pinned_tag_predicates(CallRecord.tags, pinned_tags),
+        *end_users.call_predicates(org_id, end_user),
     ).order_by(CallRecord.id.asc()).limit(1))).scalar_one_or_none()
     if record is None:
         # The ledger can verify provenance while audit is delayed, but cannot establish
@@ -100,38 +102,43 @@ async def _attributable_call(db, *, org_id: int, call_id: str, pinned_tags: dict
     return record
 
 
-async def answering_child(db, *, org_id: int, call_id: str) -> CallRecord | None:
+async def answering_child(db, *, parent: CallRecord) -> CallRecord | None:
     """The routed call's last successful attempt in its own team: the vendor a review of the call
     is attributed to. Not necessarily the one whose answer was returned: with X-Treg-Route-Confirm
     the confirmer is credited, an upgrade returns another vendor's answer, and a miss returns none.
     The route's `served_by` is in the answer and the call event, not on the audit rows.
 
     A waterfall attempt is `<call>:r<n>`; an async attempt's polls are `<call>:r<n>:p<k>` on the
-    provider's job endpoint, which is not what was asked, so they are left out."""
+    provider's job endpoint, which is not what was asked, so they are left out. Read only within
+    the parent's run (`audit.child_rows_since`): a team whose call has no successful attempt would
+    otherwise be read back to its first call."""
+    call_id = parent.call_ref
+    since = await audit.child_rows_since(db, parent)
     escaped = call_id.replace("/", "//").replace("%", "/%").replace("_", "/_")
     return (await db.execute(select(CallRecord).where(
-        CallRecord.org_id == org_id,
+        CallRecord.org_id == parent.org_id,
+        CallRecord.created_at >= since,
+        CallRecord.created_at <= parent.created_at,
         CallRecord.call_ref.startswith(f"{call_id}:r", autoescape=True),
         CallRecord.call_ref.not_like(f"{escaped}:r%:%", escape="/"),
         CallRecord.status_code >= 200, CallRecord.status_code < 300,
-    ).order_by(CallRecord.id.desc()).limit(1))).scalar_one_or_none()
+    ).order_by(CallRecord.created_at.desc(), CallRecord.id.desc()).limit(1))).scalar_one_or_none()
 
 
 async def submit_review(
     *, org_id: int, user_email: str, call_id: str, usefulness: ReviewUsefulness,
     reason: str | None = None, client: str = "", pinned_tags: dict | None = None,
-    rows: list[dict] | None = None, basis: MarkBasis = "impression", shows_compare: bool = False,
+    rows: list[dict] | None = None, basis: MarkBasis = "impression",
+    end_user: str | None = None,
 ) -> tuple[int, bool, int | None]:
     """Return (review_id, inserted, mark_id); attribution never comes from the caller.
-
-    `shows_compare`: the client that sent it declared it shows a compare invitation; an invited
-    review from one makes its team one a comparison can run for (`compare.note_answering`).
 
     `rows` (the rows the reviewer judged, mark items) become one mark tied to the review in the
     same transaction and spend the team's mark allowance; a repeated review of the same call keeps
     the first, records no rows and returns the first one's mark id."""
     async with session_maker() as db:
-        record = await _attributable_call(db, org_id=org_id, call_id=call_id, pinned_tags=pinned_tags)
+        record = await _attributable_call(
+            db, org_id=org_id, call_id=call_id, pinned_tags=pinned_tags, end_user=end_user)
         endpoint_id, provider, routed_via = record.endpoint_id, record.provider, None
         # The endpoint the invitation was targeted by (application/call/invite.review_endpoint):
         # a routed call with no successful child had none.
@@ -139,7 +146,7 @@ async def submit_review(
         if record.credential_tier == "routed":
             targeted = None
             routed_via = record.endpoint_id
-            child = await answering_child(db, org_id=org_id, call_id=call_id)
+            child = await answering_child(db, parent=record)
             if child is not None and child.endpoint_id:
                 endpoint_id, provider = child.endpoint_id, child.provider
                 targeted = endpoint_id
@@ -191,12 +198,6 @@ async def submit_review(
             await db.flush()
             mark_id = mark.id
         await db.commit()
-    if invited and shows_compare:
-        from . import compare
-        try:
-            await compare.note_answering(org_id)
-        except Exception:  # noqa: BLE001 - a lost note only delays the team's first comparison
-            pass
     return review_id, True, mark_id
 
 
@@ -213,6 +214,7 @@ async def submit_mark(
     *, org_id: int, user_email: str, call_id: str, basis: MarkBasis, items: list[dict],
     checked: int | None = None, evidence_call_id: str | None = None, note: str | None = None,
     replaces: int | None = None, client: str = "", pinned_tags: dict | None = None,
+    end_user: str | None = None,
 ) -> tuple[int, bool]:
     """Return (mark_id, inserted). Append-only; an identical retry returns the original.
 
@@ -225,7 +227,8 @@ async def submit_mark(
     digest = marks.content_hash(call_id, {**payload, "tags": tags})
     async with session_maker() as db:
         # Scope first: a receipt for a call this caller cannot read would disclose that call.
-        record = await _attributable_call(db, org_id=org_id, call_id=call_id, pinned_tags=pinned_tags)
+        record = await _attributable_call(
+            db, org_id=org_id, call_id=call_id, pinned_tags=pinned_tags, end_user=end_user)
         existing = await marks.by_hash(db, org_id, digest)
         if existing is not None:
             return existing.id, False
@@ -245,6 +248,7 @@ async def submit_mark(
             evidence_verified = (await db.execute(select(CallRecord.id).where(
                 CallRecord.org_id == org_id, CallRecord.call_ref == evidence_call_id,
                 *pinned_tag_predicates(CallRecord.tags, pinned_tags),
+                *end_users.call_predicates(org_id, end_user),
             ).limit(1))).first() is not None
         nested = await db.begin_nested()
         try:

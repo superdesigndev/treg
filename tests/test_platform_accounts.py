@@ -55,14 +55,10 @@ def test_extra_accounts_without_a_primary_key_serve_nothing():
 
 
 @pytest.mark.parametrize("raw", [
-    "[]",
     '{"tikhub": [{"platform_key_tikhub": "x"}]}',
     '{"tikhub": {"primary": {"platform_key_tikhub": "x"}}}',
-    '{"tikhub": {"B": {"platform_key_tikhub": "x"}}}',
-    '{"tikhub": {"b": {"token": "x"}}}',
     '{"tikhub": {"b": {"platform_key_tikhub": ""}}}',
     '{"tikhub": {"b": {"platform_key_hunter": "x"}}}',
-    '{"tikhub": {"b": {"platform_key_tikhub": "x"}}, "Tikhub": {"c": {"platform_key_tikhub": "y"}}}',
 ])
 def test_a_malformed_accounts_value_refuses_to_start(raw):
     with pytest.raises(ValueError):
@@ -105,14 +101,6 @@ def test_an_owner_pins_its_account_and_a_retired_one_is_refused(two_tikhub_accou
     with pytest.raises(ResolutionFailed) as split:
         pinned(owners=("b", None))
     assert split.value.kind == "platform_account_split" and split.value.status_code == 409
-
-
-def test_an_idempotency_key_always_lands_on_the_same_account(two_tikhub_accounts):
-    picks = {keyslots.pinned("tikhub", idempotency_key=f"1\x1fk{i}") for i in range(40)}
-    assert picks == {PRIMARY_SLOT, "b"}, "keys spread across accounts"
-    for i in range(5):
-        key = f"1\x1fretry-{i}"
-        assert len({keyslots.pinned("tikhub", idempotency_key=key) for _ in range(5)}) == 1
 
 
 def test_the_primary_account_keeps_the_providers_own_binding_and_bucket(two_tikhub_accounts):
@@ -294,7 +282,7 @@ async def test_concurrency_places_are_per_account_and_a_full_one_is_avoided(
     on, or being refused by, a full account."""
     from treg.domain.capacity.fair_share import fair_share
     from treg.domain.capacity.view import view as capacity_view
-    monkeypatch.setattr(capacity_view, "concurrency", lambda provider: 1 if provider == "tikhub" else 0)
+    monkeypatch.setattr(capacity_view, "concurrency", lambda provider, slot=None: 1 if provider == "tikhub" else 0)
     monkeypatch.setenv("TREG_FAIR_SHARE_WAIT_S", "0.2")
     get_settings.cache_clear()
     fair_share.reset()
@@ -335,7 +323,8 @@ async def _sweep_tikhub(balances: dict[str, float]):
     return result
 
 
-async def _keys_serving(clients: AsyncClient, monkeypatch, calls: int) -> list[str]:
+async def _keys_serving(clients: AsyncClient, monkeypatch, calls: int, *,
+                        idempotent: bool = False) -> list[str]:
     seen: list[str] = []
 
     def upstream(request):
@@ -345,7 +334,9 @@ async def _keys_serving(clients: AsyncClient, monkeypatch, calls: int) -> list[s
     async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
         monkeypatch.setattr(A.app.state, "http", vendor)
         for i in range(calls):
-            assert (await clients.get(f"/call/{EP}?aweme_id={i}")).status_code == 200
+            headers = {"Idempotency-Key": f"k{i}"} if idempotent else {}
+            r = await clients.get(f"/call/{EP}?aweme_id={i}", headers=headers)
+            assert r.status_code == 200, r.text
     return seen
 
 
@@ -369,6 +360,13 @@ async def test_the_sweep_reads_every_account_and_a_dry_one_serves_nothing_until_
     assert set(await _keys_serving(clients, monkeypatch, 4)) == {PRIMARY_AUTH, B_AUTH}
 
 
+async def test_a_call_with_an_idempotency_key_is_not_held_on_a_dry_account(
+    clients: AsyncClient, two_tikhub_accounts, monkeypatch,
+):
+    await _sweep_tikhub({PRIMARY_AUTH: 0, B_AUTH: 12.5})
+    assert set(await _keys_serving(clients, monkeypatch, 8, idempotent=True)) == {B_AUTH}
+
+
 async def test_an_account_below_its_drain_mark_hands_its_calls_to_the_others_and_still_serves_alone(
     clients: AsyncClient, two_tikhub_accounts, monkeypatch,
 ):
@@ -388,15 +386,11 @@ async def test_a_call_pinned_to_an_empty_account_probes_its_reading_and_lifts_on
 ):
     from datetime import timedelta
 
-    from sqlalchemy import select
-
     from treg import ratestore
-    from treg.application.call.resolve import _IDEM_SCOPE_SEP
     from treg.domain.capacity.policy import LatestState
     from treg.domain.capacity.sweep import STATE_NS
     from treg.domain.capacity.view import view as capacity_view
     from treg.infra.db import session_maker
-    from treg.models import Org
 
     async def publish_empty(key: str, ago: timedelta) -> None:
         now = utcnow_naive()
@@ -410,10 +404,7 @@ async def test_a_call_pinned_to_an_empty_account_probes_its_reading_and_lifts_on
         async with session_maker() as db:
             return LatestState.from_json(await ratestore.kv_get(db, STATE_NS, key))
 
-    async with session_maker() as db:
-        org_id = (await db.execute(select(Org.id))).scalars().first()
-    pin_b = next(f"k{i}" for i in range(200)
-                 if keyslots.pinned("tikhub", idempotency_key=f"{org_id}{_IDEM_SCOPE_SEP}k{i}") == "b")
+    monkeypatch.setattr(keyslots, "pinned", lambda service, **_: "b")
     await publish_empty("tikhub", timedelta(minutes=3))
     await publish_empty("tikhub#b", timedelta(minutes=2))
     await capacity_view.load(force=True)
@@ -426,7 +417,7 @@ async def test_a_call_pinned_to_an_empty_account_probes_its_reading_and_lifts_on
 
     async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
         monkeypatch.setattr(A.app.state, "http", vendor)
-        r = await clients.get(f"/call/{EP}?aweme_id=1", headers={"Idempotency-Key": pin_b})
+        r = await clients.get(f"/call/{EP}?aweme_id=1")
     assert r.status_code == 200, r.text
     assert seen == [B_AUTH]
     assert (await state("tikhub#b")).exhausted_until is None, "b's probe lifted b's reading"

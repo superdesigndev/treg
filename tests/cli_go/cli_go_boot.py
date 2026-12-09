@@ -13,11 +13,13 @@ import sys
 
 
 def _patch_catalog(patch: dict) -> None:
-    from treg import oauth_providers
+    from treg import bootstrap, oauth_providers
     from treg.domain.catalog import store
 
     for name, base_url in patch.get("providers", {}).items():
         oauth_providers.REGISTRY[name] = dataclasses.replace(oauth_providers.REGISTRY[name], base_url=base_url)
+    # Wired before the patch, as `create_app` wires it: wiring it later reloads the catalog.
+    bootstrap.configure_table_price()
     catalog = store.load()
     for endpoint_id, descriptor in patch.get("async", {}).items():
         catalog.by_id[endpoint_id]["async"] = descriptor

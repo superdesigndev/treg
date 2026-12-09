@@ -46,6 +46,7 @@ sources:
   - src/treg/maintenance.py
   - src/treg/web/sitetrack.js
   - src/treg/models.py
+  - src/treg/ids.py
   - src/treg/alembic/versions/0052_async_task_hit.py
   - src/treg/alembic/versions/0031_archive_result_admission.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -64,8 +65,8 @@ sources:
   - src/treg/alembic/versions/0116_stamped_baseline_indexes.py
   - tests/test_stamped_baseline_indexes_migration.py
   - src/treg/alembic/versions/0117_callrecord_drop_unused_indexes.py
-  - tests/test_callrecord_drop_unused_indexes_migration.py
   - src/treg/alembic/versions/0070_api_key_spend_rollup.py
+  - src/treg/alembic/versions/0141_tagspend_day_rollup.py
   - src/treg/alembic/versions/0072_callrecord_call_ref_index.py
   - src/treg/alembic/versions/0073_org_flow_control_version.py
   - tests/test_org_flow_control_schema.py
@@ -89,6 +90,8 @@ sources:
   - src/treg/timeutil.py
   - src/treg/infra/db.py
   - src/treg/infra/money_timing.py
+  - src/treg/infra/team_guard.py
+  - src/treg/alembic/versions/0140_callrecord_drop_org_fk.py
   - src/treg/infra/money_admission.py
   - src/treg/infra/kv.py
   - src/treg/infra/money_admission_reporting.py
@@ -103,7 +106,6 @@ sources:
   - src/treg/application/auth.py
   - tests/test_postgres_reset.py
   - tests/test_alembic_expand_safety.py
-  - tests/test_redundant_index_migration.py
   - tests/test_api_keys.py
   - tests/test_money_timing.py
   - tests/test_money_admission_reporting.py
@@ -134,11 +136,14 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `EndpointDayStat`, `EndpointStatCursor` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
 | `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
+| `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
+| `PeopleSuppression` | `application/suppression.py`, through the staff routes |
+| `TrialUsage` | `domain/governance/trial_usage.py`, driven by the call runtime's trial places ([money](money.md), "Trial pools") |
 | `CapacityPolicy`, `CapacitySnapshot` | `treg-worker capacity sweep`, never the call path ([capacity](../ops/capacity.md)) |
 | `OverflowRoute` | `treg-worker overflow sync`; read-only to the call path |
 | `OverflowSpend` | the overflow child's settle transaction (and the shadow probe); not a balance |
 | `ProviderResource` | `domain/provider_resources.py`, driven by the call runtime; BYOK objects are never written here |
-| `ArenaObservation`, `ArenaInsightState` | `application.arena_insights` |
+| `ArenaObservation`, `ArenaObservationDay`, `ArenaInsightState` | `application.arena_insights` |
 | `ArenaVerificationSnapshot` | `application.arena_verification_insights.publish_snapshot` |
 | `RankingsSnapshot` | `application.rankings.refresh`, replacing the row whole |
 | `AdClickStash` | `application.signup.stash_ad_click` |
@@ -149,6 +154,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |
 | `FeedbackHandling`, `FeedbackHandlingEvent` | the private admin service only |
 | `Referral`, `ReferralAffiliateEvent` | `domain/referrals.py`; its money goes through `ledger.grant` |
+| `LifecycleEmail`, `User.lifecycle_email_off_at` | `application/lifecycle_email.py` ([lifecycle email](lifecycle-email.md)) |
 
 Rollups and analytics tables are optional read models: they never determine a money transaction.
 
@@ -207,7 +213,8 @@ Rollups and analytics tables are optional read models: they never determine a mo
   team never makes its creator attributable again. Not unique, so a racing second team leaves a second
   row rather than failing the signup.
 - **`DenyRule`**: an empty field means any, so a rule with only `method="DELETE"` blocks every
-  delete. `delete_project` sweeps rules naming the project.
+  delete, a request that asks its upstream to run it as DELETE included ([proxy-model](proxy-model.md),
+  "Authorization and deny rules"). `delete_project` sweeps rules naming the project.
 - **`Tool.bindings`** is a list and a request applies all of them (google-ads is an OAuth bearer
   plus a `developer-token` header); injection is in [auth-secrets](auth-secrets.md).
 - **Enterprise SSO**: team deletion removes the team-scoped rows before the `Org`, and an active
@@ -263,15 +270,43 @@ Team deletion deletes these tables in its walk and once more after the team row:
 for every transaction that updated the row and lets none update it after, so a row a call
 committed while the walk ran is taken too (`tests/test_org_delete_race_postgres.py`). A table joins
 the list only when no write to it can commit after the team row is gone: each of its writers
-updates the team row first, share-locks it (the allowance fold, once per fold, since a fold of
-unpaid or late-queued charges may touch no balance, block or hold of the team's), claims a row the
-deletion also deletes, or writes through a foreign key that still stands. `CallRecord` keeps its foreign key for that reason: the audit queue writes it
-from memory after the call, holding no lock on anything of the team's, so without the constraint a
-row with the caller's email, tags and error evidence could land after the team is gone.
+updates the team row first, holds the team's guard shared (`infra/team_guard.py`: the allowance
+fold, once per fold, since a fold of unpaid or late-queued charges may touch no balance, block or
+hold of the team's), claims a row the deletion also deletes, or writes through a foreign key that
+still stands. The guard is a transaction-scoped advisory lock keyed by the team's id; the deletion
+holds it exclusive just before it deletes the team row, so it waits for every writer already
+holding it and keeps later ones out. It writes nothing to the team row, so no MultiXact. `CallRecord` (0140) is the
+exception: the audit queue writes it from memory after the call, in batches of many teams' rows,
+holding nothing of the team's. Its writer holds the audit guard (`AUDIT_GUARD`, a second key)
+shared of every team in the batch, new rows and corrections alike, without waiting
+(`pg_try_advisory_xact_lock_shared`), and leaves out the rows of a team whose guard it cannot get
+(a deletion holds or waits for it) or that is gone, so no row with the caller's email, tags and
+error evidence lands after the team. The deletion takes this guard exclusive before its walk, not
+before the team row: a batch holding it may update one of the team's existing rows, and the walk
+must not have locked that row yet. The two synchronous writers (`/agents/checkin`,
+a local run's grant) hold the audit guard shared, waiting, and answer 404 once the team is gone
+(`team_guard.share_if_there`). Its foreign key had made each batch
+share-lock every team it named until it committed; once MultiXact contention slowed each check,
+a batch held the busiest teams' rows share-locked for minutes, feeding the contention.
+
+`TrialUsage` never had a foreign key and is on the list on the same terms: its take and its return
+hold the team's guard shared, and a take for a team already gone takes nothing
+(`team_guard.share_if_there`). Because those writers take the guard before they lock their row, it
+is deleted only in the last pass, under the guard (`ORG_ROWS_AFTER_GUARD_ONLY`), never in the walk:
+locking its rows first and the guard second would be the opposite order, and the two could deadlock.
+
+The same trade holds off `org`: the allowance charge writer once took `FOR KEY SHARE` on the
+team's allowance hold row, which every fold and refill updates, and wrote a MultiXact there per
+charge write. It holds a third key, the hold guard (`HOLD_GUARD`), shared instead, and whatever
+may delete the hold takes it exclusive first ([money](money.md), "Allowance: one hold for many
+calls").
 
 Each drop takes ACCESS EXCLUSIVE on the child table and on `org`, bounded by the revision's own
 `SET LOCAL lock_timeout`; a timeout leaves the earlier drops applied (rolling back from there:
-[deploy](../ops/deploy.md), "Rolling back past a revision").
+[deploy](../ops/deploy.md), "Rolling back past a revision"). 0140 checks `pg_constraint` first (in the emitted SQL when
+offline) and takes no lock when the constraint is already gone, so it can be dropped by hand ahead
+of the deploy ([deploy](../ops/deploy.md), "Dropping a constraint ahead of the deploy"); it waits
+the migration session's `lock_timeout`, with no override of its own.
 
 ## `CallRecord` and `LedgerEntry`: indexes are throughput
 
@@ -327,10 +362,25 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 - `kind`: `call`, `local_run`, or `async_poll` (an authorized free status read, excluded from
   `/calls` before pagination).
 - `refused_by`: a treg refusal's mechanism; null for an upstream answer (`payment` is an
-  agent-payments 402 asking a keyless caller to pay or prove its wallet). `endpoint_stats` excludes
+  agent-payments 402 asking a keyless caller to pay or prove its wallet; `own_credit` a call on a
+  team's own key held after a streak of out-of-credit answers). `endpoint_stats` excludes
   refused rows.
+- `api_key_prefix` on a call-surface 401 (no team, no key resolved) names the refused credential's
+  owner without keeping it (`managed_keys.refused_credential_label`): the 12-character
+  `safe_prefix` of a `treg_` key, `uid:<id>` plus its pinned team for an identity token whose
+  signature verifies, `unrecognized` for any other string, and null when no token was sent.
 - `call_ref` is the `X-Treg-Call-Id` and the ledger's `call_id` on a metered call: one value joins
   audit, money and the builder's records.
+- Id shape: `ids.new_id` mints the call id (`create_call_context`, and `_stamp_call_exit` for a
+  request refused early) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
+  characters, a random UUID (version 4) by default. With the deploy switch `time_ordered_ids`
+  (`TREG_TIME_ORDERED_IDS`, off by default) a new id is an RFC 9562 version 7 UUID
+  (`ids.uuid7_hex`): 48 bits of Unix milliseconds first, then random bits, so new rows land at the
+  right edge of the id indexes, not on a random leaf page. Rows written before keep their ids and
+  both kinds share the columns (unbounded text, no format check); the version digit keeps a new
+  id from equalling an old one. A child ref keeps its parent's prefix (`<ref>:r1`). Nothing reads
+  order from an id: it only breaks a tie after `created_at`, and ids inside one millisecond are
+  not ordered. Turning the switch off returns new ids to version 4.
 - `upstream_ms`: from sending the request until the answer is read (or headers arrive, when it
   streams on); excludes token refresh, archive lookup, retry sleeps and treg's work.
 - `verdict`: one word from the contract's closed list, never content ([catalog](catalog.md)).
@@ -406,12 +456,23 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The row keeps `archive_key_hash` /
   `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` after its session
   closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.
+  On PostgreSQL only one run goes at a time (`infra.db.only_one_run`). The trim does not re-read the
+  live day each run: it starts after `resume_after`, the last id up to which every row was decided,
+  which the worker saves in `Ephemeral` after each committed page. A row stays undecided while it
+  is a live pending claim (not expired, renewed within `IDEMPOTENCY_STALE_PENDING_S`), younger than
+  `min_age_s`, its archive key was skipped by `FOR SHARE SKIP LOCKED`, or the time budget ran out
+  before its update; a dead claim is passed over and kept. The walk stops at the first page whose
+  rows were all claimed less than `min_age_s` ago (the claim time is `expires_at` less the window:
+  a lease renewal rewrites `created_at`, never `expires_at`), and at the budget, checked before
+  every update. A row passed over before its archive link existed keeps its own copy until it
+  expires.
 
 ## Caller tags (`X-Treg-Meta`)
 
 `TagSpend` and `MemberSpend` (one row per metered call of a member whose daily spend limit applies)
 are written only by `domain/money` inside the money transaction; `TagBudget` rows are
-auto-created on first sighting and bound tag cardinality. `RunRecord`, `AsyncTaskRecord`,
+auto-created on first sighting (two concurrent first sightings share one row; the loser's insert
+conflicts in a savepoint and reads the winner's) and bound tag cardinality. `RunRecord`, `AsyncTaskRecord`,
 `AsyncResourceRecord` and `CallTask` carry nullable `tags` snapshots; no historical ownership is inferred, so NULL
 snapshots are invisible to pinned readers. The reserve entry's `LedgerEntry.meta.tags` freezes
 attribution, allowing scoped ledger-only reads after audit loss. Design: [money](money.md).
@@ -456,14 +517,60 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
   additive release can roll back; any other unknown stamp is refused.
 - `dispose_engine()` closes pooled connections before a maintenance event loop exits, so a later
   loop never inherits connections bound to a closed one.
-- `reset_db()` is test-only: it deletes every row, rewinds Postgres sequences and stamps head,
-  rebuilding the schema only when its column-and-index fingerprint changed. It works a few tables
-  per transaction: Postgres's lock table is shared by every database on the server, and parallel
-  test workers each locking every table at once exhaust it.
+- `reset_db()` is test-only: it deletes every row (one probe names the tables holding any, and only
+  those are emptied), rewinds Postgres sequences and stamps head, rebuilding the schema only when
+  its column-and-index fingerprint changed. The fingerprint is read only after some engine in the
+  process ran DDL (a listener on every `Engine`, installed by the first reset, so a server never
+  carries it), and only then are the pools disposed, so no connection keeps a statement prepared
+  against an old table; otherwise pooled connections live on into the next test, as a server's do
+  between requests. It works a few tables per transaction: Postgres's lock table is shared by every
+  database on the server, and parallel test workers each locking every table at once exhaust it.
 - `TREG_READ_DATABASE_URL` adds `read_session_maker`, read-only by default (PostgreSQL read-only
   transactions, SQLite `PRAGMA query_only`); these guard accidents, not deliberate SQL. Failures
   never fall back to the primary. Authorization always stays on the primary. Replication and lag
   are the operator's job ([deploy](../ops/deploy.md), Optional read replica).
+
+### Statements that commit on their own
+
+`autocommit_connection()` is an API-pool connection in `AUTOCOMMIT`: each statement is its own
+transaction, committed by the server before it answers. Use it for one conditional UPDATE of a
+row many concurrent requests update, where the row lock would otherwise last until this process
+sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
+per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
+for the WAL flush.
+
+### Commits that do not wait for the WAL
+
+`commit_loss_tolerant(session)` commits with `SET LOCAL synchronous_commit = off`: PostgreSQL
+returns before the commit record reaches disk, so the writer does not queue on the WAL flush.
+The commit is still atomic and visible at once; a primary crash can take back only the last few
+WAL-writer cycles of such commits, each whole. Any later synchronous commit flushes the WAL up to
+its own record, so a durable transaction that read one of these rows keeps it. SQLite commits
+plainly.
+
+It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
+`SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
+(`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), demand touches and
+running-total flushes, and the arena observations (`ArenaObservation`,
+`ArenaObservationDay`, `ArenaInsightState`). Each
+is already best-effort or recomputed, and a lost one costs a statistic or a cache entry a later
+call makes again.
+
+It is never for:
+
+- money (ledger, holds, credit blocks, the balance, call charges, tag spend, budgets): a balance
+  that went back after a caller was told it changed;
+- `ArchiveKeyOrg`, written inside the settle transaction;
+- `IdempotentCall`: a claim lost after the call started lets a retry under the same key run, and
+  be charged, a second time;
+- an archive recording that is not a caller's answer: a task's terminal answer
+  (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll; and a
+  private recording (an org's or a connection's question) whose body
+  is already in object storage, since team erasure finds that object only through its snapshot;
+- the pruner, which pairs its rows with object deletes.
+
+`tests/test_loss_tolerant_commit.py` names the callers and the tables they may write, and runs a
+metered call to show reserve and settle stay synchronous.
 
 ## Alembic execution and the adoption floor
 
@@ -491,7 +598,8 @@ never delay or fail a proxied response. A loop-bound semaphore limits active wri
 `_MAX_PENDING` sheds excess rows. Write failures and shed rows log at ERROR. `drain` loops until the
 queue is empty, including tasks added during shutdown. `_known_fields` filters telemetry against
 model fields so one new field cannot discard a row; schema and telemetry changes still land
-together. Audit is lossy analytics and diagnostics: money must use the synchronous ledger.
+together. Audit is lossy analytics and diagnostics: money must use the synchronous ledger. Each
+batch commits without waiting for the WAL flush ("Commits that do not wait for the WAL").
 
 ## Product analytics writer (`analytics.py`)
 
@@ -502,7 +610,26 @@ already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-
 the archive settings that change what a call does) so an analysis can be bounded to one version or
 configuration. It drains last in the lifespan, after `audit.drain()` and `archive.drain()`, because
 those report their losses into it. Server events never carry URLs, search data, bodies or amounts
-beyond their declared fields; `funnel_surface` accepts only fixed names.
+beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_called`'s
+`failure_kind` is likewise a fixed failure name, never the refusal's detail
+([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
+
+`catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+`catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
+is present only when the first result is in the public catalog. It carries no query text.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
+The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
+OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
+token refreshes.
+
+`mcp_call_refused` counts preflight refusals for the MCP call tools by fixed `failure_kind`.
+It records endpoint, provider and capability only for a resolved catalog row, plus a suggestion
+count for unknown endpoints. `mcp_hint_rendered` records whether a hint header became an invitation
+in the tool result, with a fixed drop reason when it did not. `mcp_call_result_called` records
+call history and result reads, including paging. `mcp_alternatives_suggested` records the failed
+catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered
+`suggested_ids`. Outcomes and reasons use fixed values. These events omit caller argument text,
+private tool IDs, validation messages and response bodies.
 
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
 class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`

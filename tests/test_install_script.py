@@ -22,10 +22,20 @@ TOOLS = ("sh", "tr", "awk", "cut", "od", "sed", "grep", "dirname", "mkdir", "cat
          "tail", "chmod", "cp")
 
 FAKE_CURL = """#!/bin/sh
+url=""
 while [ $# -gt 0 ]; do
-  if [ "$1" = "-d" ]; then printf '%s\\n' "$2" >> "$CURL_LOG"; shift; fi
+  case "$1" in
+    -d) printf '%s\\n' "$2" >> "$CURL_LOG"; shift ;;
+    http*) url="$1" ;;
+  esac
   shift
 done
+case "$url" in *"/install.sh?channel=beta") cat "$FAKE_BIN_INSTALLER" ;; esac
+"""
+
+FAKE_BIN_INSTALLER = """#!/bin/sh
+printf '%s %s\\n' "$0" "$*" >> "$RUN_LOG"
+exit "${FAKE_BIN_EXIT:-0}"
 """
 
 FAKE_TREG = """#!/bin/sh
@@ -36,6 +46,7 @@ exit 0
 
 def _uv(exit_code: int) -> str:
     return f"""#!/bin/sh
+echo uv >> "$RUN_LOG"
 cp "$FAKE_TREG_SRC" "$TREG_BIN_DIR/treg"
 chmod +x "$TREG_BIN_DIR/treg"
 exit {exit_code}
@@ -57,6 +68,7 @@ def _bin(tmp_path: Path, *, uv_exit: int | None) -> Path:
         (bin_dir / tool).symlink_to(found)
     (bin_dir / "curl").write_text(FAKE_CURL)
     (tmp_path / "treg-src").write_text(FAKE_TREG)
+    (tmp_path / "bin-installer").write_text(FAKE_BIN_INSTALLER)
     if uv_exit is not None:
         (bin_dir / "uv").write_text(_uv(uv_exit))
     for f in bin_dir.iterdir():
@@ -69,10 +81,12 @@ def _run(script: str, tmp_path: Path, bin_dir: Path, **env: str) -> tuple[int, l
     (tmp_path / "home").mkdir(exist_ok=True)
     log = tmp_path / "curl.log"
     log.unlink(missing_ok=True)
+    (tmp_path / "run.log").unlink(missing_ok=True)
     result = subprocess.run(
         ["sh", "-c", script], capture_output=True, text=True, timeout=30,
         env={"PATH": str(bin_dir), "HOME": str(tmp_path / "home"), "CURL_LOG": str(log),
              "FAKE_TREG_SRC": str(tmp_path / "treg-src"), "TREG_BIN_DIR": str(bin_dir),
+             "FAKE_BIN_INSTALLER": str(tmp_path / "bin-installer"), "RUN_LOG": str(tmp_path / "run.log"),
              "TREG_FAKE_VERSION": "9.9.9", **env})
     events = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     return result.returncode, events
@@ -110,24 +124,24 @@ async def test_a_reinstall_keeps_the_id_and_reports_the_prior_version(
     bin_dir = _bin(tmp_path, uv_exit=0)
     _run(script, tmp_path, bin_dir)
     first = _analytics_id(tmp_path)
-    code, events = _run(script, tmp_path, bin_dir, TREG_FAKE_VERSION="10.0.0")
+    code, events = _run(script, tmp_path, bin_dir, TREG_FAKE_VERSION="0.33.0")
     assert code == 0 and _analytics_id(tmp_path) == first
     assert {e["distinct_id"] for e in events} == {first}
-    assert events[0]["properties"]["prior_version"] == "10.0.0"
+    assert events[0]["properties"]["prior_version"] == "0.33.0"
 
 
 async def test_a_failed_install_reports_why(clients: AsyncClient, posthog_on, tmp_path):
     script = (await clients.get("/install.sh")).text
-    code, events = _run(script, tmp_path, _bin(tmp_path, uv_exit=1))
-    assert code == 1
+    code, events = _run(script, tmp_path, _bin(tmp_path, uv_exit=1), FAKE_BIN_EXIT="1")
+    assert code == 1 and _ran(tmp_path) == ["uv", "install-bin --channel stable"]
     assert [(e["properties"]["install_step"], e["properties"]["reason"]) for e in events] == [
         ("started", ""), ("failed", "install_command")]
 
 
 async def test_no_installer_reports_why(clients: AsyncClient, posthog_on, tmp_path):
     script = (await clients.get("/install.sh")).text
-    code, events = _run(script, tmp_path, _bin(tmp_path, uv_exit=None))
-    assert code == 1
+    code, events = _run(script, tmp_path, _bin(tmp_path, uv_exit=None), FAKE_BIN_EXIT="1")
+    assert code == 1 and _ran(tmp_path) == ["install-bin --channel stable"]
     assert events[-1]["properties"]["install_step"] == "failed"
     assert events[-1]["properties"]["reason"] == "no_installer"
 
@@ -148,3 +162,59 @@ async def test_the_cli_reads_the_id_the_installer_wrote(clients: AsyncClient, po
     config = tmp_path / "home" / ".treg" / "config.json"
     assert cli_analytics._installation_id(config) == _analytics_id(tmp_path)
     assert os.stat(config.with_name("analytics-id")).st_mode & 0o077 == 0
+
+
+def _ran(tmp_path: Path) -> list[str]:
+    log = tmp_path / "run.log"
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def _installed(tmp_path: Path) -> Path:
+    bin_dir = _bin(tmp_path, uv_exit=0)
+    (bin_dir / "treg").write_text(FAKE_TREG)
+    (bin_dir / "treg").chmod(0o755)
+    return bin_dir
+
+
+@pytest.mark.parametrize(("share", "ran", "arm"), [
+    (100, ["install-bin --channel stable"], "binary"),
+    (0, ["uv"], "python"),
+])
+async def test_running_over_a_python_cli_moves_its_share_to_the_binary(
+        clients: AsyncClient, posthog_on, monkeypatch, tmp_path, share, ran, arm):
+    monkeypatch.setattr(get_settings(), "cli_binary_migrate_percent", share)
+    script = (await clients.get("/install.sh")).text
+    code, events = _run(script, tmp_path, _installed(tmp_path), TREG_FAKE_VERSION="0.27.0")
+    assert code == 0 and _ran(tmp_path) == ran
+    assert events[0]["properties"]["prior_version"] == "0.27.0" and events[0]["properties"]["arm"] == arm
+
+
+async def test_a_python_cli_the_binary_fails_to_replace_is_reinstalled(
+        clients: AsyncClient, posthog_on, monkeypatch, tmp_path):
+    monkeypatch.setattr(get_settings(), "cli_binary_migrate_percent", 100)
+    script = (await clients.get("/install.sh")).text
+    code, _ = _run(script, tmp_path, _installed(tmp_path), TREG_FAKE_VERSION="0.27.0", FAKE_BIN_EXIT="1")
+    assert code == 0 and _ran(tmp_path) == ["install-bin --channel stable", "uv"]
+
+
+@pytest.mark.parametrize(("config", "channel"), [
+    (None, "stable"),
+    ('{\n  "token": null,\n  "channel": "beta"\n}\n', "beta"),
+])
+async def test_running_over_the_binary_keeps_the_binary_and_its_channel(
+        clients: AsyncClient, posthog_on, tmp_path, config, channel):
+    script = (await clients.get("/install.sh")).text
+    if config:
+        (tmp_path / "home" / ".treg").mkdir(parents=True)
+        (tmp_path / "home" / ".treg" / "config.json").write_text(config)
+    code, _ = _run(script, tmp_path, _installed(tmp_path), TREG_FAKE_VERSION="1.0.0-beta.7")
+    assert code == 0 and _ran(tmp_path) == [f"install-bin --channel {channel}"]
+
+
+async def test_the_binary_is_never_replaced_by_the_python_cli(clients: AsyncClient, posthog_on, tmp_path):
+    script = (await clients.get("/install.sh")).text
+    code, events = _run(script, tmp_path, _installed(tmp_path),
+                        TREG_FAKE_VERSION="1.0.0-beta.7", FAKE_BIN_EXIT="1")
+    assert code == 1 and _ran(tmp_path) == ["install-bin --channel stable"]
+    assert (events[-1]["properties"]["install_step"], events[-1]["properties"]["reason"]) == (
+        "failed", "binary_install")

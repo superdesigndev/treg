@@ -276,6 +276,22 @@
         "title": "Body_auth_social_check_auth_social_check_post",
         "type": "object"
       },
+      "Body_oauth_pick_oauth_pick_post": {
+        "properties": {
+          "resource": {
+            "default": "",
+            "title": "Resource",
+            "type": "string"
+          },
+          "t": {
+            "default": "",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "Body_oauth_pick_oauth_pick_post",
+        "type": "object"
+      },
       "BoolIn": {
         "properties": {
           "value": {
@@ -442,6 +458,17 @@
       },
       "CreditIn": {
         "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
           "amount_usd": {
             "anyOf": [
               {
@@ -573,6 +600,102 @@
           "code"
         ],
         "title": "EmailVerifyIn",
+        "type": "object"
+      },
+      "EndUserConnectIn": {
+        "properties": {
+          "capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capability"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "return_url": {
+            "default": "",
+            "title": "Return Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "EndUserConnectIn",
+        "type": "object"
+      },
+      "EndUserLimitsIn": {
+        "properties": {
+          "calls_per_day": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": -1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calls Per Day"
+          },
+          "daily_cap_micro": {
+            "anyOf": [
+              {
+                "minimum": -1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cap Micro"
+          }
+        },
+        "title": "EndUserLimitsIn",
+        "type": "object"
+      },
+      "EndUsersIn": {
+        "properties": {
+          "providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providers"
+          },
+          "value": {
+            "default": true,
+            "title": "Value",
+            "type": "boolean"
+          }
+        },
+        "title": "EndUsersIn",
         "type": "object"
       },
       "EnforceIn": {
@@ -1131,6 +1254,20 @@
             ],
             "title": "Budget Dims"
           },
+          "connect_return_hosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connect Return Hosts"
+          },
           "daily_cap_micro": {
             "anyOf": [
               {
@@ -1142,6 +1279,45 @@
             ],
             "title": "Daily Cap Micro"
           },
+          "end_user_calls_per_day": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End User Calls Per Day"
+          },
+          "end_user_daily_cap_micro": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End User Daily Cap Micro"
+          },
+          "end_user_providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End User Providers"
+          },
           "member_daily_spend_cap_micro": {
             "anyOf": [
               {
@@ -1152,6 +1328,17 @@
               }
             ],
             "title": "Member Daily Spend Cap Micro"
+          },
+          "own_key_fallback": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Key Fallback"
           },
           "platform_overflow": {
             "anyOf": [
@@ -2276,16 +2463,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2345,16 +2522,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2417,16 +2584,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2514,16 +2671,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2598,16 +2745,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2721,16 +2858,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2771,16 +2898,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2839,16 +2956,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2904,16 +3011,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -2965,16 +3062,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3031,16 +3118,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -3085,22 +3162,52 @@
         "operationId": "admin_orgs_admin_orgs_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-treg-token",
             "required": false,
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3157,16 +3264,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3214,16 +3311,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3278,16 +3365,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -3327,6 +3404,68 @@
         "summary": "Admin Credit Org"
       }
     },
+    "/admin/orgs/{org_id}/end-users": {
+      "post": {
+        "description": "Turn Managed Auth on or off for a team, and choose the providers its end users may\nconnect. Off refuses new connect links and calls as them and keeps every connection, so turning it on\nagain needs no new consent.",
+        "operationId": "admin_set_end_users_admin_orgs__org_id__end_users_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndUsersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Set End Users Admin Orgs  Org Id  End Users Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Set End Users"
+      }
+    },
     "/admin/orgs/{org_id}/suspend": {
       "post": {
         "operationId": "admin_suspend_org_admin_orgs__org_id__suspend_post",
@@ -3347,16 +3486,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3422,16 +3551,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3493,16 +3612,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3568,16 +3677,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3629,16 +3728,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3706,16 +3795,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3767,16 +3846,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3832,16 +3901,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3893,16 +3952,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3970,16 +4019,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -4033,16 +4072,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -4084,16 +4113,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -4138,16 +4157,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -4185,22 +4194,52 @@
         "operationId": "admin_users_admin_users_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 320,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-treg-token",
             "required": false,
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -4257,16 +4296,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -4316,16 +4345,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -4387,16 +4406,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -6626,7 +6635,7 @@
     },
     "/calls": {
       "get": {
-        "description": "This team's recent calls. `days` windows it and `before_id` pages backwards — a builder\nreconciling a month cannot do it through a newest-first limit alone.\n\nAnalytics, NOT an invoice: these rows are written fire-and-forget and the queue sheds them under\nload. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger.",
+        "description": "This team's recent calls. `days` windows it and `before_id` pages backwards — a builder\nreconciling a month cannot do it through a newest-first limit alone.\n\nAnalytics, NOT an invoice: these rows are written fire-and-forget and the queue sheds them under\nload. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger. A page is up to 500\nwhole rows scattered over the audit table, so it reads like a dashboard report: on the replica\nwhen one is configured, behind the report gate (`429 report_busy` with `Retry-After`).\n\nWith `X-Treg-End-User`, only the calls made as that end user, of the last 7 days.",
         "operationId": "list_calls_calls_get",
         "parameters": [
           {
@@ -6750,7 +6759,7 @@
     },
     "/calls/{call_id}/result": {
       "get": {
-        "description": "What one of this team's calls asked and what came back — the archive's copy.\n\n`call_id` is either the audit row's numeric `id` or the `X-Treg-Call-Id` the call returned (a\n32-hex call ref; a short all-digit value is the row id).\n\nA 2xx answer the archive recorded has one (see docs/context/architecture/archive.md): a metered\nplatform call, or an own-key call whose answer fit the size cap while recording was on. The\naudit row keeps the identities of the provider's bytes; a metered answer is returned as its\ncaller received it: where treg removes the provider's reported charge, without it unless this\nrequest sends `X-Treg-Keep-Reported-Charge: true`. Own-tool calls are\nrelayed without being stored, a failed call never is, and the redacted failure evidence stays admin-only — `stored` is false\nwith a `note` saying which. A routed call's answer is its children's: its row lists them in\n`children`, each readable here by its call ref. The request shape is the vendor-facing one\nBEFORE credential injection, so no secret can appear in it.",
+        "description": "What one of this team's calls asked and what came back — the archive's copy.\n\n`call_id` is either the audit row's numeric `id` or the `X-Treg-Call-Id` the call returned (a\n32-hex call ref; a short all-digit value is the row id).\n\nA 2xx answer the archive recorded has one (see docs/context/architecture/archive.md): a metered\nplatform call, or an own-key call whose answer fit the size cap while recording was on. The\naudit row keeps the identities of the stored bytes; an answer is returned with treg's own\ncredentials for its provider masked, and a metered one as its caller received it: where treg\nremoves the provider's reported charge, without it unless this request sends\n`X-Treg-Keep-Reported-Charge: true`. Own-tool calls are\nrelayed without being stored, a failed call never is, and the redacted failure evidence stays admin-only — `stored` is false\nwith a `note` saying which. A routed call's answer is its children's: its row lists them in\n`children`, each readable here by its call ref. The request shape is the vendor-facing one\nBEFORE credential injection, so no secret can appear in it.\n\nThe answer is whole unless `offset` or `limit` asks for a page: `limit` characters of the\nanswer from `offset`, with `offset`, `total_chars` and `next_offset` (null on the last page) in\n`response`. Pages are cut after masking, so they join back into the whole answer; past the\nfirst page the request is left out.",
         "operationId": "get_call_result_calls__call_id__result_get",
         "parameters": [
           {
@@ -6760,6 +6769,41 @@
             "schema": {
               "title": "Call Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Offset"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2097152,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
             }
           },
           {
@@ -6822,7 +6866,7 @@
     },
     "/calls/{call_ref}": {
       "get": {
-        "description": "One call by the `X-Treg-Call-Id` it returned — the join key for a builder's own records.\n\nAlso reports the LEDGER's view of the same reference, because that is the durable one: the audit\nrow is fire-and-forget and may have been shed, while the money entries were written synchronously.\nA 404 here therefore means \"no audit row\", not \"this call never happened\" — check `ledger` in the\nbody before concluding anything about money.",
+        "description": "One call by the `X-Treg-Call-Id` it returned — the join key for a builder's own records.\n\nAlso reports the LEDGER's view of the same reference, because that is the durable one: the audit\nrow is fire-and-forget and may have been shed, while the money entries were written synchronously.\nA 404 here therefore means \"no audit row\", not \"this call never happened\" — check `ledger` in the\nbody before concluding anything about money.\n\nWith `X-Treg-End-User`, only a call made as that end user. Only the audit row names the end user,\nso without it the answer is a 404, ledger included.",
         "operationId": "get_call_calls__call_ref__get",
         "parameters": [
           {
@@ -7359,7 +7403,7 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -7369,7 +7413,7 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Comparison not found in this team."
           },
           "422": {
             "content": {
@@ -7387,7 +7431,7 @@
     },
     "/comparisons/next": {
       "get": {
-        "description": "The team's oldest comparison waiting for a verdict, blinded: answer 1 and 2, no vendor.\n`compact`: the pair as a CLI prints it beside a call (`compare_app.compact_pair`), with the\nwords that ask for the verdict (`how_to_vote`), so they change without a CLI release.",
+        "description": "Compatibility endpoint for older clients. Always returns an empty 204 response.",
         "operationId": "next_comparison_comparisons_next_get",
         "parameters": [
           {
@@ -7432,12 +7476,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "422": {
@@ -7978,6 +8017,505 @@
           }
         },
         "summary": "Connection Resources"
+      }
+    },
+    "/end-users": {
+      "get": {
+        "description": "The team's end users, oldest first, with `total` matching the filters. `q` searches the id\n(from its start) and the label; `provider` keeps those connected to it; `attention=true` keeps\nthose with a connection that is broken or about to stop working. Pass `next` back as `after`.",
+        "operationId": "end_users_list_end_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attention",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Attention",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End Users List End Users Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End Users List"
+      }
+    },
+    "/end-users/{external_id}": {
+      "delete": {
+        "description": "Forget the end user and every connection they made.",
+        "operationId": "end_user_remove_end_users__external_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End User Remove End Users  External Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End User Remove"
+      },
+      "get": {
+        "description": "One end user's connections, with status and expiry. No token material.",
+        "operationId": "end_user_detail_end_users__external_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End User Detail End Users  External Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End User Detail"
+      }
+    },
+    "/end-users/{external_id}/connect": {
+      "post": {
+        "description": "A consent link for one of the team's end users to connect their own account through treg's\napp. Give `consent_url` to that end user; it works once, for a limited time.",
+        "operationId": "end_user_connect_end_users__external_id__connect_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndUserConnectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End User Connect End Users  External Id  Connect Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End User Connect"
+      }
+    },
+    "/end-users/{external_id}/connections/{provider}": {
+      "delete": {
+        "operationId": "end_user_connection_remove_end_users__external_id__connections__provider__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End User Connection Remove End Users  External Id  Connections  Provider  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End User Connection Remove"
+      }
+    },
+    "/end-users/{external_id}/limits": {
+      "put": {
+        "description": "Set what one end user may spend from the team's balance, and how many calls they may make, per day. Admin+.",
+        "operationId": "end_user_limits_end_users__external_id__limits_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndUserLimitsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End User Limits End Users  External Id  Limits Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End User Limits"
       }
     },
     "/feedback": {
@@ -9487,6 +10025,78 @@
           }
         },
         "summary": "Oauth Callback"
+      }
+    },
+    "/oauth/pick": {
+      "get": {
+        "description": "After an end user's consent: choose the account (a Facebook Page) the connection acts on.\nThe single-use token in the address, handed to this browser by the callback, is the only key.",
+        "operationId": "oauth_pick_page_oauth_pick_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "T",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Pick Page"
+      },
+      "post": {
+        "operationId": "oauth_pick_oauth_pick_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_oauth_pick_oauth_pick_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Pick"
       }
     },
     "/oauth/providers": {

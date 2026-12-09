@@ -22,73 +22,75 @@
 </div></div>
 
 <div class="page"><div class="doc">
-  <div class="eyebrow">Community connector</div>
+  <div class="eyebrow">Custom connector</div>
   <h1>Treg for Claude</h1>
-  <div class="stamp"><span>Published by Superdesign</span><span>Connector release V1</span></div>
+  <div class="stamp"><span>Published by Superdesign</span></div>
 
   <div class="summary">
     <h2>Live data and APIs for Claude, without API keys</h2>
-    <p>Treg lets Claude find and call endpoints from Treg's curated catalog. It is a third-party
-    community connector published by Superdesign; it is not an Anthropic product or a claim of
-    Anthropic verification.</p>
+    <p>Connect Claude to Treg's curated catalog of live data and APIs, plus your team's own tools.</p>
   </div>
 
   <h2 class="sec" id="setup"><span class="n">01</span>Connect</h2>
   <ol>
-    <li>In Claude, open <b>Settings → Connectors</b> and choose Treg from the directory.</li>
+    <li>Open <a href="https://claude.ai/customize/connectors?modal=add-custom-connector&amp;connectorName=Treg&amp;connectorUrl={CONNECTOR_URL}">Add connector in Claude.ai</a>
+    and add Treg. To set it up manually, add a custom connector in Claude's Connectors settings
+    with the remote MCP URL <code>{BASE}/mcp/</code>.</li>
     <li>Choose <b>Connect</b>. Claude opens Treg's OAuth consent page.</li>
     <li>Sign in to Treg, select the team Claude may use, review the requested access, and approve.</li>
   </ol>
-  <p>While the directory listing is under review, the same connector can be tested as a custom
-  connector using <code>{BASE}/mcp/v2/</code>. Authentication uses OAuth with PKCE; do not paste a
-  Treg token or provider API key into Claude. The <code>v2</code> in this URL identifies Treg's
-  restricted MCP transport; it is separate from connector release V1.</p>
+  <p>Claude signs in using OAuth with PKCE. Leave API key and token fields blank.</p>
+  <p><b>Moving an existing connection?</b> Connections to <code>{BASE}/mcp/v2/</code> keep working
+  during migration. Add <code>{BASE}/mcp/</code> as a new custom connector and use its
+  <code>balance</code> tool to verify the selected team and its balance. Then remove the old
+  connection in Claude.</p>
 
-  <h2 class="sec" id="scope"><span class="n">02</span>Connector V1 scope and tools</h2>
-  <p>This version exposes the curated Treg catalog only. It cannot list or invoke team-owned tools,
-  imported skills, arbitrary URLs, or arbitrary HTTP methods. It does not offer image, video, voice
-  or music generation.</p>
+  <h2 class="sec" id="scope"><span class="n">02</span>What Claude can do</h2>
   <ul>
     <li><code>catalog_search</code> and <code>catalog_get</code> find endpoints and show their input,
     authentication, method, and price.</li>
-    <li><code>catalog_call_read</code> invokes only catalog entries declared as GET, HEAD, or OPTIONS.</li>
-    <li><code>catalog_call_write</code> invokes only catalog entries declared as POST, PUT, PATCH, or
-    DELETE. Claude controls its confirmation experience for these potentially mutating calls.</li>
-    <li><code>balance</code> reports the selected team's prepaid balance and daily usage.</li>
-    <li><code>catalog_request</code> records a request for a missing capability; it does not call a
-    provider or change provider data.</li>
+    <li><code>call</code> invokes a catalog endpoint or one of your team's own tools. Some endpoints
+    can change provider data, such as publishing a post or updating an ad budget.</li>
+    <li><code>call_media</code> returns audio from an audio-producing endpoint, and
+    <code>call_result</code> lists recent calls or retrieves a stored result.</li>
+    <li><code>my_tools</code> lists the team's registered tools, including its own API keys,
+    OAuth connections, and imported skills. <code>resources_list</code> lists resources the team
+    created with Treg's provider credentials, such as cloned voices.</li>
+    <li><code>balance</code> reports the selected team's prepaid balance and funds held for calls.</li>
+    <li><code>catalog_request</code>, <code>feedback</code>, and <code>review</code> record a request
+    for a missing capability, a problem report, or a call rating.</li>
   </ul>
 
   <h2 class="sec" id="pricing"><span class="n">03</span>Pricing and limits</h2>
   <p>Searching and inspecting the catalog is free. Before a metered call, Treg returns the endpoint's
-  USD price. Calls served with Treg's platform credential debit the selected team's prepaid balance;
-  calls using your own connected provider credential follow the provider's own billing as well.
+  USD price. Calls served with Treg's platform credential debit the selected team's prepaid balance.
+  Providers bill calls made with your team's own credentials directly.
   Your team's balance and daily cap are enforced before calls. See the current <a href="/pricing">Pricing</a>
   page and the endpoint detail shown in Claude before proceeding.</p>
 
   <h2 class="sec" id="data"><span class="n">04</span>Data flow and security</h2>
-  <p>Claude sends the chosen endpoint id and request inputs to Treg. Treg resolves the curated entry,
-  applies the selected team's access rules and spending limits, injects the applicable credential
-  server-side, and relays the request to that endpoint's provider. The provider response is returned
-  to Claude without reshaping it. Provider credentials are never returned to Claude.</p>
+  <p>Claude sends the chosen tool id and request inputs to Treg. Treg resolves the tool, applies the
+  selected team's access rules and spending limits, injects the applicable credential server-side,
+  and relays the request to the provider. Treg returns the result to Claude through MCP and keeps
+  provider credentials on the server.</p>
   <p>Treg records call metadata needed for metering, audit, reliability, and support. Provider request
   and response data necessarily pass through Treg to complete the call. Read the full
   <a href="/privacy">privacy policy</a> for retention, processors, and account-data rights.</p>
 
   <h2 class="sec" id="disconnect"><span class="n">05</span>Disconnect and revoke</h2>
-  <p>Disconnect Treg from Claude in <b>Settings → Connectors</b>. To revoke the underlying authorization
+  <p>Disconnect Treg from Claude in the Connectors settings. To revoke the underlying authorization
   from Treg as well, sign in to Treg and remove the Claude grant from the connected-apps area, or ask
   <a href="/support">Support</a> to revoke it. Disconnecting does not delete your Treg team, balance,
   provider connections, or audit history.</p>
 
   <h2 class="sec" id="support"><span class="n">06</span>Support</h2>
   <p>For setup, billing, privacy, security, or endpoint problems, visit <a href="/support">Treg support</a>
-  or email <a href="mailto:jason@superdesign.dev">jason@superdesign.dev</a>. Include the endpoint id,
+  or email <a href="mailto:dev@treg.to">dev@treg.to</a>. Include the endpoint id,
   approximate time, and the error text, but never send passwords, OAuth codes, tokens, or API keys.</p>
 </div>
 
 <nav class="toc">
-  <a href="#setup">Connect</a><a href="#scope">Connector V1 scope</a><a href="#pricing">Pricing</a>
+  <a href="#setup">Connect</a><a href="#scope">What Claude can do</a><a href="#pricing">Pricing</a>
   <a href="#data">Data flow</a><a href="#disconnect">Disconnect</a><a href="#support">Support</a>
 </nav></div>
 

@@ -14,6 +14,9 @@ proposed_capabilities:
   people.search.natural_language: "Search people or companies from a natural-language sentence"
   companies.search.natural_language: "Search companies from a plain-English description"
   people.identity.from_email: Resolve an email address to social profiles
+proposed_people_data:
+  people.search.natural_language: true
+  people.identity.from_email: true
 
 defaults:
   provenance: {source: observed, source_url: 'https://descovo.com/pricing', checked: '2026-11-23', confidence: verified}
@@ -83,6 +86,22 @@ endpoints:
     price: *reveal_price
     miss: *reveal_miss
 
+  - id: descovo.people.email.find.personal
+    added: '2026-12-08'
+    example_response: examples/descovo.people.email.find.personal.json
+    domain: contacts
+    capability: people.email.find.personal
+    platform: people
+    scope: any_account
+    method: POST
+    path: /contacts/reveal
+    name: Find a person's personal email from LinkedIn
+    summary: Find a person's personal email from their LinkedIn profile; send enrichmentType with only getPersonalEmails true for the 2-credit lookup.
+    input: *reveal_input
+    untestable: "A real answer is a person's personal email; the example is a fixture with a reserved fake address."
+    price: *reveal_price
+    miss: *reveal_miss
+
   - id: descovo.people.phone.find
     added: '2026-11-23'
     example_response: examples/descovo.people.phone.find.json
@@ -119,6 +138,30 @@ endpoints:
       body: {currentCompanies: [{domain: stripe.com}]}
     price: {value: '0', currency: USD, unit: call, note: "Free."}
     settle: null
+
+  - id: descovo.people.search
+    added: '2026-12-08'
+    example_response: examples/descovo.people.search.json
+    domain: people
+    capability: people.search
+    platform: people
+    scope: any_account
+    method: POST
+    path: /people/search
+    name: Search people by company, title and location
+    summary: Search people with structured filters (current company, title, seniority, location and industry); one profile per row with the current job and headline.
+    input:
+      bodyType: json
+      body:
+        currentCompanies: {type: array, items: {type: object}, required: false, note: "[{domain: stripe.com}]: people who work there now"}
+        searchParams: {type: object, required: false, note: "jobTitleV2, seniority, location, keywords, country3LetterCode and more; see the OpenAPI document"}
+        pageSize: {type: integer, required: false, default: 25, min: 1, max: 1000}
+        cursor: {type: string, required: false, note: "nextCursor from the previous page"}
+    test_request:
+      body: {currentCompanies: [{domain: stripe.com}], pageSize: 1}
+    reserve: {rows: {param: body.pageSize, default: {value: 25, source: docs}, max: 1000}}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "1 credit per person returned; an empty page is free."}
+    miss: {when: {path: response.data.data, op: empty}}
 
   - id: descovo.companies.search
     added: '2026-11-23'
@@ -355,6 +398,33 @@ endpoints:
         email: {type: string, format: email, required: true}
         mode: {type: string, required: false, enum: [standard, lite], note: "lite is a lighter, cheaper lookup"}
     untestable: "Its only input is a real person's email address; the example is a miss for a reserved address."
+    price:
+      table:
+        - {when: [{path: body.mode, op: equals, value: lite}], value: '1'}
+      fallback: {value: '2', note: "standard mode"}
+      currency: credit
+      per: 1
+      unit: call
+      note: "2 credits for a found person (lite 1); no match is free."
+    miss: {when: {path: response.data.data, op: empty}}
+
+  - id: descovo.people.identity.resolve
+    added: '2026-12-08'
+    example_response: examples/descovo.people.identity.resolve.json
+    domain: contacts
+    capability: people.identity.resolve
+    platform: people
+    scope: any_account
+    method: POST
+    path: /lookup/email
+    name: Find the LinkedIn profile behind an email address
+    summary: Resolve an email address to the person's name, title, company and LinkedIn profile.
+    input:
+      bodyType: json
+      body:
+        email: {type: string, format: email, required: true}
+        mode: {type: string, required: false, enum: [standard, lite], note: "lite is a lighter, cheaper lookup"}
+    untestable: "Its only input is a real person's email address; the example is a fixture for a reserved address."
     price:
       table:
         - {when: [{path: body.mode, op: equals, value: lite}], value: '1'}

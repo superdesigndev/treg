@@ -99,10 +99,9 @@ def _load_config() -> dict:
         active = raw.get("active_org")
         tok = (raw.get("orgs", {}).get(active) or {}).get("token")
         return {"base_url": base, "token": tok, "email": raw.get("email"), "active_org": active,
-                "identity": False, "admin_token": raw.get("admin_token")}
+                "identity": False}
     return {"base_url": base, "token": raw.get("token"), "email": raw.get("email"),
-            "active_org": raw.get("active_org"), "identity": raw.get("identity", False),
-            "admin_token": raw.get("admin_token")}
+            "active_org": raw.get("active_org"), "identity": raw.get("identity", False)}
 
 
 def _save_config(cfg: dict) -> None:
@@ -328,11 +327,6 @@ def _client(cfg: dict, *, auth: bool = True) -> httpx.Client:
                            timeout=httpx.Timeout(190.0, connect=10.0))
 
 
-def _admin_client(cfg: dict) -> httpx.Client:
-    token = cfg.get("admin_token") or cfg.get("token") or ""
-    return httpx.Client(base_url=cfg["base_url"], headers={"X-Treg-Token": token, "ngrok-skip-browser-warning": "1"}, timeout=30.0)
-
-
 def _json_dict(resp: httpx.Response) -> dict:
     """A response's JSON object, or {} when the body is not one (an HTML error page, a list)."""
     try:
@@ -454,6 +448,25 @@ def _show_charge_line(resp: httpx.Response) -> None:
               "the body carries no result", file=sys.stderr)
 
 
+def _show_call_guidance(resp: httpx.Response) -> None:
+    headers = getattr(resp, "headers", {}) or {}
+    empty = headers.get("X-Treg-Result-State") == "empty"
+    if empty:
+        print("treg: the provider returned no match.", file=sys.stderr)
+    if routed := headers.get("X-Treg-Routed-Tool"):
+        if empty:
+            line = (f"if other providers are acceptable, check `treg catalog get {routed}` for its "
+                    f"inputs, then call {routed} to try other providers automatically.")
+        elif resp.status_code >= 400:
+            reason = "rate-limited" if resp.status_code == 429 else "unavailable"
+            line = (f"the provider is {reason}. Check `treg catalog get {routed}` for its inputs, "
+                    f"then call {routed} for automatic fallback.")
+        else:
+            line = (f"{routed} does this job and picks the provider, with fallback; "
+                    "prefer it unless you need options only this provider has.")
+        print(f"treg: {line}", file=sys.stderr)
+
+
 def _show_hint_line(resp: httpx.Response) -> None:
     """The server's optional invitation (`X-Treg-Hint: review|feedback`), one stderr line beside the
     charge line. `X-Treg-Review: requested` is the older review-only header a pre-0.19 registry
@@ -463,9 +476,7 @@ def _show_hint_line(resp: httpx.Response) -> None:
     kind = headers.get("X-Treg-Hint")
     if kind is None and headers.get("X-Treg-Review") == "requested":
         kind = "review"
-    if routed := headers.get("X-Treg-Routed-Tool"):
-        print(f"treg: {routed} does this job and picks the provider, with fallback; "
-              "prefer it unless you need options only this provider has.", file=sys.stderr)
+    _show_call_guidance(resp)
     if not call_id:
         return
     if kind == "review":
@@ -526,6 +537,7 @@ def _show_failure_diagnostics(resp: httpx.Response) -> None:
     if resp.status_code == 401 and not relayed and os.environ.get("TREG_TOKEN"):
         print("treg: TREG_TOKEN was rejected, and it overrides `treg login`: set it to a current key",
               file=sys.stderr)
+    _show_call_guidance(resp)
 
 
 def _as_list(resp: httpx.Response) -> list[dict]:
@@ -2726,6 +2738,8 @@ def _call_envelope(response: httpx.Response, content_type: str) -> dict:
         meta["async"] = True
     if kind := headers.get("X-Treg-Hint"):
         meta["hint"] = kind
+    if headers.get("X-Treg-Result-State") == "empty":
+        meta["result_state"] = "empty"
     if routed := headers.get("X-Treg-Routed-Tool"):
         meta["routed_alternative"] = routed
     return {"result": result, "_treg": meta}
@@ -5343,65 +5357,6 @@ def cmd_org_rename(args, cfg) -> None:
     _show(r)
 
 
-def cmd_admin_login(args, cfg) -> None:
-    cfg["admin_token"] = args.token
-    _save_config(cfg)
-    print("admin token saved")
-
-
-def _admin_get(cfg, path: str) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.get(path))
-
-
-def cmd_admin_stats(args, cfg) -> None: _admin_get(cfg, "/admin/stats")
-def cmd_admin_orgs(args, cfg) -> None: _admin_get(cfg, "/admin/orgs")
-def cmd_admin_org(args, cfg) -> None: _admin_get(cfg, f"/admin/orgs/{args.org_id}")
-def cmd_admin_users(args, cfg) -> None: _admin_get(cfg, "/admin/users")
-def cmd_admin_tools(args, cfg) -> None: _admin_get(cfg, "/admin/tools")
-def cmd_admin_calls(args, cfg) -> None: _admin_get(cfg, f"/admin/calls?limit={args.limit}")
-def cmd_admin_health(args, cfg) -> None: _admin_get(cfg, "/admin/health")
-
-
-def cmd_admin_grant(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/users/{args.user_id}/superadmin", json={"value": True}))
-
-
-def cmd_admin_revoke(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/users/{args.user_id}/superadmin", json={"value": False}))
-
-
-def cmd_admin_suspend_user(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/users/{args.user_id}/suspend", json={"value": not args.undo}))
-
-
-def cmd_admin_rm_user(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.delete(f"/admin/users/{args.user_id}"))
-
-
-def cmd_admin_suspend_org(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/orgs/{args.org_id}/suspend", json={"value": not args.undo}))
-
-
-def cmd_admin_rm_org(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.delete(f"/admin/orgs/{args.org_id}"))
-
-
-def cmd_admin_credit(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/orgs/{args.org_id}/credit", json={
-            "amount_usd": args.amount_usd,
-            "ref": args.ref,
-            "reason": args.reason,
-        }))
-
-
 def cmd_oauth_providers(args, cfg) -> None:
     with _client(cfg) as c:
         _show(c.get("/oauth/providers"))
@@ -7120,39 +7075,6 @@ def build_parser() -> argparse.ArgumentParser:
     _connect_args(mk(oa, "connect", "(alias) Connect a provider: browser consent, or a pasted key for key-based providers.",
                      "treg oauth connect --provider google-search-console"), "treg oauth")
 
-    ad = mk(sub, "admin", "Super-admin (cross-tenant): platform-wide view + control.",
-            "treg admin login --token <admin-token>", "treg admin stats", "treg admin orgs",
-            ).add_subparsers(dest="sub", required=True, metavar="<subcommand>")
-    al = mk(ad, "login", "Save the super-admin bearer token for later admin commands.", "treg admin login --token <admin-token>")
-    al.add_argument("--token", required=True, help="the cross-tenant admin token"); al.set_defaults(fn=cmd_admin_login)
-    mk(ad, "stats", "Platform-wide counts and health.", "treg admin stats").set_defaults(fn=cmd_admin_stats)
-    mk(ad, "orgs", "List every org across all tenants.", "treg admin orgs").set_defaults(fn=cmd_admin_orgs)
-    ao = mk(ad, "org", "Inspect one org by id.", "treg admin org 2")
-    ao.add_argument("org_id", type=int, help="the org id"); ao.set_defaults(fn=cmd_admin_org)
-    mk(ad, "users", "List every user.", "treg admin users").set_defaults(fn=cmd_admin_users)
-    mk(ad, "tools", "List every tool across all orgs.", "treg admin tools").set_defaults(fn=cmd_admin_tools)
-    ac = mk(ad, "calls", "The cross-tenant audit log.", "treg admin calls --limit 100")
-    ac.add_argument("--limit", type=int, default=50, help="how many recent calls (default: 50)"); ac.set_defaults(fn=cmd_admin_calls)
-    mk(ad, "health", "Platform-wide health rollup.", "treg admin health").set_defaults(fn=cmd_admin_health)
-    ag = mk(ad, "grant", "Grant a user super-admin.", "treg admin grant 5")
-    ag.add_argument("user_id", type=int, help="the user id"); ag.set_defaults(fn=cmd_admin_grant)
-    arv = mk(ad, "revoke", "Revoke a user's super-admin.", "treg admin revoke 5")
-    arv.add_argument("user_id", type=int, help="the user id"); arv.set_defaults(fn=cmd_admin_revoke)
-    asu = mk(ad, "suspend-user", "Suspend (or --undo) a user platform-wide.", "treg admin suspend-user 5", "treg admin suspend-user 5 --undo")
-    asu.add_argument("user_id", type=int, help="the user id"); asu.add_argument("--undo", action="store_true", help="un-suspend instead"); asu.set_defaults(fn=cmd_admin_suspend_user)
-    aru = mk(ad, "rm-user", "Delete a user platform-wide.", "treg admin rm-user 5")
-    aru.add_argument("user_id", type=int, help="the user id"); aru.set_defaults(fn=cmd_admin_rm_user)
-    aso = mk(ad, "suspend-org", "Suspend (or --undo) an org platform-wide.", "treg admin suspend-org 2", "treg admin suspend-org 2 --undo")
-    aso.add_argument("org_id", type=int, help="the org id"); aso.add_argument("--undo", action="store_true", help="un-suspend instead"); aso.set_defaults(fn=cmd_admin_suspend_org)
-    aro = mk(ad, "rm-org", "Delete an org platform-wide.", "treg admin rm-org 2")
-    aro.add_argument("org_id", type=int, help="the org id"); aro.set_defaults(fn=cmd_admin_rm_org)
-    acr = mk(ad, "credit", "Credit an org promotional balance (HTTP equivalent of scripts/manual_grant.py).",
-             "treg admin credit 2867 --amount-usd 100 --ref hs-1234 --reason 'goodwill comp'")
-    acr.add_argument("org_id", type=int, help="the org id to credit")
-    acr.add_argument("--amount-usd", dest="amount_usd", required=True, help="amount in USD (e.g. '100', '50.50')")
-    acr.add_argument("--ref", required=True, help="dedupe key (ticket id) — a repeat with the same ref refuses")
-    acr.add_argument("--reason", required=True, help="human explanation recorded on the ledger")
-    acr.set_defaults(fn=cmd_admin_credit)
     return p
 
 

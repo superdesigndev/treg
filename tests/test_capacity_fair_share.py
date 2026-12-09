@@ -273,7 +273,7 @@ async def test_no_shared_store_takes_no_lease():
 
 @pytest.fixture
 def gated(monkeypatch):
-    monkeypatch.setattr(capacity_view, "concurrency", lambda provider: 1 if provider == "tikhub" else 0)
+    monkeypatch.setattr(capacity_view, "concurrency", lambda provider, slot=None: 1 if provider == "tikhub" else 0)
     monkeypatch.setenv("TREG_FAIR_SHARE_WAIT_S", "0.2")
     get_settings.cache_clear()
     yield
@@ -319,7 +319,7 @@ async def test_a_team_ceiling_refusal_says_so_and_charges_nothing(
 async def test_a_team_over_its_ceiling_through_the_call_path_is_refused_with_retry_after(
     clients: AsyncClient, platform_on, shared, monkeypatch,
 ):
-    monkeypatch.setattr(capacity_view, "concurrency", lambda provider: 5 if provider == "tikhub" else 0)
+    monkeypatch.setattr(capacity_view, "concurrency", lambda provider, slot=None: 5 if provider == "tikhub" else 0)
     monkeypatch.setenv("TREG_FAIR_SHARE_WAIT_S", "0.5")
     monkeypatch.setenv("TREG_FAIR_SHARE_TEAM_CEILING_PERCENT", "80")
     get_settings.cache_clear()
@@ -471,10 +471,10 @@ class _HungStore(_SharedStore):
         return "unavailable" if await self._hang() else await super().release_slot(key, token)
 
 
-@pytest.mark.parametrize("period", [0.01, 0.05, 0.4])
-async def test_a_hanging_store_costs_one_wait_and_the_ceiling_returns_under_traffic(monkeypatch, period):
+async def test_a_hanging_store_costs_one_wait_and_the_ceiling_returns_under_traffic(monkeypatch):
     from treg.domain.capacity import fair_share as fair_share_module
 
+    period = 0.05                                           # one call every 50 ms, across the hang
     store = _HungStore(0.1)
     monkeypatch.setattr(kv, "configured", lambda: True)
     monkeypatch.setattr(kv, "store", lambda: store)

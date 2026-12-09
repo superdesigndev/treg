@@ -23,7 +23,10 @@ related:
 
 `/showcase` has an editorial gallery written in the page itself ([seo](../interface/seo.md)) and a
 database-driven leaderboard: teams apply, staff review, people upvote, and approved apps show activity
-badges their makers agreed to. Writer ownership is in AGENTS.md. Every showcase route, like the page,
+badges their makers agreed to. `application/showcase.py` is the only writer of `ShowcaseApp`,
+`ShowcaseAppEvent`, `ShowcaseAppKey`, `ShowcaseWeek`, `ShowcaseCursor` and `ShowcaseVote` (team
+deletion removes them with the team, as it does every team's rows), and `application/images.py` the
+only writer of `user.avatar_key` and `org.avatar_key`. Every showcase route, like the page,
 404s on a self-hosted registry.
 
 ## Applying and review

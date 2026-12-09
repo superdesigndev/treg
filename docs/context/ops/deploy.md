@@ -14,6 +14,7 @@ sources:
   - src/treg/alembic/versions/0035_default_key_generation.py
   - src/treg/alembic/versions/0036_activity_key_indexes.py
   - src/treg/worker.py
+  - src/treg/application/db_watch.py
   - src/treg/web/selfhost.sh
   - src/treg/config.py
   - src/treg/infra/db.py
@@ -96,6 +97,10 @@ tasks. If `TREG_SECRET_KEY` is empty on a non-SQLite database, `verify_db()` rai
   (`DELETE FROM callcharge WHERE EXISTS (SELECT 1 FROM ledgerentry WHERE ledgerentry.call_id =
   callcharge.call_id AND ledgerentry.org_id = callcharge.org_id AND ledgerentry.kind =
   'settle')`).
+- **Rolling back past `0146` (end-user connections).** Older code takes a customer's connection for
+  the team's own. Once a team has the feature on, never run a build older than `0146` on that schema:
+  run the downgrade first, which deletes those connections. Turn the feature on for a first team only
+  when every service and worker runs `0146` or later.
 - **Rolling back past a revision.** A build cannot downgrade a revision it does not ship, and its
   `python -m treg upgrade` refuses a newer stamp, so a rollback deploy whose release phase runs
   `upgrade` fails there until the schema is back at that build's head. Downgrade first, with the
@@ -136,6 +141,20 @@ within `TREG_MIGRATION_LOCK_RETRY_BUDGET_S` (600 s),
 pausing a random time between half and all of `TREG_MIGRATION_LOCK_RETRY_PAUSE_S` (2 s) so short
 transactions drain, and `env.py` commits each revision on its own (`transaction_per_migration`) so a
 retry resumes at the revision that timed out. Any other error fails the deploy at once.
+
+**Dropping a constraint ahead of the deploy.** A revision that drops a constraint and reads
+`pg_constraint` first (0140) takes no lock when the constraint is already gone, so an operator may
+drop it at a quiet moment before the deploy. That avoids the release's `ALTER`, not the check below:
+the preflight reads which tables a revision names, not whether it will lock them, so a session
+holding the table past the threshold still stops the upgrade. Wait for it, or skip the check for
+that revision as described below.
+
+**Writers and deleters of two builds.** Between the drop of `callrecord`'s foreign key and the end
+of a rolling deploy, an old process's audit writer (no team guard) or old team deletion (no audit
+guard, no last pass over `callrecord`) can leave a deleted team's `callrecord` row behind; an old
+deletion beside new folds can also leave its ledger and tag rows. Pause team deletion from the drop
+until every old process has exited, then look for `callrecord` rows of teams that no longer exist
+in the id range written meanwhile.
 
 **Refusing behind a long lock holder.** Retrying helps only against holders that let go soon.
 PostgreSQL never cancels an anti-wraparound autovacuum for a waiting `ALTER`, and an open
@@ -271,7 +290,8 @@ after the GIL came back and does not name the holder.
 ### Dashboard reports
 
 Team reports that aggregate whole windows of the audit and ledger tables (`/orgs/{id}/usage`,
-`/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`) take `get_report_session`, which opens
+`/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`), and `GET /calls` with its pages of whole
+audit rows, take `get_report_session`, which opens
 `read_session_maker` (the replica when configured, else the API pool). At most `_REPORT_SLOTS`
 reports run per process; a report that cannot get a slot within `_REPORT_WAIT_S`, or exceeds
 `_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, answers
@@ -333,7 +353,8 @@ meaning is not obvious from the field:
 
 - `public_url` builds OAuth callbacks and public links; self-hosters must set their canonical URL.
 - `secret_key` empty creates an ephemeral key, fit only for local development.
-- `admin_token` is the cross-tenant super-admin bearer; empty disables that path.
+- `admin_token` is the cross-tenant super-admin bearer and the only credential `/admin` accepts;
+  empty closes `/admin`.
 - Empty OAuth client credentials make a provider unconfigured instead of failing mid-consent.
 - `paused_providers` / `paused_provider_messages` pause provider services this deployment cannot
   serve; malformed JSON fails at boot, and removing an id restores the provider with no reconnect
@@ -359,6 +380,9 @@ meaning is not obvious from the field:
   mode relays a catalog request that breaks a declared type, enum or range as before and logs a
   `catalog_parameter_would_refuse` line; read those lines before turning on `refuse`, which answers
   them 400 ([proxy model](../architecture/proxy-model.md#catalog-request-checks)).
+- `TREG_TIME_ORDERED_IDS` (off by default) makes new ledger entry, credit block and call ids
+  time-ordered (UUID version 7) instead of random; old rows keep their ids, and turning it off
+  returns new ids to random ([data model](../architecture/data-model.md#callrecord-and-ledgerentry-indexes-are-throughput)).
 
 Credentials stay in the deployment secret store.
 
@@ -372,6 +396,20 @@ provider-connect callbacks. Register each alias's `/auth/google/callback` and
 (a non-empty `TREG_TURNSTILE_HOSTNAMES` overrides the server-side fallback and must list every
 host). Apply alias configuration before deploying code that consumes it.
 
+**Per-host OAuth apps.** `TREG_OAUTH_HOST_APPS` (a secret, JSON) lets a provider connect started on an
+alias use a different registered app for one `TREG_<APP>_CLIENT_ID` / `_CLIENT_SECRET` pair, for
+example a second Instagram app while it is in a platform's review. The callback stays
+`<TREG_PUBLIC_URL>/oauth/callback`, so register that URL with the second app. Keep an override
+while connections made through it exist: refresh and App Secret Proof read that app's secret from
+here, so removing it breaks those connections wherever either is needed. Reconnecting moves a
+connection to the app of the host the reconnect starts on.
+A host missing from `TREG_PUBLIC_HOST_ALIASES` never matches, and that is not a startup error,
+because services that read the same secret store may run without the alias list.
+
+**Admin port.** `TREG_ADMIN_PORT` makes the server listen on a second port and serve `/admin/...`
+only there ([super-admin](../architecture/super-admin.md#authorization)). Never publish it; point
+the operator console at it over the private network before setting it. It must differ from `PORT`.
+
 **Client address.** Per-IP limits need an address the client cannot write. Behind Cloudflare set
 `TREG_CLIENT_IP_HEADER=cf-connecting-ip`; otherwise set `TREG_TRUSTED_PROXY_HOPS` to the number of
 proxies appending to `X-Forwarded-For` (0 when clients connect directly). Each process logs
@@ -384,26 +422,16 @@ security test or a probe that must not be throttled, list its addresses in
 `TREG_CALL_EVENTS_HMAC_SECRET` on every process that serves calls or settles async tasks. Keep the
 secret stable: changing it breaks every join across the change.
 
-**Pairwise comparisons** ([feedback](../architecture/feedback.md), "Pairwise comparisons") run as
-`treg-worker compare collect`, meant for an hourly cron job with the archive and platform-key
-settings of the web service; every run also removes rows a team deletion missed, so that latency is
-one run. Sampling is off unless `TREG_COMPARE_PAIRS` is set and `TREG_COMPARE_MAX_PER_DAY` is above
-0; the call path then marks sampled calls (`TREG_COMPARE_RATE`) in `TREG_KV_URL`'s store, which the
-job and the web service must share. `TREG_COMPARE_LOOKBACK_HOURS` is at most 2, the marker's life,
-so the job must run at least that often. Each run makes at most `TREG_COMPARE_MAX_PER_RUN` calls on
-treg's key, sequentially; a day's spend is at most `TREG_COMPARE_MAX_PER_DAY` times the paired
-vendors' price per call only where that price is the request's maximum cost. The calls bypass the
-shared provider limiter: check each pilot vendor's price and capacity before enabling a pair.
-Each run prints one JSON line; `skip_reasons` counts, per reason, the candidates that stopped
-before a call (`no_marker`, `a_not_archived`, `b_unavailable`, ...), so a run
-that calls nobody says where its candidates stopped.
-Rollback is `TREG_COMPARE_MAX_PER_DAY=0` with the cron kept: it then calls nobody and only
-removes orphaned rows, which removing the cron would stop.
-
 **Provider client codes.** A provider file's `client_header` is filled only once
 `TREG_CLIENT_ID_SECRET` is set on the processes that relay calls. Turn it on after the provider is
 ready to read the header, and keep the secret stable: changing it gives every team a new code at
 every provider.
+
+**Provider partner names.** A provider file's `partner_header` is filled only once
+`TREG_PLATFORM_PARTNERS`, a JSON object of provider to name, holds the name that provider issued
+for the deployment's account. An extra account in `TREG_PLATFORM_ACCOUNTS` names its own
+`platform_partner` or sends none. A value that is not such an object, or a name that is not
+letters, digits, `.`, `_` and `-`, stops startup.
 
 **Agent payments.** `TREG_AGENT_PAYMENTS_ENABLED` lets a caller with no treg credential pay a
 catalog call with MPP or x402. It needs `TREG_AGENT_PAYMENTS_SECRET` (32+ characters), at least one
@@ -416,13 +444,21 @@ On mainnet the x402 facilitator is Coinbase's
 (`TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.cdp.coinbase.com/platform/v2/x402`) and needs
 `TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID` and `_SECRET`, plus Base mainnet USDC as
 `TREG_AGENT_PAYMENTS_X402_ASSET` with `TREG_AGENT_PAYMENTS_X402_ASSET_NAME="USD Coin"`.
+Tempo's facilitator replaces it when `TREG_AGENT_PAYMENTS_X402_TEMPO_SETTLEMENT` names the Tempo
+address to pay out to: then `TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.tempo.xyz/v1/x402`,
+`TREG_AGENT_PAYMENTS_X402_PAY_TO` is the Base deposit address its `GET /supported` names, no CDP key,
+and Tempo's API key (scope `mpp:write`) as `TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY` or, when empty,
+the Tempo RPC key. No Base RPC is needed then: the reconciler asks the facilitator, not the chain.
+Switching an x402 rail that already took payments through another facilitator to Tempo's: keep
+`TREG_AGENT_PAYMENTS_X402_RPC_URL` set until its earlier `settling` and `credit` rows have cleared,
+or they wait on the chain reader for good.
 `TREG_AGENT_PAYMENTS_SETTLEMENT` is `wallet` (the recipients are treg's own wallet) or `stripe` (they
 are Stripe deposit addresses from `treg-worker agentpay stripe-address`; needs
 `TREG_AGENT_PAYMENTS_STRIPE_SECRET_KEY`, the key of the Stripe account with stablecoins enabled, or
 `TREG_STRIPE_SECRET_KEY` when that is the same account, and an explicit
 `TREG_AGENT_PAYMENTS_TEMPO_CURRENCY`). Tempo's hosted RPC takes `TREG_AGENT_PAYMENTS_TEMPO_RPC_URL`
-with `TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY`. x402 on Base mainnet also needs its own
-`TREG_AGENT_PAYMENTS_X402_RPC_URL` (a paid node: the reconciler reads it at
+with `TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY`. x402 on Base mainnet through Coinbase's facilitator
+also needs its own `TREG_AGENT_PAYMENTS_X402_RPC_URL` (a paid node: the reconciler reads it at
 `TREG_AGENT_PAYMENTS_X402_BLOCK_TAG`, default `finalized`). Keyless traffic is capped by
 `TREG_AGENT_PAYMENTS_MAX_PAYMENTS_PER_IP_MINUTE`, `TREG_AGENT_PAYMENTS_MAX_QUOTES_PER_IP_MINUTE`
 (unpaid requests) and `TREG_AGENT_PAYMENTS_MAX_VERIFICATIONS_MINUTE` (payment and proof checks
@@ -442,8 +478,18 @@ and money-worker process must use the same store and rollout settings; no migrat
 `TREG_MONEY_ADMISSION_ORG_IDS` selects an opt-in subset (`[]` = all orgs). Wait, lease and retry
 semantics are in [money](../architecture/money.md#optional-admission-before-the-settlement-session).
 
-`TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose untagged free platform calls skip
-the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
+`TREG_MONEY_EMPTY_MARK_TTL_S` (default `0`, off) is the lifetime in seconds of the balance-empty
+mark: a team refused for its balance is refused again from a mark in the key-value store, before
+the admission lease and the database, until a credit clears the mark or it expires
+([money](../architecture/money.md#the-balance-empty-mark)). It needs no migration and is safe to
+turn off at any time: marks already written expire on their own. Use a few seconds (10 at
+most); the value is also the longest a team can keep being refused after money arrives if a
+clear is lost. Set it on
+every process that moves money (web and workers) with the same `TREG_KV_URL`: a process with it
+off credits a balance without clearing the mark, which then waits out its lifetime.
+
+`TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose free platform calls (untagged, or
+with tags no tag budget limits) skip the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
 `TREG_HOLDLESS_FREE_ALL_ORGS` (default `false`) does the same for every org except those in
 `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`, which never skip the hold. To put one org back on the hold
 path, add it to `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`; removing it from the list works only while
@@ -471,8 +517,11 @@ run side by side. With the switch off, removing an id
 returns that org's new calls to the hold path at once; no migration is needed. With the switch
 on, removing an id only stops its own skip lines: the org stays on, and counted, until it is excluded. The allowance's
 background loop (`application/allowance_sweep.py`) applies queued charges to the ledger and
-closes idle allowances. It runs in the `all` and `control` roles and is one more consumer of
-the `background` pool, which is one connection larger per process for it. At most
+closes idle allowances. It runs in the `all` and `control` roles and is two more consumers of
+the `background` pool, which is two connections larger per process for it: the pass, and the
+lane that folds the stalest starved team beside it. A `TREG_DB_POOL_OVERRIDES` that sets
+`background.pool_size` must leave room for both, or the lane waits for a slot the pool's other
+consumers hold. At most
 `TREG_MONEY_ALLOWANCE_FOLD_SHARDS` processes (default 4) fold at once, each over its own share of
 the teams; raise it when the queue's oldest charge keeps growing and the database has room, or
 set `1` to go back to one process folding every team. The listing it folds by needs revision
@@ -600,16 +649,18 @@ so a wheel operator pins versions in their own requirements.
 
 **Release order.** The served installer installs the CLI from PyPI, so a server change that needs a
 new CLI ships only after that CLI is released. After a release is on PyPI, set `TREG_CLI_LATEST_VERSION` to it so
-older CLIs are told to update (a Python version only: a 1.x value has every Python CLI update into the
-Python CLI again); set `TREG_CLI_MIN_VERSION` when a server change stops an older CLI
-from working.
+older CLIs are told to update; set `TREG_CLI_MIN_VERSION` when a server change stops an older CLI
+from working. A binary version there must be the one the stable channel serves, since a Python
+CLI's update moves it to stable (a prerelease such as `1.0.0-beta.7` is shown as written), and only
+makes sense with `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100: below it, the rest of the Python CLIs
+update into the Python CLI again and keep being told.
 
 **The binary CLI** is released by pushing a `v1.2.3` tag (`v1.3.0-beta.1` for beta), which runs
 the `CLI release` workflow; it needs the `cli-release` environment's `MINISIGN_SECRET_KEY` (an
-unencrypted `minisign -G -W` key) and the `TREG_UPDATE_KEY` variable (its public key line). A
-channel whose version the operator names (`TREG_CLI_BETA_VERSION` for beta,
-`TREG_CLI_STABLE_VERSION` for stable) moves only when the operator moves it; one
-left empty, or at a 0.x value, follows the newest GitHub release
+unencrypted Ed25519 key from `minisign -G -W`, plus `-E` on minisign 2) and the `TREG_UPDATE_KEY`
+variable (its public key line). A channel whose version the operator names
+(`TREG_CLI_BETA_VERSION` for beta, `TREG_CLI_STABLE_VERSION` for stable) moves only when the
+operator moves it; one left empty, or at a 0.x value, follows the newest GitHub release
 ([cli-binary](../interface/cli-binary.md)). A download mirror needs the `cli-mirror` environment
 (variables `R2_ENDPOINT` and `R2_BUCKET`, secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` for
 an S3-compatible bucket served publicly) and `TREG_CLI_MIRROR_BASE_URL` naming where that bucket's
@@ -622,6 +673,9 @@ name a version on a channel only once its copy is there.
 through the background pool. `_MAX_PENDING` bounds queued rows, so overload sheds audit instead of
 growing memory. A rejected batch retries row by row; unknown model fields are dropped with an error
 log rather than discarding the record.
+A batch holds each named team's guard shared and leaves out the rows of a team that is gone or
+being deleted ([data-model](../architecture/data-model.md), "Call-path tables have no foreign key
+to `org`").
 
 Archive recording has independent task-count and byte limits (`_MAX_PENDING_BYTES` for database
 writes, `archive_r2_max_pending_bytes` for object-store work). These are admission budgets, not an
@@ -637,8 +691,11 @@ into a restart.
 ## Worker commands
 
 `treg-worker` (console script in the `[server]` extra) hosts scheduled commands without importing
-the database stack into the light `treg` CLI. Each calls `verify_db()` first and needs only its own
+the database stack into the light `treg` CLI. Each calls `verify_db()` first unless noted and needs only its own
 job's credentials. `treg-worker --help` lists them; what follows is what a scheduler must know.
+
+Unlike active commands, `treg-worker compare collect` remains a compatibility no-op: it accepts
+`--max-seconds`, skips database setup, prints `{"status": "removed"}` and exits successfully.
 
 - **Analytics rollups.** `catalog stats`, `spend rollup` and `usage rollup` exist so no web process
   aggregates `callrecord` beside the money path; `callrecord` is read only through the cursors they
@@ -646,6 +703,14 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
   If `usage rollup` stops, reports read the tail after its cursor live and slow down as it grows;
   deleting `callusagecursor` returns reports to the live aggregate, but suspend the schedule first,
   because the next run clears the old rollup and backfills again.
+- **`tagspend rollup`** rolls closed UTC days of settled tag spend into `TagSpendDay`, which the
+  monthly tag spend cap reads instead of the month's tag rows. Run it hourly. Its first run starts at
+  the first day of the current month; `--max-days` caps one run. A run rolls nothing while a client
+  transaction older than the run is still open after `WAIT_S` (`waiting` in its output). Its
+  database role must see every session's transaction start (superuser or `pg_read_all_stats`): a
+  session it cannot see counts as open, so without that it keeps waiting. If it stops
+  or keeps waiting, the cap reads the days after its cursor from `tagspend` and slows down as they
+  grow; it never counts less.
 - **`catalog stats`** also repairs marked endpoint/day buckets within `--max-dirty-buckets`,
   `--max-repair-seconds` and `--bucket-timeout-seconds` (zero pauses repairs, not folding). Web
   readers read only these summaries: missing or stale worker evidence shows reliability as
@@ -668,6 +733,26 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
 - **`billing reconcile`** checks the top-ups Stripe collected against the ledger
   ([money](../architecture/money.md), "Reconciliation against Stripe"); run it at least daily with an
   overlapping `--hours`. It exits 1 on a gap and posts to `TREG_OPS_SLACK_WEBHOOK_URL` when set.
+- **`billing autotopup-blocked`** posts the paying teams whose auto top-up is held against their wish
+  ([money](../architecture/money.md), "An operator hears when a team's own settings refuse it"); run
+  it hourly with `TREG_OPS_SLACK_WEBHOOK_URL` set. It reads `callrecord` outside the rollup cursors,
+  but only per team through `(org_id, created_at)`, two hours of each team already below its
+  threshold, so a run reads no more rows than those teams sent. It reads the replica when the
+  read database URL is set, pages the candidates by id, and takes one short transaction per team.
+  With `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` set it also emails each posted team's owner (money.md,
+  same section), from that sender with `TREG_AUTOTOPUP_BLOCKED_EMAIL_REPLY_TO`, through
+  `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY`, a key allowed to send from the sender's domain; its outcome
+  goes to stderr as one JSON line.
+- **`lifecycle free-credit-used-up`** emails the owners of teams that never bought credit and are
+  refused for balance ([lifecycle email](../architecture/lifecycle-email.md)); run it hourly with
+  `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
+  set. A run reads the replica when the read database URL is set and prints one JSON line of counts
+  per step.
+- **`db long-queries`** prints one JSON line: `longest_s` (0 when none) and the client statements
+  running longer than `--min-seconds`. Run it every minute against the primary and alert on
+  `longest_s`: PostgreSQL logs a slow statement only when it ends, and one long read can use up the
+  disk's IOPS and stall every commit before then. It skips `verify_db()`, so it also runs mid-release.
+  Its role must see other roles' sessions (superuser or `pg_read_all_stats`), or it misses them.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are
@@ -675,8 +760,14 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
   `TREG_MEDIA_PUBLIC_BUCKET` are set (SECURITY.md, "Picture storage"); `TREG_MEDIA_BASE_URL` empty
   means treg serves the bucket at `/media-files/`.
 - **`idempotency prune`**: hourly. Deletes expired retry answers for every team and drops a live
-  row's copy of an answer the archive holds (`--skip-trim` keeps copies). Exits nonzero on an
-  incomplete run; run one instance at a time.
+  row's copy of an answer the archive holds (`--skip-trim` keeps copies). On PostgreSQL a second
+  instance answers `busy` and does nothing (a session advisory lock on a connection of its own, so
+  a one-connection API pool is enough); on SQLite there is no such lock and the scheduler must keep
+  to one run at a time. The trim stops after `--trim-max-seconds` (1500 s), also inside a page,
+  and the next run resumes after the last row it decided (`Ephemeral` namespace `idempotency`,
+  saved after every committed page, never by `--dry-run`; `--trim-after` overrides). Exits nonzero
+  only on an incomplete prune; a negative `--trim-after` or a time budget that is not a finite
+  positive number is refused before anything runs.
 - **`archive retain`**: does nothing until `TREG_ARCHIVE_RETENTION_ENABLED=true`; `--dry-run` counts
   what it would delete either way. Each run stops at `TREG_ARCHIVE_RETENTION_MAX_SECONDS` and the
   next resumes from its cursor (also after `TREG_ARCHIVE_RETENTION_MAX_KEYS` deletions); a second

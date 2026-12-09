@@ -12,6 +12,10 @@ proposed_capabilities:
   people.preview: Preview masked people-search results for a flat page price
   people.personality.analyze: Generate DISC, OCEAN and outreach guidance for a profile
   people.lists.upsert: Create or update a temporary exclusion list
+proposed_people_data:
+  people.preview: true
+  people.personality.analyze: true
+  people.lists.upsert: true
 endpoints:
   - id: aiark.people.search
     capability: people.search

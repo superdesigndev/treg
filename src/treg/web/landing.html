@@ -532,6 +532,7 @@ footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overf
   .hero-h1{font-size:29px}
 }
 
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 </style>
 
 <!-- Structured data. Every figure below is also visible on the page - the free credit in benefit 03,
@@ -611,9 +612,10 @@ footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overf
     <h1 class="hero-h1 rv">
       <span class="grad">OpenRouter for agent tools</span><br>
       <span class="l2"><span class="grad">Turn</span>
-      <span class="agentslot" id="agentslot"></span>
+      <span class="vh">Claude Code, Codex and OpenClaw</span>
+      <span class="agentslot" id="agentslot" aria-hidden="true"><img src="/media/landing/assets/claudecode-color.svg" alt="Claude Code" title="Claude Code" loading="lazy"/><img src="/media/landing/assets/codex-color.svg" alt="Codex" title="Codex" loading="lazy"/><img src="/media/landing/assets/openclaw-color.svg" alt="OpenClaw" title="OpenClaw" loading="lazy"/></span>
       <span class="grad">into</span>
-      <span class="roleslot" id="roleslot"><span class="rw" id="rolewheel"></span></span><span class="h1cursor"></span></span>
+      <span class="roleslot" id="roleslot"><span class="rw" id="rolewheel"><span class="ri grad2 on">an SEO expert</span></span></span><span class="h1cursor"></span></span>
     </h1>
 
     <!-- the story for the active role: agent → treg → toolbelt -->
@@ -926,11 +928,11 @@ footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overf
     </div>
     <nav class="foot-cols" aria-label="Site">
       <div class="foot-col"><div class="lab">Explore</div>
-        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/gtm-engineering">GTM playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
+        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/gtm-engineering">GTM playbook</a><a href="/ai-seo">AI SEO playbook</a><a href="/ai-ads">AI ads playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
       <div class="foot-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
-        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
       <!--hosted--><div class="foot-col"><div class="lab">Compare</div>
         <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div><!--/hosted-->
       <div class="foot-col"><div class="lab">Community</div>
@@ -986,6 +988,7 @@ document.querySelectorAll('.roles .rv,.bens .rv,.close .rv').forEach(el=>io.obse
    await navigator.clipboard.writeText(document.getElementById('cmd').textContent.trim());
    result.innerHTML='<svg class="copy-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8l3.2 3.2L13 4.5"/></svg><span>copied</span>';
    btn.classList.add('done');btn.setAttribute('aria-label','Copied');status.textContent='Copied';
+   window.TregTracking&&TregTracking.capture('setup_prompt_copied',{from:'hero'});
   }catch(_){
    result.textContent='retry';btn.classList.remove('done');btn.setAttribute('aria-label','Copy failed, please retry');status.textContent='Copy failed, please retry';
   }finally{
@@ -1028,6 +1031,8 @@ const AGENTS=[
 const LOBE='/media/landing/assets/';
 
 /* the role wheel; the agents are a static row, listed one after another */
+/* The page ships the first role and the agents in its own markup, so a reader that runs no
+   script still gets a whole heading. Keep that markup equal to ROLES[0] and AGENTS. */
 const rolewheel=document.getElementById('rolewheel');
 rolewheel.innerHTML=ROLES.map((r,i)=>`<span class="ri grad2${i?'':' on'}">${r.line}</span>`).join('');
 document.getElementById('agentslot').innerHTML=

@@ -24,6 +24,8 @@ source:
 
 limits: "per-app and per-page business-use-case limits"
 pricing_url: https://developers.facebook.com/docs/graph-api/overview/rate-limiting
+defaults:
+  echoes_credential: true  # Graph writes the request's access_token into paging.next and paging.previous
 endpoints:
   - id: facebook.facebook.page.posts
     added: '2026-07-28'
@@ -36,9 +38,9 @@ endpoints:
     summary: "List the posts published on your Facebook Page with their engagement counts"
     input:
       pathParams:
-        page_id: {type: string, required: true, note: "numeric id of the Page selected on the connection", example: "123456789012345"}
+        page_id: {type: string, required: true, note: "numeric id of the Page selected on the connection, or `me` for that Page", example: "123456789012345"}
       queryParams:
-        fields: {type: string, required: true, note: "the .summary(true) suffixes turn the nested edges into counts instead of full lists", example: "id,message,created_time,permalink_url,shares,comments.summary(true).limit(0),reactions.summary(true).limit(0)"}
+        fields: {type: string, required: true, note: "add comments.summary(true).limit(0) and reactions.summary(true).limit(0) for the counts; they need a connection with the `manage` level", example: "id,message,created_time,permalink_url,shares"}
         limit: {type: integer, required: false, note: "default 25", example: 25}
         since: {type: string, required: false, note: "Unix timestamp or YYYY-MM-DD", example: "2026-07-01"}
         until: {type: string, required: false}
@@ -115,7 +117,7 @@ endpoints:
     summary: "Publish a photo to your Facebook Page, or stage one for a multi-photo post"
     input:
       pathParams:
-        page_id: {type: string, required: true, note: "numeric id of the Page selected on the connection", example: "123456789012345"}
+        page_id: {type: string, required: true, note: "numeric id of the Page selected on the connection, or `me` for that Page", example: "123456789012345"}
       body:
         url: {type: string, required: false, note: "publicly reachable image URL — Meta fetches it server-side, which avoids a multipart upload entirely. Use `source` with multipart/form-data only when the bytes are not on a public URL", example: "https://example.com/image.jpg"}
         caption: {type: string, required: false, note: "ignored when published=false and the photo is attached to a feed post — the feed post's `message` wins", example: "Behind the scenes."}

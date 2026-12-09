@@ -38,6 +38,19 @@ async def _orbisearch(c, key):
     return {"value": balance, "unit": "credits", "note": "prepaid credit balance"}
 
 
+async def _airscale(c, key):
+    # The balance route is a free POST; a library User-Agent is refused by Airscale's firewall.
+    r = await c.post("https://api.airscale.io/v1/credits", json={},
+                     headers={"Authorization": f"Bearer {key}", "User-Agent": TREG_USER_AGENT})
+    r.raise_for_status()
+    d = r.json()
+    body = d.get("response") if isinstance(d, dict) else None
+    balance = _finite(body.get("credits")) if isinstance(body, dict) else None
+    if balance is None or balance < 0:
+        raise ValueError("Airscale returned no valid credit balance")
+    return {"value": balance, "unit": "credits", "note": "plan credit balance"}
+
+
 def _finite(raw):
     """A finite JSON number, sign kept; None for anything else (Booleans and strings included)."""
     return raw if type(raw) in (int, float) and math.isfinite(raw) else None
@@ -181,9 +194,9 @@ async def _litescrape(c, key):
     if type(raw) is not int or raw < 0:
         raise ValueError("Litescrape status returned an invalid remaining_calls")
     limit = d.get("concurrency_limit")
-    note = (f"concurrency limit {limit}" if type(limit) is int and limit > 0
-            else "concurrency limit unavailable")
-    return {"value": raw, "unit": "calls", "note": note}
+    if type(limit) is not int or limit <= 0:
+        return {"value": raw, "unit": "calls", "note": "concurrency limit unavailable"}
+    return {"value": raw, "unit": "calls", "note": f"concurrency limit {limit}", "concurrency": limit}
 
 
 async def _olostep(c, key):
@@ -572,7 +585,7 @@ async def _getleadsio(c, key):
         return {
             "value": remaining,
             "unit": "credits",
-            "note": ("Promotional database-credit allocation; no published USD replacement price. "
+            "note": ("Plan credits: one credit is one returned record or match. "
                      "The separate Live Leads wallet is not included."),
         }
     windows = {name: w for name in ("daily", "monthly")
@@ -791,7 +804,7 @@ async def _apollo(c, key):
 
 
 async def _companyenrich(c, key):
-    d = await _get(c, "https://api.companyenrich.com/me",
+    d = await _get(c, "https://api.companyenrich.com/v2/me",
                    headers={"Authorization": f"Bearer {key}"})
     cr = d.get("credits", {})
     used, total = cr.get("used"), cr.get("total")
@@ -894,6 +907,33 @@ async def _descovo(c, key):
     return {"value": credits, "unit": "credits", "note": f"resets {data.get('resetsOn') or '?'}"}
 
 
+async def _surfe(c, key):
+    # Free. Mobile, email and search credits are separate pools; the phone finder spends mobile.
+    d = await _get(c, "https://api.surfe.com/v1/credits", headers={"Authorization": f"Bearer {key}"})
+    raw = d.get("totalMobile") if isinstance(d, dict) else None
+    credits = _finite(raw)
+    if credits is None:
+        raise ValueError("Surfe returned no mobile credit balance")
+    return {"value": credits, "unit": "credits", "note": "mobile credits"}
+
+
+async def _upcell(c, key):
+    # Free: POST /v1/enrich/usageStats never charges. creditBalance is a decimal string, and it
+    # moves some time after a call, not with it.
+    r = await c.post("https://app.upcell.io/v1/enrich/usageStats", headers={"Authorization": key},
+                     json={"start_date": "2026-01-01"})
+    r.raise_for_status()
+    d = r.json()
+    raw = d.get("creditBalance") if isinstance(d, dict) else None
+    try:
+        credits = _finite(float(raw)) if isinstance(raw, str) else _finite(raw)
+    except ValueError:
+        credits = None
+    if credits is None:
+        raise ValueError("Upcell returned no credit balance")
+    return {"value": credits, "unit": "credits", "note": ""}
+
+
 async def _millionphones(c, key):
     # Free: GET /v1/credits never charges and reports what is left to spend now.
     d = await _get(c, "https://millionphones.com/v1/credits", headers={"x-api-key": key})
@@ -980,6 +1020,13 @@ async def _influencersclub(c, key):
                    headers={"Authorization": f"Bearer {key}"})
     return {"value": d.get("credits_available"), "unit": "credits",
             "note": f"{d.get('credits_used')} used to date"}
+
+
+async def _leewou(c, key):
+    # Free. A postpaid account reads its credit limit less unpaid usage; a paid invoice frees it.
+    d = await _get(c, "https://api.leewou.com/v1/account/credits", headers={"Authorization": f"Bearer {key}"})
+    return {"value": _balance(d.get("balance"), "Leewou"), "unit": "credits",
+            "note": f"{d.get('reserved')} reserved for running jobs"}
 
 
 async def _spyfu(c, key):
@@ -1170,6 +1217,7 @@ async def _piapi(c, key):
 
 BALANCE_ROUTES = {
     "orbisearch": _orbisearch,
+    "airscale": _airscale,
     "dropcontact": _dropcontact,
     "theirstack": _theirstack,
     "jobspipe": _jobspipe,
@@ -1192,6 +1240,7 @@ BALANCE_ROUTES = {
     "coingecko": _coingecko,
     "twelvedata": _twelvedata,
     "influencersclub": _influencersclub,
+    "leewou": _leewou,
     "apollo": _apollo,
     "branddev": _branddev,
     "companyenrich": _companyenrich,
@@ -1208,6 +1257,8 @@ BALANCE_ROUTES = {
     "forager": _forager,
     "millionphones": _millionphones,
     "descovo": _descovo,
+    "upcell": _upcell,
+    "surfe": _surfe,
     "dataforseo": _dataforseo,
     "tikhub": _tikhub,
     "tinyfish": _tinyfish,
@@ -1244,6 +1295,7 @@ BALANCE_ROUTES = {
     "fundable": _fundable,
     "trykitt": _trykitt,
     "contactout": _contactout,
+    "contactout_hashed": _contactout,
     "millionverifier": _millionverifier,
     "bounceban": _bounceban,
     "zerobounce": _zerobounce,
@@ -1277,6 +1329,9 @@ NO_BALANCE_API = {
              "the subscription balance is visible in Valyu's dashboard",
     "perplexity": "no API credit-balance endpoint in the published API reference; "
                   "the prepaid USD balance is visible in the Perplexity API console",
+    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-05); the "
+                  "credits-remaining header rides on paid routes only and counts the current "
+                  "product's credits; dashboard only",
     "adyntel": "no public balance or usage endpoint in the official API reference "
                 "(checked docs.adyntel.com 2026-09-22) — PAYG credits are visible in the "
                 "provider dashboard only",
@@ -1298,6 +1353,9 @@ NO_BALANCE_API = {
     "google_ai": "no balance endpoint: the Gemini API bills the key's Google Cloud project "
                  "postpaid, and Cloud Billing reads need OAuth, not the API key (checked "
                  "ai.google.dev 2026-09-29) — spend and budgets live in the Cloud console",
+    "upspring": "no balance endpoint (checked public-api.upspring.ai/v1/docs 2026-12-06); "
+                "x-credits-remaining rides only on charged answers, and treg's plan bills overage "
+                "at month end",
     "keenable": "no public REST balance or usage endpoint in the official OpenAPI document "
                 "(checked docs.keenable.ai 2026-09-23) — the console shows remaining credits and "
                 "authenticated MCP calls report only per-call usage",
@@ -1326,7 +1384,7 @@ AUX_SLOTS = {"tomba_secret", "hlrlookup_secret", "forager_account"}
 # `EMPTY_BELOW` from one of them is `_overdrawn`, never exact: exact, it would refuse calls the
 # account still serves. Each needs a balance or quota signature for its eventual refusal
 # (`test_every_overdraft_vendor_has_a_refusal_signature`). Every other collector's negative is exact.
-OVERDRAFT_SERVED = frozenset({"cloro", "firecrawl", "hlrlookup"})
+OVERDRAFT_SERVED = frozenset({"cloro", "firecrawl", "hlrlookup", "upcell"})
 
 _READS_PAIRED_SETTING = frozenset({"fishaudio", "tomba", "hlrlookup", "openrouter"})
 

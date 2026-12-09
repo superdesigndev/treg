@@ -6,14 +6,16 @@ import asyncio
 import logging
 import os
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from functools import cache
 from importlib import import_module
 
 from asyncpg.exceptions import CannotConnectNowError, TooManyConnectionsError
-from sqlalchemy import bindparam, event, inspect, text
+from sqlalchemy import Engine, bindparam, event, exists, inspect, literal, select, text, union_all
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 from sqlmodel import SQLModel
 
 from ..config import get_settings
@@ -66,7 +68,7 @@ BACKGROUND_CONSUMERS: dict[str, int] = {
     "archive.refresh_worker": 1,
     "catalog observation refresh": 1,   # singleflight, one task per process
     "api_keys last used": 1,      # throttled best-effort managed-key display metadata
-    "allowance_sweep.worker": 1,  # one fold or one idle close at a time
+    "allowance_sweep.worker": 2,  # one fold or idle close, and the lane beside it (_fold_behind)
     "affiliates.worker": 1,       # one short read or write; never held while Dub is called
 }
 
@@ -309,6 +311,65 @@ read_session_maker = (async_sessionmaker(_read_engine, class_=AsyncSession, expi
                       if _read_db_url else session_maker)
 
 
+_NO_WAL_FLUSH_WAIT = text("SET LOCAL synchronous_commit = off")
+
+
+async def commit_loss_tolerant(session: AsyncSession) -> None:
+    """Commit a transaction that writes only rows a primary crash may lose, without waiting for
+    the WAL flush.
+
+    PostgreSQL reads `synchronous_commit` when the transaction commits, so `SET LOCAL` just before
+    `COMMIT` covers exactly this transaction. The commit is atomic and visible at once; what a
+    crash can take back is the last few WAL-writer cycles of such commits, never part of one. A
+    later synchronous commit flushes the WAL up to its own record, so a transaction that read one
+    of these rows and committed durably carries it with it. Never for a transaction that writes
+    money, an idempotency claim or anything a caller is promised (data-model.md, "Commits that do
+    not wait for the WAL"). SQLite: a plain commit."""
+    if session.get_bind().dialect.name == "postgresql":
+        await session.execute(_NO_WAL_FLUSH_WAIT)
+    await session.commit()
+
+
+@asynccontextmanager
+async def autocommit_connection() -> AsyncIterator[AsyncConnection]:
+    """An API-pool connection on which each statement is its own transaction: the database commits
+    it before it answers, so a row lock the statement takes is never held while this process gets
+    back to the connection to send `COMMIT`. The pool restores the default isolation level on
+    check-in."""
+    async with session_maker.kw["bind"].connect() as connection:
+        yield await connection.execution_options(isolation_level="AUTOCOMMIT")
+
+
+@asynccontextmanager
+async def only_one_run(key: int) -> AsyncIterator[bool]:
+    """Hold the session-level advisory lock `key` for a job's run -> whether this run got it.
+
+    PostgreSQL: the lock lives on one server session for the whole run, a connection of its own
+    opened outside every pool (idle between its two statements, so it pins no snapshot, and with
+    `idle_session_timeout` off), so the job's own work keeps every slot of a one-connection pool. It goes to the API URL, which never
+    goes through a transaction pooler. SQLite has no such lock: always True, and only the scheduler
+    keeps two runs apart."""
+    bind = session_maker.kw["bind"]
+    if bind.dialect.name != "postgresql":
+        yield True
+        return
+    engine = create_async_engine(bind.url, poolclass=NullPool)
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SET idle_session_timeout = 0"))
+            got = bool((await connection.execute(text("SELECT pg_try_advisory_lock(:key)"),
+                                                 {"key": key})).scalar_one())
+            await connection.commit()
+            try:
+                yield got
+            finally:
+                if got:
+                    await connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": key})
+                    await connection.commit()
+    finally:
+        await engine.dispose()
+
+
 @cache
 def _schema_info() -> tuple[str, frozenset[str]]:
     from alembic.script import ScriptDirectory
@@ -439,6 +500,16 @@ async def _stamp_test_schema(connection) -> None:
 # The schema reset_db() last built. A test that alters the shared schema (a column, an index, a
 # dropped table) changes the fingerprint, and the next reset rebuilds instead of only deleting rows.
 _built_schema: tuple | None = None
+# Whether any engine in this process ran DDL since the last reset. Only then can the schema differ
+# from `_built_schema`, so only then is the fingerprint read.
+_ddl_seen = True
+_DDL_HEADS = ("CREATE", "ALTER", "DROP", "TRUNCATE", "COMMENT", "REINDEX", "CLUSTER")
+
+
+def _note_ddl(_conn, _cursor, statement, _parameters, _context, _executemany) -> None:
+    global _ddl_seen
+    if not _ddl_seen and statement.lstrip()[:8].upper().startswith(_DDL_HEADS):
+        _ddl_seen = True
 
 
 async def _schema_fingerprint(connection) -> tuple:
@@ -464,28 +535,50 @@ async def _schema_fingerprint(connection) -> tuple:
     return tuple(sorted(tuple(row) for row in rows))
 
 
+async def _tables_with_rows(connection, tables: list) -> set[str]:
+    """The names of the tables holding at least one row, read in one query."""
+    probe = union_all(*(
+        select(literal(table.name)).where(exists().select_from(table)) for table in tables
+    ))
+    return set((await connection.execute(probe)).scalars())
+
+
 async def reset_db() -> None:
     """Give each test a clean, head-stamped registry.
 
     reset_db runs before every test, so it deletes the rows the previous test left behind instead
     of rebuilding every table: an order of magnitude cheaper, and no DDL (a containerized Postgres
-    fed per-test DDL accumulates WAL until an unrelated commit stalls). The schema is rebuilt only
-    when it is not the one this function last built: a fresh database, or a test that altered it.
+    fed per-test DDL accumulates WAL until an unrelated commit stalls). Only the tables that hold
+    rows are emptied, found by one probe. The schema is rebuilt only when it is not the one this
+    function last built: a fresh database, or a test that altered it. After any DDL every pool is
+    disposed, so no connection keeps a statement prepared against an old table; otherwise pooled
+    connections live on into the next test, as a server's do between requests.
     """
-    global _built_schema
+    global _built_schema, _ddl_seen
     from .. import models  # noqa: F401 - populate SQLModel.metadata
 
-    for engine in dict.fromkeys(_engines):  # de-duplicated: sqlite aliases all three to one
-        await engine.dispose()
+    if not event.contains(Engine, "before_cursor_execute", _note_ddl):
+        event.listen(Engine, "before_cursor_execute", _note_ddl)
     tables = SQLModel.metadata.sorted_tables
-    async with _engine.begin() as connection:
-        built = _built_schema is not None and await _schema_fingerprint(connection) == _built_schema
+    if _built_schema is None:
+        built = False
+    elif _ddl_seen:
+        async with _engine.begin() as connection:
+            built = await _schema_fingerprint(connection) == _built_schema
+    else:
+        built = True
+    if _ddl_seen:
+        for engine in dict.fromkeys(_engines):  # de-duplicated: sqlite aliases all three to one
+            await engine.dispose()
+    if built:
+        async with _engine.begin() as connection:
+            filled = await _tables_with_rows(connection, tables)
     # Postgres holds every lock a transaction takes until it ends, in one table shared by every
     # database on the server (max_locks_per_transaction x max_connections entries). One
     # transaction over every table and index, in each of many parallel test workers, fills it
     # ("out of shared memory"), so each transaction covers a few tables. Children go first.
     if built:
-        for batch in _batches(list(reversed(tables))):
+        for batch in _batches([table for table in reversed(tables) if table.name in filled]):
             async with _engine.begin() as connection:
                 for table in batch:
                     await connection.execute(table.delete())
@@ -507,6 +600,7 @@ async def reset_db() -> None:
         if not built:
             _built_schema = await _schema_fingerprint(connection)
         await _stamp_test_schema(connection)
+    _ddl_seen = False
 
 
 _RESET_BATCH = 8
