@@ -251,6 +251,9 @@ _RATE_LIMITS: dict[str, dict] = {
     # account's keys; a batch of items is one request. Change this and the GetLeads.io line in
     # `_CONCURRENCY` together when the account's allowance changes.
     "getleadsio": {"limit": 500, "window_s": 60, "source": "policy"},
+    # treg's NewsCatcher key: 100 searches a second for each effort level, no shared cap, as
+    # `GET /news-api/subscription` reports (`requests_per_second`); 429 with Retry-After above it.
+    "newscatcher": {"limit": 100, "window_s": 1, "source": "policy"},
 }
 # Defaults `_RATE_LIMITS` used to carry. A stored policy still holding one of these exactly was
 # seeded from it, so `ensure_policies` moves it to the current default; any other value is an
