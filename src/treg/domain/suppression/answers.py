@@ -22,7 +22,8 @@ _PHONE_PARTS = ("phone", "mobile", "landline", "msisdn", "whatsapp", "e164", "fa
                 "directdial")  # anywhere in a key
 _PHONE_WORDS = frozenset({"tel", "cell", "dial", "sms", "mob"})  # only as a whole word of a key
 _SAID_PHONE = "\0phone"  # stands on a key path for a field beside it that says "phone"
-_KEYED_BY = re.compile(r"\s*(?:\S+@\S+\.\S+|\S*/in/\S+|\+?[\d\s().\-]{7,24})\s*", re.IGNORECASE)
+_KEY_MAX = 320  # longer than any email, profile URL or phone
+_PHONE_AS_KEY = re.compile(r"\s*(?:\+[\d\s().\-]+|\(\d+\)[\d\s.\-]+|\d+(?:\s+\d+)+)\s*")
 _SAYS = ("type", "kind", "label")
 _WRITTEN_PHONE = re.compile(r"\+[\s(]*\d|\d[\s()\-‐-―]+\d")
 _AFTER_PHONE_WORD = re.compile(
@@ -256,6 +257,17 @@ def _locate(root: list, reader: _Reader, listed: Callable[[str, str], bool],
     return out
 
 
+def _identifier_key(key: str) -> bool:
+    """Whether a key is an email, a LinkedIn profile URL or a phone written as one (`+`, brackets or
+    spaced groups); never a date, an id or a bare run of digits."""
+    if len(key) > _KEY_MAX:
+        return False
+    if _PHONE_AS_KEY.fullmatch(key):
+        return any(kind == "phone" for kind, _ in _identifiers(key, slug=False))
+    return ("@" in key or "/in/" in key.lower()) and any(
+        kind in ("email", "linkedin") for kind, _ in _identifiers(key, slug=False, phones=False))
+
+
 def _similar(items: list) -> bool:
     """Whether a list holds at least two objects, with similar keys over its first items."""
     first = items[:_SIMILAR_ITEMS]
@@ -297,16 +309,17 @@ class _Rows:
     def _map_rows(self, item: JsonObject) -> list | None:
         """The values of an object keyed by identifiers, when they are a list of similar objects."""
         if id(item) not in self._values:
-            values = [value for _, value in item]
-            self._values[id(item)] = values if (
-                all(_KEYED_BY.fullmatch(key) and (_DIGIT.search(key) is None or "@" in key or "/" in key
-                                                  or len(_DIGIT.findall(key)) >= PHONE_MIN) for key, _ in item)
-                and _similar(values)) else None
+            self._spend(len(item))
+            self._values[id(item)] = None
+            if len(item) > 1 and all(map(_identifier_key, (key for key, _ in item))):
+                values = [value for _, value in item]
+                if _similar(values):
+                    self._values[id(item)] = values
         return self._values[id(item)]
 
     def _names_people(self, items: list) -> bool:
         if id(items) not in self._named:
-            self._named[id(items)] = any(map(self._people.is_person, items))
+            self._named[id(items)] = self._people.two_people(items)
         return self._named[id(items)]
 
     def find(self, root: list, paths: list[Path]) -> set[Path] | str:
@@ -583,6 +596,8 @@ def skipped_phones(text: str, valid: Callable[[str], bool], *, most: int = 1000)
     reader = _Reader(frozenset(), False)
     seen: set[tuple[str, str]] = set()
     for _, keys, value, _ in _leaves(root):
+        if keys[-1:] == (_KEY,):
+            continue
         ways = reader.ways(keys, value)
         if (ways is not None and ways[1]) or value.lstrip()[:1] in ("{", "["):
             continue

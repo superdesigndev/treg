@@ -24,12 +24,9 @@ _SUBJECT_WORDS = frozenset({"entity", "entities", "person", "persons", "people",
                             "record"})
 
 _NAME_KEYS = ("fullname", "firstname", "lastname", "displayname", "personname")
-# Words before a name key that say the name is a person's: `contact_full_name`, not `page_display_name`.
-_PERSON_PREFIX = frozenset({
-    "profile", "contact", "person", "user", "member", "lead", "owner", "author", "sender", "recipient",
-    "candidate", "employee", "prospect", "creator", "speaker", "attendee", "applicant", "customer", "primary",
-    "legal", "preferred"})
-_NAME_PARTS = frozenset({"full", "first", "last", "display", "person", "name"})
+# The one word a name key may start with and still name a person: `contact_full_name`, not
+# `page_display_name`, `legal_full_name` or `owner_full_name`.
+_PERSON_PREFIX = ("profile", "contact")
 _MAYBE_NAME_KEYS = ("name", "author")  # may also name a company, a site or a contact label
 _HALF = re.compile(r"(.*)(?:first|last|given|family)name")
 _LABELS = frozenset({"work", "home", "personal", "business", "office", "email", "phone", "mobile",
@@ -106,7 +103,8 @@ class People:
         """Whether the string `value` under `key` names a person. `under`: an object above it is a
         company's, a place's or a job's."""
         folded = field_key(key)
-        sure = folded in _NAME_KEYS or folded.endswith(_NAME_KEYS) and key_words(key) - _NAME_PARTS <= _PERSON_PREFIX
+        sure = folded in _NAME_KEYS or any(
+            folded.endswith(name) and folded[:-len(name)] in _PERSON_PREFIX for name in _NAME_KEYS)
         maybe = folded in _MAYBE_NAME_KEYS
         wider = loose and (folded.endswith(_NAME_KEYS) or _HALF.fullmatch(folded) is not None)
         if not (sure or maybe or wider) or len(value) > _NAME_MAX or not any(map(str.isalpha, value)):
@@ -226,6 +224,18 @@ class People:
                 if isinstance(inner, JsonObject) and _name_key(key):
                     found |= self.own(inner, is_name=True)
         return {name for name in found if len(name) > 1} or found
+
+    def two_people(self, rows: list) -> bool:
+        """Whether at least two rows name people, and not the same one."""
+        first: set[Words] | None = None
+        for row in rows:
+            if not self.is_person(row) or not (found := self.all(row)):
+                continue
+            if first is None:
+                first = found
+            elif not any(_same(name, mine) for name in found for mine in first):
+                return True
+        return False
 
     def one_name(self, rows: list) -> bool:
         """Whether every row names someone, and all by the same name."""

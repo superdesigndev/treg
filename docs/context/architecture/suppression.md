@@ -213,12 +213,13 @@ does, when the tool's capability contains `.phone`, or when the answer is not JS
 number written as a phone: after a phone word (`Tel:415...`), with a `+`, in groups, or in a sentence.
 Any other number that stands alone, or is in a URL, is not read there, because answers are full of ids
 and links. Every JSON object key is read as a value under its object's key path: never as a bare
-LinkedIn name, and for phones where its object's values are. So `{"jane@acme.com": {...}}` names Jane.
+LinkedIn name, and for phones where its object's values are. So `{"jane@example.com": {...}}` names Jane.
 
 **Which row.** The item of the outermost list of similar objects that holds the value. The outermost,
 because its mistake removes too much; a nearer list may hold the parts of one person, and a person
 left without their email cannot be seen by a second scan. Every row that holds the value goes. An
-object of two or more members, each keyed by an email, a LinkedIn profile path or a phone, whose values
+object of two or more members, each keyed by an email, a LinkedIn profile URL or a phone written as one
+(with `+`, brackets or spaced groups; never a date, an id or a bare run of digits), whose values
 are similar objects, is such a list too: its member is the row, removed with its key.
 
 **When not to cut.** `answers.remove` is the whole rule: it finds the rows, removes them with every other
@@ -233,7 +234,7 @@ byte kept, and reads the result again. Each of these withholds the whole answer:
 | `repeated_key` | a key on the way to the value is repeated, so the position is not certain |
 | `too_deep` | the answer is nested more than 40 levels; checked first, whoever it names |
 | `too_much_work` | the scan passed `WORK_MAX` steps, counted and not timed, so load does not change the result |
-| `every_row` | no row would be left and the rows name different people, or a company tool's plain list would be left empty |
+| `every_row` | no row would be left and the rows do not all name the same person, or a company tool's plain list would be left empty |
 | `still_there` | a listed value is in the answer after the cut |
 | `left_over` | something else of a removed row is in the answer after the cut |
 
@@ -249,12 +250,13 @@ stays 0. When either condition fails the row rule runs as above. Other tools do 
 list of emails with no name is mostly one person's, and cutting one would leave the others.
 
 **The name test** (`names.py`). A row is a person when it, or an object inside it, has a field whose
-name is `full_name`, `first_name`, `last_name`, `display_name` or `person_name`, alone or after words
-that say it is a person's (`contact_full_name`, `profile_full_name`; not `page_display_name` or
-`company_full_name`), or a `name` or `author` of two words. A
+name is `full_name`, `first_name`, `last_name`, `display_name` or `person_name`, alone or after only
+`profile` or `contact` (`contact_full_name`, `profileFullName`; not `page_display_name`, `legal_full_name`
+or `owner_full_name`), or a `name` or `author` of two words. A
 value with a contact label in it (`Work`, `Home`, `Mobile`) is no name, and neither is a company's, a
-place's or a job's. A row that fails the test is still cut when another row of its list passes it:
-in a list of people, a nameless row is one of them. Above and beside the list the test is wider (`given_name`,
+place's or a job's. A row that fails the test is still cut when at least two other rows of its list pass
+it and name different people: in a list of people, a nameless row is one of them. One named row is not
+enough, because a person's own contact entries may name only that person once. Above and beside the list the test is wider (`given_name`,
 `name: {first, last}`, one word, an object under `account` or alone in its list), because there a match
 withholds; a plain `name` under `team`, `source` or the like is still no person there.
 
@@ -409,7 +411,7 @@ are tried, each value left is counted under `not_tried` instead of a category. N
 - An email in an SQL or LIKE string is read without its quotes and leading `%`, but a pattern
   that changes the address itself (`jane.d%@acme.com`, `_ane.doe@acme.com`) is not matched.
 - A LinkedIn member URN (`urn:li:...`) is not read as a slug; only the public profile handle is.
-- Identifiers in request headers and in JSON keys (not values) are not read. What treg adds itself is
+- Identifiers in request headers are not read. What treg adds itself is
   not read either: the injected credential, the ceiling parameter and the provider's fixed headers.
 - Archive answers, saved results and async results are not checked.
 - An own-tool or full-URL replay is not checked again, and neither is a hub tool's replay.
