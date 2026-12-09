@@ -714,6 +714,9 @@ class Settings(BaseSettings):
     platform_key_keenable: str = ""   # X-API-Key; $4/1,000-request package, 10 requests/s per organization
     platform_key_olostep: str = ""    # Bearer; prepaid credits, platform price $0.002/credit
     platform_key_crawl4ai: str = ""
+    # Warmkite (LinkedIn outreach): Bearer; per-team tenancy rides on `client_header` x-velu-client,
+    # so TREG_CLIENT_ID_SECRET must be set before this key serves anyone. Pay-per-use, no top-up.
+    platform_key_warmkite: str = ""
     platform_key_firecrawl: str = ""  # Bearer; Standard plan credits, priced at the public base-plan rate
     platform_key_scrapegraphai: str = ""  # SGAI-APIKEY; credit balance and bounded v2 web tools
     platform_key_spidercloud: str = ""   # Bearer; PAYG USD balance, only priced routes may use shared key
