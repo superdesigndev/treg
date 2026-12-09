@@ -989,7 +989,7 @@ async def _store(
         raise
     except TimeoutError:
         reason = "record_timeout"
-        _log.error("archive record_timeout for %s", endpoint_id)
+        _log.warning("archive record_timeout for %s", endpoint_id)
     except Exception:  # noqa: BLE001 - a lookup fault must degrade to a live call, never a 500
         reason = "record_failed"
         _log.error("archive recording dropped for %s", endpoint_id, exc_info=True)

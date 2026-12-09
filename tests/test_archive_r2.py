@@ -374,7 +374,7 @@ async def test_upload_precedes_pointer_and_call_does_not_wait(clients, r2, monke
 
 
 @pytest.mark.parametrize('phase', ['record_key_wait', 'record_sem_wait', 'record_db'])
-async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monkeypatch, phase):
+async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monkeypatch, phase, caplog):
     # The upstream answer and R2 object succeed even when archive indexing cannot finish.
     monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', .15)
     blocked = asyncio.Lock()
@@ -402,6 +402,8 @@ async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monke
     assert len(reports) == 1
     report = reports[0]
     assert report['drop_reason'] == 'record_timeout' and report['dropped'] is True
+    assert not [r for r in caplog.records if 'record_timeout' in r.getMessage() and r.levelname == 'ERROR']
+    assert [r for r in caplog.records if 'record_timeout' in r.getMessage()]
     assert report['failure_phase'] == phase
     assert report[phase + '_ms'] >= 40
     if phase != 'record_db':

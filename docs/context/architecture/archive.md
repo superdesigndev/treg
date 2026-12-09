@@ -544,7 +544,9 @@ Invariants:
   bodies or credentials.
 
 `archive_body_stored` and `archive_body_read` are best-effort completion events; `tool_called`
-never waits for archive work. Per-process counters reset on restart and are not fleet totals.
+never waits for archive work. A record timeout is expected shedding and logs a warning, not an
+error: its `archive_body_stored` event is the record. Per-process counters reset on restart and
+are not fleet totals.
 
 ## The running totals
 
