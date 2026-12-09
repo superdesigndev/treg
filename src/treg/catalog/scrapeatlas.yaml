@@ -1,0 +1,344 @@
+provider: scrapeatlas
+source:
+  docs: https://scrapeatlas.com/docs/
+  openapi: https://scrapeatlas.com/docs/openapi.json
+  curated: '2026-12-09'
+limits: "Default 120 requests a minute and 4 concurrent requests per account across all keys and platforms. Over a limit: 429 or 503 with Retry-After."
+pricing_url: https://scrapeatlas.com/#pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://scrapeatlas.com/#pricing', checked: '2026-12-09', confidence: documented}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  settle: {reported: {header: x-credits-charged, unit: credit}}
+  expect: {path: response.success, op: equals, value: true}
+endpoints:
+  # --- TikTok -----------------------------------------------------------------------------------
+  - id: scrapeatlas.tiktok.user.profile
+    added: '2026-12-09'
+    capability: tiktok.user.profile
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/profile
+    name: "TikTok user profile by handle or user ID"
+    summary: "Fetch a public TikTok user profile by handle or numeric user ID, returning identity, bio, verification status and follower, like and video counts"
+    input:
+      queryParams:
+        handle: {type: string, required: false, maxLength: 25, note: "TikTok username (1-24 characters; leading @ accepted); provide either handle or user_id", example: "tiktok"}
+        user_id: {type: string, required: false, note: "TikTok numeric user ID; provide either handle or user_id"}
+      note: "one of handle | user_id"
+    test_request:
+      queryParams: {handle: "tiktok"}
+    miss: {status: [404], means: "no public TikTok profile found for this handle or user ID (not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/tiktok/#tiktokProfile
+
+  - id: scrapeatlas.tiktok.video.detail
+    added: '2026-12-09'
+    capability: tiktok.video.detail
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/video
+    name: "TikTok video or photo post by URL"
+    summary: "Fetch metadata, author details, caption, music and engagement statistics for a public TikTok video or photo post by URL"
+    input:
+      queryParams:
+        url: {type: string, format: url, required: true, maxLength: 512, note: "TikTok video, photo or short redirect URL (tiktok.com/@handle/video/id, /photo/id, /t/code, vm.tiktok.com or vt.tiktok.com)", example: "https://www.tiktok.com/@stoolpresidente/video/7499229683859426602"}
+    test_request:
+      queryParams: {url: "https://www.tiktok.com/@stoolpresidente/video/7499229683859426602"}
+    miss: {status: [404], means: "TikTok video not found or removed (not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/tiktok/#tiktokVideo
+
+  - id: scrapeatlas.tiktok.search.videos
+    added: '2026-12-09'
+    capability: tiktok.search.videos
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/search/keyword
+    name: "Search TikTok videos by keyword"
+    summary: "Search public TikTok videos by keyword with optional sort order, publish-time window, region preference and cursor pagination"
+    input:
+      queryParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 100, note: "Search text (1-100 characters)", example: "coffee"}
+        cursor: {type: string, required: false, note: "Offset cursor from the previous response; send alongside that response's search_id"}
+        search_id: {type: string, required: false, note: "search_id from the first page; send with cursor to continue pagination"}
+        publish_time: {type: string, required: false, enum: [all-time, yesterday, this-week, this-month, last-3-months, last-6-months], note: "Filter videos by publish period", example: "all-time"}
+        sort_by: {type: string, required: false, enum: [relevance, most-liked, date-posted], note: "Sort order", example: "relevance"}
+        region: {type: string, required: false, note: "Two-letter uppercase ISO country preference (e.g. US)", example: "US"}
+        since: {type: string, required: false, note: "Earliest publication time to include (ISO 8601 or Unix seconds)"}
+        until: {type: string, required: false, note: "Latest publication time to stop before (ISO 8601 or Unix seconds; later than since)"}
+    test_request:
+      queryParams: {query: "coffee"}
+    bill: {miss: charged}
+    miss: {when: {path: response.item_list, op: empty}}
+    docs_url: https://scrapeatlas.com/docs/platforms/tiktok/#tiktokSearchKeyword
+
+  # --- Instagram --------------------------------------------------------------------------------
+  - id: scrapeatlas.instagram.user.profile
+    added: '2026-12-09'
+    capability: instagram.user.profile
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/profile
+    name: "Instagram user profile by handle or user ID"
+    summary: "Fetch a public Instagram profile by username or numeric user ID, returning bio, links, follower and following counts, verification and category"
+    input:
+      queryParams:
+        handle: {type: string, required: false, maxLength: 31, note: "Instagram username (1-30 characters; leading @ accepted); provide exactly one of handle or user_id", example: "nasa"}
+        user_id: {type: string, required: false, note: "Numeric Instagram user ID; provide exactly one of handle or user_id"}
+        trim: {type: boolean, required: false, note: "Return compact profile projection under mobile-API field names", example: false}
+      note: "exactly one of handle | user_id"
+    test_request:
+      queryParams: {handle: "nasa"}
+    miss: {status: [404], means: "no public Instagram profile found for this handle or user ID (not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/instagram/#instagramProfile
+
+  - id: scrapeatlas.instagram.user.posts
+    added: '2026-12-09'
+    capability: instagram.user.posts
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/user/posts
+    name: "Instagram user posts by handle"
+    summary: "List a public Instagram account's recent posts, reels, photos and carousels with captions, media URLs, engagement counts and cursor pagination"
+    input:
+      queryParams:
+        handle: {type: string, required: true, maxLength: 31, note: "Instagram username (leading @ accepted)", example: "nasa"}
+        next_max_id: {type: string, required: false, note: "Opaque pagination cursor from the previous response"}
+        trim: {type: boolean, required: false, note: "Return compact item fields", example: false}
+        since: {type: string, required: false, note: "Earliest publication time to include (ISO 8601 or Unix seconds)"}
+        until: {type: string, required: false, note: "Latest publication time to stop before (ISO 8601 or Unix seconds)"}
+    test_request:
+      queryParams: {handle: "nasa"}
+    bill: {miss: charged}
+    miss: {status: [404], means: "Instagram account not found (not_found, 0 credits)", ok_when: {path: response.items, op: empty}}
+    docs_url: https://scrapeatlas.com/docs/platforms/instagram/#instagramUserPosts
+
+  # --- YouTube ----------------------------------------------------------------------------------
+  - id: scrapeatlas.youtube.channel.profile
+    added: '2026-12-09'
+    capability: youtube.channel.profile
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/channel
+    name: "YouTube channel profile by handle, ID or URL"
+    summary: "Fetch a public YouTube channel's metadata, subscriber, video and view counts, description, join date, links, avatar and banner"
+    input:
+      queryParams:
+        handle: {type: string, required: false, maxLength: 64, note: "YouTube channel handle (leading @ accepted); provide one of handle, channelId, url or forUsername", example: "GoogleDevelopers"}
+        channelId: {type: string, required: false, note: "YouTube channel ID starting with UC"}
+        url: {type: string, format: url, required: false, maxLength: 2048, note: "YouTube channel URL (/channel/UC..., /@handle, /user/name or /c/name)"}
+        forUsername: {type: string, required: false, note: "Legacy YouTube username"}
+      note: "one of handle | channelId | url | forUsername"
+    test_request:
+      queryParams: {handle: "GoogleDevelopers"}
+    miss: {status: [404], means: "YouTube channel not found (not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/youtube/#youtubeChannel
+
+  - id: scrapeatlas.youtube.video.detail
+    added: '2026-12-09'
+    capability: youtube.video.detail
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/video
+    name: "YouTube video or Short by URL or ID"
+    summary: "Fetch full metadata for a YouTube video or Short including title, description, views, likes, comments, duration, chapters, caption tracks and channel details"
+    input:
+      queryParams:
+        url: {type: string, required: true, maxLength: 2048, note: "YouTube video or Short URL (youtube.com/watch?v=..., youtu.be/..., /shorts/..., /live/...) or bare 11-character video ID", example: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+        language: {type: string, required: false, note: "Optional BCP-47 language code sent as Accept-Language (e.g. en, es, pt-BR)", example: "en"}
+    test_request:
+      queryParams: {url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    miss: {status: [404], means: "YouTube video not found or unavailable (not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/youtube/#youtubeVideo
+
+  - id: scrapeatlas.youtube.search.videos
+    added: '2026-12-09'
+    capability: youtube.search.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/search
+    name: "Search YouTube videos, Shorts and channels"
+    summary: "Search YouTube by keyword with filters for content type, upload date, duration, sort order, region and continuation pagination"
+    input:
+      queryParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, note: "Search query (1-500 characters)", example: "google developers"}
+        type: {type: string, required: false, enum: [videos, shorts, channels, playlists], note: "Restrict results to one type; default returns mixed results", example: "videos"}
+        uploadDate: {type: string, required: false, enum: [last_hour, today, this_week, this_month, this_year], note: "Rolling upload-date window"}
+        sortBy: {type: string, required: false, enum: [relevance, popular], note: "relevance (default) or popular"}
+        duration: {type: string, required: false, enum: [under_3_min, between_3_and_20_min, over_20_min], note: "Video length filter (implies type=videos)"}
+        region: {type: string, required: false, note: "Two-letter uppercase ISO country code (default US)", example: "US"}
+        continuationToken: {type: string, required: false, note: "Continuation token from the previous response"}
+        includeExtras: {type: boolean, required: false, default: false, note: "Enrich listed videos with exact views, likes, comment counts, publish dates and durations"}
+        extrasDetail: {type: string, required: false, enum: [full, player], note: "full (default) or player (omits comment counts); requires includeExtras=true"}
+        since: {type: string, required: false, note: "Earliest publication time to include (ISO 8601 or Unix seconds)"}
+        until: {type: string, required: false, note: "Latest publication time to stop before (ISO 8601 or Unix seconds)"}
+    test_request:
+      queryParams: {query: "google developers", type: "videos"}
+    bill: {miss: charged}
+    miss: {when: [{path: response.videos, op: empty}, {path: response.shorts, op: empty}, {path: response.channels, op: empty}, {path: response.playlists, op: empty}]}
+    docs_url: https://scrapeatlas.com/docs/platforms/youtube/#youtubeSearch
+
+  # --- X (Twitter) ------------------------------------------------------------------------------
+  - id: scrapeatlas.x.user.profile
+    added: '2026-12-09'
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/twitter/profile
+    name: "X (Twitter) user profile by handle"
+    summary: "Fetch a public X (Twitter) user profile by handle, returning display name, bio, verification status, location, join date and follower, following and post counts"
+    input:
+      queryParams:
+        handle: {type: string, required: true, maxLength: 16, note: "X handle (1-15 letters, digits or underscores; leading @ accepted)", example: "NASA"}
+    test_request:
+      queryParams: {handle: "NASA"}
+    miss: {status: [404], means: "X account not found or suspended (not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/twitter/#twitterProfile
+
+  - id: scrapeatlas.x.user.posts
+    added: '2026-12-09'
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/twitter/user-tweets
+    name: "X (Twitter) user posts by handle"
+    summary: "List a public X (Twitter) user's recent tweets with text, timestamps, view and engagement counts, media and quoted posts"
+    input:
+      queryParams:
+        handle: {type: string, required: true, maxLength: 16, note: "X handle (1-15 letters, digits or underscores; leading @ accepted)", example: "NASA"}
+        sort: {type: string, required: false, enum: [latest, ranked], note: "latest (default) or ranked", example: "latest"}
+        trim: {type: boolean, required: false, note: "Return compact tweet objects", example: false}
+        since: {type: string, required: false, note: "Earliest publication time to include (ISO 8601 or Unix seconds)"}
+        until: {type: string, required: false, note: "Latest publication time to stop before (ISO 8601 or Unix seconds)"}
+    test_request:
+      queryParams: {handle: "NASA"}
+    bill: {miss: charged}
+    miss: {status: [404], means: "X account not found (not_found, 0 credits)", ok_when: {path: response.tweets, op: empty}}
+    docs_url: https://scrapeatlas.com/docs/platforms/twitter/#twitterUserTweets
+
+  # --- Reddit -----------------------------------------------------------------------------------
+  - id: scrapeatlas.reddit.subreddit.posts
+    added: '2026-12-09'
+    capability: reddit.subreddit.posts
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /v1/reddit/subreddit
+    name: "Reddit subreddit posts by name"
+    summary: "List posts from a public subreddit with sort order, timeframe, date-window bounds and cursor pagination"
+    input:
+      queryParams:
+        subreddit: {type: string, required: true, note: "Subreddit name without r/ (2-21 letters, digits or underscores)", example: "webdev"}
+        sort: {type: string, required: false, enum: [best, hot, new, top, rising], default: new, note: "Sort order", example: "top"}
+        timeframe: {type: string, required: false, enum: [all, day, week, month, year], default: all, note: "Time window for top sorting", example: "week"}
+        after: {type: string, required: false, maxLength: 5000, note: "Pagination cursor from the previous response's after field"}
+        trim: {type: boolean, required: false, default: false, note: "Return compact post fields"}
+        since: {type: string, required: false, note: "Earliest publication time to include (ISO 8601 or Unix seconds)"}
+        until: {type: string, required: false, note: "Latest publication time to stop before (ISO 8601 or Unix seconds)"}
+    test_request:
+      queryParams: {subreddit: "webdev", sort: "top", timeframe: "week"}
+    bill: {miss: charged}
+    miss: {status: [404], means: "subreddit not found or private (0 credits)", ok_when: {path: response.posts, op: empty}}
+    docs_url: https://scrapeatlas.com/docs/platforms/reddit/#redditPosts
+
+  - id: scrapeatlas.reddit.search.posts
+    added: '2026-12-09'
+    capability: reddit.search.posts
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /v1/reddit/search
+    name: "Search Reddit posts or comments"
+    summary: "Search across all of Reddit for public posts or comments matching a keyword query with sort, timeframe, exact-match and pagination options"
+    input:
+      queryParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, note: "Search query (1-500 characters)", example: "sourdough"}
+        filter: {type: string, required: false, enum: [posts, comments], default: posts, note: "Search posts (default) or comments", example: "posts"}
+        sort: {type: string, required: false, enum: [relevance, new, top, comment_count], default: relevance, note: "Sort order", example: "relevance"}
+        timeframe: {type: string, required: false, enum: [all, hour, day, week, month, year], default: all, note: "Time window", example: "month"}
+        exact_match: {type: boolean, required: false, default: false, note: "Keep only items whose own text matches every query word or quoted phrase"}
+        after: {type: string, required: false, maxLength: 5000, note: "Pagination cursor from the previous response's after field"}
+        trim: {type: boolean, required: false, default: false, note: "Return compact item fields"}
+        since: {type: string, required: false, note: "Earliest publication time to include (ISO 8601 or Unix seconds)"}
+        until: {type: string, required: false, note: "Latest publication time to stop before (ISO 8601 or Unix seconds)"}
+    test_request:
+      queryParams: {query: "sourdough", filter: "posts", sort: "relevance", timeframe: "month"}
+    bill: {miss: charged}
+    miss: {when: {path: response.posts, op: empty}}
+    docs_url: https://scrapeatlas.com/docs/platforms/reddit/#redditGlobalSearch
+
+  # --- LinkedIn ---------------------------------------------------------------------------------
+  - id: scrapeatlas.linkedin.user.profile
+    added: '2026-12-09'
+    capability: linkedin.user.profile
+    platform: linkedin
+    scope: any_account
+    method: GET
+    path: /v1/linkedin/profile
+    name: "LinkedIn public profile by URL"
+    people_data: true
+    summary: "Fetch a public LinkedIn member profile by URL, returning name, location, follower count, bio, work experience, education, certifications and recent posts"
+    input:
+      queryParams:
+        url: {type: string, format: url, required: true, maxLength: 500, note: "Public LinkedIn profile URL (e.g. https://www.linkedin.com/in/satyanadella)", example: "https://www.linkedin.com/in/satyanadella"}
+    test_request:
+      queryParams: {url: "https://www.linkedin.com/in/satyanadella"}
+    miss: {status: [403, 404], means: "LinkedIn profile not found or hidden from logged-out visitors (403 restricted / 404 not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/linkedin/#linkedinProfile
+
+  - id: scrapeatlas.linkedin.company.profile
+    added: '2026-12-09'
+    capability: linkedin.company.profile
+    platform: linkedin
+    scope: any_account
+    method: GET
+    path: /v1/linkedin/company
+    name: "LinkedIn company page by URL"
+    people_data: false
+    summary: "Fetch a public LinkedIn company page by URL, returning name, description, website, industry, employee count, headquarters, founded year, funding, specialties and recent posts"
+    input:
+      queryParams:
+        url: {type: string, format: url, required: true, maxLength: 500, note: "Public LinkedIn company URL (e.g. https://www.linkedin.com/company/stripe)", example: "https://www.linkedin.com/company/stripe"}
+    test_request:
+      queryParams: {url: "https://www.linkedin.com/company/stripe"}
+    miss: {status: [404], means: "LinkedIn company page not found (not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/linkedin/#linkedinCompany
+
+  # --- Meta Ad Library --------------------------------------------------------------------------
+  - id: scrapeatlas.meta-ads.library.search
+    added: '2026-12-09'
+    capability: meta-ads.library.search
+    platform: meta-ads
+    scope: any_account
+    method: GET
+    path: /v1/facebook/adLibrary/search/ads
+    name: "Search Meta Ad Library by keyword"
+    people_data: false
+    summary: "Search publicly running ads in the Meta Ad Library by keyword or advertiser name with country, status, media type, language, date-range and cursor filters"
+    input:
+      queryParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 4096, note: "Keyword or advertiser name", example: "nike"}
+        search_type: {type: string, required: false, enum: [keyword_unordered, keyword_exact_phrase], default: keyword_unordered, note: "Unordered keyword match (default) or exact phrase"}
+        ad_type: {type: string, required: false, enum: [all, political_and_issue_ads], default: all, note: "Ad category filter"}
+        country: {type: string, required: false, default: ALL, note: "Two-letter uppercase ISO country code or ALL (default)", example: "US"}
+        status: {type: string, required: false, enum: [ALL, ACTIVE, INACTIVE], default: ACTIVE, note: "Ad delivery status filter", example: "ACTIVE"}
+        media_type: {type: string, required: false, enum: [ALL, IMAGE, VIDEO, MEME, IMAGE_AND_MEME, NONE], default: ALL, note: "Creative media format filter"}
+        sort_by: {type: string, required: false, enum: [total_impressions, relevancy_monthly_grouped], default: total_impressions, note: "Sort order"}
+        language: {type: string, required: false, note: "Optional two-letter content language code (e.g. en)"}
+        start_date: {type: string, format: date, required: false, note: "Start date filter (YYYY-MM-DD)"}
+        end_date: {type: string, format: date, required: false, note: "End date filter (YYYY-MM-DD, on or after start_date)"}
+        trim: {type: boolean, required: false, note: "Return compact ad projection while keeping creative snapshots and regional transparency"}
+        cursor: {type: string, required: false, note: "Opaque continuation cursor from the previous response"}
+    test_request:
+      queryParams: {query: "nike", country: "US", status: "ACTIVE"}
+    bill: {miss: charged}
+    miss: {when: {path: response.ads, op: empty}}
+    docs_url: https://scrapeatlas.com/docs/platforms/meta-ads/#metaAdsSearchGet
