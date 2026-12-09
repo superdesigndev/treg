@@ -23,8 +23,8 @@ Everything else in this file is guidance; these are the contract, and they win o
 1. A team's own key always wins over treg's, is never metered, and is never routed or overflowed,
    with three exceptions. The own-key fallback, on by default (`own_key_fallback` in the team's
    settings; `TREG_OWN_KEY_FALLBACK=false` turns it off for all): a root catalog call the team's own
-   key fails for money, allowance or authorization is sent once more as a separate metered child
-   (`{call_ref}:fallback`) on treg's key, relayed unaltered and marked
+   key fails (401, 402, 403, 429, or read as out of money or allowance) is sent once more as a
+   separate metered child (`{call_ref}:fallback`) on treg's key, relayed unaltered and marked
    `X-Treg-Served-Via: own-key-fallback`. The own-key credit hold, off by default
    (`TREG_OWN_KEY_CREDIT_HOLD_S`): after a streak of out-of-credit answers on one own key for one
    endpoint, treg answers that key's next calls there itself with a typed 402, before sending. The
@@ -57,9 +57,11 @@ Everything else in this file is guidance; these are the contract, and they win o
      reserializes the body: never use it with an upstream that signs or hashes the raw body.
    - To the answer: injected credentials the provider echoes are masked, always in an error body
      and in any other answer only on a row marked `echoes_credential`. On an unmarked row a 2xx
-     that quotes a credential is relayed and stored as received; marking the row is the remedy.
-     Also: platform tokens (`issued_token`) on an end user's connection are masked; upstream copies
-     of treg's own `X-Treg-*` headers are removed; the reported-charge member is removed behind
+     that quotes a credential reaches the caller as received and, on treg's key, is archived as
+     received (stored copies are masked when read); marking the row is the remedy. Also: platform
+     tokens (`issued_token`) on an end user's connection are masked; upstream copies of treg's own
+     `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State` and
+     `X-Treg-Routed-Tool` are removed; the reported-charge member is removed behind
      `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying treg's account
      is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
      A team's own key is relayed unchanged.
@@ -105,7 +107,7 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
 |---|---|---|
 | `routers/` | HTTP and MCP translation in, response shape out | business rules, query orchestration, money |
 | `application/` | use-case sequencing, transaction boundaries, compensation, cross-domain composition | empty wrappers around one-domain CRUD |
-| `domain/` | rules explainable and testable alone, one package per subsystem under `src/treg/domain/` | routers, application, concrete SDKs |
+| `domain/` | rules explainable and testable alone, by subsystem under `src/treg/domain/` | routers, application, concrete SDKs |
 | `infra/` | DB engine and sessions, crypto, upstream relay and SSRF, ratestore, the shared key-value store, email, Stripe | decisions |
 
 - Domains do not import each other, with four sanctioned edges: `governance -> identity`,
@@ -137,9 +139,10 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
   says what it owns.
 - **The call runtime is self-contained.** `src/treg/application/call/` depends on no management
   code (routes, login, OAuth consent, Stripe top-up), reads only membership, deny rules,
-  credentials, catalog prices, balances and the people opt-out list, and writes only what
-  `tests/test_call_architecture.py` allowlists. Extend the test's allowlist in the same PR as any
-  new write, and expect the reviewer to ask why.
+  credentials, catalog prices, balances and the people opt-out list (plus, when a policy extension
+  asks `call_admission`, the team's first owner and whether it ever bought credit), and writes
+  only what `tests/test_call_architecture.py` allowlists. Extend the test's allowlist in the same
+  PR as any new write, and expect the reviewer to ask why.
 - **The tool hub** (`application/hub/`, behind `TREG_HUB_ENABLED`) runs a maker's recipe as ordinary
   calls, each step through `execute_call` under its own hold; the seller's price settles to the
   maker through `money.settle_to_in_transaction`, the only cross-team money movement. A script runs
@@ -229,8 +232,8 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
 
 ## Working agreement
 
-- Conventional Commits (`feat(scope): ...`, `fix: ...`, `docs: ...`); one logical change per
-  commit; the PR says what changed and why and names the fragments it updated.
+- Keep the suite green. Conventional Commits (`feat(scope): ...`, `fix: ...`, `docs: ...`); one
+  logical change per commit; the PR says what changed and why and names the fragments it updated.
 - **Comments only for external constraints and public contracts**: behavior a vendor, platform
   or protocol forces on us, or a public API contract. History goes in the commit message, an
   invariant goes in a test, design goes in `docs/context` (`.agents/skills/code-quality`).
@@ -286,6 +289,7 @@ chooses only in the two disclosed cases of non-negotiable 4.
 
 ## Code Review Rules
 
+- Look for security issues.
 - This repository is public: flag anything the Public repository section says must not be
   committed.
 - Skip speculative edge cases: report a bug only with a concrete path real usage can hit.
