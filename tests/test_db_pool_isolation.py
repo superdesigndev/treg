@@ -120,6 +120,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call_usage_rollup.py": {API},
     # Runs only inside `treg-worker tagspend rollup`; same reasoning as `worker.py`.
     "application/tag_spend_rollup.py": {API},
+    "application/db_watch.py": {API},  # scheduled worker only
     # `refresh` runs only inside `treg-worker rankings refresh`; the page reads one saved row.
     "application/rankings.py": {API},
     # Short reads and single writes per request, each closed before any picture storage I/O; the

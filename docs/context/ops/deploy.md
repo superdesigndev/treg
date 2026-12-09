@@ -14,6 +14,7 @@ sources:
   - src/treg/alembic/versions/0035_default_key_generation.py
   - src/treg/alembic/versions/0036_activity_key_indexes.py
   - src/treg/worker.py
+  - src/treg/application/db_watch.py
   - src/treg/web/selfhost.sh
   - src/treg/config.py
   - src/treg/infra/db.py
@@ -690,7 +691,7 @@ into a restart.
 ## Worker commands
 
 `treg-worker` (console script in the `[server]` extra) hosts scheduled commands without importing
-the database stack into the light `treg` CLI. Each calls `verify_db()` first and needs only its own
+the database stack into the light `treg` CLI. Each calls `verify_db()` first unless noted and needs only its own
 job's credentials. `treg-worker --help` lists them; what follows is what a scheduler must know.
 
 Unlike active commands, `treg-worker compare collect` remains a compatibility no-op: it accepts
@@ -747,6 +748,11 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
   set. A run reads the replica when the read database URL is set and prints one JSON line of counts
   per step.
+- **`db long-queries`** prints one JSON line: `longest_s` (0 when none) and the client statements
+  running longer than `--min-seconds`. Run it every minute against the primary and alert on
+  `longest_s`: PostgreSQL logs a slow statement only when it ends, and one long read can use up the
+  disk's IOPS and stall every commit before then. It skips `verify_db()`, so it also runs mid-release.
+  Its role must see other roles' sessions (superuser or `pg_read_all_stats`), or it misses them.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are

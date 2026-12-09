@@ -15,6 +15,7 @@
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
     treg-worker tagspend rollup [--max-days 40]      # roll closed days of settled tag spend into per-tag daily sums
+    treg-worker db long-queries [--min-seconds 120]  # statements still running on the database (every minute)
     treg-worker showcase activity                    # add new calls to the /showcase activity rows (hourly)
     treg-worker rankings refresh                     # rebuild the public /rankings boards from the day stats (hourly)
     treg-worker media sweep                          # delete public pictures nothing uses any more (daily)
@@ -528,6 +529,14 @@ async def _tagspend_rollup(args) -> int:
 
     await verify_db()
     print(json.dumps(await refresh(max_days=args.max_days), sort_keys=True))
+    return 0
+
+
+async def _db_long_queries(args) -> int:
+    from .application.db_watch import long_queries
+
+    found = await long_queries(args.min_seconds)
+    print(json.dumps({"longest_s": found[0]["seconds"] if found else 0, "long_queries": found}))
     return 0
 
 
@@ -1110,6 +1119,11 @@ def main(argv: list[str] | None = None) -> int:
     trollup.add_argument("--max-days", type=_positive_int, default=40,
                          help="days to roll up in one run; the next run resumes from the cursor")
     trollup.set_defaults(fn=_tagspend_rollup)
+    dbp = sub.add_parser("db", help="database health")
+    dbsub = dbp.add_subparsers(dest="cmd", required=True)
+    longq = dbsub.add_parser("long-queries", help="print the client statements still running after --min-seconds")
+    longq.add_argument("--min-seconds", type=float, default=120.0)
+    longq.set_defaults(fn=_db_long_queries)
     bill = sub.add_parser("billing", help="prepaid balance top-ups")
     billsub = bill.add_subparsers(dest="cmd", required=True)
     breconcile = billsub.add_parser("reconcile", help="check every top-up Stripe collected against the ledger")
