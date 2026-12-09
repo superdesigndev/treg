@@ -8,7 +8,10 @@ walks every URL it publishes rather than spot-checking, and the host tests asser
 
 from __future__ import annotations
 
+import html as _html
+import json
 import re
+from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -160,7 +163,7 @@ _TEMPLATED_PATHS = sorted(
     {path for path, _, _ in _SITEMAP_PAGES}
     | {f"/use-cases/{slug}" for slug in _USE_CASES}
     | {"/robots.txt", "/skill.md", "/llms.txt", "/.well-known/skills/treg/SKILL.md", "/integrate.md",
-       "/tutorial.md", "/quickstart.md", "/contact", "/help"})
+       "/tutorial.md", "/quickstart.md", "/vendor-listing", "/contact", "/help"})
 
 
 async def test_no_page_ships_an_unsubstituted_base(clients: AsyncClient):
@@ -203,3 +206,141 @@ async def test_grok_bot_redirects_to_grokbot(clients: AsyncClient):
     r = await clients.get("/agents/grok-bot.md", follow_redirects=False)
     assert r.status_code == 301
     assert r.headers["location"] == "/grokbot"
+
+
+# ----------------------------------------------------------------------- Day-1 SEO & AEO guards
+
+
+async def test_compare_hub_serves_markdown_twin(clients: AsyncClient):
+    from treg import compare_pages as cp
+
+    base = _base()
+    hub = await clients.get("/compare")
+    assert hub.status_code == 200
+    assert f'<link rel="alternate" type="text/markdown" href="{base}/compare.md"/>' in hub.text
+
+    md = await clients.get("/compare.md")
+    assert md.status_code == 200
+    assert md.headers["content-type"].startswith("text/markdown")
+    assert md.headers.get("x-robots-tag") == "noindex"
+    assert md.text.startswith("# How treg compares")
+    for key in cp.COMPETITORS:
+        assert f"{base}/compare/{cp.page_slug(key)}.md" in md.text, key
+
+
+@pytest.mark.parametrize("path, alt_path", [
+    ("/tutorial", "/tutorial.md"),
+    ("/rea-growth", "/rea-growth.md"),
+    ("/", "/llms.txt"),
+    ("/?home=v2", "/llms.txt"),
+])
+async def test_markdown_alternate_links_exist_and_resolve(clients: AsyncClient, path: str, alt_path: str):
+    base = _base()
+    page = await clients.get(path)
+    assert page.status_code == 200, path
+    expected = f'<link rel="alternate" type="text/markdown" href="{base}{alt_path}"/>'
+    assert expected in page.text, path
+    alt = await clients.get(alt_path)
+    assert alt.status_code == 200, alt_path
+
+
+@pytest.mark.parametrize("path, expected_h1", [
+    ("/rea-seo", "Reverse Engineer Any Brand's SEO"),
+    ("/people-search", "Claude for people search."),
+    ("/aeo", "The AEO workflow for Claude Code, Codex, OpenClaw and Hermes"),
+    ("/ai-seo", "The AI SEO playbook with Claude Code"),
+    ("/leads-signals", "Claude for Monitor Leads Signal"),
+    ("/tutorial", "Hands-on treg tutorial: search, price, and call agent tools"),
+    ("/?home=v2", "One API to supercharge your agent"),
+])
+async def test_pre_js_h1_is_single_and_cleanly_spaced(clients: AsyncClient, path: str, expected_h1: str):
+    r = await clients.get(path)
+    assert r.status_code == 200, path
+    h1s = re.findall(r"<h1\b[^>]*>(.*?)</h1>", r.text, re.S | re.I)
+    assert len(h1s) == 1, (path, len(h1s))
+    plain = " ".join(_html.unescape(re.sub(r"<[^>]+>", "", h1s[0])).split())
+    assert plain == expected_h1, (path, plain)
+
+
+async def test_tutorial_pre_js_ssr_has_sections_and_links(clients: AsyncClient):
+    r = await clients.get("/tutorial")
+    assert r.status_code == 200
+    assert "<h2" in r.text
+    for href in ("/catalog", "/docs", "/pricing", "/tutorial.md", "/llms.txt"):
+        assert f'href="{href}"' in r.text, href
+
+
+@pytest.mark.parametrize("path, required_types", [
+    ("/tutorial", {"TechArticle", "BreadcrumbList"}),
+    ("/aeo", {"TechArticle", "SoftwareApplication", "BreadcrumbList"}),
+    ("/rea-seo", {"TechArticle", "SoftwareApplication", "BreadcrumbList"}),
+    ("/rea-growth", {"TechArticle", "SoftwareApplication", "BreadcrumbList"}),
+    ("/people-search", {"SoftwareApplication", "BreadcrumbList"}),
+    ("/leads-signals", {"SoftwareApplication", "BreadcrumbList"}),
+])
+async def test_pillar_pages_emit_valid_json_ld(clients: AsyncClient, path: str, required_types: set[str]):
+    base = _base()
+    html = (await clients.get(path)).text
+    raw_blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+    assert raw_blocks, path
+    blocks = [json.loads(b) for b in raw_blocks]
+    types = {b.get("@type") for b in blocks}
+    assert required_types <= types, (path, types)
+    for block in blocks:
+        serialized = json.dumps(block)
+        assert "{BASE}" not in serialized, path
+        if block.get("@type") in ("TechArticle", "SoftwareApplication"):
+            assert block["url"] == f"{base}{path}"
+            assert block["publisher"] == {"@type": "Organization", "name": "Treg", "url": f"{base}/"}
+
+
+@pytest.mark.parametrize("path", ["/rea-seo", "/rea-growth", "/tutorial"])
+async def test_pillar_pages_carry_valid_og_image(clients: AsyncClient, path: str):
+    html = (await clients.get(path)).text
+    match = re.search(r'<meta property="og:image" content="([^"]+)"', html)
+    assert match, path
+    img_url = match.group(1)
+    assert img_url.startswith(_base() + "/"), (path, img_url)
+    rel = urlsplit(img_url).path
+    r = await clients.get(rel)
+    assert r.status_code == 200, (path, rel)
+    assert r.headers["content-type"].startswith("image/"), (path, rel)
+
+
+async def test_sitemap_populates_lastmod_and_excludes_plain_vendor_listing(clients: AsyncClient):
+    xml = (await clients.get("/sitemap.xml")).text
+    root = ET.fromstring(xml)
+    urls = list(root.findall(f"{SITEMAP_NS}url"))
+    assert len(urls) > 100
+    missing = []
+    bad = []
+    locs = []
+    for u in urls:
+        loc = u.findtext(f"{SITEMAP_NS}loc") or ""
+        lm = u.findtext(f"{SITEMAP_NS}lastmod")
+        locs.append(loc)
+        if not lm:
+            missing.append(loc)
+        elif not re.fullmatch(r"\d{4}-\d{2}-\d{2}", lm):
+            bad.append((loc, lm))
+    assert not missing, f"{len(missing)} sitemap URLs missing <lastmod>: {missing[:5]}"
+    assert not bad, bad
+    assert f"{_base()}/vendor-listing" not in locs
+    assert (await clients.get("/vendor-listing")).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/docs", "/aeo", "/rea-growth", "/leads-signals", "/tutorial", "/rea-seo"])
+async def test_meta_descriptions_fit_serp_limit(clients: AsyncClient, path: str):
+    html = (await clients.get(path)).text
+    match = re.search(r'<meta name="description" content="([^"]*)"', html)
+    assert match, path
+    desc = _html.unescape(match.group(1))
+    assert 50 <= len(desc) <= 155, (path, len(desc), desc)
+
+
+async def test_hub_cross_links_cover_claude_setup_and_follower_analysis(clients: AsyncClient):
+    claude = (await clients.get("/agents/claude")).text
+    assert 'href="/connectors/claude"' in claude
+    assert 'href="/plugins/claude"' in claude
+    use_cases = (await clients.get("/use-cases")).text
+    assert 'href="/follower-analysis"' in use_cases
