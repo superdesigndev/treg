@@ -151,6 +151,7 @@ async def test_flusher_reuses_one_tcp_connection_across_batches(enabled, monkeyp
     try:
         monkeypatch.setattr(get_settings(), "posthog_host", f"http://127.0.0.1:{server.server_port}", raising=False)
         monkeypatch.setattr(analytics, "_FLUSH_INTERVAL_S", 0.0)
+        monkeypatch.setenv("NO_PROXY", "*")
         for i in range(1200):
             analytics.capture("a@b.c", "tool_called", {"i": i})
         assert analytics._flusher is not None
