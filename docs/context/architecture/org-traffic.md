@@ -56,7 +56,7 @@ direct `/hub/run`, provider-resource, arena and background work are out of scope
 
 A child attempt has no request line of its own, so a vendor failing only behind a route would be
 invisible to anything that reads these logs. `service._audit` therefore emits one `call_child`
-line for a catalog child (any `call_ref` with a step: `:rN`, `:v`, `:pN`, `:sN`, `:sN.M` for a
+line for a catalog child (any `call_ref` with a step: `:rN`, `:v`, `:v2`, `:pN`, `:sN`, `:sN.M` for a
 `for_each` item) whose request left for the vendor and was not refused by treg, and that got 5xx,
 401, 402, 403, 418 or 429. "Left" is `CallContext.reached_provider`, set by the relay's `ON_SEND`,
 except after an `httpx.PoolTimeout`: `ON_SEND` fires before httpx takes a connection-pool slot,

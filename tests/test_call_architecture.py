@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from treg import archive, archive_bodies
-from treg.application import billing, asynctasks as task_app, compare as compare_app
+from treg.application import billing, asynctasks as task_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
 from treg.application.call import (
@@ -49,6 +49,10 @@ _DATAPLANE_DERIVED_WRITES = {
     "auto_topup_task": (
         (reserve._platform_reserve, "billing.maybe_schedule_autotopup"),
         (billing.maybe_schedule_autotopup, "loop.create_task"),
+    ),
+    "end_user_call_slot": (
+        (service._execute_call, "take_end_user_slot"),
+        (authorize.take_end_user_slot, "end_user_rules.take_call_slot"),
     ),
     "public_demo_ratestore_hit": (
         (authorize.authorize_call, "publicdemo_policy.enforce_public_demo_ip_cap"),
@@ -105,6 +109,10 @@ _DATAPLANE_DERIVED_WRITES = {
     ),
     "async_resource_ownership": (
         (service._execute_call, "async_task_app.remember_platform_resources"),
+    ),
+    # Which end user a job id was given to, on every tier: only they may read the job.
+    "end_user_job_ownership": (
+        (service._remember_end_user_jobs, "async_task_app.remember_end_user_jobs"),
     ),
     # `/tasks/{call_id}` follows the task an async answer names for the team that made the call, on
     # every tier: a team's own key has no hold and no AsyncTaskRecord, and a routed caller holds
@@ -225,13 +233,6 @@ _DATAPLANE_DERIVED_WRITES = {
         (call_allowance.finish, "store.clear_call_in_flight"),
         (call_allowance._ChargeWriter.release_mark, "clear_calls_in_flight"),
     ),
-    # A successful routed answer that samples in for a pairwise comparison leaves a short-lived
-    # marker holding the caller's input in the shared store (one bounded write, no database); the
-    # hourly worker reads it.
-    "comparison_marker": (
-        (service._execute_call, "compare_app.mark_eligible"),
-        (compare_app.mark_eligible, "store.set_text"),
-    ),
     # A refusal for the balance that the database confirmed leaves a self-expiring per-team
     # mark in the shared store (one bounded write, no database), which answers the team's next
     # refusals before the money queue; every balance increase clears it once it is committed.
@@ -256,6 +257,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "money_admission_lease",
     "archive_body_object",
     "auto_topup_task",
+    "end_user_call_slot",
     "public_demo_ratestore_hit",
     "first_call_adconversion_outbox",
     "lazy_stale_hold_reap",
@@ -266,6 +268,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "overflow_budget_reservation",
     "async_result_ownership",
     "async_resource_ownership",
+    "end_user_job_ownership",
     "call_task_record",
     "provider_resource_ownership",
     "member_daily_cap_slot",
@@ -278,7 +281,6 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "allowance_counter",
     "allowance_hold_refill",
     "allowance_call_charge",
-    "comparison_marker",
     "allowance_in_flight_mark",
     "empty_balance_mark",
     "own_key_credit_mark",
@@ -339,13 +341,11 @@ _DERIVED_WRITE_FILES = {
     },
     _SRC / "domain" / "capacity" / "rate_observe.py": {"provider_rate.admit", "provider_rate.release"},
     _SRC / "infra" / "provider_rate.py": {"store.rate_window", "store.release_slot"},
-    _SRC / "application" / "compare.py": {"store.set_flag", "store.set_text"},
     _SRC / "application" / "call" / "idempotency.py": {
         "mark_call_in_flight", "renew_call_in_flight",
         "clear_call_in_flight",
     },
     _SRC / "application" / "call" / "service.py": {
-        "compare_app.mark_eligible",
         "org_endpoint_quota.admit",
         "fair_share.acquire",
         "rate_observe.observe",
@@ -372,11 +372,6 @@ _DERIVED_WRITE_FILES = {
     },
 }
 _EXPECTED_DERIVED_WRITE_SITES = {
-    ("application/call/service.py", "_execute_call", "compare_app.mark_eligible"),
-    ("application/compare.py", "mark_eligible", "store.set_text"),
-    # off the call path: the worker's ready flag, and the API's look after clearing it
-    ("application/compare.py", "_one", "store.set_flag"),
-    ("application/compare.py", "_flag_after_none", "store.set_flag"),
     ("application/call/allowance.py", "_drain", "allowance.close_allowance_in_transaction"),
     ("application/call/allowance.py", "_drain", "money_admission.admit"),
     ("application/call/allowance.py", "_drain", "store.allowance_drop"),

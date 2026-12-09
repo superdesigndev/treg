@@ -24,10 +24,12 @@ async def enforce_public_demo_ip_cap(client_ip: str, db: AsyncSession) -> None:
     """Per-IP cap for a call made with a SHARED public credential — the published demo token or
     the sandbox live wire. Both are one identity for thousands of strangers, so meter by client IP
     rather than by user. Records the sweep + hit and reports exhaustion; caller commits before
-    translating the result."""
+    translating the result. The IP's row stays locked until that commit, so concurrent calls from
+    one IP each count."""
     await ratestore.sweep(db, PUBLIC_DEMO_HIT_NS)
     allowed = await ratestore.rate_check(
-        db, PUBLIC_DEMO_HIT_NS, ratestore.ip_limit(client_ip, PUBLIC_DEMO_RATE_MAX), PUBLIC_DEMO_RATE_WINDOW_S)
+        db, PUBLIC_DEMO_HIT_NS, ratestore.ip_limit(client_ip, PUBLIC_DEMO_RATE_MAX), PUBLIC_DEMO_RATE_WINDOW_S,
+        atomic=True)
     if not allowed:
         raise PublicDemoLimitError(
             f"demo limit reached ({PUBLIC_DEMO_RATE_MAX} calls/min per IP) — try again in a minute")

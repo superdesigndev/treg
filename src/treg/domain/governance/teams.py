@@ -39,6 +39,8 @@ from ...models import (
     Bundle,
     CallRecord,
     CallTask,
+    EndUser,
+    EndUserJob,
     CapabilityPin,
     CreditBlock,
     DenyRule,
@@ -302,6 +304,7 @@ async def list_user_orgs(
             "role": membership.role,
             "active": org.id == current,
             "demo": org.demo,
+            "end_users_enabled": org.end_users_enabled,
             "tool_count": tool_counts.get(org.id, 0),
             "avatar_key": org.avatar_key,
         })
@@ -313,7 +316,7 @@ async def list_user_orgs(
 ORG_SCOPED_MODELS = (
     ArenaEvaluation, ArenaRun, WebArenaRun,
     TableDoc, TeamDatabase,
-    Tool, Secret, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
+    Tool, Secret, EndUserJob, EndUser, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
     ApiKeyEvent, ApiKey,
     ApiKeySpendDay,  # the spend rollup: a deleted team's history goes with it
     CallUsageDay,  # the call usage rollup, likewise
@@ -333,7 +336,7 @@ ORG_SCOPED_MODELS = (
     HubListing,   # a tool's search listing goes with the team that asked for it
     HubTool,      # a maker's published tools go with the team that owned them
     CallReview,
-    CallComparison,  # pairwise comparisons: deleted with the team, not by the next worker run
+    CallComparison,  # historical comparisons
     CallMark,
     Media,        # hosted reference files expire on their own; a deleted team's go now
     AdConversion,  # pending Google Ads conversions belong to the team they'd be attributed to
@@ -349,7 +352,7 @@ ORG_SCOPED_MODELS = (
 # foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
 # more after the team row is gone, for the rows a call committed while the deletion waited.
 ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
-                                TrialUsage)
+                                CallComparison, TrialUsage)
 # Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
 # the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
 # would take the two locks in the opposite order and could deadlock with them.

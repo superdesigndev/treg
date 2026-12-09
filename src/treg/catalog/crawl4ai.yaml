@@ -113,7 +113,7 @@ endpoints:
     domain: extract
     scope: any_account
     method: POST
-    path: /scrape
+    path: /tools/scrape
     body_allowlist: true
     name: Scrape or read a web page as clean Markdown, HTML or PDF
     summary: "Scrape one URL, a web page or a PDF, into clean, LLM-ready Markdown text and/or HTML. Crawl4AI picks the cheapest engine that works (archive, plain fetch, real browser that renders JavaScript), with optional links, media, metadata and tables; proxies for sites that block datacenters."
@@ -140,7 +140,7 @@ endpoints:
       confidence: verified
       display: {unit: success, variable: true}
       note: "treg's account price: 0.25 credits per page at the archived, plain, PDF and browser efforts, 3.70 at the hard effort; proxy prices (isp, residential) as before. Blocked and failed pages are free. The quoted $0.00025 is the floor. The hold is one page at 0.25; the x-c4-cost header settles the actual charge, a hard page included."
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.scrape.json
@@ -152,7 +152,7 @@ endpoints:
     domain: search
     scope: any_account
     method: GET
-    path: /search
+    path: /tools/search
     name: "Web search engine results for a query: title, URL, snippet"
     summary: "Live web search across several engines, ranked and cleaned: each result has a title, URL and snippet. When the live web returns fewer than 10 results, results from the Crawl4AI index fill the list. For follow-up questions, related queries and an entity card, use crawl4ai.web.search.rich."
     input:
@@ -170,8 +170,8 @@ endpoints:
       source_url: https://api.crawl4ai.com/v1/prices
       checked: '2026-10-13'
       confidence: verified
-      note: "treg's account price: a flat 0.15 credits per answered search, an empty one included: a query Google has no results for answers 200 with results [] and is charged (x-c4-cost 0.150 observed live 2026-10-13). A failed search is a free 503. The x-c4-cost header settles the actual charge."
-    verified: '2026-10-05'
+      note: "treg's account price: a flat 0.15 credits per answered search, an empty one included: a query Google has no results for answers 200 with rows [] and is charged (x-c4-cost 0.150 observed live 2026-10-13). A failed search is a free 503. The x-c4-cost header settles the actual charge."
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.search.json
@@ -183,7 +183,7 @@ endpoints:
     domain: search
     scope: any_account
     method: GET
-    path: /search
+    path: /tools/search
     name: Search the web with rich results
     summary: "Web search plus a rich block: follow-up questions, related queries, an entity card, videos, news and discussions."
     input:
@@ -202,7 +202,7 @@ endpoints:
       checked: '2026-10-09'
       confidence: verified
       note: "treg's account price: a flat 0.15 credits per rich search (observed live 2026-10-09). The x-c4-cost header settles the actual charge."
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.search.rich.json
@@ -214,7 +214,7 @@ endpoints:
     domain: extract
     scope: any_account
     method: POST
-    path: /extract
+    path: /tools/extract
     body_allowlist: true
     name: "Extract structured data from a web page (contact, JSON)"
     summary: "Scrape a page (crawled for you) or read your own content, and return typed JSON matching a JSON schema and/or a plain-English instruction, extracted by an LLM."
@@ -243,7 +243,7 @@ endpoints:
       checked: '2026-10-05'
       confidence: verified
       note: "0.5 credit base times the page's effort, plus the model's tokens (1 credit per 5,000-token block). A three-record extract from the HN front page cost 1.952 live. The 10-credit hold is an upper bound for a large page; the x-c4-cost header settles the actual charge."
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.extract.structured.json
@@ -255,15 +255,15 @@ endpoints:
     domain: search
     scope: any_account
     method: GET
-    path: /answer
+    path: /tools/answer
     # The answer service was rebuilt on 2026-10-07; calls before that measured the old one.
     observed_from: '2026-10-08'
     name: "Web search answer with sources and citations (research)"
-    summary: "Answers a question or a whole agent prompt (up to 4,000 characters) from the web's current top results, with the pages it drew on. Ask for JSON in the question, or pass a JSON Schema, and the answer is JSON of that shape. answer.source says whether the text is Google's own answer (google_ai_mode, google_ai_overview) or written from the pages (crawl4ai). answered is false, and free, when the pages hold no answer. Experimental: fields may be added."
+    summary: "Answers a question or a whole agent prompt (up to 4,000 characters) from the web's current top results, with the pages it drew on. Ask for JSON in the question, or pass a JSON Schema, and the answer is JSON of that shape. data.answer.source says whether the text is Google's own answer (google_ai_mode, google_ai_overview) or written from the pages (crawl4ai). data.answered is false, and free, when the pages hold no answer. Experimental: fields may be added."
     input:
       queryParams:
         q: {type: string, required: true, note: "the question or prompt, up to 4,000 characters; say the shape you want inside it, e.g. 'answer with JSON only: {...}'", example: "who founded stripe"}
-        schema: {type: string, required: false, note: "a JSON Schema object as a JSON string, up to 4,000 bytes; the answer is then JSON of exactly that shape (parse answer.text)"}
+        schema: {type: string, required: false, note: "a JSON Schema object as a JSON string, up to 4,000 bytes; the answer is then JSON of exactly that shape (parse data.answer.text)"}
         deep: {type: integer, required: false, enum: [0, 1], default: 1, note: "1 reads pages and writes an answer when the web has none; 0 returns only the web's own direct answer, else answered false"}
         gl: {type: string, required: false, note: "search country, e.g. us"}
         hl: {type: string, required: false, note: "search language, e.g. en"}
@@ -280,7 +280,7 @@ endpoints:
       checked: '2026-10-09'
       confidence: verified
       note: "treg's account price: 0.15 credits for the web's own answer (source google_ai_*), 2.15 for a written answer (0.15 plus the model); no answer, a 400 or a 503 is free. The 2.15-credit hold is a written answer; the x-c4-cost header settles the actual charge (0.15 and 2.15 observed live 2026-10-09)."
-    verified: '2026-10-07'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.answer.json
@@ -292,9 +292,9 @@ endpoints:
     domain: serp
     scope: any_account
     method: GET
-    path: /answer
+    path: /tools/answer
     name: Google AI Mode answer with citations for a question
-    summary: "Google's own AI Mode / AI Overview answer for a question, word for word, with answer.source naming which. deep must be 0, so the text is never written by another model; answered is false, and free, when Google shows no direct answer. Text only: no product, place or ad cards."
+    summary: "Google's own AI Mode / AI Overview answer for a question, word for word, with data.answer.source naming which. deep must be 0, so the text is never written by another model; data.answered is false, and free, when Google shows no direct answer. Text only: no product, place or ad cards."
     strict_query: true
     input:
       queryParams:
@@ -315,7 +315,7 @@ endpoints:
       checked: '2026-10-09'
       confidence: verified
       note: "treg's account price: 0.15 credits for Google's answer, 0 when there is none; the x-c4-cost header settles the charge (0.15 observed live 2026-10-09)."
-    verified: '2026-10-07'
+    verified: '2026-12-07'
     added: '2026-10-07'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.google.serp.ai_mode.json
@@ -327,9 +327,9 @@ endpoints:
     domain: serp
     scope: any_account
     method: GET
-    path: /serp
+    path: /tools/serp
     name: "Google search results (SERP): organic rank, AI overview"
-    summary: "One Google results page as JSON: every organic result with its rank (position, and position_absolute counting the blocks above it), and each block Google showed (People also ask, local pack, videos, ...; the AI Overview when Google showed one: always with source=google, otherwise only when the answer came from Google directly, see the source parameter). Localised to a country, a language and optionally a city. When results is empty, empty_reason says why: google_no_results (Google matched nothing) or rescue_no_results (another provider may still have results)."
+    summary: "One Google results page as JSON: every organic result with its rank (position, and position_absolute counting the blocks above it), and each block Google showed (People also ask, local pack, videos, ...; the AI Overview when Google showed one: always with source=google, otherwise only when the answer came from Google directly, see the source parameter). Localised to a country, a language and optionally a city. When rows is empty, data.empty_reason says why: google_no_results (Google matched nothing) or rescue_no_results (another provider may still have results)."
     strict_query: true
     input:
       queryParams:
@@ -341,7 +341,7 @@ endpoints:
         page: {type: integer, required: false, note: "page over num, 1 to 30: num=10&page=2 is results 11-20"}
         time: {type: string, required: false, enum: [hour, day, week, month, year], note: "Google's time filter"}
         fresh: {type: string, required: false, enum: ["1"], note: "1 skips the cache"}
-        source: {type: string, required: false, enum: [auto, google], note: "auto (default) may answer from Crawl4AI's fallback page, which has no AI Overview; google answers from Google's own page only, with the AI Overview when Google shows one, and is a free 503 when Google cannot be reached. The answer's source names the page that answered: gg is Google's own, gs the fallback"}
+        source: {type: string, required: false, enum: [auto, google], note: "auto (default) may answer from Crawl4AI's fallback page, which has no AI Overview; google answers from Google's own page only, with the AI Overview when Google shows one, and is a free 503 when Google cannot be reached. The answer's data.source names the page that answered: gg is Google's own, gs the fallback"}
     test_request: {queryParams: {q: "best crm software", country: us}}
     cost:
       type: per_success
@@ -354,7 +354,7 @@ endpoints:
       checked: '2026-11-12'
       confidence: verified
       note: "treg's account price: 0.38 credits per Google page of 10 results, so num=30 costs 1.14; a 4xx or 5xx is free. The hold is one page; the x-c4-cost header settles the actual charge."
-    verified: '2026-10-09'
+    verified: '2026-12-07'
     added: '2026-10-09'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.google.serp.organic.json
@@ -456,7 +456,7 @@ endpoints:
     domain: extract
     scope: any_account
     method: POST
-    path: /scan
+    path: /tools/scan
     body_allowlist: true
     name: List up to 100 URLs of a site without crawling it
     summary: "A site's URLs from the sources that already know them: its sitemaps, the links on its home page and the newest Common Crawl indexes (mode full adds the Wayback Machine). One call returns up to 100 URLs, in 1 to 3 seconds for most sites. Each row: url, sources, last_seen, depth."
@@ -480,7 +480,7 @@ endpoints:
       checked: '2026-11-30'
       confidence: verified
       note: "treg's account price: 0.95 credits a call whatever pages the scan read, a repeat served from cache included; a reply with no rows, a refused input and a failed scan are free. The x-c4-cost header settles the actual charge."
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     added: '2026-10-11'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.map.json
@@ -491,13 +491,13 @@ endpoints:
     domain: extract
     scope: any_account
     method: POST
-    path: /site
+    path: /tools/site
     body_allowlist: true
     name: Crawl a whole site as a background job
     summary: "Crawls one site level by level from a start URL, inside the site, through include and exclude filters, cut at max_pages; runs only as a job. Poll crawl4ai.web.crawl.status: a done job returns its pages (url, level, title, status, links, markdown or html)."
     resource_ownership:
       produces:
-        - {kind: "poll:crawl4ai.web.scrape.job.status", path: job_id}
+        - {kind: "poll:crawl4ai.web.scrape.job.status", path: data.job_id}
     input:
       bodyType: json
       body:
@@ -522,13 +522,13 @@ endpoints:
       when:
         - {path: response.status, op: equals, value: done}
         - {path: "response.results[status=200]", op: absent}
-    verified: '2026-12-01'
+    verified: '2026-12-07'
     added: '2026-10-11'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.crawl.json
     terminal_example_response: examples/crawl4ai.web.crawl.status.json
     async:
-      id_from: job_id
+      id_from: data.job_id
       poll:
         endpoint: crawl4ai.web.crawl.status
         param: {in: pathParams, name: id}
@@ -548,9 +548,9 @@ endpoints:
     platform: web
     scope: any_account
     method: GET
-    path: /scrape/jobs/{id}?include=results
+    path: /tools/jobs/{id}?include=results
     name: Check a site crawl and read its pages
-    summary: "An owned crawl's status, per-status counts and credit usage; once the job is done, its pages under results (url, level, title, status, links, markdown or html)."
+    summary: "An owned crawl's status, per-status counts and credit usage; once the job is done, its pages under results (url, level, title, status, links, markdown or html). It also reads a site tool that runs as a job, such as crawl4ai.ai-search.chatgpt.scrape and crawl4ai.tiktok-shop.product.detail: its rows are under results."
     resource_ownership:
       requires: {kind: "poll:crawl4ai.web.crawl.status", param: id}
     input:
@@ -561,7 +561,7 @@ endpoints:
       note: "When the pages do not fit one answer, results_truncated is true and results_next names where the rest starts: read it with crawl4ai.web.scrape.job.results and its after parameter."
     test_request: {pathParams: {id: "j_sin-cd6336bafcd5829c1661fdbb92a31d11"}}
     cost: {type: free, value: 0, currency: USD, unit: call, note: "Polling spends no credits."}
-    verified: '2026-12-01'
+    verified: '2026-12-07'
     added: '2026-12-01'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.crawl.status.json
@@ -573,7 +573,7 @@ endpoints:
     platform: web
     scope: any_account
     method: GET
-    path: /scrape/jobs/{id}
+    path: /tools/jobs/{id}
     name: Check a scrape job
     summary: "An owned job's status, per-status counts and credit usage."
     resource_ownership:
@@ -585,7 +585,7 @@ endpoints:
         full: {type: integer, required: false, enum: [0, 1], note: "1 adds per-URL detail"}
     test_request: {pathParams: {id: "j_13108741c7e781bf5b1983b6a5482cb1"}}
     cost: {type: free, value: 0, currency: USD, unit: call, note: "Polling spends no credits."}
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.scrape.job.status.json
@@ -597,7 +597,7 @@ endpoints:
     platform: web
     scope: any_account
     method: GET
-    path: /scrape/jobs/{id}/results
+    path: /tools/jobs/{id}/results
     name: Read a scrape job's results
     summary: "An owned job's results as NDJSON, one line per URL, 500 per page."
     resource_ownership:
@@ -609,7 +609,7 @@ endpoints:
         after: {type: integer, required: false, min: 0, note: "page with the last line number you read"}
     test_request: {pathParams: {id: "j_13108741c7e781bf5b1983b6a5482cb1"}}
     cost: {type: free, value: 0, currency: USD, unit: call, note: "Reading results spends no credits."}
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.scrape.job.results.json
@@ -624,12 +624,12 @@ endpoints:
     domain: monitor
     scope: any_account
     method: POST
-    path: /monitors
+    path: /tools/watch
     name: "Watch a page: describe the change to report"
     summary: "Say in plain words what you care about, for example \"tell me when a plan gets more expensive\", \"a new job in Berlin\" or \"back in stock\". The monitor turns your sentence into conditions, ignores every change that does not match (layout, dates, banners), and reports only matching changes as facts: what changed, from what, to what, with both versions of the page. Numbers work too: \"the Business plan costs more than $250\". On treg's key it runs from your team's watch budget (crawl4ai.watch.budget.add)."
     team_label: [body.agent]
     caller_email: [body.notify.email]
-    managed_resource: {operation: create, kind: monitor, id: {in: response, path: id}, name_from: {in: body, path: name}, cleanup_endpoint: crawl4ai.watch.delete}
+    managed_resource: {operation: create, kind: monitor, id: {in: response, path: data.id}, name_from: {in: body, path: name}, cleanup_endpoint: crawl4ai.watch.delete}
     input:
       bodyType: json
       body:
@@ -863,16 +863,15 @@ endpoints:
     docs_url: https://crawl4ai.com/llms.txt
   # >>> recipes: generated by scripts/catalog_ingest_crawl4ai_recipes.py; edit the script
   - id: crawl4ai.ai-search.chatgpt.scrape
-    async: false
     capability: ai-search.chatgpt.scrape
     platform: ai-search
     scope: any_account
     method: POST
-    path: /recipes/chatgpt-answer
+    path: /tools/chatgpt-answer
     name: ChatGPT's answer to a question
     summary: 'Get ChatGPT''s answer to one question as a logged-out visitor sees it, with the sources it cited: for
       brand and AI-search visibility checks.'
-    note: 'A run takes 30 s to 2 minutes: allow the call that long.'
+    note: 'Runs as a job of 30 s to 2 minutes: the call answers at once with the job, and GET /tasks/{call_id} reads the answer when it is done.'
     body_allowlist: true
     input:
       bodyType: json
@@ -891,24 +890,56 @@ endpoints:
           required: false
           note: lets ChatGPT search the web before it answers; default true
           example: true
-    cost:
-      type: per_success
-      value: 3.2
-      currency: credit
-      per: 1
-      unit: call
-      source: observed
-      source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
-      confidence: verified
-      note: 'treg''s account price: 3.2 credits a call whatever pages the run fetched, second-source records included;
-        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body:
         prompt: What are the best open-source web crawlers for LLM pipelines?
+    price:
+      value: '3.2'
+      currency: credit
+      unit: call
+      note: 'treg''s account price: 3.2 credits a run; a run with no rows, a refused input and a failed run are free.
+        The finished job''s usage.cost settles the call.'
+    provenance:
+      source: observed
+      source_url: https://api.crawl4ai.com/tools
+      checked: '2026-12-07'
+      confidence: verified
+    settle:
+      usage:
+        path: response.usage.cost
+        unit: credit
+    miss:
+      when:
+      - path: response.status
+        op: equals
+        value: done
+      - path: response.results
+        op: empty
+    async:
+      id_from: data.job_id
+      poll:
+        endpoint: crawl4ai.web.crawl.status
+        param:
+          in: pathParams
+          name: id
+      status:
+        path: status
+        progress:
+        - pending
+        - running
+        - paused
+        success:
+        - done
+        failure:
+        - failed
+        - cancelled
+      result:
+        path: results
+      interval: 10
     verified: '2026-10-11'
     example_response: examples/crawl4ai.ai-search.chatgpt.scrape.json
+    terminal_example_response: examples/crawl4ai.ai-search.chatgpt.scrape.terminal.json
     added: '2026-10-11'
   - id: crawl4ai.airbnb.listing.detail
     async: false
@@ -916,7 +947,7 @@ endpoints:
     platform: airbnb
     scope: any_account
     method: POST
-    path: /recipes/airbnb-listing
+    path: /tools/airbnb-listing
     name: One Airbnb listing
     summary: 'Get one Airbnb listing: type of place, location, capacity, rating, description and photos.'
     note: 'The answer has no price: Airbnb prices a stay by its dates.'
@@ -945,7 +976,7 @@ endpoints:
     test_request:
       body:
         listing: '678901120783302718'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.airbnb.listing.detail.json
     added: '2026-10-11'
   - id: crawl4ai.amazon.product.detail
@@ -954,7 +985,7 @@ endpoints:
     platform: amazon
     scope: any_account
     method: POST
-    path: /recipes/amazon-product
+    path: /tools/amazon-product
     name: One Amazon product
     summary: 'Get one Amazon product: title, price, star rating, review count, brand, availability and feature bullets.'
     body_allowlist: true
@@ -986,7 +1017,7 @@ endpoints:
     test_request:
       body:
         product: B0F5HSNDXF
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.amazon.product.detail.json
     added: '2026-10-11'
   - id: crawl4ai.amazon.product.reviews
@@ -995,7 +1026,7 @@ endpoints:
     platform: amazon
     scope: any_account
     method: POST
-    path: /recipes/amazon-reviews
+    path: /tools/amazon-reviews
     name: Reviews of an Amazon product
     summary: List customer reviews of one product on amazon.com with star rating, title, text, date, verified purchase
       and helpful votes.
@@ -1029,7 +1060,7 @@ endpoints:
     test_request:
       body:
         product: B0F5HSNDXF
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.amazon.product.reviews.json
     added: '2026-10-11'
   - id: crawl4ai.amazon.search.products
@@ -1038,7 +1069,7 @@ endpoints:
     platform: amazon
     scope: any_account
     method: POST
-    path: /recipes/amazon-search
+    path: /tools/amazon-search
     name: Amazon search results
     summary: Search Amazon products by keyword and get ASIN, title, price, star rating, review count and the sponsored
       flag.
@@ -1078,7 +1109,7 @@ endpoints:
     test_request:
       body:
         keywords: usb c hub
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.amazon.search.products.json
     added: '2026-10-11'
   - id: crawl4ai.app-store.app.detail
@@ -1087,7 +1118,7 @@ endpoints:
     platform: app-store
     scope: any_account
     method: POST
-    path: /recipes/app-store-app
+    path: /tools/app-store-app
     name: One app on Apple's App Store
     summary: 'Get one iPhone or iPad app from Apple''s App Store: developer, price, rating, categories, current version
       and description.'
@@ -1121,7 +1152,7 @@ endpoints:
     test_request:
       body:
         app: '389801252'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.app-store.app.detail.json
     added: '2026-10-11'
   - id: crawl4ai.app-store.search.apps
@@ -1130,7 +1161,7 @@ endpoints:
     platform: app-store
     scope: any_account
     method: POST
-    path: /recipes/app-store-search
+    path: /tools/app-store-search
     name: App Store search
     summary: Search Apple's App Store for iPhone and iPad apps, in Apple's order, with developer, price, rating, version
       and description.
@@ -1167,7 +1198,7 @@ endpoints:
     test_request:
       body:
         query: photo editor
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.app-store.search.apps.json
     added: '2026-10-11'
   - id: crawl4ai.booking.hotel.detail
@@ -1176,7 +1207,7 @@ endpoints:
     platform: booking
     scope: any_account
     method: POST
-    path: /recipes/booking-hotel
+    path: /tools/booking-hotel
     name: One Booking.com hotel
     summary: 'Get one Booking.com hotel: stars, address, guest score per category, facilities, check-in times, nearby
       places and photos.'
@@ -1215,7 +1246,7 @@ endpoints:
     platform: crunchbase
     scope: any_account
     method: POST
-    path: /recipes/crunchbase-company
+    path: /tools/crunchbase-company
     name: One company on Crunchbase
     summary: 'Get one company''s Crunchbase profile: description, website, headquarters, employee range, founders,
       funding rounds, investors and acquisitions.'
@@ -1245,7 +1276,7 @@ endpoints:
     test_request:
       body:
         company: anthropic
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.crunchbase.company.profile.json
     added: '2026-10-11'
   - id: crawl4ai.crypto.market.rankings
@@ -1254,7 +1285,7 @@ endpoints:
     platform: crypto
     scope: any_account
     method: POST
-    path: /recipes/coingecko-markets
+    path: /tools/coingecko-markets
     name: Coin prices from CoinGecko
     summary: Get live coin prices from CoinGecko with rank, 24-hour change, high and low, market cap, volume and all-time
       high.
@@ -1291,7 +1322,7 @@ endpoints:
     test_request:
       body:
         coins: bitcoin,ethereum
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.crypto.market.rankings.json
     added: '2026-10-11'
   - id: crawl4ai.ebay.product.detail
@@ -1300,7 +1331,7 @@ endpoints:
     platform: ebay
     scope: any_account
     method: POST
-    path: /recipes/ebay-product
+    path: /tools/ebay-product
     name: One eBay listing
     summary: 'Get one eBay listing: title, price, sale format, condition, stock and sold count, seller feedback, item
       specifics and images.'
@@ -1329,7 +1360,7 @@ endpoints:
     test_request:
       body:
         item: '204690060416'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.ebay.product.detail.json
     added: '2026-10-11'
   - id: crawl4ai.etsy.search.products
@@ -1338,7 +1369,7 @@ endpoints:
     platform: etsy
     scope: any_account
     method: POST
-    path: /recipes/etsy-search
+    path: /tools/etsy-search
     name: Etsy search results
     summary: Search Etsy listings by keyword and get title, link, price, star rating, shop, free shipping and the
       Bestseller badge.
@@ -1385,7 +1416,7 @@ endpoints:
     platform: facebook
     scope: any_account
     method: POST
-    path: /recipes/facebook-event
+    path: /tools/facebook-event
     name: One public Facebook event
     summary: 'Get one public Facebook event: name, start and end time, place, host, description and whether it is
       online or cancelled.'
@@ -1414,7 +1445,7 @@ endpoints:
     test_request:
       body:
         event: '601379014832379'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.facebook.event.detail.json
     added: '2026-10-11'
   - id: crawl4ai.facebook.marketplace.item.detail
@@ -1423,7 +1454,7 @@ endpoints:
     platform: facebook
     scope: any_account
     method: POST
-    path: /recipes/facebook-marketplace-item
+    path: /tools/facebook-marketplace-item
     name: One Facebook Marketplace item
     summary: 'Get one Facebook Marketplace listing: title, price, condition, category, description, location, listing
       time, sold status and photos.'
@@ -1452,7 +1483,7 @@ endpoints:
     test_request:
       body:
         item: '886233566263264'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.facebook.marketplace.item.detail.json
     added: '2026-10-11'
   - id: crawl4ai.facebook.post.detail
@@ -1461,7 +1492,7 @@ endpoints:
     platform: facebook
     scope: any_account
     method: POST
-    path: /recipes/facebook-post
+    path: /tools/facebook-post
     name: One public Facebook post
     summary: 'Get one public Facebook post: author, text, time, reactions by type, comments, shares, photos and videos.'
     body_allowlist: true
@@ -1497,7 +1528,7 @@ endpoints:
     platform: facebook
     scope: any_account
     method: POST
-    path: /recipes/facebook-page-posts
+    path: /tools/facebook-page-posts
     name: Recent posts of a Facebook page
     summary: List a public Facebook page's latest posts with text, time, reactions, comments and shares.
     body_allowlist: true
@@ -1530,7 +1561,7 @@ endpoints:
     test_request:
       body:
         page: nasa
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.facebook.user.posts.json
     added: '2026-10-11'
   - id: crawl4ai.facebook.user.profile
@@ -1539,7 +1570,7 @@ endpoints:
     platform: facebook
     scope: any_account
     method: POST
-    path: /recipes/facebook-profile
+    path: /tools/facebook-profile
     name: One public Facebook profile or page
     summary: 'Get one public Facebook profile or page: name, category, intro, followers, contact details, rating and
       verified badge.'
@@ -1568,7 +1599,7 @@ endpoints:
     test_request:
       body:
         profile: nasa
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.facebook.user.profile.json
     added: '2026-10-11'
   - id: crawl4ai.github.repo.files
@@ -1577,7 +1608,7 @@ endpoints:
     platform: github
     scope: any_account
     method: POST
-    path: /recipes/github-file
+    path: /tools/github-file
     name: Files of a GitHub repository
     summary: Read files from a public GitHub repository, one file or every file under a folder, with path, size, language
       and text.
@@ -1626,7 +1657,7 @@ endpoints:
     test_request:
       body:
         url: https://github.com/unclecode/crawl4ai/blob/main/README.md
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.github.repo.files.json
     added: '2026-10-11'
   - id: crawl4ai.github.repo.issues
@@ -1635,7 +1666,7 @@ endpoints:
     platform: github
     scope: any_account
     method: POST
-    path: /recipes/github-issues
+    path: /tools/github-issues
     name: Issues of a GitHub repository
     summary: List a GitHub repository's issues with number, title, state, author, labels, comment count and the start
       of the body.
@@ -1695,7 +1726,7 @@ endpoints:
     test_request:
       body:
         repo: unclecode/crawl4ai
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.github.repo.issues.json
     added: '2026-10-11'
   - id: crawl4ai.github.repo.profile
@@ -1704,7 +1735,7 @@ endpoints:
     platform: github
     scope: any_account
     method: POST
-    path: /recipes/github-repo
+    path: /tools/github-repo
     name: A GitHub repository and its releases
     summary: Get one GitHub repository's stars, forks, open issues, language, license and topics, followed by its
       latest releases.
@@ -1737,7 +1768,7 @@ endpoints:
     test_request:
       body:
         repo: unclecode/crawl4ai
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.github.repo.profile.json
     added: '2026-10-11'
   - id: crawl4ai.github.trending.repositories
@@ -1746,7 +1777,7 @@ endpoints:
     platform: github
     scope: any_account
     method: POST
-    path: /recipes/github-trending
+    path: /tools/github-trending
     name: 'GitHub: trending repositories'
     summary: List the repositories trending on GitHub with description, language, stars and the stars gained in the
       period.
@@ -1777,7 +1808,7 @@ endpoints:
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body: {}
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.github.trending.repositories.json
     added: '2026-10-11'
   - id: crawl4ai.glassdoor.company.reviews
@@ -1786,7 +1817,7 @@ endpoints:
     platform: glassdoor
     scope: any_account
     method: POST
-    path: /recipes/glassdoor-reviews
+    path: /tools/glassdoor-reviews
     name: Reviews of a company on Glassdoor
     summary: 'List the employee reviews on one page of a company''s Glassdoor reviews: rating, title, job title, pros,
       cons and advice.'
@@ -1826,7 +1857,7 @@ endpoints:
     test_request:
       body:
         company: Microsoft-Reviews-E1651
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.glassdoor.company.reviews.json
     added: '2026-10-11'
   - id: crawl4ai.glassdoor.search.jobs
@@ -1835,7 +1866,7 @@ endpoints:
     platform: glassdoor
     scope: any_account
     method: POST
-    path: /recipes/glassdoor-jobs
+    path: /tools/glassdoor-jobs
     name: Jobs on Glassdoor for a search
     summary: 'List the jobs on Glassdoor''s first search page for a query: title, employer and rating, location, pay
       range and posting age.'
@@ -1882,7 +1913,7 @@ endpoints:
     platform: google-play
     scope: any_account
     method: POST
-    path: /recipes/play-store-app
+    path: /tools/play-store-app
     name: One app on Google Play
     summary: 'Get one Android app from Google Play: developer, rating, installs, price, category, version, description
       and screenshots.'
@@ -1921,7 +1952,7 @@ endpoints:
     test_request:
       body:
         app: com.whatsapp
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.google-play.app.detail.json
     added: '2026-10-11'
   - id: crawl4ai.google.maps.reviews
@@ -1930,7 +1961,7 @@ endpoints:
     platform: google
     scope: any_account
     method: POST
-    path: /recipes/google-maps-reviews
+    path: /tools/google-maps-reviews
     name: Reviews of a place on Google Maps
     summary: List the reviews Google Maps shows for one place with stars, text, date, reviewer, likes and the owner's
       reply.
@@ -1968,7 +1999,7 @@ endpoints:
     test_request:
       body:
         place: ChIJG-gJw2vKRIYROWi2uwOp8QE
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.google.maps.reviews.json
     added: '2026-10-11'
   - id: crawl4ai.google.serp.maps
@@ -1977,7 +2008,7 @@ endpoints:
     platform: google
     scope: any_account
     method: POST
-    path: /recipes/google-maps-places
+    path: /tools/google-maps-places
     name: Google Maps local business search by keyword, category…
     summary: Search Google Maps for places, in Google's order, with category, address, map point, rating, phone, website
       and hours.
@@ -2015,7 +2046,7 @@ endpoints:
     test_request:
       body:
         query: coffee
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.google.serp.maps.json
     added: '2026-10-11'
   - id: crawl4ai.google.serp.news
@@ -2024,7 +2055,7 @@ endpoints:
     platform: google
     scope: any_account
     method: POST
-    path: /recipes/google-news
+    path: /tools/google-news
     name: Google News headlines for a query
     summary: Get Google News headlines for a query with source, link, publication time and a short summary.
     body_allowlist: true
@@ -2063,7 +2094,7 @@ endpoints:
     test_request:
       body:
         query: rust programming
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.google.serp.news.json
     added: '2026-10-11'
   - id: crawl4ai.google.serp.shopping
@@ -2072,7 +2103,7 @@ endpoints:
     platform: google
     scope: any_account
     method: POST
-    path: /recipes/google-shopping-product
+    path: /tools/google-shopping-product
     name: One Google Shopping product
     summary: 'Get one Google Shopping product: title, brand, price, every store''s offer, delivery, specifications
       and images.'
@@ -2111,7 +2142,7 @@ endpoints:
     platform: hackernews
     scope: any_account
     method: POST
-    path: /recipes/hn-hiring
+    path: /tools/hn-hiring
     name: 'Hacker News: who is hiring, by keyword'
     summary: Find the job posts in a Hacker News 'Who is hiring?' thread that name a keyword, one row per company
       with the post's link.
@@ -2152,7 +2183,7 @@ endpoints:
     test_request:
       body:
         thread: '49922569'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.hackernews.jobs.hiring.json
     added: '2026-10-11'
   - id: crawl4ai.hackernews.search.stories
@@ -2161,7 +2192,7 @@ endpoints:
     platform: hackernews
     scope: any_account
     method: POST
-    path: /recipes/hackernews-search
+    path: /tools/hackernews-search
     name: Search Hacker News
     summary: Search Hacker News stories or comments through the Algolia API and get title, link, points, author and
       comment count.
@@ -2201,7 +2232,7 @@ endpoints:
     test_request:
       body:
         query: rust async
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.hackernews.search.stories.json
     added: '2026-10-11'
   - id: crawl4ai.hackernews.stories.front
@@ -2210,7 +2241,7 @@ endpoints:
     platform: hackernews
     scope: any_account
     method: POST
-    path: /recipes/hackernews-front
+    path: /tools/hackernews-front
     name: 'Hacker News: front page stories'
     summary: List the stories on the Hacker News front page with rank, title, link, points, author and comment count.
     body_allowlist: true
@@ -2236,7 +2267,7 @@ endpoints:
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body: {}
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.hackernews.stories.front.json
     added: '2026-10-11'
   - id: crawl4ai.indeed.search.jobs
@@ -2245,7 +2276,7 @@ endpoints:
     platform: indeed
     scope: any_account
     method: POST
-    path: /recipes/indeed-jobs
+    path: /tools/indeed-jobs
     name: Indeed job search results
     summary: Search Indeed's US job listings (www.indeed.com) and get title, company, location, salary text, job type
       and posting age.
@@ -2296,7 +2327,7 @@ endpoints:
     platform: instagram
     scope: any_account
     method: POST
-    path: /recipes/instagram-hashtag
+    path: /tools/instagram-hashtag
     name: Posts of an Instagram hashtag
     summary: List the posts on an Instagram hashtag page with caption, likes, comments, time, author and media type.
     note: 'Needs the caller''s own Instagram login, which treg does not send: every call answers 400 bad_input, free.'
@@ -2338,7 +2369,7 @@ endpoints:
     platform: instagram
     scope: any_account
     method: POST
-    path: /recipes/instagram-comments
+    path: /tools/instagram-comments
     name: Comments of an Instagram post
     summary: List the top-level comments of one Instagram post or reel with author, text, likes, reply count and time.
     note: 'Needs the caller''s own Instagram login, which treg does not send: every call answers 400 bad_input, free.'
@@ -2385,7 +2416,7 @@ endpoints:
     platform: instagram
     scope: any_account
     method: POST
-    path: /recipes/instagram-search
+    path: /tools/instagram-search
     name: 'Instagram search: accounts, hashtags, places'
     summary: Search Instagram for users, hashtags and places as its search box shows them, with follower or post counts
       and links.
@@ -2427,7 +2458,7 @@ endpoints:
     platform: instagram
     scope: any_account
     method: POST
-    path: /recipes/instagram-posts
+    path: /tools/instagram-posts
     name: Posts of an Instagram account
     summary: List the latest posts of a public Instagram account, newest first, with caption, likes, comments, time
       and media links.
@@ -2461,7 +2492,7 @@ endpoints:
     test_request:
       body:
         username: nasa
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.instagram.user.posts.json
     added: '2026-10-11'
   - id: crawl4ai.instagram.user.profile
@@ -2470,7 +2501,7 @@ endpoints:
     platform: instagram
     scope: any_account
     method: POST
-    path: /recipes/instagram-profile
+    path: /tools/instagram-profile
     name: Profile of an Instagram account
     summary: 'Get one public Instagram account: full name, bio, external link and bio links, follower and post counts and
       verified flag.'
@@ -2504,7 +2535,7 @@ endpoints:
     test_request:
       body:
         username: nasa
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.instagram.user.profile.json
     added: '2026-10-11'
   - id: crawl4ai.instagram.user.reels
@@ -2513,7 +2544,7 @@ endpoints:
     platform: instagram
     scope: any_account
     method: POST
-    path: /recipes/instagram-reels
+    path: /tools/instagram-reels
     name: Reels of an Instagram account
     summary: List the latest reels of a public Instagram account, newest first, with plays, likes, comments and thumbnail.
     body_allowlist: true
@@ -2560,7 +2591,7 @@ endpoints:
     platform: linkedin
     scope: any_account
     method: POST
-    path: /recipes/linkedin-company
+    path: /tools/linkedin-company
     name: A LinkedIn company page
     summary: 'Get one LinkedIn company page: tagline, industry, size, headquarters, website, followers and About text.'
     body_allowlist: true
@@ -2588,7 +2619,7 @@ endpoints:
     test_request:
       body:
         company: microsoft
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.linkedin.company.profile.json
     added: '2026-10-11'
   - id: crawl4ai.linkedin.post.comments
@@ -2597,7 +2628,7 @@ endpoints:
     platform: linkedin
     scope: any_account
     method: POST
-    path: /recipes/linkedin-post-comments
+    path: /tools/linkedin-post-comments
     name: Comments on a LinkedIn post
     summary: List the top-level comments on one LinkedIn post with author, profile link, text, time and likes.
     note: 'Returns the post''s top comments, about 10, without headline or reply count: LinkedIn shows no more to
@@ -2632,7 +2663,7 @@ endpoints:
     test_request:
       body:
         post: https://www.linkedin.com/feed/update/urn:li:activity:7502080571335155713/
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.linkedin.post.comments.json
     added: '2026-10-11'
   - id: crawl4ai.linkedin.search.jobs
@@ -2641,7 +2672,7 @@ endpoints:
     platform: linkedin
     scope: any_account
     method: POST
-    path: /recipes/linkedin-jobs
+    path: /tools/linkedin-jobs
     name: LinkedIn job search results
     summary: Search LinkedIn's public job listings and get title, company, location, posting date, link and salary
       when shown.
@@ -2689,7 +2720,7 @@ endpoints:
     test_request:
       body:
         query: rust developer
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.linkedin.search.jobs.json
     added: '2026-10-11'
   - id: crawl4ai.linkedin.search.people
@@ -2698,7 +2729,7 @@ endpoints:
     platform: linkedin
     scope: any_account
     method: POST
-    path: /recipes/linkedin-people-search
+    path: /tools/linkedin-people-search
     name: LinkedIn people search by first and last name
     summary: Find public LinkedIn members by first and last name, with profile URL, headline, location, companies
       and schools.
@@ -2736,7 +2767,7 @@ endpoints:
       body:
         first_name: Satya
         last_name: Nadella
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.linkedin.search.people.json
     added: '2026-10-11'
   - id: crawl4ai.linkedin.user.posts
@@ -2745,7 +2776,7 @@ endpoints:
     platform: linkedin
     scope: any_account
     method: POST
-    path: /recipes/linkedin-profile-posts
+    path: /tools/linkedin-profile-posts
     name: Posts of a LinkedIn member
     summary: List one LinkedIn member's recent posts and reposts, newest first, with text, time, likes and comments.
     note: 'Returns the member''s recent public posts, about 10, without repost counts or media: LinkedIn shows no
@@ -2780,7 +2811,7 @@ endpoints:
     test_request:
       body:
         profile: williamhgates
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.linkedin.user.posts.json
     added: '2026-10-11'
   - id: crawl4ai.linkedin.user.profile
@@ -2789,7 +2820,7 @@ endpoints:
     platform: linkedin
     scope: any_account
     method: POST
-    path: /recipes/linkedin-profile
+    path: /tools/linkedin-profile
     name: A LinkedIn profile
     summary: 'Get one LinkedIn profile: name, headline, location, About text, current company, school and followers.'
     body_allowlist: true
@@ -2817,7 +2848,7 @@ endpoints:
     test_request:
       body:
         profile: williamhgates
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.linkedin.user.profile.json
     added: '2026-10-11'
   - id: crawl4ai.medium.posts.list
@@ -2826,7 +2857,7 @@ endpoints:
     platform: medium
     scope: any_account
     method: POST
-    path: /recipes/medium-posts
+    path: /tools/medium-posts
     name: Posts of a Medium tag, author or publication
     summary: List the latest posts of a Medium tag, author or publication from its RSS feed, with title, link, author
       and summary.
@@ -2878,7 +2909,7 @@ endpoints:
     platform: meta-ads
     scope: any_account
     method: POST
-    path: /recipes/meta-ads-advertiser
+    path: /tools/meta-ads-advertiser
     name: Meta Ad Library ads of one advertiser
     summary: List the ads one Facebook page runs, from the Meta Ad Library, with dates, platforms, text, media, and
       spend for political ads.
@@ -2923,7 +2954,7 @@ endpoints:
     test_request:
       body:
         page: '15087023444'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.meta-ads.library.advertiser.json
     added: '2026-10-11'
   - id: crawl4ai.meta-ads.library.search
@@ -2932,7 +2963,7 @@ endpoints:
     platform: meta-ads
     scope: any_account
     method: POST
-    path: /recipes/meta-ads-search
+    path: /tools/meta-ads-search
     name: Meta Ad Library ads for a keyword
     summary: Search the Meta Ad Library by keyword and get each ad's page, dates, platforms, text and media, with
       spend for political ads.
@@ -2976,7 +3007,7 @@ endpoints:
     test_request:
       body:
         query: running shoes
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.meta-ads.library.search.json
     added: '2026-10-11'
   - id: crawl4ai.packages.package.info
@@ -2985,7 +3016,7 @@ endpoints:
     platform: packages
     scope: any_account
     method: POST
-    path: /recipes/package-info
+    path: /tools/package-info
     name: Facts about a package (npm, PyPI, crates.io)
     summary: 'Get facts about an npm, PyPI or crates.io package: latest version and date, description, license, repository
       and dependency count.'
@@ -3017,7 +3048,7 @@ endpoints:
     test_request:
       body:
         name: requests
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.packages.package.info.json
     added: '2026-10-11'
   - id: crawl4ai.producthunt.launches.today
@@ -3026,7 +3057,7 @@ endpoints:
     platform: producthunt
     scope: any_account
     method: POST
-    path: /recipes/producthunt-today
+    path: /tools/producthunt-today
     name: 'Product Hunt: today''s launches'
     summary: List today's launches on Product Hunt's home page in rank order, with tagline, vote score, topic and
       link.
@@ -3053,7 +3084,7 @@ endpoints:
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body: {}
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.producthunt.launches.today.json
     added: '2026-10-11'
   - id: crawl4ai.producthunt.launches.today_detailed
@@ -3062,7 +3093,7 @@ endpoints:
     platform: producthunt
     scope: any_account
     method: POST
-    path: /recipes/producthunt-today-detailed
+    path: /tools/producthunt-today-detailed
     name: 'Product Hunt: today''s launches, enriched from each…'
     summary: List today's Product Hunt launches, each product page read by an LLM for its category, pricing, website
       and a one-line summary.
@@ -3089,7 +3120,7 @@ endpoints:
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body: {}
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.producthunt.launches.today_detailed.json
     added: '2026-10-11'
   - id: crawl4ai.producthunt.product.detail
@@ -3098,7 +3129,7 @@ endpoints:
     platform: producthunt
     scope: any_account
     method: POST
-    path: /recipes/producthunt-product
+    path: /tools/producthunt-product
     name: 'Product Hunt: one product'
     summary: 'Get one Product Hunt product: tagline, description, website, rating, followers, categories and its launches
       with scores.'
@@ -3127,7 +3158,7 @@ endpoints:
     test_request:
       body:
         slug: higgsfield
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.producthunt.product.detail.json
     added: '2026-10-11'
   - id: crawl4ai.reddit.post.comments
@@ -3136,7 +3167,7 @@ endpoints:
     platform: reddit
     scope: any_account
     method: POST
-    path: /recipes/reddit-post-comments
+    path: /tools/reddit-post-comments
     name: The comments of a Reddit post
     summary: List every comment Reddit sends for one post, in reading order, with author, score, text, depth and parent.
     body_allowlist: true
@@ -3174,7 +3205,7 @@ endpoints:
     test_request:
       body:
         url: https://www.reddit.com/r/rust/comments/1w38wm2/hey_rustaceans_got_a_question_ask_here_362026/
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.reddit.post.comments.json
     added: '2026-10-11'
   - id: crawl4ai.reddit.search.posts
@@ -3183,7 +3214,7 @@ endpoints:
     platform: reddit
     scope: any_account
     method: POST
-    path: /recipes/reddit-search
+    path: /tools/reddit-search
     name: Reddit search results
     summary: Search Reddit posts site-wide or in one subreddit and get title, link, author, time and the start of
       the text.
@@ -3232,7 +3263,7 @@ endpoints:
     test_request:
       body:
         query: async runtime
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.reddit.search.posts.json
     added: '2026-10-11'
   - id: crawl4ai.reddit.subreddit.posts
@@ -3241,7 +3272,7 @@ endpoints:
     platform: reddit
     scope: any_account
     method: POST
-    path: /recipes/reddit-subreddit
+    path: /tools/reddit-subreddit
     name: Posts of a subreddit
     summary: List the posts of one subreddit with title, link, author, time and the start of the text.
     note: 'Score, comment count and flair are null: the subreddit''s public feed, read without a login, carries none.'
@@ -3284,7 +3315,7 @@ endpoints:
     test_request:
       body:
         subreddit: rust
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.reddit.subreddit.posts.json
     added: '2026-10-11'
   - id: crawl4ai.reddit.user.posts
@@ -3293,7 +3324,7 @@ endpoints:
     platform: reddit
     scope: any_account
     method: POST
-    path: /recipes/reddit-user
+    path: /tools/reddit-user
     name: Posts and comments of a Reddit user
     summary: List what one Reddit account posted and commented, with title, link, subreddit, score, time and the start
       of the text.
@@ -3342,7 +3373,7 @@ endpoints:
     test_request:
       body:
         user: spez
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.reddit.user.posts.json
     added: '2026-10-11'
   - id: crawl4ai.remoteok.search.jobs
@@ -3351,7 +3382,7 @@ endpoints:
     platform: remoteok
     scope: any_account
     method: POST
-    path: /recipes/remoteok-jobs
+    path: /tools/remoteok-jobs
     name: Remote jobs from Remote OK
     summary: List the remote jobs on Remote OK with title, company, tags, location, salary range, date and apply link.
     body_allowlist: true
@@ -3388,7 +3419,7 @@ endpoints:
     test_request:
       body:
         keyword: senior
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.remoteok.search.jobs.json
     added: '2026-10-11'
   - id: crawl4ai.research.search.papers
@@ -3397,7 +3428,7 @@ endpoints:
     platform: research
     scope: any_account
     method: POST
-    path: /recipes/arxiv-search
+    path: /tools/arxiv-search
     name: Search arXiv papers
     summary: Search arXiv papers and get title, authors, the start of the abstract, PDF link, submission time and
       primary category.
@@ -3438,7 +3469,7 @@ endpoints:
     test_request:
       body:
         query: rust memory safety
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.research.search.papers.json
     added: '2026-10-11'
   - id: crawl4ai.shopify.store.products
@@ -3447,7 +3478,7 @@ endpoints:
     platform: shopify
     scope: any_account
     method: POST
-    path: /recipes/shopify-products
+    path: /tools/shopify-products
     name: Products of a Shopify store
     summary: List the products a Shopify store publishes at /products.json with title, vendor, type, price range,
       stock, variants and tags.
@@ -3488,7 +3519,7 @@ endpoints:
     test_request:
       body:
         store: allbirds.com
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.shopify.store.products.json
     added: '2026-10-11'
   - id: crawl4ai.stackoverflow.search.questions
@@ -3497,7 +3528,7 @@ endpoints:
     platform: stackoverflow
     scope: any_account
     method: POST
-    path: /recipes/stackoverflow-questions
+    path: /tools/stackoverflow-questions
     name: Stack Overflow questions by tag
     summary: List Stack Overflow questions with a tag and get title, link, score, answer count, views, the accepted
       flag and time.
@@ -3533,7 +3564,7 @@ endpoints:
     test_request:
       body:
         tag: rust
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.stackoverflow.search.questions.json
     added: '2026-10-11'
   - id: crawl4ai.steam.app.detail
@@ -3542,7 +3573,7 @@ endpoints:
     platform: steam
     scope: any_account
     method: POST
-    path: /recipes/steam-app
+    path: /tools/steam-app
     name: A Steam game's price, reviews and facts
     summary: 'Get one Steam game: price and discount, developers, release date, genres, tags, Metacritic score and
       review verdict.'
@@ -3575,7 +3606,7 @@ endpoints:
     test_request:
       body:
         app: '1245620'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.steam.app.detail.json
     added: '2026-10-11'
   - id: crawl4ai.stocks.company.profile
@@ -3584,7 +3615,7 @@ endpoints:
     platform: stocks
     scope: any_account
     method: POST
-    path: /recipes/yahoo-company
+    path: /tools/yahoo-company
     name: Company profile from Yahoo Finance
     summary: 'Get a public company''s Yahoo Finance profile: exchange, sector, industry, employees, business summary,
       officers, risk scores and market cap.'
@@ -3613,7 +3644,7 @@ endpoints:
     test_request:
       body:
         symbol: AAPL
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.stocks.company.profile.json
     added: '2026-10-11'
   - id: crawl4ai.stocks.quote.live
@@ -3622,7 +3653,7 @@ endpoints:
     platform: stocks
     scope: any_account
     method: POST
-    path: /recipes/yahoo-quote
+    path: /tools/yahoo-quote
     name: Stock quotes from Yahoo Finance
     summary: 'Get the latest Yahoo Finance quote for up to 10 tickers: price, change against the previous close, day
       and 52-week range and volume.'
@@ -3651,7 +3682,7 @@ endpoints:
     test_request:
       body:
         symbols: AAPL,MSFT,NVDA
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.stocks.quote.live.json
     added: '2026-10-11'
   - id: crawl4ai.substack.publication.posts
@@ -3660,7 +3691,7 @@ endpoints:
     platform: substack
     scope: any_account
     method: POST
-    path: /recipes/substack-posts
+    path: /tools/substack-posts
     name: A Substack publication's latest posts
     summary: List the latest posts of a Substack publication with subtitle, link, date, author, likes, comments and
       the paywall flag.
@@ -3693,7 +3724,7 @@ endpoints:
     test_request:
       body:
         publication: lennysnewsletter.com
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.substack.publication.posts.json
     added: '2026-10-11'
   - id: crawl4ai.telegram.channel.posts
@@ -3702,7 +3733,7 @@ endpoints:
     platform: telegram
     scope: any_account
     method: POST
-    path: /recipes/telegram-channel
+    path: /tools/telegram-channel
     name: A public Telegram channel's messages
     summary: Read the latest messages of a public Telegram channel, newest first, with text, time, views and link.
     body_allowlist: true
@@ -3734,7 +3765,7 @@ endpoints:
     test_request:
       body:
         channel: durov
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.telegram.channel.posts.json
     added: '2026-10-11'
   - id: crawl4ai.threads.user.posts
@@ -3743,7 +3774,7 @@ endpoints:
     platform: threads
     scope: any_account
     method: POST
-    path: /recipes/threads-profile
+    path: /tools/threads-profile
     name: Posts on a Threads profile
     summary: List the posts on a Threads profile page with text, likes, replies, reposts and time, plus the profile's
       followers and bio.
@@ -3777,20 +3808,19 @@ endpoints:
     test_request:
       body:
         username: zuck
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.threads.user.posts.json
     added: '2026-10-11'
   - id: crawl4ai.tiktok-shop.product.detail
-    async: false
     capability: tiktok-shop.product.detail
     platform: tiktok-shop
     scope: any_account
     method: POST
-    path: /recipes/tiktok-shop-product
+    path: /tools/tiktok-shop-product
     name: One TikTok Shop product
     summary: 'Get one TikTok Shop (US) product: price, units sold, rating, variants with prices, store, description
       and images.'
-    note: 'A run takes 1 to 3 minutes: allow the call that long.'
+    note: 'Runs as a job of 1 to 3 minutes: the call answers at once with the job, and GET /tasks/{call_id} reads the product when it is done.'
     body_allowlist: true
     input:
       bodyType: json
@@ -3800,24 +3830,56 @@ endpoints:
           required: true
           note: the product's TikTok Shop URL or its id (the long number in the URL)
           example: '1732509604120924773'
-    cost:
-      type: per_success
-      value: 0.9
-      currency: credit
-      per: 1
-      unit: call
-      source: observed
-      source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
-      confidence: verified
-      note: 'treg''s account price: 0.9 credits a call whatever pages the run fetched, second-source records included;
-        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body:
         product: '1732509604120924773'
+    price:
+      value: '0.9'
+      currency: credit
+      unit: call
+      note: 'treg''s account price: 0.9 credits a run; a run with no rows, a refused input and a failed run are free.
+        The finished job''s usage.cost settles the call.'
+    provenance:
+      source: observed
+      source_url: https://api.crawl4ai.com/tools
+      checked: '2026-12-07'
+      confidence: verified
+    settle:
+      usage:
+        path: response.usage.cost
+        unit: credit
+    miss:
+      when:
+      - path: response.status
+        op: equals
+        value: done
+      - path: response.results
+        op: empty
+    async:
+      id_from: data.job_id
+      poll:
+        endpoint: crawl4ai.web.crawl.status
+        param:
+          in: pathParams
+          name: id
+      status:
+        path: status
+        progress:
+        - pending
+        - running
+        - paused
+        success:
+        - done
+        failure:
+        - failed
+        - cancelled
+      result:
+        path: results
+      interval: 10
     verified: '2026-10-11'
     example_response: examples/crawl4ai.tiktok-shop.product.detail.json
+    terminal_example_response: examples/crawl4ai.tiktok-shop.product.detail.terminal.json
     added: '2026-10-11'
   - id: crawl4ai.tiktok.search.videos
     async: false
@@ -3825,7 +3887,7 @@ endpoints:
     platform: tiktok
     scope: any_account
     method: POST
-    path: /recipes/tiktok-search
+    path: /tools/tiktok-search
     name: TikTok videos for a search
     summary: Search TikTok videos by keyword and get text, hashtags, author, plays, likes, comments, shares and length,
       in TikTok's order.
@@ -3859,7 +3921,7 @@ endpoints:
     test_request:
       body:
         query: cooking
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.tiktok.search.videos.json
     added: '2026-10-11'
   - id: crawl4ai.tiktok.user.profile
@@ -3868,7 +3930,7 @@ endpoints:
     platform: tiktok
     scope: any_account
     method: POST
-    path: /recipes/tiktok-profile
+    path: /tools/tiktok-profile
     name: A TikTok profile's stats
     summary: 'Get one TikTok account''s public profile: display name, bio, exact follower, like and video counts,
       and verified badge.'
@@ -3897,7 +3959,7 @@ endpoints:
     test_request:
       body:
         username: nasa
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.tiktok.user.profile.json
     added: '2026-10-11'
   - id: crawl4ai.tiktok.user.videos
@@ -3906,7 +3968,7 @@ endpoints:
     platform: tiktok
     scope: any_account
     method: POST
-    path: /recipes/tiktok-user-videos
+    path: /tools/tiktok-user-videos
     name: A TikTok account's latest videos
     summary: List the latest videos of a public TikTok account, newest first, with text, plays, likes, comments, shares
       and length.
@@ -3940,7 +4002,7 @@ endpoints:
     test_request:
       body:
         account: nasa
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.tiktok.user.videos.json
     added: '2026-10-11'
   - id: crawl4ai.tiktok.video.comments
@@ -3949,7 +4011,7 @@ endpoints:
     platform: tiktok
     scope: any_account
     method: POST
-    path: /recipes/tiktok-comments
+    path: /tools/tiktok-comments
     name: Comments of a TikTok post
     summary: List the top-level comments of one public TikTok post, most relevant first, with text, time, likes and
       reply count.
@@ -3982,7 +4044,7 @@ endpoints:
     test_request:
       body:
         post: '7654036719242726670'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.tiktok.video.comments.json
     added: '2026-10-11'
   - id: crawl4ai.tiktok.video.detail
@@ -3991,7 +4053,7 @@ endpoints:
     platform: tiktok
     scope: any_account
     method: POST
-    path: /recipes/tiktok-post
+    path: /tools/tiktok-post
     name: One TikTok post
     summary: 'Get one public TikTok video: text, hashtags, author, plays, likes, comments, shares, length, sound and
       subtitles.'
@@ -4020,7 +4082,7 @@ endpoints:
     test_request:
       body:
         post: '7654036719242726670'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.tiktok.video.detail.json
     added: '2026-10-11'
   - id: crawl4ai.trustpilot.business.reviews
@@ -4029,7 +4091,7 @@ endpoints:
     platform: trustpilot
     scope: any_account
     method: POST
-    path: /recipes/trustpilot-reviews
+    path: /tools/trustpilot-reviews
     name: Trustpilot reviews of a company
     summary: List a company's Trustpilot reviews, newest first, with rating, title, text, dates, reviewer country
       and verified flag.
@@ -4070,7 +4132,7 @@ endpoints:
     test_request:
       body:
         domain: www.notion.so
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.trustpilot.business.reviews.json
     added: '2026-10-11'
   - id: crawl4ai.walmart.product.detail
@@ -4079,7 +4141,7 @@ endpoints:
     platform: walmart
     scope: any_account
     method: POST
-    path: /recipes/walmart-product
+    path: /tools/walmart-product
     name: One Walmart product
     summary: 'Get one Walmart product: brand, price, stock, rating breakdown, seller, specifications, variants and
       latest reviews.'
@@ -4118,7 +4180,7 @@ endpoints:
     platform: walmart
     scope: any_account
     method: POST
-    path: /recipes/walmart-seller
+    path: /tools/walmart-seller
     name: One Walmart Marketplace seller
     summary: 'Get one Walmart Marketplace seller: description, business email, phone and address, rating, review count
       and active status.'
@@ -4147,7 +4209,7 @@ endpoints:
     test_request:
       body:
         seller: '101011072'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.walmart.seller.profile.json
     added: '2026-10-11'
   - id: crawl4ai.weather.forecast.daily
@@ -4156,7 +4218,7 @@ endpoints:
     platform: weather
     scope: any_account
     method: POST
-    path: /recipes/open-meteo-forecast
+    path: /tools/open-meteo-forecast
     name: Daily weather forecast for a place
     summary: 'Get the daily weather forecast for a place from Open-Meteo: conditions, high and low temperature, precipitation,
       wind, sunrise and sunset.'
@@ -4208,7 +4270,7 @@ endpoints:
     platform: web
     scope: any_account
     method: POST
-    path: /recipes/rss-feed
+    path: /tools/rss-feed
     name: Any RSS or Atom feed
     summary: 'Read the items of any RSS 2.0 or Atom feed: title, link, publication time, author and summary.'
     body_allowlist: true
@@ -4239,7 +4301,7 @@ endpoints:
     test_request:
       body:
         url: https://blog.rust-lang.org/feed.xml
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.web.feed.read.json
     added: '2026-10-11'
   - id: crawl4ai.weworkremotely.search.jobs
@@ -4248,7 +4310,7 @@ endpoints:
     platform: weworkremotely
     scope: any_account
     method: POST
-    path: /recipes/weworkremotely-jobs
+    path: /tools/weworkremotely-jobs
     name: Remote jobs from We Work Remotely
     summary: List the newest jobs in a We Work Remotely category with title, company, link, region, job type and time.
     body_allowlist: true
@@ -4287,7 +4349,7 @@ endpoints:
     test_request:
       body:
         category: programming
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.weworkremotely.search.jobs.json
     added: '2026-10-11'
   - id: crawl4ai.wikipedia.article.detail
@@ -4296,7 +4358,7 @@ endpoints:
     platform: wikipedia
     scope: any_account
     method: POST
-    path: /recipes/wikipedia-article
+    path: /tools/wikipedia-article
     name: A Wikipedia article's summary and sections
     summary: Get one Wikipedia article's short description, summary paragraph, link, thumbnail, top-level sections
       and last edit time.
@@ -4329,7 +4391,7 @@ endpoints:
     test_request:
       body:
         title: Singapore
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.wikipedia.article.detail.json
     added: '2026-10-11'
   - id: crawl4ai.wikipedia.search.articles
@@ -4338,7 +4400,7 @@ endpoints:
     platform: wikipedia
     scope: any_account
     method: POST
-    path: /recipes/wikipedia-search
+    path: /tools/wikipedia-search
     name: Wikipedia articles matching a query
     summary: Search Wikipedia articles and get title, link, a snippet around the match, word count and last edit time.
     body_allowlist: true
@@ -4375,7 +4437,7 @@ endpoints:
     test_request:
       body:
         query: rust programming language
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.wikipedia.search.articles.json
     added: '2026-10-11'
   - id: crawl4ai.x.post.comments
@@ -4384,7 +4446,7 @@ endpoints:
     platform: x
     scope: any_account
     method: POST
-    path: /recipes/x-tweet-replies
+    path: /tools/x-tweet-replies
     name: Replies to an X (Twitter) post
     summary: List the replies to one X (Twitter) post, most relevant first, with author, text, time, likes, reposts
       and views.
@@ -4427,7 +4489,7 @@ endpoints:
     platform: x
     scope: any_account
     method: POST
-    path: /recipes/x-search
+    path: /tools/x-search
     name: Search posts on X (Twitter)
     summary: 'Read one X (Twitter) account''s timeline through a from: search, newest first, with text, time, counts,
       views, language and media.'
@@ -4476,7 +4538,7 @@ endpoints:
     platform: x
     scope: any_account
     method: POST
-    path: /recipes/x-user-tweets
+    path: /tools/x-user-tweets
     name: Posts of an X (Twitter) account
     summary: List the latest posts of one X (Twitter) account with text, likes, reposts, replies, quotes, time and
       the repost flag.
@@ -4510,7 +4572,7 @@ endpoints:
     test_request:
       body:
         username: nasa
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.x.user.posts.json
     added: '2026-10-11'
   - id: crawl4ai.x.user.profile
@@ -4519,7 +4581,7 @@ endpoints:
     platform: x
     scope: any_account
     method: POST
-    path: /recipes/x-profile
+    path: /tools/x-profile
     name: An X (Twitter) profile
     summary: 'Get one X (Twitter) account: name, bio, follower, following and post counts, join date, location, website
       and verified badge.'
@@ -4548,7 +4610,7 @@ endpoints:
     test_request:
       body:
         username: nasa
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.x.user.profile.json
     added: '2026-10-11'
   - id: crawl4ai.yelp.business.profile
@@ -4557,7 +4619,7 @@ endpoints:
     platform: yelp
     scope: any_account
     method: POST
-    path: /recipes/yelp-business
+    path: /tools/yelp-business
     name: One Yelp business
     summary: 'Get one Yelp business: rating, review count, price range, categories, phone, website, address, description
       and photos.'
@@ -4586,7 +4648,7 @@ endpoints:
     test_request:
       body:
         business: four-seasons-hotel-san-francisco-san-francisco
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.yelp.business.profile.json
     added: '2026-10-11'
   - id: crawl4ai.yelp.business.reviews
@@ -4595,7 +4657,7 @@ endpoints:
     platform: yelp
     scope: any_account
     method: POST
-    path: /recipes/yelp-reviews
+    path: /tools/yelp-reviews
     name: Reviews of a Yelp business
     summary: List the recommended reviews on a Yelp business page, in Yelp's order, with stars, date, text, reviewer
       and reactions.
@@ -4634,7 +4696,7 @@ endpoints:
     platform: youtube
     scope: any_account
     method: POST
-    path: /recipes/youtube-channel
+    path: /tools/youtube-channel
     name: One YouTube channel's facts
     summary: 'Get one YouTube channel''s about page: handle, description, subscribers, video and view counts, join
       date, country and links.'
@@ -4663,7 +4725,7 @@ endpoints:
     test_request:
       body:
         channel: '@veritasium'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.youtube.channel.profile.json
     added: '2026-10-11'
   - id: crawl4ai.youtube.channel.videos
@@ -4672,7 +4734,7 @@ endpoints:
     platform: youtube
     scope: any_account
     method: POST
-    path: /recipes/youtube-channel-videos
+    path: /tools/youtube-channel-videos
     name: A YouTube channel's latest videos
     summary: List the latest videos of a YouTube channel, newest first, with title, link, publish time, views and
       thumbnail.
@@ -4705,7 +4767,7 @@ endpoints:
     test_request:
       body:
         channel: UCHnyfMqiRRG1u-2MsSQLbXA
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.youtube.channel.videos.json
     added: '2026-10-11'
   - id: crawl4ai.youtube.search.videos
@@ -4714,7 +4776,7 @@ endpoints:
     platform: youtube
     scope: any_account
     method: POST
-    path: /recipes/youtube-search
+    path: /tools/youtube-search
     name: YouTube search results
     summary: Search YouTube videos and get title, link, channel, views, publish age, length and a short description.
     body_allowlist: true
@@ -4745,7 +4807,7 @@ endpoints:
     test_request:
       body:
         query: rust programming
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.youtube.search.videos.json
     added: '2026-10-11'
   - id: crawl4ai.youtube.video.captions
@@ -4754,7 +4816,7 @@ endpoints:
     platform: youtube
     scope: any_account
     method: POST
-    path: /recipes/youtube-captions
+    path: /tools/youtube-captions
     name: Captions of a YouTube video
     summary: 'Get one YouTube video''s captions in one language: the full transcript, timed lines and the caption
       languages the video has.'
@@ -4789,7 +4851,7 @@ endpoints:
     test_request:
       body:
         video: dQw4w9WgXcQ
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.youtube.video.captions.json
     added: '2026-10-11'
   - id: crawl4ai.youtube.video.comments
@@ -4798,7 +4860,7 @@ endpoints:
     platform: youtube
     scope: any_account
     method: POST
-    path: /recipes/youtube-comments
+    path: /tools/youtube-comments
     name: Comments of a YouTube video
     summary: List the top-level comments of one public YouTube video, in top-comments order, with text, author, likes
       and reply count.
@@ -4831,7 +4893,7 @@ endpoints:
     test_request:
       body:
         video: dQw4w9WgXcQ
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.youtube.video.comments.json
     added: '2026-10-11'
   - id: crawl4ai.youtube.video.detail
@@ -4840,7 +4902,7 @@ endpoints:
     platform: youtube
     scope: any_account
     method: POST
-    path: /recipes/youtube-video
+    path: /tools/youtube-video
     name: One YouTube video's facts
     summary: 'Get one YouTube video''s details: title, channel, length, views, likes, publish date, category and keywords.'
     note: 'A run takes 8 to 45 s, as the page needs a browser: allow the call that long.'
@@ -4869,7 +4931,7 @@ endpoints:
     test_request:
       body:
         video: dQw4w9WgXcQ
-    verified: '2026-11-30'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.youtube.video.detail.json
     added: '2026-10-11'
   - id: crawl4ai.zillow.property.detail
@@ -4878,7 +4940,7 @@ endpoints:
     platform: zillow
     scope: any_account
     method: POST
-    path: /recipes/zillow-property
+    path: /tools/zillow-property
     name: One Zillow home
     summary: 'Get one Zillow home: status, price and Zestimate, address, beds, baths, living area, year built, price
       history and photos.'
@@ -4907,7 +4969,7 @@ endpoints:
     test_request:
       body:
         home: '29437674'
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.zillow.property.detail.json
     added: '2026-10-11'
   # <<< recipes
@@ -5152,7 +5214,7 @@ endpoints:
     scope: any_account
     method: GET
     host: gate.crawl4ai.com
-    path: /verify
+    path: /tools/verify
     name: E-mail verifier
     summary: 'Check whether an e-mail address receives mail, without sending any: valid, invalid, accept_all or
       unknown, with confidence, reason words and the mail provider. Microsoft 365 catch-all domains get an
@@ -5181,7 +5243,7 @@ endpoints:
     test_request:
       queryParams:
         email: nobody@no-such-domain-c4test.com
-    verified: '2026-11-14'
+    verified: '2026-12-07'
     added: '2026-11-14'
     example_response: examples/crawl4ai.people.email.verify.json
 
@@ -5207,6 +5269,11 @@ endpoints:
     input:
       bodyType: json
       body:
+        find:
+          type: string
+          required: false
+          enum: [people]
+          note: "optional; only people"
         where:
           type: object
           required: false

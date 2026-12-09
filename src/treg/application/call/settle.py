@@ -426,6 +426,9 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         if amount is None and type(status) is int and status >= 400:
             # HarvestAPI answers a full queue (429) or no backend (503) as a 200 without `cost`.
             return 0
+        if mk.endpoint_id == "sixtyfour.people.search" and isinstance(doc.get("results"), list):
+            # Sixtyfour may leave its charge null: the rows it returned are the bill.
+            return _rows_billed_micro(mk, ep, len(doc["results"]))
         # Missing or invalid charge evidence leaves the normal miss/base rules in force.
     counted = (ep.get("cost") or {}).get("settle") if ep else None
     if isinstance(counted, dict) and mk.unit_micro > 0:
@@ -1017,6 +1020,13 @@ async def _record_free_tag_calls(org_id: int, call_ref: str, tags: dict[str, str
             "holdless_tag_rows_lost org_id=%s call_ref=%s", org_id, call_ref)
 
 
+def _paid_nothing(decision: SettleDecision) -> bool:
+    """No provider-reported cost and nothing billable: the call cost the provider account nothing,
+    whatever share of a charge the team's balance could then cover."""
+    return not decision.observed_micro and not (
+        decision.billable and (decision.actual_micro or decision.charged_micro))
+
+
 async def _platform_settle(
     mk: MarketplaceCall, status_code: int | None, body: bytes = b"", *, headers=None,
     reason: str = "", finalized: Callable[[], None] | None = None,
@@ -1046,6 +1056,7 @@ async def _platform_settle(
         decision = decide_settle(mk, status_code, body, headers=headers, reason=reason,
                                  observed_override=observed_override, cached_hit=cached_hit,
                                  cached_headers=cached_headers, cached_repeat=cached_repeat)
+        mk.settled_free = _paid_nothing(decision)
         if decision.charged_micro:
             logging.getLogger("treg.ledger").error(
                 "holdless call on %s computed a charge of %s micro; nothing was held, treg absorbs it",
@@ -1061,6 +1072,7 @@ async def _platform_settle(
     decision = decide_settle(mk, status_code, body, headers=headers, reason=reason,
                              observed_override=observed_override, cached_hit=cached_hit,
                              cached_headers=cached_headers, cached_repeat=cached_repeat)
+    mk.settled_free = _paid_nothing(decision)
     billable, reason, observed, actual = (
         decision.billable, decision.reason, decision.observed_micro, decision.actual_micro)
     repeat_percent = decision.repeat_percent

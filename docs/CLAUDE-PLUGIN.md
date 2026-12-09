@@ -17,15 +17,22 @@ ship the whole repository. Never edit a generated `SKILL.md`; change `src/treg/w
 run `uv run python scripts/build_plugin.py` (`--check` is also a test). Bump `version` in
 `pyproject.toml` and every manifest together (`test_plugin_version_tracks_the_package`).
 
-## The Claude plugin directory
+## Skills from the team MCP connection
 
-Anthropic's directory gets its own folder, `plugins/treg-claude/`, which no marketplace lists. It
-declares the directory connector `https://treg.to/mcp/v2` (the same URL as the connector listing)
-and ships `CLAUDE_DIRECTORY_SKILL` from `scripts/build_plugin.py`: only the six connector tools, a
-budget the human agrees before paid calls, approval before write calls, and no CLI, installer,
-media generation or instructions fetched from treg.to. The directory reads one fixed path per
-submission, so a change of folder is a new submission. `claude plugin validate plugins/treg-claude`
-runs part of the directory's checks; its policy review runs only after submission.
+With `TREG_MCP_SKILLS_ENABLED=true`, a client that supports Skills over MCP can discover
+`treg`, `lead-signals`, `web-access` and `recruit` on its team `/mcp/` connection (the same
+bearer gate as `tools/list`; skill Markdown is public). The server sends each skill's Markdown
+when the client reads it.
+See [MCP authentication and capabilities](context/architecture/mcp-oauth.md#skills-over-mcp).
+
+## Claude.ai custom connector
+
+In Claude.ai, add `https://treg.to/mcp/` as a custom connector and sign in to Treg with OAuth.
+See the [Claude.ai setup guide](https://treg.to/connectors/claude).
+
+The legacy bundle in `plugins/treg-claude/` still points to the deprecated `/mcp/v2/` endpoint
+and ships its six-tool connector skill (`CLAUDE_DIRECTORY_SKILL`). That endpoint is in
+maintenance-only compatibility mode for existing connections migrating to `/mcp/`.
 
 ## Listing runbook
 

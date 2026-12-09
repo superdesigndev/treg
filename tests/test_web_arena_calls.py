@@ -159,3 +159,12 @@ async def test_bounded_seed_resumes_without_changing_partial_totals(clients, mon
     async with session_maker() as db:
         assert await db.get(WebArenaSeedProgress, "recent") is None
         assert (await db.execute(select(WebArenaSeedDayStat))).scalars().first() is None
+
+
+async def test_a_days_duration_sum_can_pass_32_bits(clients):
+    await _call(hit=True, ms=2_000_000_000)
+    await _call(hit=True, ms=2_000_000_000)
+    await web_arena_calls.collect()
+    async with session_maker() as db:
+        rows = (await db.execute(select(WebArenaCallDayStat))).scalars().all()
+    assert sum(row.duration_sum_ms for row in rows) == 4_000_000_000

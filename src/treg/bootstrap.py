@@ -196,6 +196,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/skills/recruit/SKILL.md', ('GET',), 'recruit_skill_md'),
     ('/skills/doomscroll/SKILL.md', ('GET',), 'doomscroll_skill_md'),
     ('/skills/follower-analysis/SKILL.md', ('GET',), 'follower_analysis_skill_md'),
+    ('/skills/review-analysis/SKILL.md', ('GET',), 'review_analysis_skill_md'),
     ('/skills/jev-memory/SKILL.md', ('GET',), 'jev_memory_skill_md'),
     ('/skills/rea-growth/SKILL.md', ('GET',), 'rea_growth_skill_md'),
     ('/skills/rea-marketing/SKILL.md', ('GET',), 'rea_marketing_skill_md'),
@@ -274,6 +275,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/leads-signals', ('GET',), 'leads_signals_page'),
     ('/jobs-api', ('GET',), 'jobs_api_page'),
     ('/local-business', ('GET',), 'local_business_page'),
+    ('/reviews', ('GET',), 'reviews_page'),
     ('/recruit', ('GET',), 'recruit_page'),
     ('/web-access', ('GET',), 'web_access_page'),
     ('/doomscroll', ('GET',), 'doomscroll_page'),
@@ -307,6 +309,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/.well-known/skills/recruit/SKILL.md', ('GET',), 'well_known_recruit_md'),
     ('/.well-known/skills/doomscroll/SKILL.md', ('GET',), 'well_known_doomscroll_md'),
     ('/.well-known/skills/follower-analysis/SKILL.md', ('GET',), 'well_known_follower_analysis_md'),
+    ('/.well-known/skills/review-analysis/SKILL.md', ('GET',), 'well_known_review_analysis_md'),
     ('/connect-demo', ('GET',), 'connect_demo_page'),
     ('/connect-demo/callback', ('GET',), 'connect_demo_callback'),
     ('/help', ('GET',), 'support_page'),
@@ -428,6 +431,14 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/activity', ('GET',), 'activity_feed'),
     ('/oauth/providers', ('GET',), 'oauth_providers_list'),
     ('/oauth/start', ('POST',), 'oauth_start'),
+    ('/end-users/{external_id}/connect', ('POST',), 'end_user_connect'),
+    ('/end-users', ('GET',), 'end_users_list'),
+    ('/oauth/pick', ('GET',), 'oauth_pick_page'),
+    ('/oauth/pick', ('POST',), 'oauth_pick'),
+    ('/end-users/{external_id}', ('GET',), 'end_user_detail'),
+    ('/end-users/{external_id}/limits', ('PUT',), 'end_user_limits'),
+    ('/end-users/{external_id}/connections/{provider}', ('DELETE',), 'end_user_connection_remove'),
+    ('/end-users/{external_id}', ('DELETE',), 'end_user_remove'),
     ('/oauth/callback', ('GET',), 'oauth_callback'),
     ('/connections', ('GET',), 'list_connections'),
     ('/connections/{secret_id}/resources', ('GET',), 'connection_resources'),
@@ -459,6 +470,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/users/{user_id}/suspend', ('POST',), 'admin_suspend_user'),
     ('/admin/users/{user_id}', ('DELETE',), 'admin_delete_user'),
     ('/admin/orgs/{org_id}/suspend', ('POST',), 'admin_suspend_org'),
+    ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),
     ('/admin/orgs/{org_id}', ('DELETE',), 'admin_delete_org'),
     ('/admin/orgs/{org_id}/credit', ('POST',), 'admin_credit_org'),
     ('/admin/reconcile/drift', ('GET',), 'admin_reconcile_drift'),
@@ -473,6 +485,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/referrals/users/{user_id}', ('GET',), 'admin_referral_user'),
     ('/admin/referrals/users/{user_id}/affiliate', ('PUT',), 'admin_set_referral_affiliate'),
     ('/catalog/endpoints/{endpoint_id}/access', ('GET',), 'catalog_endpoint_access'),
+    ('/catalog/endpoints/access', ('POST',), 'catalog_endpoints_access'),
     ('/run', ('POST',), 'run_tool_server'),
 })
 _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
@@ -815,6 +828,8 @@ def configure_agent_payments() -> None:
                 rpc_url=s.agent_payments_x402_rpc_url,
                 cdp_api_key_id=s.agent_payments_x402_cdp_api_key_id,
                 cdp_api_key_secret=s.agent_payments_x402_cdp_api_key_secret,
+                tempo_settlement=s.agent_payments_x402_tempo_settlement,
+                tempo_api_key=s.agent_payments_x402_tempo_key,
                 block_tag=s.agent_payments_x402_block_tag, origin=s.public_url))
     agent_payments.configure(rails)
 
@@ -903,14 +918,6 @@ def _lifespan(role: AppRole):
             # Local transaction diagnostics run even when the analytics transport is disabled.
             trace_runner = start_money_trace(role=role)
             stall_watch = start_loop_stall_watch()
-            # The archive's refresh worker (docs/context/architecture/archive.md): serve mode only,
-            # and a zero daily cap disables it without touching serving. Same discipline as the ads
-            # task — in-process, cancelled on shutdown, a bad pass never kills the loop.
-            archive_task = (
-                asyncio.create_task(archive.refresh_worker(app.state.http))
-                if ROLE_BACKGROUND_TASKS[role] and archive.worker_enabled()
-                else None
-            )
             # The pruner (profit-shaped shelf clearing — see archive.prune_once): runs wherever the
             # archive records, bounded per pass; archive_prune_batch=0 disables it.
             prune_task = (
@@ -958,7 +965,7 @@ def _lifespan(role: AppRole):
             finally:
                 try:
                     workers = [task for task in (
-                        gauge_task, ads_task, affiliate_task, archive_task, prune_task, find_task, rate_task,
+                        gauge_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
                         allowance_task, suppression_task,
                     ) if task is not None]
                     for task in workers:

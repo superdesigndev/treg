@@ -6,6 +6,7 @@ import re
 
 import json
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,11 @@ class Check:
     `when` is an expression over `{field: value}`; a hit failing it is not checked, for `skip_reason`,
     and `skip_advice` replaces the find's advice then: the caller already asked for the check.
     The check wins over the finder's own `verified`: a completed verdict other than `valid` on a
-    `verified: true` hit attaches `disagree_advice`, and the finder's answer is left as it said."""
+    `verified: true` hit attaches `disagree_advice`, and the finder's answer is left as it said.
+    `reject` lists the verdict words that make a hit a miss under `X-Treg-Route-Verify: strict`;
+    empty = the strict form is refused.
+    `name_from` is the routed endpoint that finds the person's `full_name` when the check compares
+    the hit with it and the caller sent none; empty = the check needs no name."""
     endpoint: str
     field: str
     prefer: tuple[str, ...] = ()
@@ -37,6 +42,8 @@ class Check:
     skip_reason: str = ""
     skip_advice: str = ""
     disagree_advice: str = ""
+    reject: tuple[str, ...] = ()
+    name_from: str = ""
 
 
 @dataclass(frozen=True)
@@ -119,6 +126,8 @@ class Contract:
     verdict_decisive: tuple[str, ...] = ()
     # The check a caller may ask for with `X-Treg-Route-Verify`; None = the header is refused.
     check: Check | None = None
+    # The check `X-Treg-Route-Verify: name` runs on every hit: is it on record under the name of the person asked about.
+    check_name: Check | None = None
     # The output field two providers must agree on under `X-Treg-Route-Confirm`: a hit counts only
     # once another provider returns the same value. Empty = the header is refused.
     confirm: str = ""
@@ -172,7 +181,7 @@ class Contract:
     segments: str = ""
     # Caller key -> the row test and field(s) `X-Treg-Route-Strict-Filters` judges a list answer's
     # rows by (`row_filters.RowFilter`): a row whose field breaks the sent value leaves `output`,
-    # `raw` keeps it. Empty = strict filters only drop the providers that cannot express a filter.
+    # `raw` keeps it. One marked `always` is judged without the header. Empty = strict filters only drop the providers that cannot express a filter.
     row_filters: tuple = ()
 
     def fill_target(self, given) -> int | None:
@@ -232,6 +241,7 @@ class Adapter:
     test_identity: dict[str, Any] = field(default_factory=dict)  # what the endpoint's test_request stands for, when `in` cannot read it back
     cost_units: str = ""                      # optional upper-bound chargeable units for a routed request
     filter_max: dict[str, int] = field(default_factory=dict)  # `max:` a filter this provider caps (`limit: 8`); a request above it skips the provider
+    work_email: bool = False                  # the provider refuses a personal `email` (gmail.com); one counts as not given
     additional_capabilities: tuple[str, ...] = ()  # opt-in reuse of the same request/output mapping
     route: bool = True                        # False: hit/miss evidence only, never a router candidate
     # Caller keys the provider takes only as a hint (a place folded into a semantic query, a domain
@@ -396,7 +406,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
-    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "confirm", "ad_hashes",
+    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
     "empty_is_failure", "one_subject", "complete", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
     "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
@@ -415,7 +425,7 @@ def retired_contract_keys(doc: dict) -> list[str]:
 ADAPTER_KEYS = frozenset({
     "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
     "additional_capabilities", "route", "const", "out", "miss", "verdict", "verdicts", "row", "paging",
-    "position", "soft"})
+    "position", "soft", "work_email"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
@@ -483,7 +493,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
         _expressions(f"contract {cap}", *(c.get("derive") or {}).values(), *(c.get("stand_in") or {}).values(),
                      *([c["miss"]] if c.get("miss") else []),
                      *([c["question_miss"]] if c.get("question_miss") else []),
-                     *([c["check"]["when"]] if isinstance(c.get("check"), dict) and c["check"].get("when") else []))
+                     *(c[k]["when"] for k in ("check", "check_name") if isinstance(c.get(k), dict) and c[k].get("when")))
         types = {}
         for v in c.get("identity") or []:
             if isinstance(v, dict):
@@ -529,6 +539,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             fill_limit_when=_parse_fill_limit_when(cap, c.get("fill_limit_when"), types, c),
             fill_rows=_parse_fill_rows(cap, c.get("fill_rows"), c),
             check=_parse_check(cap, c.get("check"), c.get("output") or {}),
+            check_name=_parse_check(cap, c.get("check_name"), c.get("output") or {}),
             confirm=_parse_confirm(cap, c.get("confirm"), c.get("output") or {}),
             ad_hashes=_parse_output_field(cap, "ad_hashes", c.get("ad_hashes"), c.get("output") or {}),
             empty_is_failure=bool(c.get("empty_is_failure", False)),
@@ -687,11 +698,15 @@ def _parse_check(cap: str, raw, output: dict) -> Check | None:
         raise ValueError(f"contract {cap}: check `skip_advice` needs a `when`")
     if raw.get("disagree_advice") and "verified" not in output:
         raise ValueError(f"contract {cap}: check `disagree_advice` needs a `verified` output")
+    reject = raw.get("reject") or []
+    if not isinstance(reject, list) or not all(isinstance(w, str) and w for w in reject):
+        raise ValueError(f"contract {cap}: check `reject` is a list of verdict words")
     return Check(endpoint=str(raw["endpoint"]), field=str(raw["field"]),
                  prefer=tuple(str(p).lower() for p in raw.get("prefer") or ()),
                  when=str(raw.get("when") or ""), skip_reason=str(raw.get("skip_reason") or ""),
                  skip_advice=str(raw.get("skip_advice") or ""),
-                 disagree_advice=str(raw.get("disagree_advice") or ""))
+                 disagree_advice=str(raw.get("disagree_advice") or ""), reject=tuple(reject),
+                 name_from=str(raw.get("name_from") or ""))
 
 
 def _parse_confirm(cap: str, raw, output: dict) -> str:
@@ -752,6 +767,14 @@ def _soft(eid: str, raw) -> tuple[str, ...]:
     return tuple(raw)
 
 
+def _work_email(eid: str, a: dict) -> bool:
+    if "work_email" not in a:
+        return False
+    if a["work_email"] is not True or not any("email" in v for v in _variants(a.get("accepts"))):
+        raise ValueError(f"adapter {eid}: work_email is true, on an adapter that accepts email")
+    return True
+
+
 def parse_adapters(doc: dict) -> dict[str, Adapter]:
     out = {}
     for eid, a in (doc.get("adapters") or {}).items():
@@ -766,6 +789,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
             test_identity=dict(a.get("test_identity") or {}),
             cost_units=str(a.get("cost_units") or ""),
             filter_max={str(k): int(v) for k, v in (a.get("max") or {}).items()},
+            work_email=_work_email(eid, a),
             additional_capabilities=tuple(a.get("additional_capabilities") or ()),
             route=a.get("route", True) is not False,
             soft=_soft(eid, a.get("soft")),
@@ -878,6 +902,17 @@ def _as_url(v: Any) -> str | None:
     return candidate
 
 
+def _is_day(v: Any) -> bool:
+    """A real calendar day written YYYY-MM-DD."""
+    if not isinstance(v, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v):
+        return False
+    try:
+        date.fromisoformat(v)
+    except ValueError:
+        return False
+    return True
+
+
 def _normaliser(spec: dict):
     """How an identity value of this spec is normalised before matching: a `format: url` value is
     read as a URL; any other value is used as sent."""
@@ -889,18 +924,22 @@ def _sent(v: Any) -> bool:
 
 
 def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str, Any]]:
-    """The caller's identity fields, and boolean filters, that are present but unreadable: a
+    """The caller's identity fields, and boolean and date filters, that are present but unreadable: a
     `format: url` field that reads as no URL (`N/A`, a bare word), a stand-in key (text the
     contract can write itself) that is not a string, a boolean filter that is not true or false
-    (`"false"` or `0` would otherwise read as asked for). Every other declared rule is the
+    (`"false"` or `0` would otherwise read as asked for), a `format: date` filter that is not a
+    YYYY-MM-DD day. Every other declared rule is the
     parameter check's (`catalog.params`)."""
     bad = []
     flags = [(k, "bool") for k, spec in (contract.filters or {}).items() if (spec or {}).get("type") == "boolean"]
-    for k, kind in [*((k, None) for k in contract.identity_specs), *flags]:
+    days = [(k, "YYYY-MM-DD date") for k, spec in (contract.filters or {}).items() if (spec or {}).get("format") == "date"]
+    for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days]:
         v = given.get(k)
         spec = contract.identity_specs.get(k) or {}
         if kind == "bool":
             wrong = v is not None and not isinstance(v, bool)
+        elif (k, kind) in days:
+            wrong = v not in (None, "") and not _is_day(v)
         elif not _sent(v):
             wrong = False
         elif (norm := _normaliser(spec)) is not None:
@@ -915,11 +954,12 @@ def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str
 
 
 def flags_off(contract: Contract, identity: dict[str, Any]) -> dict[str, Any]:
-    """The identity without the bool filters that are off. An unsent or `false` flag asks for
+    """The identity without the bool filters that are off and the date filters not sent. An unsent or `false` flag asks for
     nothing, so it is no part of the question: a provider sample keyed on it would move every
     request that never sent the flag."""
     off = {k for k, spec in (contract.filters or {}).items()
-           if (spec or {}).get("type") == "boolean" and identity.get(k) is not True}
+           if ((spec or {}).get("type") == "boolean" and identity.get(k) is not True)
+           or ((spec or {}).get("format") == "date" and identity.get(k) in (None, ""))}
     return {k: v for k, v in identity.items() if k not in off} if off else identity
 
 
@@ -948,6 +988,9 @@ def canonical_identity(contract: Contract, given: dict[str, Any]) -> tuple[dict[
 def adapter_accepts(adapter: Adapter, identity: dict[str, Any]) -> tuple[str, ...] | None:
     """The first accepted variant fully present in the (derived) identity, or None. Only when the
     caller's own fields fit none does a contract stand-in (`q` built from them) get a turn."""
+    if getattr(adapter, "work_email", False) and P.personal_email(identity.get("email")):
+        identity = {**identity, "email": None}
+
     def first(ident):
         return next((v for v in adapter.accepts if all(ident.get(k) not in (None, "") for k in v)), None)
     found = first(identity)

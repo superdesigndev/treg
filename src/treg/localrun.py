@@ -208,8 +208,8 @@ async def render_grant(tool: Tool, profile: dict, db: AsyncSession, http) -> dic
     The CLIENT decides HOW to hand each item to the CLI (an env var, a flag, or a private socket); the
     server only resolves + renders the value. Raises LookupError (a referenced secret is missing) or lets
     an oauth refresh error propagate — the endpoint maps both to the same statuses the /call path uses."""
-    from sqlmodel import select
     from . import oauth
+    from .domain.connections.team_secrets import get_team_secret, select_team_secrets
     from .infra import credential_cipher
     from .models import Secret
     inject = profile.get("inject") or []
@@ -221,13 +221,13 @@ async def render_grant(tool: Tool, profile: dict, db: AsyncSession, http) -> dic
         return {"items": [], "ttl_seconds": None}
     allowed_sids = {b.get("secret_id") for b in tool.bindings if b.get("secret_id") is not None}
     if tool.bundle_id is not None:
-        rows = (await db.execute(select(Secret.id).where(Secret.bundle_id == tool.bundle_id))).all()
+        rows = (await db.execute(select_team_secrets(Secret.id).where(Secret.bundle_id == tool.bundle_id))).all()
         allowed_sids |= {r[0] for r in rows}
     items: list[dict] = []
     ttl: int | None = None
     for entry in inject:
         sid = _resolve_secret_id(entry, tool)
-        secret = await db.get(Secret, sid) if sid is not None else None
+        secret = await get_team_secret(db, sid)
         if (secret is None or secret.org_id != tool.org_id
                 or (sid not in allowed_sids and secret.owner != tool.owner)):
             target = entry.get("name") or entry.get("argv")

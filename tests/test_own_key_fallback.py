@@ -181,6 +181,28 @@ async def test_an_idempotent_retry_replays_the_fallback_answer(clients: AsyncCli
     assert provider.keys == ["own", "treg"]
 
 
+
+async def test_a_free_fallback_failure_is_not_replayed(clients: AsyncClient, monkeypatch):
+    joa = "justoneapi.x.xiaohongshu-search-note-v2"
+    monkeypatch.setenv("TREG_PLATFORM_KEY_JUSTONEAPI", "platform-token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "justoneapi")
+    get_settings.cache_clear()
+    r = await clients.post("/secrets", json={"name": "justoneapi", "value": OWN_KEY})
+    assert r.status_code in (200, 201), r.text
+    failed, ok = b'{"code":301,"message":"COLLECT FAILED"}', b'{"code":0,"data":{"items":[]}}'
+    bad_key = (401, b'{"detail":"bad key"}')
+    provider = Provider(bad_key, (200, failed), bad_key, (200, ok))
+    monkeypatch.setattr(call_service, "relay", provider.relay)
+    url, headers = f"/call/{joa}?keyword=coffee", {"Idempotency-Key": "fb-free"}
+    first = await clients.get(url, headers=headers)
+    assert first.content == failed and first.headers["x-treg-upstream-failed"] == "code=301"
+    assert first.headers["x-treg-served-via"] == "own-key-fallback"
+    assert first.headers["x-treg-cost-micro"] == "0"
+    again = await clients.get(url, headers=headers)
+    assert "x-treg-idempotent-replay" not in again.headers and again.content == ok
+    assert provider.keys == ["own", "treg", "own", "treg"]
+
+
 async def test_a_held_own_key_goes_straight_to_treg_key(clients: AsyncClient, platform_on,
                                                         monkeypatch):
     monkeypatch.setenv("TREG_OWN_KEY_CREDIT_HOLD_S", "30")

@@ -65,7 +65,7 @@ _IDEM_SCOPE_SEP = "\x1f"
 
 
 def _scoped_idempotency_key(
-    key: str, meta: CallMeta, *, pinned_tags: dict | None = None,
+    key: str, meta: CallMeta, *, pinned_tags: dict | None = None, end_user: str = "",
 ) -> str:
     """The caller's label, PARTITIONED by the primary tag.
 
@@ -86,6 +86,9 @@ def _scoped_idempotency_key(
     if not key:
         return key
     scoped = f"{meta.primary_val}{_IDEM_SCOPE_SEP}{key}" if meta.primary_val else key
+    if end_user:
+        # A control character no tag value may carry: `customer=end_user:x` can never reach it.
+        scoped = f"\x1eend_user\x1e{end_user}{_IDEM_SCOPE_SEP}{scoped}"
     if pinned_tags:
         pins = json.dumps(pinned_tags, sort_keys=True, separators=(",", ":"))
         return f"pins:{pins}{_IDEM_SCOPE_SEP}{scoped}"
@@ -346,12 +349,13 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
 
 def _routed_child_ids(call_ref: str) -> list[str]:
     """Every id a routed child of `call_ref` can carry: an attempt `rN` (N a candidate's place in
-    its plan, which never holds more than its capability's endpoints), the check `v`, the
-    upgrade `u`, and the attempts of a routed check or upgrade."""
+    its plan, which never holds more than its capability's endpoints), the checks `v`, `v2`
+    and `v3` (`route.MAX_WEAK_FALLBACKS` + 1; `v4` an upgraded answer's), the upgrade `u`, and the attempts of a routed check or upgrade."""
     width = _routed_width()
     attempts = [f"r{n}" for n in range(width)]
+    nested = ("v", "v2", "v3", "v4", "u")
     return [f"{call_ref}:{child}" for child in (
-        *attempts, "v", "u", *(f"{via}:{a}" for via in ("v", "u") for a in attempts))]
+        *attempts, *nested, *(f"{via}:{a}" for via in nested for a in attempts))]
 
 
 def _routed_width() -> int:
@@ -360,7 +364,7 @@ def _routed_width() -> int:
     return max((len(catalog.for_capability(cap)) for cap in routed), default=0)
 
 
-_ROUTED_OR_OVERFLOW = re.compile(r"r\d+(?:\.\d+)*|v|u|overflow")
+_ROUTED_OR_OVERFLOW = re.compile(r"r\d+(?:\.\d+)*|v\d*|u|overflow")
 
 
 def _speaks_for(call_ref: str, cid: str) -> bool:
@@ -588,13 +592,17 @@ def _not_retained_note(call_ref: str, charged_micro: int) -> tuple[bytes, int, s
 async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body: bytes,
                             media_type: str, charged_micro: int, metered: bool,
                             call_ref: str, terminal: bool = False,
-                            response_retention_forbidden: bool = False) -> None:
+                            response_retention_forbidden: bool = False,
+                            free_failure: bool = False) -> None:
     """Remember a metered success or an explicitly terminal, partially charged routed failure.
 
     Metered calls keep their answer. A team calling on its OWN key is billed by the provider, not
     by us, so its ordinary response is not kept. When retention is forbidden, every successful
     call keeps a 410 receipt instead of a response body, including an own-key call. Ordinary
     failures are not retained, because no charge landed and the caller should be free to retry.
+    A 2xx that fails the endpoint's `expect` rule is such a failure (`free_failure`) only once
+    its settlement committed at zero; one charged, or whose settlement is unconfirmed, is kept, so
+    a retry cannot repeat a charge.
     A routed waterfall may already have settled paid children before its terminal failure;
     `terminal=True` retains that exact failure so a retry cannot repeat those charges.
 
@@ -605,7 +613,8 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     served call into a 500. Its own session, because the request's may be mid-rollback. Fenced on
     `call_ref`: a claim another call took over is left alone.
     """
-    keep = (metered or response_retention_forbidden) and (200 <= status_code < 300 or terminal)
+    keep = ((metered or response_retention_forbidden) and (200 <= status_code < 300 or terminal)
+            and not free_failure)
     owned = (*_owned(caller.membership.id, key, call_ref), IdempotentCall.status == "pending")
     if keep and response_retention_forbidden:
         body, status_code, media_type = _not_retained_note(call_ref, charged_micro)

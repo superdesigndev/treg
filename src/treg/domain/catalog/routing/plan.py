@@ -43,7 +43,8 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
     A key the adapter declares soft (`Adapter.soft`) reaches the provider only as a hint, so its rows
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
     leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
-    used = _used_keys(adapter)
+    # An `always` row filter is applied to the answer's rows, whatever the provider takes.
+    used = _used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
@@ -398,7 +399,8 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
         v = adapter_accepts(ad, identity)
         if v is None:
             # Say what WOULD unlock it — an agent that also knows the LinkedIn URL can add it.
-            wants = " | ".join("{" + ", ".join(a) + "}" for a in ad.accepts)
+            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email else k for k in a) + "}"
+                               for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
             continue
         out.append((ep, ad, v))

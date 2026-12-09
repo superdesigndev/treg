@@ -89,10 +89,10 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
   before the body, so an agent's output cut keeps it; the line names no JSON path, because a guessed
   one can be wrong.
 - **Hints.** `X-Treg-Hint: review|feedback` (older `X-Treg-Review: requested`) prints one stderr line
-  per kind. `X-Treg-Routed-Tool` on a provider endpoint's success prints a pointer to the routed
-  `treg.<capability>` tool (`_treg.routed_alternative` under `--json`). It names an alternative
-  for next time; the call itself was served by the endpoint it named. The server sends it only for
-  an endpoint among that route's `routed_children`, never one only listed beside it.
+  per kind. `X-Treg-Result-State: empty` adds a no-match line to the usual call diagnostics and
+  becomes `_treg.result_state` under `--json`. `X-Treg-Routed-Tool` names an automatic fallback on
+  a miss or provider failure and suggests the route for next time on other successes. Both CLIs
+  expose it as `_treg.routed_alternative` under `--json`, including on failures.
 - **Headers sent.** `_client` sends `X-Treg-Client-Version` (recorded as `client_version` on
   `tool_called`, so output changes compare across releases) and, with telemetry on, `X-Treg-Session`
   and `X-Treg-Agent`. Like every `x-treg-*` header, none reaches the upstream.
@@ -233,7 +233,7 @@ exit status.
 
 `install.sh` reports `cli_install_step` under the same rules. Its `install_step` is `started`,
 then `installed` (with `on_path`) or `failed` with a fixed `reason` (`install_command`,
-`python_version`, `no_installer`); the event carries the installer used, the prior and new CLI
+`python_version`, `no_installer`, `binary_install` when the binary it runs over fails to update); the event carries the installer used, the prior and new CLI
 versions, OS, architecture, whether a short link (`ad_link`) or token (`with_token`) was passed,
 never the token, and the `arm` (`python` or `binary`, [cli-binary](cli-binary.md)) it was given. PostHog types a property name once per project, and `step` is numeric there, so
 new names must not reuse one with another type. The route templates the server's `posthog_key`, so

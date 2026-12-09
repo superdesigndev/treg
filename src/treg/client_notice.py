@@ -22,7 +22,7 @@ def notice(client_version: str, *, latest: str, minimum: str) -> str | None:
     current = _parse(client_version)
     if current is None:
         return None
-    newest, oldest = _parse(latest), _parse(minimum)
+    newest, oldest = (_parse((v or "").split("-", 1)[0]) for v in (latest, minimum))
     if oldest and current < oldest:
         return (f"treg {client_version} is no longer supported and some commands may fail. "
                 f"Run `treg update` to install {latest if newest else minimum}.")

@@ -76,6 +76,21 @@ async def test_surfe_balance_reads_the_mobile_credits(monkeypatch):
         _refused(await _balance(monkeypatch, "surfe", client, "test-key"), "no mobile credit balance")
 
 
+async def test_leewou_balance_reads_the_free_credits_route(monkeypatch):
+    def probe(request):
+        assert (request.method, str(request.url)) == ("GET", "https://api.leewou.com/v1/account/credits")
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"charged": True, "balance": 407900, "reserved": 80, "plan": None,
+                                         "grants": [{"source": "postpaid", "credits": 408163, "remaining": 407900}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "leewou", client, "test-key")
+    assert row == {"value": 407900, "unit": "credits", "note": "80 reserved for running jobs"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"charged": True, "grants": []}))) as client:
+        _refused(await _balance(monkeypatch, "leewou", client, "test-key"), "no valid balance")
+
+
 async def test_descovo_balance_uses_free_credits_route(monkeypatch):
     def probe(request):
         assert request.method == "GET"
@@ -493,7 +508,7 @@ async def test_litescrape_capacity_uses_free_key_status(monkeypatch):
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
         row = await _balance(monkeypatch, "litescrape", client, "test")
-    assert row == {"value": 75765, "unit": "calls", "note": "concurrency limit 25"}
+    assert row == {"value": 75765, "unit": "calls", "note": "concurrency limit 25", "concurrency": 25}
     assert not any(word in row["note"].lower() for word in sweep._FORBIDDEN_IN_NOTE), \
         "the sweep withholds a note that looks like a credential"
 

@@ -60,8 +60,9 @@ filter, output and row fields alike, uses one vocabulary (`catalog/params.py`):
 - **`type`** is one of JSON Schema's `string`, `integer`, `number`, `boolean`, `array` and `object`,
   or a list of two or more of them for a parameter that takes either (`[boolean, object]`).
 - **`items`** says what each member of an `array` is, as a spec of its own.
-- **`format`** annotates a string: `url` or `email`. It is never a type; a routed identity
-  field of `format: url` is read as a URL (`invalid_identity`), and a row field of it is never cut.
+- **`format`** annotates a string: `url`, `email` or `date` (YYYY-MM-DD). It is never a type; a routed identity
+  field of `format: url` is read as a URL (`invalid_identity`), and a row field of it is never cut;
+  a routed filter of `format: date` that is not such a day is refused the same way.
 - **Range keys match the type**: `min`/`max` bound a number or an integer, `minLength`/`maxLength` a
   string, `minItems`/`maxItems` an array.
 - **`enum`** names whole values: on an array it lists whole arrays; an enum of each item goes in
@@ -267,6 +268,10 @@ A row has two prose fields, and each caveat has one home.
   filter". Routing counts a key mapped into it as not applied only when the endpoint's contract has
   that filter; otherwise the mark changes only the `catalog get` text, and the validator warns
   ([catalog](catalog.md)).
+- **A body field a provider moved** under a nested object on a `body_allowlist` row lists the old
+  top-level key in its property's `formerly` (`country: {..., formerly: [countries]}`), only when
+  the old key meant the same thing; the 400 for a body still sending the old key then says where it
+  goes. The validator holds each old key to one property.
 
 The writing rules no check can judge:
 

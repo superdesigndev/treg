@@ -203,9 +203,10 @@ configuration, and `OverflowSpend` must be watched directly.
 
 `infra/upstream/limiter.py` (per-bucket spacer, bounded wait, in-process, no DB) plus one bounded
 `retry-after` re-send for body-less GET/HEAD; see `architecture/proxy-model.md` § Burst smoothing.
-Rates come from `_RATE_LIMITS` (provider-wide) and `_ENDPOINT_RATE_LIMITS` (an endpoint with its
-own allowance, its own bucket) and travel in the published `LatestState.rate_limit`, so the request
-path never reads the policy table. The spacer is not a quota gate: a call whose computed wait
+Rates come from `_RATE_LIMITS` (provider-wide), `_ENDPOINT_RATE_LIMITS` (an endpoint with its
+own allowance, its own bucket) and `_ENDPOINT_RATE_FAMILIES` (endpoints sharing one allowance, one
+bucket under the family's name); the provider-wide rate travels in the published
+`LatestState.rate_limit`, so the request path never reads the policy table. The spacer is not a quota gate: a call whose computed wait
 exceeds `DEFAULT_MAX_WAIT_MS` proceeds, and a provider-wide rate is the tightest of the provider's
 endpoint families. A concurrency allowance is not a rate and goes in `_CONCURRENCY`, never into the
 token bucket.
@@ -213,7 +214,10 @@ token bucket.
 ## Protect: fair share of a provider's concurrency
 
 A provider that caps the calls in progress on one account (`_CONCURRENCY`, read through
-`view.concurrency_pool`) is shared by every team on treg's key. An endpoint family with its own
+`view.concurrency_pool`) is shared by every team on treg's key. Where the account reports its own
+cap (a collector's `concurrency`), the sweep publishes it as `LatestState.concurrency` and it replaces
+the `_CONCURRENCY` default, per account; a failed read keeps the last reading, and one older than
+`STALE_AFTER` gives way to the default. An endpoint family with its own
 allowance (`_ENDPOINT_CONCURRENCY`: a name, a limit and its endpoints) has its own places, which
 replace the provider's for those endpoints and do not draw from them. `fair_share.py` applies max-min fairness
 on those places, DB-free, after the DB phase and around the relay (platform tier only):

@@ -5,12 +5,14 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from ... import oauth_providers
-from ...infra.db import session_maker
+from ...infra.db import autocommit_connection, session_maker
+from ...domain.connections import end_users as end_user_rules
 from ...domain.governance import access as access_policy
 from ...domain.governance import publicdemo as publicdemo_policy
 from ...domain.governance import usage as usage_policy
 from ...domain.identity.access import Caller, _role_at_least
 from ...models import Tool
+from ...timeutil import seconds_to_midnight, utcnow_naive
 from .types import AuthorizationFailed
 
 log = logging.getLogger("treg.call")
@@ -46,21 +48,49 @@ async def authorize_call(
         except access_policy.AccessPolicyError as exc:
             raise AuthorizationFailed(
                 "policy_denied", status_code=403, detail=exc.detail) from exc
-        try:  # per-user daily cap (skips unmetered members)
-            slot_day = await usage_policy.enforce_daily_cap(caller, db)
+    slot_day = None
+    if caller.membership.daily_call_cap >= 0:  # per-user daily cap; unmetered members skip it
+        try:
+            async with autocommit_connection() as connection:
+                slot_day = await usage_policy.enforce_daily_cap(caller, connection)
         except usage_policy.UsagePolicyError as exc:
             raise AuthorizationFailed(
                 "daily_cap_reached", status_code=429, detail=exc.detail) from exc
-        if caller.org.public_demo and not _role_at_least(caller.role, "admin"):
-            # A shared token must be metered by client IP, not by its one synthetic user.
-            try:
-                await publicdemo_policy.enforce_public_demo_ip_cap(client_ip, db)
-            except publicdemo_policy.PublicDemoLimitError as exc:
+        except Exception as exc:  # noqa: BLE001 - a courtesy limit fails open (enforce_daily_cap)
+            log.warning("daily-cap check failed for membership %s: %s", caller.membership.id, exc)
+    if caller.org.public_demo and not _role_at_least(caller.role, "admin"):
+        # A shared token must be metered by client IP, not by its one synthetic user.
+        try:
+            async with session_maker() as db:
+                try:
+                    await publicdemo_policy.enforce_public_demo_ip_cap(client_ip, db)
+                except publicdemo_policy.PublicDemoLimitError as exc:
+                    await db.commit()
+                    raise AuthorizationFailed(
+                        "public_demo_rate_limited", status_code=429, detail=exc.detail) from exc
                 await db.commit()
-                raise AuthorizationFailed(
-                    "public_demo_rate_limited", status_code=429, detail=exc.detail) from exc
-        await db.commit()
+        except AuthorizationFailed:
+            raise
+        except Exception:
+            await return_daily_slot(caller, slot_day)
+            raise
     return slot_day
+
+
+async def take_end_user_slot(end_user) -> None:
+    """Count this call against its end user's daily call limit, free calls included, or refuse it."""
+    now = utcnow_naive()
+    async with session_maker() as db:
+        admitted = await end_user_rules.take_call_slot(
+            db, end_user.id, end_user.calls_per_day, now.date())
+        await db.commit()
+    if not admitted:
+        raise AuthorizationFailed(
+            "end_user_call_cap_reached", status_code=429, retry_after_s=seconds_to_midnight(now), detail={
+                "error": "end_user_call_cap_reached", "end_user": end_user.external_id,
+                "calls_per_day": end_user.calls_per_day,
+                "message": (f"end user {end_user.external_id!r} has used their {end_user.calls_per_day} "
+                            "calls for today")})
 
 
 async def return_daily_slot(caller: Caller, slot_day: date | None) -> None:

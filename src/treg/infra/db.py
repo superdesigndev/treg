@@ -14,7 +14,7 @@ from asyncpg.exceptions import CannotConnectNowError, TooManyConnectionsError
 from sqlalchemy import Engine, bindparam, event, exists, inspect, literal, select, text, union_all
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from sqlmodel import SQLModel
 
@@ -328,6 +328,16 @@ async def commit_loss_tolerant(session: AsyncSession) -> None:
     if session.get_bind().dialect.name == "postgresql":
         await session.execute(_NO_WAL_FLUSH_WAIT)
     await session.commit()
+
+
+@asynccontextmanager
+async def autocommit_connection() -> AsyncIterator[AsyncConnection]:
+    """An API-pool connection on which each statement is its own transaction: the database commits
+    it before it answers, so a row lock the statement takes is never held while this process gets
+    back to the connection to send `COMMIT`. The pool restores the default isolation level on
+    check-in."""
+    async with session_maker.kw["bind"].connect() as connection:
+        yield await connection.execution_options(isolation_level="AUTOCOMMIT")
 
 
 @asynccontextmanager

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -11,6 +12,9 @@ from typing import (
 
 if TYPE_CHECKING:
     from ...models import Tool
+
+
+CALL_OUTCOME_SINK: ContextVar[dict[str, Any] | None] = ContextVar("treg_call_outcome_sink", default=None)
 
 
 Blame = Literal["caller", "treg", "upstream", "org_connection"]
@@ -59,6 +63,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "tag_blocked": ("caller", "caller_policy"),
     "tag_call_cap_reached": ("caller", "caller_balance_or_cap"),
     "tag_spend_cap_reached": ("caller", "caller_balance_or_cap"),
+    "end_user_call_cap_reached": ("caller", "caller_balance_or_cap"),
+    "end_user_spend_cap_reached": ("caller", "caller_balance_or_cap"),
     "member_spend_cap_unavailable": ("treg", "treg_capacity"),
     "member_spend_cap_reached": ("caller", "caller_balance_or_cap"),
     "insufficient_balance": ("caller", "caller_balance_or_cap"),
@@ -103,6 +109,13 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "platform_key_missing": ("treg", "our_provider_account"),
     "authorization_required": ("org_connection", "caller_provider_account"),
     "method_mismatch": ("caller", "caller_input"),
+    # A call named one of the team's end users (X-Treg-End-User) who has not connected that provider.
+    "end_user_not_connected": ("org_connection", "caller_provider_account"),
+    "end_user_invalid": ("caller", "caller_input"),
+    "end_users_disabled": ("caller", "treg_policy"),
+    "end_user_own_account": ("caller", "treg_policy"),
+    "end_user_provider_off": ("caller", "treg_policy"),
+    "end_user_unsupported": ("caller", "caller_input"),
     "db_pool": ("treg", "treg_capacity"),
     "unexpected_exception": ("treg", "treg_error"),
     # The caller closed its connection before treg had read the request body: nothing was sent
@@ -253,6 +266,11 @@ class OrgSnapshot:
     created_at: Any = None
     member_daily_spend_cap_micro: int | None = None
     own_key_fallback_disabled: bool = False
+    end_users_enabled: bool = False
+    end_user_providers: list[str] | None = None
+    end_user_providers_off: list[str] | None = None
+    end_user_daily_cap_micro: int | None = None
+    end_user_calls_per_day: int | None = None
     stripe_customer_id: str | None = None
 
 
@@ -319,6 +337,11 @@ class CallerSnapshot:
                 created_at=getattr(org, "created_at", None),
                 member_daily_spend_cap_micro=org.member_daily_spend_cap_micro,
                 own_key_fallback_disabled=bool(getattr(org, "own_key_fallback_disabled", False)),
+                end_users_enabled=bool(getattr(org, "end_users_enabled", False)),
+                end_user_providers=list(getattr(org, "end_user_providers", None) or []),
+                end_user_providers_off=list(getattr(org, "end_user_providers_off", None) or []),
+                end_user_daily_cap_micro=getattr(org, "end_user_daily_cap_micro", None),
+                end_user_calls_per_day=getattr(org, "end_user_calls_per_day", None),
                 stripe_customer_id=org.stripe_customer_id,
             ),
             api_key_id=key.id if key else None,
@@ -369,6 +392,10 @@ class CallContext:
     marketplace: Any = None
     credentials: dict[int, Any] | None = None
     finalization: FinalizationState = FinalizationState.NONE
+    # The settle decided the provider was paid nothing (`MarketplaceCall.settled_free`).
+    settled_free: bool = False
+    # Classified 2xx body error (`results.classify` state == "error"), used to withhold invitations.
+    result_error: bool = False
     audited: bool = False
     cached: bool = False
     cost_micro: int | None = None

@@ -22,6 +22,9 @@ from treg.config import get_settings
     ("0.31.0.dev1", "0.32.0", "", None),
     ("", "0.31.0", "0.25.0", None),
     ("0.30.0", "not-a-version", "", None),
+    ("0.33.0", "1.0.0-beta.7", "", "treg 1.0.0-beta.7 is available (you have 0.33.0). Run `treg update`."),
+    ("1.0.0-beta.6", "1.0.0-beta.7", "", None),
+    ("1.0.0", "1.0.0-beta.7", "", None),
 ])
 def test_notice_wording(version, latest, minimum, expected):
     assert client_notice.notice(version, latest=latest, minimum=minimum) == expected
