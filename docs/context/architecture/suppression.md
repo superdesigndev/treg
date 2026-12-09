@@ -142,7 +142,9 @@ tool's base URL may hold part of the row's path or a query of its own), and the 
 form decoded, otherwise text). A query or form pair whose raw text holds a `+` is read twice, as a
 space and as a literal `+` (`jane+work@acme.com`). Because a `+` before an address may be a space,
 an email whose local part holds a `+` is also read from after each `+` (`find+jane.doe+work@acme.com`
-is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key is read as a value under its object's path, never as a bare LinkedIn name. Any value that is
+is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key that may hold an identifier is read as a value under its object's path, never as a bare LinkedIn name (`key_may_name`: an `@`, a `/in/` path, a JSON escape, seven or more digits, or JSON text; one search over an object's keys first, so most objects cost one pattern run; a reader that learns a new
+spelling, such as `%40`, `&#64;` or a %-coded LinkedIn URL, must widen `key_may_name` with it, and
+`test_a_skipped_key_never_holds_an_identifier` fails until it does). Any value that is
 itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
 the same way, its keys added to the field path, up to three levels deep; text that is not JSON has
 its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,
@@ -212,7 +214,8 @@ its path names one (`phone`, `mobile`, `fax`, `tel`, ...), when a `type`, `kind`
 does, when the tool's capability contains `.phone`, or when the answer is not JSON; elsewhere only a
 number written as a phone: after a phone word (`Tel:415...`), with a `+`, in groups, or in a sentence.
 Any other number that stands alone, or is in a URL, is not read there, because answers are full of ids
-and links. Every JSON object key is read as a value under its object's key path: never as a bare
+and links. Every JSON object key that may hold an identifier (the same `key_may_name` test as the request
+check) is read as a value under its object's key path: never as a bare
 LinkedIn name, and for phones where its object's values are. So `{"jane@example.com": {...}}` names Jane.
 
 **Which row.** The item of the outermost list of similar objects that holds the value. The outermost,
