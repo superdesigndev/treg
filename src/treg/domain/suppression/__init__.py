@@ -14,7 +14,7 @@ import unicodedata
 from functools import lru_cache
 from urllib.parse import parse_qsl, unquote
 
-from .jsonvalues import APART, JSON_DEPTH, json_leaves, loads, unescape
+from .jsonvalues import APART, JSON_DEPTH, KEY, json_leaves, loads, unescape
 
 KINDS = ("email", "phone", "linkedin")
 KEYCHECK_KIND = "keycheck"
@@ -210,7 +210,9 @@ def field_key(name: str) -> str:
 
 def _slug_field(path: tuple[str, ...], slug_fields: frozenset[str] | None) -> bool:
     """Whether a value at this key path is read as a bare LinkedIn slug. `slug_fields` is None off a
-    checked endpoint: only a name holding `linkedin` then counts."""
+    checked endpoint: only a name holding `linkedin` then counts. An object's key is never one."""
+    if path[-1:] == (KEY,):
+        return False
     keys = [field_key(p) for p in path]
     if any("linkedin" in k for k in keys):
         return True
@@ -287,7 +289,7 @@ def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0) -> set[tup
             except (ValueError, RecursionError):
                 pass
             else:
-                out |= _scan(json_leaves(root, path), slug_fields, depth + 1)
+                out |= _scan(json_leaves(root, path, keys=True), slug_fields, depth + 1)
                 continue
         by_path.setdefault(path, {})[value] = None
     texts: tuple[list[str], list[str]] = ([], [])
@@ -378,7 +380,7 @@ def _body_identifiers(body: bytes, content_type: str,
             root = loads(text)
         except (ValueError, RecursionError):
             return identifiers(unescape(text))
-        return _scan(json_leaves(root), slug_fields, 1)
+        return _scan(json_leaves(root, keys=True), slug_fields, 1)
     return identifiers(unescape(text))
 
 

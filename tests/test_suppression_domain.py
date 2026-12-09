@@ -550,3 +550,20 @@ def test_the_key_check_row_values_are_pinned():
 ])
 def test_key_check_state(stored, key, has_entries, want):
     assert sup.key_check_state(stored, key, has_entries) == want
+
+
+def test_request_identifiers_reads_json_keys():
+    body = json.dumps({"lookups": {"jane@example.com": {}, "https://linkedin.com/in/jane-example": {}}}).encode()
+    got = request_identifiers([], "", body, "application/json")
+    assert {("email", "jane@example.com"), ("linkedin", "jane-example")} <= got
+    nested = json.dumps({"q": json.dumps({"jane@example.com": 1})}).encode()
+    assert ("email", "jane@example.com") in request_identifiers([], "", nested, "application/json")
+
+
+def test_a_key_under_a_linkedin_field_is_no_bare_slug():
+    body = json.dumps({"linkedin": {"url": "https://linkedin.com/in/jane-example"}}).encode()
+    got = request_identifiers([], "", body, "application/json")
+    assert ("linkedin", "jane-example") in got and ("linkedin", "url") not in got
+    nested = json.dumps({"linkedin": json.dumps({"url": "jane-example"})}).encode()
+    got = request_identifiers([], "", nested, "application/json")
+    assert ("linkedin", "jane-example") in got and ("linkedin", "url") not in got
