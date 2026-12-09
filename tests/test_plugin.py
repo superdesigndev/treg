@@ -173,6 +173,21 @@ def test_no_unsubstituted_placeholder_reaches_the_plugin(variant):
         variant not in {"codex", "claude-directory", "copilot", "antigravity", *STORE_VARIANTS})
 
 
+def test_the_codex_skill_covers_the_connector_tools_and_routed_endpoints():
+    from treg.domain.catalog import store as catalog_store
+    from treg.mcp import _HUB_TOOL_NAMES, _OPENAI_HIDDEN_TOOLS, _V1_TOOL_SCOPES
+
+    text = SKILL.read_text(encoding="utf-8")
+    table_tools = set(re.findall(r"^\| `([a-z_]+)` \|", text, re.MULTILINE))
+    assert table_tools == _V1_TOOL_SCOPES.keys() - _HUB_TOOL_NAMES - _OPENAI_HIDDEN_TOOLS
+    for name in _OPENAI_HIDDEN_TOOLS:
+        assert re.search(rf"\b{name}\b", text, re.IGNORECASE) is None, name
+
+    endpoints = set(re.findall(r"`(treg\.[a-z0-9_.]+)`", text))
+    routed = {ep["id"] for ep in catalog_store.load().endpoints if ep.get("kind") == "routed"}
+    assert endpoints and endpoints <= routed
+
+
 def test_the_connector_points_at_production_over_https():
     """The listing is public. A plugin shipped pointing at a dev box or over http would work for
     exactly one person, and reviewers test from their own machines."""
