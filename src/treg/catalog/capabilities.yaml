@@ -114,6 +114,7 @@ platforms:
   # --- Community -------------------------------------------------------------------------------
   slack: {label: "Slack", category: "Community", featured: 1, summary: "Read channels and post messages in your own Slack workspace via your bot token."}
   telegram: {label: "Telegram", category: "Community", featured: 2, summary: "Channel and chat data from Telegram."}
+  indielogs: {label: "IndieLogs", category: "Community", summary: "Public founder journals, build-in-public updates, shipping rankings and project directories — plus reading your own projects, updates, review-desk drafts and feature requests."}
 
   # --- Advertising: own-account ad platforms ---------------------------------------------------
   microsoft-ads: {label: "Microsoft Advertising (Bing Ads)", category: "Advertising", summary: "Your Microsoft Advertising campaigns, spend and performance on the Bing network."}

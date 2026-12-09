@@ -4821,12 +4821,45 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+INDIELOGS = OAuthProvider(
+    service="indielogs",
+    display_name="IndieLogs",
+    auth_kind="key",
+    token_label="API token",
+    token_placeholder="il_v2_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.indielogs.com/settings/agents#tokens",
+    setup_action_label="Create an IndieLogs API token",
+    setup_steps=(
+        "Sign in to IndieLogs and open Settings → Coding agents → API tokens.",
+        "Create a token with projects:read and updates:read (both are included by default).",
+        "Copy the il_v2_… secret — it is shown once.",
+    ),
+    setup_note=(
+        "Public feed, search, rankings, directory, chapters, editions, feature boards and maker profile reads are free; "
+        "own-account reads are included with your IndieLogs plan (Starter $9 one-time, Pro $9/mo or $79/yr). "
+        "The key check on GET /projects is free and requires projects:read (a default token scope)."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Community",
+    summary=(
+        "Public founder journals, build-in-public updates, shipping rankings and project directories — "
+        "plus reading your own projects, published updates, review-desk drafts and feature requests."
+    ),
+    base_url="https://www.indielogs.com/api/v2",
+    docs_url="https://www.indielogs.com/docs/api",
+    probe_path="/projects",  # free own-account read; requires default projects:read; invalid key returns 401 INVALID_TOKEN
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SLACK, INDIELOGS, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,

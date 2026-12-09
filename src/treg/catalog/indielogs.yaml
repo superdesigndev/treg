@@ -1,0 +1,303 @@
+# IndieLogs v2 REST API: public build-in-public founder journals, project directory, shipping
+# rankings, weekly editions, story chapters and feature boards, plus own-account reads for your
+# projects, published updates, review-desk drafts and feature requests.
+#
+# Every /api/v2/* success returns {"data": ...}; errors return {"error": {"code", "message"}} with
+# a non-2xx HTTP status. Scoped bearer tokens (il_v2_...) are created self-serve at
+# /settings/agents#tokens and include projects:read and updates:read by default.
+provider: indielogs
+source:
+  docs: https://www.indielogs.com/docs/api
+  openapi: null
+  curated: 2026-12-09
+
+pricing_url: https://www.indielogs.com/#pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.indielogs.com/#pricing', checked: '2026-12-09', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "public reads are free; own-account reads are included with the connected account's IndieLogs plan (Starter $9 one-time, Pro $9/mo or $79/yr)"}
+
+proposed_capabilities:
+  indielogs.search: "Search IndieLogs makers, projects and updates by keyword"
+  indielogs.feed.list: "List public or following build-in-public updates on IndieLogs"
+  indielogs.projects.directory: "Browse the public IndieLogs project directory by category"
+  indielogs.rankings.list: "Read public IndieLogs maker and project shipping leaderboards"
+  indielogs.profile.detail: "Get a maker's public IndieLogs profile, bio, socials and projects"
+  indielogs.editions.list: "List published weekly shipping editions for a public IndieLogs project"
+  indielogs.chapters.list: "List public story chapters for a public IndieLogs project"
+  indielogs.features.list: "List public feature requests and vote counts on a project's board"
+  indielogs.revenue.disclosures: "Read public Stripe verified-revenue disclosures for IndieLogs projects"
+  indielogs.projects.list: "List your own IndieLogs projects and linked GitHub repositories"
+  indielogs.project.detail: "Get one of your own IndieLogs projects by id"
+  indielogs.updates.list: "List your own published build-in-public updates on IndieLogs"
+  indielogs.drafts.list: "List drafts on your IndieLogs review desk by status"
+  indielogs.features.mine: "List user feature requests and votes across your own IndieLogs projects"
+
+proposed_people_data:
+  indielogs.search: true
+  indielogs.feed.list: true
+  indielogs.projects.directory: true
+  indielogs.rankings.list: true
+  indielogs.profile.detail: true
+
+endpoints:
+  - id: indielogs.indielogs.search
+    added: '2026-12-09'
+    capability: indielogs.search
+    platform: indielogs
+    scope: any_account
+    method: GET
+    path: /search
+    name: "Search IndieLogs makers, projects & updates"
+    summary: "Search public IndieLogs makers, projects and build-in-public updates by keyword, with cursor pagination"
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 2, maxLength: 100, note: "search query (2 to 100 characters)", example: "genviral"}
+        kind: {type: string, required: false, enum: [all, maker, project, update], default: all, note: "filter results by entity type", example: "all"}
+        limit: {type: integer, required: false, min: 1, max: 20, default: 20, note: "items per page", example: 10}
+        cursor: {type: string, required: false, maxLength: 1600, note: "opaque nextCursor from the previous page"}
+    test_request:
+      queryParams: {q: "genviral", limit: 1}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://www.indielogs.com/docs/reference/search.public
+
+  - id: indielogs.indielogs.feed.list
+    added: '2026-12-09'
+    capability: indielogs.feed.list
+    platform: indielogs
+    scope: any_account
+    method: GET
+    path: /feed
+    name: "List IndieLogs build-in-public feed"
+    summary: "List build-in-public updates across IndieLogs or for one project, with project, founder, provenance, cheer count and cursor pagination"
+    note: "tab=everyone is public; tab=following requires an authenticated token with the updates:read scope. Keep tab, sort, range and project_id unchanged when paging with nextCursor."
+    input:
+      queryParams:
+        project_id: {type: integer, required: false, min: 1, note: "restrict to one public project's timeline", example: 1490}
+        tab: {type: string, required: false, enum: [everyone, following], default: everyone, note: "everyone is public; following requires updates:read", example: "everyone"}
+        sort: {type: string, required: false, enum: [recent, trending], default: recent, example: "recent"}
+        range: {type: string, required: false, enum: [all, week, month, year], default: all, example: "all"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 10}
+        cursor: {type: string, required: false, maxLength: 2048, note: "opaque nextCursor from the previous page"}
+    test_request:
+      queryParams: {tab: "everyone", sort: "recent", range: "all", limit: 1}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://www.indielogs.com/docs/reference/feed.list
+
+  - id: indielogs.indielogs.projects.directory
+    added: '2026-12-09'
+    capability: indielogs.projects.directory
+    platform: indielogs
+    scope: any_account
+    method: GET
+    path: /projects/directory
+    name: "Browse IndieLogs public project directory"
+    summary: "Browse active public IndieLogs projects by category, returning project details, founder username, total updates and latest log date"
+    input:
+      queryParams:
+        category: {type: string, required: false, maxLength: 80, note: "category slug such as software, productivity or data-analytics", example: "software"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 10}
+        offset: {type: integer, required: false, min: 0, max: 100000, default: 0, example: 0}
+    test_request:
+      queryParams: {limit: 1, offset: 0}
+    miss: {when: {path: response.data.projects, op: empty}}
+    docs_url: https://www.indielogs.com/docs/reference/projects.directory
+
+  - id: indielogs.indielogs.rankings.list
+    added: '2026-12-09'
+    capability: indielogs.rankings.list
+    platform: indielogs
+    scope: any_account
+    method: GET
+    path: /rankings
+    name: "Read IndieLogs shipping & MRR leaderboards"
+    summary: "Read public maker and project leaderboards ranked by updates shipped, shipping streak or Stripe verified MRR"
+    input:
+      queryParams:
+        board: {type: string, required: false, enum: [makers, projects], default: makers, example: "projects"}
+        period: {type: string, required: false, enum: [today, week, month, all], default: all, example: "month"}
+        metric: {type: string, required: false, enum: [updates, streak, mrr, revenue], default: updates, example: "updates"}
+        category: {type: string, required: false, maxLength: 80, note: "project category slug or all", example: "all"}
+    test_request:
+      queryParams: {board: "projects", period: "month", metric: "updates"}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://www.indielogs.com/docs/reference/rankings.list
+
+  - id: indielogs.indielogs.profile.detail
+    added: '2026-12-09'
+    capability: indielogs.profile.detail
+    platform: indielogs
+    scope: any_account
+    method: GET
+    path: /profiles/{username}
+    name: "Get a maker's public IndieLogs profile"
+    summary: "Get a maker's public IndieLogs profile by username, including bio, avatar, social links, public projects and update stats"
+    input:
+      pathParams:
+        username: {type: string, required: true, minLength: 1, maxLength: 80, note: "public IndieLogs username without @", example: "fekdaoui"}
+    test_request:
+      pathParams: {username: "fekdaoui"}
+    miss: {status: [404], means: "no public maker profile for this username"}
+    docs_url: https://www.indielogs.com/docs/reference/profiles.get
+
+  - id: indielogs.indielogs.editions.list
+    added: '2026-12-09'
+    capability: indielogs.editions.list
+    platform: indielogs
+    scope: any_account
+    method: GET
+    path: /editions
+    name: "List weekly shipping editions for a project"
+    summary: "List published weekly shipping editions for a public IndieLogs project, with ISO week, summary, commit stats and cursor pagination"
+    input:
+      queryParams:
+        project_id: {type: integer, required: true, min: 1, note: "public project id from projects.directory or feed.list", example: 1490}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 10}
+        cursor: {type: string, required: false, maxLength: 2048, note: "opaque nextCursor from the previous page"}
+    test_request:
+      queryParams: {project_id: 1490, limit: 1}
+    miss: {status: [404], means: "no public project with this id"}
+    docs_url: https://www.indielogs.com/docs/reference/editions.list
+
+  - id: indielogs.indielogs.chapters.list
+    added: '2026-12-09'
+    capability: indielogs.chapters.list
+    platform: indielogs
+    scope: any_account
+    method: GET
+    path: /chapters
+    name: "List public story chapters for a project"
+    summary: "List visible story chapters for a public IndieLogs project, with title, start date and cursor pagination"
+    input:
+      queryParams:
+        project_id: {type: integer, required: true, min: 1, note: "public project id from projects.directory or feed.list", example: 1490}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 10}
+        cursor: {type: string, required: false, maxLength: 2048, note: "opaque nextCursor from the previous page"}
+    test_request:
+      queryParams: {project_id: 1490, limit: 1}
+    miss: {status: [404], means: "no public project with this id"}
+    docs_url: https://www.indielogs.com/docs/reference/chapters.list
+
+  - id: indielogs.indielogs.features.list
+    added: '2026-12-09'
+    capability: indielogs.features.list
+    platform: indielogs
+    scope: any_account
+    method: GET
+    path: /features
+    name: "List public feature requests for a project"
+    summary: "List public feature requests, status counts, vote counts and comments metadata for a project's board"
+    input:
+      queryParams:
+        project_id: {type: integer, required: true, min: 1, note: "public project id", example: 1490}
+        status: {type: string, required: false, enum: [open, planned, in_progress, shipped, declined], example: "open"}
+        category: {type: string, required: false, enum: [feature, improvement, bug, integration], example: "feature"}
+        sort: {type: string, required: false, enum: [top, new, trending], example: "top"}
+        search: {type: string, required: false, maxLength: 140, note: "substring filter on title or description"}
+        limit: {type: integer, required: false, min: 1, max: 100, example: 20}
+        offset: {type: integer, required: false, min: 0, max: 10000, example: 0}
+    test_request:
+      queryParams: {project_id: 1490, limit: 1}
+    miss: {status: [404], means: "no public project with this id"}
+    docs_url: https://www.indielogs.com/docs/reference/features.list
+
+  - id: indielogs.indielogs.revenue.disclosures
+    added: '2026-12-09'
+    capability: indielogs.revenue.disclosures
+    platform: indielogs
+    scope: any_account
+    method: GET
+    path: /revenue
+    name: "Read public verified-revenue disclosures"
+    summary: "Read public Stripe verified-revenue disclosure status (exact MRR, range, milestones or off) for up to 80 projects"
+    input:
+      queryParams:
+        project_ids: {type: string, required: true, note: "comma-separated list of 1 to 80 positive project ids", example: "1490"}
+    test_request:
+      queryParams: {project_ids: "1490"}
+    docs_url: https://www.indielogs.com/docs/reference/revenue.disclosures
+
+  - id: indielogs.indielogs.projects.list
+    added: '2026-12-09'
+    capability: indielogs.projects.list
+    platform: indielogs
+    scope: own_account
+    method: GET
+    path: /projects
+    name: "List your own IndieLogs projects"
+    summary: "List the projects owned by the connected IndieLogs account, with id, slug, autopilot state and linked GitHub repository"
+    note: "Requires the projects:read scope (included by default on new tokens). Project-scoped tokens return only their scoped project."
+    test_request: {queryParams: {}}
+    docs_url: https://www.indielogs.com/docs/reference/projects.list
+
+  - id: indielogs.indielogs.project.detail
+    added: '2026-12-09'
+    capability: indielogs.project.detail
+    platform: indielogs
+    scope: own_account
+    method: GET
+    path: /projects/{id}
+    name: "Get one of your own IndieLogs projects"
+    summary: "Get full metadata, autopilot state and linked GitHub repository for one project owned by the connected account"
+    note: "Requires the projects:read scope."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an owned project id from indielogs.projects.list", example: "1490"}
+    unverified: "path takes an owned project id from the connected account"
+    miss: {status: [404], means: "no owned project with this id"}
+    docs_url: https://www.indielogs.com/docs/reference/projects.get
+
+  - id: indielogs.indielogs.updates.list
+    added: '2026-12-09'
+    capability: indielogs.updates.list
+    platform: indielogs
+    scope: own_account
+    method: GET
+    path: /updates
+    name: "List your own published IndieLogs updates"
+    summary: "List published build-in-public updates owned by the connected account, optionally filtered to one project"
+    note: "Requires the updates:read scope (included by default on new tokens)."
+    input:
+      queryParams:
+        project: {type: integer, required: false, min: 1, note: "filter to one owned project id", example: 1490}
+        limit: {type: integer, required: false, min: 1, max: 50, example: 10}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://www.indielogs.com/docs/reference/updates.list
+
+  - id: indielogs.indielogs.drafts.list
+    added: '2026-12-09'
+    capability: indielogs.drafts.list
+    platform: indielogs
+    scope: own_account
+    method: GET
+    path: /drafts
+    name: "List drafts on your IndieLogs review desk"
+    summary: "List review-desk drafts for the connected account, ordered newest first, with status, HTML body and schedule fields"
+    note: "Requires the updates:read scope (included by default on new tokens)."
+    input:
+      queryParams:
+        statuses: {type: string, required: false, note: "comma-separated subset of waiting, held, queued, published, skipped", example: "waiting,held,queued"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 100, example: 20}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://www.indielogs.com/docs/reference/drafts.list
+
+  - id: indielogs.indielogs.features.mine
+    added: '2026-12-09'
+    capability: indielogs.features.mine
+    platform: indielogs
+    scope: own_account
+    method: GET
+    path: /features/mine
+    name: "List feature requests across your projects"
+    summary: "List user feature requests, status counts and vote counts across the connected account's projects"
+    note: "Requires the projects:read scope (included by default on new tokens)."
+    input:
+      queryParams:
+        project_id: {type: integer, required: false, min: 1, note: "filter to one owned project id", example: 1490}
+        status: {type: string, required: false, enum: [open, planned, in_progress, shipped, declined], example: "open"}
+        limit: {type: integer, required: false, min: 1, max: 100, example: 20}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://www.indielogs.com/docs/reference/features.mine
