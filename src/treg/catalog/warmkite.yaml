@@ -41,6 +41,7 @@ proposed_capabilities:
   linkedin.campaign.create: "Create a LinkedIn outreach campaign"
   linkedin.campaign.update: "Change a campaign's message texts and cadence"
   linkedin.campaign.add_contacts: "Add people to a LinkedIn outreach campaign"
+  linkedin.campaign.quote: "Price adding people to a LinkedIn campaign before doing it"
   linkedin.campaign.get: "Get a campaign's progress, accept and reply rates"
   linkedin.campaign.list: "List your LinkedIn outreach campaigns"
   linkedin.campaign.pause: "Pause a LinkedIn outreach campaign"
@@ -59,6 +60,7 @@ proposed_people_data:
   linkedin.campaign.create: false
   linkedin.campaign.update: false
   linkedin.campaign.add_contacts: true
+  linkedin.campaign.quote: true
   linkedin.campaign.get: false
   linkedin.campaign.list: false
   linkedin.campaign.pause: false
@@ -161,6 +163,29 @@ endpoints:
     test_request: {body: {name: "treg check"}}
     price: {value: '0', currency: USD, unit: call}
 
+  - id: warmkite.linkedin.campaign.quote
+    added: '2026-12-09'
+    capability: linkedin.campaign.quote
+    kind: utility
+    method: POST
+    path: /v1/linkedin.campaign.quote
+    name: "Price adding people to a LinkedIn campaign (free)"
+    summary: "Get the exact cost of an add_contacts call, after duplicates, skips, sending months and credit, without adding or charging anything"
+    note: "Send the same body you will send to add_contacts; its charge_usd is what add_contacts will charge if nothing changes in between. Use it as add_contacts' max_charge_usd."
+    input:
+      bodyType: json
+      body:
+        campaign_id: {type: integer, required: false, example: 1}
+        contacts:
+          type: array
+          required: true
+          note: "1-500 items, as for add_contacts"
+          items: {type: object}
+          example: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]
+    test_request:
+      body: {contacts: [{profile_url: "https://www.linkedin.com/in/williamhgates", first_name: "Bill", company: "Gates Foundation", signal: "hiring", why_now: "your team is hiring"}]}
+    price: {value: '0', currency: USD, unit: call}
+
   - id: warmkite.linkedin.campaign.add_contacts
     added: '2026-12-09'
     capability: linkedin.campaign.add_contacts
@@ -169,7 +194,7 @@ endpoints:
     path: /v1/linkedin.campaign.add_contacts
     name: "Add people to a LinkedIn outreach campaign (15¢ per contact)"
     summary: "Queue LinkedIn profiles for invites and messages, each with a first name, company, signal and why-now line; returns the charge, skipped profiles and projected finish"
-    note: "Needs a connected account (409 otherwise). A profile already in any campaign of the workspace is skipped and not charged."
+    note: "Call campaign.quote with the same body first and show the user its charge_usd. Needs a connected account (409 otherwise). A profile already in any campaign of the workspace is skipped and not charged."
     input:
       bodyType: json
       body:
