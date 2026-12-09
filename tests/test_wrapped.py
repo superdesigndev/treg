@@ -1,0 +1,1371 @@
+"""Treg Wrapped: all-time telemetry aggregation, cited savings math, privacy-sanitized shares,
+OG tag rendering, access control, and rate limiting."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import io
+import json
+from pathlib import Path
+import re
+
+from conftest import email_code, verified_signup
+from httpx import ASGITransport, AsyncClient
+from PIL import Image
+import pytest
+from sqlmodel import select
+
+from treg import ratestore
+from treg.api import app
+from treg.application import wrapped as wrapped_app
+from treg.domain.identity import session as sess
+from treg.ids import new_id
+from treg.infra.db import session_maker
+from treg.models import CallRecord, EnterpriseSSO, LedgerEntry, Org, RunRecord, User
+
+
+async def _browser_login(client: AsyncClient, email: str) -> None:
+    """Authenticate an httpx client with a browser `treg_session` cookie (no API token)."""
+    client.headers.pop("X-Treg-Token", None)
+    code = await email_code(client, email)
+    r = await client.post("/auth/email/verify", json={"email": email, "code": code})
+    assert r.status_code == 200, r.text
+
+
+async def _default_org(client: AsyncClient) -> dict:
+    orgs = (await client.get("/orgs")).json()
+    non_demo = [o for o in orgs if o.get("slug") != "demo"]
+    assert non_demo, orgs
+    org = dict(non_demo[0])
+    org["id"] = org["org_id"]
+    return org
+
+
+def _collect_keys(obj, prefix: str = "") -> list[str]:
+    keys: list[str] = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            keys.append(k)
+            keys.extend(_collect_keys(v, f"{prefix}.{k}"))
+    elif isinstance(obj, list):
+        for item in obj:
+            keys.extend(_collect_keys(item, prefix))
+    return keys
+
+
+async def test_unauthenticated_wrapped_returns_401(clients: AsyncClient):
+    org = await _default_org(clients)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        assert (await anon.get(f"/orgs/{org['id']}/wrapped")).status_code == 401
+        assert (await anon.post("/wrapped/share", json={"org_id": org["id"]})).status_code == 401
+
+
+async def test_cross_org_access_returns_403(clients: AsyncClient):
+    org_a = await _default_org(clients)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as other:
+        signup = await verified_signup(other, json={"email": "outsider@example.test"})
+        assert signup.status_code == 200, signup.text
+        other.headers["X-Treg-Token"] = signup.json()["token"]
+        assert (await other.get(f"/orgs/{org_a['id']}/wrapped")).status_code == 403
+
+        await _browser_login(other, "outsider@example.test")
+        assert (await other.post("/wrapped/share", json={"org_id": org_a["id"]})).status_code == 403
+
+
+async def test_empty_team_has_activity_false(clients: AsyncClient):
+    org = await _default_org(clients)
+    r = await clients.get(f"/orgs/{org['id']}/wrapped")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["identity"]["window"] == "all"
+    assert body["identity"]["scope"] == "team"
+    assert body["identity"]["has_activity"] is False
+    assert body["identity"]["first_call_at"] is None
+    assert body["identity"]["first_endpoint"] is None
+    assert body["totals"]["calls"] == 0
+    assert body["totals"]["runs"] == 0
+    assert body["totals"]["total_spend_micro"] == 0
+    assert body["totals"]["total_spend_usd"] == 0.0
+    assert body["rhythm"]["hourly_utc"] == [0] * 24
+    assert body["rhythm"]["peak_hour_utc"] is None
+    assert body["rhythm"]["weekdays"] == [0] * 7
+    assert len(body["rhythm"]["last_28_days"]) == 28
+    assert all(d["calls"] == 0 and d["active"] is False for d in body["rhythm"]["last_28_days"])
+    assert body["rhythm"]["busiest_day"] is None
+    assert body["rhythm"]["longest_streak_days"] == 0
+    assert body["rhythm"]["active_days"] == 0
+    assert body["routing"]["hit_rate"] is None
+    assert body["savings"]["subscriptions_avoided_usd_month"] == 0.0
+    assert body["savings"]["priced_providers_count"] == 0
+    assert body["savings"]["unpriced_providers_count"] == 0
+    assert body["archetype"]["title"] == "The Polyglot"
+    assert body["journey"] == {
+        "first_call": None,
+        "day_one_calls": 0,
+        "first_week_providers": 0,
+        "days_span": 0,
+        "first_vs_peak_multiplier": None,
+        "milestones": [],
+    }
+
+
+async def test_non_admin_member_forced_to_scope_me(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    org_slug = org["slug"]
+
+    inv = await clients.post(f"/orgs/{org_id}/invites", json={"email": "member@example.test", "role": "member"})
+    assert inv.status_code == 200, inv.text
+    inv_code = inv.json()["code"]
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as member_cli:
+        ms = await verified_signup(member_cli, json={"email": "member@example.test"})
+        assert ms.status_code == 200, ms.text
+        member_cli.headers["X-Treg-Token"] = ms.json()["token"]
+        acc = await member_cli.post("/invites/accept", json={"code": inv_code})
+        assert acc.status_code == 200, acc.text
+        member_token = acc.json()["token"]
+        member_cli.headers["X-Treg-Token"] = member_token
+
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        async with session_maker() as db:
+            db.add_all([
+                CallRecord(
+                    org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                    endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                    method="POST", path="/v1/people/match", status_code=200, kind="call",
+                    client="claude-code", cost_charged_micro=5000, response_bytes=1200, created_at=now,
+                ),
+                CallRecord(
+                    org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                    endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                    method="POST", path="/v1/people/match", status_code=200, kind="call",
+                    client="claude-code", cost_charged_micro=5000, response_bytes=1200, created_at=now,
+                ),
+                CallRecord(
+                    org_id=org_id, user_email="member@example.test", tool_name="exa.web.search",
+                    endpoint_id="exa.web.search", provider="exa", credential_tier="platform",
+                    method="POST", path="/search", status_code=200, kind="call",
+                    client="cursor", cost_charged_micro=2000, response_bytes=800, created_at=now,
+                ),
+            ])
+            await db.commit()
+
+        # Non-admin requesting scope=team via X-Treg-Token is strictly forced to scope=me.
+        r_tok = await member_cli.get(f"/orgs/{org_id}/wrapped", params={"scope": "team"})
+        assert r_tok.status_code == 200, r_tok.text
+        data = r_tok.json()
+        assert data["identity"]["scope"] == "me"
+        assert data["totals"]["calls"] == 1
+        assert data["totals"]["total_spend_micro"] == 2000
+        assert [p["provider"] for p in data["top_providers"]] == ["exa"]
+
+        # Same enforcement via browser session cookie + X-Treg-Org header.
+        await _browser_login(member_cli, "member@example.test")
+        r_sess = await member_cli.get(
+            f"/orgs/{org_id}/wrapped",
+            params={"scope": "team"},
+            headers={"X-Treg-Org": org_slug},
+        )
+        assert r_sess.status_code == 200, r_sess.text
+        assert r_sess.json()["identity"]["scope"] == "me"
+        assert r_sess.json()["totals"]["calls"] == 1
+
+        # Same enforcement on POST /wrapped/share when non-admin sends scope=team.
+        sh = await member_cli.post(
+            "/wrapped/share",
+            json={"org_id": org_id, "scope": "team", "hide_spend": False, "anonymous": False, "show_on_wall": False},
+        )
+        assert sh.status_code == 200, sh.text
+        snap = sh.json()["snapshot"]
+        assert snap["identity"]["scope"] == "me"
+        assert snap["totals"]["calls"] == 1
+
+    # Owner/admin can toggle team vs me freely.
+    team_view = (await clients.get(f"/orgs/{org_id}/wrapped", params={"scope": "team"})).json()
+    me_view = (await clients.get(f"/orgs/{org_id}/wrapped", params={"scope": "me"})).json()
+    assert team_view["identity"]["scope"] == "team" and team_view["totals"]["calls"] == 3
+    assert me_view["identity"]["scope"] == "me" and me_view["totals"]["calls"] == 2
+
+
+async def test_all_time_ledger_sql_aggregation_hourly_and_last_28_days(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    today = now.replace(hour=14, minute=15, second=0, microsecond=0)
+    day_m1 = today - timedelta(days=1)
+    day_m2 = today - timedelta(days=2)
+    old_day = (today - timedelta(days=400)).replace(hour=3, minute=0)
+
+    # 12 distinct providers to test top-10 + other_providers rollup.
+    providers_12 = [
+        "apollo", "exa", "firecrawl", "lusha", "serpapi", "apify",
+        "hunter", "tomba", "tavily", "diffbot", "datagma", "prospeo",
+    ]
+    async with session_maker() as db:
+        # Authoritative ledger entries: settle=-750_000 ($0.75) intentionally higher than CallRecord sum
+        # to confirm team spend comes from LedgerEntry rather than audit rows.
+        db.add_all([
+            LedgerEntry(id=new_id(), org_id=org_id, kind="grant", amount_micro=5_000_000, created_at=old_day),
+            LedgerEntry(id=new_id(), org_id=org_id, kind="topup", amount_micro=20_000_000, created_at=day_m2),
+            LedgerEntry(id=new_id(), org_id=org_id, kind="settle", amount_micro=-500_000, created_at=old_day),
+            LedgerEntry(id=new_id(), org_id=org_id, kind="settle", amount_micro=-250_000, created_at=today),
+        ])
+
+        records: list[CallRecord] = [
+            # Oldest call (>1 year ago): proves all-time history and first_call_at/first_endpoint.
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/v1/people/match", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=10_000, response_bytes=2000,
+                cached=True, hit=True, created_at=old_day,
+            ),
+            # 3-day streak ending today: day_m2, day_m1, today.
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/v1/people/match", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=20_000, response_bytes=1500,
+                cached=False, hit=False, created_at=day_m2.replace(hour=14),
+            ),
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="treg.people.email.find",
+                endpoint_id="treg.people.email.find", provider="treg", credential_tier="routed",
+                method="POST", path="/people.email.find", status_code=200, kind="call",
+                client="codex", cost_charged_micro=1_000, response_bytes=900,
+                cached=False, hit=True, created_at=day_m1.replace(hour=14),
+            ),
+            # Cap refusal + own-key call.
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="credential",
+                method="POST", path="/v1/people/match", status_code=429, kind="call",
+                client="", cost_charged_micro=0, response_bytes=100,
+                refused_by="cap", created_at=today.replace(hour=14),
+            ),
+            # Local run + async_poll (async_poll should not inflate API call count).
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="my-cli",
+                method="GRANT", path="run", status_code=200, kind="local_run",
+                client="cli", created_at=today,
+            ),
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="video.poll",
+                method="GET", path="/poll", status_code=200, kind="async_poll",
+                client="claude-code", created_at=today,
+            ),
+        ]
+        # Add 1 call for each of the 12 providers on today at hour 14 so apollo leads and 12 distinct exist.
+        for idx, prov in enumerate(providers_12):
+            records.append(
+                CallRecord(
+                    org_id=org_id, user_email="tim@superdesign.dev", tool_name=f"{prov}.ep",
+                    endpoint_id=f"{prov}.ep", provider=prov, credential_tier="platform",
+                    method="GET", path=f"/{prov}", status_code=200, kind="call",
+                    client="cursor" if idx % 2 == 0 else "claude-code",
+                    cost_charged_micro=2_000 + idx * 500, response_bytes=500,
+                    created_at=today.replace(hour=14, minute=idx),
+                )
+            )
+        db.add_all(records)
+        db.add(
+            RunRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", bundle_name="my-cli",
+                argv=["run"], exit_code=0, duration_ms=120, client="cli", created_at=today,
+            )
+        )
+        await db.commit()
+
+    r = await clients.get(f"/orgs/{org_id}/wrapped", params={"scope": "team"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+
+    # Identity & totals (16 calls: 4 explicit + 12 providers; excludes local_run & async_poll).
+    assert body["identity"]["window"] == "all"
+    assert body["identity"]["has_activity"] is True
+    assert body["identity"]["first_endpoint"] == "apollo.people.enrich"
+    assert body["identity"]["first_call_at"].startswith(old_day.date().isoformat())
+
+    totals = body["totals"]
+    assert totals["calls"] == 16
+    assert totals["runs"] == 2  # 1 local_run + 1 RunRecord
+    assert totals["total_spend_micro"] == 750_000  # authoritative LedgerEntry settle sum
+    assert totals["total_spend_usd"] == 0.75
+    assert totals["total_topup_micro"] == 20_000_000
+    assert totals["total_grant_micro"] == 6_000_000  # 1_000_000 signup promo + 5_000_000 test grant
+    assert totals["min_call_usd"] == 0.001
+    assert totals["max_call_usd"] == 0.02
+    assert totals["distinct_providers"] == 12
+    assert totals["total_response_bytes"] == 2000 + 1500 + 900 + 100 + 12 * 500
+
+    # Top 10 providers + 2 other providers (never includes "treg").
+    assert len(body["top_providers"]) == 10
+    assert all(p["provider"] != "treg" for p in body["top_providers"])
+    assert body["top_providers"][0]["provider"] == "apollo"
+    assert body["top_providers"][0]["logo"] == "/logos/apollo.svg"
+    assert body["other_providers_count"] == 2
+    assert body["other_providers_calls"] == 2
+    assert body["other_providers_share"] > 0
+
+    # Agents breakdown maps empty client to "direct-api".
+    agent_map = {a["client"]: a["calls"] for a in body["agents"]}
+    assert agent_map["direct-api"] == 1
+    assert agent_map["claude-code"] == 8
+    assert agent_map["cursor"] == 6
+    assert agent_map["codex"] == 1
+
+    # Rhythm: 24 UTC hours, 7 weekdays, 28 recent days, 3-day streak, peak at 14:00 UTC.
+    rhythm = body["rhythm"]
+    assert len(rhythm["hourly_utc"]) == 24
+    assert sum(rhythm["hourly_utc"]) == 16
+    assert rhythm["hourly_utc"][3] == 1
+    assert rhythm["hourly_utc"][14] == 15
+    assert rhythm["peak_hour_utc"] == 14
+    assert len(rhythm["weekdays"]) == 7 and sum(rhythm["weekdays"]) == 16
+    assert len(rhythm["last_28_days"]) == 28
+    assert rhythm["last_28_days"][-1] == {"day": today.date().isoformat(), "calls": 13, "active": True}
+    assert rhythm["last_28_days"][-2] == {"day": day_m1.date().isoformat(), "calls": 1, "active": True}
+    assert rhythm["last_28_days"][-3] == {"day": day_m2.date().isoformat(), "calls": 1, "active": True}
+    assert rhythm["busiest_day"] == {"day": today.date().isoformat(), "calls": 13}
+    assert rhythm["longest_streak_days"] == 3
+    assert rhythm["active_days"] == 4
+
+    # Routing: hit_rate is None because evaluable count (3) < 20.
+    routing = body["routing"]
+    assert routing["routed_calls"] == 1
+    assert routing["direct_calls"] == 15
+    assert routing["hit_rate"] is None
+    assert routing["cached_hits"] == 1
+    assert routing["own_key_calls"] == 1
+    assert routing["platform_calls"] == 14
+    assert routing["caps_triggered"] == 1
+
+    # Verify 5-minute ratestore cache serves cached result on second read.
+    async with session_maker() as db:
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="extra.ep",
+                endpoint_id="extra.ep", provider="apollo", credential_tier="platform",
+                method="GET", path="/extra", status_code=200, kind="call",
+                cost_charged_micro=1000, created_at=today,
+            )
+        )
+        await db.commit()
+    cached_resp = (await clients.get(f"/orgs/{org_id}/wrapped", params={"scope": "team"})).json()
+    assert cached_resp["totals"]["calls"] == 16
+
+
+async def test_hit_rate_threshold_20(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    async with session_maker() as db:
+        db.add_all([
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                hit=(i < 14), cost_charged_micro=1000, created_at=now,
+            )
+            for i in range(19)
+        ])
+        await db.commit()
+
+    # 19 evaluable calls -> hit_rate must be None.
+    async with session_maker() as db:
+        org_row = await db.get(Org, org_id)
+        rep19 = await wrapped_app.get_org_wrapped(db, org_row, scope="team", use_cache=False)
+        assert rep19["routing"]["hit_rate"] is None
+
+        # 20th evaluable call (hit=True) -> 15/20 = 0.75.
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                hit=True, cost_charged_micro=1000, created_at=now,
+            )
+        )
+        await db.commit()
+        rep20 = await wrapped_app.get_org_wrapped(db, org_row, scope="team", use_cache=False)
+        assert rep20["routing"]["hit_rate"] == 0.75
+
+
+async def test_real_provider_plans_savings_math_including_null_providers(clients: AsyncClient):
+    plans = wrapped_app.load_provider_plans()
+    assert len(plans) == 41
+    assert sum(1 for p in plans.values() if p["entry_plan_usd_month"] is not None) == 26
+    assert sum(1 for p in plans.values() if p["entry_plan_usd_month"] is None) == 15
+
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    async with session_maker() as db:
+        db.add_all([
+            # Priced platform-tier providers: apollo ($49) + lusha ($49.9) + firecrawl ($19) = $117.90/mo.
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                cost_charged_micro=10_000, created_at=now,
+            ),
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="lusha.people.enrich",
+                endpoint_id="lusha.people.enrich", provider="lusha", credential_tier="platform",
+                method="GET", path="/person", status_code=200, kind="call",
+                cost_charged_micro=20_000, created_at=now,
+            ),
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="firecrawl.web.scrape",
+                endpoint_id="firecrawl.web.scrape", provider="firecrawl", credential_tier="platform",
+                method="POST", path="/scrape", status_code=200, kind="call",
+                cost_charged_micro=5_000, created_at=now,
+            ),
+            # Null-priced platform-tier providers: crustdata (null) and exa (null) - must never be guessed.
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="crustdata.people.search",
+                endpoint_id="crustdata.people.search", provider="crustdata", credential_tier="platform",
+                method="POST", path="/search", status_code=200, kind="call",
+                cost_charged_micro=15_000, created_at=now,
+            ),
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="exa.web.search",
+                endpoint_id="exa.web.search", provider="exa", credential_tier="platform",
+                method="POST", path="/search", status_code=200, kind="call",
+                cost_charged_micro=4_000, created_at=now,
+            ),
+            # Own-key call to hunter ($49): must NOT count as an avoided subscription.
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="hunter.email.find",
+                endpoint_id="hunter.email.find", provider="hunter", credential_tier="credential",
+                method="GET", path="/email-finder", status_code=200, kind="call",
+                cost_charged_micro=0, created_at=now,
+            ),
+            # Routed call to treg.people.email.find settled at $0.001 (below capability median).
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="treg.people.email.find",
+                endpoint_id="treg.people.email.find", provider="treg", credential_tier="routed",
+                method="POST", path="/people.email.find", status_code=200, kind="call",
+                cost_charged_micro=1_000, created_at=now,
+            ),
+        ])
+        await db.commit()
+
+    body = (await clients.get(f"/orgs/{org_id}/wrapped")).json()
+    savings = body["savings"]
+    assert savings["subscriptions_avoided_usd_month"] == 117.9
+    assert savings["priced_providers_count"] == 3
+    assert savings["unpriced_providers_count"] == 2
+    assert savings["keys_consolidated"] == 5
+    assert savings["verified_date"] == "2026-12-08"
+    assert savings["routing_cheapest_first_saved_usd"] > 0.0
+
+    by_prov = {row["provider"]: row for row in savings["itemized"]}
+    assert "hunter" not in by_prov
+    assert by_prov["apollo"]["entry_plan_usd_month"] == 49.0
+    assert by_prov["apollo"]["source_url"] == "https://www.apollo.io/pricing"
+    assert by_prov["apollo"]["plan_name"] == "Basic"
+    assert by_prov["crustdata"]["entry_plan_usd_month"] is None
+    assert by_prov["exa"]["entry_plan_usd_month"] is None
+
+
+async def test_share_hide_spend_anonymous_and_wall_dedupe(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    async with session_maker() as db:
+        db.add(LedgerEntry(id=new_id(), org_id=org_id, kind="settle", amount_micro=-123_456, created_at=now))
+        db.add_all([
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=123_456, created_at=now,
+            ),
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="crustdata.people.search",
+                endpoint_id="crustdata.people.search", provider="crustdata", credential_tier="platform",
+                method="POST", path="/search", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=0, created_at=now,
+            ),
+        ])
+        await db.commit()
+
+    await _browser_login(clients, "tim@superdesign.dev")
+
+    # 1. Private by default (show_on_wall=False) with hide_spend=True + bogus client fields ignored.
+    res = await clients.post(
+        "/wrapped/share",
+        json={
+            "org_id": org_id,
+            "scope": "team",
+            "hide_spend": True,
+            "anonymous": False,
+            "show_on_wall": False,
+            "calls": 999_999,
+            "display_name": "Forged Name",
+            "total_spend_usd": 9999,
+        },
+    )
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    token = payload["token"]
+    assert re.fullmatch(r"[A-Za-z0-9_-]{12}", token)
+    assert payload["show_on_wall"] is False
+
+    # Public wall must remain empty when show_on_wall=False.
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        assert (await anon.get("/wrapped/wall.json")).json() == {"rows": []}
+        snap_resp = await anon.get(f"/wrapped/share/{token}.json")
+        assert snap_resp.status_code == 200
+        snap = snap_resp.json()
+
+    # Client-supplied metrics and labels must be ignored.
+    assert snap["totals"]["calls"] == 2
+    assert snap["display_name"] != "Forged Name"
+
+    # Complete omission of all spend/cost/USD/micro fields under hide_spend=True.
+    all_keys = _collect_keys(snap)
+    forbidden_keys = [
+        k for k in all_keys
+        if re.search(r"(spend|cost|usd|micro|topup|grant|price)", k, re.I)
+        and k not in {"hide_spend", "priced_providers_count", "unpriced_providers_count"}
+    ]
+    assert forbidden_keys == [], forbidden_keys
+    raw_json = json.dumps(snap)
+    assert "tim@superdesign.dev" not in raw_json
+    assert "123456" not in raw_json
+    assert snap["hide_spend"] is True
+    assert snap["savings"]["keys_consolidated"] == 2
+    assert snap["savings"]["priced_providers_count"] == 1
+    assert snap["savings"]["unpriced_providers_count"] == 1
+    assert snap["savings"]["savings_pct"] is not None
+    assert snap["archetype"]["title"]
+
+    # 2. Rename org to a real team name, then verify anonymous redaction hides it completely.
+    async with session_maker() as db:
+        org_row = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+        org_row.name = "SuperDesign Labs"
+        db.add(org_row)
+        await db.commit()
+
+    anon_res = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": False, "anonymous": True, "show_on_wall": True},
+    )
+    assert anon_res.status_code == 200, anon_res.text
+    anon_token = anon_res.json()["token"]
+    anon_snap = (await clients.get(f"/wrapped/share/{anon_token}.json")).json()
+    assert anon_snap["display_name"] == "Anonymous Builder"
+    assert anon_snap["identity"]["org_name"] == "Anonymous Builder"
+    assert "org_slug" not in anon_snap["identity"]
+    assert "SuperDesign Labs" not in json.dumps(anon_snap)
+    assert "tim@superdesign.dev" not in json.dumps(anon_snap)
+    assert anon_snap["totals"]["total_spend_micro"] == 123_456
+
+    # Wall now has 1 opt-in entry.
+    wall1 = (await clients.get("/wrapped/wall.json")).json()["rows"]
+    assert len(wall1) == 1
+    assert wall1[0]["token"] == anon_token
+    assert wall1[0]["display_name"] == "Anonymous Builder"
+
+    # 3. Re-sharing the same (org_id, scope="team") with show_on_wall=True replaces/dedupes the entry.
+    res2 = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": False, "show_on_wall": True},
+    )
+    assert res2.status_code == 200
+    token2 = res2.json()["token"]
+    wall2 = (await clients.get("/wrapped/wall.json")).json()["rows"]
+    assert len(wall2) == 1
+    assert wall2[0]["token"] == token2
+    assert wall2[0]["display_name"] == "SuperDesign Labs"
+    assert "total_spend_usd" not in wall2[0]
+    assert "subscriptions_avoided_usd_month" not in wall2[0]
+
+    # 4. Sharing scope="me" for the same org adds a separate wall entry (deduped per (org_id, scope)).
+    res_me = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "me", "hide_spend": True, "anonymous": True, "show_on_wall": True},
+    )
+    assert res_me.status_code == 200
+    wall3 = (await clients.get("/wrapped/wall.json")).json()["rows"]
+    assert len(wall3) == 2
+    assert {r["scope"] for r in wall3} == {"team", "me"}
+
+
+async def test_wrapped_og_tags_evergreen_3x2_and_xss_safe(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    # Give the org an HTML/script-laden name to verify sanitization + HTML escaping in OG tags.
+    async with session_maker() as db:
+        org_row = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+        org_row.name = 'Acme <script>alert("x")</script> & Labs'
+        db.add(org_row)
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                cost_charged_micro=5000, created_at=now,
+            )
+        )
+        await db.commit()
+
+    # OG image asset is served at /media/og/wrapped.jpg as a valid 1200x800 JPEG.
+    og_img = await clients.get("/media/og/wrapped.jpg")
+    assert og_img.status_code == 200
+    assert og_img.headers["content-type"].startswith("image/jpeg")
+    with Image.open(io.BytesIO(og_img.content)) as im:
+        assert im.format == "JPEG"
+        assert im.size == (1200, 800)
+
+    # Default /wrapped page: Light Editorial UI, evergreen title, 1200x800 OG/Twitter image tags,
+    # hide_spend defaulting to false, wall defaulting to false, no "2026", no em-dash.
+    base_page = (await clients.get("/wrapped")).text
+    assert "<title>Treg Wrapped</title>" in base_page
+    assert '<meta property="og:title" content="Treg Wrapped"/>' in base_page
+    assert '<meta property="og:image:width" content="1200"/>' in base_page
+    assert '<meta property="og:image:height" content="800"/>' in base_page
+    assert '/media/og/wrapped.jpg"/>' in base_page
+    assert '<meta name="twitter:image" content="' in base_page and '/media/og/wrapped.jpg"/>' in base_page
+    assert "How we count savings" in base_page
+    assert "hide_spend: false" in base_page
+    assert "var wall = false;" in base_page
+    assert "2026" not in base_page
+    assert "\u2014" not in base_page
+
+    await _browser_login(clients, "tim@superdesign.dev")
+    sh = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": False, "show_on_wall": False},
+    )
+    assert sh.status_code == 200, sh.text
+    token = sh.json()["token"]
+
+    shared_page = (await clients.get("/wrapped", params={"s": token})).text
+    assert "<script>alert" not in shared_page
+    assert "&amp;" in shared_page
+    assert "<title>Treg Wrapped</title>" not in shared_page
+    assert '<meta property="og:title" content="Treg Wrapped"/>' not in shared_page
+    assert '<meta property="og:description" content="Your all-time API usage, agent stack, and subscriptions avoided on treg."/>' not in shared_page
+    assert '<meta property="og:url" content="' in shared_page and f'/wrapped?s={token}"/>' in shared_page
+    assert '<meta property="og:image:width" content="1200"/>' in shared_page
+    assert '<meta property="og:image:height" content="800"/>' in shared_page
+    assert f'/wrapped/og/{token}.png"/>' in shared_page
+    assert '<meta property="og:image" content="' in shared_page and f'/wrapped/og/{token}.png"/>' in shared_page
+    assert '<meta name="twitter:image" content="' in shared_page and f'/wrapped/og/{token}.png"/>' in shared_page
+    assert "/media/og/wrapped.jpg" not in shared_page
+    assert "Treg Wrapped" in shared_page
+    assert "2026" not in shared_page
+    assert "\u2014" not in shared_page
+
+    # Malicious `?s=` query parameter falls back safely to default OG image with zero raw reflection.
+    xss_page = (await clients.get("/wrapped", params={"s": '<script>alert(1)</script>'})).text
+    assert "<title>Treg Wrapped</title>" in xss_page
+    assert '/media/og/wrapped.jpg"/>' in xss_page
+    assert "<script>alert(1)</script>" not in xss_page
+
+
+async def test_share_rate_limiting_and_same_origin(clients: AsyncClient, monkeypatch):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    await _browser_login(clients, "tim@superdesign.dev")
+
+    # Cross-origin POST is rejected with 403.
+    cross = await clients.post(
+        "/wrapped/share",
+        headers={"Origin": "https://evil.example"},
+        json={"org_id": org_id, "scope": "team"},
+    )
+    assert cross.status_code == 403
+
+    # Sliding-window rate limit enforced via ratestore.
+    monkeypatch.setattr(wrapped_app, "SHARE_RATE_USER_LIMIT", 2)
+    r1 = await clients.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})
+    r2 = await clients.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})
+    r3 = await clients.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r3.status_code == 429
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected_title"),
+    [
+        (
+            dict(
+                has_activity=True, calls=100, distinct_providers=10,
+                agents=[{"client": "direct-api", "calls": 100}],
+                hourly_utc=[0] * 12 + [100] + [0] * 11,
+                cached_hits=0, routed_calls=0, routing_saved_usd=0.0,
+                talent_calls=10, lead_calls=20, signal_calls=20, research_calls=20,
+            ),
+            "The Polyglot",
+        ),
+        (
+            dict(
+                has_activity=True, calls=50, distinct_providers=3,
+                agents=[
+                    {"client": "claude-code", "calls": 20},
+                    {"client": "codex", "calls": 20},
+                    {"client": "cursor", "calls": 10},
+                ],
+                hourly_utc=[0] * 12 + [50] + [0] * 11,
+                cached_hits=0, routed_calls=0, routing_saved_usd=0.0,
+                talent_calls=0, lead_calls=50, signal_calls=0, research_calls=0,
+            ),
+            "The Agent Fleet Commander",
+        ),
+        (
+            dict(
+                has_activity=True, calls=20, distinct_providers=2,
+                agents=[{"client": "claude-code", "calls": 20}],
+                hourly_utc=[10, 5, 0, 0, 0, 0] + [0] * 16 + [5, 0],
+                cached_hits=0, routed_calls=0, routing_saved_usd=0.0,
+                talent_calls=0, lead_calls=20, signal_calls=0, research_calls=0,
+            ),
+            "The Night Owl Orchestrator",
+        ),
+        (
+            dict(
+                has_activity=True, calls=20, distinct_providers=2,
+                agents=[{"client": "claude-code", "calls": 20}],
+                hourly_utc=[0] * 12 + [20] + [0] * 11,
+                cached_hits=0, routed_calls=0, routing_saved_usd=0.0,
+                talent_calls=12, lead_calls=4, signal_calls=0, research_calls=4,
+            ),
+            "The Talent Scout",
+        ),
+        (
+            dict(
+                has_activity=True, calls=20, distinct_providers=2,
+                agents=[{"client": "claude-code", "calls": 20}],
+                hourly_utc=[0] * 12 + [20] + [0] * 11,
+                cached_hits=0, routed_calls=0, routing_saved_usd=0.0,
+                talent_calls=0, lead_calls=15, signal_calls=0, research_calls=5,
+            ),
+            "The Lead Machine",
+        ),
+        (
+            dict(
+                has_activity=True, calls=20, distinct_providers=2,
+                agents=[{"client": "claude-code", "calls": 20}],
+                hourly_utc=[0] * 12 + [20] + [0] * 11,
+                cached_hits=0, routed_calls=0, routing_saved_usd=0.0,
+                talent_calls=0, lead_calls=0, signal_calls=15, research_calls=5,
+            ),
+            "The Signal Hunter",
+        ),
+        (
+            dict(
+                has_activity=True, calls=20, distinct_providers=2,
+                agents=[{"client": "claude-code", "calls": 20}],
+                hourly_utc=[0] * 12 + [20] + [0] * 11,
+                cached_hits=0, routed_calls=0, routing_saved_usd=0.0,
+                talent_calls=0, lead_calls=0, signal_calls=0, research_calls=15,
+            ),
+            "The Deep Researcher",
+        ),
+        (
+            dict(
+                has_activity=True, calls=20, distinct_providers=2,
+                agents=[{"client": "claude-code", "calls": 20}],
+                hourly_utc=[0] * 12 + [20] + [0] * 11,
+                cached_hits=10, routed_calls=8, routing_saved_usd=0.5,
+                talent_calls=0, lead_calls=0, signal_calls=0, research_calls=0,
+            ),
+            "The Penny Pincher",
+        ),
+    ],
+)
+def test_all_eight_archetypes_reachable_and_clean(kwargs: dict, expected_title: str):
+    out = wrapped_app.classify_archetype(**kwargs)
+    assert out["title"] == expected_title
+    assert out["id"]
+    assert out["tagline"] and "\u2014" not in out["tagline"]
+    assert out["proof_stat"] and "\u2014" not in out["proof_stat"]
+    assert "$" not in out["proof_stat"]
+
+
+async def test_share_reserved_meta_keys_not_exposed_and_wall_has_no_org_id(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    await _browser_login(clients, "tim@superdesign.dev")
+
+    res = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": True, "show_on_wall": True},
+    )
+    assert res.status_code == 200, res.text
+    token = res.json()["token"]
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        assert (await anon.get(f"/wrapped/share/{token}.json")).status_code == 200
+        assert (await anon.get("/wrapped/share/_wall_dedupe.json")).status_code == 404
+        assert (await anon.get("/wrapped/share/_wall.json")).status_code == 404
+        wall = (await anon.get("/wrapped/wall.json")).json()
+        assert len(wall["rows"]) == 1
+        assert "org_id" not in _collect_keys(wall)
+        assert f"{org_id}:team" not in json.dumps(wall)
+
+    # Defense-in-depth: get_share rejects non-snapshot dicts even if written directly to SHARE_NS.
+    async with session_maker() as db:
+        await ratestore.kv_put(db, wrapped_app.SHARE_NS, "BadEntry1234", {"1:team": token}, ttl_s=60)
+        await ratestore.kv_put(db, wrapped_app.SHARE_NS, "_wall_dedupe", {"v": 1, "token": "_wall_dedupe", "identity": {}}, ttl_s=60)
+        await db.commit()
+        assert await wrapped_app.get_share(db, "BadEntry1234") is None
+        assert await wrapped_app.get_share(db, "_wall_dedupe") is None
+
+
+async def test_share_enforces_sso_public_demo_and_suspension(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+
+    # Invite a non-owner member and an admin into the org.
+    inv_member = await clients.post(f"/orgs/{org_id}/invites", json={"email": "sso-member@example.test", "role": "member"})
+    inv_admin = await clients.post(f"/orgs/{org_id}/invites", json={"email": "demo-admin@example.test", "role": "admin"})
+    assert inv_member.status_code == 200 and inv_admin.status_code == 200
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as member_cli:
+        ms = await verified_signup(member_cli, json={"email": "sso-member@example.test"})
+        member_cli.headers["X-Treg-Token"] = ms.json()["token"]
+        assert (await member_cli.post("/invites/accept", json={"code": inv_member.json()["code"]})).status_code == 200
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as admin_cli:
+        ad = await verified_signup(admin_cli, json={"email": "demo-admin@example.test"})
+        admin_cli.headers["X-Treg-Token"] = ad.json()["token"]
+        assert (await admin_cli.post("/invites/accept", json={"code": inv_admin.json()["code"]})).status_code == 200
+
+    async with session_maker() as db:
+        member_user = (await db.execute(select(User).where(User.email == "sso-member@example.test"))).scalar_one()
+        admin_user = (await db.execute(select(User).where(User.email == "demo-admin@example.test"))).scalar_one()
+        owner_user = (await db.execute(select(User).where(User.email == "tim@superdesign.dev"))).scalar_one()
+        db.add(EnterpriseSSO(org_id=org_id, plan="sso", subscription_status="active", enforced=True))
+        await db.commit()
+        member_id, member_tv = member_user.id, member_user.token_version
+        admin_id, admin_tv = admin_user.id, admin_user.token_version
+        owner_id, owner_tv = owner_user.id, owner_user.token_version
+
+    # 1. Enforced SSO: non-owner with ordinary session -> 403.
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as cli:
+        cli.cookies.set("treg_session", sess.make_session(member_id, token_version=member_tv))
+        r = await cli.post("/wrapped/share", json={"org_id": org_id, "scope": "me"})
+        assert r.status_code == 403
+        assert "SSO" in r.json()["detail"]
+
+        # Matching sso_org_id succeeds (200).
+        cli.cookies.set("treg_session", sess.make_session(member_id, token_version=member_tv, sso_org_id=org_id))
+        assert (await cli.post("/wrapped/share", json={"org_id": org_id, "scope": "me"})).status_code == 200
+
+        # Mismatched sso_org_id -> 403.
+        cli.cookies.set("treg_session", sess.make_session(member_id, token_version=member_tv, sso_org_id=org_id + 999))
+        r_mismatch = await cli.post("/wrapped/share", json={"org_id": org_id, "scope": "me"})
+        assert r_mismatch.status_code == 403
+        assert "sign in separately" in r_mismatch.json()["detail"]
+
+        # Owner with ordinary session (no sso_org_id) still succeeds (200).
+        cli.cookies.set("treg_session", sess.make_session(owner_id, token_version=owner_tv))
+        assert (await cli.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})).status_code == 200
+
+    # 2. Public-demo lockdown: disable SSO, enable public_demo; non-admin -> 403, admin -> 200.
+    async with session_maker() as db:
+        ent = await db.get(EnterpriseSSO, org_id)
+        ent.enforced = False
+        org_row = await db.get(Org, org_id)
+        org_row.public_demo = True
+        db.add_all([ent, org_row])
+        await db.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as cli:
+        cli.cookies.set("treg_session", sess.make_session(member_id, token_version=member_tv))
+        r_demo = await cli.post("/wrapped/share", json={"org_id": org_id, "scope": "me"})
+        assert r_demo.status_code == 403
+        assert "public demo" in r_demo.json()["detail"]
+
+        cli.cookies.set("treg_session", sess.make_session(admin_id, token_version=admin_tv))
+        assert (await cli.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})).status_code == 200
+
+    # 3. Suspended user -> 403, suspended org -> 403.
+    async with session_maker() as db:
+        org_row = await db.get(Org, org_id)
+        org_row.public_demo = False
+        ad_u = await db.get(User, admin_id)
+        ad_u.suspended = True
+        db.add_all([org_row, ad_u])
+        await db.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as cli:
+        cli.cookies.set("treg_session", sess.make_session(admin_id, token_version=admin_tv))
+        r_su = await cli.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})
+        assert r_su.status_code == 403
+        assert "account suspended" in r_su.json()["detail"]
+
+    async with session_maker() as db:
+        org_row = await db.get(Org, org_id)
+        org_row.suspended = True
+        db.add(org_row)
+        await db.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as cli:
+        cli.cookies.set("treg_session", sess.make_session(owner_id, token_version=owner_tv))
+        r_so = await cli.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})
+        assert r_so.status_code == 403
+        assert "org suspended" in r_so.json()["detail"]
+
+
+def test_wrapped_html_enforces_https_on_methodology_source_url():
+    html = (Path(__file__).resolve().parents[1] / "src" / "treg" / "web" / "wrapped.html").read_text(encoding="utf-8")
+    assert "typeof url === 'string' && /^https:\\/\\//i.test(url)" in html
+    assert 'rel="noopener noreferrer"' in html
+    assert "\u2014" not in html
+    assert "\u2013" not in html
+    assert "2026" not in html
+
+
+def test_wrapped_html_quick_polish_bundle():
+    html = (Path(__file__).resolve().parents[1] / "src" / "treg" / "web" / "wrapped.html").read_text(encoding="utf-8")
+    # 1. Compact cardwrap with internal 1200x800 DOM + 2x export.
+    assert 'class="cardwrap"' in html
+    assert "width: 1200px; height: 800px;" in html
+    assert "pixelRatio: 2" in html
+    # 2. Inline sign-in modal + signin-sso.js.
+    assert 'id="signin-scrim"' in html
+    assert "<h3>Sign in to unwrap yours</h3>" in html
+    assert "<p>Your all-time treg activity, built from your own calls</p>" in html
+    assert '<script src="/media/signin-sso.js" defer></script>' in html
+    assert "/auth/email/start" in html and "/auth/email/verify" in html
+    # 3. 600ms reveal + reduced-motion guard + Replay button + all 8 archetype accent tints.
+    assert "@media (prefers-reduced-motion: reduce)" in html
+    assert 'id="replayReveal"' in html
+    for arch_id in (
+        "polyglot", "lead_machine", "night_owl", "penny_pincher",
+        "agent_fleet", "signal_hunter", "talent_scout", "deep_researcher",
+    ):
+        assert f'data-arch="{arch_id}"' in html
+    # 4. Inline vendor receipt section.
+    assert "Subscriptions you skipped" in html
+    assert "receiptSec" in html
+    # 5. Agent copy-prompt CTA + live X post preview + flagship Event Hero, 6 chapters, viral pack.
+    assert 'id="agent"' in html
+    assert 'id="copyPrompt"' in html
+    assert "set up treg - " in html
+    assert "Unwrap yours in 60 seconds (3 calls, ~$0.01)" in html
+    assert 'id="xPreview"' in html
+    assert 'id="xPreviewText"' in html
+    assert 'id="act0"' in html
+    assert 'id="chapRail"' in html
+    for ch_id in ("ch-origin", "ch-scale", "ch-stack", "ch-agents", "ch-rhythm", "ch-savings", "climax", "ch-card"):
+        assert f'id="{ch_id}"' in html
+    assert 'id="toneSeg"' in html
+    assert 'data-tone="casual"' in html and 'data-tone="receipt"' in html
+    assert 'id="copyLinkedIn"' in html
+    assert 'id="tTagVendors"' in html
+    assert 'id="wallTabs"' in html
+    assert 'data-sort="newest"' in html and 'data-sort="saved"' in html and 'data-sort="apis"' in html
+    for slug, handle in (
+        ("apollo", "@useapolloio"),
+        ("exa", "@ExaAILabs"),
+        ("crustdata", "@crustdata"),
+        ("firecrawl", "@firecrawl"),
+        ("lusha", "@LushaData"),
+    ):
+        assert f"'{handle}'" in html or f'"{handle}"' in html, slug
+    # Home-v2 typography, Beat 1 routing showcase, & brand assets (Geist + Geist Mono + self-hosted TregPixel, zero Inter).
+    assert "family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&display=swap" in html
+    assert "font-family: TregPixel" in html
+    assert "/media/home-v2/fonts/GeistPixel-400.woff2" in html
+    assert "/media/home-v2/logos/treg.svg" in html
+    assert "scale-orbit" in html and "scale-wires" in html and "scale-dock" in html and "scale-bar" in html and "scaleFocus" in html
+    assert "origin-card" in html and "origin-arc" in html and "01 Start" in html and "06 Savings" in html
+    assert "bar-track" in html and "bar-fill" in html and "bar-tip" in html and "barSweep" in html and "stackStage" in html
+    assert "family=Inter" not in html
+    assert "'Inter'" not in html and '"Inter"' not in html
+    # Zero em-dashes, zero en-dashes, zero "2026", zero "unlock", zero "zsh.".
+    assert "\u2014" not in html
+    assert "\u2013" not in html
+    assert "2026" not in html
+    assert "unlock" not in html.lower()
+    assert "zsh." not in html.lower()
+
+
+async def test_dynamic_og_png_endpoint_and_privacy(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    async with session_maker() as db:
+        org_row = await db.get(Org, org_id)
+        org_row.name = "Northwind Labs"
+        db.add(org_row)
+        db.add_all([
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                cost_charged_micro=5000, created_at=now,
+            ),
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="diffbot.extract",
+                endpoint_id="diffbot.extract", provider="diffbot", credential_tier="platform",
+                method="GET", path="/extract", status_code=200, kind="call",
+                cost_charged_micro=8000, created_at=now,
+            ),
+        ])
+        await db.commit()
+
+    await _browser_login(clients, "tim@superdesign.dev")
+
+    # 1. Public share with spend visible.
+    r_vis = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": False, "anonymous": False, "show_on_wall": False},
+    )
+    assert r_vis.status_code == 200, r_vis.text
+    tok_vis = r_vis.json()["token"]
+    model_vis = wrapped_app.build_og_render_model(r_vis.json()["snapshot"])
+    assert model_vis["display_label"] == "Northwind Labs"
+    assert any("$" in m["value"] for m in model_vis["metrics"])
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        og_vis = await anon.get(f"/wrapped/og/{tok_vis}.png")
+        assert og_vis.status_code == 200
+        assert og_vis.headers["content-type"] == "image/png"
+        assert "max-age=86400" in og_vis.headers["cache-control"]
+        assert "immutable" in og_vis.headers["cache-control"]
+        with Image.open(io.BytesIO(og_vis.content)) as im:
+            assert im.format == "PNG"
+            assert im.size == (1200, 800)
+
+        # 404 on unknown, malformed, and reserved keys.
+        assert (await anon.get("/wrapped/og/NoSuchTok123.png")).status_code == 404
+        assert (await anon.get("/wrapped/og/bad!.png")).status_code == 404
+        assert (await anon.get("/wrapped/og/_wall_dedupe.png")).status_code == 404
+        assert (await anon.get("/wrapped/og/_wall.png")).status_code == 404
+
+    # 2. Private hide_spend=True + anonymous=True share: zero '$' anywhere in OG model + Anonymous Builder.
+    r_hid = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": True, "show_on_wall": False},
+    )
+    assert r_hid.status_code == 200, r_hid.text
+    tok_hid = r_hid.json()["token"]
+    model_hid = wrapped_app.build_og_render_model(r_hid.json()["snapshot"])
+    assert model_hid["display_label"] == "Anonymous Builder"
+    assert "Northwind Labs" not in json.dumps(model_hid)
+    assert "$" not in json.dumps(model_hid)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        og_hid = await anon.get(f"/wrapped/og/{tok_hid}.png")
+        assert og_hid.status_code == 200
+        with Image.open(io.BytesIO(og_hid.content)) as im:
+            assert im.format == "PNG"
+            assert im.size == (1200, 800)
+
+
+async def test_wall_leaderboard_sorts_and_wall_rank_response(clients: AsyncClient):
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    async def _make_org_share(email: str, name: str, providers: list[str], *, hide_spend: bool) -> dict:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as cli:
+            s = await verified_signup(cli, json={"email": email})
+            assert s.status_code == 200, s.text
+            cli.headers["X-Treg-Token"] = s.json()["token"]
+            org = await _default_org(cli)
+            oid = org["id"]
+            async with session_maker() as db:
+                row = await db.get(Org, oid)
+                row.name = name
+                db.add(row)
+                for p in providers:
+                    db.add(
+                        CallRecord(
+                            org_id=oid, user_email=email, tool_name=f"{p}.ep",
+                            endpoint_id=f"{p}.ep", provider=p, credential_tier="platform",
+                            method="GET", path="/x", status_code=200, kind="call",
+                            cost_charged_micro=1000, created_at=now,
+                        )
+                    )
+                await db.commit()
+            await _browser_login(cli, email)
+            sh = await cli.post(
+                "/wrapped/share",
+                json={"org_id": oid, "scope": "team", "hide_spend": hide_spend, "anonymous": False, "show_on_wall": True},
+            )
+            assert sh.status_code == 200, sh.text
+            return sh.json()
+
+    # Org A: $348/mo avoided (apollo $49 + diffbot $299), 2 APIs.
+    res_a = await _make_org_share("wall-a@example.test", "Alpha Stack", ["apollo", "diffbot"], hide_spend=False)
+    # Org B: $19/mo avoided (firecrawl $19 + 3 unpriced), 4 APIs.
+    res_b = await _make_org_share("wall-b@example.test", "Beta Stack", ["firecrawl", "crustdata", "exa", "brightdata"], hide_spend=False)
+    # Org C: hide_spend=True (fiber-ai $300 + diffbot $299 + lusha $49.9 = $648.9 hidden!), 3 APIs.
+    res_c = await _make_org_share("wall-c@example.test", "Gamma Stack", ["fiber-ai", "diffbot", "lusha"], hide_spend=True)
+
+    # Check wall_rank on POST /wrapped/share responses (zero org_id leakage).
+    assert res_a["wall_rank"] == {"apis_rank": 1, "saved_rank": 1, "wall_total": 1}
+    assert res_b["wall_rank"] == {"apis_rank": 1, "saved_rank": 2, "wall_total": 2}
+    assert res_c["wall_rank"] == {"apis_rank": 2, "wall_total": 3}
+    assert "saved_rank" not in res_c["wall_rank"]
+    assert "org_id" not in _collect_keys(res_c["wall_rank"])
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        newest = (await anon.get("/wrapped/wall.json", params={"sort": "newest"})).json()["rows"]
+        assert [r["display_name"] for r in newest] == ["Gamma Stack", "Beta Stack", "Alpha Stack"]
+
+        # Unrecognized sort falls back safely to newest.
+        fallback = (await anon.get("/wrapped/wall.json", params={"sort": "invalid_sort"})).json()["rows"]
+        assert [r["display_name"] for r in fallback] == ["Gamma Stack", "Beta Stack", "Alpha Stack"]
+
+        # sort=saved puts visible savings descending first, and hidden-spend rows AFTER visible rows with zero $.
+        by_saved = (await anon.get("/wrapped/wall.json", params={"sort": "saved"})).json()["rows"]
+        assert [r["display_name"] for r in by_saved] == ["Alpha Stack", "Beta Stack", "Gamma Stack"]
+        assert by_saved[0]["subscriptions_avoided_usd_month"] == 348.0
+        assert by_saved[1]["subscriptions_avoided_usd_month"] == 19.0
+        assert by_saved[2]["hide_spend"] is True
+        assert "subscriptions_avoided_usd_month" not in by_saved[2]
+        assert "total_spend_usd" not in by_saved[2]
+
+        # sort=apis ranks by distinct_providers descending.
+        by_apis = (await anon.get("/wrapped/wall.json", params={"sort": "apis"})).json()["rows"]
+        assert [r["display_name"] for r in by_apis] == ["Beta Stack", "Gamma Stack", "Alpha Stack"]
+
+
+async def test_llms_txt_mentions_wrapped_without_year_or_dashes(clients: AsyncClient):
+    llms = (await clients.get("/llms.txt")).text
+    wrapped_lines = [line for line in llms.splitlines() if "/wrapped" in line]
+    assert wrapped_lines, "expected /wrapped mention in /llms.txt"
+    for line in wrapped_lines:
+        assert "2026" not in line
+        assert "\u2014" not in line
+        assert "\u2013" not in line
+
+
+async def test_journey_payload_population_and_hide_spend_privacy(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    day1 = (now - timedelta(days=20)).replace(hour=10, minute=15, second=0, microsecond=0)
+    day3 = day1 + timedelta(days=2)
+    day18 = day1 + timedelta(days=17)
+    day19 = day1 + timedelta(days=18)
+    day20 = day1 + timedelta(days=19)
+
+    async with session_maker() as db:
+        rows: list[CallRecord] = [
+            # Earliest call: Day 1 at 10:15 UTC on exa via claude-code, 410ms, 200 OK, $0.003.
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="exa.search",
+                endpoint_id="exa.search", provider="exa", credential_tier="platform",
+                method="POST", path="/search", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=3_000, duration_ms=410,
+                response_bytes=1200, created_at=day1,
+            ),
+            # Second call on Day 1 (same day -> day_one_calls == 2).
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=5_000, duration_ms=260,
+                response_bytes=800, created_at=day1 + timedelta(hours=2),
+            ),
+            # Day 3 (within first 7 days): 3rd distinct provider -> first_week_providers == 3.
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="firecrawl.web.scrape",
+                endpoint_id="firecrawl.web.scrape", provider="firecrawl", credential_tier="platform",
+                method="POST", path="/scrape", status_code=200, kind="call",
+                client="codex", cost_charged_micro=2_000, duration_ms=520,
+                response_bytes=1500, created_at=day3,
+            ),
+            # 3-day streak ending on day20, with day20 peaking at 6 calls (3.0x Day 1).
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=5_000, created_at=day18,
+            ),
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=5_000, created_at=day19,
+            ),
+        ]
+        for i in range(6):
+            rows.append(
+                CallRecord(
+                    org_id=org_id, user_email="tim@superdesign.dev", tool_name="crustdata.people.search",
+                    endpoint_id="crustdata.people.search", provider="crustdata", credential_tier="platform",
+                    method="POST", path="/search", status_code=200, kind="call",
+                    client="claude-code", cost_charged_micro=4_000, created_at=day20 + timedelta(minutes=i),
+                )
+            )
+        db.add_all(rows)
+        await db.commit()
+
+    resp = await clients.get(f"/orgs/{org_id}/wrapped")
+    assert resp.status_code == 200, resp.text
+    journey = resp.json()["journey"]
+    fc = journey["first_call"]
+    assert fc is not None
+    assert fc["timestamp"] == day1.isoformat() + "Z"
+    assert fc["endpoint_id"] == "exa.search"
+    assert fc["display_name"]
+    assert fc["provider"] == "exa"
+    assert fc["provider_name"] == "Exa"
+    assert fc["logo"] == "/logos/exa.svg"
+    assert fc["client"] == "claude-code"
+    assert fc["client_display_name"] == "Claude Code"
+    assert fc["cost_usd"] == 0.003
+    assert fc["latency_ms"] == 410
+    assert fc["status"] == 200
+
+    assert journey["day_one_calls"] == 2
+    assert journey["first_week_providers"] == 3
+    assert journey["days_span"] == 20
+    assert journey["first_vs_peak_multiplier"] == 3.0
+    milestones = journey["milestones"]
+    assert len(milestones) == 4
+    assert milestones[0]["kind"] == "first_call"
+    assert [m["date_iso"] for m in milestones] == sorted(m["date_iso"] for m in milestones)
+
+    # Share sanitizer strips cost_usd when hide_spend=True and keeps it when hide_spend=False.
+    await _browser_login(clients, "tim@superdesign.dev")
+    sh_hidden = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": False, "show_on_wall": False},
+    )
+    assert sh_hidden.status_code == 200, sh_hidden.text
+    snap_hidden = sh_hidden.json()["snapshot"]
+    assert "cost_usd" not in snap_hidden["journey"]["first_call"]
+    assert snap_hidden["journey"]["first_call"]["endpoint_id"] == "exa.search"
+    assert snap_hidden["journey"]["day_one_calls"] == 2
+
+    sh_visible = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": False, "anonymous": False, "show_on_wall": False},
+    )
+    assert sh_visible.status_code == 200, sh_visible.text
+    assert sh_visible.json()["snapshot"]["journey"]["first_call"]["cost_usd"] == 0.003
+
+
+async def test_journey_sparse_single_call_and_unknown_client(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    ts = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    async with session_maker() as db:
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="exa.search",
+                endpoint_id="exa.search", provider="exa", credential_tier="platform",
+                method="POST", path="/search", status_code=200, kind="call",
+                client="", cost_charged_micro=None, duration_ms=None,
+                response_bytes=400, created_at=ts,
+            )
+        )
+        await db.commit()
+
+    resp = await clients.get(f"/orgs/{org_id}/wrapped")
+    assert resp.status_code == 200, resp.text
+    journey = resp.json()["journey"]
+    fc = journey["first_call"]
+    assert fc["timestamp"] == ts.isoformat() + "Z"
+    assert fc["endpoint_id"] == "exa.search"
+    assert fc["client"] is None
+    assert fc["client_display_name"] is None
+    assert fc["cost_usd"] is None
+    assert fc["latency_ms"] is None
+    assert fc["status"] == 200
+    assert journey["day_one_calls"] == 1
+    assert journey["first_week_providers"] == 1
+    assert journey["days_span"] == 1
+    assert journey["first_vs_peak_multiplier"] == 1.0
+    assert len(journey["milestones"]) == 2
+    assert journey["milestones"][0]["kind"] == "first_call"
+    assert journey["milestones"][0]["detail"] == "1 call on day 1"
+
+
+async def test_journey_scope_me_strictly_isolates_earliest_call_and_first_week(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+
+    inv = await clients.post(f"/orgs/{org_id}/invites", json={"email": "user-b@example.test", "role": "member"})
+    assert inv.status_code == 200, inv.text
+    inv_code = inv.json()["code"]
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as user_b:
+        signup = await verified_signup(user_b, json={"email": "user-b@example.test"})
+        assert signup.status_code == 200, signup.text
+        user_b.headers["X-Treg-Token"] = signup.json()["token"]
+        acc = await user_b.post("/invites/accept", json={"code": inv_code})
+        assert acc.status_code == 200, acc.text
+        user_b.headers["X-Treg-Token"] = acc.json()["token"]
+
+        now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+        a_day1 = now - timedelta(days=14)
+        b_day1 = now - timedelta(days=3)
+        b_day2 = now - timedelta(days=2)
+
+        async with session_maker() as db:
+            db.add_all([
+                # User A (owner) made earlier calls on apollo and firecrawl.
+                CallRecord(
+                    org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                    endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                    method="POST", path="/match", status_code=200, kind="call",
+                    client="claude-code", cost_charged_micro=9_000, duration_ms=180,
+                    created_at=a_day1,
+                ),
+                CallRecord(
+                    org_id=org_id, user_email="tim@superdesign.dev", tool_name="firecrawl.web.scrape",
+                    endpoint_id="firecrawl.web.scrape", provider="firecrawl", credential_tier="platform",
+                    method="POST", path="/scrape", status_code=200, kind="call",
+                    client="claude-code", cost_charged_micro=4_000, duration_ms=220,
+                    created_at=b_day1 + timedelta(hours=1),
+                ),
+                # User B's earliest call is later on exa, plus a second call on hunter within 7 days.
+                CallRecord(
+                    org_id=org_id, user_email="user-b@example.test", tool_name="exa.search",
+                    endpoint_id="exa.search", provider="exa", credential_tier="platform",
+                    method="POST", path="/search", status_code=200, kind="call",
+                    client="cursor", cost_charged_micro=2_000, duration_ms=310,
+                    created_at=b_day1,
+                ),
+                CallRecord(
+                    org_id=org_id, user_email="user-b@example.test", tool_name="hunter.email.find",
+                    endpoint_id="hunter.email.find", provider="hunter", credential_tier="platform",
+                    method="GET", path="/email-finder", status_code=200, kind="call",
+                    client="cursor", cost_charged_micro=1_000, duration_ms=150,
+                    created_at=b_day2,
+                ),
+            ])
+            await db.commit()
+
+        # User B's scope=me must see only User B's earliest call (exa) and 2 first-week providers (exa, hunter),
+        # never User A's earlier apollo call or concurrent firecrawl call.
+        resp_b = await user_b.get(f"/orgs/{org_id}/wrapped", params={"scope": "me"})
+        assert resp_b.status_code == 200, resp_b.text
+        jb = resp_b.json()["journey"]
+        assert jb["first_call"]["endpoint_id"] == "exa.search"
+        assert jb["first_call"]["provider"] == "exa"
+        assert jb["first_call"]["client"] == "cursor"
+        assert jb["first_call"]["timestamp"] == b_day1.isoformat() + "Z"
+        assert jb["first_week_providers"] == 2
+        assert jb["day_one_calls"] == 1
+        assert jb["days_span"] == 2
+
+    # Owner's scope=team still sees User A's earliest call (apollo) as team Call #1.
+    resp_team = await clients.get(f"/orgs/{org_id}/wrapped", params={"scope": "team"})
+    assert resp_team.status_code == 200, resp_team.text
+    jt = resp_team.json()["journey"]
+    assert jt["first_call"]["endpoint_id"] == "apollo.people.enrich"
+    assert jt["first_call"]["provider"] == "apollo"
+    assert jt["first_call"]["timestamp"] == a_day1.isoformat() + "Z"
+    assert jt["first_week_providers"] == 1

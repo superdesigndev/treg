@@ -1458,6 +1458,50 @@
       "GET",
       "HEAD"
     ],
+    "name": "wrapped_page",
+    "path": "/wrapped"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "wrapped_wall_json",
+    "path": "/wrapped/wall.json"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "wrapped_og_png",
+    "path": "/wrapped/og/{token}.png"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "wrapped_share_json",
+    "path": "/wrapped/share/{token}.json"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "wrapped_share_create",
+    "path": "/wrapped/share"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "jev_page",
     "path": "/jev"
   },
@@ -2023,6 +2067,15 @@
     ],
     "name": "usage_spend",
     "path": "/orgs/{org_id}/usage/spend"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "org_wrapped",
+    "path": "/orgs/{org_id}/wrapped"
   },
   {
     "kind": "APIRoute",

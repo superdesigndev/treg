@@ -15912,6 +15912,88 @@
         "summary": "Usage Spend"
       }
     },
+    "/orgs/{org_id}/wrapped": {
+      "get": {
+        "description": "All-time Treg Wrapped telemetry, cited savings, and archetype for an org.\n\nNon-admin members are strictly forced to `scope=me` (`user_email == caller.email`), even when\n`scope=team` is passed; admins and owners may toggle `team` vs `me`.",
+        "operationId": "org_wrapped_orgs__org_id__wrapped_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "team",
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Org Wrapped Orgs  Org Id  Wrapped Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Org Wrapped"
+      }
+    },
     "/referrals": {
       "get": {
         "description": "This person's referral link and everyone who has used it.\n\nAlso runs the payout sweep, scoped to this user. There is no scheduler in treg, so the two\ntrigger points are any top-up (`billing._credit`) and this page — which means someone checking\nwhether their reward has landed is the one who makes it land. That is the same lazy,\ncaller-pays-for-their-own-cleanup bargain as `ledger.reap_stale_holds`.",
