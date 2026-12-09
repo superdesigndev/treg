@@ -18,6 +18,7 @@ _sem = None
 _sem_loop = None
 _RECENT_UPLOADS = 20_000
 _RETRYABLE_FAILURES = frozenset({"timeout", "rate_limited", "upstream_error", "store_error"})
+_ROUTINE_UPLOADS = frozenset({"not_requested", "uploaded", "skipped_duplicate", "coalesced"})
 _WRITE_ATTEMPT_MAX_S = 4.0
 _READ_ATTEMPTS = 2
 _READ_ATTEMPT_MAX_S = 1.0
@@ -126,10 +127,16 @@ class StorageReport:
         data.update({phase + "_ms": round(ms, 3) if ms is not None else None
                      for phase, ms in self.timings.items()})
         data["failure_phase"] = self.failure_phase
+        from . import analytics
+        routine = (reason in (None, "policy_or_size") and self.failure_phase is None
+                   and data["upload_status"] in _ROUTINE_UPLOADS and data["upload_attempts"] <= 1)
+        weight = analytics.sample_weight(get_settings().archive_body_event_sample_percent) if routine else 1.0
+        if weight is None:
+            return
+        data["sample_weight"] = weight
         if self.emit is not None:
             self.emit(data)
         elif self.call_ref:
-            from . import analytics
             analytics.capture("archive", "archive_body_stored", data)
 
 
@@ -412,7 +419,10 @@ async def read(pointer: BodyPointer, path: str, *, diagnostics: dict | None = No
                                cache_r2_retry_recovered=report["r2_retry_recovered"])
         # Best-effort completion event; snapshot identity is limited to unresolved reads.
         # A completed fallback records whether DB rescued the read, unlike a fallback log.
-        analytics.capture("archive", "archive_body_read", report)
+        routine = report["outcome"] in ("r2", "db") and report["r2_attempts"] <= 1
+        weight = analytics.sample_weight(get_settings().archive_body_event_sample_percent) if routine else 1.0
+        if weight is not None:
+            analytics.capture("archive", "archive_body_read", report | {"sample_weight": weight})
 
 
 async def _read_object(pointer, path, report):

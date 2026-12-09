@@ -91,6 +91,25 @@ async def test_legacy_read_reports_final_source(r2, monkeypatch, path, switch, o
 
 
 @pytest.mark.parametrize('outcome', ['r2', 'db_fallback', 'unavailable'])
+async def test_only_routine_reads_are_sampled(r2, monkeypatch, outcome):
+    from treg import analytics
+    monkeypatch.setattr(get_settings(), 'archive_body_read_lookup', 'r2-first')
+    monkeypatch.setattr(get_settings(), 'archive_body_event_sample_percent', 0.0)
+    digest = archive.content_hash(RAW)
+    if outcome == 'r2':
+        r2.objects[digest] = RAW
+    pointer = archive_bodies.BodyPointer(digest, None, RAW if outcome == 'db_fallback' else None, None)
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda who, name, props: events.append((name, props)))
+    await archive_bodies.read(pointer, 'lookup')
+    if outcome == 'r2':
+        assert events == []
+    else:
+        (name, report), = events
+        assert report['outcome'] == outcome and report['sample_weight'] == 1.0
+
+
+@pytest.mark.parametrize('outcome', ['r2', 'db_fallback', 'unavailable'])
 async def test_observation_identifies_only_failed_selected_snapshot(clients, r2, monkeypatch, outcome):
     from treg import analytics
     monkeypatch.setattr(get_settings(), 'archive_body_read_lookup', 'r2-first')
@@ -344,6 +363,22 @@ async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkey
     assert archive_bodies._store is None
 
 
+async def test_a_routine_store_is_sampled_and_carries_its_weight(clients, r2, monkeypatch):
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(service.analytics, 'capture', lambda who, name, props, **kw: events.append((name, props)))
+    monkeypatch.setattr(get_settings(), 'archive_body_event_sample_percent', 1.0)
+    monkeypatch.setattr(analytics.random, 'random', lambda: 0.5)
+    assert (await clients.get(URL)).status_code == 200
+    await archive.drain()
+    assert not [p for name, p in events if name == 'archive_body_stored']
+    monkeypatch.setattr(analytics.random, 'random', lambda: 0.001)
+    assert (await clients.get(URL, headers={'Cache-Control': 'no-cache'})).status_code == 200
+    await archive.drain()
+    stored = [p for name, p in events if name == 'archive_body_stored']
+    assert len(stored) == 1 and stored[0]['sample_weight'] == 100.0
+
+
 async def test_upload_precedes_pointer_and_call_does_not_wait(clients, r2, monkeypatch):
     # Warm catalog/auth initialization before measuring only the non-blocking archive behavior.
     with monkeypatch.context() as warm:
@@ -387,6 +422,7 @@ async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monke
         async def blocked_store(**kwargs):
             await asyncio.Event().wait()
         monkeypatch.setattr(archive, '_store_locked', blocked_store)
+    monkeypatch.setattr(get_settings(), 'archive_body_event_sample_percent', 0.0)
     reports = []
     monkeypatch.setattr(service.analytics, 'capture',
                         lambda who, name, props, **kw: reports.append(props)
@@ -402,6 +438,7 @@ async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monke
     assert len(reports) == 1
     report = reports[0]
     assert report['drop_reason'] == 'record_timeout' and report['dropped'] is True
+    assert report['sample_weight'] == 1.0
     assert not [r for r in caplog.records if 'record_timeout' in r.getMessage() and r.levelname == 'ERROR']
     assert [r for r in caplog.records if 'record_timeout' in r.getMessage()]
     assert report['failure_phase'] == phase

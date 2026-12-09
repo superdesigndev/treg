@@ -976,14 +976,20 @@ async def _store(
                             raise
                         await asyncio.sleep(0.01 * (attempt + 1))
         if change is not None and get_settings().archive_change_observation_enabled:
+            from . import analytics
+
             previous_id, masked_by_ignore = change
+            weight = analytics.sample_weight(get_settings().archive_change_observation_percent)
             sem = _get_sem()
-            if sem.locked():
+            if weight is None:
+                change_outcomes["sampled_out"] += 1
+            elif sem.locked():
                 change_outcomes["skipped_busy"] += 1
             else:
                 async with sem:
                     with observation.measure("observe"):
-                        await _observe_change(previous_id, body, endpoint_id, provider, masked_by_ignore)
+                        await _observe_change(previous_id, body, endpoint_id, provider, masked_by_ignore,
+                                              weight)
     except asyncio.CancelledError:
         reason = "cancelled"
         raise
@@ -1203,7 +1209,7 @@ async def _read_change_body(snapshot_id: int) -> bytes | None:
 
 
 async def _observe_change(previous_id: int, body: bytes, endpoint_id: str, provider: str,
-                          masked_by_ignore: bool = False) -> None:
+                          masked_by_ignore: bool = False, weight: float = 1.0) -> None:
     from . import analytics
 
     try:
@@ -1214,6 +1220,7 @@ async def _observe_change(previous_id: int, body: bytes, endpoint_id: str, provi
                 return
             props = await _change_compute(_change_summary, previous, body)
             props["masked_by_ignore"] = masked_by_ignore
+            props["sample_weight"] = weight
             analytics.capture("archive", "archive_change_observed",
                               dict(endpoint_id=endpoint_id, provider=provider, **props))
             change_outcomes["observed"] += 1

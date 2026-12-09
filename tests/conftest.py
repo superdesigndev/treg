@@ -123,6 +123,8 @@ os.environ["TREG_PROXY_SSRF_CHECK"] = "false"
 # The production default is OFF. The established connector tests and committed route snapshots test
 # the enabled product surface; dedicated tests below also prove the disabled deployment shape.
 os.environ["TREG_CLAUDE_CONNECTOR_ENABLED"] = "true"
+for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERCENT", "CLI_CALL_EVENT_SAMPLE_PERCENT"):
+    os.environ[f"TREG_{_k}"] = "100"
 # Blank every registry credential so the suite NEVER inherits a developer's real .env. Settings
 # reads .env, and a real env var beats it — so without this, a machine with Google/X/LinkedIn
 # credentials configured runs a different suite than CI, and provider tests pass or fail depending

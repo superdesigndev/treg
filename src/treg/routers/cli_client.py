@@ -20,6 +20,7 @@ from fastapi.responses import RedirectResponse
 
 from .. import analytics, client_ip
 from ..application import cli_releases
+from ..config import get_settings
 
 app = APIRouter()
 
@@ -181,6 +182,13 @@ async def cli_events(request: Request) -> Response:
     for raw in events:
         if cleaned := _clean(raw):
             event, distinct_id, props, timestamp, uuid = cleaned
+            if event == "cli_command_completed":
+                routine = props.get("command") == "call" and props.get("success") is True
+                weight = (analytics.sample_weight(get_settings().cli_call_event_sample_percent)
+                          if routine else 1.0)
+                if weight is None:
+                    continue
+                props["sample_weight"] = weight
             analytics.relay(distinct_id, event, props, timestamp=timestamp, uuid=uuid)
     return Response(status_code=204)
 

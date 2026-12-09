@@ -544,9 +544,11 @@ Invariants:
   bodies or credentials.
 
 `archive_body_stored` and `archive_body_read` are best-effort completion events; `tool_called`
-never waits for archive work. A record timeout is expected shedding and logs a warning, not an
-error: its `archive_body_stored` event is the record. Per-process counters reset on restart and
-are not fleet totals.
+never waits for archive work. A routine outcome (stored or deliberately not stored by policy, read
+from its configured source, each in one attempt) is sent at `TREG_ARCHIVE_BODY_EVENT_SAMPLE_PERCENT`
+(default 1); a timeout, failure, drop, retry or fallback is always sent. A record timeout is
+expected shedding and logs a warning, not an error: its `archive_body_stored` event is the record.
+Per-process counters reset on restart and are not fleet totals.
 
 ## The running totals
 
@@ -704,7 +706,9 @@ semaphore with its own budget, only when a slot is free at once (otherwise it is
 counted as `skipped_busy`, so it never queues against writes), reads bodies through the
 pointer-then-read pattern, cannot affect
 admission, learning, storage or serving, and is disabled by
-`TREG_ARCHIVE_CHANGE_OBSERVATION_ENABLED=false`.
+`TREG_ARCHIVE_CHANGE_OBSERVATION_ENABLED=false`. Only `TREG_ARCHIVE_CHANGE_OBSERVATION_PERCENT`
+(default 10) of changes are observed; the rest are counted as `sampled_out` before any body is read,
+so a per-endpoint change rate weighs each event by its `sample_weight`.
 
 ## Admin surfaces
 

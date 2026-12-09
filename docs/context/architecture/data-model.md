@@ -609,7 +609,10 @@ already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-
 `posthog_key` turns the module off. Server events disable GeoIP and keep person-profile processing
 on for lifecycle and grouped events, because PostHog drops group associations on personless events.
 Every event carries `build` and `archive_config` (a digest of the archive settings that change what
-a call does) so an analysis can be bounded to one version or configuration. It drains last in the
+a call does) so an analysis can be bounded to one version or configuration. A high-volume event
+that is sampled sends its routine outcomes at a configured share and every other outcome in full;
+each such event carries `sample_weight` (100 divided by the share it was kept at, 1 when sent in
+full), so a count is the sum of `sample_weight`, never the number of events. It drains last in the
 lifespan, after `audit.drain()` and `archive.drain()`, because those report their losses into it.
 Server events never carry URLs, search data, bodies or amounts beyond their declared fields;
 `funnel_surface` accepts only fixed names. `tool_called`'s `failure_kind` is likewise a fixed

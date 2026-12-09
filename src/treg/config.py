@@ -985,6 +985,8 @@ class Settings(BaseSettings):
     archive_mode: str = "off"
     archive_body_write: Literal["db", "both", "r2"] = "db"
     archive_change_observation_enabled: bool = True
+    archive_change_observation_percent: float = Field(default=10.0, ge=0, le=100)
+    archive_body_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     archive_body_read_lookup: Literal["db", "r2-first"] = "db"
     archive_body_read_result: Literal["db", "r2-first"] = "db"
     archive_body_read_terminal: Literal["db", "r2-first"] = "db"
@@ -1374,6 +1376,8 @@ class Settings(BaseSettings):
     cli_binary_install_percent: int = Field(default=0, ge=0, le=100)
     # The share of Python CLIs `/install.sh` moves to the binary when it runs over one (`treg update`).
     cli_binary_migrate_percent: int = Field(default=0, ge=0, le=100)
+    # The share of successful `call` commands `/cli/events` relays (docs/context/interface/cli-binary.md).
+    cli_call_event_sample_percent: float = Field(default=10.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both
