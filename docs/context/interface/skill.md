@@ -88,7 +88,7 @@ other two: a static file cannot follow a team list or a switch.
 | ClawHub skill | generated `plugins/clawhub/skills/treg/SKILL.md`, a marketplace build | `clawhub skill publish` ([CLAUDE-PLUGIN.md](../../CLAUDE-PLUGIN.md)); OpenClaw, and Hermes' Skills Hub behind it |
 | OpenClaw plugin + SDR Template | `plugins/openclaw/` (bundle plugin: `openclaw.plugin.json`, `.mcp.json`, generated marketplace build of the skill) and `plugins/openclaw-sdr/` (Template: `CLAW.md`, `BOOTSTRAP.md`, generated `package.json` and `lead-signals` copy) | `openclaw plugins install @superdesigndev/treg`; `openclaw templates add @superdesigndev/sdr` ([OPENCLAW-PLUGIN.md](../../OPENCLAW-PLUGIN.md)) |
 | Claude Code / Cursor plugin | `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json` -> `plugins/treg/`; workflow skills as optional plugins in `plugins/workflows/<name>/` | `/plugin marketplace add superdesigndev/treg`, the Cursor marketplace |
-| Claude plugin directory | `plugins/treg-claude/` (`CLAUDE_DIRECTORY_SKILL`, the `/mcp/v2` connector), in no marketplace | Anthropic's Claude plugin directory, which reads that one folder |
+| Claude.ai custom connector | team MCP at `/mcp/` | [Claude.ai connector setup](https://treg.to/connectors/claude) |
 | Codex/ChatGPT plugin | `plugin/.codex-plugin/` + the generated connector-only skill, via `.agents/plugins/marketplace.json` | the ChatGPT/Codex directory, `codex plugin marketplace add superdesigndev/treg` |
 | GitHub Copilot plugin | `plugins/copilot/` (Agent Plugins 1.0.0: `plugin.json`, `mcp.json`, generated skill) | `copilot plugin marketplace add superdesigndev/treg`, then `copilot plugin install treg@treg` (through `.github/plugin/marketplace.json`, which Copilot CLI reads before `.claude-plugin/`); the awesome-copilot marketplace (external-plugin submission pinned to a commit) |
 | Google Antigravity plugin | `plugins/antigravity/` (`plugin.json`, `mcp_config.json`, `ANTIGRAVITY_SKILL`) | `agy plugin install https://github.com/superdesigndev/treg/tree/main/plugins/antigravity` |
@@ -149,11 +149,9 @@ Constraints the hosts impose, which the code cannot explain:
 - OpenAI's plugin review refuses a skill that downloads or runs code outside the package, so the
   Codex plugin carries a connector-only skill (`src/treg/web/connector-skill.md`) with no CLI and
   no `install.sh`. Skills over MCP serves the same file as `treg`.
-- Anthropic's plugin directory reads one fixed folder per submission, and its policy refuses AI
-  media generation, spending without a human in the loop, instructions fetched from outside
-  sources and download-and-run commands. So `plugins/treg-claude/` has its own connector-only
-  skill (`CLAUDE_DIRECTORY_SKILL`) for the directory connector `/mcp/v2`, and `plugins/treg/`
-  stays the full plugin for the Claude Code marketplace and Cursor.
+- The legacy `plugins/treg-claude/` bundle includes the connector-only `CLAUDE_DIRECTORY_SKILL`
+  for the deprecated `/mcp/v2/` surface. That surface is in maintenance-only compatibility mode
+  for existing connections migrating to `/mcp/`.
 - dsh reads no manifest and its MCP client sends a static header with no OAuth, so its MCP row is
   disabled until `TREG_TOKEN` is set, its tools are namespaced (`mcp__treg__call`), and
   `treg mcp install` lists dsh as a manual agent pointing at the bundle.

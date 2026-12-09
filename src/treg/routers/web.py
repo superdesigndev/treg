@@ -4128,13 +4128,17 @@ async def privacy_page(request: Request):
 @app.get("/connectors/claude", include_in_schema=False)
 async def claude_connector_page(request: Request):
     """Setup, scope, billing, privacy, and removal instructions for the Claude connector."""
-    return _static_page("claude-connector.html", request)
+    base = get_settings().public_url.rstrip("/")
+    return _static_page(
+        "claude-connector.html",
+        request,
+        fill={"{CONNECTOR_URL}": quote(f"{base}/mcp/", safe="")},
+    )
 
 
 @app.get("/plugins/claude", include_in_schema=False)
 async def claude_plugin_page(request: Request):
-    """Install, scope, billing, privacy, and removal instructions for the Claude plugin. The plugin
-    manifest's documentationUrl points here, so the Claude directory listing links to this path."""
+    """Install, scope, billing, privacy, and removal instructions for the Claude Code plugin."""
     return _static_page("claude-plugin.html", request)
 
 

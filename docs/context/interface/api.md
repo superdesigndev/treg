@@ -529,9 +529,11 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 
 ## OAuth and MCP
 
-treg is the OAuth authorization server for its own MCP endpoint
-([mcp-oauth](../architecture/mcp-oauth.md)). `/mcp/v2/` and its protected-resource metadata exist
-only when `TREG_CLAUDE_CONNECTOR_ENABLED=true` (otherwise 404, and new V2 grants are refused).
+treg is the OAuth authorization server for its MCP endpoints
+([mcp-oauth](../architecture/mcp-oauth.md)). Claude.ai custom connectors use `/mcp/`. The deprecated
+`/mcp/v2/` endpoint is kept in maintenance-only compatibility mode during migration. Its mount
+and protected-resource metadata exist only when `TREG_CLAUDE_CONNECTOR_ENABLED=true` (otherwise 404,
+and new V2 grants are refused).
 Approval at `/oauth/authorize` is a POST, never a GET.
 
 ## Referrals
