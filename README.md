@@ -114,12 +114,11 @@ skill ships via the MiniMax Plugin Marketplace ([docs/MINIMAX-PLUGIN.md](docs/MI
 
 ### Claude.ai connector
 
-The Claude Connectors Directory surface is `https://treg.to/mcp/v2/`. It exposes only curated
-catalog endpoints, without image, video or audio generation, and separates read calls from write
-calls so Claude receives accurate safety signals. The existing `/mcp/` surface remains available for catalog endpoints, team-owned tools,
-and imported skills. See the [MCP and OAuth architecture](docs/context/architecture/mcp-oauth.md)
-for the boundary and implementation, and the
-[submission runbook](https://github.com/superdesigndev/treg-internal/blob/main/docs/distribution/CLAUDE-CONNECTOR-SUBMISSION.md) for release gates.
+In Claude.ai, add `https://treg.to/mcp/` as a custom connector. Sign in to Treg with OAuth and
+select the team Claude can use. The connector gives Claude access to the catalog and your team's
+own tools without pasting a token or API key. See the [Claude.ai setup guide](https://treg.to/connectors/claude).
+
+`/mcp/v2/` is deprecated and remains available for existing connections migrating to `/mcp/`.
 
 ## Call a tool you don't have a key for
 

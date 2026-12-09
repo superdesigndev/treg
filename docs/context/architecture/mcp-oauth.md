@@ -39,18 +39,17 @@ related:
 The doors an assistant comes through (ChatGPT, Claude, Claude Code, Cursor, Microsoft 365 Copilot,
 anything speaking the Model Context Protocol). One deployment, database and enforcement layer serve both:
 
-- `/mcp/` is the team MCP surface: catalog, team tools and imported skills.
-- `/mcp/v2/` is the catalog-only Claude directory surface. It cannot list or call team-owned tools,
-  including a team tool whose name matches a catalog endpoint.
+- `/mcp/` is the team MCP surface for catalog endpoints, team tools and imported skills. Use it
+  for new [Claude.ai custom connectors](https://treg.to/connectors/claude).
+- `/mcp/v2/` is the deprecated catalog-only surface, kept in maintenance-only compatibility mode
+  for existing connections during migration. It resolves catalog endpoints even when a team tool
+  has the same name.
 
-## Why V2 exists
+## The legacy V2 surface
 
-The team `/mcp/` must keep its general `call` tool for catalog endpoints, team tools and skills,
-and treg cannot classify the side effects of an arbitrary private tool, so that surface cannot give
-Claude a precise read-versus-write signal without breaking its contract. V2 accepts only curated
-catalog ids and splits calls by the catalog's HTTP method, so Claude can treat GET, HEAD and OPTIONS
-as reads and ask approval for POST, PUT, PATCH and DELETE. `/mcp/v2/` is the second transport
-surface; **connector release V1** is the first product release submitted to Claude's directory.
+The team `/mcp/` exposes a general `call` tool for catalog endpoints, team tools and skills. V2
+accepts only curated catalog ids and splits calls by the catalog's HTTP method, so Claude can treat
+GET, HEAD and OPTIONS as reads and ask approval for POST, PUT, PATCH and DELETE.
 
 `NormalizeMCPPath` makes `/mcp` and `/mcp/` the same V1 resource, and `/mcp/v2` and `/mcp/v2/` the
 same V2 resource: a real Claude custom-connector flow strips the trailing slash and does not follow
@@ -63,13 +62,13 @@ new V2 grants and the catalog-only call route (404 when off). `/mcp/` does not d
 
 ## MCP surface maintenance contract
 
-The two surfaces have different contracts but must not have different implementations of shared
-behavior.
+New MCP features, copy and schema changes go to `/mcp/`. Shared implementations must preserve
+V2's existing call, search and auth behavior until retirement.
 
 | Area | Must stay shared | Intentional difference |
 |---|---|---|
 | catalog search | loading, ranking, price view, near misses, the process observation cache and refresh Task used by HTTP | team MCP marks rows served by the caller's connected accounts or keys (`own_key`) and updates `no_key_needed`; V2 drops rows on its hidden platforms |
-| endpoint details | the `/catalog/endpoints/{id}` route, error shape, MCP call arguments, provider auth and overflow notices, and compact siblings in the route's evidence order | client attribution and hints for the available call tool and ceiling options; the directory surface refuses endpoints on its hidden platforms and leaves out the row's `note` (`_SurfacePolicy.endpoint_note`) |
+| endpoint details | the `/catalog/endpoints/{id}` route, error shape, MCP call arguments, provider auth and overflow notices, and compact siblings in the route's evidence order | client attribution and hints for the available call tool and ceiling options; V2 refuses endpoints on its hidden platforms and leaves out the row's `note` (`_SurfacePolicy.endpoint_note`) |
 | calls | request assembly, credentials, policy, limits, idempotency, relay, errors, metering, audit; neither carries a purchase link on a 402 | team MCP accepts team tools and exposes `call.max_cost_usd`; V2 accepts catalog ids only, splits read/write methods, refuses its hidden platforms and shows no invitation; a balance refusal's hint names where an admin adds funds on team MCP only (`_SurfacePolicy.balance_hint`) |
 | balance | team selection, grant labels, balance route, error shape | client attribution |
 | catalog requests | `/tool-requests`, rate limit, field limits, caller IP | event source and client attribution |
@@ -83,7 +82,7 @@ stay separate because names, descriptions, schemas and safety annotations are pu
 For catalog endpoints, MCP `catalog_get` returns `call_template` as a JSON string containing tool
 arguments. Its hints name only the tools available on that surface: `call` on the team surface,
 and `catalog_call_read` (GET, HEAD, OPTIONS) or `catalog_call_write` (POST, PUT, PATCH, DELETE) on
-the directory surface. Both say whether the provider needs a key and format any overflow
+V2. Both say whether the provider needs a key and format any overflow
 disclosure from the quoted price, unit and relay. For a routed endpoint, both surfaces show how to
 set a USD ceiling with `headers["X-Treg-Route-Max-Cost"]` and put other routing controls in
 `headers`, and the team surface also names `max_cost_usd`. Multipart templates put fields in `form`
@@ -96,9 +95,8 @@ Use the team surface's `call.max_cost_usd` argument or `headers["X-Treg-Route-Ma
 either surface to cap any call billed from the team's treg balance. If a team-surface caller
 supplies both, the values must match. The V2 tool schemas stay fixed: `TeamCallOut` adds
 `result_state` and `call_template` only on `/mcp/` and composes 2xx empty-result guidance ahead of
-any rendered invitation in `hint` (keeping `compare` inline), while V2 keeps its submitted
-`CallOut` output schema, never invites, and carries empty-result guidance in `hint` and
-`suggestion`.
+any rendered invitation in `hint` (keeping `compare` inline), while V2 keeps its `CallOut` output
+schema, never invites, and carries empty-result guidance in `hint` and `suggestion`.
 
 On team `/mcp/`, `call` may name up to two alternative providers in `suggestion` when the resolved
 direct catalog tool reached its provider and returned 424, 429 or 5xx with a call ID. The adapter
@@ -129,29 +127,25 @@ When an endpoint id misses, `catalog_get` suggests nearby available catalog ids 
 `catalog_search(query=...)`. If the provider is paused, the hint names an available routed
 endpoint or another visible provider for the same capability when one exists.
 
-When either surface or shared MCP code changes, review both; tests must compare the shared behavior
-and prove the listed differences. Keep these V2 properties fixed unless a new directory review
-approves a contract change:
+When shared MCP code changes, verify compatibility on both surfaces. The V2 compatibility contract
+covers the following behavior.
 
 - `/mcp/v2/` is the stable URL, and `/mcp/v2` resolves to the same resource.
-- The tool list is the six tools the listing was submitted with: `catalog_search`, `catalog_get`,
-  `catalog_call_read`, `catalog_call_write`, `balance`, `catalog_request`. Adding a tool changes the
-  listing; do it with a resubmission, not in passing.
+- The six tools are `catalog_search`, `catalog_get`, `catalog_call_read`, `catalog_call_write`,
+  `balance` and `catalog_request`.
 - V2 does not list, describe or call image, video, voice or music generation
-  (`_DIRECTORY_HIDDEN_PLATFORMS`): the listing states the server does not use AI models to generate
-  images, video or audio. The team `/mcp/` keeps them.
+  (`_DIRECTORY_HIDDEN_PLATFORMS`).
 - V2 accepts catalog ids only, never team tools or passthrough paths.
 - Read and write calls stay separate, and their annotations match their method classes.
 - V1 and V2 OAuth audiences do not cross.
 - The feature flag controls the V2 mount, metadata, new grants, call route and lifespan.
-- V2 titles, descriptions, schemas, annotations and neutral review copy stay under test. Each tool
-  repeats its exact display title in `annotations.title`; Anthropic's submission portal validates the
-  annotation title independently of the top-level title.
+- V2 titles, descriptions, schemas and annotations stay under test. Each tool repeats its exact
+  display title in `annotations.title`.
 
 `tests/test_mcp.py` protects team MCP behavior. `tests/test_mcp_directory.py` protects V2 and calls
 both URLs with the same inputs to compare search, prices, details, balance, call results, errors,
 hints and attribution. `tests/test_marketplace_call.py` proves the catalog-only route cannot be
-shadowed by a same-named team tool. A change is incomplete if only one MCP test file is reviewed.
+shadowed by a same-named team tool.
 
 ## Team MCP at `/mcp/`
 
@@ -198,7 +192,7 @@ shadowed by a same-named team tool. A change is incomplete if only one MCP test 
   `X-Treg-Reserved-Micro` from `/call/` and surface that hold as `reserved_usd` on `call` and
   `call_media` (instead of reporting the hold as `cost_usd`; nonzero already-incurred routed charges
   stay in `cost_usd`). Direct deferred calls still send `X-Treg-Cost-Micro` for HTTP/CLI callers.
-- `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`. The directory surface and
+- `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`. V2 and
   `call_media` send an empty `X-Treg-Hints` to opt out of invitations. Team MCP `call` declares
   only the invitation kinds the caller's scopes allow (`review`, `mark` and `feedback` need
   `treg:catalog`; `compare` needs `treg:read`, because it shows the team's past inputs and answers,
@@ -219,7 +213,7 @@ Codex plugin review reads that hint.
 carrying the caller's address as `_bearer` resolved it (`client_ip.py`, never client-written
 `X-Forwarded-For`); otherwise every MCP caller would share one rate-limit bucket. The reply's
 `matches` (existing tools the text finds, [find.md](find.md) "A catalog request's matches") reach
-the team surface only; V2 drops them, keeping its submitted output schema.
+the team surface only. V2 drops them to preserve its output schema.
 `catalog_search` reads the catalog in-process, so it logs its own `SearchMiss` (`source="mcp"` or
 `"claude-connector"`) and runs the [discovery experiment](find.md) with the caller's
 `Context`; the anonymous HTTP route is not part of that experiment. On the team surface only,
@@ -260,7 +254,6 @@ SEP-2640 extension `io.modelcontextprotocol/skills`. The SDK advertises the exte
 `server/discover`; `_SkillsGate` strips it when disabled or for OpenAI clients, and adds it
 back on legacy `initialize` (whose 2025-11-25 schema otherwise drops `extensions`). The same
 gate hides the extension methods and `skill://` resources when disabled or for OpenAI clients.
-The Claude directory connector has its own surface.
 
 `skills/list` and `skills/get` describe the packaged skills and give a SHA-256 digest and
 byte size for each file. `resources/list` also advertises the files, and `resources/read`
