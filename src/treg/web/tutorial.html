@@ -3,10 +3,30 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Treg - Tutorial</title>
+<title>treg Tutorial: Search, Price, and Call Agent Tools | treg</title>
 <meta name="description" content="Learn treg in ten minutes: find a tool by what it does, call it through the proxy without holding a key, and bring your own keys and skills."/>
 <link rel="canonical" href="{BASE}/tutorial"/>
+<link rel="alternate" type="text/markdown" href="{BASE}/tutorial.md"/>
+<meta property="og:type" content="article"/>
+<meta property="og:site_name" content="treg"/>
+<meta property="og:url" content="{BASE}/tutorial"/>
+<meta property="og:title" content="treg Tutorial: Search, Price, and Call Agent Tools | treg"/>
+<meta property="og:description" content="Learn treg in ten minutes: find a tool by what it does, call it through the proxy without holding a key, and bring your own keys and skills."/>
+<meta property="og:image" content="{BASE}/media/og.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:alt" content="treg tutorial: search, price, and call agent tools through one key"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="treg Tutorial: Search, Price, and Call Agent Tools | treg"/>
+<meta name="twitter:description" content="Learn treg in ten minutes: find a tool by what it does, call it through the proxy without holding a key, and bring your own keys and skills."/>
+<meta name="twitter:image" content="{BASE}/media/og.png"/>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"TechArticle","headline":"treg Tutorial: Search, Price, and Call Agent Tools","description":"Learn treg in ten minutes: find a tool by what it does, call it through the proxy without holding a key, and bring your own keys and skills.","url":"{BASE}/tutorial","mainEntityOfPage":"{BASE}/tutorial","image":"{BASE}/media/og.png","inLanguage":"en","publisher":{"@type":"Organization","name":"Treg","url":"{BASE}/"},"about":["treg CLI","AI agent tools","API proxy","MCP server"]}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Treg","item":"{BASE}/"},{"@type":"ListItem","position":2,"name":"Tutorial","item":"{BASE}/tutorial"}]}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist+Pixel&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -157,6 +177,10 @@
   .pg.next{text-align:right}
   .keys{margin-top:14px;text-align:center;font-size:12.5px;color:var(--muted2)}
   .keys kbd{font:11.5px var(--mono);background:var(--surface);box-shadow:var(--shadow-sm);border-radius:5px;padding:1px 6px}
+  .overview{margin-top:48px;padding-top:28px;border-top:1px solid var(--line)}
+  .overview h2{margin:0 0 10px;font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .overview .ov-sub{margin:0 0 18px;font-size:14.5px;color:var(--muted);max-width:66ch}
+  .overview .ov-links{display:flex;flex-wrap:wrap;gap:8px 18px;margin:18px 0 0;padding:0;list-style:none;font-size:13.5px;color:var(--muted)}
 
   .hl-comment{color:var(--sx-cmt);font-style:italic} .hl-string,.hl-str{color:var(--sx-str)}
   .hl-var,.hl-key{color:var(--sx-var)} .hl-flag,.hl-num{color:var(--sx-flag)}
@@ -223,22 +247,43 @@
   </nav>
   <main>
     <article class="lesson">
-      <div class="crumbs" id="crumbs"></div>
-      <h1 class="title" id="title"></h1>
-      <span class="persona" id="persona"></span>
-      <div class="explain" id="explain"></div>
+      <div class="crumbs" id="crumbs">Hands-on walkthrough</div>
+      <h1 class="title" id="title">Hands-on treg tutorial: search, price, and call agent tools</h1>
+      <span class="persona tom" id="persona">Tom · owner</span>
+      <div class="explain" id="explain">Walk through the whole registry end to end. Search the catalog by the job you want done, inspect the published price and example output before spending, call the upstream endpoint through the proxy without holding a provider key, and bring your own team keys, skills, and vendor CLIs.</div>
       <div class="term">
         <div class="hd"><span>Command</span><button class="copy" id="copyBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span>Copy</span></button></div>
-        <pre class="cmd" id="cmd"></pre>
+        <pre class="cmd" id="cmd">treg catalog search "backlinks for a domain"</pre>
         <div class="outhd">What it prints</div>
-        <pre class="out" id="out"></pre>
+        <pre class="out" id="out">ENDPOINT                              PLATFORM   PROVIDER     COST
+dataforseo.web.backlinks.summary      web        DataForSEO   $0.024/call
+moz.web.backlinks.summary             web        Moz          $0.013334/call
+majestic.web.backlinks.list           web        Majestic     $0.02/call</pre>
       </div>
-      <div class="notice" id="notice"></div>
+      <div class="notice" id="notice"><span class="k">What to notice</span>Every catalogued tool shows its provider, parameters, and price before you call it. Your team's own keys always win and are never metered.</div>
       <div class="pager">
         <button class="pg prev" id="prev"><small>Previous</small><span id="prevT"></span></button>
         <button class="pg next" id="next"><small>Next</small><span id="nextT"></span></button>
       </div>
       <div class="keys"><kbd>←</kbd> <kbd>→</kbd> move between steps</div>
+      <section class="overview" aria-labelledby="overview-h">
+        <h2 id="overview-h">Walkthrough outline</h2>
+        <p class="ov-sub">Every step in the interactive guide above has a copy-ready command and real output. You can also read the full walkthrough as plain Markdown in <a href="/tutorial.md">tutorial.md</a>.</p>
+        <div class="cards">
+          <div class="card"><h4>Part 1: The catalog</h4><p>Search by job with <code>treg catalog search</code>, read pricing with <code>treg catalog get</code>, call an endpoint with <code>treg call</code>, and inspect the ledger with <code>treg balance</code>.</p></div>
+          <div class="card"><h4>Parts 2 to 4: Teams and roles</h4><p>Sign in with a verified email code, create an org, invite teammates, and test owner, admin, member, and viewer permissions.</p></div>
+          <div class="card"><h4>Parts 5 to 6: Own keys, skills, and CLIs</h4><p>Store team secrets, register tools, bulk import <code>.env</code> credentials and skills with <code>treg upload</code>, and run local vendor CLIs safely.</p></div>
+          <div class="card"><h4>Parts 7 to 9: Admin and deep dives</h4><p>Manage roles, audit logs, and dashboard access, or jump into the focused guides for <a href="/tutorial-import-shell.md">auto-import and shell mode</a> and <a href="/tutorial-access.md">per-member access control</a>.</p></div>
+        </div>
+        <ul class="ov-links" aria-label="Related documentation">
+          <li><a href="/catalog">Browse the catalog</a></li>
+          <li><a href="/docs">HTTP API reference</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/tutorial.md">Full tutorial (Markdown)</a></li>
+          <li><a href="/llms.txt">Agent setup (llms.txt)</a></li>
+          <li><a href="/support">Support</a></li>
+        </ul>
+      </section>
     </article>
   </main>
 </div>

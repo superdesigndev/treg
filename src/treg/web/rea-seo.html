@@ -3,14 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REA for SEO — Reverse Engineer Any Company's SEO and AI Answers | treg</title>
-<meta name="description" content="Name a company. Your agent pulls its Google traffic, keywords, pages, links and AI answers through treg, finds what brings the visits and why AI recommends it, and hands you the moves to copy.">
+<title>REA for SEO - Reverse Engineer Any Company's SEO and AI Answers | treg</title>
+<meta name="description" content="Reverse engineer any company's SEO and AI search visibility. Your agent pulls traffic, keywords, links, and AI citations through treg.">
 <link rel="canonical" href="{BASE}/rea-seo"/>
-<meta property="og:title" content="REA for SEO — Reverse Engineer Any Company's SEO and AI Answers | treg"/>
-<meta property="og:description" content="Name a company. Your agent takes its Google and AI search apart, layer by layer, and hands you the moves to copy."/>
+<meta property="og:title" content="REA for SEO - Reverse Engineer Any Company's SEO and AI Answers | treg"/>
+<meta property="og:description" content="Reverse engineer any company's SEO and AI search visibility. Your agent pulls traffic, keywords, links, and AI citations through treg."/>
 <meta property="og:url" content="{BASE}/rea-seo"/>
 <meta property="og:type" content="website"/>
-<meta name="twitter:card" content="summary"/>
+<meta property="og:image" content="{BASE}/media/og.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:alt" content="REA for SEO: reverse engineer any company's SEO and AI answers with treg"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="REA for SEO - Reverse Engineer Any Company's SEO and AI Answers | treg"/>
+<meta name="twitter:description" content="Reverse engineer any company's SEO and AI search visibility. Your agent pulls traffic, keywords, links, and AI citations through treg."/>
+<meta name="twitter:image" content="{BASE}/media/og.png"/>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"TechArticle","headline":"REA for SEO: Reverse Engineer Any Company's SEO and AI Answers","description":"Reverse engineer any company's SEO and AI search visibility. Your agent pulls traffic, keywords, links, and AI citations through treg.","url":"{BASE}/rea-seo","mainEntityOfPage":"{BASE}/rea-seo","image":"{BASE}/media/og.png","datePublished":"2026-12-02","dateModified":"2026-12-02","inLanguage":"en","publisher":{"@type":"Organization","name":"Treg","url":"{BASE}/"},"about":["SEO reverse engineering","AI search visibility","keyword research","backlink analysis"]}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"treg REA for SEO","url":"{BASE}/rea-seo","applicationCategory":"DeveloperApplication","operatingSystem":"Any (CLI, MCP, HTTP API)","description":"Open-source agent skill for reverse engineering a company's organic search traffic, keyword clusters, backlinks, and AI answer citations through treg.","publisher":{"@type":"Organization","name":"Treg","url":"{BASE}/"}}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Treg","item":"{BASE}/"},{"@type":"ListItem","position":2,"name":"REA for SEO","item":"{BASE}/rea-seo"}]}
+</script>
 <link rel="icon" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -412,7 +428,7 @@
 
 <header class="xr" id="top">
   <p class="xr-eye"><span>/REA-SEO with</span><span class="ag"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/growth-rea/codex.svg" alt="Codex" title="Codex"><img src="media/people-search/hermes.png" alt="Hermes" title="Hermes"></span></p>
-  <h1 class="xr-t" aria-label="Reverse engineer any brand’s SEO"><span class="w"><span aria-hidden="true">Reverse Engineer <span class="rl" id="roll"><span class="rl-in"><em>Notion</em><em>Canva</em><em>Figma</em><em>Shopify</em><em>Duolingo</em><em>Stripe</em><em>Lovable</em><em class="lv">Any Brand</em></span></span>’s SEO</span></span></h1>
+  <h1 class="xr-t"><span class="w"><span>Reverse Engineer <span class="rl" id="roll"><span class="rl-in"><em class="lv">Any Brand</em></span></span>'s SEO</span></span></h1>
   <div class="xr-num"><b id="pct" data-to="1910">+1,910%</b><span>Lovable’s Google visits per keyword, in a year</span></div>
   <p class="xr-sub">Your agent finds what brings a company search traffic, why AI recommends it, and what to copy.</p>
   <div class="xr-fw"><svg class="xr-fall" id="fall" aria-hidden="true"></svg>
@@ -544,7 +560,16 @@
   /* hero: roll the brand names and stop on "Any Brand"; Lovable's visits fall from the number and
      split one level at a time: brand vs topic searches (73% / 27%), then the keywords each one is made of */
   (function () {
-    var roll = $('roll'), inner = roll.querySelector('.rl-in'), items = inner.children, cur = 0;
+    var roll = $('roll'), inner = roll.querySelector('.rl-in'), last = inner.firstElementChild;
+    if (!reduced) {
+      ['Notion', 'Canva', 'Figma', 'Shopify', 'Duolingo', 'Stripe', 'Lovable'].forEach(function (name) {
+        var em = document.createElement('em');
+        em.setAttribute('aria-hidden', 'true');
+        em.textContent = name;
+        inner.insertBefore(em, last);
+      });
+    }
+    var items = inner.children, cur = 0;
     function fit(k) { cur = k; roll.style.width = items[k].scrollWidth + 'px'; inner.style.setProperty('transform', 'translateY(' + (-k * items[0].offsetHeight) + 'px)', 'important'); }
     if (document.fonts) document.fonts.ready.then(function () { fit(cur); });
     if (reduced) { fit(items.length - 1); roll.style.transition = inner.style.transition = 'none'; }
