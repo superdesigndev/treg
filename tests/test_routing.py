@@ -2566,30 +2566,42 @@ def test_wall_page_keeps_real_pages_in_any_language_and_structured_answers(page)
     assert P.evaluate("wall_page(pages)", {"pages": page}) is False
 
 
-def test_wall_page_does_not_read_a_long_page():
+class _Counted(list):
+    read = 0
+
+    def __iter__(self):
+        for item in super().__iter__():
+            _Counted.read += 1
+            yield item
+
+
+def test_wall_page_does_not_read_a_long_page(monkeypatch):
     """The rule runs on the event loop, up to three times per child: a page past the read limit is
     judged at once, never scanned, even when it opens like a wall."""
-    import time
+    def scanned(_text):
+        raise AssertionError("a page past the read limit was scanned")
+    monkeypatch.setattr(P, "_fold", scanned)
     big = "Please verify you are human. " + "x" * (8 * 1024 * 1024)
     pages = [{"url": "https://example.com", "text": big, "title": "Just a moment..."}]
-    links = [{"text": "Please verify you are human.", "links": [f"https://example.com/p/{i}" for i in range(300_000)]}]
-    started = time.perf_counter()
+    links = [{"text": "Please verify you are human.",
+              "links": _Counted(f"https://example.com/p/{i}" for i in range(300_000))}]
+    _Counted.read = 0
     assert P.wall_page(pages) is False
     assert P.wall_page(big) is False
     assert P.wall_page(links) is False
-    assert time.perf_counter() - started < 0.05
+    assert _Counted.read == 0
 
 
 def test_wall_page_stops_after_a_bounded_number_of_values():
     """Every value counts, not only text: millions of empty strings, numbers and nulls are left
-    unjudged in a few milliseconds."""
-    import time
-    flat = [{"text": "Please verify you are human.", "a": [""] * 3_000_000, "b": [0, None] * 1_000_000}]
-    nested = [{"text": "Please verify you are human.", "a": [[0] * 40] * 40_000}]
-    started = time.perf_counter()
-    assert P.wall_page(flat) is False
-    assert P.wall_page(nested) is False
-    assert time.perf_counter() - started < 0.05
+    unjudged once the scan has visited its budget of values."""
+    flat = [{"text": "Please verify you are human.", "a": _Counted([""] * 3_000_000),
+             "b": _Counted([0, None] * 1_000_000)}]
+    nested = [{"text": "Please verify you are human.", "a": _Counted([_Counted([0] * 40)] * 40_000)}]
+    for page in (flat, nested):
+        _Counted.read = 0
+        assert P.wall_page(page) is False
+        assert _Counted.read <= 50_000
     assert P.wall_page([{"text": "Please verify you are human.", "a": [0] * 100}]) is True
 
 
