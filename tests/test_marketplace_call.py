@@ -3932,3 +3932,17 @@ async def test_a_catalog_path_climbing_out_of_its_base_keeps_the_teams_tool_and_
     assert r.json()["auth"] == "Bearer OWN"
     assert r.json()["raw_path"] == "/api/alpha/decisions"
     assert (await _telemetry(clients))["tool_name"] == "our-router"
+
+
+def test_shapers_paid_catalog_is_platform_priced():
+    """The three paid Shapers tools convert via fx.yaml; the free rate-card route is own-shelf plumbing."""
+    cat = A.catalog_store.load()
+    rows = cat.for_provider("shapers")
+    paid = [ep for ep in rows if ep.get("kind") != "account"]
+    assert {ep["id"] for ep in paid} == {
+        "shapers.people.search",
+        "shapers.github.user.profile",
+        "shapers.github.repos.similar",
+    }
+    assert all(cat.platform_eligible(ep) for ep in paid)
+    assert all(cat.cost_view(ep["cost"], "shapers")["usd"] > 0 for ep in paid)
