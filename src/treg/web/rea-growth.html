@@ -20,7 +20,7 @@
 <meta name="twitter:description" content="Reverse engineer how a company grows. Your agent pulls traffic, ad, and channel data through treg and returns a playbook of growth moves to copy."/>
 <meta name="twitter:image" content="{BASE}/media/og.png"/>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"TechArticle","headline":"REA for Growth: Reverse Engineer How a Company Grows","description":"Reverse engineer how a company grows. Your agent pulls traffic, ad, and channel data through treg and returns a playbook of growth moves to copy.","url":"{BASE}/rea-growth","mainEntityOfPage":"{BASE}/rea-growth","image":"{BASE}/media/og.png","datePublished":"2026-10-29","dateModified":"2026-10-29","inLanguage":"en","publisher":{"@type":"Organization","name":"Treg","url":"{BASE}/"},"about":["growth reverse engineering","distribution analysis","acquisition channels","AI agents"]}
+{"@context":"https://schema.org","@type":"TechArticle","headline":"REA for Growth: Reverse Engineer How a Company Grows","description":"Reverse engineer how a company grows. Your agent pulls traffic, ad, and channel data through treg and returns a playbook of growth moves to copy.","url":"{BASE}/rea-growth","mainEntityOfPage":"{BASE}/rea-growth","image":"{BASE}/media/og.png","datePublished":"2026-10-29","dateModified":"2026-12-09","inLanguage":"en","publisher":{"@type":"Organization","name":"Treg","url":"{BASE}/"},"about":["growth reverse engineering","distribution analysis","acquisition channels","AI agents"]}
 </script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"treg REA for Growth","url":"{BASE}/rea-growth","applicationCategory":"DeveloperApplication","operatingSystem":"Any (CLI, MCP, HTTP API)","description":"Open-source agent skill for analyzing a company's distribution channels, paid ads, and growth plays through treg.","publisher":{"@type":"Organization","name":"Treg","url":"{BASE}/"}}
@@ -520,9 +520,9 @@
   .xr-t .w + .w > span { animation-delay: .27s; }
   @keyframes xrrise { to { transform: none; } }
   .xr-rot { position: relative; display: inline-block; height: 1.12em; vertical-align: top; transition: width .5s cubic-bezier(.65,0,.35,1); }
-  .xr-b { position: absolute; left: 0; top: .05em; display: inline-flex; align-items: baseline; gap: .16em; line-height: 1.02; white-space: nowrap; color: var(--hot); -webkit-text-fill-color: var(--hot); opacity: 0; transform: translateY(35%); transition: opacity .28s, transform .6s cubic-bezier(.65,0,.35,1); }
-  .xr-b.on { opacity: 1; transform: none; }
-  .xr-b.out { opacity: 0; transform: translateY(-35%); }
+  .xr-b { position: absolute; left: 0; top: .05em; display: inline-flex; align-items: baseline; gap: .16em; line-height: 1.02; white-space: nowrap; color: var(--hot); -webkit-text-fill-color: var(--hot); opacity: 0; visibility: hidden; transform: translateY(35%); transition: opacity .28s, transform .6s cubic-bezier(.65,0,.35,1), visibility 0s .28s; }
+  .xr-b.on { opacity: 1; visibility: visible; transform: none; transition: opacity .28s, transform .6s cubic-bezier(.65,0,.35,1), visibility 0s 0s; }
+  .xr-b.out { opacity: 0; visibility: hidden; transform: translateY(-35%); }
   .xr-b img.tile { padding: 0; }
   .xr-b img { position: relative; top: .06em; width: .74em; height: .74em; padding: .07em; box-sizing: border-box; border-radius: .2em; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 10px 24px -14px rgba(16,16,16,.35); }
   .xr-cta { display: flex; gap: 10px; justify-content: center; align-items: center; margin-top: 34px; opacity: 0; animation: xrfade .6s ease .6s forwards; }
@@ -1010,11 +1010,14 @@
     var rot = $('xrRot'); if (!rot) return;
     /* Only the first name is in the markup: with all of them there, a reader that runs no script
        gets a heading naming every company at once. */
-    [['logos/tinyfish.svg', '', 'TinyFish'], ['media/growth-rea/brands/typesafe.png', 'tile', 'TypeSafe'], ['logos/treg.svg', '', 'treg']].forEach(function (b) {
-      var s = document.createElement('span'); s.className = 'xr-b';
-      var im = document.createElement('img'); im.src = b[0]; im.alt = ''; if (b[1]) im.className = b[1];
-      s.appendChild(im); s.appendChild(document.createTextNode(b[2])); rot.appendChild(s);
-    });
+    if (!reduced) {
+      [['logos/tinyfish.svg', '', 'TinyFish'], ['media/growth-rea/brands/typesafe.png', 'tile', 'TypeSafe'], ['logos/treg.svg', '', 'treg']].forEach(function (b) {
+        var s = document.createElement('span'); s.className = 'xr-b';
+        s.setAttribute('aria-hidden', 'true');
+        var im = document.createElement('img'); im.src = b[0]; im.alt = ''; if (b[1]) im.className = b[1];
+        s.appendChild(im); s.appendChild(document.createTextNode(b[2])); rot.appendChild(s);
+      });
+    }
     var w = rot.children, i = 0;
     function fit() { rot.style.width = w[i].offsetWidth + 'px'; }
     fit(); addEventListener('resize', fit); if (document.fonts) document.fonts.ready.then(fit);

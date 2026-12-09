@@ -246,6 +246,7 @@ async def test_markdown_alternate_links_exist_and_resolve(clients: AsyncClient, 
 
 @pytest.mark.parametrize("path, expected_h1", [
     ("/rea-seo", "Reverse Engineer Any Brand's SEO"),
+    ("/rea-growth", "Copy how Lovable grows"),
     ("/people-search", "Claude for people search."),
     ("/aeo", "The AEO workflow for Claude Code, Codex, OpenClaw and Hermes"),
     ("/ai-seo", "The AI SEO playbook with Claude Code"),
@@ -260,6 +261,8 @@ async def test_pre_js_h1_is_single_and_cleanly_spaced(clients: AsyncClient, path
     assert len(h1s) == 1, (path, len(h1s))
     plain = " ".join(_html.unescape(re.sub(r"<[^>]+>", "", h1s[0])).split())
     assert plain == expected_h1, (path, plain)
+    if path == "/aeo":
+        assert "The AEO workflow<br>" in h1s[0]
 
 
 async def test_tutorial_pre_js_ssr_has_sections_and_links(clients: AsyncClient):
@@ -292,6 +295,8 @@ async def test_pillar_pages_emit_valid_json_ld(clients: AsyncClient, path: str, 
         if block.get("@type") in ("TechArticle", "SoftwareApplication"):
             assert block["url"] == f"{base}{path}"
             assert block["publisher"] == {"@type": "Organization", "name": "Treg", "url": f"{base}/"}
+        if block.get("@type") == "TechArticle":
+            assert block.get("dateModified") == "2026-12-09", (path, block.get("dateModified"))
 
 
 @pytest.mark.parametrize("path", ["/rea-seo", "/rea-growth", "/tutorial"])
