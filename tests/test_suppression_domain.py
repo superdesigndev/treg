@@ -558,3 +558,12 @@ def test_request_identifiers_reads_json_keys():
     assert {("email", "jane@example.com"), ("linkedin", "jane-doe")} <= got
     nested = json.dumps({"q": json.dumps({"jane@example.com": 1})}).encode()
     assert ("email", "jane@example.com") in request_identifiers([], "", nested, "application/json")
+
+
+def test_a_key_under_a_linkedin_field_is_no_bare_slug():
+    body = json.dumps({"linkedin": {"url": "https://linkedin.com/in/jane-doe"}}).encode()
+    got = request_identifiers([], "", body, "application/json")
+    assert ("linkedin", "jane-doe") in got and ("linkedin", "url") not in got
+    nested = json.dumps({"linkedin": json.dumps({"url": "jane-doe"})}).encode()
+    got = request_identifiers([], "", nested, "application/json")
+    assert ("linkedin", "jane-doe") in got and ("linkedin", "url") not in got

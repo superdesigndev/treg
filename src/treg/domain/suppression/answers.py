@@ -12,6 +12,7 @@ from ... import jsonspans
 from . import PHONE_MIN, SLUG_WORDS, field_key, names
 from . import identifiers as _identifiers
 from .jsonvalues import APART, JSON_DEPTH, JsonObject, json_leaves, loads, unescape
+from .jsonvalues import KEY as _KEY
 
 # The member or element position at each level: a repeated key is not ambiguous.
 Path = tuple[int, ...]
@@ -21,7 +22,6 @@ _PHONE_PARTS = ("phone", "mobile", "landline", "msisdn", "whatsapp", "e164", "fa
                 "directdial")  # anywhere in a key
 _PHONE_WORDS = frozenset({"tel", "cell", "dial", "sms", "mob"})  # only as a whole word of a key
 _SAID_PHONE = "\0phone"  # stands on a key path for a field beside it that says "phone"
-_KEY = "\0key"  # ends the key path of an object's key, read as a value
 _KEYED_BY = re.compile(r"\s*(?:\S+@\S+\.\S+|\S*/in/\S+|\+?[\d\s().\-]{7,24})\s*", re.IGNORECASE)
 _SAYS = ("type", "kind", "label")
 _WRITTEN_PHONE = re.compile(r"\+[\s(]*\d|\d[\s()\-‐-―]+\d")

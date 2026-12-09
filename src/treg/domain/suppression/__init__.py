@@ -14,7 +14,7 @@ import unicodedata
 from functools import lru_cache
 from urllib.parse import parse_qsl, unquote
 
-from .jsonvalues import APART, JSON_DEPTH, json_leaves, loads, unescape
+from .jsonvalues import APART, JSON_DEPTH, KEY, json_leaves, loads, unescape
 
 KINDS = ("email", "phone", "linkedin")
 KEYCHECK_KIND = "keycheck"
@@ -210,7 +210,9 @@ def field_key(name: str) -> str:
 
 def _slug_field(path: tuple[str, ...], slug_fields: frozenset[str] | None) -> bool:
     """Whether a value at this key path is read as a bare LinkedIn slug. `slug_fields` is None off a
-    checked endpoint: only a name holding `linkedin` then counts."""
+    checked endpoint: only a name holding `linkedin` then counts. An object's key is never one."""
+    if path[-1:] == (KEY,):
+        return False
     keys = [field_key(p) for p in path]
     if any("linkedin" in k for k in keys):
         return True

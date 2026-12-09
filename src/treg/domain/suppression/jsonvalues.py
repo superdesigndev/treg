@@ -26,16 +26,19 @@ def loads(text: str) -> object:
     return json.loads(text, object_pairs_hook=JsonObject)
 
 
+KEY = "\0key"  # ends the path of an object's key, read as a text
+
+
 def json_leaves(root: object, prefix: tuple[str, ...] = (), *, keys: bool = False):
     """(key path, text) for every string and number in a JSON value parsed by `loads`; a list item
     keeps its parent's path. A whole-number float is read as an int (`4155550100.0` is a phone).
-    With `keys`, every object key is a text too, under its object's path."""
+    With `keys`, every object key is a text too, under its object's path and then `KEY`."""
     stack: list[tuple[tuple[str, ...], object]] = [(prefix, root)]
     while stack:
         path, value = stack.pop()
         if isinstance(value, JsonObject):
             if keys:
-                yield from ((path, str(k)) for k, _ in value)
+                yield from (((*path, KEY), str(k)) for k, _ in value)
             stack.extend(((*path, str(k)), v) for k, v in value)
         elif isinstance(value, list):
             stack.extend((path, v) for v in value)

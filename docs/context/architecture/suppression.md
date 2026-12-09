@@ -142,7 +142,7 @@ tool's base URL may hold part of the row's path or a query of its own), and the 
 form decoded, otherwise text). A query or form pair whose raw text holds a `+` is read twice, as a
 space and as a literal `+` (`jane+work@acme.com`). Because a `+` before an address may be a space,
 an email whose local part holds a `+` is also read from after each `+` (`find+jane.doe+work@acme.com`
-is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key is read as a value under its object's path. Any value that is
+is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key is read as a value under its object's path, never as a bare LinkedIn name. Any value that is
 itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
 the same way, its keys added to the field path, up to three levels deep; text that is not JSON has
 its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,
