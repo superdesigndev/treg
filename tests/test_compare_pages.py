@@ -168,7 +168,7 @@ async def test_comparisons_404_on_a_self_hosted_registry(monkeypatch):
     get_settings.cache_clear()
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
-            for path in ["/compare", PAGES[0], PAGES[0] + ".md"]:
+            for path in ["/compare", "/compare.md", PAGES[0], PAGES[0] + ".md"]:
                 assert (await c.get(path)).status_code == 404, path
             assert "/compare" not in (await c.get("/sitemap.xml")).text
             assert 'href="/compare"' not in (await c.get("/pricing")).text

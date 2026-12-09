@@ -262,6 +262,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/rankings', ('GET',), 'rankings_page'),
     ('/rankings/data/{board}', ('GET',), 'rankings_board'),
     ('/compare', ('GET',), 'compare_hub'),
+    ('/compare.md', ('GET',), 'compare_hub_md'),
     ('/compare/{slug}', ('GET',), 'compare_page'),
     ('/admin/images/{kind}', ('POST',), 'staff_upload'),
     ('/admin/images/staging/{key:path}', ('GET',), 'staff_staged_image'),

@@ -1778,6 +1778,7 @@ async def use_cases_hub():
         + '<section class="cat"><h2>Everything else</h2><div class="cap"><p style="margin:0">These are the jobs '
           'written up so far. The full menu is on the agent pages, and the whole catalog is at '
           '<a href="/catalog">/catalog</a>. The multi-step versions are at <a href="/workflows">/workflows</a>, '
+          'audience audits are at <a href="/follower-analysis">follower analysis</a>, '
           'and the whole sequence, chapter by chapter, is the <a href="/gtm-engineering">GTM engineering playbook</a>.'
           '</p></div></section></main>')
     ld = [{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
@@ -3322,10 +3323,9 @@ async def docs_page():
            "headline": "treg API reference",
            "description": f"How to call {n_endpoints} provider API endpoints through one treg.to token.",
            "url": f"{base}/docs"}]
-    return _page("API reference — call any tool through one endpoint | treg",
-                 f"The treg.to HTTP API: proxy a real request to any of {n_endpoints} catalogued provider "
-                 "endpoints through /call/, with the credential injected server-side. Plus the "
-                 "catalog, org, billing and tool-management routes.",
+    return _page("API reference - call any tool through one endpoint | treg",
+                 f"HTTP API reference for treg.to: call {n_endpoints} provider endpoints via /call/ "
+                 "with server-side credentials, plus catalog, org, and billing routes.",
                  "/docs", body, ld, nav_current="/docs")
 
 
@@ -3602,9 +3602,9 @@ _USE_CASES = {
 
 # The pages a crawler should know about. Everything here must answer 200 to a GET — a sitemap that
 # lists a redirect or a 404 is worse than no sitemap, so `tests/test_seo.py` walks every entry.
-# Deliberately absent: /contact and /help (alias URLs for the one support.html), /vendor-listing.md
-# (the text/plain twin of /vendor-listing), /login (302s to /app), /app* (authenticated SPA),
-# /connect-demo (noindex by design), and the shell installers.
+# Deliberately absent: /contact and /help (alias URLs for the one support.html), /vendor-listing and
+# /vendor-listing.md (plain-text agent instructions linked from the dashboard, not HTML pages),
+# /login (302s to /app), /app* (authenticated SPA), /connect-demo (noindex by design), and the shell installers.
 _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     # (path, source file for lastmod — "" means use the catalog's, priority)
     ("/", "landing.html", "1.0"),
@@ -3618,7 +3618,6 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/blog/jobspipe-and-treg", "", "0.6"),
     ("/blog/people-search-bench", "", "0.6"),
     ("/blog/security-incident-2026-10-23", "", "0.6"),
-    ("/vendor-listing", "vendor-listing.md", "0.5"),
     ("/support", "support.html", "0.4"),
     ("/connectors/claude", "claude-connector.html", "0.6"),
     ("/plugins/claude", "claude-plugin.html", "0.6"),
@@ -3662,7 +3661,7 @@ def _catalog_mtime() -> str:
     """The newest mtime under the catalog directory, as a sitemap `lastmod` date. The catalog is
     read-only and changes only on deploy, so one scan per process is enough."""
     newest = 0.0
-    for f in (Path(catalog_store.__file__).parent / "catalog").rglob("*.yaml"):
+    for f in catalog_store.CATALOG_DIR.rglob("*.yaml"):
         try:
             newest = max(newest, f.stat().st_mtime)
         except OSError:
@@ -3928,9 +3927,7 @@ async def vendor_listing_md(request: Request):
     """Vendor listing instructions — what a vendor's coding agent reads before raising a PR that
     adds their API to the catalog. Linked from the dashboard's "List your API" modal."""
     resp = _serve_md("vendor-listing.md")
-    # Two URLs, one document. `text/plain` cannot carry a <link rel=canonical>, so the duplicate is
-    # suppressed with the header equivalent: /vendor-listing is the indexed one (it is what the
-    # sitemap lists), /vendor-listing.md keeps serving agents and stays out of the index.
+    # Two URLs, one plain-text document for vendor coding agents; keep the .md twin out of search indexes.
     if request.url.path.endswith(".md"):
         resp.headers["X-Robots-Tag"] = "noindex"
     return resp
