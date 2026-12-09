@@ -21,29 +21,45 @@ Semrush $139/mo, Moz $99/mo, Crunchbase $99/mo, Apollo $59/seat — behind signu
 public API at all (invite-only, partner-only, app-review-only). treg carries those accounts and
 bills fractions of a cent per call.
 
-## Two kinds of tool, one token
+## Skills
 
-- **The catalog** — external endpoints treg can serve with its own key or through a verified public
-  route that needs no provider key. Own-key calls use the team's prepaid balance; anonymous calls
-  are free. No account with the provider is needed. New verified accounts receive **$1.00 free**
-  once, when they create an eligible team.
-- **Your own tools** — anything a teammate registered: a paid API account, an OAuth connection, a
-  vendor CLI, a `SKILL.md`. **Your own key always wins over treg's, and those calls are never
-  metered.** If your key fails a catalog call (rejected, out of credit, rate-limited), treg sends
-  it once more on its own key, billed to the balance and disclosed on the response; a team can turn
-  that off.
+### treg skill
 
-The vocabulary for the second half:
+[`treg`](skills/treg/SKILL.md) is the one every agent needs: it finds and calls any tool in the catalog, plus your own tools. `install.sh` and the Claude Code plugin install it for you (see [Quickstart](#quickstart)).
 
-- **tool** = something the registry calls for you with the org's credential. Two kinds:
-  - **endpoint** — an upstream `base_url` + credential **bindings** (each binding injects one
-  secret into the request; a request can carry several, e.g. an OAuth bearer *and* a
-  `developer-token` header).
-  - **CLI** — a vendor binary (`stripe`, `gh`, `vercel`, ...) run with the credential injected.
-- **skill / bundle** = a recipe (`SKILL.md`) + its secrets + its tool(s), registered together.
+### Workflow skills
 
-**The one rule:** the proxy **relays, never models** the upstream, and **injects auth server-side**
-— so it survives upstream API changes and callers never hold keys.
+Ready-made recipes your agent runs end to end, every call through treg:
+
+| Skill | What your agent can do |
+|---|---|
+| [`web-access`](skills/web-access/SKILL.md) | When your agent's own web tools fall short, read the live web without local scrapers: free search and page reads first, then the right platform job for social, stores, reviews, maps and papers, with treg falling back to the next vendor when one fails |
+| [`lead-signals`](skills/lead-signals/SKILL.md) | Find in-market buyers from public signals (complaints, job changes, hiring, funding, tool adoption) and monitor a topic, competitor or account list for them ([treg.to/leads-signals](https://treg.to/leads-signals)) |
+| [`recruit`](skills/recruit/SKILL.md) | Turn a LinkedIn job post into a ranked shortlist: criteria from the post, people search, filters with reasons, one line on why each fits, cited evidence (posts, GitHub, talks, tenure, job change) under a per-candidate spend cap, then a checked personal email and phone, with a run file of counts, evidence and the vendor trail per candidate |
+| [`review-analysis`](skills/review-analysis/SKILL.md) | Read, group and count customer reviews across App Store, Google Play, Trustpilot, Google Maps, Amazon and more: which release broke it, what to build next, competitor complaints, with counts and linked excerpts ([treg.to/reviews](https://treg.to/reviews)) |
+| [`follower-analysis`](skills/follower-analysis/SKILL.md) | Find out who follows a handle on X, Instagram or TikTok: roles, seniority, places, topics, pain points and how many are potential customers, with a shareable card ([treg.to/follower-analysis](https://treg.to/follower-analysis)) |
+| [`doomscroll`](skills/doomscroll/SKILL.md) | Catch up on any topic over the last hours: the best posts, clips and reactions from X, TikTok, YouTube, Reddit, Hacker News and Product Hunt, grouped into stories with links, only what is new since the last scroll |
+| [`make-ugc`](skills/make-ugc/SKILL.md) | Make AI UGC videos: trending hooks, a presenter, talking-head clips, captions ([treg.to/ugc](https://treg.to/ugc)) |
+| [`ai-ugc-video`](skills/ai-ugc-video/SKILL.md) | Produce realistic AI UGC videos and short films in stages, each approved before the next costs more: viral research, locked assets, scripts, generation, final edit |
+| [`rea-growth`](skills/rea-growth/SKILL.md) | Reverse engineer how a company gets its users: when it grew, its moves and content on each channel, and ten plays you can copy |
+| [`rea-marketing`](skills/rea-marketing/SKILL.md) | Reverse engineer a brand's holiday marketing (Black Friday, Christmas, Singles' Day): what ran on each channel, when, at what estimated budget, and whether it sold |
+| [`rea-seo`](skills/rea-seo/SKILL.md) | Reverse engineer a company's SEO and AI search: what brings it traffic, why AI tools recommend it, and what to copy |
+| [`jev-memory`](skills/jev-memory/SKILL.md) | Give Claude Code a memory: a Claude Code mod where Jev judges each prompt after the turn and keeps your lasting preferences, installed ready-made or built from one prompt ([the mod](examples/claude-code-mods/jev-memory)) |
+
+`install.sh` installs only `treg` and names the others in one line; your agent offers them after
+sign-in and the first call. Name the ones you want with
+`sh -s -- --skills lead-signals,recruit` (or `--skills all`; the opt-in `jev-memory` and `rea-growth` are never in that set). In Claude Code each one is
+also its own plugin in treg's marketplace: `/plugin install recruit@treg`, or pick them from `/plugin`. To add
+them to an existing agent instead ([skills.sh](https://skills.sh) CLI):
+
+```bash
+npx skills add superdesigndev/treg                        # every public skill
+npx skills add superdesigndev/treg --skill lead-signals   # just one
+treg skill bootstrap --skills all                         # the installer's set, with the treg CLI you already have
+```
+
+The workflow skills run on treg, so set it up first (the [Quickstart](#quickstart) below, or point your agent at
+[treg.to/llms.txt](https://treg.to/llms.txt)).
 
 ---
 
@@ -103,41 +119,6 @@ treg and sign in; the tools appear after it. Other agents: `npx skills add super
 (or see [Workflow skills](#workflow-skills) for the rest).
 See [docs/CLAUDE-PLUGIN.md](docs/CLAUDE-PLUGIN.md). MiniMax Code / MiniMax Agent users: the same
 skill ships via the MiniMax Plugin Marketplace ([docs/MINIMAX-PLUGIN.md](docs/MINIMAX-PLUGIN.md)).
-
-### Workflow skills
-
-Ready-made recipes your agent runs end to end, every call through treg:
-
-| Skill | What your agent can do |
-|---|---|
-| [`treg`](skills/treg/SKILL.md) | Find and call any tool in the catalog, plus your own tools |
-| [`web-access`](skills/web-access/SKILL.md) | When your agent's own web tools fall short, read the live web without local scrapers: free search and page reads first, then the right platform job for social, stores, reviews, maps and papers, with treg falling back to the next vendor when one fails |
-| [`lead-signals`](skills/lead-signals/SKILL.md) | Find in-market buyers from public signals (complaints, job changes, hiring, funding, tool adoption) and monitor a topic, competitor or account list for them ([treg.to/leads-signals](https://treg.to/leads-signals)) |
-| [`recruit`](skills/recruit/SKILL.md) | Turn a LinkedIn job post into a ranked shortlist: criteria from the post, people search, filters with reasons, one line on why each fits, cited evidence (posts, GitHub, talks, tenure, job change) under a per-candidate spend cap, then a checked personal email and phone, with a run file of counts, evidence and the vendor trail per candidate |
-| [`review-analysis`](skills/review-analysis/SKILL.md) | Read, group and count customer reviews across App Store, Google Play, Trustpilot, Google Maps, Amazon and more: which release broke it, what to build next, competitor complaints, with counts and linked excerpts ([treg.to/reviews](https://treg.to/reviews)) |
-| [`follower-analysis`](skills/follower-analysis/SKILL.md) | Find out who follows a handle on X, Instagram or TikTok: roles, seniority, places, topics, pain points and how many are potential customers, with a shareable card ([treg.to/follower-analysis](https://treg.to/follower-analysis)) |
-| [`doomscroll`](skills/doomscroll/SKILL.md) | Catch up on any topic over the last hours: the best posts, clips and reactions from X, TikTok, YouTube, Reddit, Hacker News and Product Hunt, grouped into stories with links, only what is new since the last scroll |
-| [`make-ugc`](skills/make-ugc/SKILL.md) | Make AI UGC videos: trending hooks, a presenter, talking-head clips, captions ([treg.to/ugc](https://treg.to/ugc)) |
-| [`ai-ugc-video`](skills/ai-ugc-video/SKILL.md) | Produce realistic AI UGC videos and short films in stages, each approved before the next costs more: viral research, locked assets, scripts, generation, final edit |
-| [`rea-growth`](skills/rea-growth/SKILL.md) | Reverse engineer how a company gets its users: when it grew, its moves and content on each channel, and ten plays you can copy |
-| [`rea-marketing`](skills/rea-marketing/SKILL.md) | Reverse engineer a brand's holiday marketing (Black Friday, Christmas, Singles' Day): what ran on each channel, when, at what estimated budget, and whether it sold |
-| [`rea-seo`](skills/rea-seo/SKILL.md) | Reverse engineer a company's SEO and AI search: what brings it traffic, why AI tools recommend it, and what to copy |
-| [`jev-memory`](skills/jev-memory/SKILL.md) | Give Claude Code a memory: a Claude Code mod where Jev judges each prompt after the turn and keeps your lasting preferences, installed ready-made or built from one prompt ([the mod](examples/claude-code-mods/jev-memory)) |
-
-`install.sh` installs only `treg` and names the others in one line; your agent offers them after
-sign-in and the first call. Name the ones you want with
-`sh -s -- --skills lead-signals,recruit` (or `--skills all`; the opt-in `jev-memory` and `rea-growth` are never in that set). In Claude Code each one is
-also its own plugin in treg's marketplace: `/plugin install recruit@treg`, or pick them from `/plugin`. To add
-them to an existing agent instead ([skills.sh](https://skills.sh) CLI):
-
-```bash
-npx skills add superdesigndev/treg                        # every public skill
-npx skills add superdesigndev/treg --skill lead-signals   # just one
-treg skill bootstrap --skills all                         # the installer's set, with the treg CLI you already have
-```
-
-The workflow skills run on treg, so set it up first (the Quickstart above, or point your agent at
-[treg.to/llms.txt](https://treg.to/llms.txt)).
 
 ### Claude.ai connector
 
