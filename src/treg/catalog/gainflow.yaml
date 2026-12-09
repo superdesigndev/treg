@@ -2,7 +2,7 @@ provider: gainflow
 source:
   docs: https://docs.gainflow.ai
   openapi: https://api.gainflow.ai/openapi.json
-  curated: 2026-12-08
+  curated: 2026-12-09
 pricing_url: https://gainflow.ai/pricing
 
 # The capability Context.dev's file (branddev.yaml) proposes for the same job, with its wording.
@@ -12,7 +12,7 @@ proposed_people_data:
   companies.brand.assets: false
 
 defaults:
-  provenance: {source: docs, source_url: 'https://docs.gainflow.ai/credits', checked: '2026-12-08', confidence: documented}
+  provenance: {source: docs, source_url: 'https://docs.gainflow.ai/credits', checked: '2026-12-09', confidence: documented}
   # Every answer states its own charge in meta.credits_used.
   settle: {reported: {path: response.meta.credits_used, unit: credit}}
 endpoints:
@@ -30,7 +30,7 @@ endpoints:
     input:
       body:
         url: {type: string, required: true, example: "https://example.com"}
-        formats: {type: array, items: {type: string, enum: [markdown, html, raw_html, links, images, structured]}, required: false, default: [markdown], example: [markdown], note: "`structured` returns the page's schema.org JSON-LD and OpenGraph fields"}
+        formats: {type: array, items: {type: string, enum: [markdown, html, raw_html, links, images, screenshot, structured]}, required: false, default: [markdown], example: [markdown], note: "`structured` returns the page's schema.org JSON-LD and OpenGraph fields; `screenshot` adds a base64 PNG of the page as data.screenshot at no extra charge"}
         only_main_content: {type: boolean, required: false, default: true}
         max_tokens: {type: integer, required: false, min: 100, max: 200000, note: "token budget for the returned Markdown; a longer page is cut at a section or paragraph and meta says it was truncated", example: 4000}
         max_age_sec: {type: integer, required: false, default: 86400, min: 0, max: 604800, note: "reuse a stored copy no older than this many seconds; 0 fetches the page now", example: 0}
@@ -40,7 +40,7 @@ endpoints:
         timeout_ms: {type: integer, required: false, default: 15000, min: 1000, max: 60000}
     test_request:
       body: {url: "https://example.com", formats: [markdown], max_age_sec: 0}
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "2 credits when the page is opened with Stealth Browser. A page that answers with an error or block page (meta.outcome `blocked`) costs 1 credit; a site that never answers costs nothing."}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "2 credits when the page is opened with Stealth Browser. A page that answers with an error page, a block page or almost no content (meta.outcome `blocked` or `empty`) costs 1 credit; a site that never answers, or answers with a server error (5xx), costs nothing."}
     bill: {miss: charged}
     miss: {when: {path: response.meta.outcome, op: equals, value: blocked}}
     docs_url: https://docs.gainflow.ai/features/scrape
@@ -112,12 +112,12 @@ endpoints:
       pathParams:
         domain: {type: string, required: true, note: "bare domain, no scheme", example: "stripe.com"}
       queryParams:
-        include: {type: string, required: false, default: styleguide, enum: [styleguide, "styleguide,kyb"], note: "`styleguide,kyb` adds data.kyb: NAICS 2022, SIC and MCC codes, business model, policy checks and a quoted source line"}
-        format: {type: string, required: false, default: json, enum: [json, design_md], note: "`design_md` adds a Markdown design spec built from the same record"}
+        include: {type: string, required: false, default: styleguide, enum: [styleguide, kyb, "styleguide,kyb"], note: "`kyb` or `styleguide,kyb` adds data.kyb: NAICS 2022, PKD 2025, SIC and MCC codes (the MCC with a risk tier), business model, legal entity, terms, privacy and refund checks, an underwriting readiness score and a quoted source line"}
+        format: {type: string, required: false, default: json, enum: [json, design_md], note: "`design_md` answers with the DESIGN.md itself as text/markdown instead of JSON, built from the same record; that body carries no meta, so the call settles at the listed 5 credits, which is what it costs"}
         max_age_sec: {type: integer, required: false, default: 2592000, min: 0, max: 2592000, note: "reuse a stored record no older than this many seconds (default 30 days)"}
         refresh: {type: boolean, required: false, default: false, note: "read the site now and replace the stored record"}
     test_request:
       pathParams: {domain: "stripe.com"}
-    price: {value: '5', currency: credit, per: 1, unit: call, note: "include=styleguide,kyb costs nothing extra. A stored record costs the same as a fresh one. A domain that does not resolve or a site that cannot be read costs nothing."}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "include=kyb and format=design_md cost nothing extra. A stored record costs the same as a fresh one. A domain that does not resolve or a site that cannot be read costs nothing."}
     miss: {status: [404], means: "the domain does not resolve"}
     docs_url: https://docs.gainflow.ai/features/brands
