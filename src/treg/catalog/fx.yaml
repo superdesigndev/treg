@@ -27,7 +27,6 @@
 # NOTE: this block must stay ABOVE `rates_to_usd:` -- catalog_fx_update.py rewrites the file
 # from the text before that key, so anything below it is discarded on the next FX refresh.
 credit_rates_usd:
-  brapi: {usd: 0.000139, basis: "One credit is one request of the monthly quota. Startup monthly plan: BRL 119.99 / 150,000 requests = BRL 0.00079993 per request, converted at the Central Bank of Brazil PTAX sell rate of 2026-12-08 (USD 1 = BRL 5.7726) to USD 0.00013857 and rounded up to USD 0.000139. Pro, BRL 139.99 / 500,000 requests (USD 0.0000485), is cheaper per request but is not the entry plan", source: "https://brapi.dev/pricing.md and https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarDia(dataCotacao=@dataCotacao)?@dataCotacao='12-08-2026'&$format=json", checked: "2026-12-09"}
   upspring: {usd: 0.0745, basis: "Starter monthly: $149 / 2,000 credits", source: "https://www.upspring.ai/pricing", checked: "2026-12-06"}
   airscale: {usd: 0.01225, basis: "Starter monthly: $49 / 4,000 credits", source: "https://airscale.io/pricing", checked: "2026-11-29"}
   orbisearch: {usd: 0.0062, basis: "Purchased 10,000 credits for $62 = $0.0062 per credit; 0.2 credits per verification and one per finder search or company enrichment", source: "Account owner supplied purchase and https://orbisearch.com/docs/concepts/credits", checked: "2026-10-28"}
