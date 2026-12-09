@@ -16,11 +16,12 @@ import logging
 import statistics
 import time
 import zlib
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
-from sqlalchemy import Integer, String, case, column, delete, func, literal_column, select, true, update, values
+from sqlalchemy import Integer, String, case, column, delete, func, literal_column, select, text, true, update, values
 
 from ..domain import arena, arena_insights as rules
 from .. import archive, archive_bodies
@@ -40,7 +41,18 @@ BATCH_SIZE = 100
 SCAN_SPAN = 200_000
 LATE = timedelta(minutes=10)
 MAX_BODY_BYTES = 2_000_000
+# The longest one collector statement may run on the primary.
+STATEMENT_TIMEOUT_MS = 60_000
 log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def _bounded(session_factory):
+    """A session whose first transaction cancels any statement over `STATEMENT_TIMEOUT_MS`."""
+    async with session_factory() as db:
+        if db.get_bind().dialect.name == "postgresql":
+            await db.execute(text(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}"))
+        yield db
 
 
 def _catalog():
@@ -117,7 +129,7 @@ def _decode(raw, enc):
 async def _evidence(records, session_factory=session_maker):
     # Metadata and exact-version selection use a short session. Neither the cursor lock nor
     # another request-owned connection may survive across object reads, including DB fallback.
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         keymap, pointers, _ = await _evidence_pointers(db, records)
     semaphore = asyncio.Semaphore(8)
     async def load(pair, pointer):
@@ -237,7 +249,7 @@ async def collect_batch(session_factory=session_maker):
     """
     cat, endpoints, version = _catalog()
     current = now()
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         stmt = _insert(db, ArenaInsightState).values(id=version, cursor=0, resume_cursor=0,
             scan_until=current - timedelta(seconds=60), updated_at=None, payload={})
         await db.execute(stmt.on_conflict_do_nothing(index_elements=["id"]))
@@ -254,7 +266,7 @@ async def collect_batch(session_factory=session_maker):
         cursor = state.cursor
         await commit_loss_tolerant(db)
 
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         window = (CallRecord.created_at >= until - timedelta(days=WINDOW_DAYS), CallRecord.created_at < until)
         if db.bind.dialect.name == "postgresql":
             span = await _batch_span(db, cursor, until)
@@ -277,7 +289,7 @@ async def collect_batch(session_factory=session_maker):
             next_cursor, backlog = (ids[-1] if ids else cursor), False
     evidence = await _evidence(records, session_factory)
 
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         state = (await db.execute(select(ArenaInsightState).where(
             ArenaInsightState.id == version).with_for_update())).scalar_one()
         # Another worker may have published while this batch fetched R2. Its cursor/cycle wins;
@@ -412,7 +424,7 @@ async def prune(session_factory=session_maker) -> None:
     """
     _, _, version = _catalog()
     O = ArenaObservation
-    async with session_factory() as db:
+    async with _bounded(session_factory) as db:
         state = await db.get(ArenaInsightState, version)
         until = min(state.scan_until, now()) if state else now()
         await db.execute(delete(O).where(O.version == version, O.created_at < until - timedelta(days=WINDOW_DAYS)))

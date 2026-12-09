@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import DBAPIError
 
 from treg import archive_bodies
 from treg.application import arena_insights as service
@@ -397,6 +398,15 @@ async def test_the_rewind_reads_nothing_written_after_the_cutoff(clients):
     async with session_maker() as db:
         late = (await db.execute(select(func.max(CallRecord.id)))).scalar_one()
         assert (await db.execute(service.rewind_query([EP], until))).scalar_one() == late
+
+
+async def test_a_collector_statement_over_the_limit_is_cancelled(clients, monkeypatch):
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("statement_timeout is PostgreSQL's")
+    monkeypatch.setattr(service, "STATEMENT_TIMEOUT_MS", 50)
+    with pytest.raises(DBAPIError, match="statement timeout"):
+        async with service._bounded(session_maker) as db:
+            await db.execute(select(func.pg_sleep(5)))
 
 
 def test_the_batch_read_asks_each_arena_endpoint_on_its_own_index():
