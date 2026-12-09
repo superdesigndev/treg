@@ -32,7 +32,7 @@ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "treg"
 LOSS_TOLERANT_TABLES = {
     "callrecord", "runrecord", "searchlog", "searchmiss", "endpointstatdirty",
     "archivekey", "archivesnapshot", "archiveendpointstat",
-    "arenaobservation", "arenainsightstate",
+    "arenaobservation", "arenaobservationday", "arenainsightstate",
 }
 
 # The modules allowed to call the helper.
