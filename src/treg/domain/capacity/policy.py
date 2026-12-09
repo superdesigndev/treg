@@ -280,11 +280,11 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     # Email Verifier publishes no limit; its 429s carry x-ratelimit-limit 20 per minute, far below
     # the documented 1,000/min for other APIs. A provider-wide 20/min would slow every other route.
     "contactout.people.email.verify": {"limit": 20, "window_s": 60, "source": "headers"},
-    # Data Legion allows searches, plain-English discovery and counts 10 a minute each, against 100
-    # for enrichment and the helpers.
+    # Data Legion allows searches and plain-English discovery 10 a minute each, against 100 for
+    # enrichment and the helpers.
     **{f"datalegion.{name}": {"limit": 10, "window_s": 60, "source": "docs"} for name in (
-        "people.search", "people.search.natural_language", "people.search.count",
-        "companies.search", "companies.search.natural_language", "companies.search.count",
+        "people.search", "people.search.natural_language",
+        "companies.search", "companies.search.natural_language",
     )},
     # Leewou's per-key buckets a second, below its 20 for all routes.
     **{f"leewou.{name}": {"limit": limit, "window_s": 1, "source": "docs"} for name, limit in (

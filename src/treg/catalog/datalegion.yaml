@@ -7,9 +7,9 @@ source:
 # a person product (Base or Premium, with or without contact data) and a company product (Base or
 # Premium). There is no tier in the request; the key decides it, and include_fields narrows an
 # answer without lowering its price. A lookup that finds nothing is a free 404, a search that finds
-# nothing a free 200 with empty matches, and a refused query a free 400. Counts and the utility
-# routes are free. Every billed answer carries Credits-Used and Credits-Remaining headers.
-limits: "Per account and route, shared by the account's keys: enrichment and the helpers 100 a minute; search, discovery and count 10 a minute (count also 100 an hour). 429 with Retry-After above it. Search and discovery pages hold up to 100 records; offset reaches 10,000, cursor goes past it."
+# nothing a free 200 with empty matches, and a refused query a free 400. The utility routes are
+# free. Every billed answer carries Credits-Used and Credits-Remaining headers.
+limits: "Per account and route, shared by the account's keys: enrichment and the helpers 100 a minute; search and discovery 10 a minute. 429 with Retry-After above it. Search and discovery pages hold up to 100 records; offset reaches 10,000, cursor goes past it."
 pricing_url: https://www.datalegion.ai/pricing
 
 proposed_capabilities:
@@ -180,30 +180,6 @@ endpoints:
     settle: {count: {path: response.matches}}
     miss: {when: {path: response.matches, op: empty}}
 
-  - id: datalegion.people.search.count
-    added: '2026-12-05'
-    example_response: examples/datalegion.people.search.count.json
-    domain: people
-    capability: people.search.count
-    platform: people
-    scope: any_account
-    method: POST
-    path: /person/search/count
-    name: Count a people search
-    summary: Count the people a filters, SQL or query-object search would match, rounded, before paying for records.
-    input:
-      bodyType: json
-      body:
-        filters: {type: object, required: false, example: {job_title: chief executive officer, state_code: WA}}
-        sql: {type: string, required: false}
-        es_query: {type: object, required: false}
-      note: "Send exactly one of filters, sql or es_query. The total is rounded (total_status says how)."
-    test_request:
-      body: {filters: {job_title: chief executive officer}}
-    price: {value: '0', currency: USD, unit: call, note: "Free."}
-    settle: null
-    miss: {when: {path: response.total, op: equals, value: 0}}
-
   - id: datalegion.companies.enrich
     added: '2026-12-05'
     example_response: examples/datalegion.companies.enrich.json
@@ -295,29 +271,6 @@ endpoints:
     price: {value: '0.04', currency: USD, per: 1, unit: result, note: "1 credit per company returned at the account's company product: $0.04 on Premium."}
     settle: {count: {path: response.matches}}
     miss: {when: {path: response.matches, op: empty}}
-
-  - id: datalegion.companies.search.count
-    added: '2026-12-05'
-    example_response: examples/datalegion.companies.search.count.json
-    domain: companies
-    capability: companies.search.count
-    platform: companies
-    scope: any_account
-    method: POST
-    path: /company/search/count
-    name: Count a company search
-    summary: Count the companies a filters, SQL or query-object search would match, rounded, before paying for records.
-    input:
-      bodyType: json
-      body:
-        filters: {type: object, required: false, example: {industry: financial services}}
-        sql: {type: string, required: false}
-        es_query: {type: object, required: false}
-      note: "Send exactly one of filters, sql or es_query."
-    test_request:
-      body: {filters: {industry: financial services}}
-    price: {value: '0', currency: USD, unit: call, note: "Free."}
-    settle: null
 
   - id: datalegion.people.identifiers.clean
     added: '2026-12-05'
