@@ -113,7 +113,11 @@ endpoints:
     method: POST
     path: /v1/linkedin.account.disconnect
     name: "Disconnect your outreach LinkedIn account"
-    summary: "Disconnect the LinkedIn account and delete its stored sign-in; contacts still queued become credit"
+    summary: "Disconnect the LinkedIn account and delete its stored email, password and session; contacts still queued become credit. With delete_data, also erase contacts, conversations and campaigns"
+    input:
+      bodyType: json
+      body:
+        delete_data: {type: boolean, required: false, note: "also erase the contacts, conversations, messages and campaigns of this and earlier disconnected accounts; billing totals are kept", example: false}
     test_request: {body: {}}
     price: {value: '0', currency: USD, unit: call}
 
