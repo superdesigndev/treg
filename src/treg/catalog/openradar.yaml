@@ -18,6 +18,7 @@ endpoints:
     platform_auth: anonymous
     domain: jobs
     capability: companies.jobs.search
+    people_data: true
     platform: companies
     scope: any_account
     method: GET
