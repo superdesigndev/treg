@@ -423,7 +423,7 @@ async def collect_batch(session_factory=session_maker):
         await commit_loss_tolerant(db)
 
     async with _bounded(session_factory) as db:
-        window = (CallRecord.created_at >= until - timedelta(days=WINDOW_DAYS), CallRecord.created_at < until)
+        window = (CallRecord.created_at >= _window_start(until), CallRecord.created_at < until)
         if db.bind.dialect.name == "postgresql":
             span = await _batch_span(db, cursor, until)
             ids = (await db.execute(batch_ids_query(endpoints, span.start, span.end, window))

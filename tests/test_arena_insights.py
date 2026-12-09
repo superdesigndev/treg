@@ -158,7 +158,7 @@ async def test_fallback_uses_latest_compatible_publication_even_during_refresh(c
 
 async def test_missing_archive_is_revisited_and_old_window_removed(clients):
     ident=await record("late",ago=180)
-    await record("expired",response={"data":{"email":"old@example.test"}},ago=31*86400)
+    await record("expired",response={"data":{"email":"old@example.test"}},ago=32*86400)
     await service.collect_batch(session_maker)
     assert (await service.public_snapshot(session_maker))["rows"][0]["unique_requests"]==0
     async with session_maker() as db:
@@ -496,7 +496,7 @@ async def _observed() -> int:
 async def test_rows_older_than_the_window_do_not_take_a_batchs_places(clients):
     """A cold start over a long history: only rows inside the window count toward a batch, so
     one row in it after a thousand older ones is published in the first batch."""
-    old = now() - timedelta(days=service.WINDOW_DAYS + 1)
+    old = now() - timedelta(days=service.WINDOW_DAYS + 2)
     await _bulk([(EP, old)] * 1000 + [(EP, now() - timedelta(seconds=180))])
     assert not await service.collect_batch(session_maker), "published in one batch"
     assert await _observed() == 1
@@ -717,3 +717,17 @@ def test_a_duration_bucket_is_within_one_percent(ms):
     bucket = rules.duration_bucket(ms)
     assert abs(bucket - ms) <= 0.008 * ms
     assert rules.duration_bucket(bucket) == bucket
+
+
+async def test_a_rebuild_collects_the_windows_whole_first_day(clients):
+    """The published window starts at midnight, so a cold start reads the first day from there."""
+    until = (now() - timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0)
+    async with session_maker() as db:
+        db.add(ArenaInsightState(id=service._catalog()[2], cursor=0, scan_until=until, payload={}))
+        await db.commit()
+    start = service._window_start(until)
+    await _bulk([(EP, start - timedelta(hours=1)), (EP, start + timedelta(hours=1))])
+    assert not await service.collect_batch(session_maker)
+    async with session_maker() as db:
+        seen = (await db.execute(select(ArenaObservation.created_at))).scalars().all()
+    assert seen == [start + timedelta(hours=1)]
