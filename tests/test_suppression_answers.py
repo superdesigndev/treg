@@ -905,3 +905,25 @@ def test_a_numeric_id_key_is_no_phone():
 def test_skipped_phones_counts_values_not_keys():
     answer = {"by_id": {str(4155550000 + n): n for n in range(1500)}, "note": "4155550100"}
     assert answers.skipped_phones(_text(answer), lambda digits: True)["not_tried"] == 0
+
+
+_KEY_PARTS = ["jane", "example", ".com", "@", "＠", "/in/", "/IN/", "in/", "linkedin", "4155550100", "415 555 0100",
+              "+1", "٤١٥", "４１５", "12", "-", " ", "\\u0040", "\\/", "%40", "&#64;", "{", "[", "\"", ":", "_", "x"]
+
+
+def test_a_skipped_key_never_holds_an_identifier():
+    """Every key the filter skips is run through the full readers. A reader taught a new spelling
+    (`%40`, `&#64;`, a %-coded LinkedIn URL) makes this fail until `key_may_name` lets it through."""
+    import random
+    from treg.domain.suppression import key_may_name
+    from treg.domain.suppression import identifiers as read
+    from treg.domain.suppression.jsonvalues import unescape
+    pick = random.Random(7)
+    keys = ["".join(pick.choices(_KEY_PARTS, k=pick.randint(1, 6))) for _ in range(20_000)]
+    skipped = [key for key in keys if not key_may_name(key)]
+    assert len(skipped) > 1_000
+    for key in skipped:
+        assert not read(unescape(key), slug=False), key
+        for keys_above in ((), ("phone",)):
+            reader = answers._Reader(frozenset(), True)
+            assert not reader.read([((*keys_above, answers._KEY), key)]), key

@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 
 from ... import jsonspans
-from . import PHONE_MIN, SLUG_WORDS, field_key, names
+from . import PHONE_MIN, SLUG_WORDS, field_key, names, naming_keys
 from . import identifiers as _identifiers
 from .jsonvalues import APART, JSON_DEPTH, JsonObject, json_leaves, loads, unescape
 from .jsonvalues import KEY as _KEY
@@ -205,9 +205,11 @@ def _says_phone(item: JsonObject) -> bool:
     return any(isinstance(value, str) and key.lower() in _SAYS and _phone_key(value) for key, value in item)
 
 
-def _leaves(root: object, keys: Keys = (), *, rows: bool = False) -> Iterator[tuple[Path, Keys, str, Keys]]:
+def _leaves(root: object, keys: Keys = (), *, rows: bool = False,
+            with_keys: bool = True) -> Iterator[tuple[Path, Keys, str, Keys]]:
     """(position, key path, text, row keys) of every string and number, as `json_leaves` reads them,
-    and of every object key, at its member's position under the key path `(*object's, _KEY)`. With `rows`, the row keys are those below the outermost list of similar objects on the path, else
+    and, `with_keys`, of every object key that may hold an identifier (`naming_keys`), at its
+    member's position under the key path `(*object's, _KEY)`. With `rows`, the row keys are those below the outermost list of similar objects on the path, else
     below the innermost list, else all; without, they are empty."""
     stack: list[tuple[Path, Keys, object, Keys, bool]] = [((), keys, root, keys, False)]
     while stack:
@@ -217,8 +219,9 @@ def _leaves(root: object, keys: Keys = (), *, rows: bool = False) -> Iterator[tu
                 keys = tuple(key for key in keys if key != _SAID_PHONE)
             if _says_phone(value):
                 keys = *keys, _SAID_PHONE
-            for at, (key, _) in enumerate(value):
-                yield (*path, at), (*keys, _KEY), key, own
+            if with_keys:
+                for at in naming_keys([key for key, _ in value]):
+                    yield (*path, at), (*keys, _KEY), value[at][0], own
             stack.extend(((*path, at), (*keys, key), item, (*own, key) if rows else own, in_row)
                          for at, (key, item) in enumerate(value))
         elif isinstance(value, list):
@@ -595,9 +598,7 @@ def skipped_phones(text: str, valid: Callable[[str], bool], *, most: int = 1000)
         return out
     reader = _Reader(frozenset(), False)
     seen: set[tuple[str, str]] = set()
-    for _, keys, value, _ in _leaves(root):
-        if keys[-1:] == (_KEY,):
-            continue
+    for _, keys, value, _ in _leaves(root, with_keys=False):
         ways = reader.ways(keys, value)
         if (ways is not None and ways[1]) or value.lstrip()[:1] in ("{", "["):
             continue
