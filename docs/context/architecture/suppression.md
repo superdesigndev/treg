@@ -142,7 +142,7 @@ tool's base URL may hold part of the row's path or a query of its own), and the 
 form decoded, otherwise text). A query or form pair whose raw text holds a `+` is read twice, as a
 space and as a literal `+` (`jane+work@acme.com`). Because a `+` before an address may be a space,
 an email whose local part holds a `+` is also read from after each `+` (`find+jane.doe+work@acme.com`
-is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value. Any value that is
+is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key is read as a value under its object's path. Any value that is
 itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
 the same way, its keys added to the field path, up to three levels deep; text that is not JSON has
 its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,
@@ -212,25 +212,28 @@ its path names one (`phone`, `mobile`, `fax`, `tel`, ...), when a `type`, `kind`
 does, when the tool's capability contains `.phone`, or when the answer is not JSON; elsewhere only a
 number written as a phone: after a phone word (`Tel:415...`), with a `+`, in groups, or in a sentence.
 Any other number that stands alone, or is in a URL, is not read there, because answers are full of ids
-and links. JSON keys are read only after a cut.
+and links. Every JSON object key is read as a value under its object's key path: never as a bare
+LinkedIn name, and for phones where its object's values are. So `{"jane@acme.com": {...}}` names Jane.
 
 **Which row.** The item of the outermost list of similar objects that holds the value. The outermost,
 because its mistake removes too much; a nearer list may hold the parts of one person, and a person
-left without their email cannot be seen by a second scan. Every row that holds the value goes.
+left without their email cannot be seen by a second scan. Every row that holds the value goes. An
+object of two or more members, each keyed by an email, a LinkedIn profile path or a phone, whose values
+are similar objects, is such a list too: its member is the row, removed with its key.
 
 **When not to cut.** `answers.remove` is the whole rule: it finds the rows, removes them with every other
 byte kept, and reads the result again. Each of these withholds the whole answer:
 
 | Reason | When |
 |---|---|
-| `no_row` | a listed value is in no such list (one person, a map keyed by person, a list of plain emails outside the company-tool case below, text) |
-| `no_name` | the row names no person, or it is under a key that names an organisation, a place or a job |
-| `one_person` | an object above the list, or beside it, names a person; or every row is named only by its subject, and all by the same names |
+| `no_row` | a listed value is in no such list (one person, a map keyed by an opaque id, a list of plain emails outside the company-tool case below, text) |
+| `no_name` | the row names no person and no other row of its list does, or it is under a key that names an organisation, a place or a job |
+| `one_person` | an object above the list, or beside it, names a person; or every row is named only by its subject, and all by the same names; or every row holds a listed value and all name the same person |
 | `other_person` | the value is in an object inside the row that names someone else (`referred_by`) |
 | `repeated_key` | a key on the way to the value is repeated, so the position is not certain |
 | `too_deep` | the answer is nested more than 40 levels; checked first, whoever it names |
 | `too_much_work` | the scan passed `WORK_MAX` steps, counted and not timed, so load does not change the result |
-| `every_row` | no row would be left, or a company tool's plain list would be left empty |
+| `every_row` | no row would be left and the rows name different people, or a company tool's plain list would be left empty |
 | `still_there` | a listed value is in the answer after the cut |
 | `left_over` | something else of a removed row is in the answer after the cut |
 
@@ -245,10 +248,13 @@ runs for the listed values; a cut that would leave such a list empty withholds a
 stays 0. When either condition fails the row rule runs as above. Other tools do not get it: there a plain
 list of emails with no name is mostly one person's, and cutting one would leave the others.
 
-**The name test** (`names.py`). A row is a person when it, or an object inside it, has `full_name`,
-`first_name`, `last_name`, `display_name` or `person_name`, or a `name` or `author` of two words. A
+**The name test** (`names.py`). A row is a person when it, or an object inside it, has a field whose
+name is `full_name`, `first_name`, `last_name`, `display_name` or `person_name`, alone or after words
+that say it is a person's (`contact_full_name`, `profile_full_name`; not `page_display_name` or
+`company_full_name`), or a `name` or `author` of two words. A
 value with a contact label in it (`Work`, `Home`, `Mobile`) is no name, and neither is a company's, a
-place's or a job's. Above and beside the list the test is wider (`profile_full_name`, `given_name`,
+place's or a job's. A row that fails the test is still cut when another row of its list passes it:
+in a list of people, a nameless row is one of them. Above and beside the list the test is wider (`given_name`,
 `name: {first, last}`, one word, an object under `account` or alone in its list), because there a match
 withholds; a plain `name` under `team`, `source` or the like is still no person there.
 
@@ -291,6 +297,8 @@ every field.
 - The removed person named again elsewhere (another list, a note) with none of their identifiers stays.
 - An identifier written encoded (`jane%40example.com`, `&#64;`, `[at]`).
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
+- An identifier in an object key in another spelling than a value would have (a bare LinkedIn name as a
+  key) is not read.
 - A copy of the person tied to them only by a value under a company or place field, or by a phone that
   stands under no phone key in the removed row.
 - On a company tool's plain lists, the listed email goes from every list that holds it, but the same

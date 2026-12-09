@@ -67,3 +67,22 @@ def without_elements(text: str, start: int, indexes: set[int]) -> str:
             pieces.append(text[spans[i][1]:spans[i + 1][0]])
     pieces.append(text[spans[-1][1]:])
     return "".join(pieces)
+
+
+def without_members(text: str, start: int, indexes: set[int]) -> str:
+    """`text` without the members at `indexes` of the object at `start`, kept like `without_elements`
+    keeps elements. An object with no member left is `{}`."""
+    found, end = members(text, start)
+    spans = [(at, value_end) for _, at, _, value_end in found]
+    kept = [i for i in range(len(spans)) if i not in indexes]
+    if len(kept) == len(spans):
+        return text
+    if not kept:
+        return text[:start] + "{}" + text[end:]
+    pieces = [text[:spans[0][0]]]
+    for n, i in enumerate(kept):
+        pieces.append(text[spans[i][0]:spans[i][1]])
+        if n + 1 < len(kept):
+            pieces.append(text[spans[i][1]:spans[i + 1][0]])
+    pieces.append(text[spans[-1][1]:])
+    return "".join(pieces)

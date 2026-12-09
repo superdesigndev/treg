@@ -550,3 +550,11 @@ def test_the_key_check_row_values_are_pinned():
 ])
 def test_key_check_state(stored, key, has_entries, want):
     assert sup.key_check_state(stored, key, has_entries) == want
+
+
+def test_request_identifiers_reads_json_keys():
+    body = json.dumps({"lookups": {"jane@example.com": {}, "https://linkedin.com/in/jane-doe": {}}}).encode()
+    got = request_identifiers([], "", body, "application/json")
+    assert {("email", "jane@example.com"), ("linkedin", "jane-doe")} <= got
+    nested = json.dumps({"q": json.dumps({"jane@example.com": 1})}).encode()
+    assert ("email", "jane@example.com") in request_identifiers([], "", nested, "application/json")

@@ -189,8 +189,6 @@ LABELLED = [{"name": "Work email", "email": "jane@example.com"}, {"name": "Home 
                  {"first_name": "Office", "email": "j2@example.com"}]}, "no_name"),
     ({"emails": [{"full_name": "primary", "email": "jane@example.com"},
                  {"full_name": "other", "email": "j2@example.com"}]}, "no_name"),
-    ([{"profile_full_name": "Jane Example", "email": "jane@example.com"},
-      {"profile_full_name": "Omar Sample", "email": "omar@example.com"}], "no_name"),
     ({"experience": {"items": [{"name": "Acme Corp", "email": "jane@example.com"},
                                {"name": "Beta Corp", "email": "j2@example.com"}]}}, "no_name"),
 ])
@@ -598,9 +596,9 @@ def test_a_plain_list_the_cut_would_empty_is_withheld(answer):
     assert _from_list(answer, _email("jane@acme.example")).reason == "every_row"
 
 
-def test_a_listed_value_left_in_a_key_after_the_list_cut_withholds():
+def test_a_listed_value_in_a_key_beside_a_plain_list_withholds():
     answer = {**COMPANY_EMAILS, "by_email": {"jane@acme.example": 1}}
-    assert _from_list(answer, _email("jane@acme.example")).reason == "still_there"
+    assert _from_list(answer, _email("jane@acme.example")).reason == "no_row"
 
 
 def test_a_scan_that_takes_too_much_work_withholds(monkeypatch):
@@ -641,14 +639,12 @@ def test_one_person_with_two_phones_is_withheld():
 
 
 @pytest.mark.parametrize("answer, reason", [
-    ({"https://linkedin.com/in/jane": JANE, "https://linkedin.com/in/omar": OMAR}, "no_row"),
+    ({"by_email": {"jane@example.com": "valid", "omar@example.com": "valid"}}, "no_row"),
     ({"emails": ["jane@example.com", "omar@example.com"]}, "no_row"),
     ({"people": [JANE]}, "no_row"),
     ("jane@example.com and omar@example.com", "no_row"),
     ({"people": json.dumps([JANE, OMAR])}, "no_row"),
     ({"people": [JANE, {"page": 2}]}, "no_row"),
-    ({"people": [{**JANE, "name": "Jane"}, OMAR]}, "no_name"),
-    ({"people": [{**JANE, "name": "王小明"}, OMAR]}, "no_name"),
     ({"people": [JANE, {**OMAR, "email": "jane@example.com"}]}, "every_row"),
 ])
 def test_an_answer_with_no_sure_row_is_withheld(answer, reason):
@@ -767,3 +763,107 @@ def test_the_work_grows_with_the_answer(name):
         return _work(lambda: _remove(text, listed))
     run(800)  # fills the cache of phone runs, so both sizes below read from it
     assert run(800) < 2.6 * run(400)
+
+
+@pytest.mark.parametrize("answer", [
+    {"jane@example.com": {"valid": True}},
+    {"results": {"by_email": {"jane@example.com": 1}}},
+    {"phones": {"+1 415 555 0100": "mobile"}},
+    {"https://www.linkedin.com/in/janedoe/": {"age": 1}},
+])
+def test_an_objects_key_is_read_as_a_value(answer):
+    found = answers.identifiers(_text(answer))
+    assert found & {("email", "jane@example.com"), ("linkedin", "janedoe")} or any(
+        kind == "phone" for kind, _ in found)
+
+
+def test_a_key_is_a_sure_identifier_of_its_row():
+    answer = [{"full_name": "Jane Example", "emails": {"jane@example.com": "work"}},
+              {"full_name": "Omar Example", "emails": {"omar@example.com": "work"}}]
+    assert ("email", "jane@example.com") in answers.sure_identifiers(_text(answer), own_only=True)
+
+
+def test_a_row_holding_the_listed_value_as_a_key_is_cut():
+    answer = [{"full_name": "Jane Example", "emails": {"jane@example.com": "work"}},
+              {"full_name": "Omar Example", "emails": {"omar@example.com": "work"}}]
+    assert _left(answer, _email("jane@example.com")) == answer[1:]
+
+
+@pytest.mark.parametrize("key", [
+    lambda first: f"https://www.linkedin.com/in/{first.lower()}-example",
+    lambda first: f"{first.lower()}@example.com",
+])
+def test_an_object_keyed_by_identifiers_is_a_list_of_rows(key):
+    rows = {key(first): {"full_name": f"{first} Example", "title": "Engineer"} for first in ("Jane", "Omar", "Lin")}
+    listed = (("linkedin", "jane-example"), _email("jane@example.com"))
+    removal = _remove(rows, *listed)
+    assert removal.rows == 1 and json.loads(removal.text) == {k: v for k, v in rows.items() if "jane" not in k}
+
+
+def test_an_object_of_rows_inside_an_answer_is_cut():
+    rows = {f"https://www.linkedin.com/in/{first.lower()}-example": {"full_name": f"{first} Example"}
+            for first in ("Jane", "Omar")}
+    answer = {"status": 200, "profiles": rows}
+    assert _left(answer, ("linkedin", "jane-example")) == {
+        "status": 200, "profiles": {k: v for k, v in rows.items() if "omar" in k}}
+    assert _why({"full_name": "Jane Example", "profiles": rows}, ("linkedin", "jane-example")) == "one_person"
+
+
+def test_the_last_member_of_an_object_is_cut_cleanly():
+    rows = {f"{first.lower()}@example.com": {"full_name": f"{first} Example"} for first in ("Omar", "Jane")}
+    text = json.dumps(rows, indent=2)
+    removal = _remove(text, _email("jane@example.com"))
+    assert json.loads(removal.text) == {"omar@example.com": {"full_name": "Omar Example"}}
+
+
+def test_an_object_keyed_by_identifiers_every_one_listed_is_withheld():
+    rows = {f"{first.lower()}@example.com": {"full_name": f"{first} Example"} for first in ("Jane", "Omar")}
+    assert _why(rows, _email("jane@example.com"), _email("omar@example.com")) == "every_row"
+
+
+@pytest.mark.parametrize("fields", [
+    {"profile_full_name": "Jane Example"},
+    {"contact_full_name": "Jane Example"},
+    {"contact_first_name": "Jane", "contact_last_name": "Example"},
+])
+def test_a_name_key_with_a_prefix_names_the_row(fields):
+    names = list(fields.values())
+    answer = [{**fields, "email": "jane@example.com"},
+              {**{k: v.replace("Jane", "Omar") for k, v in fields.items()}, "email": "omar@example.com"}]
+    assert names and _left(answer, _email("jane@example.com")) == answer[1:]
+
+
+@pytest.mark.parametrize("row, other", [
+    ({"value": "jane@example.com", "first_name": None, "last_name": None},
+     {"value": "omar@example.com", "first_name": "Omar", "last_name": "Example"}),
+    ({"email": "jane@example.com", "name": "Jane"}, OMAR),
+    ({"email": "jane@example.com", "name": "王小明"}, OMAR),
+])
+def test_a_nameless_row_in_a_list_that_names_people_is_cut(row, other):
+    answer = {"emails": [row, other]}
+    assert _left(answer, _email("jane@example.com")) == {"emails": [other]}
+
+
+def test_rows_that_all_name_the_listed_person_are_one_person():
+    answer = {"people": [JANE, {**JANE, "email": "j2@example.com"}]}
+    assert _why(answer, _email("jane@example.com"), _email("j2@example.com")) == "one_person"
+
+
+@pytest.mark.parametrize("row", [
+    {"company_display_name": "Acme Widgets"},
+    {"org_full_name": "Acme Widgets"},
+    {"page_display_name": "Acme Widgets"},
+    {"account_display_name": "Acme Widgets"},
+    {"channel_display_name": "Acme Widgets"},
+    {"companyFullName": "Acme Widgets"},
+    {"company": {"display_name": "Acme Widgets"}},
+])
+def test_a_company_or_page_name_key_names_no_person(row):
+    answer = [{**row, "email": "jane@example.com"}, {**row, "email": "omar@example.com"}]
+    assert _why(answer, _email("jane@example.com")) == "no_name"
+
+
+def test_a_numeric_id_key_is_no_phone():
+    answer = {"by_id": {"4155550100": {"full_name": "Jane Example"}, "4155550199": {"full_name": "Omar Example"}}}
+    assert not any(kind == "phone" for kind, _ in answers.sure_identifiers(_text(answer), own_only=True))
+    assert _remove(answer, ("phone", PHONE)).text == _text(answer)

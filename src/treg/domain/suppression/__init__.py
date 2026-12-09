@@ -287,7 +287,7 @@ def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0) -> set[tup
             except (ValueError, RecursionError):
                 pass
             else:
-                out |= _scan(json_leaves(root, path), slug_fields, depth + 1)
+                out |= _scan(json_leaves(root, path, keys=True), slug_fields, depth + 1)
                 continue
         by_path.setdefault(path, {})[value] = None
     texts: tuple[list[str], list[str]] = ([], [])
@@ -378,7 +378,7 @@ def _body_identifiers(body: bytes, content_type: str,
             root = loads(text)
         except (ValueError, RecursionError):
             return identifiers(unescape(text))
-        return _scan(json_leaves(root), slug_fields, 1)
+        return _scan(json_leaves(root, keys=True), slug_fields, 1)
     return identifiers(unescape(text))
 
 

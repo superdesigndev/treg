@@ -24,6 +24,12 @@ _SUBJECT_WORDS = frozenset({"entity", "entities", "person", "persons", "people",
                             "record"})
 
 _NAME_KEYS = ("fullname", "firstname", "lastname", "displayname", "personname")
+# Words before a name key that say the name is a person's: `contact_full_name`, not `page_display_name`.
+_PERSON_PREFIX = frozenset({
+    "profile", "contact", "person", "user", "member", "lead", "owner", "author", "sender", "recipient",
+    "candidate", "employee", "prospect", "creator", "speaker", "attendee", "applicant", "customer", "primary",
+    "legal", "preferred"})
+_NAME_PARTS = frozenset({"full", "first", "last", "display", "person", "name"})
 _MAYBE_NAME_KEYS = ("name", "author")  # may also name a company, a site or a contact label
 _HALF = re.compile(r"(.*)(?:first|last|given|family)name")
 _LABELS = frozenset({"work", "home", "personal", "business", "office", "email", "phone", "mobile",
@@ -93,14 +99,14 @@ class People:
     def __init__(self, spend: Callable[[int], None]) -> None:
         self._spend = spend
         self._own: dict[tuple[int, bool], set[Words]] = {}
-        self._about: dict[int, bool] = {}
+        self._about: dict[tuple[int, int], bool] = {}
         self._others: dict[tuple[int, int], bool] = {}
 
     def _is_name(self, key: str, value: str, *, loose: bool, under: bool = False) -> bool:
         """Whether the string `value` under `key` names a person. `under`: an object above it is a
         company's, a place's or a job's."""
         folded = field_key(key)
-        sure = folded in _NAME_KEYS
+        sure = folded in _NAME_KEYS or folded.endswith(_NAME_KEYS) and key_words(key) - _NAME_PARTS <= _PERSON_PREFIX
         maybe = folded in _MAYBE_NAME_KEYS
         wider = loose and (folded.endswith(_NAME_KEYS) or _HALF.fullmatch(folded) is not None)
         if not (sure or maybe or wider) or len(value) > _NAME_MAX or not any(map(str.isalpha, value)):
@@ -111,15 +117,16 @@ class People:
             return False
         return sure or loose or len(value.split()) > 1
 
-    def _objects(self, value: object, *, loose: bool) -> Iterator[tuple[JsonObject, bool, bool]]:
+    def _objects(self, value: object, *, loose: bool, rows: object = None) -> Iterator[tuple[JsonObject, bool, bool]]:
         """(object, is the value of a name field, is under a company, place or job) for `value` and the
-        objects inside it that are in no list. Loose also opens a list of one, and goes under a company."""
+        objects inside it that are in no list and not in the object of rows `rows`. Loose also opens a
+        list of one, and goes under a company."""
         stack = [(value, False, False)]
         while stack:
             item, is_name, under = stack.pop()
             while loose and isinstance(item, list) and not isinstance(item, JsonObject) and len(item) == 1:
                 item = item[0]
-            if not isinstance(item, JsonObject) or (loose and self._about.get(id(item)) is False):
+            if not isinstance(item, JsonObject) or item is rows or (loose and self._about.get((id(item), 0)) is False):
                 continue
             self._spend(len(item))
             yield item, is_name, under
@@ -180,14 +187,17 @@ class People:
                 stack.extend(item)
         return False
 
-    def about_one(self, container: list) -> bool:
-        """Whether `container`, above a list, names a person in itself or beside the list."""
-        if id(container) not in self._about:
+    def about_one(self, container: list, rows: object = None) -> bool:
+        """Whether `container`, above a list or the object of rows `rows`, names a person in itself or
+        beside it."""
+        known = id(container), id(rows) if rows is not None else 0
+        if known not in self._about:
             beside = [container] if isinstance(container, JsonObject) else container
-            self._about[id(container)] = any(
+            self._about[known] = any(
                 isinstance(value, str) and self._is_name("name" if is_name else key, value, loose=True, under=under)
-                for one in beside for item, is_name, under in self._objects(one, loose=True) for key, value in item)
-        return self._about[id(container)]
+                for one in beside for item, is_name, under in self._objects(one, loose=True, rows=rows)
+                for key, value in item)
+        return self._about[known]
 
     def own(self, item: JsonObject, *, is_name: bool = False) -> set[Words]:
         """The names in an object's own fields, a first and a last name joined."""
@@ -216,6 +226,12 @@ class People:
                 if isinstance(inner, JsonObject) and _name_key(key):
                     found |= self.own(inner, is_name=True)
         return {name for name in found if len(name) > 1} or found
+
+    def one_name(self, rows: list) -> bool:
+        """Whether every row names someone, and all by the same name."""
+        found = [self.all(row) for row in rows]
+        return all(found) and all(any(_same(name, mine) for name in names for mine in found[0])
+                                  for names in found[1:])
 
     def other(self, row: JsonObject, item: JsonObject) -> bool:
         """Whether `item`, an object inside `row`, names someone `row` does not."""
