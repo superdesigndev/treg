@@ -3058,6 +3058,31 @@ BRAVESEARCH = OAuthProvider(
     probe_path="/v1/web/search?q=example.com&count=1",
 )
 
+NAMINGFOX = OAuthProvider(
+    service="namingfox",
+    display_name="NamingFox",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="nf_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://namingfox.com/account",
+    setup_action_label="Get your NamingFox API key",
+    setup_steps=(
+        "Sign in to NamingFox and open Account.",
+        "Create an API key and copy it (it is shown once).",
+    ),
+    setup_note="A search holds 1 credit per name asked for and keeps 1 per name delivered; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Domain names written for a product description, checked against the registry and scored with reasons.",
+    base_url="https://api.namingfox.com/v1",
+    docs_url="https://namingfox.com/docs",
+    probe_path="/account",  # free; an invalid key gets 401 bad_key here
+)
+
 LOCALFALCON = OAuthProvider(
     service="localfalcon", display_name="Local Falcon", auth_kind="key",
     token_label="API key", token_placeholder="your Local Falcon API key",
@@ -4838,7 +4863,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, NAMINGFOX,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,

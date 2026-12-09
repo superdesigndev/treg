@@ -1,0 +1,89 @@
+provider: namingfox
+source:
+  docs: https://namingfox.com/docs
+  openapi: https://api.namingfox.com/v1/openapi.json
+  curated: '2026-12-09'
+limits: "Per IP: 120 requests and 20 POSTs a minute. Per key: 30 searches started an hour, 120 GET requests a minute. Per account: 3 running searches, 5 searches that find no names a day."
+pricing_url: https://namingfox.com/pricing
+proposed_capabilities:
+  web.domain_names.search: "Find unregistered domain names for a product description"
+  web.domain_names.search.status: "Poll a domain-name search"
+proposed_people_data:
+  web.domain_names.search: false
+  web.domain_names.search.status: false
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api.namingfox.com/v1/packs', checked: '2026-12-09', confidence: documented}
+endpoints:
+  - id: namingfox.web.domain_names.search
+    added: '2026-12-09'
+    capability: web.domain_names.search
+    platform: web
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /searches
+    resource_ownership:
+      produces: [{kind: single, path: id}]
+    name: "Find domain names for a description"
+    summary: "Start a search for domain names that fit a product description: names written for it, checked against the registry, scored 1 to 10 with reasons"
+    note: "Answers 202 with a search id at once; the search runs 2 to 9 minutes. Poll namingfox.web.domain_names.search.status until status is not running."
+    async:
+      id_from: id
+      poll:
+        endpoint: namingfox.web.domain_names.search.status
+        param: {in: pathParams, name: search_id}
+      status:
+        path: status
+        progress: [running]
+        success: [done]
+        failure: [failed]
+      result: {path: names}
+      interval: 30
+      max_age: 1200
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: true, maxLength: 100, note: "unique per search, letters, digits and _ . : -; a retry with the same key and body returns the first search and is not charged twice; without it the API answers 400 idempotency_key_required", example: "treg-search-2026-12-09-1"}
+      body:
+        description: {type: string, required: true, minLength: 10, maxLength: 600, note: "what the website or product does, in plain words", example: "A booking app for dog walkers in small towns."}
+        rules:
+          type: object
+          required: false
+          note: "every field is optional"
+          properties:
+            tlds: {type: array, items: {type: string}, required: false, note: "1 to 4 endings, best first, from com, io, ai, co, app, dev, net, org; default [com]. A name is kept on the first ending with no registration record.", example: ["com"]}
+            max_words: {type: integer, required: false, min: 1, max: 3, default: 2, note: "most words in a name, counted the way a reader sees them", example: 2}
+            words: {type: string, required: false, enum: [very_easy, easy, common, any], default: easy, note: "how common every word must be", example: "easy"}
+            min_score: {type: number, required: false, min: 7.0, max: 9.0, default: 8.5, note: "lowest score a delivered name has, on a 1 to 10 scale", example: 8.5}
+            target: {type: integer, required: false, min: 1, max: 20, default: 10, note: "names wanted; 1 credit is held per name and only names delivered are kept", example: 1}
+      bodyType: json
+    test_request:
+      body:
+        description: "A booking app for dog walkers in small towns."
+        rules: {target: 1}
+      bodyType: json
+    price: {value: '1.90', currency: USD, per: 1, unit: result, note: "per name delivered; a search that finds fewer names than asked returns the rest of the hold, and one that finds none costs nothing"}
+    reserve: {rows: {param: body.rules.target, default: {value: 10, source: docs}, max: 20}}
+    docs_url: https://namingfox.com/docs
+
+  - id: namingfox.web.domain_names.search.status
+    added: '2026-12-09'
+    capability: web.domain_names.search.status
+    platform: web
+    scope: any_account
+    people_data: false
+    kind: utility
+    method: GET
+    path: /searches/{search_id}
+    resource_ownership:
+      requires: {kind: single, param: search_id}
+    name: "Get a domain-name search"
+    summary: "Read a search's status, progress and results: each name with its score, reasons, registry verdict, other endings and an estimated value"
+    note: "registry: 'no record' means no registration record was found; confirm at a registrar before buying, as premium or reserved names can still be refused."
+    input:
+      pathParams:
+        search_id: {type: string, required: true, note: "the id from namingfox.web.domain_names.search", example: "cWoxgAVoOxHm"}
+    test_request:
+      pathParams: {search_id: "cWoxgAVoOxHm"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: [{path: response.status, op: equals, value: done}, {path: response.names, op: empty}]}
+    docs_url: https://namingfox.com/docs
