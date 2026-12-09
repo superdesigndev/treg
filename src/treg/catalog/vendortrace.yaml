@@ -16,7 +16,7 @@ endpoints:
     method: GET
     path: /v1/stack
     name: Get company signals by domain
-    summary: "Enrich a domain with technology, hiring, trust and marketing signals. Vendor detections include source evidence."
+    summary: "Enrich a B2B domain with tech stack, AI search crawlability (OAI-SearchBot, Claude-SearchBot, PerplexityBot, Cloudflare AI Crawl Control, llms.txt, JS-only SPA), Trust Center (Vanta, Drata, SafeBase, SOC 2), hiring, pricing/SSO motion, paid ad tags, and status/changelog velocity."
     people_data: false
     input:
       queryParams:
@@ -38,7 +38,7 @@ endpoints:
     path: /v1/discover/count
     kind: utility
     name: Count matching companies
-    summary: "Count companies matching technology, hiring, trust, and marketing filters before retrieving results."
+    summary: "Free preflight count of B2B companies matching AI search crawlability, Cloudflare AI Crawl Control, Trust Center (Vanta/Drata/SafeBase), tech stack, hiring, Enterprise/SSO pricing, paid ad tags, status page, or changelog velocity filters."
     people_data: false
     input:
       queryParams: &discovery_filters
@@ -54,6 +54,13 @@ endpoints:
         has_google_ads: {type: boolean, note: Google advertising tag present, example: true}
         has_comparison_pages: {type: boolean, example: true}
         blocks_ai_search_bots: {type: boolean, example: true}
+        cloudflare_ai_crawl_control: {type: boolean, example: true}
+        x_robots_tag_noai: {type: boolean, example: true}
+        has_status_page: {type: boolean, example: true}
+        status_page_provider: {type: string, example: Statuspage.io}
+        has_changelog: {type: boolean, example: true}
+        shipping_velocity: {type: string, enum: [active, moderate, stagnant, unknown], example: active}
+        min_b2b_saas_confidence: {type: integer, min: 0, max: 100, example: 60}
     test_request:
       queryParams: {uses_ai: true}
     price: {value: '0', currency: USD, unit: call}
@@ -67,7 +74,7 @@ endpoints:
     method: GET
     path: /v1/discover
     name: Find companies by public signals
-    summary: "Find indexed companies by combining technology, hiring, trust, pricing and marketing signals."
+    summary: "Search B2B companies by AI search bot blocks (OAI-SearchBot, PerplexityBot), Cloudflare AI Crawl Control, Trust Center (Vanta, Drata, SafeBase), tech stack, hiring triggers, Enterprise/SSO pricing motion, paid ad tags, comparison pages, and status/changelog velocity."
     people_data: false
     input:
       queryParams:
@@ -88,7 +95,7 @@ endpoints:
     method: GET
     path: /v1/funding
     name: Find recent technology funding filings
-    summary: "Browse recent SEC Form D filings for operating technology businesses and review the reported offering amounts."
+    summary: "Browse recent SEC Form D funding filings for operating technology businesses with offering amounts, sold capital, and verified B2B domain enrichment."
     people_data: true
     input:
       queryParams:

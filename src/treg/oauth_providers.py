@@ -2761,7 +2761,7 @@ VENDORTRACE = OAuthProvider(
     setup_note="Discovery counts are free. Resolved domains and non-empty discovery and funding queries use credits.",
     auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
     category="Enrichment",
-    summary="Find B2B companies and enrich domains with public company signals.",
+    summary="B2B company signals: AI search crawlability (OAI-SearchBot/PerplexityBot/llms.txt), Trust Centers (Vanta/Drata), tech stack, pricing/SSO, hiring, and SEC funding.",
     base_url="https://vendortrace.dev",
     docs_url="https://vendortrace.dev/docs",
     probe_path="/v1/auth/check",
