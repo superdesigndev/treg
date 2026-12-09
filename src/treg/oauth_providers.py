@@ -4147,6 +4147,32 @@ ATLY = OAuthProvider(
 )
 
 
+ZILLODATA = OAuthProvider(
+    service="zillodata",
+    display_name="ZilloData",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ZilloData API key (zdk_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://zillodata.com/console/keys/",
+    setup_action_label="Get a ZilloData API key",
+    setup_steps=(
+        "Sign up at zillodata.com (100 free credits, no card) and open Console, then API keys.",
+        "Create a key and copy it; it starts with zdk_.",
+    ),
+    setup_note="Billed in credits: 1 per record for most calls, 3 for a lookup by street address. A lookup that finds no home still costs 1 credit; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="US homes listed on Zillow: property records, Zestimates, price and tax history, schools, map-area listing search and rental deal analysis.",
+    base_url="https://api.zillodata.com/v1",
+    docs_url="https://zillodata.com/llms.txt",
+    probe_path="/me",  # free; a bad key gets HTTP 401 invalid_api_key
+)
+
+
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
     display_name="influencers.club",
@@ -4845,6 +4871,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Real estate: US property and listing data
+        ZILLODATA,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,

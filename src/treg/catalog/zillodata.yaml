@@ -1,0 +1,330 @@
+provider: zillodata
+source:
+  docs: https://zillodata.com/llms.txt
+  openapi: https://zillodata.com/openapi.json
+  curated: '2026-12-09'
+limits: "Requests a minute per key by plan: Free 20, Monthly 200, Annual 300. Out of credits answers 402 out_of_credits; over the limit answers 429 rate_limited."
+pricing_url: https://zillodata.com/pricing/
+proposed_capabilities:
+  zillow.property.detail: One Zillow home
+  zillow.property.zestimate: "Get a Zillow home's Zestimate and rent Zestimate"
+  zillow.property.price_history: "Get a Zillow home's listing and sale price history"
+  zillow.property.tax_history: "Get a Zillow home's property tax history"
+  zillow.property.photos: "List the photos of a Zillow home"
+  zillow.property.schools: "List the schools near a Zillow home"
+  zillow.property.agent: "Get the listing agent and brokerage of a Zillow home"
+  zillow.property.nearby: "List the homes near a Zillow home"
+  zillow.search.listings: "Search Zillow listings for sale, for rent or sold in a map area"
+  zillow.building.units: "List the units in a Zillow apartment, condo or community building"
+  zillow.property.rental_analysis: "Analyze a Zillow home as a rental: cash flow, cap rate and cash-on-cash"
+  zillow.search.rental_deals: "Rank an area's Zillow listings by rental cash flow"
+proposed_people_data:
+  zillow.property.agent: true
+defaults:
+  provenance: {source: observed, source_url: 'https://zillodata.com/pricing/', checked: '2026-12-09', confidence: verified}
+  # Every billed answer states its charge in X-Credits-Charged. A completed lookup that finds no
+  # home (404 not_found) still costs 1 credit; rejected requests, timeouts and upstream errors are free.
+  settle: {reported: {header: x-credits-charged, unit: credit, missing: 0}}
+  bill: {miss: charged}
+endpoints:
+  - id: zillodata.zillow.property.detail
+    added: '2026-12-09'
+    capability: zillow.property.detail
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/{zpid}
+    name: "Zillow home by zpid"
+    summary: "Get one Zillow home's full record by zpid: status, price, Zestimate and rent Zestimate, address, beds, baths, living area, lot, year built, price and tax history, schools, photos and listing agent"
+    input:
+      pathParams:
+        zpid: {type: string, required: true, note: "numeric Zillow property id, the digits before _zpid in a home page URL", example: "29437674"}
+      queryParams:
+        fields: {type: string, required: false, note: "comma-separated fields to keep; dots for nested fields, [n] for an array item", example: "zpid,price,zestimate,address.city"}
+    test_request:
+      pathParams: {zpid: "29437674"}
+      queryParams: {fields: "zpid,price,zestimate,address"}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: "a lookup that finds no home costs 1 credit"}
+    miss: {status: [404], means: "no Zillow home for this zpid"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.property.detail.by_url
+    added: '2026-12-09'
+    capability: zillow.property.detail
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/by-url
+    name: "Zillow home by page URL"
+    summary: "Get the full record of the home at a Zillow page URL (/homedetails/, /b/, /community/, /apartments/), or every unit of a building as separate records"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "full https://www.zillow.com page URL", example: "https://www.zillow.com/homedetails/12572-Wethersby-Way-Austin-TX-78753/29437674_zpid/"}
+        status: {type: string, required: false, enum: [FOR_SALE, RECENTLY_SOLD, FOR_RENT], default: FOR_SALE, note: "which version of the listing to return", example: "FOR_SALE"}
+        extract_units: {type: string, required: false, enum: [disabled, all, for_sale, recently_sold, for_rent, off_market], default: disabled, note: "for a building URL, which units to return as separate records, 1 credit each", example: "disabled"}
+        fields: {type: string, required: false, note: "comma-separated fields to keep", example: "zpid,price,bedrooms,address.city"}
+    test_request:
+      queryParams: {url: "https://www.zillow.com/homedetails/12572-Wethersby-Way-Austin-TX-78753/29437674_zpid/", fields: "zpid,price,zestimate,address"}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: "1 credit per record returned; a lookup that finds no home costs 1 credit"}
+    miss: {status: [404], means: "no Zillow home at this URL"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.property.detail.by_address
+    added: '2026-12-09'
+    capability: zillow.property.detail
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/by-address
+    name: "Zillow home by street address"
+    summary: "Match a full US street address to a Zillow home and return its full record"
+    note: "Costs 3 credits; with a known zpid, zillodata.zillow.property.detail costs 1."
+    input:
+      queryParams:
+        address: {type: string, required: true, minLength: 6, note: "street, city, state and ZIP", example: "12572 Wethersby Way, Austin, TX 78753"}
+        status: {type: string, required: false, enum: [FOR_SALE, RECENTLY_SOLD, FOR_RENT], default: FOR_SALE, example: "FOR_SALE"}
+        fields: {type: string, required: false, note: "comma-separated fields to keep", example: "zpid,price,address"}
+    test_request:
+      queryParams: {address: "12572 Wethersby Way, Austin, TX 78753", fields: "zpid,price,zestimate,address"}
+    price: {value: '3', currency: credit, per: 1, unit: record}
+    miss: {status: [404], means: "no Zillow home matches this address"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.property.zestimate
+    added: '2026-12-09'
+    capability: zillow.property.zestimate
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/{zpid}/zestimate
+    name: "Zestimate of a Zillow home"
+    summary: "Get a Zillow home's Zestimate, rent Zestimate, tax assessed value and last sold price"
+    input:
+      pathParams:
+        zpid: {type: string, required: true, note: "numeric Zillow property id", example: "29437674"}
+    test_request:
+      pathParams: {zpid: "29437674"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no Zillow home for this zpid"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.property.price_history
+    added: '2026-12-09'
+    capability: zillow.property.price_history
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/{zpid}/price-history
+    name: "Price history of a Zillow home"
+    summary: "Get a Zillow home's listing, sale and price-change events, newest first, with date, event, price and change rate"
+    input:
+      pathParams:
+        zpid: {type: string, required: true, note: "numeric Zillow property id", example: "29437674"}
+    test_request:
+      pathParams: {zpid: "29437674"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no Zillow home for this zpid"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.property.tax_history
+    added: '2026-12-09'
+    capability: zillow.property.tax_history
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/{zpid}/tax-history
+    name: "Tax history of a Zillow home"
+    summary: "Get a Zillow home's yearly property tax paid and assessed value"
+    input:
+      pathParams:
+        zpid: {type: string, required: true, note: "numeric Zillow property id", example: "29437674"}
+    test_request:
+      pathParams: {zpid: "29437674"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no Zillow home for this zpid"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.property.photos
+    added: '2026-12-09'
+    capability: zillow.property.photos
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/{zpid}/photos
+    name: "Photos of a Zillow home"
+    summary: "List a Zillow home's listing photo URLs"
+    input:
+      pathParams:
+        zpid: {type: string, required: true, note: "numeric Zillow property id", example: "29437674"}
+    test_request:
+      pathParams: {zpid: "29437674"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no Zillow home for this zpid"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.property.schools
+    added: '2026-12-09'
+    capability: zillow.property.schools
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/{zpid}/schools
+    name: "Schools near a Zillow home"
+    summary: "List the schools assigned to or near a Zillow home, with level, grades, rating and distance"
+    input:
+      pathParams:
+        zpid: {type: string, required: true, note: "numeric Zillow property id", example: "29437674"}
+    test_request:
+      pathParams: {zpid: "29437674"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no Zillow home for this zpid"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.property.agent
+    added: '2026-12-09'
+    capability: zillow.property.agent
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/{zpid}/agent
+    name: "Listing agent of a Zillow home"
+    summary: "Get the listing agent and brokerage of a Zillow home: names, phone numbers and license as the listing shows them"
+    people_data: true
+    input:
+      pathParams:
+        zpid: {type: string, required: true, note: "numeric Zillow property id", example: "29437674"}
+    test_request:
+      pathParams: {zpid: "29437674"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no Zillow home for this zpid"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.property.nearby
+    added: '2026-12-09'
+    capability: zillow.property.nearby
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /properties/{zpid}/nearby
+    name: "Homes near a Zillow home"
+    summary: "List the homes Zillow shows near a home, with zpid, price, beds, baths and address"
+    input:
+      pathParams:
+        zpid: {type: string, required: true, note: "numeric Zillow property id", example: "29437674"}
+    test_request:
+      pathParams: {zpid: "29437674"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no Zillow home for this zpid"}
+    docs_url: https://zillodata.com/api/properties/
+
+  - id: zillodata.zillow.search.listings
+    added: '2026-12-09'
+    capability: zillow.search.listings
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /listings
+    name: "Search Zillow listings in a map area"
+    summary: "Search Zillow listings for sale, for rent or recently sold inside a bounding box, filtered by price, beds, baths, size, year built, home type and days listed"
+    input:
+      queryParams:
+        bbox: {type: string, required: true, note: "west,south,east,north", example: "-97.75,30.26,-97.73,30.28"}
+        status: {type: string, required: false, enum: [for_sale, for_rent, sold], default: for_sale, example: "for_sale"}
+        price_min: {type: integer, required: false, note: "USD; monthly rent for rentals", example: 200000}
+        price_max: {type: integer, required: false, note: "USD; monthly rent for rentals", example: 600000}
+        beds_min: {type: integer, required: false, example: 2}
+        beds_max: {type: integer, required: false, example: 4}
+        baths_min: {type: integer, required: false, example: 1}
+        baths_max: {type: integer, required: false, example: 3}
+        sqft_min: {type: integer, required: false, example: 800}
+        sqft_max: {type: integer, required: false, example: 3000}
+        year_built_min: {type: integer, required: false, example: 1990}
+        year_built_max: {type: integer, required: false, example: 2024}
+        home_types: {type: string, required: false, note: "comma-separated: house, condo, townhouse, multi_family, manufactured, lot, apartment", example: "house,townhouse"}
+        days_on_zillow: {type: string, required: false, enum: ['1', '7', '14', '30', '90', 6m, 12m, 24m, 36m], example: "30"}
+        max_items: {type: integer, required: false, min: 1, max: 50, default: 50, example: 1}
+    test_request:
+      queryParams: {bbox: "-97.75,30.26,-97.73,30.28", status: for_sale, max_items: 1}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "minimum 1 credit"}
+    reserve: {rows: {param: query.max_items, default: {value: 50, source: docs}, max: 50}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://zillodata.com/api/listings/
+
+  - id: zillodata.zillow.building.units
+    added: '2026-12-09'
+    capability: zillow.building.units
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /buildings/by-url
+    name: "Units in a Zillow building"
+    summary: "List every unit of a Zillow apartment, condo or community building from its page URL, each with price, beds, baths, size and status"
+    note: "The first entry can be the building itself, without a unitNumber."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "building page URL with a /b/, /apartments/ or /community/ path", example: "https://www.zillow.com/apartments/austin-tx/the-catherine/5Yy9YN/"}
+        include_units: {type: string, required: false, enum: [all, for_sale, for_rent, recently_sold, off_market], default: all, example: "for_rent"}
+    test_request:
+      queryParams: {url: "https://www.zillow.com/apartments/austin-tx/the-catherine/5Yy9YN/", include_units: for_sale}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: "1 credit per unit returned, minimum 1"}
+    # A URL that is not a building, or a building with no units of that status, answers 200 with no units.
+    miss: {when: {path: response.data.units, op: empty}}
+    docs_url: https://zillodata.com/api/buildings/
+
+  - id: zillodata.zillow.property.rental_analysis
+    added: '2026-12-09'
+    capability: zillow.property.rental_analysis
+    platform: zillow
+    scope: any_account
+    method: GET
+    path: /deals/analyze
+    name: "Rental analysis of a Zillow home"
+    summary: "Analyze one Zillow home as a rental: line-item monthly costs, cash flow, cap rate, cash-on-cash, DSCR, breakeven rent, max price, stress tests and a rent check against nearby rentals, each input with its source"
+    input:
+      queryParams:
+        home: {type: string, required: true, note: "a zpid, a Zillow home page URL or a full street address (7 credits by address)", example: "29437674"}
+        price: {type: number, required: false, note: "purchase price in USD; default the asking price", example: 400000}
+        rent: {type: number, required: false, note: "monthly rent; default the rent Zestimate", example: 2400}
+        down_pct: {type: number, required: false, min: 0, max: 100, default: 25, example: 25}
+        rate_pct: {type: number, required: false, min: 0, max: 25, note: "mortgage rate; default the listing's 30-year rate plus 0.5, else 6.75", example: 6.75}
+        term_years: {type: number, required: false, min: 1, max: 40, default: 30, example: 30}
+        rehab: {type: number, required: false, default: 0, note: "up-front repair budget in USD", example: 0}
+        hoa_monthly: {type: number, required: false, example: 0}
+        vacancy_pct: {type: number, required: false, default: 5, example: 5}
+        management_pct: {type: number, required: false, default: 8, note: "0 to self-manage", example: 8}
+        target_coc_pct: {type: number, required: false, default: 8, note: "cash-on-cash return the max price is solved for", example: 8}
+    test_request:
+      queryParams: {home: "29437674"}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "7 credits when home is a street address; a 404 and a 422 rent_unavailable or price_unavailable are free"}
+    bill: null
+    miss: {status: [404], means: "no Zillow home for this input"}
+    docs_url: https://zillodata.com/api/deals/
+
+  - id: zillodata.zillow.search.rental_deals
+    added: '2026-12-09'
+    capability: zillow.search.rental_deals
+    platform: zillow
+    scope: any_account
+    method: POST
+    path: /deals/screen
+    name: "Screen an area's Zillow listings for rental cash flow"
+    summary: "Rank every for-sale Zillow listing in a map area by rental cash flow, each with cap rate, cash-on-cash and a pass or fail against your criteria"
+    note: "Send bbox or search_url. Tax and insurance are state averages: run zillodata.zillow.property.rental_analysis on the shortlist for local figures."
+    input:
+      body:
+        bbox: {type: string, required: false, note: "west,south,east,north; or send search_url", example: "-81.80,41.43,-81.70,41.48"}
+        search_url: {type: string, required: false, note: "a Zillow search URL containing searchQueryState", example: "https://www.zillow.com/cleveland-oh/"}
+        filters: {type: object, required: false, note: "price_min, price_max, beds_min, beds_max, baths_min, baths_max, sqft_min, sqft_max, year_built_min, year_built_max, home_types (array), days_on_zillow", example: {price_max: 250000, beds_min: 3}}
+        max_items: {type: integer, required: false, min: 1, max: 100, default: 40, example: 20}
+        assumptions: {type: object, required: false, note: "any zillodata.zillow.property.rental_analysis parameter except price and rent", example: {down_pct: 25}}
+        criteria: {type: object, required: false, note: "min_cash_flow (default 0), min_cash_on_cash_pct, min_dscr, min_rent_gap_pct", example: {min_cash_flow: 100}}
+        rent_check: {type: boolean, required: false, default: true, note: "cross-check rents against rentals nearby, 1 credit per rental row read", example: true}
+        rent_comps: {type: integer, required: false, min: 3, max: 50, note: "rental rows read for the rent check; default max_items, clamped to 10-30", example: 10}
+        sort: {type: string, required: false, enum: [rent_gap, cash_flow, cash_on_cash, cap_rate], default: rent_gap, example: "cash_flow"}
+        only_passing: {type: boolean, required: false, default: false, example: false}
+    test_request:
+      body: {bbox: "-81.80,41.43,-81.70,41.48", max_items: 1, rent_check: false}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "plus 1 credit per rental row read when rent_check is on"}
+    reserve: {rows: {param: body.max_items, default: {value: 40, source: docs}, max: 100}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://zillodata.com/api/deals/
