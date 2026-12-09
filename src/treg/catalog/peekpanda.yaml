@@ -1,0 +1,373 @@
+# PeekPanda public REST API v1 listing for treg.
+# Every authenticated call counts 1 toward the subscriber's daily API + MCP allowance
+# (Peek: $59/mo for 30 calls/day = 900 calls/30-day month -> $0.0656/call;
+# Panda: $99/mo for 1,000 calls/day = 30,000 calls/30-day month -> $0.0033/call).
+# Empty search results and 404 misses after auth still count 1 daily call.
+provider: peekpanda
+source:
+  docs: https://peekpanda.com/docs/api-reference
+  openapi: null
+  curated: '2026-12-09'
+limits: "60 read requests/minute and 10 write requests/minute per key; daily API + MCP call cap is 30/day on Peek ($59/mo) and 1,000/day on Panda ($99/mo), reset at 00:00 UTC."
+pricing_url: https://peekpanda.com/pricing
+proposed_capabilities:
+  app-store.app.detail: "One app on Apple's App Store"
+  app-store.app.dossier: "Get a full iOS app competitor case file with listing, ads, ASO, estimates, ranks, and organic posts"
+  app-store.app.similar: "Find similar iOS competitor apps with match reasons and paid-ad activity"
+  app-store.app.compare: "Compare 2 to 10 iOS apps side by side with ratings, download, and revenue estimates"
+  app-store.app.estimates: "Get worldwide monthly download and revenue estimate history for an iOS app"
+  app-store.app.aso: "Get an iOS app's US App Store ranking keywords, popularity scores, difficulty, and rivals"
+  app-store.app.technology: "Get an iOS app's detected SDKs, ad networks, and 90-day best chart ranks"
+  app-store.developer.detail: "Get an iOS App Store developer's portfolio, download and revenue totals, and paid-ad counts"
+  app-store.charts.list: "List Apple App Store top charts across storefronts and categories with movers and estimates"
+  app-store.keyword.detail: "Explore a US App Store search keyword with ranking apps, difficulty, popularity, and hints"
+  ads.search: "Search or list live ads across platforms, with processed ad text"
+  ads.detail: "Get one ad's processed detail"
+  ads.market.intelligence: "Get paid-ad market intelligence with top advertisers, survival curves, longevity, and cadence"
+  ugc.viral_posts.search: "Search curated viral short-form posts across TikTok, Instagram, Threads, and YouTube"
+defaults:
+  provenance: {source: docs, source_url: 'https://peekpanda.com/pricing', checked: '2026-12-09', confidence: documented}
+  price: {value: '0.0656', currency: USD, per: 1, unit: call, note: "entry Peek subscription ($59/mo, daily cap of 30); Panda ($99/mo) raises the daily cap to 1,000 ($0.0033 each)"}
+  bill: {miss: charged}
+endpoints:
+  - id: peekpanda.app-store.search.apps
+    added: '2026-12-09'
+    capability: app-store.search.apps
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /competitors
+    name: "Search iOS app catalogue"
+    summary: "Search 81,000+ stored iOS App Store listings by keyword or category with ratings, estimates, and ad signals"
+    people_data: false
+    input:
+      queryParams:
+        search: {type: string, required: false, maxLength: 120, note: "App name or keyword search", example: "Cal AI"}
+        category: {type: string, required: false, minLength: 1, maxLength: 120, note: "App Store category filter", example: "Health & Fitness"}
+        platform: {type: string, required: false, enum: [ios], default: ios, example: "ios"}
+        cursor: {type: string, required: false, maxLength: 1024, note: "Pagination cursor from pagination.nextCursor"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 24, example: 1}
+    test_request:
+      queryParams: {search: "Cal AI", limit: 1}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://peekpanda.com/docs/search-competitors
+
+  - id: peekpanda.app-store.app.detail
+    added: '2026-12-09'
+    capability: app-store.app.detail
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /competitors/ios/{storeId}
+    name: "Get an iOS app listing"
+    summary: "Read one stored iOS App Store listing with store metadata, current facts, and in-app purchase tiers"
+    people_data: false
+    input:
+      pathParams:
+        storeId: {type: string, required: true, note: "Numeric Apple App Store ID", example: "6480417616"}
+    test_request:
+      pathParams: {storeId: "6480417616"}
+    miss: {status: [404], means: "no iOS app with this storeId in the catalogue"}
+    docs_url: https://peekpanda.com/docs/get-competitor
+
+  - id: peekpanda.app-store.app.dossier
+    added: '2026-12-09'
+    capability: app-store.app.dossier
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /competitors/ios/{storeId}/case-file
+    name: "Get iOS app competitor case file"
+    summary: "Read a complete single-call dossier for one iOS app: listing, paid ads, ASO, estimates, chart ranks, screenshots, and organic posts"
+    people_data: false
+    input:
+      pathParams:
+        storeId: {type: string, required: true, note: "Numeric Apple App Store ID", example: "6480417616"}
+      queryParams:
+        country: {type: string, required: false, enum: [us, gb, fr, de, br, be, jp, kr, cn, ru], default: us, example: "us"}
+        categoryId: {type: string, required: false, default: "all", note: "all or numeric Apple genre id", example: "all"}
+        chartType: {type: string, required: false, enum: [free, paid, grossing]}
+    test_request:
+      pathParams: {storeId: "6480417616"}
+      queryParams: {country: "us"}
+    miss: {status: [404], means: "no iOS app with this storeId in the catalogue"}
+    docs_url: https://peekpanda.com/docs/get-competitor-case-file
+
+  - id: peekpanda.app-store.app.similar
+    added: '2026-12-09'
+    capability: app-store.app.similar
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /competitors/ios/{storeId}/similar
+    name: "Find similar iOS competitor apps"
+    summary: "Find similar iOS competitor apps with match reasons, shared searches, and optional sorting by paid ad activity"
+    people_data: false
+    input:
+      pathParams:
+        storeId: {type: string, required: true, note: "Numeric Apple App Store ID", example: "6480417616"}
+      queryParams:
+        cursor: {type: string, required: false}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 24, example: 1}
+        fallback: {type: string, required: false, enum: [category, none], default: category}
+        sort: {type: string, required: false, enum: [similarity, paid_activity], default: similarity}
+    test_request:
+      pathParams: {storeId: "6480417616"}
+      queryParams: {limit: 1}
+    miss: {status: [404], means: "no iOS app with this storeId in the catalogue"}
+    docs_url: https://peekpanda.com/docs/get-similar-competitors
+
+  - id: peekpanda.app-store.app.compare
+    added: '2026-12-09'
+    capability: app-store.app.compare
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /competitors/compare
+    name: "Compare iOS apps side by side"
+    summary: "Compare 2 to 10 iOS apps side by side with ratings and worldwide monthly download and revenue estimates"
+    note: "Unknown store IDs are returned in missingStoreIds instead of failing with 404."
+    people_data: false
+    input:
+      queryParams:
+        storeIds: {type: string, required: true, note: "Comma-separated list of 2 to 10 distinct numeric App Store IDs", example: "6480417616,1145935738"}
+    test_request:
+      queryParams: {storeIds: "6480417616,1145935738"}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://peekpanda.com/docs/compare-competitors
+
+  - id: peekpanda.app-store.app.estimates
+    added: '2026-12-09'
+    capability: app-store.app.estimates
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /competitors/ios/{storeId}/estimates/history
+    name: "Get iOS download & revenue history"
+    summary: "Read worldwide monthly download and revenue estimate time series and rating velocity for one iOS app"
+    people_data: false
+    input:
+      pathParams:
+        storeId: {type: string, required: true, note: "Numeric Apple App Store ID", example: "6480417616"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 366, default: 60, example: 5}
+    test_request:
+      pathParams: {storeId: "6480417616"}
+      queryParams: {limit: 5}
+    miss: {status: [404], means: "no iOS app with this storeId in the catalogue"}
+    docs_url: https://peekpanda.com/docs/get-competitor-estimate-history
+
+  - id: peekpanda.app-store.app.aso
+    added: '2026-12-09'
+    capability: app-store.app.aso
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /competitors/ios/{storeId}/aso
+    name: "Get iOS app ASO keywords & rivals"
+    summary: "Read US English App Store keyword rankings, popularity scores, difficulty, rivals, and keyword ideas for one iOS app"
+    people_data: false
+    input:
+      pathParams:
+        storeId: {type: string, required: true, note: "Numeric Apple App Store ID", example: "6480417616"}
+    test_request:
+      pathParams: {storeId: "6480417616"}
+    miss: {status: [404], means: "no iOS app with this storeId in the catalogue"}
+    docs_url: https://peekpanda.com/docs/get-competitor-aso
+
+  - id: peekpanda.app-store.app.technology
+    added: '2026-12-09'
+    capability: app-store.app.technology
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /competitors/ios/{storeId}/technology
+    name: "Get iOS app SDKs & ad networks"
+    summary: "Read detected SDKs, ad networks, attribution trackers, and 90-day best chart ranks for one iOS app"
+    people_data: false
+    input:
+      pathParams:
+        storeId: {type: string, required: true, note: "Numeric Apple App Store ID", example: "6480417616"}
+    test_request:
+      pathParams: {storeId: "6480417616"}
+    miss: {status: [404], means: "no iOS app with this storeId in the catalogue"}
+    docs_url: https://peekpanda.com/docs/get-competitor-technology
+
+  - id: peekpanda.app-store.developer.detail
+    added: '2026-12-09'
+    capability: app-store.developer.detail
+    platform: app-store
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /developers/ios/{developerId}
+    name: "Get iOS developer portfolio"
+    summary: "Read an iOS App Store developer's apps (up to 400), combined download and revenue totals, 90-day history, and paid-ad counts"
+    people_data: false
+    input:
+      pathParams:
+        developerId: {type: string, required: true, note: "Numeric Apple developer ID (1-20 digits)", example: "1738939499"}
+    test_request:
+      pathParams: {developerId: "1738939499"}
+    miss: {status: [404], means: "no iOS developer with this developerId in the catalogue"}
+    docs_url: https://peekpanda.com/docs/get-app-developer
+
+  - id: peekpanda.app-store.charts.list
+    added: '2026-12-09'
+    capability: app-store.charts.list
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /charts
+    name: "List Apple App Store top charts"
+    summary: "Read Apple App Store top free, paid, and grossing charts across 10 storefronts and 44 categories with movers and estimates"
+    people_data: false
+    input:
+      queryParams:
+        country: {type: string, required: false, enum: [us, gb, fr, de, br, be, jp, kr, cn, ru], default: us, example: "us"}
+        categoryId: {type: string, required: false, default: "all", note: "all or numeric Apple genre id", example: "all"}
+        chartType: {type: string, required: false, enum: [free, paid, grossing], default: free, example: "free"}
+        view: {type: string, required: false, enum: [rankings, gainers, losers, new-entrants, new-releases], default: rankings, example: "rankings"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 100, example: 3}
+    test_request:
+      queryParams: {country: "us", chartType: "free", limit: 3}
+    docs_url: https://peekpanda.com/docs/apple-charts
+
+  - id: peekpanda.app-store.keyword.detail
+    added: '2026-12-09'
+    capability: app-store.keyword.detail
+    platform: app-store
+    domain: search
+    scope: any_account
+    method: GET
+    path: /aso/keywords/{query}
+    name: "Explore an App Store keyword"
+    summary: "Inspect a US App Store search keyword with ranking apps, difficulty, popularity estimate, and related search hints"
+    note: "Unseen keywords return 200 with apps empty and isStale true; call POST /v1/aso/keywords/{query}/refresh to queue a snapshot."
+    people_data: false
+    input:
+      pathParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 120, note: "URL-encoded US App Store search keyword", example: "calorie"}
+    test_request:
+      pathParams: {query: "calorie"}
+    miss: {when: {path: response.apps, op: empty}}
+    docs_url: https://peekpanda.com/docs/explore-aso-keyword
+
+  - id: peekpanda.ads.search
+    added: '2026-12-09'
+    capability: ads.search
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /paid-ads
+    name: "Search mobile-app paid ads"
+    summary: "Search Meta and TikTok mobile-app paid-ad creatives with run length, format, reach, and linked App Store metadata"
+    note: "Narrow queries with storeIds, advertiserExternalId, or search; broad unfiltered scans hit the 25-second database timeout (503)."
+    people_data: false
+    input:
+      queryParams:
+        storeIds: {type: string, required: false, note: "Comma-separated numeric iOS App Store IDs (up to 25)", example: "6480417616"}
+        search: {type: string, required: false, maxLength: 120, note: "Text query across ad copy, apps, and advertisers", example: "duolingo"}
+        searchScope: {type: string, required: false, enum: [all, creative, apps, advertisers]}
+        platform: {type: string, required: false, enum: [meta, tiktok], example: "meta"}
+        status: {type: string, required: false, note: "Comma-separated: active, inactive, unknown", example: "active"}
+        advertiser: {type: string, required: false, maxLength: 120}
+        advertiserExternalId: {type: string, required: false, maxLength: 255}
+        category: {type: string, required: false, note: "Canonical category name such as Fitness, Technology, or Food & Cooking"}
+        format: {type: string, required: false, note: "Comma-separated: image, video, carousel, dynamic, unknown"}
+        minRunDays: {type: integer, required: false, enum: [7, 30, 90, 180, 365]}
+        sort: {type: string, required: false, enum: [relevance, balanced, recently_discovered, newest_started, longest_running, most_tested, highest_reported_reach]}
+        limit: {type: integer, required: false, min: 1, max: 40, default: 18, example: 1}
+        cursor: {type: string, required: false}
+    test_request:
+      queryParams: {storeIds: "6480417616", limit: 1}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://peekpanda.com/docs/search-paid-ads
+
+  - id: peekpanda.ads.detail
+    added: '2026-12-09'
+    capability: ads.detail
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /paid-ads/{platform}/{archiveId}
+    name: "Get a mobile-app paid ad"
+    summary: "Read one Meta or TikTok paid ad with matched iOS app, related creatives, stored transcript, and AI creative breakdown"
+    people_data: false
+    input:
+      pathParams:
+        platform: {type: string, required: true, note: "Ad network: meta or tiktok", example: "meta"}
+        archiveId: {type: string, required: true, minLength: 1, maxLength: 255, note: "Ad archive ID from peekpanda.ads.search", example: "1140808995477607"}
+    test_request:
+      pathParams: {platform: "meta", archiveId: "1140808995477607"}
+    miss: {status: [404], means: "no paid ad with this platform and archiveId"}
+    docs_url: https://peekpanda.com/docs/get-paid-ad
+
+  - id: peekpanda.ads.market.intelligence
+    added: '2026-12-09'
+    capability: ads.market.intelligence
+    platform: ads
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /paid-ads/intelligence
+    name: "Get paid-ad market intelligence"
+    summary: "Read aggregate paid-ad rankings, Kaplan-Meier survival curves, longevity bands, weekly launch cadence, formats, and destinations"
+    people_data: false
+    input:
+      queryParams:
+        advertiserExternalId: {type: string, required: false, maxLength: 255}
+        category: {type: string, required: false, note: "Canonical category name such as Fitness or Technology"}
+        platform: {type: string, required: false, enum: [meta, tiktok]}
+        advertiserLimit: {type: integer, required: false, min: 1, max: 400, default: 25, example: 3}
+        cadenceWeeks: {type: integer, required: false, min: 4, max: 52, default: 12, example: 4}
+    test_request:
+      queryParams: {advertiserLimit: 3, cadenceWeeks: 4}
+    docs_url: https://peekpanda.com/docs/paid-ad-intelligence
+
+  - id: peekpanda.ugc.viral_posts.search
+    added: '2026-12-09'
+    capability: ugc.viral_posts.search
+    platform: ugc
+    domain: search
+    scope: any_account
+    method: GET
+    path: /organic
+    name: "Search viral organic app posts"
+    summary: "Search curated high-performing TikTok, Instagram, Threads, and YouTube organic posts linked to mobile apps and brands"
+    note: "slide_texts is null on list results; call GET /v1/organic/{postId} for full slide text. offset + limit is capped at 1,000."
+    people_data: false
+    input:
+      queryParams:
+        q: {type: string, required: false, minLength: 1, maxLength: 200, example: "calorie"}
+        category: {type: string, required: false, note: "Canonical category name such as Fitness, Technology, or Food & Cooking"}
+        business_type: {type: string, required: false, enum: [app, ecommerce, saas, service, affiliate, creator, game, book, other, unclassified], example: "app"}
+        platform: {type: string, required: false, enum: [tiktok, instagram, threads, youtube], example: "tiktok"}
+        content_type: {type: string, required: false, enum: [slideshow, video, mixed]}
+        account: {type: string, required: false, minLength: 1, maxLength: 200}
+        product: {type: string, required: false, minLength: 1, maxLength: 200}
+        store_ids: {type: string, required: false, note: "Comma-separated numeric App Store IDs (up to 100)"}
+        max_slides: {type: integer, required: false, min: 1, max: 100}
+        ad: {type: string, required: false, enum: [ads, likely_or_ads, not_ads]}
+        creator_sponsored: {type: boolean, required: false}
+        language: {type: string, required: false, note: "Comma-separated ISO 639-1 codes, up to 20", example: "en"}
+        published_since: {type: string, format: date, required: false}
+        published_until: {type: string, format: date, required: false}
+        sort: {type: string, required: false, enum: [relevance, newest, latest_posted, most_views, most_likes, most_comments, most_slides]}
+        limit: {type: integer, required: false, min: 1, max: 40, default: 12, example: 1}
+        offset: {type: integer, required: false, min: 0, max: 960, default: 0, example: 0}
+    test_request:
+      queryParams: {q: "calorie", limit: 1}
+    miss: {when: {path: response.posts, op: empty}}
+    docs_url: https://peekpanda.com/docs/search-organic-content

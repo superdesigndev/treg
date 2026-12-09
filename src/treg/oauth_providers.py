@@ -4821,6 +4821,38 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+PEEKPANDA = OAuthProvider(
+    service="peekpanda",
+    display_name="PeekPanda",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="ppa_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://peekpanda.com/account#api-keys",
+    setup_action_label="Get your PeekPanda API key",
+    setup_steps=(
+        "Sign in to PeekPanda (Peek or Panda plan, or $1 3-day trial) and open Account, then API Keys.",
+        "Create an API key and copy the full ppa_live_… token (shown once).",
+    ),
+    setup_note=(
+        "Every authenticated call counts 1 toward your daily API + MCP allowance (30/day on Peek, "
+        "1,000/day on Panda, reset 00:00 UTC). GET /v1/workspaces verifies the key and counts 1 call; "
+        "invalid keys return 401 and count 0."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary=(
+        "iOS mobile app intelligence: App Store catalogue, download and revenue estimates, ASO "
+        "keywords, Meta and TikTok paid ads, and viral organic creatives."
+    ),
+    base_url="https://api.peekpanda.com/v1",
+    docs_url="https://peekpanda.com/docs/api-reference",
+    probe_path="/workspaces",  # counts 1 daily call on valid key; invalid key returns 401 authentication_required
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4849,7 +4881,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
-        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
+        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING, PEEKPANDA,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }
