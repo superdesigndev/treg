@@ -3336,6 +3336,46 @@ CLORO = OAuthProvider(
 )
 
 
+MENTIONSAPI = OAuthProvider(
+    service="mentionsapi",
+    display_name="MentionsAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="lvk_live_…",
+    # Authorization: Bearer {secret}. Keys are `lvk_live_` / `lvk_test_` plus a random suffix and are
+    # only ever read from the Authorization header, so the key never lands in a logged URL.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://mentionsapi.com/app/keys",
+    setup_action_label="Get your MentionsAPI key",
+    setup_steps=(
+        "Sign up at mentionsapi.com (no card; 300 free credits) and open API keys in the dashboard.",
+        "Create a key and copy it — the full key is shown only once.",
+    ),
+    setup_note=(
+        "Every data call spends credits from your MentionsAPI balance at a fixed price per call "
+        "(Google AI Overview / Bing Copilot 15, ChatGPT / Gemini / Google AI Mode 35, Perplexity 85, "
+        "four-engine brand check 150, AI-answer dataset reads 300-350). Each answer reports the "
+        "credits it charged in cost_cents; failed engines are refunded. Connecting spends nothing — "
+        "the probe is the free usage route."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "Check whether a brand is mentioned, ranked and cited in ChatGPT, Claude, Gemini, Perplexity, "
+        "Google AI Overviews, Google AI Mode and Bing Copilot answers — plus brand-mention history, "
+        "top cited domains and share of voice from a dataset of real AI answers."
+    ),
+    base_url="https://api.mentionsapi.com",
+    docs_url="https://mentionsapi.com/docs",
+    # Usage summary: free, charges nothing. A valid key answers 200 with the account's usage; an
+    # unknown key answers 401 "API key not found.".
+    probe_path="/v1/usage",
+)
+
+
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
     display_name="CompanyEnrich",
@@ -4838,7 +4878,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, MENTIONSAPI, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
