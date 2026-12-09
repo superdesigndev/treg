@@ -2,11 +2,11 @@
 source:
   docs: https://api-market.capytoolkit.com/pricing
   openapi: https://api-market.capytoolkit.com/openapi.json
-  curated: '2026-12-06'
-limits: "Most endpoints take 1 to 10 items per call; seo takes up to 5 start URLs and 200 pages, recall up to 200 notices and jobs up to 300 jobs. JSON Lines inputs take up to 100 lines. A request body is at most 450,000 bytes and a call stops after about four minutes."
+  curated: '2026-12-09'
+limits: "Most endpoints take 1 to 10 items per call; seo takes up to 5 start URLs and 200 pages and recall up to 200 notices. JSON Lines inputs take up to 100 lines. A request body is at most 450,000 bytes and a call stops after about four minutes."
 pricing_url: https://api-market.capytoolkit.com/pricing
 defaults:
-  provenance: {source: docs, source_url: 'https://api-market.capytoolkit.com/pricing', checked: '2026-12-06', confidence: documented}
+  provenance: {source: docs, source_url: 'https://api-market.capytoolkit.com/pricing', checked: '2026-12-09', confidence: documented}
 proposed_capabilities:
   web.capture.evidence: "Capture a page as an evidence bundle with screenshots, HTML, hashes and a timestamp token"
   web.extract.tables: "Extract tables from a PDF as flat rows"
@@ -15,8 +15,6 @@ proposed_capabilities:
   companies.compliance.packaging: "Check packaging data against EU packaging rules"
   companies.compliance.register: "Check a company's EPR registration"
   companies.permit_leads.list: "Newly issued building permits with contractor details"
-  shopify.shop.items: "List the products a shop sells"
-  research.search.literature: "Search academic literature and its citations"
   ai-judge.text.drift: "Measure how far a text's writing style has drifted from an author's reference samples"
 endpoints:
   - id: capytoolkit.companies.enrich
@@ -28,12 +26,11 @@ endpoints:
     method: POST
     path: /company
     name: "Company registry record and filed accounts"
-    summary: "Look up a company in Norway, France or Finland by its national number or name and get one row with its legal form, status, address, industry, VAT check and filed accounts"
+    summary: "Look up a company in Norway, France or Finland by its national number or name and get one row with its legal form, status, address, industry, VAT number as published and filed accounts"
     input:
       body:
         companies: {type: array, required: true, items: {type: object}, note: "1 to 10 objects, each {country, id?, name?}; country is NO, FR or FI; give id or name", example: [{country: FR, id: '383474814'}]}
         maxMatchesPerName: {type: integer, required: false, min: 1, max: 2, note: "matches returned per name query, default 1", example: 1}
-        checkVat: {type: boolean, required: false, note: "check the French VAT number against VIES, default true", example: true}
         financialsYears: {type: integer, required: false, min: 1, max: 5, note: "years of Norwegian accounts, default 3", example: 3}
     test_request:
       body: {companies: [{country: FR, id: '383474814'}]}
@@ -240,140 +237,6 @@ endpoints:
       worst_case: '8.00'
     people_data: false
     docs_url: https://api-market.capytoolkit.com/openapi.json
-  - id: capytoolkit.companies.jobs.list
-    added: '2026-12-06'
-    capability: companies.jobs
-    platform: companies
-    scope: any_account
-    method: POST
-    path: /jobs
-    name: Open jobs from company job boards
-    summary: Read the Greenhouse, Lever and Ashby boards of up to 20 companies and return one row per open job with title, department, location, workplace type, salary and both the job and apply links
-    input:
-      body:
-        companies:
-          type: array
-          required: true
-          items: {type: string}
-          note: 1 to 20 company names, websites or board links, such as greenhouse:gitlab
-          example: ['greenhouse:gitlab', 'lever:spotify']
-        titleKeywords:
-          type: array
-          required: false
-          items: {type: string}
-          note: title words to keep, up to 20
-          example: [engineer]
-        excludeTitleKeywords:
-          type: array
-          required: false
-          items: {type: string}
-          note: title words to drop, up to 20
-          example: [intern]
-        departments:
-          type: array
-          required: false
-          items: {type: string}
-          note: departments to keep, up to 20
-          example: [Engineering]
-        locationKeywords:
-          type: array
-          required: false
-          items: {type: string}
-          note: location words to keep, up to 20
-          example: [Berlin]
-        remoteOnly: {type: boolean, required: false, note: 'keep only remote jobs, default false', example: false}
-        hasSalary: {type: boolean, required: false, note: 'keep only jobs with a published salary, default false', example: false}
-        minSalary: {type: integer, required: false, min: 0, note: minimum published salary to keep, example: 60000}
-        postedWithinDays: {type: integer, required: false, min: 1, max: 365, note: only jobs posted in this many days, example: 30}
-        maxJobsPerCompany: {type: integer, required: false, min: 1, max: 200, note: most jobs from one company, example: 50}
-        maxItems: {type: integer, required: false, min: 1, max: 300, note: 'most job rows returned, default 50', example: 50}
-    test_request:
-      body:
-        companies: ['greenhouse:gitlab']
-        maxItems: 3
-    price: {value: '0.003', currency: USD, per: 1, unit: row, note: 'per returned job; jobs dropped by filters, closed jobs and unresolved companies are free'}
-    reserve:
-      entities: {from: body.companies, max: 20}
-    settle:
-      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
-      worst_case: '0.90'
-    people_data: false
-    docs_url: https://api-market.capytoolkit.com/openapi.json
-  - id: capytoolkit.shopify.shop.items
-    added: '2026-12-06'
-    capability: shopify.shop.items
-    platform: shopify
-    scope: any_account
-    method: POST
-    path: /shop-products
-    name: Shop product catalogue from Shopify and WooCommerce
-    summary: Read the whole product catalogue of up to 10 Shopify and WooCommerce shops and return one row per product with prices, stock, variants, categories and images
-    input:
-      body:
-        stores:
-          type: array
-          required: true
-          items: {type: string}
-          note: 1 to 10 shop addresses, such as acme.com or a full collection URL
-          example: [allbirds.com, colourpop.com]
-        maxProductsPerStore: {type: integer, required: false, min: 1, max: 500, note: 'most products per shop, default 50', example: 50}
-    test_request:
-      body:
-        stores: [allbirds.com]
-        maxProductsPerStore: 2
-    price: {value: '0.0015', currency: USD, per: 1, unit: row, note: per active product; a shop that cannot be read is free}
-    reserve:
-      entities: {from: body.stores, max: 10}
-    settle:
-      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
-      worst_case: '7.50'
-    people_data: false
-    docs_url: https://api-market.capytoolkit.com/openapi.json
-  - id: capytoolkit.research.search.literature
-    added: '2026-12-06'
-    capability: research.search.literature
-    platform: research
-    scope: any_account
-    method: POST
-    path: /academic-research
-    name: Academic paper search and citation graph
-    summary: Search OpenAlex, Crossref and PubMed in one call and return one merged row per paper with abstract, authors, venue, year, citation count and open-access link; follow one paper's references and citing works
-    input:
-      body:
-        query: {type: string, required: false, maxLength: 500, note: 'a research question or keywords; give this, dois or followDoi and only one of the three', example: gut microbiome and depression}
-        dois:
-          type: array
-          required: false
-          items: {type: string}
-          note: up to 25 DOIs of 5 to 300 characters
-          example: [10.1038/s41398-021-01428-1]
-        followDoi: {type: string, required: false, maxLength: 300, note: one DOI whose references and citing works are returned, example: 10.1038/s41398-021-01428-1}
-        maxResults: {type: integer, required: false, min: 1, max: 200, note: 'most search rows, default 20', example: 20}
-        maxCitations: {type: integer, required: false, min: 0, max: 200, note: 'most references and citing rows each side, default 50', example: 50}
-        yearFrom: {type: integer, required: false, min: 0, max: 2100, note: 'earliest year, 0 for none', example: 2015}
-        yearTo: {type: integer, required: false, min: 0, max: 2100, note: 'latest year, 0 for none', example: 2026}
-        minCitations: {type: integer, required: false, min: 0, note: minimum citation count, example: 10}
-        workType:
-          type: string
-          required: false
-          enum: [any, article, review, preprint, book-chapter]
-          note: work type to keep, default any
-          example: article
-        openAccessOnly: {type: boolean, required: false, note: 'keep only open-access papers, default false', example: false}
-        sortBy:
-          type: string
-          required: false
-          enum: [relevance, citations, date]
-          note: result order, default relevance
-          example: relevance
-    test_request:
-      body: {query: gut microbiome and depression, maxResults: 3}
-    price: {value: '0.001', currency: USD, per: 1, unit: row, note: 'per citation unit: a search result or followed paper counts five units, a reference or citing paper one; papers not found are free'}
-    settle:
-      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
-      worst_case: '1.00'
-    people_data: false
-    docs_url: https://api-market.capytoolkit.com/openapi.json
   - id: capytoolkit.web.brand_kit.read
     added: '2026-12-06'
     capability: web.brand_kit.read
@@ -435,8 +298,8 @@ endpoints:
     scope: any_account
     method: POST
     path: /epr
-    name: EPR register check for Germany and France
-    summary: Look up companies in the German LUCID register and French SYDEREP list and return one row per registration with its brands and packaging lists.
+    name: EPR register check for France
+    summary: Look up producers in the French SYDEREP REP producer list and return one row per registration with its IDU, filiere, SIRET, source name and the list's update date. France only; German checks return a free not_supported row.
     price: {value: '0.01', currency: USD, per: 1, unit: row, note: per registration row; an invalid check is free}
     settle:
       reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
@@ -444,7 +307,7 @@ endpoints:
     people_data: false
     docs_url: https://api-market.capytoolkit.com/openapi.json
     test_request:
-      body: {checks: '{"register":"DE_LUCID","registrationNumber":"DE3936221000410"}'}
+      body: {checks: '{"register":"FR_REP","registrationNumber":"FR466444_01JRMF"}'}
   - id: capytoolkit.web.extract.tables
     added: '2026-12-06'
     capability: web.extract.tables
