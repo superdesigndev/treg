@@ -2258,6 +2258,30 @@ TIKHUB = OAuthProvider(
     probe_path="/api/v1/tikhub/user/get_user_info",  # account info — the natural key check
 )
 
+YOUTUBETRANSCRIPTAPI = OAuthProvider(
+    service="youtubetranscriptapi",
+    display_name="YouTubeTranscriptAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="tk_live_…",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://youtubetranscriptapi.com/dashboard/keys",
+    setup_action_label="Get your YouTubeTranscriptAPI key",
+    setup_steps=(
+        "Sign up at youtubetranscriptapi.com (100 free credits, no card).",
+        "Open Dashboard, then API Keys, and copy your key.",
+    ),
+    setup_note="Data calls are billed in credits per successful (200) response; errors and the account check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="YouTube transcripts, video and channel search, channel uploads and playlists through one REST API.",
+    base_url="https://youtubetranscriptapi.com/api/v2",
+    docs_url="https://youtubetranscriptapi.com/docs/api",
+    probe_path="/account/whoami",  # free, answers at a zero balance; an invalid key gets a 401
+)
+
 BRIGHTDATA = OAuthProvider(
     service="brightdata",
     display_name="Bright Data",
@@ -4835,7 +4859,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, YOUTUBETRANSCRIPTAPI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
