@@ -4849,6 +4849,35 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+COMPUTESDK = OAuthProvider(
+    service="computesdk",
+    display_name="ComputeSDK",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ComputeSDK API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://platform.computesdk.com",
+    setup_action_label="Get your ComputeSDK API key",
+    setup_steps=(
+        "Sign up or sign in at platform.computesdk.com ($5 free credit to start, no sales call).",
+        "Open Settings, then API Keys, create an organization API key, and copy it.",
+    ),
+    setup_note=(
+        "API calls carry no per-call fee; running sandboxes bill per-second at the underlying "
+        "provider's listed hourly rate (with a 5% fee on credit top-ups; BYOK is free up to "
+        "$25,000/mo). The key check on GET /sandboxes/options is free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="One API for over 26 cloud sandbox providers (E2B, Daytona, Modal, Vercel, Cloudflare, Blaxel, Agent37, and more) — run commands, files, processes, and previews.",
+    base_url="https://platform.computesdk.com/api/v1",
+    docs_url="https://docs.computesdk.com",
+    probe_path="/sandboxes/options",  # free; invalid key answers 401 {"code": "unauthorized"}
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4879,6 +4908,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Cloud sandboxes
+        COMPUTESDK,
     )
 }
 
