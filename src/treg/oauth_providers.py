@@ -2395,7 +2395,7 @@ WARMKITE = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="Social media",
     summary="Run LinkedIn outreach from your agent: invites, messages, follow-ups and replies on your own account.",
-    base_url="https://vs8mws549l.execute-api.ap-south-1.amazonaws.com",
+    base_url="https://api.warmkite.com",
     docs_url="https://github.com/Velu-ai/warmkite-skill/blob/main/API.md",
     probe_path="/v1/account",  # free: checks the key, spends nothing
 )
