@@ -4068,14 +4068,6 @@ async def agent_payments_md():
     return _serve_md("agent-payments.md")
 
 
-@app.get("/hub-publish.md", include_in_schema=False)
-async def hub_publish_md(request: Request, db: AsyncSession = Depends(get_session)):
-    from .hub_gate import hub_visible
-    if not (await hub_visible(request, db))[0]:
-        raise HTTPException(status_code=404, detail="hub-publish.md not served")
-    return _serve_md("hub-publish.md", True)
-
-
 @app.get("/favicon.svg", include_in_schema=False)
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():

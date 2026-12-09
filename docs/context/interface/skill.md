@@ -6,7 +6,6 @@ sources:
   - src/treg/web/integrate.md
   - src/treg/web/routing.md
   - src/treg/web/agent-payments.md
-  - src/treg/web/hub-publish.md
   - src/treg/web/install.sh
   - src/treg/web/skills/make-ugc/SKILL.md
   - src/treg/web/skills/lead-signals/SKILL.md
@@ -68,9 +67,10 @@ when the API or CLI changes. Its feedback section links `{BASE}/feedback.md`; th
 
 **What only some readers need is served beside it.** Every reader loads `skill.md` whole, so it keeps
 what every reader needs and one pointer, saying when to read, for the rest: `{BASE}/routing.md` (a
-routed tool's options and `_treg` fields), `{BASE}/agent-payments.md` (the wallet road) and
-`{BASE}/hub-publish.md` (publishing a hub tool), each served only while its switch is on for that
-reader, and section 6 of `{BASE}/integrate.md` for Managed Auth. Each pointer sits in its feature's
+routed tool's options and `_treg` fields) and `{BASE}/agent-payments.md` (the wallet road), each
+served only while its switch is on, and section 6 of `{BASE}/integrate.md` for Managed Auth. Publishing
+a hub tool stays inline in the hub block: while a team list limits the hub, a document fetched without
+the reader's token could not be shown to the readers who see the block. Each pointer sits in its feature's
 switch block, so a copy that drops the block drops the pointer too. `tests/test_skill_md.py` caps the
 file's size.
 

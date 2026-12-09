@@ -618,7 +618,6 @@ async def test_the_agent_files_mention_the_hub_only_when_it_is_on(clients: Async
             assert "<!--hub-->" not in body and "<!--/hub-->" not in body     # markers never leak
             assert ("treg hub init" in body) is (on == "1")
             assert ("hub_create" in body) is (on == "1")
-        assert ((await clients.get("/hub-publish.md")).status_code == 200) is (on == "1")
         if on == "1":
             assert "never paste a credential" in llms.lower() or "never paste a credential" in skill.lower()
     get_settings.cache_clear()

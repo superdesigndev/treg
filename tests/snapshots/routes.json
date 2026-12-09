@@ -1054,15 +1054,6 @@
       "GET",
       "HEAD"
     ],
-    "name": "hub_publish_md",
-    "path": "/hub-publish.md"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
     "name": "favicon",
     "path": "/favicon.ico"
   },

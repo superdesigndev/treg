@@ -358,7 +358,10 @@ platform (`end_user_provider_off`); ask dev@treg.to. It works on catalog tools, 
 Over MCP, `X-Treg-End-User` is set on the MCP connection itself, not passed in a tool call, and
 `call_result` then lists only that end user's calls of the last 7 days. `GET {BASE}/end-users?q=acme&provider=instagram`
 finds end users (`attention=true`: a connection is broken or about to expire), and `DELETE
-{BASE}/end-users/<id>` forgets one and every connection they made.
+{BASE}/end-users/<id>` forgets one and every connection they made. `"label": "Acme Corp"` on the
+connect request names an end user on the dashboard; a `return_url` host must first be in
+`connect_return_hosts`. A call for an end user who has not connected that platform answers
+`end_user_not_connected` (`404`).
 
 ---
 

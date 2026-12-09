@@ -180,8 +180,8 @@ def test_published_skill_frontmatter_is_valid_yaml(path):
 
 def test_skill_md_carries_every_branch_and_points_to_the_rest():
     size = len((Path(__file__).resolve().parent.parent / "src/treg/web/skill.md").read_text(encoding="utf-8"))
-    assert size <= 38_000, (
-        f"skill.md is {size} chars, over its 38,000 budget; every agent reads it whole on each use. "
+    assert size <= 43_000, (
+        f"skill.md is {size} chars, over its 43,000 budget; every agent reads it whole on each use. "
         "Move what only some readers need (one feature's options, a builder's setup) into a served "
         "document and leave a pointer that says when to read it."
     )

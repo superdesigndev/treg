@@ -205,7 +205,6 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/feedback.md', ('GET',), 'feedback_md'),
     ('/routing.md', ('GET',), 'routing_md'),
     ('/agent-payments.md', ('GET',), 'agent_payments_md'),
-    ('/hub-publish.md', ('GET',), 'hub_publish_md'),
     ('/favicon.ico', ('GET',), 'favicon'),
     ('/favicon.svg', ('GET',), 'favicon'),
     ('/tutorial.js', ('GET',), 'tutorial_js'),

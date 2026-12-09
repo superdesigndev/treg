@@ -69,7 +69,7 @@ treg call scrapecreators.reddit.subreddit.posts --query subreddit=news
 treg catalog request "<what you need>"                   # searched and it is not there: file it
 ```
 
-Bare `treg` and `treg catalog …` print TOON:
+Bare `treg` and `treg catalog …` print TOON (older CLIs print tables):
 `key: value` lines, and tables as `name[N]{field,…}:` with one row per line. The `call` line and the
 `help[N]` commands print exactly as you type them; `param_examples` shows each parameter's own
 example, not a request to send; `--json` prints the server's JSON instead. `treg call` itself prints
@@ -115,6 +115,8 @@ re-send the same find: every hit is billed, repeats included.
   `treg.people.phone.find` to check each hit in the same call, as its own small charge, and read
   `_treg.verification.verdict` (it wins over the provider's own `output.verified`). Its `strict` and
   `name` forms are in `https://treg.to/routing.md`.
+- When you sent a `domain` on an email find, read `_treg.domain_match` before treating the address
+  as current: a LinkedIn-only provider often returns a former employer, and the hit is still billed.
 - **Verify every address before it is sent to**, including rows from a company or domain search
   (`treg.people.search` and the like): those are directory listings, unconfirmed
   unless the row's `email_status` says the provider verified it. `invalid` is dead, `accept_all` is risky,
@@ -262,9 +264,11 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | 403 `capability_pinned` | no | A team admin pinned this job to one provider. Call `use_endpoint` from the body instead. |
 | 402 `insufficient_balance`, 403 `funds_required` or `own_key_required` | no | treg's key will not pay for this call. Top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider; `own_key_required` takes only the key. `insufficient_balance` carries `balance_micro`, `estimated_cost_micro` and `topup_url`, and waiting out its `Retry-After` adds no money. |
 | 402 `route_max_cost` | no | Your `X-Treg-Route-Max-Cost` refused it. Ask for fewer rows or targets, or raise the ceiling. |
-| 429 `share_busy` or `provider_rate_limited` | no | treg's account for that provider is at its limit of calls in progress or at its rate limit; nothing was sent. Send fewer at once, retry after `retry_after_s`, or call the routed tool. |
-| 429 `org_concurrency_limit`, `org_rate_limit` or `team_backpressure`; 503 `upstream_busy`, `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable` or `trial_allowance_unavailable` | no | Your team is sending too many or too fast, or treg could not take the call right now. Nothing was sent, and it is not your balance. Send fewer at once and retry the same call after `Retry-After`; do not switch provider. |
-| 429 `member_spend_cap_reached` or `trial_allowance_reached` | no | A daily limit is used up until 00:00 UTC (`resets_at`, `Retry-After`): yours on this team, or a free trial pool on treg's key. Do not retry before then. Tell the user: a team admin can raise yours; for the trial pool, connect the team's own key. |
+| 429 `share_busy` or `provider_rate_limited` | no | treg's account for that provider is at its limit of calls in progress or at its rate limit; nothing was sent. Send fewer at once, retry after `retry_after_s`, or call the routed tool. From a routed tool, every provider it asked was rate limited: retry after `retry_after_s`, or let it ask more providers. |
+| 503 `upstream_busy` | no | treg could not take a connection to that provider right now; nothing was sent. Retry after `retry_after_s`. |
+| 429 `org_concurrency_limit`, `org_rate_limit` or `team_backpressure`; 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable` or `trial_allowance_unavailable` | no | Your team is sending too many or too fast, or treg could not take the call right now. Nothing was sent, and it is not your balance. Send fewer at once and retry the same call after `Retry-After`; do not switch provider. |
+| 429 `member_spend_cap_reached` | no | You reached your own daily spend limit on this team. Do not retry before `resets_at` (00:00 UTC; also the `Retry-After` header). Tell the user; a team admin can raise the limit. |
+| 429 `trial_allowance_reached` | no | A free trial pool on treg's key is used up for today; it resets at 00:00 UTC. Connect the team's own key. |
 | 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. |
 | 502 `route_failed` | no | No provider of a routed call answered; `tried` lists what each did. Nothing was charged; retry later. |
 | 409, 410 with an `idempotency_*` error | see below | See "Retrying without paying twice". |
