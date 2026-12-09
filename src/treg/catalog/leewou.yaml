@@ -72,12 +72,12 @@ endpoints:
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
-        username: {type: string, required: true, note: "handle with or without @, or a profile link; on YouTube a channel id (UC…) works too", example: "natgeo"}
+        username: {type: string, required: true, note: "handle with or without @, a profile link, or a link to one of their posts or videos; on YouTube a channel id (UC…) works too", example: "natgeo"}
     test_request:
       body: {platform: "instagram", username: "natgeo"}
     price: {value: '2', currency: credit, per: 1, unit: call}
     settle: {reported: {header: x-credits-charged, unit: credit}}
-    miss: {status: [404], means: "no public creator with this handle on this platform"}
+    miss: {status: [404], means: "no public creator with this handle on this platform, or nothing at the link"}
     example_response: examples/leewou.creators.profile.json
     docs_url: https://api.leewou.com/docs
 
@@ -94,14 +94,14 @@ endpoints:
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
-        username: {type: string, required: true, note: "handle with or without @", example: "redbull"}
+        username: {type: string, required: true, note: "handle with or without @, a profile link, or a link to one of their posts or videos", example: "redbull"}
         sections: {type: array, items: {type: string}, required: false, note: "any of stats, benchmark, growth, pricing, content, posts, audience, engagers, similar, contacts; default all; the price is the same", example: ["stats", "audience"]}
         format: {type: string, required: false, enum: [full, summary], default: full, example: "summary"}
     test_request:
       body: {platform: "instagram", username: "redbull", format: "summary"}
     price: {value: '65', currency: credit, per: 1, unit: call, note: "the same creator is free again for 30 days"}
     settle: {reported: {header: x-credits-charged, unit: credit}}
-    miss: {status: [404], ok_when: {path: response.status, op: equals, value: preparing}, means: "404: no creator with this handle, or the account is private or unavailable; 202 status preparing: the report is being prepared (about 20 minutes, free)"}
+    miss: {status: [404], ok_when: {path: response.status, op: equals, value: preparing}, means: "404: no creator with this handle, or the account is private or unavailable, or too small for a report (code report_unavailable gives the reason and follower count; reports start at about 1,000 followers); 202 status preparing: the report is being prepared (about 20 minutes, free)"}
     example_response: examples/leewou.creators.analytics.json
     docs_url: https://api.leewou.com/docs
 
@@ -141,13 +141,13 @@ endpoints:
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
-        username: {type: string, required: true, note: "handle with or without @, or a profile link; on YouTube a channel id (UC…) works too", example: "nasa"}
+        username: {type: string, required: true, note: "handle with or without @, a profile link, or a link to one of their posts or videos; on YouTube a channel id (UC…) works too", example: "nasa"}
         format: {type: string, required: false, enum: [full, summary], default: full, note: "summary returns a compact digest sized for agents", example: "full"}
     test_request:
       body: {platform: "instagram", username: "nasa"}
     price: {value: '65', currency: credit, per: 1, unit: call, note: "the same creator is free again for 30 days, here and on leewou.creators.analytics"}
     settle: {reported: {header: x-credits-charged, unit: credit}}
-    miss: {status: [404], ok_when: {path: response.status, op: equals, value: preparing}, means: "404: no creator with this handle, or the account is private or unavailable; 202 status preparing: the report is being prepared (about 20 minutes, free)"}
+    miss: {status: [404], ok_when: {path: response.status, op: equals, value: preparing}, means: "404: no creator with this handle, or the account is private or unavailable, or too small for a report (code report_unavailable gives the reason and follower count; reports start at about 1,000 followers); 202 status preparing: the report is being prepared (about 20 minutes, free)"}
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.socials.connected
@@ -215,7 +215,7 @@ endpoints:
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
-        username: {type: string, required: true, note: "handle with or without @, or a profile link; on YouTube a channel id (UC…) works too", example: "nasa"}
+        username: {type: string, required: true, note: "handle with or without @, a profile link, or a link to one of their posts or videos; on YouTube a channel id (UC…) works too", example: "nasa"}
         type: {type: string, required: false, enum: [posts, reels, tagged, stories, videos, shorts, lives], note: "Instagram: posts (default), reels, tagged, stories. TikTok: videos (default). YouTube: videos (default), shorts, lives", example: "posts"}
         sort: {type: string, required: false, enum: [latest, popular], default: latest, note: "TikTok and YouTube", example: "latest"}
         cursor: {type: string, required: false, note: "next_cursor from the previous page", example: ""}
@@ -223,7 +223,7 @@ endpoints:
       body: {platform: "instagram", username: "nasa"}
     price: {value: '2', currency: credit, per: 1, unit: call, note: "per page, an empty one included"}
     settle: {reported: {header: x-credits-charged, unit: credit}}
-    miss: {status: [404], means: "no public creator with this handle on this platform"}
+    miss: {status: [404], means: "no public creator with this handle on this platform, or nothing at the link"}
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.post.details
