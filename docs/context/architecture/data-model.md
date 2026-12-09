@@ -619,7 +619,9 @@ failure name, never the refusal's detail
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
 `catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
 is present only when the first result is in the public catalog. It carries no query text.
-Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true` even when
+grouped, because an OAuth token's digest changes on every refresh and each digest would become a
+person; they therefore carry no team group.
 The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
 OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
 token refreshes.
