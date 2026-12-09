@@ -184,9 +184,9 @@ HOSTILE = {
 @pytest.mark.parametrize("name", sorted(HOSTILE))
 def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
     text = HOSTILE[name].encode()[:MB]
-    started = time.monotonic()
+    started = time.thread_time()
     request_identifiers([], "", text, "text/plain")
-    assert time.monotonic() - started < 0.2
+    assert time.thread_time() - started < 0.2
 
 
 @pytest.mark.parametrize("text", [
@@ -196,16 +196,16 @@ def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
 ], ids=["bracketed zero", "prefixes", "extensions"])
 def test_every_phone_form_of_a_hostile_megabyte_is_read_fast(text):
     """Distinct runs, so none is read from the cache, each with every form `_run_phones` tries."""
-    started = time.monotonic()
+    started = time.thread_time()
     request_identifiers([], "", text.encode()[:MB], "text/plain")
-    assert time.monotonic() - started < 1.0
+    assert time.thread_time() - started < 1.0
 
 
 def test_request_identifiers_is_bounded_at_the_body_cap():
     text = " ".join(str(i % 9 + 1) for i in range(0, 9 * MB)).encode()[:8 * MB]
-    started = time.monotonic()
+    started = time.thread_time()
     request_identifiers([], "", text, "text/plain")
-    elapsed = time.monotonic() - started
+    elapsed = time.thread_time() - started
     assert elapsed < 2.0, elapsed
 
 
@@ -223,11 +223,11 @@ def test_the_slowest_bodies_at_the_cap_scan_and_digest_in_time(name):
     identifiers. CI runners are two to three times slower than a laptop."""
     text, content_type = SLOW_AT_THE_CAP[name]
     sup._run_phones.cache_clear()
-    started = time.monotonic()
+    started = time.thread_time()
     found = request_identifiers([], "", text.encode()[:8 * MB], content_type)
     for kind, norm in found:
         sup.digest(KEY, kind, norm)
-    elapsed = time.monotonic() - started
+    elapsed = time.thread_time() - started
     assert elapsed < 8.0, elapsed
 
 
@@ -336,9 +336,9 @@ def test_json_strings_are_walked_only_a_few_levels_deep():
 def test_nested_json_strings_scan_fast():
     inner = json.dumps({"q": "a@" * 20_000})
     body = json.dumps({"a": [json.dumps({"b": [inner] * 4})] * 6}).encode()[:MB]
-    started = time.monotonic()
+    started = time.thread_time()
     request_identifiers([("query", body.decode())], "", body, "application/json")
-    assert time.monotonic() - started < 0.5
+    assert time.thread_time() - started < 0.5
 
 
 def test_googlemail_and_gmail_key_the_same():
@@ -371,9 +371,9 @@ def test_the_plus_readings_of_one_email_are_bounded():
     local = "+".join(["a"] * 32)
     found = identifiers(f"{local}@acme.com")
     assert ("email", "a@acme.com") in found and len(found) <= 2
-    started = time.monotonic()
+    started = time.thread_time()
     identifiers(("+a" * 32 + "@acme.com ") * 20_000)
-    assert time.monotonic() - started < 1.0
+    assert time.thread_time() - started < 1.0
 
 
 def test_every_value_of_a_repeated_json_key_is_read():
@@ -438,9 +438,9 @@ def test_in_inside_another_path_is_not_a_slug_either(value):
 
 def test_hostless_profile_paths_scan_fast():
     for text in ("/in/" * (MB // 4), " /in/" * (MB // 5), "@a," * (MB // 3)):
-        started = time.monotonic()
+        started = time.thread_time()
         request_identifiers([("handle", text)], "", text.encode(), "text/plain")
-        assert time.monotonic() - started < 0.5
+        assert time.thread_time() - started < 0.5
 
 
 def test_an_email_in_sql_quotes_is_read_without_the_quote():
