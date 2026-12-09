@@ -33,7 +33,8 @@ sign in, and come back.
 
 - Before an endpoint's first call: `catalog_get` it, quote the price, check the cap (default $3
   per brand). DataForSEO endpoints take a JSON array body: [{…}].
-- Free first: `treg.web.search` and `treg.web.extract` (header `X-Treg-Route-Prefer: tinyfish`).
+- Web search and page reads: `treg.web.search` and `treg.web.extract` in their default order. They are
+  billed at the price `catalog_get` shows; `X-Treg-Route-Prefer: tinyfish` does not make them free.
 - A call fails or returns nothing → `catalog_search` the same job, try one alternative → else
   "unavailable". An empty answer is a finding only if a second provider agrees.
 - Big responses: let them save to a file (or trim with the endpoint's `jq` / `fields`), parse with

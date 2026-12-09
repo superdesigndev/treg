@@ -35,7 +35,7 @@ Runs on treg. If the treg tools are connected (mcp__treg__call, catalog_get, cat
 - **Correlation is not cause.** Report how many items each correlation rests on, show the rows, and list the ones that did not hold. Under the minimum count (pages 30, cited sources 40, brands 8, months 12), list rows and call no pattern.
 - **Python does all math.** Every number shown comes from code output. Date every count.
 - **Public evidence only.** Create no accounts, fill no forms, contact no one. Outreach is drafts only.
-- **Price first.** Before an endpoint's first call: `catalog_get`, quote its price, check it fits the cap (default $8). DataForSEO bodies are JSON arrays `[{...}]`. Free first: `treg.web.search`, `treg.web.extract`, `treg.web.map` (header `X-Treg-Route-Prefer: tinyfish`). Blocked page: list it as blocked and move on.
+- **Price first.** Before an endpoint's first call: `catalog_get`, quote its price, check it fits the cap (default $8). DataForSEO bodies are JSON arrays `[{...}]`. Web search and page reads: `treg.web.search` and `treg.web.extract` in their default order, and `treg.web.map`. They are billed at the price `catalog_get` shows; `X-Treg-Route-Prefer: tinyfish` does not make them free. Blocked page: list it as blocked and move on.
 - **Failing endpoint:** `catalog_search` the same job, try one alternative, else mark the question "not checked".
 - After each data pull: 3-line finding + what comes next + cost so far.
 - **Every layer adds up.** Each layer's numbers must sum to (or be shown as a share of) the layer above. If something can't be split, show an "other" slice instead of dropping it.
