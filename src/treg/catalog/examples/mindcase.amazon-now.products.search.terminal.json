@@ -1,0 +1,19 @@
+{
+  "id": "6e826f1e-d865-4cf3-b0cf-49a002779b55",
+  "agent": "amazon-now/products",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0002,
+  "error": null,
+  "started_at": "2026-12-09T07:35:33.802902+00:00",
+  "completed_at": "2026-12-09T07:35:45.985586+00:00",
+  "created_at": "2026-12-09T07:35:33.795247+00:00",
+  "expires_at": null,
+  "request_id": "req_1b4fada5bd6e41db9a4e97cd73bc33b2",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0002.",
+  "charged": true,
+  "usd_charged": 0.0002,
+  "billing_status": "settled"
+}

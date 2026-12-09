@@ -4848,6 +4848,39 @@ LEEWOU = OAuthProvider(
     probe_path="/account/credits",
 )
 
+MINDCASE = OAuthProvider(
+    service="mindcase",
+    display_name="Mindcase",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="mk_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://console.mindcase.co",
+    setup_action_label="Get your Mindcase API key",
+    setup_steps=(
+        "Sign up or sign in at console.mindcase.co and open API keys.",
+        "Create a key and copy it (it starts with mk_live_).",
+    ),
+    setup_note=(
+        "One prepaid USD wallet, billed per row delivered at the price each tool's public rate card "
+        "shows; a failed job is free. Job status, row reads, the balance and connection "
+        "verification are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "India quick-commerce prices and stock by pincode, India's company, GST and EPFO registers, "
+        "and LinkedIn, Instagram, X, Reddit, TikTok, Google and Amazon data."
+    ),
+    base_url="https://api.mindcase.co",
+    docs_url="https://docs.mindcase.co",
+    probe_path="/v1/balance",  # free; a bogus Bearer key answers 401 {"error": {"code": "invalid_api_key"}}
+)
+
+
 UPSPRING = OAuthProvider(
     service="upspring",
     display_name="Upspring",
@@ -4898,7 +4931,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, MINDCASE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,

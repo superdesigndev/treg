@@ -1,0 +1,19 @@
+{
+  "id": "bc88a92d-289c-4f53-9552-d59d22fb863c",
+  "agent": "pf-info/establishment",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.01,
+  "error": null,
+  "started_at": "2026-12-09T07:35:33.898420+00:00",
+  "completed_at": "2026-12-09T07:35:35.485949+00:00",
+  "created_at": "2026-12-09T07:35:33.888170+00:00",
+  "expires_at": null,
+  "request_id": "req_91a619c0420347fd9121f39b2b6bc90e",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.01,
+  "billing_status": "settled"
+}

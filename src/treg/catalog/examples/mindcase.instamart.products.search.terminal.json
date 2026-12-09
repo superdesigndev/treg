@@ -1,0 +1,19 @@
+{
+  "id": "54b55773-622f-4cf5-ae94-ac0bd2730363",
+  "agent": "instamart/products",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0002,
+  "error": null,
+  "started_at": "2026-12-09T07:35:33.685208+00:00",
+  "completed_at": "2026-12-09T07:35:39.838797+00:00",
+  "created_at": "2026-12-09T07:35:33.678181+00:00",
+  "expires_at": null,
+  "request_id": "req_14688881736e46178e5959f07974869f",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0002.",
+  "charged": true,
+  "usd_charged": 0.0002,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "b06c308c-2f0c-45d9-ace7-342c1aa346b7",
+  "agent": "google-maps/places",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.004,
+  "error": null,
+  "started_at": "2026-12-09T07:37:02.702470+00:00",
+  "completed_at": "2026-12-09T07:37:13.417748+00:00",
+  "created_at": "2026-12-09T07:37:02.691508+00:00",
+  "expires_at": null,
+  "request_id": "req_51ac1f9e68fd48ea9d636722ebf24955",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0040.",
+  "charged": true,
+  "usd_charged": 0.004,
+  "billing_status": "settled"
+}

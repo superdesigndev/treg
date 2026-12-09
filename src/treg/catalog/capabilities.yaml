@@ -90,6 +90,14 @@ platforms:
   dewu: {label: "Dewu / Poizon", category: "E-commerce", summary: "Product data from Dewu (Poizon)."}
   beike: {label: "Beike / Lianjia (Chinese property listings)", category: "E-commerce", summary: "Property listings from Beike / Lianjia."}
 
+  # India quick commerce: every app prices and stocks per dark store, so each answer is for one pincode
+  blinkit: {label: "Blinkit (India quick commerce)", category: "E-commerce", summary: "Products, prices, MRP and stock from Blinkit, for the dark store serving an Indian pincode."}
+  zepto: {label: "Zepto (India quick commerce)", category: "E-commerce", summary: "Products, prices, MRP and stock from Zepto, for the dark store serving an Indian pincode."}
+  instamart: {label: "Swiggy Instamart (India quick commerce)", category: "E-commerce", summary: "Products, prices, MRP and stock from Swiggy Instamart, for the dark store serving an Indian pincode."}
+  bigbasket: {label: "BigBasket (India grocery)", category: "E-commerce", summary: "Products, prices, MRP and stock from BigBasket, for the store serving an Indian pincode."}
+  flipkart-minutes: {label: "Flipkart Minutes (India quick commerce)", category: "E-commerce", summary: "Products, prices, MRP and stock from Flipkart Minutes, for the store serving an Indian pincode."}
+  amazon-now: {label: "Amazon Now (India quick commerce)", category: "E-commerce", summary: "Products, prices, MRP and stock from Amazon Now, for the dark store serving an Indian pincode."}
+
   # --- Reviews & Apps: app stores and review sites ---------------------------------------------
   app-store: {label: "Apple App Store", category: "Reviews & Apps", featured: 1, summary: "App listings, rankings and reviews from the Apple App Store."}
   google-play: {label: "Google Play", category: "Reviews & Apps", featured: 2, summary: "App listings, rankings and reviews from Google Play."}
