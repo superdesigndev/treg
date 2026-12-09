@@ -4821,6 +4821,31 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+FLOO = OAuthProvider(
+    service="floo",
+    display_name="Floo",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Floo API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.getfloo.com/settings",
+    setup_action_label="Get your Floo API key",
+    setup_steps=(
+        "Sign in to Floo and open Settings, then API Keys.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Management API calls are free; running apps is billed by usage on the pricing page. The account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Create, deploy and run your production web apps: hosting, Postgres, auth, scheduled jobs and storage.",
+    base_url="https://api.getfloo.com",
+    docs_url="https://getfloo.com/docs/guides/mcp",
+    probe_path="/v1/auth/whoami",  # free; an invalid key gets a 401 here
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4828,7 +4853,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER, FLOO,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
