@@ -150,6 +150,48 @@ async def test_sweep_one_failing_collector_does_not_stop_the_others(monkeypatch)
         assert await ratestore.kv_get(db, STATE_NS, "findymail") == result.states["findymail"].to_json()
 
 
+async def test_a_concurrency_cap_the_account_reports_replaces_the_default(monkeypatch):
+    """The sweep publishes it and the call path shares that many places. A failed read keeps the last
+    reading, which ends STALE_AFTER its own time however often later reads fail; the next good read
+    applies at once."""
+    from treg.config import get_settings
+    from treg.domain.capacity import sweep as sweep_mod, view as view_mod
+    from treg.domain.capacity.policy import STALE_AFTER
+
+    await reset_db()
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LITESCRAPE", "k")
+    monkeypatch.setitem(view_mod._CONCURRENCY, "litescrape", 4)
+    get_settings.cache_clear()
+    start = utcnow_naive()
+
+    async def swept(limit, at):
+        def serve(request):
+            return (httpx.Response(200, json={"remaining_calls": 9, "concurrency_limit": limit})
+                    if limit else httpx.Response(500))
+        monkeypatch.setattr(sweep_mod, "utcnow_naive", lambda: at)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as upstream:
+            async with session_maker() as db:
+                await run_sweep(db, client=upstream, only={"litescrape"})
+        view = LatestStateView()
+        await view.load(force=True)
+        return view
+
+    try:
+        assert LatestStateView().concurrency("litescrape") == 4, "the default before any sweep"
+        view = await swept(7, start)
+        assert view.concurrency_pool("litescrape", "litescrape.web.fetch") == ("litescrape", 7)
+        assert view.concurrency("litescrape", "b") == 4, "another account's reading is its own"
+        view = await swept(None, start + timedelta(hours=1))
+        assert view.concurrency("litescrape") == 7
+        state = view.get("litescrape")
+        assert state.current_concurrency(start + STALE_AFTER) == 7
+        assert state.current_concurrency(start + STALE_AFTER + timedelta(seconds=1)) is None
+        view = await swept(3, start + timedelta(hours=2))
+        assert view.concurrency("litescrape") == 3, "a lowered cap applies too"
+    finally:
+        get_settings.cache_clear()
+
+
 async def test_view_sees_a_published_state_from_a_fresh_process_within_the_ttl():
     await reset_db()
     state = LatestState("findymail", 0.0, "credits", utcnow_naive(), "exact",

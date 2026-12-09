@@ -308,11 +308,12 @@ _ENDPOINT_RATE_FAMILIES: dict[str, dict] = {
 
 # Calls in progress a provider allows on treg's own key (domain/capacity/fair_share.py shares them
 # between teams; BYOK calls bypass it). Only providers that publish or report such a cap belong here.
+# A cap the sweep read from the account (`LatestState.concurrency`) replaces the one here.
 _CONCURRENCY: dict[str, int] = {
     # The key reports its concurrency room in every answer (usage.remaining_before.concurrent).
     "crawl4ai": 500,
     "hlrlookup": 210,
-    # The key status API reports its configured concurrency limit.
+    # Until the sweep has read the key status API, which reports the account's own limit.
     "litescrape": 100,
     # treg's own conservative setting for the shared account (catalog row `limits`).
     "fishaudio": 5,
@@ -395,6 +396,8 @@ class LatestState:
     health: str = "unknown"          # ok | low | exhausted | stale | unknown
     note: str = ""
     rate_limit: dict | None = None   # {"limit", "window_s", "source"} from the policy, for smoothing
+    concurrency: int | None = None   # calls in progress the account itself reports it allows
+    concurrency_at: datetime | None = None  # when the account last reported it
 
     def to_json(self) -> dict:
         return {
@@ -403,7 +406,8 @@ class LatestState:
             "confidence": self.confidence,
             "exhausted_until": self.exhausted_until.isoformat() if self.exhausted_until else None,
             "runway_days": self.runway_days, "health": self.health, "note": self.note,
-            "rate_limit": self.rate_limit,
+            "rate_limit": self.rate_limit, "concurrency": self.concurrency,
+            "concurrency_at": self.concurrency_at.isoformat() if self.concurrency_at else None,
         }
 
     @classmethod
@@ -414,7 +418,14 @@ class LatestState:
                    observed_at=_dt(d.get("observed_at")), confidence=d.get("confidence", "stale"),
                    exhausted_until=_dt(d.get("exhausted_until")), runway_days=d.get("runway_days"),
                    health=d.get("health", "unknown"), note=d.get("note", ""),
-                   rate_limit=d.get("rate_limit"))
+                   rate_limit=d.get("rate_limit"), concurrency=d.get("concurrency"),
+                   concurrency_at=_dt(d.get("concurrency_at")))
+
+    def current_concurrency(self, now: datetime | None = None) -> int | None:
+        """The account's own reported cap, or None when it never gave one or not since STALE_AFTER."""
+        if not self.concurrency or self.concurrency_at is None:
+            return None
+        return self.concurrency if (now or utcnow_naive()) - self.concurrency_at <= STALE_AFTER else None
 
     def is_exhausted(self, now: datetime | None = None) -> bool:
         if self.exhausted_until is None:
