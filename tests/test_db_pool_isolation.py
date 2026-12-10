@@ -37,6 +37,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/agent_payments.py": {API},
     # A view's reads of its caller: a short session opened after the route's own answer is complete.
     "routers/view.py": {API},
+    # The sponsored service's caller read on a cache miss: `require_member`, closed before the team facts.
+    "routers/sponsored.py": {API},
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
     "application/end_users.py": {API},
     # SSO reads/writes close before WorkOS and Stripe requests; the callback and webhook use

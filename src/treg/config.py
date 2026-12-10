@@ -410,6 +410,9 @@ class Settings(BaseSettings):
     # The background pool's own route to `database_url`'s database: a transaction-pooling PgBouncer.
     # Empty keeps it on `database_url`. SQLite has no pools and ignores it.
     background_database_url: str = ""
+    # Sent as `application_name` on every PostgreSQL connection, so `pg_stat_activity` and the
+    # server log can tell this process's queries from another service's. Empty = none sent.
+    database_application_name: str = ""
 
     @field_validator("database_url", "read_database_url", "background_database_url")
     @classmethod
@@ -1421,6 +1424,9 @@ class Settings(BaseSettings):
     # deployment that relies on a private policy extension refuses to start without it. Empty =
     # load whatever is installed, which for a plain install is nothing.
     required_extensions: str = ""
+    # The secret the main service sends with each request it forwards to the sponsored service
+    # (`bootstrap_sponsored`). That service refuses to start without it.
+    sponsored_forward_token: str = Field(default="", repr=False)
     # Cloudflare Turnstile on the email sign-in form. Both keys empty = OFF, so self-hosted
     # instances load no widget and call no Cloudflare. The site key is public (sent to the
     # browser through /captcha.js); the secret only ever reaches siteverify. `observe` records each

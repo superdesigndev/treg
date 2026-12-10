@@ -9,10 +9,13 @@ sources:
   - src/treg/domain/identity/promotions.py
   - src/treg/domain/catalog/sponsored.py
   - src/treg/application/call/sponsored.py
+  - src/treg/bootstrap_sponsored.py
+  - src/treg/routers/sponsored.py
   - tests/test_policy.py
   - tests/test_call_admission.py
   - tests/test_sponsored_scope.py
   - tests/test_sponsored_call.py
+  - tests/test_sponsored_service.py
 related:
   - reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md
 ---
@@ -202,3 +205,30 @@ differences, and the paid path is untouched:
   so, before any database read. `/feedback` accepts one in `call_ids` and keeps it unverified, without
   looking it up. The call event is written as for any call, with `funding`
   `sponsored` and `key_slot` in its `input_meta`.
+
+**The sponsored service** (`bootstrap_sponsored.create_sponsored_app`, `routers/sponsored.py`).
+Sponsored calls are served by a separate process built from the same code, so they never take a paid
+call's workers or connections. It serves `/call/{rest}` (GET and POST) and `/healthz`, nothing else,
+loads the same extensions and runs the same startup check. The main service forwards a sponsored
+call to it with the variant already stripped from the endpoint id. Running it:
+[deploy](../ops/deploy.md) ("The sponsored service").
+
+- **Trust.** A request must carry `X-Treg-Sponsored-Forward` equal to `TREG_SPONSORED_FORWARD_TOKEN`,
+  compared in constant time; anything else is a 403 before any read, and the service refuses to start
+  with the setting empty. Only then are `X-Treg-Client-Ip` and `X-Treg-Client-Asn` read, as the main
+  service saw the client; a malformed value is unknown (""). The relay drops every `X-Treg-*` header,
+  so none of them reaches the upstream.
+- **Callers.** On a miss the service runs `require_member` unchanged, then `read_sponsored_call`, and
+  keeps both 60 s from that read, keyed by a hash of the credential (token, team header and session
+  cookie). The read has 1 s, waiting for a turn included; a slow one is the 503
+  `sponsored_unavailable`. A refusal is kept 5 s: a key created just after a refused attempt works
+  within seconds, and the same bad key in a loop costs one read per 5 s. Misses for one credential
+  share one read, and at most 4 reads run at once per process, so a flood of distinct bad keys holds
+  at most 4 connections. Both stores are bounded, and refusals never push a caller out.
+- **What the minute costs.** A suspension, a revoked key, a new deny rule or a change to a member's
+  tool access reaches sponsored calls up to 60 s late, and `org_has_paid` lags a top-up as much.
+- **No record.** No exit writes a call record. A refusal before the call (no forward, a bad key, an
+  unknown route) still carries `X-Treg-Error` and an `sf1_` call id.
+- **Shared state.** Of the shared key-value store a sponsored call reads only the published route
+  rules. The operator's org/endpoint allowance and the account capacity state and lock apply as on
+  a paid call.

@@ -1,0 +1,153 @@
+"""The sponsored service's routes: `/call/` for the requests the main service forwards, and a health
+check. Each caller is `require_member`'s answer, unchanged, with its `SponsoredCall` read beside it,
+kept a minute per credential (docs/context/architecture/policy-extensions.md, "The sponsored
+service")."""
+from __future__ import annotations
+
+import asyncio
+import functools
+import hashlib
+import hmac
+import ipaddress
+import json
+import re
+import time
+from collections import OrderedDict
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi import HTTPException, Request
+
+from .. import policy
+from ..application.call.sponsored import read_sponsored_call
+from ..application.call.types import CallerSnapshot, SponsoredCall
+from ..config import get_settings
+from ..domain.identity.access import require_member
+from ..infra.db import session_maker
+from .call import run_sponsored_call
+
+FORWARD_HEADER = "X-Treg-Sponsored-Forward"
+CLIENT_IP_HEADER = "X-Treg-Client-Ip"
+CLIENT_ASN_HEADER = "X-Treg-Client-Asn"
+NOT_FORWARDED = "this service answers only requests the main service forwards"
+_ASN = re.compile(r"[0-9]{1,10}")
+
+KEEP_S = 60.0
+KEEP_REFUSAL_S = 5.0
+READ_TIMEOUT_S = 1.0
+MAX_CALLERS = 10_000
+MAX_REFUSALS = 1_000
+MAX_READS = 4
+_clock = time.monotonic
+
+Known = tuple[CallerSnapshot, SponsoredCall]
+
+
+async def healthz() -> dict:
+    return {"ok": True}
+
+
+async def sponsored_call(rest: str, request: Request):
+    client_ip, client_asn = _forwarded_client(request)
+    try:
+        caller, sponsored = await request.app.state.sponsored_callers.get(request)
+    except TimeoutError:
+        raise HTTPException(status_code=503, headers={"Retry-After": "2"}, detail={
+            "error": "sponsored_unavailable", "message": policy.SPONSOR_UNAVAILABLE.message}) from None
+    return await run_sponsored_call(rest, request, caller, sponsored,
+                                    client_ip=client_ip, client_asn=client_asn)
+
+
+def _forwarded_client(request: Request) -> tuple[str, str]:
+    """The client's address and ASN as the main service saw them, read only once the request has
+    proved it was forwarded; "" when absent or malformed."""
+    expected = get_settings().sponsored_forward_token.encode()
+    sent = request.headers.get(FORWARD_HEADER, "").encode()
+    if not expected or not hmac.compare_digest(sent, expected):
+        raise HTTPException(status_code=403, detail=NOT_FORWARDED)
+    try:
+        client_ip = str(ipaddress.ip_address(request.headers.get(CLIENT_IP_HEADER, "").strip()))
+    except ValueError:
+        client_ip = ""
+    asn = request.headers.get(CLIENT_ASN_HEADER, "").strip()
+    return client_ip, asn if _ASN.fullmatch(asn) else ""
+
+
+@dataclass(frozen=True)
+class _Credential:
+    token: str
+    org: str
+    session: str
+
+    @classmethod
+    def of(cls, request: Request) -> _Credential:
+        return cls(request.headers.get("x-treg-token", ""), request.headers.get("x-treg-org", ""),
+                   request.cookies.get("treg_session", ""))
+
+    def key(self) -> bytes:
+        return hashlib.sha256(json.dumps([self.token, self.org, self.session]).encode()).digest()
+
+
+class SponsoredCallers:
+    """A caller is kept `KEEP_S` from when it was read, a refusal `KEEP_REFUSAL_S`, each in its own
+    bounded store so refusals never push a caller out. Misses for one credential share one read,
+    at most `MAX_READS` reads run at once, and a read not done in `READ_TIMEOUT_S`, waiting for its
+    turn included, raises `TimeoutError`."""
+
+    def __init__(self) -> None:
+        self._known: OrderedDict[bytes, tuple[float, Known]] = OrderedDict()
+        self._refused: OrderedDict[bytes, tuple[float, tuple[int, Any, dict | None]]] = OrderedDict()
+        self._reading: dict[bytes, asyncio.Task[Known]] = {}
+        self._reads = asyncio.Semaphore(MAX_READS)
+
+    async def get(self, request: Request) -> Known:
+        credential = _Credential.of(request)
+        key = credential.key()
+        if (known := _fresh(self._known, key)) is not None:
+            return known
+        if (refused := _fresh(self._refused, key)) is not None:
+            raise HTTPException(*refused)
+        task = self._reading.get(key)
+        if task is None:
+            task = asyncio.create_task(self._read(request, credential, key))
+            self._reading[key] = task
+            task.add_done_callback(functools.partial(self._read_done, key))
+        return await asyncio.shield(task)
+
+    async def _read(self, request: Request, credential: _Credential, key: bytes) -> Known:
+        try:
+            async with asyncio.timeout(READ_TIMEOUT_S), self._reads:
+                async with session_maker() as db:
+                    member = await require_member(request, credential.token, credential.org,
+                                                  credential.session, db)
+                    caller = CallerSnapshot.capture(member)
+                known = caller, await read_sponsored_call(caller)
+        except HTTPException as exc:
+            _keep(self._refused, key, (exc.status_code, exc.detail, exc.headers), KEEP_REFUSAL_S, MAX_REFUSALS)
+            raise
+        _keep(self._known, key, known, KEEP_S, MAX_CALLERS)
+        return known
+
+    def _read_done(self, key: bytes, task: asyncio.Task[Known]) -> None:
+        self._reading.pop(key, None)
+        if not task.cancelled():
+            task.exception()
+
+
+def _fresh(entries: OrderedDict, key: bytes) -> Any:
+    entry = entries.get(key)
+    if entry is None:
+        return None
+    until, value = entry
+    if until <= _clock():
+        del entries[key]
+        return None
+    entries.move_to_end(key)
+    return value
+
+
+def _keep(entries: OrderedDict, key: bytes, value: Any, keep_s: float, limit: int) -> None:
+    entries[key] = (_clock() + keep_s, value)
+    entries.move_to_end(key)
+    while len(entries) > limit:
+        entries.popitem(last=False)

@@ -2,9 +2,9 @@
 
 Served on treg's key with no money moved and nothing recorded but its call event: no hold, no
 ledger entry, no call record, no idempotency row, no archive. Admitted by `sponsor_admission`
-after the caller's own gates, and finished exactly once on every path. The entry point that
-serves these calls is built separately; here a small app mounts `run_sponsored_call` behind
-`require_member`, as that entry point does.
+after the caller's own gates, and finished exactly once on every path. `free` is a client of the
+sponsored service (`bootstrap_sponsored`), forwarding as the main service does; the service's own
+entry (forwarding, the caller cache) is pinned in test_sponsored_service.py.
 """
 from __future__ import annotations
 
@@ -13,28 +13,25 @@ import re
 
 import httpx
 import pytest
-from fastapi import Depends, FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event, update
 from sqlmodel import select
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from treg import archive, audit, bootstrap_handlers, crypto, mcp, policy
+from treg import archive, audit, crypto, mcp, policy
 from treg.api import app as registry_app
 from treg.application.call import keyslots, service as call_service
-from treg.application.call.sponsored import read_sponsored_call
-from treg.application.call.types import CallerSnapshot
+from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import PRIMARY_SLOT, get_settings
-from treg.domain.identity.access import Caller, require_member
 from treg.infra.db import _engines, session_maker
 from treg.models import CallRecord, Feedback, Hold, IdempotentCall, LedgerEntry, Membership, Org, User
-from treg.routers.call import run_sponsored_call
+from treg.routers.sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER
 
 from test_call_events import _flushed, events_on  # noqa: F401 - fixture reuse
 from test_marketplace_call import _balance
 from test_routing import _relay_by_provider
 
 CLIENT_IP, CLIENT_ASN = "203.0.113.9", "64500"
+FORWARD_TOKEN = "forward-secret"
 SPONSORED_ID = re.compile(r"^sf1_[0-9a-f]{32}$")
 EP = "serpapi.google.serp.organic"   # GET, cost.type per_success, in the sponsored scope
 EP_MICRO = 15_000                     # $0.015 a call
@@ -80,24 +77,6 @@ def sponsor(monkeypatch):
     return state
 
 
-def _sponsored_app() -> FastAPI:
-    sponsored = FastAPI()
-    sponsored.add_exception_handler(StarletteHTTPException, bootstrap_handlers._mark_treg_own_errors)
-    sponsored.state.reads = []
-
-    @sponsored.api_route("/call/{rest:path}", methods=["GET", "POST"])
-    async def call(rest: str, request: Request, caller: Caller = Depends(require_member)):
-        snapshot = CallerSnapshot.capture(caller)
-        facts = await read_sponsored_call(snapshot)
-        with _statements() as reads:
-            try:
-                return await run_sponsored_call(rest, request, snapshot, facts,
-                                                client_ip=CLIENT_IP, client_asn=CLIENT_ASN)
-            finally:
-                sponsored.state.reads.append(reads)
-    return sponsored
-
-
 class _statements:
     """Every SQL statement run while the block is open, on every engine."""
 
@@ -117,12 +96,22 @@ class _statements:
 
 
 @pytest.fixture
-async def free(clients):
-    """A client of the sponsored entry point, signed in as the `clients` owner."""
-    sponsored = _sponsored_app()
+def forwarding(monkeypatch):
+    """The secret the main service forwards with, as a deploy sets it on both services."""
+    monkeypatch.setenv("TREG_SPONSORED_FORWARD_TOKEN", FORWARD_TOKEN)
+    get_settings.cache_clear()
+    yield {FORWARD_HEADER: FORWARD_TOKEN, CLIENT_IP_HEADER: CLIENT_IP, CLIENT_ASN_HEADER: CLIENT_ASN}
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+async def free(clients, forwarding):
+    """A client of the sponsored service, signed in as the `clients` owner and forwarded as the
+    main service forwards. Created before `sponsor`, whose registry replaces the one it loads."""
+    sponsored = create_sponsored_app()
     sponsored.state.http = registry_app.state.http
     async with AsyncClient(transport=ASGITransport(app=sponsored), base_url="http://free",
-                           headers={"X-Treg-Token": clients.headers["X-Treg-Token"]}) as c:
+                           headers={"X-Treg-Token": clients.headers["X-Treg-Token"], **forwarding}) as c:
         c.app = sponsored
         yield c
 
@@ -169,13 +158,15 @@ async def test_admission_is_asked_with_the_sponsored_context(clients, free, plat
     assert sponsor["finished"][0][0] is ctx
 
 
-async def test_the_call_reads_no_team_table(clients, free, platform_on, sponsor):
+async def test_a_known_caller_costs_the_call_no_team_read(clients, free, platform_on, sponsor):
     """The caller's facts arrive with it: resolution reads no tool, connection or pin, and the
-    gates read no deny rule or member cap, so a cached caller costs the call no team read."""
-    r = await free.get(f"/call/{EP}", params=QUERY)
+    gates read no deny rule or member cap, so a caller the service already knows costs the call no
+    team read at all."""
+    assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
+    with _statements() as reads:
+        r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 200, r.text
-    [reads] = free.app.state.reads
-    for table in ("tool", "secret", "capabilitypin", "denyrule", "membership", "callrecord",
+    for table in ("tool", "secret", "capabilitypin", "denyrule", "membership", "apikey", "callrecord",
                   "idempotentcall", "hold", "ledgerentry", "org", "user"):
         assert not [s for s in reads if re.search(rf'\b(from|join|into|update)\s+"?{table}"?\b', s)], (table, reads)
 

@@ -4,6 +4,7 @@ status: shipped
 sources:
   - src/treg/bootstrap.py
   - src/treg/bootstrap_handlers.py
+  - src/treg/bootstrap_sponsored.py
   - src/treg/bootstrap_http.py
   - src/treg/worker.py
   - src/treg/infra/money_trace_runner.py
@@ -50,6 +51,11 @@ intentional.
 issuance; `all` serves both. Every `api.router` route belongs to exactly one of
 `_CONTROL_ROUTE_KEYS` or `_DATAPLANE_ROUTE_KEYS`, and app creation fails on an unclassified, stale,
 duplicate or doubly owned key, so a new route cannot silently widen the dataplane.
+
+The sponsored service is not a role of `create_app`: `bootstrap_sponsored.create_sponsored_app`
+builds its own app with the call route and a health check only, and reuses the same exception
+handlers, except that none of its exits writes a call record ([policy
+extensions](policy-extensions.md), "The sponsored service").
 
 MCP is calling traffic and stays on the dataplane; it only validates tokens. Token issuance (consent
 pages, `/oauth/*`) stays on control. `domain.identity.session` is therefore used by both roles.

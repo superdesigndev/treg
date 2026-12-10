@@ -8,6 +8,7 @@ sources:
   - scripts/build-web.sh
   - scripts/frontend-e2e-server.sh
   - src/treg/__main__.py
+  - src/treg/bootstrap_sponsored.py
   - src/treg/maintenance.py
   - src/treg/alembic/env.py
   - src/treg/alembic/versions/0034_managed_api_keys.py
@@ -79,6 +80,28 @@ revision behind head is refused; an unknown newer revision (code older than sche
 above this build's head) warns and serves, because additive revisions tolerate rollback; any other
 unknown stamp is refused. Startup never creates tables, stamps or runs release
 tasks. If `TREG_SECRET_KEY` is empty on a non-SQLite database, `verify_db()` raises.
+
+## The sponsored service
+
+A deployment whose policy extension grants sponsored calls may serve them from a second process
+([policy extensions](../architecture/policy-extensions.md), "The sponsored service"), from the same
+build:
+
+```
+uvicorn --factory treg.bootstrap_sponsored:create_sponsored_app --host 0.0.0.0 --port $PORT
+```
+
+It runs no release phase, so deploy it after the main service's `python -m treg upgrade`; its
+lifespan's `verify_db()` refuses a database behind its build. Give it the main service's settings
+(database, platform keys, extensions and their configuration, call events), plus
+`TREG_SPONSORED_FORWARD_TOKEN`, the secret the main service forwards with, and
+`TREG_DATABASE_APPLICATION_NAME`. Keep it off the public internet: only the main service should
+reach it. `GET /healthz` answers without the secret and reads nothing.
+
+`TREG_DATABASE_APPLICATION_NAME` sets `application_name` on every PostgreSQL connection, also
+through PgBouncer, so `pg_stat_activity` and a server log whose `log_line_prefix` has `%a` tell the
+two services' queries apart. `pg_stat_statements` keys by database role, not by application name: it
+cannot split them while both use one role.
 
 ## Schema upgrade safety
 
