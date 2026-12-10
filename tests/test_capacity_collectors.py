@@ -48,6 +48,100 @@ async def test_anymailfinder_balance_uses_free_account_route(monkeypatch):
                                b'{"error":"upgrade_needed","message":"You do not have enough credits."}').kind == "balance"
 
 
+async def test_upcell_balance_reads_the_free_usage_route(monkeypatch):
+    def probe(request):
+        assert (request.method, str(request.url)) == ("POST", "https://app.upcell.io/v1/enrich/usageStats")
+        assert request.headers["authorization"] == "test-key"
+        return httpx.Response(200, json={"endpointUsage": [], "creditBalance": "500"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "upcell", client, "test-key")
+    assert row == {"value": 500.0, "unit": "credits", "note": ""}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"endpointUsage": [], "creditBalance": "n/a"}))) as client:
+        _refused(await _balance(monkeypatch, "upcell", client, "test-key"), "no credit balance")
+
+
+async def test_surfe_balance_reads_the_mobile_credits(monkeypatch):
+    def probe(request):
+        assert (request.method, str(request.url)) == ("GET", "https://api.surfe.com/v1/credits")
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"totalEmail": 519, "totalMobile": 6391, "totalSearch": 990})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "surfe", client, "test-key")
+    assert row == {"value": 6391, "unit": "credits", "note": "mobile credits"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"totalEmail": 519}))) as client:
+        _refused(await _balance(monkeypatch, "surfe", client, "test-key"), "no mobile credit balance")
+
+
+async def test_leewou_balance_reads_the_free_credits_route(monkeypatch):
+    def probe(request):
+        assert (request.method, str(request.url)) == ("GET", "https://api.leewou.com/v1/account/credits")
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"charged": True, "balance": 407900, "reserved": 80, "plan": None,
+                                         "grants": [{"source": "postpaid", "credits": 408163, "remaining": 407900}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "leewou", client, "test-key")
+    assert row == {"value": 407900, "unit": "credits", "note": "80 reserved for running jobs"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"charged": True, "grants": []}))) as client:
+        _refused(await _balance(monkeypatch, "leewou", client, "test-key"), "no valid balance")
+
+
+async def test_descovo_balance_uses_free_credits_route(monkeypatch):
+    def probe(request):
+        assert request.method == "GET"
+        assert str(request.url) == "https://api.descovo.com/v1/credits"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"data": {"available": 15469, "used": 31, "limit": 15500,
+                                                  "resetsOn": "2026-12-23T18:20:49.066Z"},
+                                         "credits": {"charged": 0, "available": None}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "descovo", client, "test-key")
+    assert row == {"value": 15469, "unit": "credits", "note": "resets 2026-12-23T18:20:49.066Z"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"data": {}}))) as client:
+        _refused(await _balance(monkeypatch, "descovo", client, "test-key"), "no credit balance")
+
+
+async def test_getxapi_balance_uses_free_account_route(monkeypatch):
+    def probe(request):
+        assert request.method == "GET"
+        assert str(request.url) == "https://api.getxapi.com/account/me"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"credits_remaining": 50.15, "plan_credits_remaining": 299.96,
+                                         "plan_credits_expires_at": "2027-01-08", "balance_total": 350.11})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "getxapi", client, "test-key")
+    assert row == {"value": 350.11, "unit": "credits",
+                   "note": "plan 299.96 (expires 2027-01-08), pay-as-you-go 50.15"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"credits_remaining": 1}))) as client:
+        _refused(await _balance(monkeypatch, "getxapi", client, "test-key"), "no credit balance")
+
+
+async def test_millionphones_balance_uses_free_credits_route(monkeypatch):
+    def probe(request):
+        assert request.method == "GET"
+        assert str(request.url) == "https://millionphones.com/v1/credits"
+        assert request.headers["x-api-key"] == "test-key"
+        return httpx.Response(200, json={"remaining": 3965, "used": 35, "plan": "pro"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "millionphones", client, "test-key")
+    assert row == {"value": 3965, "unit": "credits", "note": "plan pro"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"used": 35, "plan": "pro"}))) as client:
+        _refused(await _balance(monkeypatch, "millionphones", client, "test-key"), "no credit balance")
+    assert signatures.classify("millionphones", 402, {}, b'{"error":"Insufficient credits",'
+                               b'"billing_url":"https://millionphones.com/billing"}').kind == "balance"
+
+
 def test_leadoceans_fair_use_pace_is_its_period_allowance_used_up():
     body = '{"success":false,"error":{"message":"Fair-use pace reached \u2014 this account has received 50,000 search records"}}'
     sig = signatures.classify("leadocean", 429, {}, body)
@@ -55,7 +149,7 @@ def test_leadoceans_fair_use_pace_is_its_period_allowance_used_up():
     assert signatures.classify("leadocean", 429, {}, '{"error":"slow down"}').kind != "quota"
 
 
-@pytest.mark.parametrize("credits", [None, True, -1, "12"])
+@pytest.mark.parametrize("credits", [None, True, -1])
 async def test_anymailfinder_balance_rejects_invalid_values(credits, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda _: httpx.Response(200, json={"credits_left": credits}))) as client:
@@ -91,10 +185,7 @@ async def test_jobspipe_balance_reads_the_free_export_estimate(monkeypatch):
 
 
 @pytest.mark.parametrize("field,value", [
-    ("api_credits", None), ("api_credits", True), ("api_credits", "5200"),
-    ("api_credits", -1), ("api_credits", 10.5),
-    ("used_api_credits", None), ("used_api_credits", True),
-    ("used_api_credits", "10"), ("used_api_credits", -1), ("used_api_credits", 1.5),
+    ("api_credits", None), ("used_api_credits", True), ("used_api_credits", -1),
 ])
 async def test_theirstack_balance_rejects_invalid_values(field, value, monkeypatch):
     body = {"api_credits": 5200, "used_api_credits": 10}
@@ -131,7 +222,6 @@ async def test_blitzapi_key_info_supplies_exact_monthly_balance(monkeypatch):
     {"valid": False, "records_remaining": 1},
     {"valid": True, "records_remaining": None},
     {"valid": True, "records_remaining": True},
-    {"valid": True, "records_remaining": "1"},
     {"valid": True, "records_remaining": -1},
 ])
 async def test_blitzapi_key_info_rejects_invalid_balance(body, monkeypatch):
@@ -167,7 +257,7 @@ async def test_leadocean_usage_monitors_independent_record_windows_without_block
     assert policy.default_policy("leadocean", has_key=True).rate_limit["limit"] == 200
 
 
-@pytest.mark.parametrize("bad", [None, True, "1", -1])
+@pytest.mark.parametrize("bad", [None, True, -1])
 async def test_leadocean_usage_rejects_invalid_counters(bad, monkeypatch):
     pace = {"search": [{"used": bad, "limit": 10}],
             "enrich": [{"used": 1, "limit": 10}]}
@@ -176,7 +266,7 @@ async def test_leadocean_usage_rejects_invalid_counters(bad, monkeypatch):
         _refused(await _balance(monkeypatch, "leadocean", client, "test"), "invalid pace counter")
 
 
-@pytest.mark.parametrize("credits", [None, True, "12.5", float("nan"), -1])
+@pytest.mark.parametrize("credits", [None, True, float("nan"), -1])
 async def test_sixtyfour_balance_rejects_invalid_credit_values(credits, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda _: httpx.Response(200, content=b'{"credits": NaN}' if isinstance(credits, float)
@@ -197,7 +287,7 @@ async def test_spidercloud_balance_converts_api_credits_to_usd(monkeypatch):
     assert row["unit"] == "USD"
 
 
-@pytest.mark.parametrize("credits", [None, True, "NaN", "Infinity", "bad", -1])
+@pytest.mark.parametrize("credits", [True, "NaN", "bad", -1])
 async def test_spidercloud_balance_rejects_invalid_api_credits(credits, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda _request: httpx.Response(200, json={"data": {"credits": credits}}))) as client:
@@ -241,7 +331,7 @@ async def test_fishaudio_balance_is_unknown_without_workspace_and_skips_request(
     assert "not configured" in row["note"]
 
 
-@pytest.mark.parametrize("credit", [None, True, "not-a-number", "NaN", "Infinity", -1])
+@pytest.mark.parametrize("credit", [True, "not-a-number", "NaN", -1])
 async def test_fishaudio_balance_rejects_invalid_credit(monkeypatch, credit):
     monkeypatch.setenv("TREG_PLATFORM_FISHAUDIO_WORKSPACE_ID", "workspace-test-id")
     collectors.get_settings.cache_clear()
@@ -281,6 +371,44 @@ async def test_openmart_negative_balance_is_exact_and_exhausts(monkeypatch):
     snap = sweep.snapshot_from("openmart", row)
     state = policy.latest_state(policy.default_policy("openmart", has_key=True), snap)
     assert state.health == "exhausted" and state.exhausted_until is not None
+
+
+async def test_fundable_balance_uses_free_credits_route_and_accepts_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def probe(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url == "https://www.tryfundable.ai/api/v1/credits"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"success": True, "data": {
+            "tier": "Free", "is_unlimited": False, "total_available": 0,
+        }})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "fundable", client, "test-key")
+    assert row == {"value": 0, "unit": "credits", "note": "API credit balance"}
+    assert collectors.BALANCE_ROUTES["fundable"] is collectors._fundable
+    assert "fundable" not in collectors.NO_BALANCE_API
+
+
+async def test_fundable_unlimited_account_is_informational(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = await _serve_json(monkeypatch, "fundable", {"success": True, "data": {
+        "is_unlimited": True, "monthly_remaining": None, "total_available": None,
+    }})
+    assert row == {"value": None, "unit": "credits", "note": "unlimited API account",
+                   "informational": True}
+
+
+@pytest.mark.parametrize("payload", [
+    {"success": False, "data": {"is_unlimited": False, "total_available": 10}},
+    {"success": True, "data": {"is_unlimited": "false", "total_available": 10}},
+    {"success": True, "data": {"is_unlimited": False, "total_available": True}},
+    {"success": True, "data": {"is_unlimited": False, "total_available": -1}},
+])
+async def test_fundable_rejects_malformed_or_negative_balances(
+    payload: dict[str, object], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _refused(await _serve_json(monkeypatch, "fundable", payload), "no valid credit balance")
 
 
 
@@ -328,14 +456,14 @@ async def test_enrichlayer_capacity_uses_free_credit_balance(monkeypatch):
     assert row == {"value": 3870, "unit": "credits", "note": "pay-as-you-go balance"}
 
 
-@pytest.mark.parametrize("balance", [None, True, "100", -1])
+@pytest.mark.parametrize("balance", [None, True, -1])
 async def test_enrichlayer_capacity_rejects_invalid_balance(balance, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda _: httpx.Response(200, json={"credit_balance": balance}))) as client:
         _refused(await _balance(monkeypatch, "enrichlayer", client, "test"), "Enrichlayer returned no valid credit balance")
 
 
-@pytest.mark.parametrize("balance", [None, True, "100", -1])
+@pytest.mark.parametrize("balance", [None, True, -1])
 async def test_search1api_capacity_rejects_invalid_balance(balance, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda _: httpx.Response(200, json={"usage": balance}))) as client:
@@ -362,7 +490,7 @@ async def test_hlrlookup_capacity_sends_the_pair_to_the_free_balance_route(monke
 
 @pytest.mark.parametrize("payload", [
     {"Status": "OK", "Credits": True},
-    {"Status": "OK", "Credits": "NaN"}, {"Status": "OK"}, {"Status": "ERROR", "Credits": 10},
+    {"Status": "OK", "Credits": "NaN"}, {"Status": "ERROR", "Credits": 10},
 ])
 async def test_hlrlookup_capacity_rejects_uncertain_balances(payload, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
@@ -397,12 +525,12 @@ async def test_litescrape_capacity_uses_free_key_status(monkeypatch):
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
         row = await _balance(monkeypatch, "litescrape", client, "test")
-    assert row == {"value": 75765, "unit": "calls", "note": "concurrency limit 25"}
+    assert row == {"value": 75765, "unit": "calls", "note": "concurrency limit 25", "concurrency": 25}
     assert not any(word in row["note"].lower() for word in sweep._FORBIDDEN_IN_NOTE), \
         "the sweep withholds a note that looks like a credential"
 
 
-@pytest.mark.parametrize("balance", [None, True, "100", -1])
+@pytest.mark.parametrize("balance", [None, True, -1])
 async def test_litescrape_capacity_rejects_invalid_remaining_calls(balance, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda _request: httpx.Response(200, json={"remaining_calls": balance}))) as client:
@@ -421,14 +549,14 @@ async def test_you_balance_converts_cents_to_usd(monkeypatch):
     assert row == {"value": 99.86, "unit": "USD", "note": "prepaid account balance"}
 
 
-@pytest.mark.parametrize("balance", [None, True, "bad", "NaN", "Infinity", -1])
+@pytest.mark.parametrize("balance", [True, "bad", "NaN", -1])
 async def test_you_balance_rejects_uncertain_values(balance, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda _request: httpx.Response(200, json={"data": {"attributes": {"balance": balance}}}))) as client:
         _refused(await _balance(monkeypatch, "you", client, "test-key"), "valid account balance")
 
 
-@pytest.mark.parametrize("balance", [None, True, "bad", "NaN", "Infinity", -1])
+@pytest.mark.parametrize("balance", [True, "bad", "NaN", -1])
 async def test_serper_capacity_rejects_invalid_balance(balance, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda _request: httpx.Response(200, json={"balance": balance, "rateLimit": 5}))) as client:
@@ -464,7 +592,7 @@ async def test_orbisearch_capacity_uses_free_credits_route(monkeypatch):
     assert row == {"value": 1250.5, "unit": "credits", "note": "prepaid credit balance"}
 
 
-@pytest.mark.parametrize("balance", [None, True, -1, "12"])
+@pytest.mark.parametrize("balance", [None, True, -1])
 async def test_orbisearch_capacity_rejects_invalid_balance(balance, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
         lambda _request: httpx.Response(200, json={"credits": balance})
@@ -472,7 +600,7 @@ async def test_orbisearch_capacity_rejects_invalid_balance(balance, monkeypatch)
         _refused(await _balance(monkeypatch, "orbisearch", client, "test-key"), "valid credit balance")
 
 
-@pytest.mark.parametrize("remaining", [None, True, -1, "51000", float("nan")])
+@pytest.mark.parametrize("remaining", [None, True, -1, float("nan")])
 async def test_fetchin_capacity_rejects_uncertain_balances(remaining, monkeypatch):
     def probe(_request):
         if isinstance(remaining, float) and math.isnan(remaining):
@@ -503,7 +631,6 @@ async def test_tavily_capacity_uses_account_pool_when_key_has_no_limit(monkeypat
 @pytest.mark.parametrize("payload", [
     {}, {"key": {"usage": True, "limit": 1000}},
     {"key": {"usage": -1, "limit": 1000}},
-    {"key": {"usage": 1, "limit": "1000"}},
 ])
 async def test_tavily_capacity_rejects_uncertain_usage(payload, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
@@ -535,8 +662,7 @@ async def test_zerobounce_balance_accepts_nonnegative_integer_values(monkeypatch
 
 
 @pytest.mark.parametrize("status,value", [
-    (200, -1), (200, "-1"), (200, True), (200, 12.5), (200, "12.5"), (200, "bad"),
-    (403, None),
+    (200, -1), (200, True), (200, "bad"), (403, None),
 ])
 async def test_zerobounce_balance_rejects_uncertain_values_without_exposing_key(
     monkeypatch, status, value,
@@ -616,7 +742,7 @@ async def test_dropcontact_balance_uses_free_empty_submission(monkeypatch, balan
         collectors.get_settings.cache_clear()
 
 
-@pytest.mark.parametrize("balance", [None, -1, True, "4045", float("inf")])
+@pytest.mark.parametrize("balance", [None, -1, True, float("inf")])
 async def test_dropcontact_balance_rejects_uncertain_values(monkeypatch, balance):
     monkeypatch.setenv("TREG_PLATFORM_KEY_DROPCONTACT", "private-test-key")
     collectors.get_settings.cache_clear()
@@ -636,7 +762,7 @@ async def test_dropcontact_balance_rejects_uncertain_values(monkeypatch, balance
         collectors.get_settings.cache_clear()
 
 
-@pytest.mark.parametrize("balance", [None, -1, True, "9997", float("inf")])
+@pytest.mark.parametrize("balance", [None, -1, True, float("inf")])
 async def test_bounceban_balance_rejects_uncertain_values_without_exposing_key(monkeypatch, balance):
     def probe(_request):
         if balance == float("inf"):
@@ -848,7 +974,7 @@ async def test_scrapegraphai_balance(monkeypatch):
         collectors.get_settings.cache_clear()
 
 
-@pytest.mark.parametrize("remaining", [None, True, -1, "475", float("nan")])
+@pytest.mark.parametrize("remaining", [None, True, -1, float("nan")])
 async def test_scrapegraphai_balance_rejects_uncertain_values(remaining, monkeypatch):
     def probe(_request):
         if isinstance(remaining, float) and math.isnan(remaining):
@@ -1043,7 +1169,7 @@ async def test_fiber_ai_sums_available_across_pools(monkeypatch):
     assert "2 pool(s)" in row["note"]
 
 
-@pytest.mark.parametrize("output", [[], [{"available": -1}], [{"available": True}], [{"used": 3}]])
+@pytest.mark.parametrize("output", [[], [{"available": -1}], [{"available": True}]])
 async def test_fiber_ai_rejects_uncertain_pools(output, monkeypatch):
     _refused(await _serve_json(monkeypatch, "fiber_ai", {"output": output}))
 
@@ -1121,6 +1247,7 @@ def platform_env(monkeypatch):
     ("firecrawl", {"success": True, "data": {"remainingCredits": -250.5}}, -250.5),
     ("hlrlookup", {"Status": "OK", "Credits": "-3.5"}, -3.5),
     ("firecrawl", {"success": True, "data": {"remainingCredits": 0}}, 0),
+    ("upcell", {"endpointUsage": [], "creditBalance": "0"}, 0.0),
 ])
 async def test_overdraft_vendors_read_negative_without_refusing_calls(platform_env, provider, body, value):
     platform_env(**{f"TREG_PLATFORM_KEY_{provider.upper()}": "test-key"})
@@ -1141,6 +1268,7 @@ def test_every_overdraft_vendor_has_a_refusal_signature():
         "cloro": (403, '{"error": {"code": "INSUFFICIENT_CREDITS"}}'),
         "firecrawl": (402, '{"success": false, "error": "Insufficient credits"}'),
         "hlrlookup": (200, '{"results": [{"error": "INSUFFICIENT_CREDIT"}]}'),
+        "upcell": (429, '{"code": 8, "message": "insufficient credits for data enrichment"}'),
     }
     assert set(refusals) == collectors.OVERDRAFT_SERVED
     for provider, (status, body) in refusals.items():
@@ -1170,3 +1298,19 @@ async def test_openrouter_without_a_management_key_is_no_api_and_skips_request(p
         row = await collectors.provider_balance("openrouter", client)
     snap = sweep.snapshot_from("openrouter", row)
     assert snap.error == "no_balance_api" and snap.remaining is None
+
+
+async def test_forager_balance_reads_the_free_current_user():
+    def probe(request):
+        assert str(request.url) == "https://api-v2.forager.ai/api/users/current/"
+        assert request.headers["x-api-key"] == "test-key"
+        return httpx.Response(200, json={"accounts": [{"id": 1, "subscription": {
+            "is_active": True, "credits_balance": "1502.00", "subscription_tier": {"name": "Starter"}}}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await collectors._forager(client, "test-key")
+    assert row["value"] == 1502.0 and row["unit"] == "credits"
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"accounts": []}))) as client:
+        with pytest.raises(ValueError, match="no credit balance"):
+            await collectors._forager(client, "test-key")

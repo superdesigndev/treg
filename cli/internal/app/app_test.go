@@ -168,3 +168,52 @@ func TestPopOrgKeepsTheSlugAndTheRest(t *testing.T) {
 		t.Error("a trailing --org was accepted")
 	}
 }
+
+func hintsRegistry(t *testing.T) (*httptest.Server, *[]http.Header) {
+	t.Helper()
+	var calls []http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/call/") {
+			w.WriteHeader(404)
+			return
+		}
+		calls = append(calls, r.Header.Clone())
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+func TestCallDeclaresSupportedHints(t *testing.T) {
+	for _, flags := range [][]string{
+		nil,
+		{"--await"},
+		{"--header", "x-treg-org: team-b"},
+	} {
+		argv := append([]string{"call", "example.search"}, flags...)
+		srv, calls := hintsRegistry(t)
+		t.Setenv("TREG_TOKEN", "tok-a")
+		queuedEvent(t, srv.URL, 0, argv...)
+		if len(*calls) != 1 {
+			t.Fatalf("%v made %d calls", argv, len(*calls))
+		}
+		if got := (*calls)[0].Values("X-Treg-Hints"); len(got) != 1 || got[0] != "review,mark,feedback" {
+			t.Errorf("%v declared %q", argv, got)
+		}
+	}
+}
+
+func TestRepeatedHintsHeadersBecomeTheLastOneTyped(t *testing.T) {
+	for _, argv := range [][]string{
+		{"call", "example.search", "--await", "-H", "X-Treg-Hints: review", "-H", "x-treg-hints: mark", "-H", "X-Treg-Hints: feedback"},
+		{"call", "example.search", "-H", "X-Treg-Hints: review", "-H", "x-treg-hints: mark", "-H", "X-Treg-Hints: feedback"},
+	} {
+		srv, calls := hintsRegistry(t)
+		t.Setenv("TREG_TOKEN", "tok-a")
+		queuedEvent(t, srv.URL, 0, argv...)
+		if got := (*calls)[0].Values("X-Treg-Hints"); len(got) != 1 || got[0] != "feedback" {
+			t.Errorf("%v declared %q", argv, got)
+		}
+	}
+}

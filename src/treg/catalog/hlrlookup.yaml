@@ -12,6 +12,8 @@ limits: "Each customer may hold 210 concurrent requests. HLR Lookup throttles pe
 pricing_url: https://www.hlrlookup.com/pricing
 proposed_capabilities:
   people.phone.network: Find the network that currently serves a phone number, including whether it was ported
+proposed_people_data:
+  people.phone.network: true
 endpoints:
   - id: hlrlookup.people.phone.verify
     domain: contacts

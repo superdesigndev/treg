@@ -83,12 +83,12 @@ from treg.application.call.resolve import _ENTITY_UNITS  # noqa: E402
 from treg.domain.asynctasks import json_path  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
-from treg.domain.catalog import schema  # noqa: E402
+from treg.domain.catalog import params, schema, store  # noqa: E402
 from treg.domain.catalog.schema import violations  # noqa: E402
 from treg.domain.catalog.schema.paths import leaves, parse_path  # noqa: E402
 from treg.domain.catalog.schema.v2 import _legacy_location  # noqa: E402
 
-COST_TYPES = {"per_call", "per_result", "per_success", "free", "quota_rows"}
+COST_TYPES = {"per_call", "per_result", "per_success", "free"}
 # What the price is denominated in. `credit` and `unit` are PROVIDER-scoped meters, not currencies,
 # and convert via fx.yaml's `credit_rates_usd` / `unit_rates_usd` (see catalog_store.cost_view).
 CURRENCIES = {"USD", "CNY", "credit", "unit"}
@@ -353,6 +353,26 @@ def _finite_number(value: object) -> bool:
             and math.isfinite(float(value)))
 
 
+def check_param_specs(ep: dict, where: str, errors: list[str]) -> None:
+    """Every parameter declaration is in the one vocabulary (`catalog.params.declaration_errors`),
+    except a location the violation list records as refused data."""
+    inp = ep.get("input")
+    if not isinstance(inp, dict):
+        return
+    refused = {path for (at, path) in violations.load().rejected if at == ep.get("id")}
+    for location in ("queryParams", "pathParams", "headers", "body"):
+        block = inp.get(location)
+        if not isinstance(block, dict) or not block or f"input.{location}" in refused:
+            continue
+        if location == "body" and ("properties" in block or not all(isinstance(v, dict) for v in block.values())):
+            errors_at = params.declaration_errors(block, "input.body")
+        else:
+            errors_at = [e for name, spec in block.items()
+                         for e in params.declaration_errors(spec, f"input.{location}.{name}")]
+        for message in errors_at:
+            fail(errors, where, message)
+
+
 def check_strict_query(ep: dict, where: str, errors: list[str]) -> None:
     if "strict_query" not in ep:
         return
@@ -363,9 +383,9 @@ def check_strict_query(ep: dict, where: str, errors: list[str]) -> None:
     inp = ep.get("input") or {}
     fields = inp.get("queryParams") or {}
     path_fields = inp.get("pathParams") or {}
-    if ep.get("method") != "GET" or not isinstance(fields, dict) or not isinstance(path_fields, dict) \
+    if ep.get("method") not in {"GET", "POST"} or not isinstance(fields, dict) or not isinstance(path_fields, dict) \
             or not (fields or path_fields):
-        fail(errors, where, "strict_query requires a GET with declared queryParams or pathParams")
+        fail(errors, where, "strict_query requires a GET or POST with declared queryParams or pathParams")
         return
     if inp.get("body"):
         fail(errors, where, "strict_query cannot use body inputs")
@@ -375,9 +395,6 @@ def check_strict_query(ep: dict, where: str, errors: list[str]) -> None:
     for name, spec in (fields | path_fields).items():
         if not isinstance(spec, dict):
             fail(errors, where, f"strict query field {name} must be a mapping")
-        elif "enum" in spec and (not isinstance(spec["enum"], list) or not spec["enum"]
-                                 or any(not isinstance(v, str) for v in spec["enum"])):
-            fail(errors, where, f"strict query field {name} enum must contain strings")
 
 
 def check_strict_body(ep: dict, where: str, errors: list[str]) -> None:
@@ -389,16 +406,15 @@ def check_strict_body(ep: dict, where: str, errors: list[str]) -> None:
     fields = (ep.get("input") or {}).get("body")
     arrays = [
         spec for spec in (fields or {}).values()
-        if isinstance(spec, dict) and str(spec.get("type") or "").startswith("array")
+        if isinstance(spec, dict) and params.takes_list(spec)
     ]
     if ep.get("method") not in {"POST", "PUT", "PATCH"} or not arrays:
         fail(errors, where, "strict_body requires a body method with a declared array field")
         return
     for spec in arrays:
-        minimum = spec.get("minItems", spec.get("min"))
-        maximum = spec.get("maxItems", spec.get("max"))
+        minimum, maximum = spec.get("minItems"), spec.get("maxItems")
         if not isinstance(minimum, int) or not isinstance(maximum, int) or minimum > maximum:
-            fail(errors, where, "strict_body array fields require valid integer min/max bounds")
+            fail(errors, where, "strict_body array fields require valid integer minItems/maxItems bounds")
 
 
 def check_body_allowlist(ep: dict, where: str, errors: list[str]) -> None:
@@ -416,33 +432,123 @@ def check_body_allowlist(ep: dict, where: str, errors: list[str]) -> None:
             if rule not in spec:
                 continue
             values = spec[rule]
-            if (spec.get("type") != "array[object]" or not isinstance(values, list) or not values
+            if (spec.get("type") != "array" or (spec.get("items") or {}).get("type") != "object"
+                    or not isinstance(values, list) or not values
                     or any(not isinstance(value, str) or not value.strip() for value in values)
                     or len(values) != len(set(values))):
-                fail(errors, where, f"body.{name}.{rule} requires distinct field names on array[object]")
+                fail(errors, where, f"body.{name}.{rule} requires distinct field names on an array of objects")
+
+
+def _schema_nodes(input_schema: object):
+    """(spec, path) for every parameter declaration in an input schema: each query, path, header
+    and body field, then their `properties` and `items`, never values (examples, defaults,
+    enums), which keep the upstream's own words."""
+    def walk(spec: object, path: str):
+        if not isinstance(spec, dict):
+            return
+        yield spec, path
+        properties = spec.get("properties")
+        for name, child in (properties if isinstance(properties, dict) else {}).items():
+            yield from walk(child, f"{path}.properties.{name}")
+        yield from walk(spec.get("items"), f"{path}.items")
+
+    if not isinstance(input_schema, dict):
+        return
+    for section in ("queryParams", "pathParams", "headers"):
+        fields = input_schema.get(section)
+        for name, spec in (fields if isinstance(fields, dict) else {}).items():
+            yield from walk(spec, f"input.{section}.{name}")
+    body = input_schema.get("body")
+    if not isinstance(body, dict):
+        return
+    if isinstance(body.get("properties"), dict) or not all(isinstance(v, dict) for v in body.values()):
+        yield from walk(body, "input.body")
+        return
+    for name, spec in body.items():
+        yield from walk(spec, f"input.body.{name}")
+
+
+def check_formerly(ep: dict, where: str, errors: list[str]) -> None:
+    """`formerly` names top-level body keys an earlier version of the tool took with the same
+    meaning, so a body_allowlist refusal can say where each one goes now. Only a property of a
+    declared body field that takes an object, on a body_allowlist row, carries it, so the move it
+    suggests is a body the row accepts; each old key goes to one place."""
+    fields = (ep.get("input") or {}).get("body")
+    fields = fields if isinstance(fields, dict) else {}
+    allowed: set[int] = set()
+    if ep.get("body_allowlist") is True:
+        for spec in fields.values():
+            properties = spec.get("properties") if isinstance(spec, dict) else None
+            if "object" not in params.types_of(spec if isinstance(spec, dict) else None):
+                continue
+            for prop_spec in (properties if isinstance(properties, dict) else {}).values():
+                if isinstance(prop_spec, dict):
+                    allowed.add(id(prop_spec))
+    claimed: dict[str, str] = {}
+    for spec, path in _schema_nodes(ep.get("input")):
+        if "formerly" not in spec:
+            continue
+        values = spec["formerly"]
+        if id(spec) not in allowed:
+            fail(errors, where, f"{path}.formerly belongs only on a property of a body field "
+                                "of a body_allowlist row")
+        elif (not isinstance(values, list) or not values
+              or any(not isinstance(value, str) or not value.strip() for value in values)
+              or len(values) != len(set(values))):
+            fail(errors, where, f"{path}.formerly must list distinct key names")
+        else:
+            for value in values:
+                if value in fields:
+                    fail(errors, where, f"{path}.formerly names {value}, a declared body field")
+                elif value in claimed:
+                    fail(errors, where, f"{path}.formerly names {value}, already {claimed[value]}")
+                else:
+                    claimed[value] = path
 
 
 def check_platform_request(rule: object, input_schema: object, where: str,
                            errors: list[str]) -> None:
-    """Platform-only fixed request values; BYOK input remains an upstream contract."""
+    """Platform-only fixed request values, each one its field declares on every tier, written as
+    the declared type; a path or query pin may list the values allowed. BYOK input remains an
+    upstream contract."""
     if not isinstance(rule, dict) or not rule:
         fail(errors, where, "platform_request must be a non-empty mapping")
         return
     fields = _input_fields(input_schema)
     for path, value in rule.items():
         if value is None:
-            if not isinstance(path, str) or not path.startswith("queryParams.") or path == "queryParams.":
-                fail(errors, where, "platform_request null (must be absent) applies to a query parameter only")
+            if (not isinstance(path, str) or not path.startswith(("queryParams.", "headers.", "body."))
+                    or path in ("queryParams.", "headers.", "body.")):
+                fail(errors, where, "platform_request null (must be absent) applies to a query parameter, "
+                                    "a header or a body field only")
+            elif path.startswith("body.") and fields.get(path) is None:
+                fail(errors, where, "platform_request null on a body field names a declared body field")
             continue
         spec = fields.get(path) if isinstance(path, str) else None
         if (not isinstance(path, str)
-                or not path.startswith(("body.", "headers.", "queryParams.")) or spec is None):
-            fail(errors, where, "platform_request must name a declared body, header or query field")
+                or not path.startswith(("body.", "headers.", "queryParams.", "pathParams.")) or spec is None):
+            fail(errors, where, "platform_request must name a declared body, header, query or path field")
             continue
-        allowed = spec.get("enum")
-        if (not isinstance(allowed, list) or len(allowed) != 1
-                or type(value) is not type(allowed[0]) or value != allowed[0]):
-            fail(errors, where, "platform_request value must match the field's singleton enum")
+        values = value if isinstance(value, list) and path.startswith(("queryParams.", "pathParams.")) else [value]
+        if not values or any(not any(params.holds(kind, one) for kind in params.types_of(spec))
+                             or params.refusal(spec, one) for one in values):
+            fail(errors, where, "platform_request value must be one its field declares, written as its "
+                                "type, or for a path or query field a non-empty list of them")
+
+
+def check_path_enum_pins(ep: dict, where: str, errors: list[str]) -> None:
+    """A path enum on a row treg's key can serve is that key's pin, so it is written as a
+    `platform_request` path pin; the enum alone binds treg's key only once the parameter check
+    refuses."""
+    if (ep.get("scope") == "own_account" or ep.get("kind") == "account"
+            or ep.get("platform_blocked") or ep.get("status")):
+        return
+    pins = ep.get("platform_request") if isinstance(ep.get("platform_request"), dict) else {}
+    path_params = (ep.get("input") or {}).get("pathParams") or {}
+    for name, spec in path_params.items() if isinstance(path_params, dict) else ():
+        if isinstance(spec, dict) and "enum" in spec and f"pathParams.{name}" not in pins:
+            fail(errors, where, f"pathParams.{name} declares an enum without a platform_request "
+                                f"pathParams.{name} pin for treg's key")
 
 
 def check_team_label(rule: object, input_schema: object, where: str, errors: list[str]) -> None:
@@ -498,8 +604,6 @@ UNDECLARED_RESERVE = frozenset({
     "seranking.google.keywords.volume",
     "seranking.web.backlinks.summary",
     "seranking.web.url.metrics",
-    "serpstat.google.domain.overview",
-    "serpstat.google.keywords.volume",
 })
 
 
@@ -663,8 +767,8 @@ def check_cost_table(cost: dict, input_schema: object, where: str, errors: list[
         if extra:
             fail(errors, rwhere, f"unknown table row keys: {sorted(extra)}")
         when = row.get("when")
-        if not isinstance(when, dict) or not when:
-            fail(errors, rwhere, "when must be a non-empty mapping")
+        if not isinstance(when, dict):
+            fail(errors, rwhere, "when must be a mapping (empty matches every request)")
         else:
             for previous in prior_conditions:
                 if all(field in when and when[field] == value for field, value in previous.items()):
@@ -705,10 +809,14 @@ def check_cost_table(cost: dict, input_schema: object, where: str, errors: list[
             if spec is None:
                 fail(errors, rwhere, f"times field '{times}' is not declared in input")
                 continue
-            if spec.get("type") not in ("integer", "number"):
-                fail(errors, rwhere, f"times field '{times}' must be numeric")
+            listed = spec.get("type") == "array"
+            if not listed and spec.get("type") not in ("integer", "number"):
+                fail(errors, rwhere, f"times field '{times}' must be numeric or a list with maxItems")
                 continue
-            upper = spec.get("max")
+            upper = spec.get("maxItems" if listed else "max")
+            if listed and not _finite_number(upper):
+                fail(errors, rwhere, f"times field '{times}' must be numeric or a list with maxItems")
+                continue
             if not _finite_number(upper) or float(upper) <= 0:
                 fail(errors, rwhere, f"times field '{times}' must declare a positive input max")
                 continue
@@ -718,7 +826,7 @@ def check_cost_table(cost: dict, input_schema: object, where: str, errors: list[
             # inside the field's declared range.
             if "times_min" in row:
                 low = row.get("times_min")
-                field_min = spec.get("min")
+                field_min = spec.get("minItems" if listed else "min")
                 if not _finite_number(low) or float(low) <= 0 \
                         or (_finite_number(field_min) and float(low) < float(field_min)) \
                         or float(low) > float(upper):
@@ -774,14 +882,21 @@ def check_usage_block(cost: dict, settle: object, where: str, errors: list[str],
                 fail(errors, where, "usage.terms must be a non-empty list of {path, rate} with a "
                                     "dotted path (segments may select name[key=value]) and a "
                                     "positive rate")
-            elif usage.get("unit") != "usd":
-                fail(errors, where, "usage.terms rates are USD per unit; usage.unit must be 'usd'")
-            return
-        if not isinstance(usage, dict) or set(usage) != {"path", "unit"} \
-                or not isinstance(usage.get("path"), str) or not JSON_PATH.fullmatch(usage["path"]) \
-                or not isinstance(usage.get("unit"), str) or not usage["unit"].strip():
+                return
+        else:
+            if isinstance(usage, dict) and "missing" in usage and usage["missing"] != 0:
+                fail(errors, where, "usage.missing may only be 0 (the provider omits a zero meter)")
+                return
+            if not isinstance(usage, dict) or set(usage) - {"missing"} != {"path", "unit"} \
+                    or not isinstance(usage.get("path"), str) or not JSON_PATH.fullmatch(usage["path"]):
+                fail(errors, where, "cost.settle 'usage' requires usage.path and usage.unit, "
+                                    "or usage.terms and usage.unit")
+                return
+        # A term's rate is in `usage.unit` per counted thing: USD, or the provider's credit or meter
+        # priced by fx.yaml, so a credit price is never copied into the row as dollars.
+        if not isinstance(usage.get("unit"), str) or not usage["unit"].strip():
             fail(errors, where, "cost.settle 'usage' requires usage.path and usage.unit, "
-                                "or usage.terms and unit 'usd'")
+                                "or usage.terms and usage.unit")
         elif usage.get("unit") == "credit" and not _finite_number(_credit_rate(provider)):
             fail(errors, where, f"usage.unit 'credit' needs a numeric fx.yaml credit_rates_usd entry "
                                 f"for '{provider}'")
@@ -803,11 +918,21 @@ def check_async_descriptor(descriptor: object, where: str, provider: str,
         fail(errors, where, "async must be a mapping")
         return
     extra = set(descriptor) - {"id_from", "poll", "status", "result", "interval", "max_age",
-                               "terminal_on_submission"}
+                               "terminal_on_submission", "pending_response"}
     if extra:
         fail(errors, where, f"async has unknown keys: {sorted(extra)}")
     if not isinstance(descriptor.get("id_from"), str) or not JSON_PATH.fullmatch(descriptor["id_from"]):
         fail(errors, where, "async.id_from must be a dotted JSON path")
+    pending = descriptor.get("pending_response")
+    if pending is not None:
+        if not isinstance(pending, dict) or set(pending) != {"status", "path", "equals"}:
+            fail(errors, where, "async.pending_response requires exactly status, path, equals")
+        elif (not isinstance(pending["status"], int) or isinstance(pending["status"], bool)
+              or not 400 <= pending["status"] <= 599
+              or not isinstance(pending["path"], str) or not JSON_PATH.fullmatch(pending["path"])
+              or not isinstance(pending["equals"], (str, int)) or isinstance(pending["equals"], bool)
+              or not str(pending["equals"]).strip()):
+            fail(errors, where, "async.pending_response needs a 4xx/5xx status, JSON path, and value")
 
     def check_param(value: object, label: str, target: dict | None, *, fetch: bool = False) -> None:
         expected = {"in", "name", "value_from"} if fetch else {"in", "name"}
@@ -816,8 +941,10 @@ def check_async_descriptor(descriptor: object, where: str, provider: str,
             fail(errors, where, f"{label} requires exactly in, name{suffix}")
             return
         location, field = value.get("in"), value.get("name")
-        if location not in ASYNC_PARAM_LOCATIONS or not isinstance(field, str) or not field.strip():
-            fail(errors, where, f"{label} must name an input field in pathParams or queryParams")
+        locations = ASYNC_PARAM_LOCATIONS if fetch else ASYNC_PARAM_LOCATIONS | {"body"}
+        if location not in locations or not isinstance(field, str) or not field.strip():
+            fail(errors, where, f"{label} must name an input field in "
+                                + ("pathParams or queryParams" if fetch else "pathParams, queryParams or body"))
         elif target is not None and f"{location}.{field}" not in _input_fields(target.get("input")):
             fail(errors, where, f"{label} target does not declare input field '{location}.{field}'")
         elif target is not None:
@@ -828,6 +955,11 @@ def check_async_descriptor(descriptor: object, where: str, provider: str,
                 fail(errors, where, f"{label} pathParams '{field}' needs exactly one {marker} in the target path")
             if location == "queryParams" and marker in path:
                 fail(errors, where, f"{label} queryParams '{field}' must not appear as {marker} in the target path")
+            # A body id is POSTed (Icypeas reads a search by `{"id": ...}`); every other id is a GET.
+            method = "POST" if location == "body" else "GET"
+            if target.get("method") != method:
+                fail(errors, where, f"{label} '{field}' target must use {method}"
+                                    + (" to read a body id" if location == "body" else ""))
         if fetch and (not isinstance(value.get("value_from"), str)
                       or not JSON_PATH.fullmatch(value["value_from"])):
             fail(errors, where, f"{label}.value_from must be a dotted terminal-response JSON path")
@@ -842,7 +974,7 @@ def check_async_descriptor(descriptor: object, where: str, provider: str,
         if str(target.get("status") or "").strip():
             fail(errors, where, f"{label} '{endpoint_id}' is marked {target['status']!r}; a descriptor "
                                 "cannot depend on a retired or broken row")
-        if target.get("method") != "GET":
+        if target.get("method") not in ("GET", "POST"):
             fail(errors, where, f"{label} '{endpoint_id}' must use GET")
         return target
 
@@ -963,17 +1095,19 @@ def check_spooled_response(ep: dict, effective_async: object, where: str,
 
 def check_resource_ownership(rule: object, where: str, input_schema: object,
                              errors: list[str]) -> None:
-    """Validate declarative ownership of opaque ids on treg's shared provider account."""
-    if not isinstance(rule, dict) or not rule or set(rule) - {"requires", "produces"}:
-        fail(errors, where, "resource_ownership must contain only requires and/or produces")
+    """Validate declarative ownership of opaque ids. `produces` names ids a team owns on treg's shared
+    provider account; `returns` names ids kept only for the end user they were given to."""
+    if not isinstance(rule, dict) or not rule or set(rule) - {"requires", "produces", "returns"}:
+        fail(errors, where, "resource_ownership must contain only requires, produces and/or returns")
         return
     required = rule.get("requires")
     if required is not None:
-        if (not isinstance(required, dict) or set(required) not in ({"kind", "param"}, {"kind", "param", "in"})
+        if (not isinstance(required, dict) or set(required) - {"in", "optional"} != {"kind", "param"}
+                or required.get("optional", True) is not True
                 or not all(isinstance(required.get(k), str) and required[k].strip()
                            for k in ("kind", "param"))
                 or required.get("in", "query") not in {"query", "body"}):
-            fail(errors, where, "resource_ownership requires needs exactly kind, param, and optional in=query|body")
+            fail(errors, where, "resource_ownership requires needs exactly kind, param, and optional in=query|body and optional: true")
         else:
             fields = _input_fields(input_schema)
             name = required["param"]
@@ -981,17 +1115,20 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
                          else (f"pathParams.{name}", f"queryParams.{name}"))
             if not any(field in fields for field in locations):
                 fail(errors, where, f"resource_ownership requires undeclared parameter '{name}'")
-    produced = rule.get("produces")
-    if produced is not None:
-        if not isinstance(produced, list) or not produced:
-            fail(errors, where, "resource_ownership.produces must be a non-empty list")
-        else:
-            for item in produced:
-                if (not isinstance(item, dict) or set(item) != {"kind", "path"}
-                        or not isinstance(item.get("kind"), str) or not item["kind"].strip()
-                        or not isinstance(item.get("path"), str)
-                        or not PRODUCES_PATH.fullmatch(item["path"])):
-                    fail(errors, where, "each resource_ownership.produces item needs exactly kind and JSON path")
+    for field, optional in (("produces", {"optional"}), ("returns", {"query"})):
+        items = rule.get(field)
+        if items is None:
+            continue
+        if not isinstance(items, list) or not items:
+            fail(errors, where, f"resource_ownership.{field} must be a non-empty list")
+            continue
+        for item in items:
+            if (not isinstance(item, dict) or set(item) - optional != {"kind", "path"}
+                    or item.get("optional", True) is not True
+                    or not all(isinstance(v, str) and v.strip() for k, v in item.items() if k != "optional")
+                    or not PRODUCES_PATH.fullmatch(item["path"])):
+                fail(errors, where, f"each resource_ownership.{field} item needs exactly kind and JSON path"
+                     f", and may have {' or '.join(optional)}")
 
 
 def check_managed_resource(rule: object, where: str, input_schema: object,
@@ -1086,12 +1223,12 @@ def check_ceiling_param(rule, where: str, errors: list[str], *, prefix: str) -> 
 _CLIENT_HEADER_NAME = re.compile(r"x-[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
-def check_client_header(name, where: str, errors: list[str]) -> None:
-    """The header a provider reads treg's per-team code from: a lower-case `x-` name that cannot
-    collide with treg's own headers or a credential."""
+def check_client_header(name, where: str, errors: list[str], key: str = "client_header") -> None:
+    """A header treg fills on its own key (`client_header`, `partner_header`): a lower-case `x-`
+    name that cannot collide with treg's own headers or a credential."""
     if (not isinstance(name, str) or not _CLIENT_HEADER_NAME.fullmatch(name)
             or name.startswith("x-treg-") or name in {"x-api-key", "x-forwarded-for", "x-real-ip"}):
-        fail(errors, where, "client_header must be a lower-case x- header name, not x-treg-* or a credential header")
+        fail(errors, where, f"{key} must be a lower-case x- header name, not x-treg-* or a credential header")
 
 
 def check_provider_query_params(block, where: str, errors: list[str]) -> None:
@@ -1108,6 +1245,11 @@ def check_provider_query_params(block, where: str, errors: list[str]) -> None:
             fail(errors, where, f"queryParams.{pname} must be an identifier mapped to a field spec")
         elif spec.get("required"):
             fail(errors, where, f"queryParams.{pname}: a provider-level query parameter cannot be required")
+        else:
+            for message in params.declaration_errors(spec, f"queryParams.{pname}"):
+                fail(errors, where, message)
+    # a query parameter is never a body property, so no `formerly` here can give a body hint
+    check_formerly({"input": {"queryParams": block}}, where, errors)
 
 
 def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
@@ -1189,31 +1331,9 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
                 fail(errors, where, "cost.display.round_up requires grouped")
             if display.get("grouped") and (type(cost.get("per")) is not int or cost["per"] <= 0):
                 fail(errors, where, "cost.display.grouped requires positive integer cost.per")
-        if cost.get("type") == "free" or ("table" in cost and not display.get("maximum")):
-            fail(errors, where, "cost.display requires a scalar paid price unless it labels a table maximum")
-    if "sumble" in cost:
-        rule = cost["sumble"]
-        modes = {"single": set(), "results": {"reserve_results"},
-                 "lookup": {"records", "block_size", "max_records"},
-                 "compose": {"records", "base", "attribute", "metric", "free_attributes",
-                             "safe_attributes", "max_records", "default_limit", "max_limit"}}
-        mode = rule.get("mode") if isinstance(rule, dict) else None
-        if mode not in modes or set(rule) != {"mode"} | modes.get(mode, set()):
-            fail(errors, where, "cost.sumble must declare exactly the fields for a supported mode")
-        else:
-            for key in modes[mode] - {"records", "free_attributes", "safe_attributes"}:
-                if type(rule[key]) is not int or rule[key] <= 0:
-                    fail(errors, where, f"cost.sumble.{key} must be a positive integer")
-            for key in {"free_attributes", "safe_attributes"} & modes[mode]:
-                if not isinstance(rule[key], list) or any(not isinstance(v, str) for v in rule[key]):
-                    fail(errors, where, f"cost.sumble.{key} must be a string list")
-            if "records" in rule and (not isinstance(rule["records"], str)
-                                      or not re.fullmatch(r"[a-z_]+", rule["records"])):
-                fail(errors, where, "cost.sumble.records must name a body array")
-        if mode == "lookup" and isinstance(rule, dict) and rule.get("block_size") != cost.get("per"):
-            fail(errors, where, "cost.sumble.block_size must equal cost.per")
-        if cost.get("currency") != "credit" or cost.get("value") != 1:
-            fail(errors, where, "cost.sumble requires a one-credit base price")
+        if cost.get("type") == "free" or ("table" in cost and not (display.get("maximum") or "value" in display)):
+            fail(errors, where, "cost.display requires a scalar paid price unless it labels a table maximum "
+                                "or the price of one unit")
     if "contactout" in cost:
         rule = cost["contactout"]
         jobs = {"contact", "person", "email", "linkedin", "search", "decision",
@@ -1461,6 +1581,54 @@ def _description_key(description: object) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", str(description or "").lower()).split())
 
 
+PEOPLE_INPUT_WORDS = ("email", "phone", "mobile", "linkedin", "firstname", "lastname", "fullname", "profileurl")
+
+
+def _people_input_names(input_schema: object) -> list[str]:
+    if not isinstance(input_schema, dict):
+        return []
+    names: list[str] = []
+    for location in ("queryParams", "pathParams", "body"):
+        specs = input_schema.get(location)
+        if location == "body" and isinstance(specs, dict) and isinstance(specs.get("properties"), dict):
+            specs = specs["properties"]
+        for name in specs if isinstance(specs, dict) else ():
+            if any(w in str(name).lower().replace("-", "").replace("_", "") for w in PEOPLE_INPUT_WORDS):
+                names.append(str(name))
+    return names
+
+
+PEOPLE_PLATFORMS = ("people", "linkedin")
+
+
+def _people_data_trigger(row: dict) -> str | None:
+    if names := _people_input_names(row.get("input")):
+        return f"takes {names[0]}"
+    if row.get("platform") in PEOPLE_PLATFORMS:
+        return f"platform {row['platform']}"
+    return None
+
+
+def people_data_errors(row: dict) -> list[str]:
+    """`row` is a loaded catalog row: `people_data_set` and `platform` are the store's resolved values."""
+    if row.get("people_data_set") or (trigger := _people_data_trigger(row)) is None:
+        return []
+    return [f"{row.get('id')}: {trigger}; set people_data: true or false on the row or its capability"]
+
+
+def routed_people_data_errors(cat) -> list[str]:
+    from treg.domain.catalog.routing.synthetic import ROUTED_PROVIDER
+
+    errors = []
+    for row in cat.endpoints:
+        if row["provider"] != ROUTED_PROVIDER or row["capability"] in cat.capability_people_data:
+            continue
+        kids = [e for e in cat.for_capability(row["capability"]) if e["provider"] != ROUTED_PROVIDER]
+        if any(_people_data_trigger(e) or e.get("people_data_set") for e in kids):
+            errors.append(f"{row['id']}: routed capability {row['capability']} has no capability_people_data decision")
+    return errors
+
+
 def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, dict]],
                                 errors: list[str], warnings: list[str]) -> None:
     """Keep `proposed_capabilities` a staging area, not a second taxonomy.
@@ -1489,6 +1657,9 @@ def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, 
                                 "agree on one (or promote it to capabilities.yaml)")
         if len(users.get(cap, ())) >= 2:
             warnings.append(f"{where}: used by {sorted(users[cap])}; promote it to capabilities.yaml")
+        if cap.split(".")[0] == "people" and any(
+                cap not in (data.get("proposed_people_data") or {}) for name, data in docs if name in by_file):
+            fail(errors, where, "set people_data on it in proposed_people_data")
     same: dict[tuple[str, str], set[str]] = {}
     described = [(cap, desc) for cap, desc in taxonomy.items()]
     described += [(cap, desc) for cap, by_file in proposals.items() if cap not in taxonomy
@@ -1519,7 +1690,7 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
     if (adapters.get(ep.get("id")) or {}).get("miss"):
         fail(errors, where, "a v2 row's miss is its own `miss` rule: remove the adapter's miss "
                             "from adapters.yaml")
-    names = [ep[k]["plugin"] for k in ("reserve", "settle", "error", "miss")
+    names = [ep[k]["plugin"] for k in ("reserve", "settle", "error", "miss", "platform_check")
              if isinstance(ep.get(k), dict) and ep[k].get("plugin")]
     for name in names:
         try:
@@ -1571,6 +1742,9 @@ def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors
                                               rule.unit):
             fail(errors, where, f"{name}.unit '{rule.unit}' is not usd, credit or an fx.yaml "
                                 f"unit_rates_usd meter of '{provider}'")
+    if settle is not None and settle.reported is not None and _v2_price_is_free(ep.get("price")):
+        fail(errors, where, "a free price never settles from a reported charge: opt out of the "
+                            "provider's settle with `settle: null`")
     if settle is not None and settle.worst_case is not None and price is not None:
         bound = price.value if price.value is not None else (price.fallback.value if price.fallback else None)
         if bound is not None and settle.worst_case < bound:
@@ -1586,6 +1760,13 @@ def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors
         for path in sources:
             if not parse_path(path).many and fields.get(_v2_field(path, inp)) is None:
                 fail(errors, where, f"reserve.entities.from '{path}' must name a declared input field")
+    if reserve is not None and reserve.money is not None:
+        spec = fields.get(_v2_field(reserve.money.param, inp))
+        if spec is None or spec.get("type") not in ("number", "string"):
+            fail(errors, where, f"reserve.money.param '{reserve.money.param}' must name a declared "
+                                "number or string input field")
+        if price is None:
+            fail(errors, where, "reserve.money needs a price beside it")
     if price is None or price.table is None:
         return
     view = schema.served(row, inp)["cost"]
@@ -1599,14 +1780,18 @@ def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors
                 fail(errors, f"{where}:price.table[{index}]", f"'{path}' is not a declared input field")
 
 
-def check_routing(errors: list[str]) -> None:
-    """contracts.yaml and adapters.yaml parse whole, every expression in them included."""
-    from treg.domain.catalog.routing.contracts import parse_adapters, parse_contracts, retired_contract_keys
+def check_routing(errors: list[str], endpoints: dict[str, dict] | None = None,
+                  warnings: list[str] | None = None) -> None:
+    """contracts.yaml and adapters.yaml parse whole, every expression in them included, and an
+    adapter's `soft:` names its contract's keys."""
+    from treg.domain.catalog.routing.contracts import (parse_adapters, parse_contracts, retired_contract_keys,
+                                                        soft_problems, soft_unrouted)
 
+    parsed = {}
     for name, parse in (("contracts.yaml", parse_contracts), ("adapters.yaml", parse_adapters)):
         try:
             doc = schema.read_yaml(CATALOG / name) or {}
-            parse(doc)
+            parsed[name] = parse(doc)
         except (ValueError, TypeError, AttributeError) as exc:
             fail(errors, name, f"does not parse: {exc}")
             continue
@@ -1614,6 +1799,26 @@ def check_routing(errors: list[str]) -> None:
             # The loader skips a retired key so an older catalog still loads; the shipped one may not carry it.
             for problem in retired_contract_keys(doc):
                 fail(errors, name, problem)
+    if len(parsed) == 2:
+        capability_of = {eid: str(ep.get("capability") or "") for eid, ep in (endpoints or {}).items()}
+        for problem in soft_problems(parsed["adapters.yaml"], parsed["contracts.yaml"], capability_of):
+            fail(errors, "adapters.yaml", problem)
+        if warnings is not None:
+            warnings += soft_unrouted(parsed["adapters.yaml"], parsed["contracts.yaml"], endpoints or {})
+    path = CATALOG / "contracts.yaml"
+    for cap, contract in (((schema.read_yaml(path) or {}) if path.is_file() else {}).get("contracts") or {}).items():
+        if not isinstance(contract, dict):
+            continue
+        fields = [(f"identity.{k}", v) for variant in contract.get("identity") or [] if isinstance(variant, dict)
+                  for k, v in variant.items()]
+        fields += [(f"{section}.{k}", v) for section in ("filters", "output")
+                   for k, v in (contract.get(section) or {}).items()]
+        fields += [(f"row.{k}", v) for k, v in ((contract.get("row") or {}).get("fields") or {}).items()]
+        for at, value in fields:
+            spec = value if isinstance(value, dict) else {"type": value}
+            spec = {k: v for k, v in spec.items() if k not in ("analytics", "required", "note", "default")}
+            for message in params.declaration_errors(spec, at):
+                fail(errors, f"contracts.yaml:{cap}", message)
 
 
 def check_manifests(errors: list[str]) -> None:
@@ -1689,6 +1894,11 @@ def main(argv: list[str]) -> int:
                 endpoint_index[endpoint_id] = {**schema.merge(ep, defaults.get(doc.provider)),
                                                "provider": doc.provider}
     check_proposed_capabilities(taxonomy, docs, errors, warnings)
+    try:
+        loaded = store.load(directory=CATALOG)
+    except (ValueError, schema.CatalogSchemaError) as exc:
+        loaded = None
+        errors.append(f"people_data checks skipped, the catalog does not load: {exc}")
     adapter_rows = ((schema.read_yaml(CATALOG / "adapters.yaml") or {}).get("adapters") or {}
                     if (CATALOG / "adapters.yaml").is_file() else {})
     files = [p for p in all_files if p in parsed]
@@ -1731,6 +1941,10 @@ def main(argv: list[str]) -> int:
             check_provider_query_params(data.get("queryParams"), name, errors)
         if "client_header" in data:
             check_client_header(data.get("client_header"), name, errors)
+        if "partner_header" in data:
+            check_client_header(data.get("partner_header"), name, errors, key="partner_header")
+            if data.get("partner_header") == data.get("client_header"):
+                fail(errors, name, "partner_header and client_header must name different headers")
         proposed = set(data.get("proposed_capabilities") or {})
         known = capabilities | proposed
 
@@ -1744,6 +1958,8 @@ def main(argv: list[str]) -> int:
                 fail(errors, name, str(exc))
                 continue
             uses.append(violations.Use(str(eid), str(service), ep))
+            if loaded is not None and str(eid) in loaded.by_id:
+                errors += people_data_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
             if not legacy:
@@ -1823,13 +2039,16 @@ def main(argv: list[str]) -> int:
                         fail(errors, where, f"host '{host}' is not an approved catalog target for '{service}'")
             check_status_marker(ep, where, endpoint_status, errors)
             inp = ep.get("input") or {}
+            check_param_specs(ep, where, errors)
             check_strict_query(ep, where, errors)
             check_strict_body(ep, where, errors)
             check_body_allowlist(ep, where, errors)
+            check_formerly(ep, where, errors)
             check_platform_auth(ep, where, errors)
             check_public_provider_row(ep, REGISTRY.get(service), where, errors)
             if "platform_request" in ep:
                 check_platform_request(ep["platform_request"], inp, where, errors)
+            check_path_enum_pins(ep, where, errors)
             if "team_label" in ep:
                 check_team_label(ep["team_label"], inp, where, errors)
             if "caller_email" in ep:
@@ -1866,11 +2085,11 @@ def main(argv: list[str]) -> int:
                                        _effective_cost(ep) if legacy else None, errors)
                 if isinstance(cost, dict) and cost.get("settle") == "terminal_presence":
                     body_fields = inp.get("body") or {}
-                    bounded = any(isinstance(spec, dict) and str(spec.get("type", "")).startswith("array")
+                    bounded = any(isinstance(spec, dict) and params.takes_list(spec)
                                   and spec.get("required") and spec.get("minItems") == 1
                                   and spec.get("maxItems") == 1 for spec in body_fields.values())
                     root_result = "row" not in cost["presence"]
-                    scalar_body = not any(isinstance(spec, dict) and str(spec.get("type", "")).startswith("array")
+                    scalar_body = not any(isinstance(spec, dict) and params.takes_list(spec)
                                           for spec in body_fields.values())
                     if not ep.get("body_allowlist") or (not bounded and not (root_result and scalar_body)):
                         fail(errors, where, "terminal_presence requires body_allowlist and a singular request body")
@@ -1945,7 +2164,9 @@ def main(argv: list[str]) -> int:
         fail(errors, eid, "in UNDECLARED_RESERVE but not in the catalog")
     if not only:
         errors += violations.audit(uses, docs, hits)
-        check_routing(errors)
+        if loaded is not None:
+            errors += routed_people_data_errors(loaded)
+        check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)
 
     for e in errors:

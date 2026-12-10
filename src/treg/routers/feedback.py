@@ -1,12 +1,14 @@
 """Feedback intake and private reads; all writes use the application transaction."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import feedback as feedback_app
+from ..application.call.resolve import END_USER_HEADER
+from ..caller_metadata import _client_of
 from ..domain import feedback
 from ..domain.feedback import marks, reviews
 from ..domain.governance.access import pinned_tag_predicates
@@ -113,8 +115,9 @@ async def submit_review(
         values["rows"] = [{k: v for k, v in row.items() if v is not None} for row in values["rows"]]
         review_id, inserted, mark_id = await feedback_app.submit_review(
             org_id=caller.org_id, user_email=caller.email,
-            client=request.headers.get("X-Treg-Client", ""),
-            pinned_tags=caller.membership.pinned_tags, **values,
+            client=_client_of(request),
+            pinned_tags=caller.membership.pinned_tags,
+            end_user=request.headers.get(END_USER_HEADER), **values,
         )
     except feedback_app.ReviewCallNotFound:
         raise HTTPException(404, "Call record not found in this team; it may not be written yet. Retry shortly.") from None
@@ -169,8 +172,9 @@ async def submit_mark(
     try:
         mark_id, inserted = await feedback_app.submit_mark(
             org_id=caller.org_id, user_email=caller.email,
-            client=request.headers.get("X-Treg-Client", ""),
-            pinned_tags=caller.membership.pinned_tags, **values,
+            client=_client_of(request),
+            pinned_tags=caller.membership.pinned_tags,
+            end_user=request.headers.get(END_USER_HEADER), **values,
         )
     except feedback_app.FeedbackRateLimited:
         raise HTTPException(429, "Too many marks. Try again later.") from None
@@ -193,3 +197,22 @@ async def admin_marks(
     rows = await marks.recent(db, limit=limit, before=before, endpoint_id=endpoint_id)
     return {"items": [row.model_dump() for row in rows],
             "next_before": rows[-1].id if len(rows) == limit else None}
+
+
+@app.get("/comparisons/next", status_code=204)
+async def next_comparison(_caller: Caller = Depends(require_member), compact: bool = False) -> Response:
+    """Compatibility endpoint for older clients. Always returns an empty 204 response."""
+    return Response(status_code=204)
+
+
+class ComparisonIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    comparison_id: int = Field(ge=1)
+    choice: Literal["1", "2", "tie", "both_bad"]
+    reason: str | None = Field(default=None, min_length=1, max_length=300)
+
+
+@app.post("/comparisons", status_code=404, responses={404: {"description": "Comparison not found in this team."}})
+async def submit_comparison(body: ComparisonIn, _caller: Caller = Depends(require_member)) -> dict:
+    raise HTTPException(404, "Comparison not found in this team.")

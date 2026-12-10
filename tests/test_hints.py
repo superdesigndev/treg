@@ -41,6 +41,7 @@ def test_sampling_boundaries_stability_and_salt(monkeypatch, kind, field):
 async def test_header_before_stream_without_changing_response(
     clients, monkeypatch, catalog, status, headers, sample, expected,
 ):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
     from treg.routers import call
     from treg.application.call.types import UpstreamResponse
 
@@ -78,7 +79,7 @@ async def test_header_before_stream_without_changing_response(
     assert consumed == ['body', 'close']
 
 
-def _platform_call(monkeypatch, *, tier='platform', own=False):
+def _platform_call(monkeypatch, *, tier='platform', own=False, upstream_headers=()):
     """A stubbed 2xx call on treg's platform key (or an own tool, or a routed parent, which runs
     no marketplace target of its own) with a static body."""
     from treg.routers import call
@@ -96,9 +97,151 @@ def _platform_call(monkeypatch, *, tier='platform', own=False):
             context.route_summary = {'identity': {}}
         else:
             context.marketplace = SimpleNamespace(endpoint_id='example.search', tier=tier)
-        return UpstreamResponse(200, (), stream(), close)
+        response_headers = ((b'x-treg-call-id', context.call_ref.encode()), *upstream_headers)
+        return UpstreamResponse(200, response_headers, stream(), close)
     monkeypatch.setattr(call, 'execute_call', execute)
     monkeypatch.setattr(call.catalog_store, 'load', lambda: SimpleNamespace(by_id={'example.search': {}}))
+
+
+@pytest.mark.parametrize('header', [
+    (b'x-treg-upstream-failed', b'task failed'),
+    (b'x-treg-served-via', b'overflow:orthogonal'),
+])
+@pytest.mark.parametrize('kind', ['review', 'mark', 'feedback'])
+async def test_upstream_failure_or_overflow_skips_invitation(clients, monkeypatch, header, kind):
+    from treg import analytics
+    from treg.application import review_targets
+    from treg.infra import kv
+
+    _platform_call(monkeypatch, upstream_headers=(header,))
+    monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
+    monkeypatch.setattr(hints, 'sampled', lambda *_: True)
+    store = kv.store()
+    take = AsyncMock(wraps=store.take)
+    monkeypatch.setattr(store, 'take', take)
+    capture = MagicMock()
+    monkeypatch.setattr(analytics, 'capture', capture)
+
+    response = await clients.get('/call/example.search', headers={'X-Treg-Hints': kind})
+
+    assert response.status_code == 200 and response.content == b'{}'
+    assert response.headers[header[0].decode()] == header[1].decode()
+    assert all(name not in response.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
+    take.assert_not_awaited()
+    assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
+
+
+@pytest.mark.parametrize('kind', ['review', 'mark', 'feedback'])
+async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypatch, kind):
+    from treg import analytics
+    from treg.application import review_targets
+    from treg.application.call import service as call_service
+    from treg.infra import kv
+    from test_marketplace_call import _fake_relay
+
+    monkeypatch.setenv('TREG_PLATFORM_KEY_TINYFISH', 'platform-tinyfish-key')
+    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'tinyfish')
+    get_settings.cache_clear()
+    try:
+        monkeypatch.setattr(
+            call_service, 'relay',
+            _fake_relay(200, b'{"errors":[{"error":"upstream_timeout"}]}'),
+        )
+        monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
+        monkeypatch.setattr(hints, 'sampled', lambda *_: True)
+        store = kv.store()
+        take = AsyncMock(wraps=store.take)
+        monkeypatch.setattr(store, 'take', take)
+        capture = MagicMock()
+        monkeypatch.setattr(analytics, 'capture', capture)
+
+        response = await clients.post(
+            '/call/tinyfish.web.fetch',
+            json={'urls': ['https://example.com']},
+            headers={'X-Treg-Hints': kind},
+        )
+
+        assert response.status_code == 200
+        assert response.headers.get('X-Treg-Result-State') == 'empty'
+        assert 'X-Treg-Upstream-Failed' not in response.headers
+        assert all(name not in response.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
+        take.assert_not_awaited()
+        assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
+
+        monkeypatch.setattr(
+            call_service, 'relay',
+            _fake_relay(
+                200,
+                b'{"results":[{"url":"https://example.com","final_url":"https://example.com","text":"hello"}],'
+                b'"errors":[{"url":"https://b.example","error":"page_not_found"}]}',
+            ),
+        )
+        partial_err = await clients.post(
+            '/call/tinyfish.web.fetch',
+            json={'urls': ['https://example.com']},
+            headers={'X-Treg-Hints': kind},
+        )
+        assert partial_err.status_code == 200
+        assert 'X-Treg-Result-State' not in partial_err.headers
+        assert all(name not in partial_err.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
+        take.assert_not_awaited()
+
+        monkeypatch.setattr(
+            call_service, 'relay',
+            _fake_relay(200, b'{"results":[{"url":"https://example.com","final_url":"https://example.com","text":"hello"}]}'),
+        )
+        ok_response = await clients.post(
+            '/call/tinyfish.web.fetch',
+            json={'urls': ['https://example.com']},
+            headers={'X-Treg-Hints': kind},
+        )
+        assert ok_response.status_code == 200
+        assert ok_response.headers.get('X-Treg-Hint') == kind
+    finally:
+        monkeypatch.delenv('TREG_PLATFORM_KEY_TINYFISH', raising=False)
+        monkeypatch.delenv('TREG_PLATFORM_PROVIDERS', raising=False)
+        get_settings.cache_clear()
+
+
+async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, monkeypatch):
+    from treg import analytics
+    from treg.application.call import service as call_service
+    from treg.infra import kv
+    from test_own_key_fallback import Provider
+
+    monkeypatch.setenv('TREG_PLATFORM_KEY_TINYFISH', 'platform-tinyfish-key')
+    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'tinyfish')
+    get_settings.cache_clear()
+    try:
+        created = await clients.post('/secrets', json={'name': 'tinyfish', 'value': 'own-tinyfish-key'})
+        assert created.status_code in (200, 201), created.text
+        provider = Provider(
+            (401, b'{"detail":"expired key"}'),
+            (200, b'{"errors":[{"error":"upstream_timeout"}]}'),
+        )
+        monkeypatch.setattr(call_service, 'relay', provider.relay)
+        monkeypatch.setattr(hints, 'sampled', lambda kind, _ref: kind == 'mark')
+        store = kv.store()
+        take = AsyncMock(wraps=store.take)
+        monkeypatch.setattr(store, 'take', take)
+        capture = MagicMock()
+        monkeypatch.setattr(analytics, 'capture', capture)
+
+        response = await clients.post(
+            '/call/tinyfish.web.fetch',
+            json={'urls': ['https://example.com']},
+            headers={'X-Treg-Hints': 'mark'},
+        )
+
+        assert response.status_code == 200
+        assert response.headers.get('X-Treg-Served-Via') == 'own-key-fallback'
+        assert all(name not in response.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
+        take.assert_not_awaited()
+        assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
+    finally:
+        monkeypatch.delenv('TREG_PLATFORM_KEY_TINYFISH', raising=False)
+        monkeypatch.delenv('TREG_PLATFORM_PROVIDERS', raising=False)
+        get_settings.cache_clear()
 
 
 async def test_review_budget_caps_a_team_per_hour_and_every_invitation_is_an_event(clients, monkeypatch):
@@ -120,11 +263,13 @@ async def test_review_budget_caps_a_team_per_hour_and_every_invitation_is_an_eve
     assert [p['kind'] for p, _ in sent] == ['review', 'review']
     assert all(p['client'] == 'claude-code' and p['endpoint_id'] == 'example.search' and p['call_id']
                for p, _ in sent)
+    assert all(p['budget'] == 'main' and p['credited_endpoint'] == 'example.search' for p, _ in sent)
     assert all(kw['groups']['team'] for _, kw in sent)
     assert not [a for a, _ in events if a[1] == 'mcp_hint_attached']
 
 
 async def test_budget_is_per_team(clients, monkeypatch):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
     from treg.application.call import invite
     from treg.infra import kv
 
@@ -158,6 +303,7 @@ async def test_unavailable_store_withholds_the_review_but_not_the_answer(clients
 
 
 async def test_slow_counter_does_not_hold_the_response_for_the_money_timeout(clients, monkeypatch):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
     from treg.infra import kv
 
     stopped = asyncio.Event()
@@ -290,6 +436,7 @@ async def test_mark_hint_rides_a_real_routed_call(clients, enrichment_on, monkey
 
 async def test_a_client_that_does_not_say_never_gets_a_mark_and_spends_no_budget(clients, monkeypatch):
     """Released CLIs drop a mark in silence: they get the feedback hint instead."""
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
     from treg.application.call import invite
 
     _platform_call(monkeypatch)
@@ -300,12 +447,13 @@ async def test_a_client_that_does_not_say_never_gets_a_mark_and_spends_no_budget
     assert shown == 'mark'
     only_review = await clients.get('/call/example.search', headers={'X-Treg-Hints': 'review'})
     assert only_review.headers.get('X-Treg-Hint') is None
-    assert invite.accepted_kinds(None) == invite.LEGACY_KINDS
+    assert invite.accepted_kinds(None, "claude-code") == invite.LEGACY_KINDS
     assert invite.accepted_kinds(' Review , MARK ,') == frozenset({'review', 'mark'})
 
 
 @pytest.mark.parametrize('kind', ['review', 'feedback'])
 async def test_review_and_feedback_carry_server_words(clients, monkeypatch, kind):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
     _platform_call(monkeypatch)
     for field, value in {'review_sample_rate': int(kind == 'review'), 'mark_hint_rate': 0,
                          'feedback_hint_rate': 1}.items():
@@ -329,6 +477,7 @@ async def test_review_and_feedback_carry_server_words(clients, monkeypatch, kind
 
 
 async def test_review_is_invited_on_a_real_routed_call(clients, enrichment_on, monkeypatch):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
     from treg.application.call import service as call_service
     from test_routing import ROUTED, _relay_by_provider
 
@@ -371,3 +520,28 @@ async def test_an_upstream_cannot_speak_as_a_treg_invitation(clients, monkeypatc
         assert name not in response.headers
     assert response.headers['X-Upstream-Own'] == 'kept'
     assert not [a for a, _ in events if a[1] == 'hint_attached']
+
+
+async def test_an_unnamed_caller_is_never_asked_for_a_review_and_spends_no_budget(clients, monkeypatch):
+    """A script calling the API with no `X-Treg-Client` and no `X-Treg-Hints` has no agent reading
+    the hint: it gets no review invitation, and the team's budget stays for its agents' calls. A
+    caller that declares it shows reviews is still asked."""
+    from treg.application.call import invite
+
+    _platform_call(monkeypatch)
+    monkeypatch.setattr(get_settings(), 'review_sample_rate', 1)
+    monkeypatch.setattr(get_settings(), 'review_budget_per_hour', 1)
+    assert invite.accepted_kinds(None) == invite.UNNAMED_KINDS
+    assert invite.accepted_kinds(None, 'claude-code') == invite.LEGACY_KINDS
+    assert (await clients.get('/call/example.search')).headers.get('X-Treg-Hint') is None
+    named = await clients.get('/call/example.search', headers={'X-Treg-Client': 'claude-code'})
+    assert named.headers.get('X-Treg-Hint') == 'review'
+    declared = await clients.get('/call/example.search', headers={'X-Treg-Hints': 'review'})
+    assert declared.headers.get('X-Treg-Hint') is None  # the budget of one went to the named call
+
+
+async def test_an_unnamed_caller_still_gets_the_feedback_hint(clients, monkeypatch):
+    _platform_call(monkeypatch)
+    monkeypatch.setattr(get_settings(), 'review_sample_rate', 1)
+    monkeypatch.setattr(get_settings(), 'feedback_hint_rate', 1)
+    assert (await clients.get('/call/example.search')).headers.get('X-Treg-Hint') == 'feedback'

@@ -150,7 +150,7 @@ endpoints:
         filter_updated: {type: string, required: false}
         request_version: {type: string, required: false}
       body:
-        requests: {type: array, required: true, note: "list of {person_id, metadata?} objects, up to 100"}
+        requests: {type: array, items: {type: object}, required: true, note: "list of {person_id, metadata?} objects, up to 100"}
       bodyType: json
     untestable: "requires real PDL person_ids from a prior enrich/search result; no public well-known ids are documented"
     cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: 1 credit per record returned}
@@ -292,6 +292,7 @@ endpoints:
     example_response: examples/pdl.x.company-clean.json
 
   - id: pdl.x.location-clean
+    people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
@@ -425,6 +426,7 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
   - id: pdl.x.person-subjectrequest
+    people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'

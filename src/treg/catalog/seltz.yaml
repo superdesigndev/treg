@@ -33,8 +33,8 @@ endpoints:
         scope: {type: string, required: true, enum: [web], example: web, note: "The general web crawl, including Wikipedia. This scope is in beta."}
         tier: {type: string, required: false, enum: [base, pro], example: base, note: "base is the latency tier. An omitted tier is pro. Matching ignores case and surrounding spaces. An unknown name is a 400."}
         max_results: {type: integer, required: false, min: 0, example: 1, note: "Defaults to 10. A larger value is served as 1000."}
-        include_domains: {type: "array[string]", required: false}
-        exclude_domains: {type: "array[string]", required: false}
+        include_domains: {type: array, items: {type: string}, required: false}
+        exclude_domains: {type: array, items: {type: string}, required: false}
         from_date: {type: string, required: false, note: "UTC date, datetime, or now-<count><unit>. A date is the start of that day. Units are s, m, h, d, w, M and y."}
         to_date: {type: string, required: false, note: "Same forms as from_date. A date covers that whole day."}
         fields: {type: object, required: false, note: "content and snippets take true, false, or ceilings such as max_characters_per_result. properties takes true, false, or dotted paths. Omitting fields returns content."}
@@ -78,8 +78,8 @@ endpoints:
         scope: {type: string, required: true, enum: [news], example: news}
         tier: {type: string, required: false, enum: [base, pro], example: base, note: "base is the latency tier. An omitted tier is pro. An unknown name is a 400."}
         max_results: {type: integer, required: false, min: 0, example: 1, note: "Defaults to 10. A larger value is served as 1000."}
-        include_domains: {type: "array[string]", required: false}
-        exclude_domains: {type: "array[string]", required: false}
+        include_domains: {type: array, items: {type: string}, required: false}
+        exclude_domains: {type: array, items: {type: string}, required: false}
         from_date: {type: string, required: false, note: "UTC date, datetime, or now-<count><unit>. A date is the start of that day."}
         to_date: {type: string, required: false, note: "Same forms as from_date. A date covers that whole day."}
         fields: {type: object, required: false, note: "content and snippets take true, false, or ceilings such as max_characters_per_result. Omitting fields returns content."}
@@ -109,8 +109,8 @@ endpoints:
         scope: {type: string, required: true, enum: [people], example: people}
         tier: {type: string, required: false, enum: [base, pro], example: base, note: "base is the latency tier. An omitted tier is pro. An unknown name is a 400."}
         max_results: {type: integer, required: false, min: 0, example: 1, note: "Defaults to 10. A larger value is served as 1000."}
-        include_domains: {type: "array[string]", required: false}
-        exclude_domains: {type: "array[string]", required: false}
+        include_domains: {type: array, items: {type: string}, required: false}
+        exclude_domains: {type: array, items: {type: string}, required: false}
         fields: {type: object, required: false, note: "properties.person carries name, headline, location, experience and education. Omitting fields returns content and properties."}
       note: "Results are public profiles, with a profile URL and structured person fields. They do not include private contact details."
     test_request:
@@ -138,8 +138,8 @@ endpoints:
         scope: {type: string, required: true, enum: [companies], example: companies}
         tier: {type: string, required: false, enum: [base, pro], example: base, note: "base is the latency tier. An omitted tier is pro. An unknown name is a 400."}
         max_results: {type: integer, required: false, min: 0, example: 1, note: "Defaults to 10. A larger value is served as 1000."}
-        include_domains: {type: "array[string]", required: false}
-        exclude_domains: {type: "array[string]", required: false}
+        include_domains: {type: array, items: {type: string}, required: false}
+        exclude_domains: {type: array, items: {type: string}, required: false}
         fields: {type: object, required: false, note: "properties.company carries name, industry, headquarters, employee count and funding rounds. Omitting fields returns content and properties."}
       note: "Each result is one company profile, with a URL and structured company fields."
     test_request:
@@ -257,8 +257,8 @@ endpoints:
     input:
       bodyType: json
       body:
-        urls: {type: "array[string]", required: true, minItems: 1, maxItems: 20, example: ["https://example.com"], note: "Absolute http or https URLs, no duplicates, each at most 2048 bytes."}
-        formats: {type: "array[string]", required: false, example: ["markdown"], note: "markdown is the documented format. An omitted or empty list means markdown."}
+        urls: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 20, example: ["https://example.com"], note: "Absolute http or https URLs, no duplicates, each at most 2048 bytes."}
+        formats: {type: array, items: {type: string}, required: false, example: ["markdown"], note: "markdown is the documented format. An omitted or empty list means markdown."}
         tier: {type: string, required: false, enum: [pro], example: pro, note: "The Fetch reference accepts pro only. An omitted tier is pro. An unrecognized value is rejected."}
         timeout_ms: {type: integer, required: false, note: "Per URL, not the batch. Unset is 75000, which is also the maximum. A value below 1000 is served as 1000."}
       note: "One result per URL, matched on requested_url. A page that fails is status error inside the 200 and is not billed. The call is refused up front unless the balance covers every URL."

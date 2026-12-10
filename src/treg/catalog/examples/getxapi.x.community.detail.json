@@ -1,0 +1,45 @@
+{
+  "status": "success",
+  "msg": "success",
+  "data": {
+    "id": "1493446837214187523",
+    "name": "Build in Public",
+    "description": "Share what you're working on. Get feedback. Help each other move forward. – Sponsored by bolt.new ⚡",
+    "createdAt": "2022-02-15T04:47:27.551Z",
+    "memberCount": 272452,
+    "moderatorCount": 6,
+    "bannerUrl": "https://pbs.twimg.com/community_banner_img/1915033378811772928/KdaKUaRP?format=png&name=orig",
+    "joinPolicy": "Open",
+    "invitesPolicy": "MemberInvitesAllowed",
+    "isNsfw": false,
+    "role": "NonMember",
+    "primaryTopic": "Entrepreneurship",
+    "rules": [
+      {
+        "name": "Share what you're working on",
+        "description": "Don't be scared to share unfinished work"
+      },
+      {
+        "name": "Screenshots, screencasts, drafts, etc",
+        "description": "Visual tweets tend to grab people's attention"
+      },
+      "… 4 more item(s) truncated"
+    ],
+    "searchTags": [
+      "buildinpublic",
+      "buildinginpublic",
+      "… 1 more item(s) truncated"
+    ],
+    "question": "What are you working on?",
+    "admin": {
+      "id": "641633",
+      "name": "Marc Köhlbrugge",
+      "userName": "marckohlbrugge"
+    },
+    "creator": {
+      "id": "641633",
+      "name": "Marc Köhlbrugge",
+      "userName": "marckohlbrugge"
+    }
+  }
+}

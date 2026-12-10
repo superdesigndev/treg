@@ -1,52 +1,55 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 147,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 3,
-    "partial": false,
-    "warnings": [
-      "module: yahoo-quote: 3 of 3 symbols quoted"
-    ]
-  },
-  "recipe": "yahoo-quote",
-  "usage": {
-    "boxes": [
-      "gate",
-      "recipe"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "attempts": 1,
-        "cache": "api",
-        "call": "scrape",
-        "engine": "api",
-        "proxy": "none",
-        "units": 1,
-        "url": "https://query1.finance.yahoo.com/…"
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 181,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 147,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 3,
+      "partial": false,
+      "warnings": [
+        "module: yahoo-quote: 3 of 3 symbols quoted"
+      ]
     },
-    "units": 4
+    "recipe": "yahoo-quote",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "proxy": "none",
+          "units": 1,
+          "url": "https://query1.finance.yahoo.com/…"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 181,
+        "search": 3000
+      },
+      "units": 4
+    },
+    "version": 2
   },
-  "version": 2,
+  "request_id": "req_…",
   "rows": [
     {
       "change": -3.78,
@@ -82,5 +85,10 @@
       "week52_high": 553.72,
       "week52_low": 349.2
     }
-  ]
+  ],
+  "took_ms": 147,
+  "tool": "yahoo-quote",
+  "usage": {
+    "credits": 0.15
+  }
 }

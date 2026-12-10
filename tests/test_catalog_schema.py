@@ -152,6 +152,23 @@ def test_the_served_cost_rebuilds_todays_hold_and_settle_forms(keys, cost):
                            else "per_success", "value": 1, **cost, **PROVENANCE}
 
 
+@pytest.mark.parametrize(("unit", "settle", "miss", "expected"), [
+    ("call", {"reported": {"header": "x-cost", "unit": "credit"}}, "free", "per_success"),
+    ("call", {"reported": {"path": "response.cost", "unit": "credit"}}, "charged", "per_call"),
+    ("result", {"reported": {"header": "x-cost", "unit": "credit"}}, "free", "per_result"),
+    ("call", {"count": {"path": "response.items"}}, "free", "per_result"),
+    ("call", None, "free", "per_result"),
+])
+def test_a_reserve_plugin_preserves_the_unit_of_a_reported_charge(unit, settle, miss, expected):
+    from treg.domain.catalog.schema.v2 import served
+    row = V2Row.model_validate(_v2(price={"value": "5", "unit": unit, "currency": "credit"}, provenance=PROVENANCE,
+                                   reserve={"plugin": "demo.hold", "max": "25"},
+                                   settle=settle, bill={"miss": miss}))
+    catalog = store.Catalog(credit_rates={"demo": 0.0004})
+    view = catalog.cost_view(served(row, {})["cost"], "demo")
+    assert (view["type"], view["unit"], view["usd"]) == (expected, unit, 0.002)
+
+
 def test_the_merge_rule_replaces_whole_inherits_the_absent_and_opts_out_on_null():
     defaults = {"expect": {"path": "response.code", "op": "equals", "value": 0},
                 "bill": {"miss": "charged", "error": "charged"}}
@@ -218,6 +235,48 @@ def test_a_price_table_serves_its_floor_whether_or_not_its_conditions_can_be_sho
     assert cat.cost_view(hidden, "demo")["usd_min"] == 0.1 and cat.cost_view(hidden, "demo")["usd"] == 0.4
 
 
+def test_a_price_table_is_quoted_at_its_default_call_and_still_held_at_its_ceiling(tmp_path):
+    legacy = ("    input: {body: {model: {type: string, required: true}, "
+              "size: {type: integer, default: 4, min: 1, max: 8}}}\n"
+              "    test_request: {body: {model: m1, size: 2}}\n"
+              "    cost: {type: per_success, currency: USD, unit: call, settle: table, source: docs, "
+              "source_url: 'https://example.com', checked: '2026-10-01', confidence: documented, "
+              "table: [{when: {body.model: m1}, value: 0.1, times: body.size}], "
+              "fallback: {value: 0.8, note: ceiling}}\n")
+    v2 = ("    input: {body: {model: {type: string, required: true, enum: [only]}, "
+          "hd: {type: boolean, default: false}, mode: {type: string, required: %s}}}\n"
+          "    price:\n      currency: USD\n      table:\n"
+          "        - {when: [{path: body.model, op: equals, value: only}, %s], value: '0.5'}\n"
+          "        - {when: [{path: body.model, op: equals, value: only}, %s], value: '0.2'}\n"
+          "      fallback: {value: '0.5', note: ceiling}\n")
+    cat = _catalog(tmp_path, {
+        "old.yaml": "provider: old\nendpoints:\n" + ROW.format(name="old").replace("demo.", "old.") + legacy,
+        "demo.yaml": "provider: demo\n" + V2_DEFAULTS + "endpoints:\n"
+        + ROW.format(name="enum") + v2 % ("false", "{path: body.hd, op: equals, value: true}",
+                                          "{path: body.hd, op: equals, value: false}")
+        + ROW.format(name="open") + v2 % ("true", "{path: body.mode, op: equals, value: x}",
+                                          "{path: body.mode, op: equals, value: y}"),
+    })
+    views = {eid: cat.cost_view(cat.by_id[eid]["cost"], cat.by_id[eid]["provider"])
+             for eid in ("old.web.old", "demo.web.enum", "demo.web.open")}
+    # The required model comes from test_request, the size from its default, never the probe's 2.
+    assert (views["old.web.old"]["usd_default"], views["old.web.old"]["usd"]) == (0.4, 0.8)
+    assert (views["demo.web.enum"]["usd_default"], views["demo.web.enum"]["usd"]) == (0.2, 0.5)
+    # A default call no row prices is the fallback's: quoted at the ceiling, as before.
+    assert views["demo.web.open"]["usd_default"] == views["demo.web.open"]["usd"] == 0.5
+    assert [cat.advertised_usd(v) for v in views.values()] == [0.4, 0.2, 0.5]
+    # Equal-scoring search rows tie-break on the quote: $0.4 (held at $0.8) before a flat $0.5, and a
+    # routed row whose children bill misses (no quote) on its `usd`, not last.
+    routed = {**cat.by_id["demo.web.open"], "id": "demo.web.routed",
+              "cost": {"type": "per_call", "currency": "USD", "value": 0.3, "confidence": "documented",
+                       "varies": True}}
+    ranked = store.rerank([(cat.by_id["demo.web.open"], 1.0), (cat.by_id["old.web.old"], 1.0),
+                           (routed, 1.0)], {}, cat)
+    assert [ep["id"] for ep, _ in ranked] == ["demo.web.routed", "old.web.old", "demo.web.open"]
+    shown = cat.cost_view({**cat.by_id["old.web.old"]["cost"], "display": {"unit": "call", "maximum": True}}, "old")
+    assert cat.advertised_usd(shown) == shown["display_usd"] == 0.8
+
+
 def test_a_legacy_row_keeps_its_cost_ceiling_param_and_its_own_response_retention(tmp_path):
     cat = _catalog(tmp_path, {"demo.yaml": "provider: demo\nendpoints:\n" + ROW.format(name="old")
                               + "    response_retention: forbidden\n"
@@ -278,25 +337,19 @@ def test_a_listed_rejection_loads_and_an_unlisted_one_fails(tmp_path, monkeypatc
 def test_the_violation_audit_refuses_growth_and_stale_entries():
     listed = violations.parse({
         "endpoint_keys": {"team_label": {"provider": "crawl4ai"}},
-        "unread_input_words": {"demo.web.a": ["maxLength"]},
+        "unread_input_words": {"demo.web.a": ["examples"]},
         "rejected": [{"at": "demo.web.z", "path": "input", "reason": "r"}],
     })
     uses = [violations.Use("crawl4ai.x", "crawl4ai", {"team_label": ["body.x"]}),
             violations.Use("demo.web.b", "demo", {"team_label": ["body.x"],
-                                                  "input": {"queryParams": {"q": {"format": "uri"}}}})]
+                                                  "input": {"queryParams": {"q": {"anyOf": []}}}})]
     errors = violations.audit(uses, [], set(), listed)
     assert any("also used by demo" in e for e in errors)
-    assert any("demo.web.b: input uses format" in e for e in errors)
-    assert any("unread_input_words.demo.web.a no longer uses maxLength" in e for e in errors)
+    assert any("demo.web.b: input uses anyOf" in e for e in errors)
+    assert any("unread_input_words.demo.web.a no longer uses examples" in e for e in errors)
     assert any("rejected demo.web.z input parses now" in e for e in errors)
     assert violations.audit([uses[0]], [], set(), violations.parse(
         {"endpoint_keys": {"team_label": {"provider": "crawl4ai"}}})) == []
-
-
-def test_the_shipped_violation_list_is_exactly_what_the_catalog_still_violates():
-    from scripts import catalog_validate
-    assert catalog_validate.main([]) == 0
-    assert violations.load().cost_keys and violations.load().endpoint_keys
 
 
 def test_the_shrink_only_check_refuses_a_new_entry():

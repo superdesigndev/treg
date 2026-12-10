@@ -21,19 +21,25 @@ endpoints:
         required: false
         note: natural-language description of the companies to find; either query or at least one filter is required
       headquarters_location:
-        type: string
+        type: [object, string]
+        note: "{include, exclude}: arrays of {continent}, {business_region}, {country} (ISO-2), with state, county or city"
         required: false
       industry:
-        type: string
+        type: [object, string]
+        note: "{include, exclude}: arrays of Hunter industry names"
         required: false
       headcount:
-        type: string
+        type: [array, string]
+        items: {type: string}
+        note: "ranges: 1-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000, 5001-10000, 10001+"
         required: false
       company_type:
-        type: string
+        type: [object, string]
+        note: "{include, exclude}: arrays such as privately held, public company, non profit"
         required: false
       technology:
-        type: string
+        type: [object, string]
+        note: "{include, exclude, match}: technology slugs; match is any or all"
         required: false
       limit:
         type: integer
@@ -197,6 +203,7 @@ endpoints:
   example_response: examples/hunter.x.domain-finder.json
   observed_time: 5.83
 - id: hunter.x.email-count
+  people_data: false
   platform: people
   method: GET
   path: /email-count
@@ -336,6 +343,7 @@ endpoints:
     body:
       handles:
         type: array
+        items: {type: string}
         required: true
         note: array of opaque handles from a prior multi-domain-search response, max 100 per request
     bodyType: json
@@ -344,8 +352,11 @@ endpoints:
     value: '1'
     currency: credit
     per: 1
-    unit: call
-    note: 1 SEARCH credit per personal email revealed; 1 credit per domain for generic emails
+    unit: record
+    note: 'Hunter charges "1 credit per personal email, and 1 credit per domain for generic emails", and nothing for a row already revealed this period. One credit per handle is held; the bill is the answer''s `meta.credits_charged`.'
+  provenance: {source: docs, source_url: 'https://hunter.io/api-documentation/v2#multi-domain-search', checked: '2026-12-02', confidence: documented}
+  reserve: {entities: {from: body.handles, max: 100}}
+  settle: {reported: {path: response.meta.credits_charged, unit: credit}}
   docs_url: https://hunter.io/api-documentation/v2#multi-domain-search
   capability: people.enrich
 - id: hunter.x.combined-find
@@ -379,9 +390,13 @@ endpoints:
     error: charged
     free_when: &hunter-no-person [{path: response, op: present}, {path: response.data.person.name.fullName, op: absent}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}, *hunter-no-person]}}
+  # Hunter does not enrich webmail addresses (400 invalid_email naming a webmail); another provider may.
   miss:
-    status: [404]
-    means: "no record for that email — an expected outcome (and free, per the cost note), not an API failure; do not retry"
+    status: [404, 400]
+    when: {any: [{path: response.errors.0.id, op: equals, value: not_found},
+                 [{path: response.errors.0.id, op: equals, value: invalid_email},
+                  {path: response.errors.0.details, op: contains, value: webmail}]]}
+    means: "no record for that email, or a webmail address Hunter does not enrich — an expected outcome (and free, per the cost note), not an API failure; do not retry"
   docs_url: https://hunter.io/api-documentation/v2#email-enrichment
   verified: '2026-07-28'
   added: '2026-07-28'
@@ -389,6 +404,7 @@ endpoints:
   observed_time: 1.46
   capability: people.enrich
 - id: hunter.x.leads-list
+  people_data: true
   kind: account
   platform: people
   method: GET
@@ -427,6 +443,7 @@ endpoints:
   example_response: examples/hunter.x.leads-list.json
   observed_time: 1.03
 - id: hunter.x.leads-get
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -443,6 +460,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-create
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -500,6 +518,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-update
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -530,6 +549,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-delete
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -546,6 +566,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-lists-list
+  people_data: false
   kind: account
   platform: people
   method: GET
@@ -572,6 +593,7 @@ endpoints:
   example_response: examples/hunter.x.leads-lists-list.json
   observed_time: 0.51
 - id: hunter.x.leads-lists-get
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -588,6 +610,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-lists-create
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -609,6 +632,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-lists-update
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -633,6 +657,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-lists-delete
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -649,6 +674,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.custom-attributes-list
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -670,6 +696,7 @@ endpoints:
     family below is kept only because Hunter''s help article still documents it; treat all four as
     retired until Hunter republishes a working path.'
 - id: hunter.x.custom-attributes-create
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -688,6 +715,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.custom-attributes-update
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -709,6 +737,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.custom-attributes-delete
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -725,6 +754,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.campaigns-list
+  people_data: false
   kind: account
   platform: people
   method: GET
@@ -751,6 +781,7 @@ endpoints:
   example_response: examples/hunter.x.campaigns-list.json
   observed_time: 2.46
 - id: hunter.x.campaigns-recipients-list
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -767,6 +798,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.campaigns-recipients-add
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -782,10 +814,12 @@ endpoints:
     body:
       emails:
         type: array
+        items: {type: string}
         required: false
         note: one of emails | leads
       leads:
         type: array
+        items: {type: string}
         required: false
     bodyType: json
     note: enrolling a recipient can trigger a REAL outreach email — never call this blind; deliberately no test_request
@@ -797,6 +831,7 @@ endpoints:
     note: no search/verification credit charged; consumes the account's sending quota instead
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.campaigns-recipients-remove
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -812,6 +847,7 @@ endpoints:
     body:
       emails:
         type: array
+        items: {type: string}
         required: false
     bodyType: json
   untestable: requires a real campaign id and enrolled recipients; mutating

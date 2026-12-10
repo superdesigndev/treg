@@ -17,7 +17,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, request_response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import RedirectResponse
 from starlette.routing import BaseRoute, Mount
@@ -30,14 +30,17 @@ from .bootstrap_http import (
     _BodyDecodeMiddleware,
     _DevTitleMiddleware,
     _ClientNoticeMiddleware,
+    _AdminPortMiddleware,
     _LegacyHostRedirectMiddleware,
     _SecurityHeadersMiddleware,
 )
 from .config import TREG_USER_AGENT, get_settings
 from .infra import kv, money_timing, org_traffic, turnstile
+from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
-from .infra.db import ReportBusy, background_session_maker, verify_db
+from .infra.db import (DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, ReportBusy, background_session_maker,
+                       log_connection_budget, verify_db)
 from .infra.catalog_observations import (
     CachedEndpointObservationReader,
     PostgresEndpointObservationReader,
@@ -118,6 +121,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/reviews', ('GET',), 'admin_reviews'),
     ('/marks', ('POST',), 'submit_mark'),
     ('/admin/marks', ('GET',), 'admin_marks'),
+    ('/comparisons/next', ('GET',), 'next_comparison'),
+    ('/comparisons', ('POST',), 'submit_comparison'),
     ('/feedback/{feedback_id}', ('GET',), 'get_feedback'),
     ('/media', ('POST',), 'host_media'),
     ('/m/{token}', ('GET',), 'serve_media'),
@@ -143,6 +148,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/auth/social/check', ('POST',), 'auth_social_check'),
     ('/auth/cli/start', ('POST',), 'auth_cli_start'),
     ('/auth/cli/poll', ('GET',), 'auth_cli_poll'),
+    ('/auth/github/device/start', ('POST',), 'auth_github_device_start'),
+    ('/auth/github/device/poll', ('POST',), 'auth_github_device_poll'),
     ('/auth/cli/orgs', ('GET',), 'auth_cli_orgs'),
     ('/auth/cli/approve', ('POST',), 'auth_cli_approve'),
     ('/login', ('GET',), 'login_page'),
@@ -155,6 +162,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/auth/logout', ('POST',), 'auth_logout'),
     ('/auth/email/start', ('POST',), 'auth_email_start'),
     ('/auth/email/verify', ('POST',), 'auth_email_verify'),
+    ('/email/unsubscribe', ('GET',), 'unsubscribe_page'),
+    ('/email/unsubscribe', ('POST',), 'unsubscribe'),
     ('/auth/invite-signin', ('GET',), 'auth_invite_signin'),
     ('/auth/invite-signin', ('POST',), 'auth_invite_signin_confirm'),
     ('/', ('GET',), 'landing'),
@@ -187,8 +196,13 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/skills/lead-signals/SKILL.md', ('GET',), 'lead_signals_skill_md'),
     ('/skills/web-access/SKILL.md', ('GET',), 'web_access_skill_md'),
     ('/skills/recruit/SKILL.md', ('GET',), 'recruit_skill_md'),
+    ('/skills/doomscroll/SKILL.md', ('GET',), 'doomscroll_skill_md'),
+    ('/skills/follower-analysis/SKILL.md', ('GET',), 'follower_analysis_skill_md'),
+    ('/skills/review-analysis/SKILL.md', ('GET',), 'review_analysis_skill_md'),
     ('/skills/jev-memory/SKILL.md', ('GET',), 'jev_memory_skill_md'),
     ('/skills/rea-growth/SKILL.md', ('GET',), 'rea_growth_skill_md'),
+    ('/skills/rea-marketing/SKILL.md', ('GET',), 'rea_marketing_skill_md'),
+    ('/skills/rea-seo/SKILL.md', ('GET',), 'rea_seo_skill_md'),
     ('/skills/ai-ugc-video/SKILL.md', ('GET',), 'ai_ugc_video_skill_md'),
     ('/feedback.md', ('GET',), 'feedback_md'),
     ('/favicon.ico', ('GET',), 'favicon'),
@@ -200,12 +214,13 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/sheets', ('GET',), 'sheets_page'),
     ('/connectors/claude', ('GET',), 'claude_connector_page'),
     ('/plugins/claude', ('GET',), 'claude_plugin_page'),
-    ('/adtrack.js', ('GET',), 'adtrack_js'),
+    ('/click-id.js', ('GET',), 'click_id_js'),
     ('/captcha.js', ('GET',), 'captcha_js'),
     ('/agent-setup.js', ('GET',), 'agent_setup_js'),
     ('/gtag.js', ('GET',), 'gtag_js'),
     ('/resources', ('GET',), 'resources_page'),
     ('/blog', ('GET',), 'blog_index'),
+    ('/blog/jobspipe-and-treg', ('GET',), 'blog_jobspipe_and_treg'),
     ('/blog/people-search-bench', ('GET',), 'blog_people_search_bench'),
     ('/blog/security-incident-2026-10-23', ('GET',), 'blog_security_incident_2026_10_23'),
     ('/blog/work-email-finding-bench', ('GET',), 'blog_work_email_finding_bench'),
@@ -218,6 +233,9 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/aeo', ('GET',), 'aeo_page'),
     ('/rea-growth', ('GET',), 'rea_growth_page'),
     ('/rea-growth.md', ('GET',), 'rea_growth_md'),
+    ('/rea-marketing', ('GET',), 'rea_marketing_page'),
+    ('/rea-seo', ('GET',), 'rea_seo_page'),
+    ('/social-search', ('GET',), 'social_search_redirect'),
     ('/social', ('GET',), 'social_search_page'),
     ('/showcase', ('GET',), 'showcase_page'),
     ('/showcase/leaderboard', ('GET',), 'showcase_leaderboard'),
@@ -239,6 +257,12 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/showcase/apps/{app_id}', ('PATCH',), 'staff_edit'),
     ('/admin/showcase/teams/{org_id}/apps', ('POST',), 'staff_create'),
     ('/admin/showcase/teams/{org_id}', ('GET',), 'staff_team'),
+    ('/admin/suppression', ('POST',), 'suppression_add'),
+    ('/admin/suppression/check', ('POST',), 'suppression_check'),
+    ('/admin/suppression', ('GET',), 'suppression_list'),
+    ('/admin/suppression/request', ('POST',), 'suppression_add_request'),
+    ('/admin/suppression/request/{request_id}', ('DELETE',), 'suppression_remove_request'),
+    ('/admin/suppression/{entry_id}', ('DELETE',), 'suppression_remove'),
     ('/rankings', ('GET',), 'rankings_page'),
     ('/rankings/data/{board}', ('GET',), 'rankings_board'),
     ('/compare', ('GET',), 'compare_hub'),
@@ -254,10 +278,21 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/start', ('GET',), 'start_page'),
     ('/leads-signals', ('GET',), 'leads_signals_page'),
     ('/jobs-api', ('GET',), 'jobs_api_page'),
+    ('/local-business', ('GET',), 'local_business_page'),
+    ('/reviews', ('GET',), 'reviews_page'),
     ('/recruit', ('GET',), 'recruit_page'),
     ('/web-access', ('GET',), 'web_access_page'),
+    ('/doomscroll', ('GET',), 'doomscroll_page'),
     ('/gtm-engineering', ('GET',), 'gtm_engineering_page'),
     ('/gtm-engineering.md', ('GET',), 'gtm_engineering_md'),
+    ('/ai-ads', ('GET',), 'ai_ads_page'),
+    ('/ai-ads.md', ('GET',), 'ai_ads_md'),
+    ('/ai-seo', ('GET',), 'ai_seo_page'),
+    ('/ai-seo.md', ('GET',), 'ai_seo_md'),
+    ('/follower-analysis', ('GET',), 'follower_analysis_page'),
+    ('/follower-analysis/board.json', ('GET',), 'follower_board_json'),
+    ('/follower-analysis/board/{handle}.json', ('GET',), 'follower_board_entry'),
+    ('/follower-analysis/board', ('POST',), 'follower_board_save'),
     ('/jev', ('GET',), 'jev_page'),
     ('/jev/xboost.json', ('GET',), 'jev_xboost_json'),
     ('/jev/xboost/judge', ('POST',), 'jev_xboost_judge'),
@@ -276,6 +311,9 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/.well-known/skills/lead-signals/SKILL.md', ('GET',), 'well_known_lead_signals_md'),
     ('/.well-known/skills/web-access/SKILL.md', ('GET',), 'well_known_web_access_md'),
     ('/.well-known/skills/recruit/SKILL.md', ('GET',), 'well_known_recruit_md'),
+    ('/.well-known/skills/doomscroll/SKILL.md', ('GET',), 'well_known_doomscroll_md'),
+    ('/.well-known/skills/follower-analysis/SKILL.md', ('GET',), 'well_known_follower_analysis_md'),
+    ('/.well-known/skills/review-analysis/SKILL.md', ('GET',), 'well_known_review_analysis_md'),
     ('/connect-demo', ('GET',), 'connect_demo_page'),
     ('/connect-demo/callback', ('GET',), 'connect_demo_callback'),
     ('/help', ('GET',), 'support_page'),
@@ -287,6 +325,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/orgs', ('POST',), 'create_org'),
     ('/oauth/grants', ('GET',), 'oauth_grants'),
     ('/oauth/grants/{family_id}/team', ('POST',), 'oauth_grant_set_team'),
+    ('/vendor-console/me', ('GET',), 'vendor_console_me'),
     ('/orgs', ('GET',), 'list_orgs'),
     ('/home', ('GET',), 'home'),
     ('/orgs/{org_id}/invites', ('POST',), 'create_invite'),
@@ -296,9 +335,6 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/onboard/skip', ('POST',), 'onboard_skip'),
     ('/onboard/reset', ('POST',), 'onboard_reset'),
     ('/onboard/team', ('POST',), 'onboard_team'),
-    ('/demo/sandbox', ('POST',), 'demo_sandbox_mint'),
-    ('/demo/sandbox/live', ('GET',), 'demo_sandbox_live'),
-    ('/demo/sandbox/skill', ('GET',), 'demo_sandbox_skill'),
     ('/onboard/seed-tool', ('POST',), 'onboard_seed_tool'),
     ('/onboard/accept-teammate', ('POST',), 'onboard_accept_teammate'),
     ('/invites/{invite_id}/accept', ('POST',), 'accept_my_invite'),
@@ -399,6 +435,14 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/activity', ('GET',), 'activity_feed'),
     ('/oauth/providers', ('GET',), 'oauth_providers_list'),
     ('/oauth/start', ('POST',), 'oauth_start'),
+    ('/end-users/{external_id}/connect', ('POST',), 'end_user_connect'),
+    ('/end-users', ('GET',), 'end_users_list'),
+    ('/oauth/pick', ('GET',), 'oauth_pick_page'),
+    ('/oauth/pick', ('POST',), 'oauth_pick'),
+    ('/end-users/{external_id}', ('GET',), 'end_user_detail'),
+    ('/end-users/{external_id}/limits', ('PUT',), 'end_user_limits'),
+    ('/end-users/{external_id}/connections/{provider}', ('DELETE',), 'end_user_connection_remove'),
+    ('/end-users/{external_id}', ('DELETE',), 'end_user_remove'),
     ('/oauth/callback', ('GET',), 'oauth_callback'),
     ('/connections', ('GET',), 'list_connections'),
     ('/connections/{secret_id}/resources', ('GET',), 'connection_resources'),
@@ -430,6 +474,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/users/{user_id}/suspend', ('POST',), 'admin_suspend_user'),
     ('/admin/users/{user_id}', ('DELETE',), 'admin_delete_user'),
     ('/admin/orgs/{org_id}/suspend', ('POST',), 'admin_suspend_org'),
+    ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),
     ('/admin/orgs/{org_id}', ('DELETE',), 'admin_delete_org'),
     ('/admin/orgs/{org_id}/credit', ('POST',), 'admin_credit_org'),
     ('/admin/reconcile/drift', ('GET',), 'admin_reconcile_drift'),
@@ -439,12 +484,12 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/archive', ('GET',), 'admin_archive'),
     ('/admin/archive/keys', ('GET',), 'admin_archive_keys'),
     ('/admin/archive/body', ('GET',), 'admin_archive_body'),
-    ('/admin/archive/panel', ('GET',), 'admin_archive_panel'),
     ('/admin/referrals', ('GET',), 'admin_referrals'),
     ('/admin/referrals/users', ('GET',), 'admin_referral_user_by_email'),
     ('/admin/referrals/users/{user_id}', ('GET',), 'admin_referral_user'),
     ('/admin/referrals/users/{user_id}/affiliate', ('PUT',), 'admin_set_referral_affiliate'),
     ('/catalog/endpoints/{endpoint_id}/access', ('GET',), 'catalog_endpoint_access'),
+    ('/catalog/endpoints/access', ('POST',), 'catalog_endpoints_access'),
     ('/run', ('POST',), 'run_tool_server'),
 })
 _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
@@ -467,9 +512,11 @@ _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
 ROLE_BACKGROUND_TASKS: dict[AppRole, tuple[str, ...]] = {
     # Arena statistics are built by `treg-worker arena insights` (a cron) walking `callrecord`, so
     # web processes never compete for its cursor row. Only `/arena/insights` (a snapshot read) is here.
-    "all": ("treg.adsconv.worker",),
+    "all": ("treg.adsconv.worker", "treg.application.affiliates.worker",
+           "treg.application.allowance_sweep.worker"),
     "dataplane": (),
-    "control": ("treg.adsconv.worker",),
+    "control": ("treg.adsconv.worker", "treg.application.affiliates.worker",
+               "treg.application.allowance_sweep.worker"),
 }
 ROLE_STARTUP_CHECKS: dict[AppRole, tuple[str, ...]] = {
     "all": (
@@ -740,6 +787,15 @@ def configure_provider_labels() -> None:
     catalog_store.configure_provider_labels(label)
 
 
+def configure_table_price() -> None:
+    """Composition seam: the catalog quotes a price table at what the call runtime's pricer holds
+    for its default request, so the domain never imports the call runtime."""
+    from .application.call import cost as call_cost
+    from .domain.catalog import store as catalog_store
+
+    catalog_store.configure_table_price(call_cost.table_price)
+
+
 def configure_agent_payments() -> None:
     """Composition seam: the payment rails the settings turn on. The protocol SDKs load only here,
     and only when the feature is on (docs/context/architecture/agent-payments.md)."""
@@ -748,6 +804,7 @@ def configure_agent_payments() -> None:
     from .application import agent_payments
 
     s = get_settings()
+    s.check_agent_payments()
     rails = []
     if s.agent_payments_enabled:
         if s.agent_payments_mpp_enabled:
@@ -775,6 +832,8 @@ def configure_agent_payments() -> None:
                 rpc_url=s.agent_payments_x402_rpc_url,
                 cdp_api_key_id=s.agent_payments_x402_cdp_api_key_id,
                 cdp_api_key_secret=s.agent_payments_x402_cdp_api_key_secret,
+                tempo_settlement=s.agent_payments_x402_tempo_settlement,
+                tempo_api_key=s.agent_payments_x402_tempo_key,
                 block_tag=s.agent_payments_x402_block_tag, origin=s.public_url))
     agent_payments.configure(rails)
 
@@ -802,12 +861,28 @@ async def archive_object_store(injected=None):
             configure_archive_object_store(None)
 
 
+def upstream_http_client() -> httpx.AsyncClient:
+    """The shared client for calls, health probes, webhooks and OAuth token requests."""
+    s = get_settings()
+    limits = httpx.Limits(max_keepalive_connections=s.upstream_max_keepalive_connections,
+                          max_connections=s.upstream_max_connections)
+    return httpx.AsyncClient(
+        transport=ssrf.pinned_transport(limits=limits, trust_env=False),
+        trust_env=False,
+        timeout=httpx.Timeout(float(s.call_timeout_s), connect=s.upstream_connect_timeout_s,
+                              pool=s.upstream_pool_timeout_s),
+        # what a provider sees when no caller header says otherwise, never python-httpx/x
+        headers={"User-Agent": TREG_USER_AGENT},
+    )
+
+
 def _lifespan(role: AppRole):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with archive_object_store(getattr(app.state, "archive_object_store", None)):
             media.validate_configuration()
             await verify_db()
+            log_connection_budget()
             if kv.configured() and not await kv.store().ping():
                 # Not fatal: the store's tenants fail closed (infra/kv.py). Loud, because until it
                 # answers no team receives a review invitation. /admin/kv shows the live state.
@@ -816,37 +891,37 @@ def _lifespan(role: AppRole):
             # serving, so a new worker's first calls do not fall back to the YAML order.
             from .application.call import route_rules as route_rules_app
             await route_rules_app.warm()
+            from .application.call import suppression as suppression_app
+            await suppression_app.warm()
             # Targeted review invitations read their per-endpoint counts once before serving.
             from .application import review_targets
             await review_targets.warm()
 
-            _s = get_settings()
-            limits = httpx.Limits(max_keepalive_connections=_s.upstream_max_keepalive_connections,
-                                  max_connections=_s.upstream_max_connections)
-            app.state.http = httpx.AsyncClient(
-                limits=limits,
-                timeout=httpx.Timeout(float(_s.call_timeout_s), connect=_s.upstream_connect_timeout_s,
-                                      pool=_s.upstream_pool_timeout_s),
-                # what a provider sees when no caller header says otherwise, never python-httpx/x
-                headers={"User-Agent": TREG_USER_AGENT},
-            )
+            app.state.http = upstream_http_client()
             ads_task = (
                 asyncio.create_task(adsconv.worker(background_session_maker, app.state.http))
                 if ROLE_BACKGROUND_TASKS[role] and adsconv.enabled()
                 else None
             )
+            from .application import affiliates
+            affiliate_task = (
+                asyncio.create_task(affiliates.worker(app.state.http))
+                if ROLE_BACKGROUND_TASKS[role] and affiliates.enabled()
+                else None
+            )
             gauge_task = asyncio.create_task(pool_gauge()) if analytics.enabled() else None
+            suppression_task = (asyncio.create_task(suppression_app.keep_fresh())
+                                if suppression_app.enabled() else None)
+            # Idle allowance holds go back to the balance (money.md "Allowance"). Runs wherever
+            # background work runs, listed teams or not: a hold outlives its team's listing.
+            from .application import allowance_sweep
+            allowance_task = (
+                asyncio.create_task(allowance_sweep.worker())
+                if ROLE_BACKGROUND_TASKS[role] else None
+            )
             # Local transaction diagnostics run even when the analytics transport is disabled.
             trace_runner = start_money_trace(role=role)
             stall_watch = start_loop_stall_watch()
-            # The archive's refresh worker (docs/context/architecture/archive.md): serve mode only,
-            # and a zero daily cap disables it without touching serving. Same discipline as the ads
-            # task — in-process, cancelled on shutdown, a bad pass never kills the loop.
-            archive_task = (
-                asyncio.create_task(archive.refresh_worker(app.state.http))
-                if ROLE_BACKGROUND_TASKS[role] and archive.worker_enabled()
-                else None
-            )
             # The pruner (profit-shaped shelf clearing — see archive.prune_once): runs wherever the
             # archive records, bounded per pass; archive_prune_batch=0 disables it.
             prune_task = (
@@ -894,7 +969,8 @@ def _lifespan(role: AppRole):
             finally:
                 try:
                     workers = [task for task in (
-                        gauge_task, ads_task, archive_task, prune_task, find_task, rate_task,
+                        gauge_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
+                        allowance_task, suppression_task,
                     ) if task is not None]
                     for task in workers:
                         task.cancel()
@@ -945,6 +1021,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     from . import api as api_module
     from .application.call import keyslots
 
+    configure_table_price()
     keyslots.check_accounts()  # an unusable TREG_PLATFORM_ACCOUNTS entry refuses to start
     configure_provider_labels()
     configure_agent_payments()
@@ -971,11 +1048,16 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     app.add_middleware(_ClientNoticeMiddleware)
     app.add_middleware(_BodyDecodeMiddleware)
     app.add_middleware(org_traffic.RequestLogMiddleware)
+    app.add_middleware(_AdminPortMiddleware)
     if get_settings().local_dev:
         app.add_middleware(_DevTitleMiddleware)
     app.add_exception_handler(OverflowError, api_module._id_out_of_range)
+    app.add_exception_handler(DBAPIError, api_module._db_id_out_of_range)
     bootstrap_handlers._stamp_call_exit = call_routes._stamp_call_exit
-    app.add_exception_handler(PoolTimeoutError, bootstrap_handlers._pool_saturated)
+    for busy in DB_BUSY_ERRORS:
+        app.add_exception_handler(busy, bootstrap_handlers._pool_saturated)
+    for wrapper in DB_BUSY_WRAPPERS:
+        app.add_exception_handler(wrapper, bootstrap_handlers._db_error)
     app.add_exception_handler(ReportBusy, bootstrap_handlers._report_busy)
     app.add_exception_handler(StarletteHTTPException, bootstrap_handlers._mark_treg_own_errors)
 
@@ -983,9 +1065,9 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     _install_head_and_openapi(app)
 
     if role != "control" and _mcp is not None:
+        # Claude removes the final slash and does not follow redirects. Normalize before any mount.
+        app.add_middleware(_mcp.NormalizeMCPPath)
         if get_settings().claude_connector_enabled:
-            # Claude can remove the final slash. Normalize before the parent V1 mount can match.
-            app.add_middleware(_mcp.NormalizeDirectoryMCPPath)
             # Register the nested mount first so the /mcp parent does not consume it.
             app.mount("/mcp/v2", _mcp.directory_mcp_app)
         app.mount("/mcp", _mcp.mcp_app)

@@ -1,0 +1,15 @@
+{
+  "status": "success",
+  "msg": "success",
+  "data": {
+    "sourceUserName": "sama",
+    "targetUserName": "OpenAI",
+    "sourceFollowsTarget": true,
+    "targetFollowsSource": false,
+    "canDm": false,
+    "blocking": null,
+    "blockedBy": null,
+    "muting": null,
+    "note": "blocking, blocked_by and muting are private to the source account and unavailable via a shared lookup. To read them, pass auth_token of the source_user_name account."
+  }
+}

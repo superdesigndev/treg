@@ -4,8 +4,10 @@ source:
   openapi: https://api.litescrape.com/api/openapi.json
   curated: '2026-09-29'
 pricing_url: https://litescrape.com/pricing
-limits: The key status API reports a configured concurrency limit (100 on the funded key). No hourly, daily, monthly
+limits: The key status API reports a configured concurrency limit. No hourly, daily, monthly
   or per-second cap is published. Failed calls are unbilled.
+defaults:
+  provenance: {source: docs, source_url: 'https://litescrape.com/pricing', checked: '2026-09-29', confidence: verified}
 proposed_capabilities:
   google.serp.ads: Find sponsored ads on a Google results page
   google.shopping.product: Get merchant offers and details for a Google Shopping product
@@ -45,9 +47,19 @@ endpoints:
       num: {type: integer, required: false, min: 1, max: 10}
       hl: {type: string, required: false}
   test_request: {queryParams: {q: "AI policy", tbm: nws, num: 10, hl: en}}
-  cost: {type: per_success, value: 0.00015, currency: USD, per: 1, unit: call,
-         source: docs, source_url: "https://litescrape.com/pricing", checked: '2026-10-05',
-         confidence: verified, note: "The news vertical uses the same Google Search request and per-success price."}
+  price:
+    value: '0.00015'
+    currency: USD
+    per: 1
+    unit: call
+    note: The news vertical uses the same Google Search request and per-success price.
+  provenance:
+    source: docs
+    source_url: https://litescrape.com/pricing
+    checked: '2026-10-05'
+    confidence: verified
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {any: [{path: response.news_results, op: absent}, {path: response.news_results, op: empty}]}}
   docs_url: https://litescrape.com/docs/google-search
   strict_query: true
   verified: '2026-10-05'
@@ -247,7 +259,6 @@ endpoints:
         type: integer
         required: false
         min: 1
-        max: 10
         note: 'Requested result count, 1 to 10. A best-effort hint: Google may return fewer rows, and results are
           never padded.'
       as_dt:
@@ -334,17 +345,15 @@ endpoints:
   test_request:
     queryParams:
       q: OpenAI API documentation
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss:
+    when: {any: [{path: response.organic_results, op: absent}, {path: response.organic_results, op: empty}]}
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
   verified: '2026-09-29'
@@ -628,18 +637,16 @@ endpoints:
       q: what is photosynthesis
       hl: en
       gl: us
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
-    note: One successful API response consumes one prepaid call; failures are free. A Google AI Overview not_served
-      response is also free.
+    note: One successful API response consumes one prepaid call; failures are free. A Google AI Overview not_served response is also free.
+  bill:
+    free_when:
+      - {path: response.ai_overview, op: absent}
+      - {path: response.search_metadata.ai_overview_state, op: equals, value: not_served}
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
   verified: '2026-09-29'
@@ -733,16 +740,11 @@ endpoints:
       q: what is photosynthesis
       hl: en
       gl: us
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -815,16 +817,11 @@ endpoints:
     queryParams:
       q: running shoes
       location: Austin, Texas, United States
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -919,16 +916,11 @@ endpoints:
   test_request:
     queryParams:
       q: coffee shops in Austin Texas
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1063,16 +1055,11 @@ endpoints:
   test_request:
     queryParams:
       q: coffee maker
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1173,16 +1160,11 @@ endpoints:
       gpcid: '3753285529675071078'
       headline_offer_docid: '2823574139643882398'
       image_docid: '5002652757944012799'
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1357,16 +1339,11 @@ endpoints:
     queryParams:
       q: coffee shops in Austin TX
       type: search
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1459,17 +1436,14 @@ endpoints:
     queryParams:
       place_id: ChIJjQxOkUG3RIYRQvNw_5i6b8s
       num: 5
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {any: [{path: response.reviews, op: absent}, {path: response.reviews, op: empty}]}}
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
   verified: '2026-09-29'
@@ -1523,16 +1497,11 @@ endpoints:
     queryParams:
       contributor_id: '109736708296406538146'
       limit: 5
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1588,16 +1557,11 @@ endpoints:
   test_request:
     queryParams:
       place_id: ChIJjQxOkUG3RIYRQvNw_5i6b8s
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1624,8 +1588,6 @@ endpoints:
       next_page_token:
         type: string
         required: false
-        minLength: 16
-        maxLength: 4096
         note: Opaque continuation token returned by a previous Maps Posts response.
       hl:
         type: string
@@ -1657,16 +1619,11 @@ endpoints:
   test_request:
     queryParams:
       data_id: 0x8644b741914e0c8d:0xcb6fba98ff70f342
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1721,16 +1678,11 @@ endpoints:
   test_request:
     queryParams:
       data_id: CIABIhAAQr6KrxiC_knILBjf2RxL
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1836,16 +1788,11 @@ endpoints:
   test_request:
     queryParams:
       q: coffee shops Austin
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1913,16 +1860,11 @@ endpoints:
   test_request:
     queryParams:
       q: coffee shops Austin
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -1999,16 +1941,11 @@ endpoints:
   test_request:
     queryParams:
       q: coffee shops Austin
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2071,16 +2008,11 @@ endpoints:
     queryParams:
       q: coffee shops
       bbox: 30.30,-97.80,30.20,-97.70
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2097,10 +2029,13 @@ endpoints:
   name: Get Apple Maps places
   summary: Resolve one to 50 unsigned 64-bit decimal Apple Maps MUIDs
   input:
+    queryArrayEncoding: comma
     queryParams:
       muid:
-        type: string
+        type: array
+        items: {type: string}
         required: true
+        maxItems: 50
         example: '4372355869446211302'
         note: One to 50 comma-separated unsigned 64-bit decimal Apple Maps place IDs.
       locale:
@@ -2121,16 +2056,11 @@ endpoints:
   test_request:
     queryParams:
       muid: '4372355869446211302'
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2173,16 +2103,11 @@ endpoints:
   test_request:
     queryParams:
       muid: '4560078147072908047'
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2200,6 +2125,7 @@ endpoints:
   name: Search Yelp businesses
   summary: Returns Yelp businesses in `organic_results`
   input:
+    queryArrayEncoding: comma
     queryParams:
       find_desc:
         type: string
@@ -2243,9 +2169,9 @@ endpoints:
         - review_count
         note: Result order.
       attrs:
-        type: string
+        type: array
+        items: {type: string}
         required: false
-        maxLength: 4096
         example: OutdoorSeating
         note: Comma-separated Yelp attribute filters, such as OutdoorSeating; up to 4,096 characters.
       start:
@@ -2269,17 +2195,17 @@ endpoints:
     queryParams:
       find_desc: coffee
       find_loc: Austin, TX
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
+    note: One successful API response consumes one prepaid call; failures are free.
+  provenance:
     source: docs
     source_url: https://litescrape.com/pricing
     checked: '2026-09-29'
     confidence: documented
-    note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
 - id: litescrape.yelp.business.reviews
@@ -2292,6 +2218,7 @@ endpoints:
   name: Read Yelp reviews
   summary: Returns public reviews for one Yelp business in `reviews`
   input:
+    queryArrayEncoding: comma
     queryParams:
       place_id:
         type: string
@@ -2330,9 +2257,10 @@ endpoints:
         - elites_desc
         note: Review order.
       rating:
-        type: string
+        type: array
+        items: {type: string}
         required: false
-        maxLength: 32
+        maxItems: 5
         example: 5,4
         note: Comma-separated star ratings to include, each from 1 through 5.
       not_recommended:
@@ -2371,16 +2299,11 @@ endpoints:
     queryParams:
       place_id: dDz2erKJ_Z2HMur0tQ_iJA
       num: 10
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2474,16 +2397,11 @@ endpoints:
   test_request:
     queryParams:
       q: hotels in Austin Texas
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2543,16 +2461,11 @@ endpoints:
   test_request:
     queryParams:
       place_id: '18941405'
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2628,16 +2541,11 @@ endpoints:
     queryParams:
       place_id: '18941405'
       num: 5
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2739,16 +2647,11 @@ endpoints:
   test_request:
     queryParams:
       q: Duolingo
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2841,16 +2744,11 @@ endpoints:
           request ID. Omit to retain the standard server deadline.
   test_request:
     queryParams: {}
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -2947,16 +2845,11 @@ endpoints:
   test_request:
     queryParams:
       q: Dune
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -3047,16 +2940,11 @@ endpoints:
   test_request:
     queryParams:
       q: Dune
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -3122,16 +3010,11 @@ endpoints:
   test_request:
     queryParams:
       product_id: com.duolingo
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -3230,16 +3113,11 @@ endpoints:
     queryParams:
       product_id: com.duolingo
       num: 5
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -3318,16 +3196,11 @@ endpoints:
   test_request:
     queryParams:
       term: Duolingo
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -3372,16 +3245,11 @@ endpoints:
   test_request:
     queryParams:
       product_id: '570060128'
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -3436,16 +3304,11 @@ endpoints:
   test_request:
     queryParams:
       product_id: '570060128'
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -3686,17 +3549,14 @@ endpoints:
     queryParams:
       url: https://example.com
       respond_with: markdown
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {any: [{path: response.content, op: absent}, {path: response.content, op: empty}]}}
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
   verified: '2026-09-29'
@@ -3716,7 +3576,6 @@ endpoints:
       timeout:
         type: number
         required: false
-        max: 90.0
         note: Optional budget for the entire request in seconds, measured from gateway receipt until the response
           is ready to send. Includes admission, queueing and settlement. Must be greater than 0 and at most 90.
           On expiry, the call is not billed and returns 503 request_deadline_exceeded with retryable=true and a
@@ -3745,7 +3604,8 @@ endpoints:
         example: main
         note: CSS selector to wait for after navigation, 1-2,048 characters. POST also accepts a list of 1-16 selectors.
       set_cookies:
-        type: list
+        type: array
+        items: {type: string}
         required: false
         note: POST only. 1-100 cookies in Set-Cookie syntax (name=value; Path=/; Domain=...), one line each, up
           to 4,096 characters.
@@ -3757,12 +3617,14 @@ endpoints:
         note: User-Agent for the page request, 1-1,024 characters without control characters. Defaults to the browser's
           own.
       inject_page_script:
-        type: list
+        type: array
+        items: {type: string}
         required: false
         note: POST only. 1-8 scripts (source, or a URL to a script), up to 8,192 characters each, run in the main
           frame.
       inject_frame_script:
-        type: list
+        type: array
+        items: {type: string}
         required: false
         note: POST only. 1-8 scripts (source, or a URL to a script), up to 8,192 characters each, run in every frame.
       page_timeout:
@@ -3796,7 +3658,7 @@ endpoints:
         note: Expected origin HTTP status, 100-599. A different status is rejected; otherwise a rendered error page
           is a successful capture.
       viewport:
-        type: dict
+        type: object
         required: false
         note: 'POST only. Browser viewport; width and height are required. Default: 1280 x 1280.'
       robots_txt:
@@ -3916,7 +3778,7 @@ endpoints:
         max: 10000000
         note: Integer 1-10,000,000. Reject the page when its token count exceeds the budget.
       markdown:
-        type: dict
+        type: object
         required: false
         note: Turndown options Jina exposes as X-Md-* headers.
       markdown_chunking:
@@ -3959,16 +3821,11 @@ endpoints:
       viewport:
         width: 1280
         height: 800
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   body_allowlist: true
@@ -3985,6 +3842,9 @@ endpoints:
   name: Capture a web page screenshot
   summary: Capture a public HTTP(S) page as a PNG
   platform_blocked: The image download needs the same key and treg cannot assign the returned URL to one organization on a shared account. Connect your own Litescrape key.
+  resource_ownership:
+    returns:
+      - {kind: screenshot, path: screenshot_url, query: id}
   input:
     queryParams:
       assert_status_code:
@@ -4085,16 +3945,11 @@ endpoints:
   test_request:
     queryParams:
       url: https://example.com
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   strict_query: true
@@ -4111,6 +3966,9 @@ endpoints:
   name: "Screenshot with browser options"
   platform_blocked: The image download needs the same key and treg cannot assign the returned URL to one organization on a shared account. Connect your own Litescrape key.
   summary: Capture a public HTTP(S) page as a PNG
+  resource_ownership:
+    returns:
+      - {kind: screenshot, path: screenshot_url, query: id}
   input:
     queryParams:
       timeout:
@@ -4145,7 +4003,8 @@ endpoints:
         example: main
         note: CSS selector to wait for after navigation, 1-2,048 characters. POST also accepts a list of 1-16 selectors.
       set_cookies:
-        type: list
+        type: array
+        items: {type: string}
         required: false
         note: POST only. 1-100 cookies in Set-Cookie syntax (name=value; Path=/; Domain=...), one line each, up
           to 4,096 characters.
@@ -4157,12 +4016,14 @@ endpoints:
         note: User-Agent for the page request, 1-1,024 characters without control characters. Defaults to the browser's
           own.
       inject_page_script:
-        type: list
+        type: array
+        items: {type: string}
         required: false
         note: POST only. 1-8 scripts (source, or a URL to a script), up to 8,192 characters each, run in the main
           frame.
       inject_frame_script:
-        type: list
+        type: array
+        items: {type: string}
         required: false
         note: POST only. 1-8 scripts (source, or a URL to a script), up to 8,192 characters each, run in every frame.
       page_timeout:
@@ -4196,7 +4057,7 @@ endpoints:
         note: Expected origin HTTP status, 100-599. A different status is rejected; otherwise a rendered error page
           is a successful capture.
       viewport:
-        type: dict
+        type: object
         required: false
         note: 'POST only. Browser viewport; width and height are required. Default: 1280 x 1280.'
       robots_txt:
@@ -4235,16 +4096,11 @@ endpoints:
       viewport:
         width: 1280
         height: 800
-  cost:
-    type: per_success
-    value: 0.00015
+  price:
+    value: '0.00015'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://litescrape.com/pricing
-    checked: '2026-09-29'
-    confidence: verified
     note: One successful API response consumes one prepaid call; failures are free.
   docs_url: https://litescrape.com/docs/reference
   body_allowlist: true
@@ -4263,10 +4119,17 @@ endpoints:
   name: Download a captured screenshot
   summary: Download the PNG referenced by screenshot_url using the connected key
   platform_blocked: Screenshots created on the shared account cannot be assigned to an organization from the returned URL. Connect your own Litescrape key.
+  resource_ownership:
+    requires: {kind: screenshot, param: id}
   input:
     queryParams:
       id: {type: string, required: true, note: Screenshot ID from screenshot_url}
       bucket: {type: string, required: true, note: Capture date from screenshot_url in YYYYMMDD form}
   strict_query: true
-  cost: {type: free, value: 0, currency: USD, unit: call, note: Screenshot artifact download consumes no LiteScrape call.}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: Screenshot artifact download consumes no LiteScrape call.
+  provenance: null
   docs_url: https://litescrape.com/docs/reference

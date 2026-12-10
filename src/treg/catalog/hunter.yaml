@@ -35,7 +35,7 @@ source:
 # The key can ride as ?api_key=…, an X-API-KEY header or a Bearer header; treg's registry entry uses
 # the header so the key never lands in a logged URL.
 
-limits: "monthly credit pool; 429 once exhausted"
+limits: "enrichment routes share 15 requests/second and 500/minute; email finder and domain search 15/second and 500/minute each; email verifier 10/second and 300/minute; discover 5/second and 50/minute; 403 above a rate limit. Monthly credit pool; 429 once exhausted"
 pricing_url: https://hunter.io/pricing  # Finding an email costs 1 credit; verifying costs 0.5. Annual billing ~30% cheaper.; free tier: 50 credits/month
 # Both tiers. Every price, the free ones included, was transcribed from Hunter's documentation in
 # the 2026-07-28 sweep; the two rows whose charge was measured on a live call carry their own.
@@ -133,13 +133,13 @@ endpoints:
         limit: {type: integer, required: false, note: "emails to return, default 10, max 100 — THIS IS THE PRICE DIAL: 1 search credit per 10 returned", example: 10}
         offset: {type: integer, required: false, note: "records to skip, for paging"}
         type: {type: string, required: false, note: "personal (named people) | generic (info@, contact@)", example: "personal"}
-        seniority: {type: string, required: false, note: "junior, senior, executive — comma-separate to combine"}
+        seniority: {type: array, items: {type: string}, required: false, note: "junior, senior, executive — comma-separate to combine"}
         department: {type: string, required: false, note: "executive, it, finance, management, sales, legal, support, hr, marketing, communication, education, design, health, operations"}
-        required_field: {type: string, required: false, note: "comma-separated fields a result must have, e.g. full_name,position"}
+        required_field: {type: array, items: {type: string}, required: false, note: "comma-separated fields a result must have, e.g. full_name,position"}
         decision_maker: {type: boolean, required: false, note: "restrict to people Hunter classifies as decision makers"}
         verification_status: {type: string, required: false, note: "filter by deliverability status, e.g. valid"}
-        job_titles: {type: string, required: false, note: "comma-separated job titles to match"}
-        location: {type: string, required: false, note: "comma-separated locations to filter results by"}
+        job_titles: {type: array, items: {type: string}, required: false, note: "comma-separated job titles to match"}
+        location: {type: array, items: {type: string}, required: false, note: "comma-separated locations to filter results by"}
         aggregations: {type: boolean, required: false, note: "return aggregate breakdowns (by department, seniority) alongside the results"}
       note: "one of domain | company is required. Mapped to people.search because what it actually returns is a filtered list of PEOPLE at that company"
     test_request:
@@ -230,9 +230,14 @@ endpoints:
     bill:
       error: charged
       free_when: &hunter-no-company [{path: response, op: present}, {path: response.data.name, op: absent}]
-    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}, *hunter-no-company]}}
+    # A Clearbit-format answer (clearbit_format=true) names the company at the top level: not an error.
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present},
+                         [{path: response, op: present}, {path: response.data.name, op: absent}, {path: response.name, op: absent}]]}}
     miss:
       status: [404]
+      # The same answer as a 2xx naming no company: still the error rule's free answer for
+      # billing, and a miss for the hit verdict.
+      ok_when: [{path: response, op: present}, {path: response.data.name, op: absent}, {path: response.name, op: absent}]
       means: "no company on record for this domain — an expected outcome and free (the cost note: a 404 is never billed); do not retry the same domain"
     verified: 2026-07-31
     added: '2026-07-28'

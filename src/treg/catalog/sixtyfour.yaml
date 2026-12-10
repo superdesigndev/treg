@@ -8,6 +8,8 @@ limits: "Sixtyfour documents 120 email verifications, 200 searches and 60 balanc
 cache: forbidden
 proposed_capabilities:
   people.qualify: Evaluate a lead against qualification criteria
+proposed_people_data:
+  people.qualify: true
 
 endpoints:
   - id: sixtyfour.people.email.find.work
@@ -112,7 +114,9 @@ endpoints:
         lead: {type: object, required: true, properties: {email: {type: string, required: true}}}
     cost:
       <<: *work_email
-      note: "0.5 credit for a resolved email. Exact cost_credits controls settlement."
+      bills_miss: true
+      display: {unit: billed lookup}
+      note: "0.5 credit when Sixtyfour reports a charge, including answers with no name that treg judges a miss; exact cost_credits settles the charge, and 0 is free."
     docs_url: https://docs.sixtyfour.ai/api-reference/endpoint/reverse-email
     added: '2026-10-16'
     test_request: {body: {lead: {email: jane@example.com}}}
@@ -262,8 +266,8 @@ endpoints:
       bodyType: json
       body:
         data: {type: object, required: true, note: "Lead or record to evaluate."}
-        qualification_criteria: {type: array, required: true, note: "Criteria objects accepted by Sixtyfour."}
-        references: {type: array, required: false, note: "Optional reference URLs."}
+        qualification_criteria: {type: array, items: {type: object}, required: true, note: "Criteria objects accepted by Sixtyfour."}
+        references: {type: array, items: {type: string}, required: false, note: "Optional reference URLs."}
         struct: {type: object, required: false}
         max_tool_calls: {type: integer, required: true, enum: [10], example: 10}
       note: "Shared-key calls are limited to ten agent tool calls."
@@ -324,6 +328,10 @@ endpoints:
     name: Search people
     summary: Run one bounded page of Sixtyfour people search.
     body_allowlist: true
+    resource_ownership:
+      requires: {kind: people_search_cursor, param: cursor, in: body, optional: true}
+      produces:
+        - {kind: people_search_cursor, path: next_cursor, optional: true}
     platform_request: &search_request
       body.mode: people
       body.persist_history: false
@@ -332,20 +340,23 @@ endpoints:
       body.output_shape: raw
     input:
       bodyType: json
-      body: &search_body
-        query: {type: string, required: true, note: "Natural-language query."}
-        mode: {type: string, required: true, enum: [people], example: people}
-        page_size: {type: integer, required: true, enum: [10], example: 10}
-        max_results: {type: integer, required: true, enum: [10], example: 10}
-        persist_history: {type: boolean, required: true, enum: [false], example: false}
-        output_shape: {type: string, required: true, enum: [raw], example: raw}
-      note: "One page of at most ten results. Account search history and cursor replay are disabled on the shared key."
+      body:
+        <<: &search_body
+          query: {type: string, required: true, note: "Natural-language query."}
+          mode: {type: string, required: true, enum: [people], example: people}
+          page_size: {type: integer, required: true, enum: [10], example: 10}
+          max_results: {type: integer, required: true, enum: [10], example: 10}
+          persist_history: {type: boolean, required: true, enum: [false], example: false}
+          output_shape: {type: string, required: true, enum: [raw], example: raw}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page. Send it alone, without any other field. It expires after cursor_expires_in_seconds."}
+      note: "At most ten results per search. A page can be short or empty while has_more is true: call again with only its next_cursor, as cursor, for the rest. The other fields are required on the first page only. Account search history is disabled on the shared key."
     cost: &search_cost
       type: per_result
       value: 0.1
       currency: credit
       unit: result
       reported_charge: {path: charge_credits, unit: credit}
+      reserve: {rows: {param: body.page_size, default: {value: 10, source: docs}, max: 10}}
       source: observed
       source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
       checked: '2026-10-16'
@@ -385,6 +396,7 @@ endpoints:
     domain: account
     scope: any_account
     kind: utility
+    people_data: true
     method: GET
     path: /job-status/{job_id}
     name: Get a research job

@@ -2207,6 +2207,7 @@ endpoints:
   example_response: examples/scrapecreators.x.v1-linkedin-post.json
   observed_time: 2.29
 - id: scrapecreators.x.v1-linkedin-post-transcript
+  people_data: false
   platform: linkedin
   method: GET
   path: /v1/linkedin/post/transcript
@@ -3444,7 +3445,7 @@ endpoints:
         required: true
         note: Search query for users
       cursor:
-        type: number
+        type: [number, string]
         required: false
         note: Cursor to get more users. Get 'cursor' from previous response.
         example: 10

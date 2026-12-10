@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -113,13 +114,16 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	if v := h.Get("X-Treg-Upstream-Failed"); v != "" {
 		m.Set("upstream_failed", v)
 	}
+	if v := h.Get("X-Treg-Review-Pending-Text"); v != "" {
+		m.Set("review_pending", v)
+	}
 	if h.Get(capacityHeader) == exhausted {
 		m.Set("capacity", exhausted)
 	}
 	if h.Get("X-Treg-Async") != "" {
 		m.Set("async", true)
 	}
-	if v := h.Get("X-Treg-Hint"); v != "" {
+	if v := invitationKind(h); v != "" {
 		m.Set("hint", v)
 		// An invitation's words are the registry's; a script reading --json gets them here,
 		// since nothing goes to stderr in this mode.
@@ -127,8 +131,11 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 			m.Set("hint_text", t)
 		}
 	}
+	if h.Get("X-Treg-Result-State") == "empty" {
+		m.Set("result_state", "empty")
+	}
 	if v := h.Get("X-Treg-Routed-Tool"); v != "" {
-		m.Set("routed_tool", v)
+		m.Set("routed_alternative", v)
 	}
 	return callEnvelope{Result: result, Treg: m}
 }
@@ -207,19 +214,45 @@ func (p *Printer) chargeLine(r *api.Response) {
 	}
 }
 
-// hintLine is the registry's optional invitation (X-Treg-Hint: review|mark|feedback); X-Treg-Review is
-// what a registry before 0.19 sends.
+func (p *Printer) callGuidance(r *api.Response) {
+	empty := r.Header.Get("X-Treg-Result-State") == "empty"
+	if empty {
+		fmt.Fprintln(p.Err, "treg: the provider returned no match.")
+	}
+	if routed := r.Header.Get("X-Treg-Routed-Tool"); routed != "" {
+		switch {
+		case empty:
+			fmt.Fprintf(p.Err, "treg: if other providers are acceptable, check `treg catalog get %s` for its inputs, then call %s to try other providers automatically.\n", routed, routed)
+		case r.Status == 429:
+			fmt.Fprintf(p.Err, "treg: the provider is rate-limited. Check `treg catalog get %s` for its inputs, then call %s for automatic fallback.\n", routed, routed)
+		case r.Status >= 400:
+			fmt.Fprintf(p.Err, "treg: the provider is unavailable. Check `treg catalog get %s` for its inputs, then call %s for automatic fallback.\n", routed, routed)
+		default:
+			fmt.Fprintf(p.Err, "treg: %s does this job and picks the provider, with fallback; "+
+				"prefer it unless you need options only this provider has.\n", routed)
+		}
+	}
+}
+
+func invitationKind(h http.Header) string {
+	switch kind := h.Get("X-Treg-Hint"); kind {
+	case "review", "mark", "feedback":
+		return kind
+	default:
+		return ""
+	}
+}
+
+// hintLine is the registry's optional invitation. X-Treg-Review is what a registry before
+// 0.19 sends.
 func (p *Printer) hintLine(r *api.Response) {
 	h := r.Header
 	id := h.Get("X-Treg-Call-Id")
-	kind := h.Get("X-Treg-Hint")
+	kind := invitationKind(h)
 	if _, present := h["X-Treg-Hint"]; !present && h.Get("X-Treg-Review") == "requested" {
 		kind = "review"
 	}
-	if routed := h.Get("X-Treg-Routed-Tool"); routed != "" {
-		fmt.Fprintf(p.Err, "treg: %s does this job and picks the provider, with fallback; "+
-			"prefer it unless you need options only this provider has.\n", routed)
-	}
+	p.callGuidance(r)
 	if id == "" {
 		return
 	}
@@ -291,10 +324,13 @@ func (p *Printer) failureDiagnostics(r *api.Response) {
 	fmt.Fprintln(p.Err, line)
 	if notice != "" {
 		fmt.Fprintln(p.Err, "treg: "+notice)
+	} else if review := h.Get("X-Treg-Review-Pending-Text"); relayed && review != "" {
+		fmt.Fprintln(p.Err, "treg: "+review)
 	}
 	if r.Status == 401 && !relayed && os.Getenv("TREG_TOKEN") != "" {
 		fmt.Fprintln(p.Err, "treg: TREG_TOKEN was rejected, and it overrides `treg login`: set it to a current key")
 	}
+	p.callGuidance(r)
 }
 
 // accountOutNotice: treg's own provider account refused for want of credit or quota. The caller

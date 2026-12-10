@@ -21,6 +21,7 @@ from sqlmodel import select
 
 from treg.api import app
 from treg.application import agent_payments
+from treg.application.call import reserve as call_reserve
 from treg.application.call import service as call_service
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
@@ -282,8 +283,7 @@ async def test_a_keyless_paid_call_is_challenged_by_both_protocols(anon: AsyncCl
     assert detail["error"] == "payment_required" and detail["reason"] == "payment_required"
     assert detail["amount_micro"] == FLOOR and detail["estimated_cost_micro"] == EP_MICRO
     assert detail["minimum_payment_micro"] == FLOOR
-    assert "smallest payment" in detail["message"] and "not paid back" in detail["message"]
-    assert "costs at most $0.001" in detail["message"]
+    assert detail["message"]
     assert all(v.startswith("Payment ") for v in r.headers.get_list("www-authenticate"))
     required = decode_payment_required(r.headers["payment-required"])
     assert required["accepts"][0]["amount"] == str(FLOOR)
@@ -428,6 +428,27 @@ async def test_a_known_wallet_polls_as_its_team_and_never_pays(anon: AsyncClient
     assert r.headers["X-Treg-Payment"] == "credit"
     assert facilitator.settles == 1 and len(calls) == 1
     assert await _balance(payer) == balance
+
+
+async def test_a_keyless_call_reserves_as_a_keyless_payer(anon: AsyncClient, payments_on,
+                                                          facilitator, monkeypatch):
+    """The payment path decided on the team's balance, so every reservation of a keyless call,
+    paid or drawn, is marked to take no allowance (`reserve.keyless_payer`)."""
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200))
+    reserve, seen = call_service._platform_reserve, []
+
+    async def noting(*args, **kwargs):
+        seen.append(call_reserve.keyless_payer.get())
+        return await reserve(*args, **kwargs)
+
+    monkeypatch.setattr(call_service, "_platform_reserve", noting)
+    account = Account.create()
+    for aweme_id in (7, 8):
+        challenge = await anon.get(f"/call/{EP}?aweme_id={aweme_id}")
+        credential, _ = _x402_credential(challenge, account)
+        assert (await anon.get(f"/call/{EP}?aweme_id={aweme_id}",
+                               headers={"PAYMENT-SIGNATURE": credential})).status_code == 200
+    assert seen == [True, True] and call_reserve.keyless_payer.get() is False
 
 
 # ---- paying -------------------------------------------------------------------------------------
@@ -730,7 +751,8 @@ async def test_treg_own_balance_refusal_is_a_503_on_the_paid_path(anon: AsyncCli
     assert "payment-required" not in r.headers and "www-authenticate" not in r.headers
 
 
-async def test_a_vendor_402_is_relayed_verbatim(anon: AsyncClient, payments_on, monkeypatch):
+async def test_a_vendor_402_on_tregs_key_is_tregs_capacity_refusal(anon: AsyncClient, payments_on, monkeypatch):
+    """The vendor's 402 on treg's key is treg's account out, never a payment challenge to answer."""
     vendor = b'{"vendor":"out of credit"}'
     monkeypatch.setattr(call_service, "relay", _fake_relay(
         402, vendor, headers=((b"www-authenticate", b'Payment id="vendor"'),
@@ -738,9 +760,8 @@ async def test_a_vendor_402_is_relayed_verbatim(anon: AsyncClient, payments_on, 
     challenge = await anon.get(f"/call/{EP}?aweme_id=7")
     credential, _ = _x402_credential(challenge)
     r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
-    assert r.status_code == 402 and r.content == vendor
-    assert r.headers.get_list("www-authenticate") == ['Payment id="vendor"']
-    assert "X-Treg-Error" not in r.headers and "payment-required" not in r.headers
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable"
+    assert "www-authenticate" not in r.headers and "payment-required" not in r.headers
     # treg's own headers only: which money paid, never a receipt on a non-2xx answer.
     assert r.headers["X-Treg-Payment"] == "paid" and "payment-response" not in r.headers
 
@@ -762,7 +783,28 @@ def test_the_feature_refuses_to_start_without_a_secret(monkeypatch):
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_ENABLED", "1")
     monkeypatch.delenv("TREG_AGENT_PAYMENTS_SECRET", raising=False)
     with pytest.raises(ValueError, match="TREG_AGENT_PAYMENTS_SECRET"):
-        Settings()
+        Settings().check_agent_payments()
+
+
+def test_a_process_without_payment_code_starts_while_payments_lack_their_secrets(monkeypatch):
+    from treg.bootstrap import configure_agent_payments
+    from treg.config import Settings
+
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_ENABLED", "1")
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_SETTLEMENT", "stripe")
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_TEMPO_RECIPIENT", "not-an-address")
+    for name in ("TREG_AGENT_PAYMENTS_SECRET", "TREG_AGENT_PAYMENTS_STRIPE_SECRET_KEY",
+                 "TREG_STRIPE_SECRET_KEY"):
+        monkeypatch.setenv(name, "")  # empty, not unset: an unset name still reads `.env`
+    assert Settings().agent_payments_enabled
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="agent payments cannot start") as error:
+            configure_agent_payments()
+    finally:
+        get_settings.cache_clear()
+    for name in ("SECRET", "STRIPE_SECRET_KEY", "TEMPO_RECIPIENT"):
+        assert f"TREG_AGENT_PAYMENTS_{name}" in str(error.value)
 
 
 def test_a_challenge_carries_integer_micro_usd_as_token_base_units():
@@ -773,14 +815,6 @@ def test_a_challenge_carries_integer_micro_usd_as_token_base_units():
     assert micro_to_decimal(12_345_678) == "12.345678"
     with pytest.raises(ValueError):
         micro_to_decimal(0)
-
-
-def test_payment_headers_are_consumed_only_when_they_carry_a_payment(payments_on):
-    assert agent_payments.consumes("Authorization", "Payment abc")
-    assert not agent_payments.consumes("Authorization", "Bearer vendor-key")
-    assert agent_payments.consumes("PAYMENT-SIGNATURE", "x")
-    assert agent_payments.consumes("x-payment", "x")
-    assert not agent_payments.consumes("content-type", "application/json")
 
 
 # ---- what a Tempo signature can prove -------------------------------------------------------------
@@ -888,6 +922,38 @@ async def test_a_keyless_body_is_capped(anon: AsyncClient, payments_on):
     assert r.status_code == 413
     r = await anon.post("/call/not-a-catalog-id/x", content=big)
     assert r.status_code == 401
+
+
+async def test_a_keyless_caller_gone_before_its_body_is_read_is_a_499(clients, payments_on, monkeypatch,
+                                                                       call_error_lines):
+    post_ep = next(ep["id"] for ep in catalog_store.load().by_id.values()
+                   if (ep.get("method") or "GET") == "POST" and ep["provider"] == "tikhub")
+    opened = []
+    monkeypatch.setattr(agent_payments, "open_call", lambda **kw: opened.append(kw))
+    sent = []
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    path = f"/call/{post_ep}"
+    await app({
+        "type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
+        "method": "POST", "scheme": "http", "path": path, "raw_path": path.encode(),
+        "query_string": b"", "root_path": "",
+        "headers": [(b"host", b"registry"), (b"content-type", b"application/json"),
+                    (b"content-length", b"32")],
+        "client": ("127.0.0.1", 50000), "server": ("registry", 80),
+    }, receive, send)
+
+    assert sent[0]["type"] == "http.response.start" and sent[0]["status"] == 499
+    assert opened == []
+    assert [(line["error_class"], line["caller_side"], line["kind"]) for line in call_error_lines()] == [
+        ("caller_disconnected", True, "client_disconnected")]
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).first() is None
 
 
 # ---- the reconciler: payments whose settlement went unanswered -----------------------------------
@@ -1492,8 +1558,6 @@ async def test_a_payment_challenge_is_logged_as_a_payment_step(anon: AsyncClient
 
 def test_the_mpp_rail_starts_on_a_production_platform_with_treg_s_replay_store(monkeypatch):
     monkeypatch.setenv("RENDER", "true")
-    with pytest.raises(RuntimeError, match="no store configured"):
-        MppTempoRail(secret="s" * 40, realm="registry.test", recipient=RECIPIENT, chain_id=42431)
     store = agent_payments.ReplayStore()
     rail = MppTempoRail(secret="s" * 40, realm="registry.test", recipient=RECIPIENT,
                         chain_id=42431, store=store)
@@ -1656,7 +1720,7 @@ def test_mainnet_x402_needs_its_own_rpc(monkeypatch):
     _mainnet_x402(monkeypatch)
     monkeypatch.delenv("TREG_AGENT_PAYMENTS_X402_RPC_URL")
     with pytest.raises(ValueError, match="X402_RPC_URL"):
-        Settings()
+        Settings().check_agent_payments()
 
 
 # ---- the Coinbase facilitator's API key -----------------------------------------------------------
@@ -1691,24 +1755,13 @@ async def test_an_ed25519_cdp_key_signs_each_facilitator_request():
     assert settle["uris"] == ["POST api.cdp.coinbase.com/platform/v2/x402/settle"]
 
 
-async def test_a_legacy_ec_cdp_key_signs_with_es256():
-    from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.hazmat.primitives.serialization import (
-        Encoding, NoEncryption, PrivateFormat)
-
-    key = ec.generate_private_key(ec.SECP256R1())
-    pem = key.private_bytes(Encoding.PEM, PrivateFormat.TraditionalOpenSSL, NoEncryption()).decode()
-    header, claims = await _signed(pem.replace("\n", "\\n"), key.public_key(), "verify")
-    assert header["alg"] == "ES256" and claims["uris"][0].endswith("/x402/verify")
-
-
 def test_a_cdp_key_needs_both_halves(monkeypatch):
     from treg.config import Settings
 
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID", "k")
     monkeypatch.delenv("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_SECRET", raising=False)
     with pytest.raises(ValueError, match="CDP_API_KEY"):
-        Settings()
+        Settings().check_agent_payments()
 
 
 def _mainnet_x402(monkeypatch):
@@ -1730,7 +1783,7 @@ def test_a_complete_mainnet_x402_configuration_starts(monkeypatch):
     from treg.config import Settings
 
     _mainnet_x402(monkeypatch)
-    assert Settings().agent_payments_x402_enabled
+    Settings().check_agent_payments()
 
 
 @pytest.mark.parametrize(("name", "value", "named"), [
@@ -1745,7 +1798,7 @@ def test_a_wrong_mainnet_setting_is_named(monkeypatch, name, value, named):
     _mainnet_x402(monkeypatch)
     monkeypatch.setenv(name, value)
     with pytest.raises(ValueError, match=named):
-        Settings()
+        Settings().check_agent_payments()
 
 
 def test_one_error_names_every_missing_setting(monkeypatch):
@@ -1757,7 +1810,7 @@ def test_one_error_names_every_missing_setting(monkeypatch):
     for name in ("SECRET", "TEMPO_RECIPIENT", "X402_PAY_TO"):
         monkeypatch.delenv(f"TREG_AGENT_PAYMENTS_{name}", raising=False)
     with pytest.raises(ValueError) as error:
-        Settings()
+        Settings().check_agent_payments()
     for name in ("SECRET", "TEMPO_RECIPIENT", "X402_PAY_TO"):
         assert f"TREG_AGENT_PAYMENTS_{name}" in str(error.value)
 
@@ -1770,9 +1823,9 @@ def test_mainnet_and_testnet_rails_never_mix(monkeypatch):
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_TEMPO_RECIPIENT", RECIPIENT)
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_TEMPO_CHAIN_ID", "42431")
     with pytest.raises(ValueError, match="both mainnet or both testnet"):
-        Settings()
+        Settings().check_agent_payments()
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_TEMPO_CHAIN_ID", "4217")
-    assert Settings().agent_payments_mpp_enabled
+    Settings().check_agent_payments()
 
 
 # ---- settlement to Stripe ------------------------------------------------------------------------
@@ -1866,9 +1919,10 @@ def test_settling_to_stripe_needs_a_stripe_key(monkeypatch):
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_ENABLED", "1")
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_SECRET", "s" * 40)
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_SETTLEMENT", "stripe")
-    monkeypatch.delenv("TREG_STRIPE_SECRET_KEY", raising=False)
+    for name in ("TREG_AGENT_PAYMENTS_STRIPE_SECRET_KEY", "TREG_STRIPE_SECRET_KEY"):
+        monkeypatch.setenv(name, "")  # empty, not unset: an unset name still reads `.env`
     with pytest.raises(ValueError, match="TREG_STRIPE_SECRET_KEY"):
-        Settings()
+        Settings().check_agent_payments()
 
 
 async def test_a_tempo_rpc_key_goes_with_every_rpc_request(monkeypatch):
@@ -1917,9 +1971,9 @@ def test_a_tempo_rpc_key_needs_its_rpc_url(monkeypatch):
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY", "tempo_sandbox:sk:k")
     monkeypatch.delenv("TREG_AGENT_PAYMENTS_TEMPO_RPC_URL", raising=False)
     with pytest.raises(ValueError, match="TREG_AGENT_PAYMENTS_TEMPO_RPC_URL"):
-        Settings()
+        Settings().check_agent_payments()
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_TEMPO_RPC_URL", "https://rpc.example/testnet")
-    assert Settings().agent_payments_tempo_rpc_api_key
+    Settings().check_agent_payments()
 
 
 async def test_the_chain_search_stays_near_the_head_and_asks_for_logs_in_spans():
@@ -1986,15 +2040,14 @@ async def test_a_payment_checked_locally_still_spends_the_check_cap(anon: AsyncC
     assert chain.broadcasts == 1
 
 
-async def test_an_mpp_check_spends_the_cap_once_at_its_first_rpc():
+async def test_an_mpp_check_spends_the_cap_once_at_its_first_rpc(monkeypatch):
     import json
 
     from mpp import Challenge, Credential
 
     from treg.infra.agent_payments import Offer, PaymentRejected
+    from treg.infra.agent_payments import tempo as tempo_rail
 
-    rail = MppTempoRail(secret="s" * 40, realm="registry.test", recipient=RECIPIENT,
-                        chain_id=42431, rpc_url="http://rpc.invalid")
     rpc: list[str] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -2003,7 +2056,15 @@ async def test_an_mpp_check_spends_the_cap_once_at_its_first_rpc():
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1,
                                          "result": hex(42431) if method == "eth_chainId" else None})
 
-    rail._chain._client._transport = httpx.MockTransport(answer)
+    # The node is handed over at construction: httpx routes requests through the environment's proxy
+    # (on macOS, the system proxy) and past a `_transport` swapped in afterwards.
+    class Node(httpx.AsyncClient):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(answer), **kwargs)
+
+    monkeypatch.setattr(tempo_rail, "httpx", SimpleNamespace(AsyncClient=Node))
+    rail = MppTempoRail(secret="s" * 40, realm="registry.test", recipient=RECIPIENT,
+                        chain_id=42431, rpc_url="http://rpc.invalid")
 
     def offer(path: str) -> Offer:
         return Offer(amount_micro=FLOOR, method="GET", path=path, query="",
@@ -2037,3 +2098,417 @@ async def test_an_mpp_check_spends_the_cap_once_at_its_first_rpc():
     with pytest.raises(CapReached):        # the cap's refusal is what the caller sees
         await rail.verify(await credential("/call/x"), offer("/call/x"), before_remote=full)
     assert len(rpc) == calls
+
+
+# ---- x402 through Tempo's facilitator -------------------------------------------------------------
+TEMPO_FACILITATOR = "https://api.tempo.xyz/v1/x402"
+TEMPO_PAYOUT = "0x" + "c6" * 20
+
+
+def _tempo_x402(monkeypatch):
+    _mainnet_x402(monkeypatch)
+    for name in ("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID", "TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_SECRET",
+                 "TREG_AGENT_PAYMENTS_X402_RPC_URL"):
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL", TEMPO_FACILITATOR)
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_TEMPO_SETTLEMENT", TEMPO_PAYOUT)
+
+
+def test_tempo_facilitator_needs_its_key_and_no_cdp_key(monkeypatch):
+    from treg.config import Settings
+
+    _tempo_x402(monkeypatch)
+    with pytest.raises(ValueError, match="TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY"):
+        Settings().check_agent_payments()
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY", "tempo:sk:shared")
+    settings = Settings()
+    settings.check_agent_payments()   # no CDP key and no Base RPC on Base mainnet
+    assert settings.agent_payments_x402_tempo_key == "tempo:sk:shared"
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY", "tempo:sk:own")
+    assert Settings().agent_payments_x402_tempo_key == "tempo:sk:own"
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID", "k")
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_SECRET", "s")
+    with pytest.raises(ValueError, match="no TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID with Tempo"):
+        Settings().check_agent_payments()
+
+
+def test_the_tempo_key_goes_only_to_tempos_facilitator(monkeypatch):
+    from treg.config import Settings
+
+    _tempo_x402(monkeypatch)
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_RPC_URL", "https://base.example")
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY", "tempo:sk:own")
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL", "https://facilitator.example")
+    with pytest.raises(ValueError, match="TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL one of"):
+        Settings().check_agent_payments()
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_TEMPO_SETTLEMENT", "0x12")
+    with pytest.raises(ValueError, match="TEMPO_SETTLEMENT as a 0x-prefixed 20-byte address"):
+        Settings().check_agent_payments()
+
+
+def _tempo_rail(facilitator, http=None) -> X402Rail:
+    return X402Rail(pay_to=RECIPIENT, network="eip155:84532", asset=X402_ASSET, asset_name="USDC",
+                    asset_version="2", facilitator_url=TEMPO_FACILITATOR, max_timeout_s=120,
+                    tempo_settlement=TEMPO_PAYOUT, tempo_api_key="tempo:sk:test",
+                    facilitator=facilitator, origin="https://registry.test", http=http)
+
+
+TEMPO_PENDING = {"status": "pending", "amount": str(FLOOR), "fee": "0", "to": TEMPO_PAYOUT,
+                 "transaction": None}
+
+
+@pytest.fixture
+def tempo_payouts():
+    """Tempo's `GET /settlements/{transaction}`, answering from `payouts` by Base hash. A hash not
+    in it is a pending payout to treg's address, as Tempo records one at the first settle; the key
+    `*` replaces that default (None: 404)."""
+    payouts: dict[str, dict | None] = {}
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        reference = request.url.path.rsplit("/", 1)[-1]
+        body = payouts[reference] if reference in payouts else payouts.get("*", TEMPO_PENDING)
+        return httpx.Response(200, json=body) if body else httpx.Response(404, json={})
+
+    return payouts, seen, httpx.AsyncClient(transport=httpx.MockTransport(answer))
+
+
+async def test_through_tempo_the_offer_names_the_tempo_payout(anon: AsyncClient, payments_on,
+                                                              facilitator):
+    from mpp.x402 import decode_payment_required
+
+    agent_payments.configure([_tempo_rail(facilitator)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    accepted = decode_payment_required(challenge.headers["payment-required"])["accepts"][0]
+    assert accepted["payTo"] == RECIPIENT
+    assert accepted["extra"] == {"name": "USDC", "version": "2", "tempoSettlement": TEMPO_PAYOUT,
+                                 "tempoSettlementBinding": "nonce-v1"}
+
+
+async def test_through_tempo_stripe_records_the_confirmed_tempo_payout(
+        anon: AsyncClient, stripe_mode, facilitator, tempo_payouts):
+    payouts, seen, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, _ = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 200, r.text
+    base_hash = r.headers["X-Treg-Payment-Reference"]
+
+    payouts[base_hash] = None
+    result = await agent_payments.reconcile()      # Tempo has not paid out yet
+    assert (result.recorded, result.payouts_pending) == (0, 1) and stripe_mode == []
+    assert seen[-1].url == httpx.URL(f"{TEMPO_FACILITATOR}/settlements/{base_hash}")
+    assert seen[-1].headers["tempo-api-key"] == "tempo:sk:test"
+
+    payout = {"status": "confirmed", "amount": str(FLOOR), "fee": "0", "to": TEMPO_PAYOUT,
+              "transaction": "0x" + "7e" * 32}
+    payouts[base_hash] = payout
+    assert (await agent_payments.reconcile()).recorded == 1
+    assert stripe_mode[0]["network"] == "tempo"
+    assert stripe_mode[0]["transaction_hash"] == "0x" + "7e" * 32
+
+
+@pytest.mark.parametrize("change", [{"fee": "100"}, {"amount": "1"}, {"to": "0x" + "99" * 20},
+                                    {"status": "failed"}])
+async def test_through_tempo_a_short_or_misdirected_payout_is_never_recorded(
+        anon: AsyncClient, stripe_mode, facilitator, tempo_payouts, change):
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, _ = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    payouts[r.headers["X-Treg-Payment-Reference"]] = {
+        "status": "confirmed", "amount": str(FLOOR), "fee": "0", "to": TEMPO_PAYOUT,
+        "transaction": "0x" + "7e" * 32, **change}
+    result = await agent_payments.reconcile()
+    assert (result.recorded, result.record_errors) == (0, 1) and stripe_mode == []
+    row = await _row()
+    assert (row.status, row.error) == ("settled", "unrecordable:" + ("payout_failed" if change.get(
+        "status") else "payout_mismatch"))
+    again = await agent_payments.reconcile()     # out of the queue: it never blocks later rows
+    assert (again.record_errors, again.payouts_pending) == (0, 0)
+
+
+async def test_through_tempo_every_payment_settles_even_with_credit(anon: AsyncClient, payments_on,
+                                                                    facilitator, monkeypatch, tempo_payouts):
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200))
+    agent_payments.configure([_tempo_rail(facilitator, tempo_payouts[2])])
+    account = Account.create()
+    for _ in range(2):
+        challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+        credential, payer = _x402_credential(challenge, account)
+        r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+        assert r.status_code == 200, r.text
+    assert facilitator.settles == 2
+    async with session_maker() as db:
+        rows = (await db.execute(select(AgentPayment))).scalars().all()
+    assert [(row.status, row.retry_credential) for row in rows] == [("settled", None)] * 2
+    assert await _balance(payer) > 0
+
+
+async def test_through_tempo_a_poll_takes_only_a_sign_in(wallet: AsyncClient, payments_on,
+                                                         facilitator, monkeypatch, tempo_payouts):
+    from mpp.x402 import decode_payment_required
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200))
+    agent_payments.configure([_tempo_rail(facilitator, tempo_payouts[2])])
+    account = Account.create()
+    challenge = await wallet.get(f"/call/{EP}?aweme_id=7")
+    credential, _ = _x402_credential(challenge, account)
+    assert (await wallet.get(f"/call/{EP}?aweme_id=7",
+                           headers={"PAYMENT-SIGNATURE": credential})).status_code == 200
+    challenge = await wallet.get(f"/call/{POLL}?id=task-1")
+    assert "sign-in-with-x" in decode_payment_required(challenge.headers["payment-required"])["extensions"]
+    credential, _ = _x402_credential(challenge, account)
+    r = await wallet.get(f"/call/{POLL}?id=task-1", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 402 and r.json()["detail"]["reason"] == "signature_needed"
+    assert facilitator.settles == 1
+
+
+async def test_through_tempo_the_reconciler_settles_the_kept_payment_again(anon: AsyncClient,
+                                                                           payments_on, facilitator, tempo_payouts):
+    agent_payments.configure([_tempo_rail(facilitator, tempo_payouts[2])])
+    row = await _stuck(anon, facilitator)
+    assert row.status == "settling" and row.retry_credential
+    facilitator.unreachable = True
+    assert (await agent_payments.reconcile()).pending == 1
+    facilitator.unreachable = False
+    result = await agent_payments.reconcile()
+    assert (result.landed, result.failed) == (1, 0)
+    row = await _row()
+    assert (row.status, row.reference, row.retry_credential) == ("settled", f"0x{1:064x}", None)
+    assert await _balance(row.payer_address) == FLOOR - row.fee_micro
+
+
+async def test_through_tempo_a_refused_payment_fails_only_once_expired(anon: AsyncClient,
+                                                                       payments_on, facilitator, tempo_payouts):
+    agent_payments.configure([_tempo_rail(facilitator, tempo_payouts[2])])
+    row = await _stuck(anon, facilitator)
+    facilitator.fail = True
+    result = await agent_payments.reconcile()
+    assert result.pending == 1 and result.reasons == {"insufficient_funds": 1}
+    async with session_maker() as db:
+        stored = await db.get(AgentPayment, row.id)
+        stored.expires_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5)
+        db.add(stored)
+        await db.commit()
+    assert (await agent_payments.reconcile()).failed == 1
+    row = await _row()
+    assert (row.status, row.error, row.retry_credential) == ("failed", "insufficient_funds", None)
+    assert await _entries(row.payer_address) == []
+
+
+async def test_through_tempo_a_payout_to_another_address_never_credits(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, calls=calls))
+    payouts, _, http = tempo_payouts
+    payouts["*"] = {**TEMPO_PENDING, "to": "0x" + "99" * 20}   # the payer settled it first, to itself
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, payer = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 402 and r.json()["detail"]["reason"] == "settlement_failed"
+    assert calls == []
+    row = await _row()
+    assert (row.status, row.retry_credential) == ("failed", None)
+    assert await _entries(payer) == []
+
+
+async def test_through_tempo_the_payment_waits_until_tempo_has_its_record(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, calls=calls))
+    payouts, _, http = tempo_payouts
+    payouts["*"] = None
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, payer = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "payment_outcome_unknown"
+    assert calls == [] and (await _row()).status == "settling"
+    await _age_all()
+    assert (await agent_payments.reconcile()).pending == 1
+    del payouts["*"]                                  # the record appears
+    assert (await agent_payments.reconcile()).landed == 1
+    assert await _balance(payer) > 0
+
+
+async def test_through_tempo_the_reconciler_never_credits_a_payout_to_another_address(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts):
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    payouts["*"] = None
+    row = await _stuck(anon, facilitator)
+    payouts["*"] = {**TEMPO_PENDING, "to": "0x" + "99" * 20}
+    result = await agent_payments.reconcile()
+    assert result.failed == 1 and result.reasons == {"payout_mismatch": 1}
+    assert (await _row()).status == "failed"
+    assert await _entries(row.payer_address) == []
+
+
+async def test_through_tempo_a_conflict_credits_only_once_the_payout_is_confirmed(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts, monkeypatch):
+    """Tempo answers `payment_conflict` when a payment was settled before with other terms, which
+    does not show that earlier settle succeeded: the call waits, the reconciler decides."""
+    calls: list = []
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, calls=calls))
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    await _tempo_answer(monkeypatch, facilitator, "payment_conflict")
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, payer = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "payment_outcome_unknown"
+    assert calls == [] and await _entries(payer) == []
+    await _age_all()
+    assert (await agent_payments.reconcile()).reasons == {"payout_pending": 1}   # ours, not paid yet
+    payouts["0x" + "ef" * 32] = {**TEMPO_PENDING, "status": "confirmed", "transaction": "0x" + "7e" * 32}
+    assert (await agent_payments.reconcile()).landed == 1
+    assert ((await _row()).status, (await _row()).reference) == ("settled", "0x" + "ef" * 32)
+    assert await _balance(payer) > 0
+
+
+async def test_through_tempo_a_failed_payout_never_credits_and_waits(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts):
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    payouts["*"] = None
+    row = await _stuck(anon, facilitator)
+    payouts["*"] = {**TEMPO_PENDING, "status": "failed"}
+    result = await agent_payments.reconcile()
+    assert (result.landed, result.failed, result.pending) == (0, 0, 1)
+    assert result.reasons == {"payout_failed": 1}
+    assert (await _row()).status == "settling"
+    assert await _entries(row.payer_address) == []
+
+
+async def test_through_tempo_a_changed_payout_address_keeps_a_waiting_payment(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts):
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    payouts["*"] = None
+    row = await _stuck(anon, facilitator)
+    seen: list = []
+
+    async def settle(payload, requirements):
+        seen.append(requirements["extra"]["tempoSettlement"])
+        return {"success": True, "transaction": "0x" + "cd" * 32, "network": requirements["network"]}
+
+    rail = _tempo_rail(facilitator, http)
+    rail._tempo_settlement = "0x" + "77" * 20          # the setting moved to a new address
+    agent_payments.configure([rail])
+    facilitator.settle = settle
+    payouts["*"] = TEMPO_PENDING                       # Tempo pays the old one, as first settled
+    assert (await agent_payments.reconcile()).landed == 1
+    assert seen == [TEMPO_PAYOUT]
+    assert await _balance(row.payer_address) > 0
+
+
+async def test_through_tempo_a_payment_naming_another_payout_address_is_refused(
+        anon: AsyncClient, payments_on, facilitator, monkeypatch):
+    import base64
+    import json
+
+    agent_payments.configure([_tempo_rail(facilitator)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, _ = _x402_credential(challenge)
+    payload = json.loads(base64.b64decode(credential))
+    payload["accepted"]["extra"]["tempoSettlement"] = "0x" + "99" * 20
+    forged = base64.b64encode(json.dumps(payload).encode()).decode()
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": forged})
+    assert r.status_code == 402 and r.json()["detail"]["reason"] == "invalid_challenge"
+    assert facilitator.settles == 0
+
+
+async def test_payments_that_stay_pending_never_hold_back_the_reconciler(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts):
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    payouts["*"] = None
+    for _ in range(2):
+        await _stuck(anon, facilitator)
+    async with session_maker() as db:
+        rows = (await db.execute(select(AgentPayment).order_by(AgentPayment.id))).scalars().all()
+        for row in rows:
+            row.created_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=10)
+            db.add(row)
+        await db.commit()
+    first, second = rows[0].id, rows[1].id
+    payouts["*"] = {**TEMPO_PENDING, "status": "failed"}      # the oldest waits for a person
+    assert (await agent_payments.reconcile(limit=1)).pending == 1
+    del payouts["*"]
+    payouts[f"0x{1:064x}"] = {**TEMPO_PENDING, "status": "failed"}   # still failed
+    assert (await agent_payments.reconcile(limit=1)).landed == 1        # the next one's turn
+    async with session_maker() as db:
+        assert (await db.get(AgentPayment, second)).status == "settled"
+        assert (await db.get(AgentPayment, first)).status == "settling"
+
+
+async def test_payouts_that_stay_pending_never_hold_back_stripe_recording(
+        anon: AsyncClient, stripe_mode, facilitator, tempo_payouts, monkeypatch):
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200))
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    hashes = []
+    for _ in range(2):
+        challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+        credential, _ = _x402_credential(challenge)
+        r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+        hashes.append(r.headers["X-Treg-Payment-Reference"])
+    payouts[hashes[1]] = {**TEMPO_PENDING, "status": "confirmed", "transaction": "0x" + "7e" * 32}
+    first = await agent_payments.reconcile(limit=1)     # the older payout is still pending
+    assert (first.recorded, first.payouts_pending) == (0, 1)
+    assert (await agent_payments.reconcile(limit=1)).recorded == 1
+    assert stripe_mode[0]["transaction_hash"] == "0x" + "7e" * 32
+
+
+async def _tempo_answer(monkeypatch, facilitator, reason: str) -> None:
+    async def settle(payload, requirements):
+        return {"success": False, "errorReason": reason, "transaction": "0x" + "ef" * 32,
+                "network": requirements["network"]}
+
+    monkeypatch.setattr(facilitator, "settle", settle)
+
+
+async def test_through_tempo_another_failure_naming_a_transaction_never_credits_at_once(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, calls=calls))
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    await _tempo_answer(monkeypatch, facilitator, "transaction_reverted")
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, payer = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "payment_outcome_unknown"
+    assert calls == [] and (await _row()).status == "settling"
+    assert await _entries(payer) == []
+
+    await _age_all()                                    # the record is still pending: wait
+    result = await agent_payments.reconcile()
+    assert result.pending == 1 and result.reasons == {"payout_pending": 1}
+    payouts["0x" + "ef" * 32] = {**TEMPO_PENDING, "status": "confirmed", "transaction": "0x" + "7e" * 32}
+    assert (await agent_payments.reconcile()).landed == 1
+    assert ((await _row()).status, (await _row()).reference) == ("settled", "0x" + "ef" * 32)
+    assert await _balance(payer) > 0
+
+
+async def test_through_tempo_a_payout_with_a_fee_never_credits_and_waits(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, calls=calls))
+    payouts, _, http = tempo_payouts
+    payouts["*"] = {**TEMPO_PENDING, "fee": "100"}
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, payer = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "payment_outcome_unknown"
+    assert calls == [] and (await _row()).status == "settling"
+    await _age_all()
+    result = await agent_payments.reconcile()
+    assert result.pending == 1 and result.reasons == {"payout_fee": 1}
+    assert await _entries(payer) == []

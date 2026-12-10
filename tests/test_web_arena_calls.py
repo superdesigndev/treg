@@ -9,10 +9,12 @@ from treg.infra.db import session_maker
 from treg.models import (CallRecord, WebArenaCallCursor, WebArenaCallDayStat,
                          WebArenaPublication, WebArenaSeedDayStat, WebArenaSeedProgress)
 from treg.timeutil import utcnow_naive
+from conftest import seed_teams
 
 
 async def _call(*, org=1, hit=None, status=200, cached=False, refused_by=None, ms=120,
                 endpoint="exa.web.search", age=timedelta(minutes=5), response_bytes=100):
+    await seed_teams(org)
     async with session_maker() as db:
         db.add(CallRecord(org_id=org, user_email="web@example.com", tool_name="web search",
                           method="POST", path="/search", status_code=status,
@@ -157,3 +159,12 @@ async def test_bounded_seed_resumes_without_changing_partial_totals(clients, mon
     async with session_maker() as db:
         assert await db.get(WebArenaSeedProgress, "recent") is None
         assert (await db.execute(select(WebArenaSeedDayStat))).scalars().first() is None
+
+
+async def test_a_days_duration_sum_can_pass_32_bits(clients):
+    await _call(hit=True, ms=2_000_000_000)
+    await _call(hit=True, ms=2_000_000_000)
+    await web_arena_calls.collect()
+    async with session_maker() as db:
+        rows = (await db.execute(select(WebArenaCallDayStat))).scalars().all()
+    assert sum(row.duration_sum_ms for row in rows) == 4_000_000_000

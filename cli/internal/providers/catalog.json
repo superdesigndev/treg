@@ -1,5 +1,5 @@
 {
- "version": 28,
+ "version": 29,
  "providers": [
   {
    "provider": "Google Ads",
@@ -676,6 +676,19 @@
     "header": "X-API-Key"
    },
    "probe": "api/v1/subscription"
+  },
+  {
+   "provider": "Airscale",
+   "tokens": [
+    "AIRSCALE"
+   ],
+   "base_url": "https://api.airscale.io/v1",
+   "auth": {
+    "shape": "bearer"
+   },
+   "required_headers": {
+    "User-Agent": "treg/1.0 (+https://treg.to)"
+   }
   },
   {
    "provider": "OrbiSearch",

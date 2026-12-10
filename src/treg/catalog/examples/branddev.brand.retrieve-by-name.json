@@ -25,7 +25,7 @@
    "… further items truncated for the catalog example"
   ],
   "address": {"country": "United States", "country_code": "US"},
-  "socials": [{"type": "x", "url": "https://x.com/anthropicai"}, "… further items truncated for the catalog example"],
+  "socials": [{"type": "x", "url": "https://x.com/anthropicai"}, {"type": "linkedin", "url": "https://linkedin.com/company/anthropicresearch"}, "… further items truncated for the catalog example"],
   "employees": {"range": "501 to 1000", "exact": 5700},
   "email": "",
   "is_nsfw": false,

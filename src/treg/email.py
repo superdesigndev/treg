@@ -9,63 +9,126 @@ creation (the code still exists server-side; the CLI/dashboard flows keep workin
 """
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
+
 import httpx
 
 from .config import get_settings
 
 RESEND_URL = "https://api.resend.com/emails"
 
-# Email chrome (matches the landing page): charcoal ground, hardware card, cyan accent, mono
-# everywhere. Inline styles + solid fallbacks only (email-safe).
-_MONO = "ui-monospace,Menlo,Consolas,'DM Mono',monospace"
-_WRAP = (
-    '<div style="background:#151412;padding:36px 16px;font-family:' + _MONO + '">'
-    '<div style="max-width:460px;margin:0 auto;background:#1c1b19;border:1px solid #2f2d2a;border-radius:18px;overflow:hidden">'
-    '<div style="padding:16px 24px;border-bottom:1px solid #2a2825;background:#232220;'
-    'font-family:' + _MONO + ';font-size:14px;color:#8e8c86">'
-    '<span style="color:#e4714a">▚</span> <span style="color:#19D0E8;font-weight:600">treg</span>'
-    ' <span style="color:#5d5a54">·</span> tools-registry</div>'
-    '<div style="padding:26px 24px">{body}</div>'
-    '</div>'
-    '<div style="max-width:460px;margin:14px auto 0;text-align:center;color:#6d6a63;font-size:11px;font-family:' + _MONO + '">'
-    'You received this because someone used this address with tools-registry. If that wasn\'t you, ignore it.</div>'
-    '</div>'
-)
+# Email chrome, in the product's light skin (DESIGN.md): pale canvas, a white card, charcoal ink and
+# an inverse button; colour only for a warning; DM Mono only for codes and figures. Inline styles and
+# solid colours only, because mail clients drop <style> and CSS variables. Fills are `bgcolor` on a
+# table cell plus `background-color`, never the `background` shorthand: Gmail strips that shorthand
+# from mail it relays, and a white button label was once left on white. The mark is the hosted PNG
+# of the brand mark (mail clients do not render SVG); its alt text keeps the header readable when
+# images are blocked.
+_SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+_MONO = "'DM Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace"
+_INK, _MUTED, _BOX = "#1a1a1a", "#5f5f5f", "#f4f4f1"
+_P = f"margin:0 0 18px;color:{_MUTED};font-size:14px;line-height:1.6"
+_H = f"margin:0 0 6px;color:{_INK};font-size:18px;line-height:1.4;font-weight:600"
+_B = f"color:{_INK};font-weight:600"
+_FINE = f"margin:18px 0 0;color:{_MUTED};font-size:12.5px;line-height:1.6"
+_CODE = f"font-family:{_MONO};color:{_INK}"
+_T = 'role="presentation" cellpadding="0" cellspacing="0" border="0"'
 
 
-async def _send(to: str, subject: str, html: str, text: str) -> bool:
-    """POST one email to Resend. Returns True on 2xx; never raises."""
+def _box(inner: str, style: str = "", fill: str = _BOX) -> str:
+    """A filled, rounded panel that keeps its fill in every client (a table cell with bgcolor)."""
+    return (f'<table {_T} width="100%"><tr><td bgcolor="{fill}" '
+            f'style="background-color:{fill};border-radius:12px;{style}">{inner}</td></tr></table>')
+
+
+def _button(url: str, label: str) -> str:
+    """The inverse pill. Its fill is spelled twice, `bgcolor` on the cell and `background-color` on the
+    link, the two forms mail clients keep, because the white label is unreadable without it."""
+    return (f'<table {_T}><tr><td bgcolor="{_INK}" style="background-color:{_INK};border-radius:999px">'
+            f'<a href="{url}" style="display:inline-block;background-color:{_INK};border:1px solid {_INK};'
+            f'border-radius:999px;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;'
+            f'font-family:{_SANS};padding:11px 23px">{label}</a></td></tr></table>')
+
+
+def _who(name: str) -> str:
+    """A person or address in bold ink. An address goes in our own mailto link in the same ink: left
+    bare, Gmail links it itself in blue and underlines it over the bold."""
+    v = _esc(name)
+    if "@" in name:
+        v = f'<a href="mailto:{v}" style="color:{_INK};text-decoration:none">{v}</a>'
+    return f'<b style="{_B}">{v}</b>'
+
+
+_WHY = "You received this because someone used this address with treg. If that wasn't you, ignore it."
+
+
+def _wrap(body: str, footer: str = _WHY) -> str:
+    base = get_settings().public_url.rstrip("/")
+    return (
+        f'<table {_T} width="100%" bgcolor="{_BOX}" style="background-color:{_BOX}"><tr>'
+        f'<td align="center" style="padding:36px 16px;font-family:{_SANS}">'
+        f'<table {_T} width="100%" bgcolor="#ffffff" style="max-width:460px;background-color:#ffffff;'
+        'border:1px solid #e6e6e2;border-radius:20px"><tr><td style="padding:22px 28px 28px;text-align:left">'
+        f'<div style="font-size:15px;font-weight:600;color:{_INK};line-height:24px;margin-bottom:22px">'
+        f'<img src="{_esc(base)}/media/brand/logo.png" width="24" height="24" alt="treg" '
+        'style="display:inline-block;vertical-align:top;border:0;border-radius:6px;margin-right:8px">treg</div>'
+        f'{body}</td></tr></table>'
+        '<div style="max-width:460px;margin:14px auto 0;text-align:center;color:#6e6e6e;font-size:12px;line-height:1.6">'
+        f"{footer}</div>"
+        '</td></tr></table>'
+    )
+
+
+async def _send(to: str, subject: str, html: str, text: str, *, sender: str = "", reply_to: str = "",
+                api_key: str = "") -> bool:
+    """POST one email to Resend. Returns True on 2xx; never raises. A Resend key sends only from the
+    domains it is allowed for, so a sender on another domain passes its own `api_key`."""
+    return await _deliver(to, subject, html, text, sender=sender, reply_to=reply_to, api_key=api_key) is not None
+
+
+async def _deliver(to: str, subject: str, html: str, text: str, *, sender: str = "", reply_to: str = "",
+                   api_key: str = "", headers: dict | None = None, idempotency_key: str = "") -> str | None:
+    """`_send` that returns Resend's id for the email, or None when it was not accepted."""
     s = get_settings()
-    if not s.resend_api_key:
+    key = api_key or s.resend_api_key
+    if not key:
         print(f"[email] no TREG_RESEND_API_KEY — skipping send to {to} ({subject!r})")
-        return False
-    payload = {"from": s.email_from, "to": [to], "subject": subject, "html": html, "text": text}
+        return None
+    payload = {"from": sender or s.email_from, "to": [to], "subject": subject, "html": html, "text": text}
+    if reply_to:
+        payload["reply_to"] = reply_to
+    if headers:
+        payload["headers"] = headers
+    request_headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    if idempotency_key:
+        request_headers["Idempotency-Key"] = idempotency_key
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            r = await client.post(
-                RESEND_URL,
-                headers={"Authorization": f"Bearer {s.resend_api_key}", "Content-Type": "application/json"},
-                json=payload,
-            )
+            r = await client.post(RESEND_URL, headers=request_headers, json=payload)
         if r.status_code >= 300:
             print(f"[email] Resend {r.status_code} sending to {to}: {r.text[:200]}")
-            return False
-        return True
+            return None
+        try:
+            return str(r.json().get("id") or "")
+        except ValueError:
+            return ""
     except Exception as e:  # noqa: BLE001 — mail must never break the calling flow
         print(f"[email] send to {to} failed: {e}")
-        return False
+        return None
 
 
 async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
     body = (
-        '<p style="margin:0 0 6px;color:#f2efe8;font-size:16px;font-weight:600">Your sign-in code</p>'
-        f'<p style="margin:0 0 18px;color:#8e8c86;font-size:13px;line-height:1.6">Enter this to sign in to tools-registry. It expires in {ttl_minutes} minutes.</p>'
-        f'<div style="font-family:{_MONO};font-size:32px;font-weight:700;letter-spacing:8px;color:#19D0E8;background:#0d0c0b;border:1px solid #2f2d2a;border-radius:12px;padding:18px;text-align:center">{code}</div>'
-        '<p style="margin:18px 0 0;color:#8e8c86;font-size:12px;line-height:1.6">Didn\'t try to sign in? You can safely ignore this email — no one can act without this code.</p>'
+        f'<p style="{_H}">Your sign-in code</p>'
+        f'<p style="{_P}">Enter this to sign in to treg. It expires in {ttl_minutes} minutes.</p>'
+        + _box(f'<div style="{_CODE};font-size:32px;font-weight:500;letter-spacing:8px;text-align:center">{code}</div>',
+               "padding:18px") +
+        f'<p style="{_FINE}">Didn\'t try to sign in? You can safely ignore this email — no one can act without this code.</p>'
     )
-    html = _WRAP.format(body=body)
-    text = f"Your tools-registry sign-in code is: {code}\nIt expires in {ttl_minutes} minutes. If you didn't request it, ignore this email."
-    return await _send(email, f"{code} is your tools-registry sign-in code", html, text)
+    html = _wrap(body)
+    text = f"Your treg sign-in code is: {code}\nIt expires in {ttl_minutes} minutes. If you didn't request it, ignore this email."
+    return await _send(email, f"{code} is your treg sign-in code", html, text)
 
 
 async def send_invite(email: str, inviter: str, org_name: str, role: str, code: str,
@@ -82,24 +145,24 @@ async def send_invite(email: str, inviter: str, org_name: str, role: str, code: 
     # address and prefills the login. Neither secret signs anyone in.
     url = f"{base}/auth/invite-signin?t={quote(email_token)}"
     exp = f" It expires on {expires_at[:10]}." if expires_at else ""
-    headline = (f'<b style="color:#f2efe8">{_esc(inviter)}</b> shared {_esc(shared)} with you — join <b style="color:#f2efe8">{_esc(org_name)}</b> to use it'
-                if shared else f'<b style="color:#f2efe8">{_esc(inviter)}</b> invited you to <b style="color:#f2efe8">{_esc(org_name)}</b>')
+    headline = (f'{_who(inviter)} shared {_esc(shared)} with you — join <b style="{_B}">{_esc(org_name)}</b> to use it'
+                if shared else f'{_who(inviter)} invited you to <b style="{_B}">{_esc(org_name)}</b>')
     body = (
-        f'<p style="margin:0 0 6px;color:#f2efe8;font-size:16px;line-height:1.5">{headline}</p>'
-        f'<p style="margin:0 0 18px;color:#8e8c86;font-size:13px;line-height:1.6">You\'ve been added as <b style="color:#f2efe8">{_esc(role)}</b> on tools-registry — call the team\'s tools with <span style="color:#19D0E8">no API keys on your machine</span>.{exp}</p>'
-        f'<a href="{url}" style="display:inline-block;background:#19D0E8;color:#062a30;text-decoration:none;font-weight:700;font-size:14px;font-family:{_MONO};padding:12px 24px;border-radius:999px">Sign in &amp; accept →</a>'
-        f'<p style="margin:18px 0 8px;color:#8e8c86;font-size:12px;line-height:1.6">Sign in with <b style="color:#f2efe8">{_esc(email)}</b> and the invite appears automatically. Prefer a code? Use this one:</p>'
-        f'<div style="font-family:{_MONO};font-size:13px;color:#f2efe8;background:#0d0c0b;border:1px solid #2f2d2a;border-radius:12px;padding:12px;word-break:break-all">{_esc(code)}</div>'
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}">You\'ve been added as <b style="{_B}">{_esc(role)}</b> on treg — call the team\'s tools with <b style="{_B}">no API keys on your machine</b>.{exp}</p>'
+        + _button(url, "Sign in &amp; accept →") +
+        f'<p style="{_FINE};margin-bottom:8px">Sign in with {_who(email)} and the invite appears automatically. Prefer a code? Use this one:</p>'
+        + _box(f'<div style="{_CODE};font-size:13px;word-break:break-all">{_esc(code)}</div>', "padding:12px")
     )
-    html = _WRAP.format(body=body)
+    html = _wrap(body)
     text = (
-        (f"{inviter} shared {shared} with you on tools-registry (team {org_name}, as {role}).\n" if shared
-         else f"{inviter} invited you to {org_name} as {role} on tools-registry.\n")
+        (f"{inviter} shared {shared} with you on treg (team {org_name}, as {role}).\n" if shared
+         else f"{inviter} invited you to {org_name} as {role} on treg.\n")
         + f"Sign in at {url} with {email} and the invite appears automatically.\n"
         f"Or accept with this one-time code: {code}.{exp}"
     )
-    subject = (f"{inviter} shared {shared} with you on tools-registry" if shared
-               else f"{inviter} invited you to {org_name} on tools-registry")
+    subject = (f"{inviter} shared {shared} with you on treg" if shared
+               else f"{inviter} invited you to {org_name} on treg")
     return await _send(email, subject, html, text)
 
 
@@ -113,25 +176,25 @@ async def send_topup_receipt(email: str, org_name: str, amount_micro: int, balan
     how = "Auto top-up" if auto else "Top-up"
     # The bonus is named next to the charge so the receipt and the balance agree: "$100 + $10 bonus"
     # explains a balance that went up $110 on a $100 card charge, which otherwise reads as a mistake.
-    bonus = f' <span style="color:#19D0E8">+ {_money(bonus_micro)} bonus</span>' if bonus_micro else ""
+    bonus = f' <b style="{_B}">+ {_money(bonus_micro)} bonus</b>' if bonus_micro else ""
     lead = (f'Your balance dropped below your auto top-up threshold, so we charged your saved card '
-            f'<b style="color:#f2efe8">{added}</b>{bonus}.' if auto
-            else f'Thanks — <b style="color:#f2efe8">{added}</b>{bonus} has been added to your balance.')
+            f'<b style="{_B}">{added}</b>{bonus}.' if auto
+            else f'Thanks — <b style="{_B}">{added}</b>{bonus} has been added to your balance.')
     body = (
-        f'<p style="margin:0 0 6px;color:#f2efe8;font-size:16px;font-weight:600">{how} confirmed</p>'
-        f'<p style="margin:0 0 18px;color:#8e8c86;font-size:13px;line-height:1.6">{lead}</p>'
-        f'<div style="font-family:{_MONO};background:#0d0c0b;border:1px solid #2f2d2a;border-radius:12px;padding:16px">'
-        f'<div style="color:#8e8c86;font-size:12px">Team</div>'
-        f'<div style="color:#f2efe8;font-size:14px;margin-bottom:10px">{_esc(org_name)}</div>'
-        f'<div style="color:#8e8c86;font-size:12px">Balance now</div>'
-        f'<div style="color:#19D0E8;font-size:26px;font-weight:700">{left}</div></div>'
-        '<p style="margin:18px 0 0;color:#8e8c86;font-size:12px;line-height:1.6">Run <span style="color:#19D0E8">treg balance</span> to see what it\'s made of and where it goes.</p>'
+        f'<p style="{_H}">{how} confirmed</p>'
+        f'<p style="{_P}">{lead}</p>'
+        + _box(f'<div style="color:{_MUTED};font-size:12.5px">Team</div>'
+               f'<div style="color:{_INK};font-size:14px;font-weight:600;margin-bottom:10px">{_esc(org_name)}</div>'
+               f'<div style="color:{_MUTED};font-size:12.5px">Balance now</div>'
+               f'<div style="font-family:{_MONO};color:{_INK};font-size:26px;font-weight:500">{left}</div>',
+               "padding:16px") +
+        f'<p style="{_FINE}">Run <code style="font-family:{_MONO};color:{_INK};background-color:{_BOX};border-radius:5px;padding:1px 6px">treg balance</code> to see what it\'s made of and where it goes.</p>'
     )
-    subject = f"{added} added to your tools-registry balance"
+    subject = f"{added} added to your treg balance"
     bonus_txt = f" (+ {_money(bonus_micro)} bonus)" if bonus_micro else ""
-    text = (f"{how} confirmed: {added}{bonus_txt} added to {org_name}'s tools-registry balance.\n"
+    text = (f"{how} confirmed: {added}{bonus_txt} added to {org_name}'s treg balance.\n"
             f"Balance now: {left}. Run `treg balance` for the detail.")
-    return await _send(email, subject, _WRAP.format(body=body), text)
+    return await _send(email, subject, _wrap(body), text)
 
 
 async def send_autotopup_disabled(email: str, org_name: str, reason: str,
@@ -163,17 +226,193 @@ async def send_autotopup_disabled(email: str, org_name: str, reason: str,
     else:
         fix = "Open the dashboard to update your card and switch auto top-up back on."
     body = (
-        '<p style="margin:0 0 6px;color:#f2efe8;font-size:16px;font-weight:600">Auto top-up is off</p>'
-        f'<p style="margin:0 0 14px;color:#8e8c86;font-size:13px;line-height:1.6">We stopped topping up '
-        f'<b style="color:#f2efe8">{_esc(org_name)}</b> because {why}.</p>'
-        f'<p style="margin:0 0 18px;color:#e4714a;font-size:13px;line-height:1.6">Once the balance runs out, '
+        f'<p style="{_H}">Auto top-up is off</p>'
+        f'<p style="{_P}">We stopped topping up '
+        f'<b style="{_B}">{_esc(org_name)}</b> because {why}.</p>'
+        f'<p style="{_P};color:#ba6603">Once the balance runs out, '
         'calls will start failing until it\'s funded.</p>'
-        f'<p style="margin:0;color:#8e8c86;font-size:13px;line-height:1.6">{fix}</p>'
+        f'<p style="{_P};margin:0">{fix}</p>'
     )
     text = (f"Auto top-up for {org_name} is off because {reason}. Once the balance runs out, calls "
             f"will fail until it's funded. {fix}")
     return await _send(email, f"Action needed: auto top-up is off for {org_name}",
-                       _WRAP.format(body=body), text)
+                       _wrap(body), text)
+
+
+_BLOCKED = {
+    "monthly_cap": ("Auto top-up reached its monthly cap", "raise the monthly cap, or add credit by hand"),
+    "per_hour": ("Auto top-up reached its hourly limit",
+                 "raise the top-up amount or the number of charges per hour"),
+    "card_failures": ("Auto top-up cannot charge your card",
+                      "update your card, or make one top-up by hand; auto top-up starts again after a "
+                      "payment goes through"),
+    "no_card": ("Auto top-up has no card to charge", "add a card"),
+    "no_consent": ("Auto top-up needs your confirmation", "switch auto top-up on again to confirm automatic charges"),
+    "off": ("Auto top-up is off", "check your card and switch auto top-up back on"),
+}
+_BLOCKED["retry_wait"] = _BLOCKED["card_failures"]
+
+
+def autotopup_blocked_covers(limit: str) -> bool:
+    return limit in _BLOCKED
+
+
+_SWITCHED_OFF = "so auto top-up was switched off"
+_OFF_REASONS = {
+    "authentication_required": (f"your bank asked to verify a charge, which cannot be done while you are away, "
+                                f"{_SWITCHED_OFF}",
+                                "make one top-up by hand to verify with your bank; auto top-up turns back on "
+                                "after that payment goes through"),
+    "stripe_unconfirmed": ("we could not confirm whether a charge went through, so auto top-up was paused "
+                           "to keep you from being charged twice",
+                           "check your billing history, and reply to this email before you switch auto top-up "
+                           "back on"),
+    "no_card": (f"the saved card can no longer be charged, {_SWITCHED_OFF}",
+                "add a card; auto top-up turns back on once it is saved"),
+    "payment_refunded": (f"a top-up was refunded, {_SWITCHED_OFF}",
+                         "switch auto top-up back on when you want refills to start again"),
+    "max_attempts:card_declined": (f"your card was declined, {_SWITCHED_OFF}",
+                                   "update your card and switch auto top-up back on"),
+    "max_attempts": (f"your card charge failed several times, {_SWITCHED_OFF}",
+                     "update your card and switch auto top-up back on"),
+}
+
+
+def _off_reason(reason: str) -> tuple[str, str]:
+    """Plain words for why treg switched auto top-up off: what happened, and the change that fixes
+    it. The stored code (`autotopup_disabled_reason`) is for operators and never reaches the team."""
+    if reason in _OFF_REASONS:
+        return _OFF_REASONS[reason]
+    if reason.startswith("max_attempts:"):
+        return _OFF_REASONS["max_attempts"]
+    return "auto top-up was switched off after a payment problem", "check your card and switch auto top-up back on"
+
+
+async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: str,
+                                 *, sender: str, reply_to: str = "", api_key: str = "",
+                                 disabled_reason: str = "") -> bool:
+    """A team's own auto top-up setting holds its refill while its calls are refused for balance.
+    Names the setting with the team's numbers and the one change that lets the refill run. When
+    treg switched auto top-up off, the reason is said in plain words instead of `detail`."""
+    headline, fix = _BLOCKED[limit]
+    if limit == "off":
+        detail, fix = _off_reason(disabled_reason)
+    url = f"{get_settings().public_url.rstrip('/')}/app#billing"
+    lead = (f'Calls on <b style="{_B}">{_esc(org_name)}</b> are being turned down because the balance '
+            'is low and auto top-up is not adding more. What holds it:')
+    body = (
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}">{lead}</p>'
+        + _box(f'<div style="color:{_INK};font-size:14px;line-height:1.5">{_esc(detail)}</div>', "padding:14px 16px") +
+        f'<p style="{_P};margin:18px 0">In billing, {fix}.</p>'
+        + _button(url, "Open billing →") +
+        f'<p style="{_FINE}">Questions? Reply to this email. We send this at most once every two days.</p>'
+    )
+    text = (f"{headline}.\n\nCalls on {org_name} are being turned down because the balance is low and "
+            f"auto top-up is not adding more. What holds it: {detail}.\n\n"
+            f"In billing, {fix}: {url}\n\n"
+            "Questions? Reply to this email. We send this at most once every two days.")
+    return await _send(email, f"{headline} for {org_name}", _wrap(body), text,
+                       sender=sender, reply_to=reply_to, api_key=api_key)
+
+
+def _about(n: int) -> str:
+    """A count said roughly: two significant figures from 100 up."""
+    if n >= 100:
+        step = 10 ** (len(str(n)) - 2)
+        n = n // step * step
+    return f"{n:,}"
+
+
+REFUSED_WORTH_SAYING = 10
+
+
+@dataclass(frozen=True)
+class FreeCreditUse:
+    """What a team's free credit did, for `send_free_credit_used_up`. Counts are settled charges."""
+
+    free_micro: int
+    calls: int
+    active_days: int
+    refused: int
+    topup_usd: int
+    calls_per_topup: int
+
+
+def _lasts(use: FreeCreditUse) -> str:
+    """How long `calls_per_topup` lasts at the team's own pace: calls per active day."""
+    if not (use.calls and use.active_days and use.calls_per_topup):
+        return ""
+    days = use.calls_per_topup * use.active_days // use.calls
+    if days >= 60:
+        return f"about {days // 30} months"
+    if days >= 14:
+        return f"about {days // 7} weeks"
+    return f"about {max(days, 1)} day{'s' if days > 1 else ''}"
+
+
+def _row(label: str, value: str, first: bool = False) -> str:
+    return (f'<div style="color:{_MUTED};font-size:12.5px{"" if first else ";margin-top:10px"}">{label}</div>'
+            f'<div style="color:{_INK};font-size:14px;line-height:1.5">{value}</div>')
+
+
+async def send_free_credit_used_up(email: str, org_name: str, use: FreeCreditUse, *, step: int,
+                                   unsubscribe_url: str, sender: str, reply_to: str = "", api_key: str = "",
+                                   idempotency_key: str = "") -> str | None:
+    """A team that never bought credit has spent its free credit and is being turned down. Step 1
+    says what the free credit did, in the team's own numbers, and how far a first top-up goes at its
+    pace; step 2, days later, says the calls are still on hold and that it is the last email about
+    it. Returns Resend's id, or None when the email was not accepted."""
+    url = f"{get_settings().public_url.rstrip('/')}/app#billing"
+    team = f'<b style="{_B}">{_esc(org_name)}</b>'
+    turned = f"{use.refused:,} calls from your agents" if use.refused >= REFUSED_WORTH_SAYING else ""
+    lasts = _lasts(use)
+    rate = (f"At your usual pace, ${use.topup_usd} of credit covers about {_about(use.calls_per_topup)} "
+            f"more calls{f', {lasts} of use' if lasts else ''}." if use.calls_per_topup else "")
+    rows: list[tuple[str, str]] = []
+    if step == 1:
+        subject = f"Your free credit on {org_name} is used up"
+        headline = "Your free credit is used up"
+        lead = (f"Your agents have used all the free credit on {team}. "
+                + (f"In the last day treg turned down {turned}, and will keep doing so until the team "
+                   "adds credit." if turned else "treg now turns their calls down until the team adds credit."))
+        if use.free_micro:
+            rows.append(("Free credit used", _money(use.free_micro)))
+        if use.calls:
+            span = f" over {use.active_days} day{'s' if use.active_days != 1 else ''}" if use.active_days else ""
+            rows.append(("What it covered", f"{_about(use.calls)} calls{span}"))
+        steady = "Nothing in your setup changes: the next call after a top-up goes through."
+        last = ""
+    else:
+        subject = f"Calls on {org_name} are still on hold"
+        headline = "Your calls are still on hold"
+        lead = (f"Since the free credit on {team} ran out, treg has turned down {turned}." if turned
+                else f"Calls on {team} have been on hold since the free credit ran out.")
+        steady = ""
+        last = "This is the last email we send about it. "
+    plain = re.sub(r"<[^>]+>", "", lead).replace("&amp;", "&")
+    command = (f'<code style="font-family:{_MONO};color:{_INK};background-color:{_BOX};border-radius:5px;'
+               'padding:1px 6px">treg topup</code>')
+    box = (_box("".join(_row(k, v, i == 0) for i, (k, v) in enumerate(rows)), "padding:14px 16px")
+           + '<div style="height:18px;line-height:18px">&nbsp;</div>') if rows else ""
+    body = (
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}">{lead}</p>'
+        + box
+        + (f'<p style="{_P}">{rate}{(" " + steady) if steady else ""}</p>' if rate or steady else "")
+        + _button(url, "Add credit →") +
+        f'<p style="{_FINE}">Or run {command} in your terminal. {last}Questions? Reply to this email.</p>'
+    )
+    footer = ("You get this because a team you own on treg ran out of free credit. "
+              f'<a href="{_esc(unsubscribe_url)}" style="color:#6e6e6e">Unsubscribe</a>')
+    facts = "".join(f"{k}: {v}\n" for k, v in rows)
+    text = (f"{headline}.\n\n{plain}\n\n" + (f"{facts}\n" if facts else "")
+            + (f"{rate}{(' ' + steady) if steady else ''}\n\n" if rate or steady else "")
+            + f"Add credit: {url}\nOr run `treg topup` in your terminal.\n\n{last}Questions? Reply to this "
+            f"email.\n\nUnsubscribe: {unsubscribe_url}")
+    headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
+    return await _deliver(email, subject, _wrap(body, footer), text, sender=sender, reply_to=reply_to,
+                          api_key=api_key, headers=headers, idempotency_key=idempotency_key)
 
 
 def _money(amount_micro: int) -> str:

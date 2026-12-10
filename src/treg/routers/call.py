@@ -3,22 +3,25 @@
 from __future__ import annotations
 
 import json
-import uuid
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from pydantic import BaseModel, Field, StringConstraints
 from starlette.background import BackgroundTask
+from starlette.requests import ClientDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import analytics
 from .. import audit
 from .. import hints
 from ..application import agent_payments
-from .. import sandbox as demo_sandbox
 from ..application.call import call_errors
+from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
+from ..application.call.access import MAX_ACCESS_ENDPOINTS
+from ..application.call.access import catalog_endpoints_access as get_catalog_endpoints_access
 from ..application.call.idempotency import (
     _release_idempotent_claim as release_idempotent_claim,
 )
@@ -32,22 +35,31 @@ from ..application.call.service import (
     create_call_context,
     execute_call,
 )
-from ..application.call.invite import accepted_kinds, catalog_endpoint, invitation
+from ..application.call.invite import catalog_endpoint, invitation, review_endpoint
 from ..application.call.intake import (
     META_HEADER,
     CallMeta,
     _parse_call_meta as parse_call_meta,
 )
-from ..application.call.types import CallerSnapshot, CallFailure, CallInput, UpstreamResponse
+from ..application.call.types import (
+    SUPPRESSION_REFUSALS,
+    CallerSnapshot,
+    CallFailure,
+    CallInput,
+    UpstreamResponse,
+)
 from ..caller_metadata import _client_of
 from ..call_surface import split_call_path
+from ..client_identity import mcp_host
 from ..config import get_settings
+from ..ids import new_id
 from ..domain.catalog import store as catalog_store
 from ..domain.governance import access as access_policy
 from ..domain.governance import publicdemo as publicdemo_policy
 from ..domain.governance import usage as usage_policy
+from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import Caller, require_member
-from ..infra.db import get_session
+from ..infra.db import answers_db_busy, get_session
 from ..infra import org_concurrency, org_flow_control, org_traffic
 from ..models import Tool
 from .auth import _client_ip
@@ -55,6 +67,9 @@ from .auth import _client_ip
 
 app = APIRouter()
 router = app
+
+
+_CLIENT_GONE = "the client closed the request before sending its body"
 
 
 class _HttpRequestBody:
@@ -65,7 +80,30 @@ class _HttpRequestBody:
         return self._request.stream()
 
     async def read(self) -> bytes:
-        return await self._request.body()
+        try:
+            return await self._request.body()
+        except ClientDisconnect as exc:
+            raise CallFailure("client_disconnected", status_code=499, detail=_CLIENT_GONE) from exc
+
+    async def read_at_most(self, limit: int) -> bytes | None:
+        """The whole body when it is at most `limit` bytes; None, with the rest left unread, when
+        it is longer."""
+        request = self._request
+        if hasattr(request, "_body"):
+            return request._body if len(request._body) <= limit else None
+        chunks: list[bytes] = []
+        size = 0
+        try:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > limit:
+                    return None
+                chunks.append(chunk)
+        except ClientDisconnect as exc:
+            raise CallFailure("client_disconnected", status_code=499, detail=_CLIENT_GONE) from exc
+        # Starlette's own body cache: the relay reads the same bytes again through `body()`.
+        request._body = b"".join(chunks)
+        return request._body
 
 
 class _LeasedStreamingResponse(StreamingResponse):
@@ -147,16 +185,19 @@ async def _enforce_daily_cap(caller: Caller, db: AsyncSession) -> None:
     (`application/call/authorize.py`), so a member cannot dodge the cap by switching path. Commits,
     because the gate takes the slot with a write and this request's session is the only owner."""
     try:
-        await usage_policy.enforce_daily_cap(
-            caller, db, sandbox=demo_sandbox.is_sandbox(caller.org))
+        await usage_policy.enforce_daily_cap(caller, db)
     except usage_policy.UsagePolicyError as exc:
         await db.commit()
         raise HTTPException(status_code=429, detail=exc.detail) from exc
     await db.commit()
 
 
-def _translate_call_failure(exc: CallFailure) -> HTTPException:
-    headers = {"Retry-After": str(exc.retry_after_s)} if exc.retry_after_s is not None else None
+def _translate_call_failure(exc: CallFailure, *, routed: str | None = None) -> HTTPException:
+    headers = {"X-Treg-Error-Code": exc.kind}
+    if exc.retry_after_s is not None:
+        headers["Retry-After"] = str(exc.retry_after_s)
+    if routed:
+        headers["X-Treg-Routed-Tool"] = routed
     return HTTPException(status_code=exc.status_code, detail=exc.detail, headers=headers)
 
 
@@ -247,7 +288,7 @@ async def _stamp_call_exit(
     Shared by the two handlers that answer a call without reaching `call_tool`'s own bookkeeping.
     Identity comes from `request.state` (stashed at handler entry); an exit that failed before the
     caller was resolved records an anonymous row, which is still the fact that someone knocked."""
-    call_ref = getattr(request.state, "call_ref", "") or uuid.uuid4().hex
+    call_ref = getattr(request.state, "call_ref", "") or new_id()
     request.state.call_ref = call_ref
     resp.headers["X-Treg-Call-Id"] = call_ref
     if (cost_micro := getattr(request.state, "call_cost_micro", None)) is not None:
@@ -255,16 +296,25 @@ async def _stamp_call_exit(
     if not getattr(request.state, "call_audited", False):
         org_id, email = getattr(request.state, "call_identity", (None, ""))
         key_id, key_name, key_prefix = getattr(request.state, "call_key", (None, None, None))
+        if status_code == 401 and key_prefix is None:
+            key_prefix = managed_keys.refused_credential_label(
+                request.headers.get("x-treg-token", ""))
         context = getattr(request.state, "call_context", None)
         rest = _call_rest(request, context)
+        failure = getattr(request.state, "call_failure", None)
+        if refused_by is None and getattr(failure, "kind", None) in call_reserve.LIMIT_CHECK_UNAVAILABLE:
+            refused_by = "capacity"
         refused_by = refused_by or _refusal_kind(status_code)
+        path = request.url.path
+        if getattr(failure, "kind", None) in SUPPRESSION_REFUSALS:
+            path = "/call/" + rest.split("/", 1)[0]
         audit.record_call(
             org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—",
-            method=request.method, path=request.url.path, status_code=status_code,
+            method=request.method, path=path, status_code=status_code,
             client=_client_of(request), refused_by=refused_by,
             api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
-            telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None)})
-        failure = getattr(request.state, "call_failure", None)
+            telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None),
+                       "end_user_id": getattr(getattr(context, "meta", None), "end_user_id", None)})
         marketplace = getattr(context, "marketplace", None)
         call_errors.emit(
             status_code, org_id=org_id, call_ref=call_ref,
@@ -298,17 +348,40 @@ async def catalog_endpoint_access(
     except CallFailure as exc:
         raise _translate_call_failure(exc) from exc
 
+
+class CatalogAccessBatch(BaseModel):
+    endpoint_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=256)]] = Field(
+        max_length=MAX_ACCESS_ENDPOINTS,
+    )
+
+
+@app.post("/catalog/endpoints/access", include_in_schema=False)
+async def catalog_endpoints_access(
+    body: CatalogAccessBatch, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
+) -> dict:
+    return {"results": await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)}
+
+
 _INVITATION_HEADERS = ("X-Treg-Hint", "X-Treg-Hint-Text", "X-Treg-Review")
+_ROUTED_FALLBACK_FAILURE_KINDS = frozenset({
+    "share_busy", "provider_rate_limited", "provider_capacity", "provider_paused", "upstream_busy",
+    "connect_failed", "read_timeout", "platform_account_retired", "platform_account_split",
+    "platform_account_unavailable",
+})
 
 
 def _capture_hint(request: Request, context, kind: str, variant: int | None = None) -> None:
     """One event per invitation actually sent, on every surface: the response-rate denominator.
     Attachment is not display; the surface's `X-Treg-Client` says who was asked."""
     slug = context.input.caller.org.slug
+    client = _client_of(request)
     analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {
-        "kind": kind, "call_id": context.call_ref, "client": _client_of(request),
+        "kind": kind, "call_id": context.call_ref, "client": client,
+        **mcp_host(request.headers, client),
         "endpoint_id": catalog_endpoint(context),
         **({"variant": variant} if variant is not None else {}),
+        **({"budget": context.review_budget, "credited_endpoint": review_endpoint(context)}
+           if kind == "review" else {}),
     }, groups={"team": slug} if slug else None)
 
 
@@ -370,6 +443,9 @@ async def _paid_call(rest: str, request: Request) -> Response:
         return await _payment_refusal(request, 503, exc.detail, [])
     except agent_payments.PayerSuspended as exc:
         return await _payment_refusal(request, 403, exc.detail, [])
+    # The wallet's credit is its team's balance, which decided whether this payment draws it:
+    # no reservation of the call moves that balance into the allowance (`keyless_payer`).
+    keyless = call_reserve.keyless_payer.set(True)
     try:
         response = await run_call_surface(rest, request, paid.caller, prefix="/call/",
                                           finish=_relay_answer, headers=paid.headers)
@@ -386,6 +462,8 @@ async def _paid_call(rest: str, request: Request) -> Response:
         exc.headers = {"Cache-Control": "private", **(exc.headers or {}),
                        **dict(await paid.answer_headers())}
         raise
+    finally:
+        call_reserve.keyless_payer.reset(keyless)
     for name, value in await paid.answer_headers():
         response.headers[name] = value
     for name, value in paid.receipt_headers(response.status_code):
@@ -427,11 +505,16 @@ async def _capped_body(request: Request) -> bytes:
     if declared.isdigit() and int(declared) > limit:
         raise HTTPException(status_code=413, detail="request body too large")
     chunks, size = [], 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > limit:
-            raise HTTPException(status_code=413, detail="request body too large")
-        chunks.append(chunk)
+    try:
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > limit:
+                raise HTTPException(status_code=413, detail="request body too large")
+            chunks.append(chunk)
+    except ClientDisconnect as exc:
+        failure = CallFailure("client_disconnected", status_code=499, detail=_CLIENT_GONE)
+        request.state.call_failure = failure
+        raise _translate_call_failure(failure) from exc
     body = b"".join(chunks)
     # Starlette serves a later `request.body()` / `request.stream()` from `_body` once the stream
     # has been consumed; the call road reads the body again through those.
@@ -456,15 +539,22 @@ async def _relay_answer(request: Request, context, upstream: UpstreamResponse, r
     """`/call/`'s ending: the provider's answer, streamed unchanged, with the optional invitation."""
     _attach_async_descriptor(upstream, context, rest)
     response = _http_upstream_response(upstream)
-    # The invitation headers are treg's alone. An upstream (or a team's own tool) sending them
-    # would put its words in the slot clients show as treg's (AGENTS.md, non-negotiable 4).
-    for name in _INVITATION_HEADERS:
+    # Invitations and routed guidance belong to treg, even on a team's own tools.
+    for name in (*_INVITATION_HEADERS, "X-Treg-Routed-Tool"):
         del response.headers[name]
     try:
         # Optional invitation, decided before the body streams (application/call/invite.py).
-        kind = await invitation(context, response.status_code,
-                                replayed=bool(response.headers.get("X-Treg-Idempotent-Replay")),
-                                accepts=accepted_kinds(request.headers.get("X-Treg-Hints")))
+        declared_hints = hints.hints_header(request.headers)
+        kind = None
+        served_via = response.headers.get("X-Treg-Served-Via") or ""
+        if (not response.headers.get("X-Treg-Upstream-Failed")
+                and not context.result_error
+                and not served_via.startswith("overflow:")):
+            kind = await invitation(
+                context, response.status_code,
+                replayed=bool(response.headers.get("X-Treg-Idempotent-Replay")),
+                accepts=hints.accepted_kinds(declared_hints, _client_of(request)),
+            )
         if kind is not None:
             response.headers["X-Treg-Hint"] = kind
             if kind == "review":
@@ -472,28 +562,35 @@ async def _relay_answer(request: Request, context, upstream: UpstreamResponse, r
             variant = None
             # Words only for a client that declared what it shows: an older one prints its own
             # line, and these name flags (`--rows`) its release may not have.
-            if kind == "mark" or request.headers.get("X-Treg-Hints") is not None:
+            if kind == "mark" or declared_hints is not None:
                 variant, text = hints.header_text(kind, context.call_ref)
                 response.headers["X-Treg-Hint-Text"] = text
             _capture_hint(request, context, kind, variant)
     except Exception:  # noqa: BLE001 - a fault here can only lose the hint header
         pass  # A fault here can only lose the header; the answer is already built.
-    if routed := _routed_alternative(context, response.status_code):
+    if routed := _routed_alternative(
+            context, response.status_code, result_state=response.headers.get("X-Treg-Result-State")):
         response.headers["X-Treg-Routed-Tool"] = routed
     return response
 
 
-def _routed_alternative(context, status: int) -> str | None:
-    """The routed `treg.<capability>` tool for a successful direct call to one provider's endpoint
-    of that capability, so the surfaces can point an agent to the tool that picks the provider and
-    falls back. Never on a routed call itself."""
-    marketplace = context.marketplace
-    if marketplace is None or not 200 <= status < 300 or marketplace.endpoint_id.startswith("treg."):
+def _routed_alternative(context, status: int, *, result_state: str | None = None,
+                        availability_failure: bool = False) -> str | None:
+    if not catalog_store.routed_discovery_on():
+        return None
+    endpoint_id = context.endpoint_id
+    if not endpoint_id or endpoint_id.startswith("treg."):
+        return None
+    # A retired or split account can make a provider unavailable with a 409 or 410.
+    if not (availability_failure or 200 <= status < 300 or status == 429 or status >= 500
+            or result_state == "empty"):
         return None
     by_id = catalog_store.load().by_id
-    capability = (by_id.get(marketplace.endpoint_id) or {}).get("capability")
-    routed = f"treg.{capability}" if capability else None
-    return routed if routed in by_id else None
+    capability = (by_id.get(endpoint_id) or {}).get("capability")
+    route = by_id.get(f"treg.{capability}") if capability else None
+    if route is None or endpoint_id not in (route.get("routed_children") or ()):
+        return None
+    return route["id"]
 
 
 async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefix: str, finish,
@@ -525,6 +622,7 @@ async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefi
         caller=CallerSnapshot.capture(caller),
         client_ip=_client_ip(request),
         catalog_only=bool(getattr(request.state, "catalog_only", False)),
+        surface="table" if prefix == "/table/" else None,
     )
     return await run_call_input(request, caller, call_input, finish=finish, rest=rest)
 
@@ -582,11 +680,13 @@ async def run_call_input(request: Request, caller: Caller, call_input: CallInput
                             headers={"Retry-After": str(exc.retry_after_s)}) from exc
     except CallFailure as exc:
         request.state.call_failure = exc
-        raise _translate_call_failure(exc) from exc
-    except PoolTimeoutError:
-        # The application-wide handler owns the typed 503 and its db_pool event.
-        raise
-    except Exception:
+        routed = (_routed_alternative(context, exc.status_code, availability_failure=True)
+                  if exc.kind in _ROUTED_FALLBACK_FAILURE_KINDS else None)
+        raise _translate_call_failure(exc, routed=routed) from exc
+    except Exception as exc:
+        if answers_db_busy(exc):
+            # The application-wide handler owns the typed 503 and its db_pool event.
+            raise
         # Starlette still owns the bare 500 response. Record the attempted call before re-raising so
         # this treg-owned failure is represented once in the same funnel as normal call outcomes.
         request.state.idem_claim = context.idempotency

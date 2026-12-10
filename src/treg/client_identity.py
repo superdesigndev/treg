@@ -20,6 +20,7 @@ def printable_ascii(value: str, limit: int | None = None) -> str:
 def mcp_host(headers, client: str) -> dict:
     """The MCP host behind an in-process call, read only on the MCP surfaces' own traffic."""
     if client not in MCP_CLIENTS:
-        return {"mcp_client": None, "mcp_user_agent": None}
+        return {"mcp_client": None, "mcp_user_agent": None, "mcp_caller": None}
     return {"mcp_client": printable_ascii(headers.get("X-Treg-Mcp-Client", ""), 64) or None,
-            "mcp_user_agent": printable_ascii(headers.get("X-Treg-Mcp-User-Agent", ""), 100) or None}
+            "mcp_user_agent": printable_ascii(headers.get("X-Treg-Mcp-User-Agent", ""), 100) or None,
+            "mcp_caller": printable_ascii(headers.get("X-Treg-Mcp-Caller", ""), 32) or None}

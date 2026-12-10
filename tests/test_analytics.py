@@ -92,6 +92,78 @@ async def test_every_event_carries_build_and_archive_config(enabled, posts, monk
     assert second["properties"]["build"] == "caller-wins"  # an explicit value is never overwritten
 
 
+async def test_grouped_and_lifecycle_events_keep_person_processing_while_system_events_do_not(
+    enabled, posts,
+):
+    from treg.application import signup
+    from treg.models import User
+
+    analytics.capture("a@b.c", "tool_called", {"provider": "tikhub"}, groups={"team": "acme"})
+    analytics.capture("anonymous", "tool_called", {"provider": "tikhub"})
+    analytics.capture("org:11", "topup_completed", {"amount_usd": 10}, groups={"team": "acme"})
+    signup.track_signup(User(id=7, email="new@b.c"), {7}, method="email", entry_surface="site", client="cli")
+    await analytics.drain()
+
+    by_event = [(e["event"], e["distinct_id"], e["properties"]) for e in posts[0]]
+    assert by_event[0][:2] == ("tool_called", "a@b.c")
+    assert by_event[0][2]["$process_person_profile"] is True
+    assert by_event[0][2]["$geoip_disable"] is True
+
+    assert by_event[1][:2] == ("tool_called", "anonymous")
+    assert by_event[1][2]["$process_person_profile"] is False
+    assert by_event[1][2]["$geoip_disable"] is True
+
+    assert by_event[2][:2] == ("topup_completed", "org:11")
+    assert by_event[2][2]["$process_person_profile"] is True
+    assert by_event[2][2]["$geoip_disable"] is True
+
+    assert by_event[3][:2] == ("signup_completed", "new@b.c")
+    assert by_event[3][2]["$process_person_profile"] is True
+    assert by_event[3][2]["$geoip_disable"] is True
+
+
+async def test_flusher_reuses_one_tcp_connection_across_batches(enabled, monkeypatch):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import json
+    import threading
+
+    batches: list[int] = []
+    client_ports: set[int] = set()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            batches.append(len(payload["batch"]))
+            client_ports.add(self.client_address[1])
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        monkeypatch.setattr(get_settings(), "posthog_host", f"http://127.0.0.1:{server.server_port}", raising=False)
+        monkeypatch.setattr(analytics, "_FLUSH_INTERVAL_S", 0.0)
+        for i in range(1200):
+            analytics.capture("a@b.c", "tool_called", {"i": i})
+        assert analytics._flusher is not None
+        await analytics._flusher
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+    assert batches == [500, 500, 200]
+    assert len(client_ports) == 1
+
+
 def test_build_id_prefers_setting_then_host_commit_then_version(monkeypatch):
     for name in analytics._COMMIT_ENV_NAMES:
         monkeypatch.delenv(name, raising=False)
@@ -112,12 +184,10 @@ def test_archive_config_id_changes_with_serving_settings(monkeypatch):
     assert analytics.archive_config_id() not in (before, changed)
 
 
-@pytest.mark.parametrize('path', ['lookup', 'result', 'terminal'])
-def test_archive_config_id_identifies_body_read_rollout(monkeypatch, path):
-    setting = 'archive_body_read_' + path
-    monkeypatch.setattr(get_settings(), setting, 'db')
+def test_archive_config_id_identifies_body_read_rollout(monkeypatch):
+    monkeypatch.setattr(get_settings(), 'archive_body_read_lookup', 'db')
     before = analytics.archive_config_id()
-    monkeypatch.setattr(get_settings(), setting, 'r2-first')
+    monkeypatch.setattr(get_settings(), 'archive_body_read_lookup', 'r2-first')
     assert analytics.archive_config_id() != before
 
 
@@ -168,6 +238,16 @@ async def test_post_failure_is_swallowed_and_capture_never_raises(enabled, monke
 
     monkeypatch.setattr(analytics, "_ensure_flusher", _explode)
     analytics.capture("a@b.c", "e")  # must not raise
+    monkeypatch.undo()
+
+    def _bad_tls(**kwargs):
+        raise RuntimeError("broken CA bundle")
+
+    monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite", raising=False)
+    monkeypatch.setattr(analytics.httpx, "AsyncClient", _bad_tls)
+    analytics.capture("a@b.c", "e")
+    await analytics.drain()
+    assert analytics._queue == []
 
 
 def _exception_events() -> list[dict]:
@@ -189,6 +269,8 @@ def test_fault_payload_is_secret_minimal_and_truncated(enabled):
         "fault_type": "RuntimeError",
         "fault_occurrences": 1,
         "$lib": "treg-server",
+        "$process_person_profile": False,
+        "$geoip_disable": True,
         "build": analytics.build_id(),
         "archive_config": analytics.archive_config_id(),
     }

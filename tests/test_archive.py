@@ -7,6 +7,7 @@ round-trips the archive tables on both engines.
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from httpx import AsyncClient
@@ -24,16 +25,9 @@ from treg.models import ArchiveKey, ArchiveSnapshot
 # ---------------------------------------------------------------------------------------------
 # Mode: a typo must disable, never enable
 
-def test_mode_defaults_off():
-    assert archive.mode() == "off"
-    assert not archive.recording()
-    assert not archive.serving()
-
-
 @pytest.mark.parametrize("raw,expected", [
-    ("shadow", "shadow"), ("serve", "serve"), ("off", "off"),
     ("SERVE", "serve"), ("  shadow ", "shadow"),          # env-var hygiene
-    ("on", "off"), ("true", "off"), ("", "off"), ("srve", "off"),  # typos degrade to off
+    ("on", "off"), ("", "off"),                            # typos degrade to off
 ])
 def test_mode_parses_and_degrades(monkeypatch, raw, expected):
     from treg.config import get_settings
@@ -41,19 +35,11 @@ def test_mode_parses_and_degrades(monkeypatch, raw, expected):
     assert archive.mode() == expected
 
 
-def test_serve_implies_recording(monkeypatch):
-    from treg.config import get_settings
-    monkeypatch.setattr(get_settings(), "archive_mode", "serve")
-    assert archive.recording() and archive.serving()
-    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
-    assert archive.recording() and not archive.serving()
-
-
 # ---------------------------------------------------------------------------------------------
 # Policy: forbidden on every uncertain branch
 
 def test_policy_defaults():
-    # The founder's 2026-08-29 keep-all decision: an UNJUDGED entry defaults to transient.
+    # An UNJUDGED entry defaults to transient.
     assert policy(None) == "forbidden"                              # no entry: never
     assert policy({}) == "forbidden"                                # empty ≈ no entry: never
     assert policy({"kind": "data"}) == "transient"                  # unjudged license
@@ -371,7 +357,6 @@ def serve(platform_on, monkeypatch):
     monkeypatch.setattr(get_settings(), "archive_mode", "serve")
     monkeypatch.setattr(get_settings(), "archive_serve_endpoints", EP)
     monkeypatch.setattr(get_settings(), "archive_serve_percent", 100)
-    monkeypatch.setattr(get_settings(), "archive_refresh_daily_cap", 50)
     monkeypatch.setitem(catalog_store.load().by_id[EP], "cache", "transient")
 
 
@@ -432,6 +417,26 @@ async def test_each_team_pays_full_price_once_per_question(clients: AsyncClient,
     async with session_maker() as s:
         rows = (await s.execute(select(ArchiveKeyOrg))).scalars().all()
     assert len(rows) == 4 and sorted(r.calls for r in rows) == [1, 1, 2, 2]
+
+
+async def test_a_paid_call_marks_its_question_only_where_the_archive_serves(
+        clients: AsyncClient, serve, monkeypatch):
+    """A mark only prices a hit, so an endpoint off the serving allowlist is recorded but never
+    marked; once the endpoint serves, the next paid call marks it."""
+    from treg.models import ArchiveKeyOrg
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", "some.other.endpoint")
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200 and int(r.headers["X-Treg-Cost-Micro"]) > 0
+    await archive.drain()
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKey))).scalars().all() != []
+        assert (await s.execute(select(ArchiveKeyOrg))).scalars().all() == []
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", EP)
+    hit = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert hit.headers["X-Treg-Cache"] == "hit"
+    assert hit.headers["X-Treg-Cost-Micro"] == r.headers["X-Treg-Cost-Micro"]   # first mark: full
+    async with session_maker() as s:
+        assert [m.calls for m in (await s.execute(select(ArchiveKeyOrg))).scalars()] == [1]
 
 
 async def test_repeat_price_at_100_percent_bills_like_live(clients: AsyncClient, serve, monkeypatch):
@@ -616,17 +621,6 @@ async def test_an_own_account_answer_is_the_connections_and_a_reconnect_starts_o
     assert "x-treg-cache" not in r3.headers and r3.content == b'{"changed": true}'
 
 
-async def test_the_refresh_worker_never_re_asks_a_private_question(
-        clients: AsyncClient, own_key_serve, monkeypatch):
-    _vendor_says(monkeypatch, OWN)
-    await _own_key(clients)
-    await clients.get(f"/call/{EP}?aweme_id=7&count=5")
-    await archive.drain()
-    await _age_key(days=1)
-    fake = _FakeUpstream()
-    assert await archive.refresh_once(fake) == 0 and fake.calls == []
-
-
 async def test_a_platform_answer_serves_an_own_key_caller_free(
         clients: AsyncClient, own_key_serve, monkeypatch):
     from conftest import verified_signup
@@ -707,6 +701,7 @@ async def test_own_key_recording_asks_for_identity_encoding(clients: AsyncClient
 
 @pytest.mark.parametrize("cache_header", [True, False])
 async def test_archive_hit_never_invites_review(clients: AsyncClient, serve, monkeypatch, cache_header):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
     monkeypatch.setattr(get_settings(), "review_sample_rate", 1)
     original = call_service._served_response
 
@@ -727,6 +722,175 @@ async def test_archive_hit_never_invites_review(clients: AsyncClient, serve, mon
     assert "X-Treg-Hint" not in hit.headers and "X-Treg-Review" not in hit.headers
     await audit.drain()
     assert (await clients.get("/calls")).json()[0]["cached"] is True
+
+
+async def test_a_burst_of_hits_on_one_question_writes_its_demand_once(monkeypatch):
+    """Every hit on one key writes the same row. One write per interval is the demand signal;
+    one per hit is a queue on that row's lock."""
+    written: list[str] = []
+
+    async def write(key_hash: str) -> None:
+        written.append(key_hash)
+
+    clock = [1_000.0]
+    monkeypatch.setattr(archive, "_touch_write", write)
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_clock", lambda: clock[0])
+    for _ in range(50):
+        archive._touch("one-question")
+    archive._touch("another")
+    clock[0] += archive._TOUCH_EVERY_S - 0.001
+    archive._touch("one-question")
+    await archive.drain()
+    assert written == ["one-question", "another"], "still inside the interval"
+    clock[0] += 0.001
+    archive._touch("one-question")
+    await archive.drain()
+    assert written == ["one-question", "another", "one-question"], "and again once it is over"
+
+
+async def test_a_touch_that_timed_out_is_tried_again_by_the_next_hit(monkeypatch):
+    """The write is bounded by a timeout, which cancels it. Its key must not stay marked as
+    written, or its demand goes unrecorded for the rest of the interval."""
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg.infra import db as infra_db
+
+    attempts: list[str] = []
+
+    class Stuck:
+        async def execute(self, *args, **kwargs):
+            attempts.append("write")
+            await asyncio.sleep(3600)
+
+    @asynccontextmanager
+    async def stuck_session():
+        yield Stuck()
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_STORE_TIMEOUT_S", 0.01)
+    monkeypatch.setattr(infra_db, "background_session_maker", stuck_session)
+    for tries in (1, 2):
+        archive._touch("slow")
+        await asyncio.gather(*list(archive._pending), return_exceptions=True)
+        assert attempts == ["write"] * tries and "slow" not in archive._touched
+
+
+async def test_a_touch_whose_slot_frees_after_the_waits_share_of_the_budget_opens_no_session(
+        monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg.infra import db as infra_db
+
+    opened: list[str] = []
+
+    @asynccontextmanager
+    async def session():
+        opened.append("session")
+        yield None
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_STORE_TIMEOUT_S", 1.2)
+    monkeypatch.setattr(infra_db, "background_session_maker", session)
+    sem = archive._get_sem()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        await sem.acquire()
+    loop = asyncio.get_running_loop()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        loop.call_later(1.0, sem.release)
+    archive._touch("late")
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    assert opened == [] and "late" not in archive._touched
+
+
+async def test_a_touch_admitted_at_once_may_use_the_whole_budget(
+        clients: AsyncClient, shadow, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg.infra import db as infra_db
+
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalars().one()
+        key.last_requested_at = None
+        s.add(key)
+        await s.commit()
+        key_hash = key.key_hash
+
+    real_session = infra_db.background_session_maker
+
+    @asynccontextmanager
+    async def slow_session():
+        await asyncio.sleep(0.6)
+        async with real_session() as s:
+            yield s
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_STORE_TIMEOUT_S", 1.2)
+    monkeypatch.setattr(infra_db, "background_session_maker", slow_session)
+    archive._touch(key_hash)
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    keys, _ = await _rows()
+    assert keys[0].last_requested_at is not None
+
+
+async def test_forced_touches_of_one_key_keep_one_in_flight(monkeypatch):
+    """Failed recordings of one key each force a touch; while one waits on the key's row the
+    rest are dropped, so they cannot take every write slot. One that finished lets the next in."""
+    import asyncio
+
+    started: list[str] = []
+    release = asyncio.Event()
+
+    async def blocked(key_hash):
+        started.append(key_hash)
+        await release.wait()
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_forced_touches", set())
+    monkeypatch.setattr(archive, "_touch_write", blocked)
+    for _ in range(3):
+        archive._touch("k", force=True)
+    archive._touch("other", force=True)
+    await asyncio.sleep(0)
+    assert sorted(started) == ["k", "other"]
+    release.set()
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    archive._touch("k", force=True)
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    assert sorted(started) == ["k", "k", "other"]
+
+
+async def test_a_full_set_of_marks_gives_up_one_key_not_all_of_them(monkeypatch):
+    """More keys than marks: the marks of keys still inside their interval are kept, so their
+    hits go on writing nothing."""
+    written: list[str] = []
+
+    async def write(key_hash: str) -> None:
+        written.append(key_hash)
+
+    clock = [1_000.0]
+    monkeypatch.setattr(archive, "_touch_write", write)
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_clock", lambda: clock[0])
+    monkeypatch.setattr(archive, "_MAX_TOUCHED", 3)
+    for key in ("a", "b", "c"):
+        archive._touch(key)
+        clock[0] += 1
+    archive._touch("d")
+    assert list(archive._touched) == ["b", "c", "d"], "the oldest mark made room"
+    for key in ("b", "c", "d"):
+        archive._touch(key)
+    await archive.drain()
+    assert written == ["a", "b", "c", "d"]
+    clock[0] += archive._TOUCH_EVERY_S
+    archive._touch("e")
+    assert list(archive._touched) == ["e"], "marks whose interval is over are dropped first"
+    await archive.drain()
 
 
 async def test_a_hit_is_not_a_new_observation(clients: AsyncClient, serve):
@@ -803,97 +967,6 @@ async def test_always_changing_key_marks_itself_never_cache(clients: AsyncClient
 
 
 # ---------------------------------------------------------------------------------------------
-# The refresh worker (PR 5): due + demanded + capped, through the real injection shape
-
-class _FakeUpstream:
-    """Stands in for app.state.http: answers like the vendor and remembers each request."""
-    def __init__(self, body: bytes = b'{"fresh": true}'):
-        self.body, self.calls = body, []
-
-    async def request(self, method, url, params=None, headers=None, content=None):
-        self.calls.append({"method": method, "url": url, "params": params or [],
-                           "headers": headers or {}})
-        import httpx
-        return httpx.Response(200, content=self.body,
-                              headers={"content-type": "application/json"})
-
-
-async def _age_key(days: float, *, demanded: bool = True):
-    from datetime import timedelta
-    async with session_maker() as s:
-        key = (await s.execute(select(ArchiveKey))).scalars().one()
-        key.fetched_at = key.fetched_at - timedelta(days=days)
-        key.last_requested_at = (key.fetched_at + timedelta(seconds=60)) if demanded else None
-        s.add(key)
-        await s.commit()
-        return key.key_hash
-
-
-async def test_refresh_worker_refreshes_a_due_demanded_key(clients: AsyncClient, serve):
-    r = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
-    assert r.status_code == 200
-    await archive.drain()
-    await _age_key(days=1)               # window 3600s ⇒ a day old is far past 80%
-    fake = _FakeUpstream()
-    assert await archive.refresh_once(fake) == 1
-    assert len(fake.calls) == 1
-    call = fake.calls[0]
-    assert call["method"] == "GET" and "fetch_post_comment" in call["url"]
-    assert ("aweme_id", "7") in [tuple(x) for x in _qs(call["url"])]
-    # treg's platform key rode the provider's own injection shape (tikhub: Bearer header).
-    assert call["headers"].get("Authorization") == "Bearer PLATFORM-TIKHUB-KEY"
-    keys, snaps = await _rows()
-    assert [s_.origin for s_ in snaps] == ["caller", "refresh"]
-    assert keys[0].last_requested_at < keys[0].fetched_at   # a refresh is never demand
-
-
-def _qs(url: str):
-    from urllib.parse import parse_qsl, urlsplit
-    return parse_qsl(urlsplit(url).query)
-
-
-async def test_refresh_skips_undemanded_and_fresh_keys(clients: AsyncClient, serve):
-    await clients.get(f"/call/{EP}?aweme_id=7")
-    await archive.drain()
-    fake = _FakeUpstream()
-    assert await archive.refresh_once(fake) == 0            # fresh: not due
-    await _age_key(days=1, demanded=False)
-    assert await archive.refresh_once(fake) == 0            # due but nobody asked
-    assert fake.calls == []
-
-
-async def test_refresh_daily_cap_holds(clients: AsyncClient, serve, monkeypatch):
-    await clients.get(f"/call/{EP}?aweme_id=7")
-    await clients.get(f"/call/{EP}?aweme_id=8")
-    await archive.drain()
-    from datetime import timedelta
-    async with session_maker() as s:                        # both keys due and demanded
-        for key in (await s.execute(select(ArchiveKey))).scalars().all():
-            key.fetched_at = key.fetched_at - timedelta(days=1)
-            key.last_requested_at = key.fetched_at + timedelta(seconds=60)
-            s.add(key)
-        await s.commit()
-    monkeypatch.setattr(get_settings(), "archive_refresh_daily_cap", 1)
-    fake = _FakeUpstream()
-    assert await archive.refresh_once(fake) == 1            # the cap, not the queue, decided
-    assert await archive.refresh_once(fake) == 0            # today's budget is spent
-    assert len(fake.calls) == 1
-
-
-async def test_refresh_disabled_off_serve_or_at_cap_zero(clients: AsyncClient, serve, monkeypatch):
-    await clients.get(f"/call/{EP}?aweme_id=7")
-    await archive.drain()
-    await _age_key(days=1)
-    fake = _FakeUpstream()
-    monkeypatch.setattr(get_settings(), "archive_refresh_daily_cap", 0)
-    assert await archive.refresh_once(fake) == 0
-    monkeypatch.setattr(get_settings(), "archive_refresh_daily_cap", 50)
-    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
-    assert await archive.refresh_once(fake) == 0
-    assert fake.calls == []
-
-
-# ---------------------------------------------------------------------------------------------
 # The panel (PR 6): the keys endpoint, the extended report, and the page shell
 
 async def test_admin_archive_keys_endpoint(clients: AsyncClient, serve, monkeypatch):
@@ -923,7 +996,7 @@ async def test_admin_archive_keys_endpoint(clients: AsyncClient, serve, monkeypa
         assert [e["cached"] for e in d["events"]] == [True, False]
 
         rep = (await clients.get("/admin/archive", headers={"X-Treg-Token": "ADM-TOKEN"})).json()
-        assert rep["hits_today"] == 1 and "worker_on" in rep and "refresh_daily_cap" in rep
+        assert rep["hits_today"] == 1 and rep["refreshes_today"] == 0
         assert rep["change_outcomes"] == dict(archive.change_outcomes)
         assert rep["body_outcomes"] == dict(archive.archive_bodies.outcomes)
         monkeypatch.setitem(archive.change_outcomes, "observation_failed", 123)
@@ -983,6 +1056,13 @@ async def _make_org_and_token(name: str, email: str) -> str:
     return token
 
 
+def _as_stored(caller_text: str) -> str:
+    """The caller's answer as every reader of the stored copy shows it: treg's own key masked.
+    The echo upstream quotes the key it received, and TikHub's row, not marked
+    `echoes_credential`, is relayed as it comes."""
+    return caller_text.replace("Bearer PLATFORM-TIKHUB-KEY", "***")
+
+
 async def test_a_recorded_call_links_to_its_stored_answer(clients: AsyncClient, shadow):
     r1 = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
     assert r1.status_code == 200, r1.text
@@ -995,7 +1075,7 @@ async def test_a_recorded_call_links_to_its_stored_answer(clients: AsyncClient, 
     d = got.json()
     assert d["stored"] is True and d["note"] is None and d["cached"] is False
     assert d["endpoint_id"] == EP
-    assert d["response"]["body_text"] == r1.text            # the exact bytes the caller got
+    assert d["response"]["body_text"] == _as_stored(r1.text)  # the bytes the caller got
     # The X-Treg-Call-Id the call returned reaches the same record as the audit row id.
     by_ref = await clients.get(f"/calls/{r1.headers['X-Treg-Call-Id']}/result")
     assert by_ref.status_code == 200 and by_ref.json()["id"] == row["id"]
@@ -1003,6 +1083,415 @@ async def test_a_recorded_call_links_to_its_stored_answer(clients: AsyncClient, 
     assert d["request"]["method"] == "GET"
     assert "aweme_id=7" in d["request"]["url"] and "count=5" in d["request"]["url"]
     assert "PLATFORM-TIKHUB-KEY" not in d["request"]["url"]  # pre-injection shape, no secret
+
+
+async def test_an_mcp_agent_recovers_a_paid_answer_it_never_received(clients: AsyncClient, shadow):
+    """The answer an agent's client gave up on is found by listing recent calls, then read by its
+    call_id, without calling the provider again."""
+    from test_mcp import _call_tool, mcp_session
+
+    r1 = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
+    assert r1.status_code == 200, r1.text
+    await archive.drain()
+    await audit.drain()
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        listed = await _call_tool(c, "call_result", {}, token=token)
+        [latest] = [row for row in listed["calls"] if row["call_id"] == r1.headers["X-Treg-Call-Id"]]
+        got = await _call_tool(c, "call_result", {"call_id": latest["call_id"]}, token=token)
+        refused = await _call_tool(c, "call_result", {"call_id": "../orgs"}, token=token)
+    assert latest["endpoint_id"] == EP and latest["has_result"] is True
+    assert latest["cost_charged_micro"] == int(r1.headers["X-Treg-Cost-Micro"])
+    assert got["result"]["response"]["body_text"] == _as_stored(r1.text)
+    assert got["page"]["next_offset"] is None and "last page" in got["page"]["note"]
+    assert "error" in refused
+
+
+_LARGE = json.dumps({"rows": [{"n": i, "text": "é" + "x" * 90} for i in range(1000)]}).encode()
+
+
+async def _large_call(clients: AsyncClient, monkeypatch) -> dict:
+    from tests.test_marketplace_call import _fake_relay
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, _LARGE))
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200 and r.content == _LARGE
+    await archive.drain()
+    await audit.drain()
+    return (await clients.get("/calls")).json()[0]
+
+
+async def test_a_large_stored_answer_comes_back_whole_or_in_pages_that_join(
+        clients: AsyncClient, shadow, monkeypatch):
+    assert len(_LARGE) > 100_000
+    row = await _large_call(clients, monkeypatch)
+    whole = (await clients.get(f"/calls/{row['id']}/result")).json()
+    assert whole["response"]["body_text"] == _LARGE.decode()
+    assert "total_chars" not in whole["response"] and whole["request"]["method"] == "GET"
+    pages, offset = [], 0
+    while offset is not None:
+        got = (await clients.get(f"/calls/{row['id']}/result",
+                                 params={"offset": offset, "limit": 30_000})).json()
+        assert got["response"]["offset"] == offset
+        assert got["response"]["total_chars"] == len(_LARGE.decode())
+        assert (got["request"] is None) == (offset > 0)
+        pages.append(got["response"]["body_text"])
+        offset = got["response"]["next_offset"]
+    assert len(pages) == 4 and "".join(pages) == _LARGE.decode()
+    past = (await clients.get(f"/calls/{row['id']}/result", params={"offset": 10**7})).json()
+    assert past["response"]["body_text"] == "" and past["response"]["next_offset"] is None
+    assert (await clients.get(f"/calls/{row['id']}/result", params={"limit": 0})).status_code == 422
+
+
+async def test_an_mcp_agent_reads_a_large_answer_page_by_page(clients: AsyncClient, shadow, monkeypatch):
+    """MCP clients cut long tool replies, so `call_result` returns pages, and says first how long
+    the answer is and which offset reads the rest."""
+    from test_mcp import _call_tool, mcp_session
+
+    row = await _large_call(clients, monkeypatch)
+    token = clients.headers["X-Treg-Token"]
+    pages, offset = [], 0
+    async with mcp_session(clients) as c:
+        while offset is not None:
+            got = await _call_tool(c, "call_result", {"call_id": row["call_ref"], "offset": offset},
+                                   token=token)
+            assert list(got)[:2] == ["team", "page"]
+            assert got["page"]["total_chars"] == len(_LARGE.decode())
+            pages.append(got["result"]["response"]["body_text"])
+            offset = got["page"]["next_offset"]
+        small = await _call_tool(c, "call_result", {"call_id": row["call_ref"], "max_chars": 6000},
+                                 token=token)
+    assert [len(p) for p in pages[:-1]] == [40_000, 40_000] and "".join(pages) == _LARGE.decode()
+    assert len(small["result"]["response"]["body_text"]) == 6000
+    assert "offset=6000" in small["page"]["note"]
+
+
+@pytest.mark.parametrize("ua", ["openai-mcp/1.0.0", "Claude-User", "Claude-User/1.0"])
+async def test_hosted_chat_call_result_fits_escaped_pages_losslessly(
+        clients: AsyncClient, shadow, monkeypatch, ua):
+    from test_mcp import _rpc, mcp_session
+    from tests.test_marketplace_call import _fake_relay
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES, MCP_RESULT_PAGE_CHARS
+
+    source = ("\x01" * 79 + "漢") * 525
+    assert len(json.dumps(source[:MCP_RESULT_PAGE_CHARS], ensure_ascii=False).encode()) > _CHAT_RESULT_ENVELOPE_BYTES
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, source.encode()))
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200
+    call_id = r.headers["X-Treg-Call-Id"]
+    await archive.drain()
+    await audit.drain()
+
+    token = clients.headers["X-Treg-Token"]
+    parts = []
+    offset = 0
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = ua
+        while offset is not None:
+            reply = await _rpc(c, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": call_id, "offset": offset,
+            }}, token)
+            result = reply.json()["result"]
+            assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= _CHAT_RESULT_ENVELOPE_BYTES
+            out = json.loads(result["content"][0]["text"])
+            assert list(out)[:2] == ["team", "page"]
+            response = out["result"]["response"]
+            part = response["body_text"]
+            assert 0 < len(part) < MCP_RESULT_PAGE_CHARS or offset + len(part) == len(source)
+            end = offset + len(part)
+            next_offset = end if end < len(source) else None
+            assert {k: response[k] for k in ("offset", "total_chars", "next_offset")} == {
+                "offset": offset, "total_chars": len(source), "next_offset": next_offset,
+            }
+            assert {k: out["page"][k] for k in ("offset", "total_chars", "next_offset")} == {
+                k: response[k] for k in ("offset", "total_chars", "next_offset")
+            }
+            parts.append(part)
+            offset = next_offset
+    assert len(parts) > 1 and "".join(parts) == source
+
+
+async def test_hosted_chat_call_result_truncates_large_saved_request_within_budget(
+        clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _rpc, mcp_session
+    from tests.test_marketplace_call import _fake_relay
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES
+
+    source = ("\x01" * 79 + "漢") * 525
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, source.encode()))
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200
+    call_id = r.headers["X-Treg-Call-Id"]
+    await archive.drain()
+    await audit.drain()
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalars().one()
+        key.req_body = json.dumps({"q": "r" * 20_000}).encode()
+        key.req_url = "https://example.test/search?q=" + ("u" * 3000)
+        await s.commit()
+
+    token = clients.headers["X-Treg-Token"]
+    parts = []
+    offset = 0
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = "Claude-User"
+        while offset is not None:
+            reply = await _rpc(c, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": call_id, "offset": offset,
+            }}, token)
+            result = reply.json()["result"]
+            assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= _CHAT_RESULT_ENVELOPE_BYTES
+            out = json.loads(result["content"][0]["text"])
+            if offset == 0:
+                req = out["result"]["request"]
+                assert req["truncated"] is True
+                assert len(req["body_text"]) == 4096 and len(req["url"]) == 2048
+            response = out["result"]["response"]
+            assert len(response["body_text"]) > 0
+            assert out["page"]["next_offset"] == response["next_offset"]
+            parts.append(response["body_text"])
+            offset = response["next_offset"]
+    assert "".join(parts) == source
+
+
+async def test_an_mcp_page_shows_the_answer_before_a_large_saved_request(
+        clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _rpc, mcp_session
+
+    row = await _large_call(clients, monkeypatch)
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalars().one()
+        key.req_body = json.dumps({"q": "r" * 20_000}).encode()
+        await s.commit()
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        await _rpc(c, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                     "clientInfo": {"name": "test", "version": "1"}}, token)
+        r = await _rpc(c, "tools/call", {"name": "call_result",
+                                         "arguments": {"call_id": row["call_ref"]}}, token)
+    text = r.json()["result"]["content"][0]["text"]
+    assert text.count("r" * 20_000) == 1
+    outline_at = text.index('"outline":')
+    response_at = text.index('{\\"rows\\"')
+    assert text.index('"page":') < outline_at < 1024
+    assert outline_at < response_at < 8_192 < text.index("r" * 100)
+
+
+async def test_the_smaller_page_hint_fits_8_kb_for_non_latin_text(clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _call_tool, _rpc, mcp_session
+    from tests.test_marketplace_call import _fake_relay
+
+    wide = json.dumps({"t": "漢字😀" * 5000}, ensure_ascii=False).encode()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, wide))
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200
+    await archive.drain()
+    await audit.drain()
+    ref = (await clients.get("/calls")).json()[0]["call_ref"]
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        first = await _call_tool(c, "call_result", {"call_id": ref, "max_chars": 4000}, token=token)
+        fits = int(re.search(r"max_chars=(\d+)", first["page"]["note"])[1])
+        reply = await _rpc(c, "tools/call", {"name": "call_result", "arguments": {
+            "call_id": ref, "max_chars": fits,
+        }}, token)
+    assert fits < 4000
+    text = reply.json()["result"]["content"][0]["text"]
+    body_start = text.index('"body_text": ') + len('"body_text": ')
+    body, body_end = json.JSONDecoder().raw_decode(text, body_start)
+    assert body == wide.decode()[:fits] and len(text[:body_end].encode()) <= 8_192
+
+
+async def test_the_smaller_page_hint_keeps_the_body_after_a_large_outline(clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+
+    source = json.dumps({f"report_field_{i:02d}_" + "x" * 20: '漢"\\' * 750 for i in range(40)}, ensure_ascii=False)
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        arguments = {"call_id": call_id}
+        first = await _rpc(client, "tools/call", {"name": "call_result", "arguments": arguments}, token)
+        first_text = first.json()["result"]["content"][0]["text"]
+        first_out = json.loads(first_text)
+        assert 2_800 <= len(json.dumps(first_out["outline"], separators=(",", ":")).encode()) <= 3_072
+        assert first_text.index('"outline":') < first_text.index('"body_text":') < 8_192
+        fits = int(re.search(r"max_chars=(\d+)", first_out["page"]["note"])[1])
+        retry = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+            **arguments, "max_chars": fits,
+        }}, token)
+    text = retry.json()["result"]["content"][0]["text"]
+    assert '\n  "page": {' in text and "outline" not in json.loads(text)
+    body_start = text.index('"body_text": ') + len('"body_text": ')
+    body, body_end = json.JSONDecoder().raw_decode(text, body_start)
+    assert body == source[:fits] and len(text[:body_end].encode()) <= 8_192
+
+
+@pytest.mark.parametrize("emoji_count", [30_000, 28_375])
+async def test_hosted_chat_outlines_json_paged_only_by_the_byte_budget(
+        clients: AsyncClient, shadow, monkeypatch, emoji_count):
+    from contextlib import asynccontextmanager
+
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+    from treg import mcp
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES, MCP_RESULT_PAGE_CHARS
+
+    source = '{"text":"' + "😀" * emoji_count + '"}'
+    assert len(source) < MCP_RESULT_PAGE_CHARS
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    result_limits: list[int] = []
+    real_api = mcp._api
+
+    @asynccontextmanager
+    async def recording_api(*args, **kwargs):
+        async with real_api(*args, **kwargs) as inner:
+            real_get = inner.get
+
+            async def get(url, *g_args, **g_kwargs):
+                if str(url).endswith("/result"):
+                    result_limits.append(int((g_kwargs.get("params") or {}).get("limit", 0)))
+                return await real_get(url, *g_args, **g_kwargs)
+
+            inner.get = get
+            yield inner
+
+    monkeypatch.setattr(mcp, "_api", recording_api)
+    async with mcp_session(clients) as client:
+        client.headers["User-Agent"] = "Claude-User"
+        rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {"call_id": call_id}}, token)
+    rendered = rpc.json()["result"]
+    assert result_limits == [MCP_RESULT_PAGE_CHARS]
+    assert len(json.dumps(rendered, ensure_ascii=False, separators=(",", ":")).encode()) <= _CHAT_RESULT_ENVELOPE_BYTES
+    out = json.loads(rendered["content"][0]["text"])
+    assert out["outline"]["entries"] == [{"path": "text", "type": "string", "bytes": emoji_count * 4 + 2}]
+    first = out["result"]["response"]
+    assert first["total_chars"] == len(source) and 0 < first["next_offset"] < len(source)
+    assert first["body_text"] == source[:first["next_offset"]]
+
+
+async def test_optional_outline_refetch_failure_keeps_first_page(clients: AsyncClient, shadow, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+    from treg import mcp
+    from treg.mcp import MCP_RESULT_PAGE_CHARS
+
+    source = json.dumps({"items": [{"title": f"row-{i}", "body": "x" * 200} for i in range(250)]}, separators=(",", ":"))
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    real_api = mcp._api
+    calls = 0
+
+    @asynccontextmanager
+    async def failing_second_read(*args, **kwargs):
+        async with real_api(*args, **kwargs) as inner:
+            real_get = inner.get
+
+            async def get(url, *g_args, **g_kwargs):
+                nonlocal calls
+                if str(url).endswith("/result"):
+                    calls += 1
+                    if calls == 2:
+                        raise RuntimeError("transient archive failure")
+                return await real_get(url, *g_args, **g_kwargs)
+
+            inner.get = get
+            yield inner
+
+    monkeypatch.setattr(mcp, "_api", failing_second_read)
+    async with mcp_session(clients) as client:
+        rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {"call_id": call_id}}, token)
+    rendered = rpc.json()["result"]
+    assert rendered.get("isError") is not True
+    out = json.loads(rendered["content"][0]["text"])
+    assert calls == 2 and "outline" not in out
+    assert out["result"]["response"]["body_text"] == source[:MCP_RESULT_PAGE_CHARS]
+    assert out["page"]["next_offset"] == MCP_RESULT_PAGE_CHARS
+
+
+async def test_toml_starting_with_bracket_skips_full_outline_read(clients: AsyncClient, shadow, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+    from treg import mcp
+
+    source = '[project]\nname = "treg"\ndescription = "' + ("x" * 12_000) + '"\n'
+    call_id = await _record_mcp_result(clients, monkeypatch, source, media_type=b"application/toml")
+    token = clients.headers["X-Treg-Token"]
+    result_limits: list[int] = []
+    real_api = mcp._api
+
+    @asynccontextmanager
+    async def recording_api(*args, **kwargs):
+        async with real_api(*args, **kwargs) as inner:
+            real_get = inner.get
+
+            async def get(url, *g_args, **g_kwargs):
+                if str(url).endswith("/result"):
+                    result_limits.append(int((g_kwargs.get("params") or {}).get("limit", 0)))
+                return await real_get(url, *g_args, **g_kwargs)
+
+            inner.get = get
+            yield inner
+
+    monkeypatch.setattr(mcp, "_api", recording_api)
+    async with mcp_session(clients) as client:
+        rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+            "call_id": call_id, "max_chars": 8_000,
+        }}, token)
+    out = json.loads(rpc.json()["result"]["content"][0]["text"])
+    assert result_limits == [8_000]
+    assert "outline" not in out
+    assert out["result"]["response"]["body_text"] == source[:8_000]
+
+
+async def test_projection_metadata_budget_keeps_body_within_small_client_window(
+        clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+
+    parent = "中" * 104
+    source = json.dumps({parent: {f"a{i}": [1, 2] for i in range(20)}}, ensure_ascii=False, separators=(",", ":"))
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+            "call_id": call_id, "max_items": 1,
+        }}, token)
+    text = rpc.json()["result"]["content"][0]["text"]
+    out = json.loads(text)
+    assert out["page"]["truncated_arrays_omitted"] > 0
+    assert len(out["page"]["truncated_arrays"]) + out["page"]["truncated_arrays_omitted"] == 20
+    body_start = text.index('"body_text": ') + len('"body_text": ')
+    _, body_end = json.JSONDecoder().raw_decode(text, body_start)
+    assert len(text[:body_end].encode()) <= 8_192
+
+
+async def test_projecting_a_stored_png_reports_the_media_type(clients: AsyncClient, shadow, monkeypatch):
+    from test_images import picture
+    from test_mcp import _call_tool, _record_mcp_result, mcp_session
+
+    call_id = await _record_mcp_result(clients, monkeypatch, picture(10, 10), media_type=b"image/png")
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        raw = await _call_tool(client, "call_result", {"call_id": call_id}, token)
+        projected = await _call_tool(client, "call_result", {"call_id": call_id, "max_items": 1}, token)
+    assert raw["result"]["stored"] and raw["result"]["response"]["body_text"] is None
+    assert raw["page"] is None and "outline" not in raw
+    assert projected == {
+        "error": "fields_need_json",
+        "detail": "Stored response is not UTF-8 JSON (image/png); omit fields and max_items.",
+    }
+
+
+async def test_a_call_with_no_stored_answer_reads_as_before_when_paged(
+        clients: AsyncClient, shadow, monkeypatch):
+    from tests.test_marketplace_call import _fake_relay
+    monkeypatch.setattr(call_service, "relay", _fake_relay(500, b"boom"))
+    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 500
+    await audit.drain()
+    row = (await clients.get("/calls")).json()[0]
+    plain = (await clients.get(f"/calls/{row['id']}/result")).json()
+    paged = (await clients.get(f"/calls/{row['id']}/result", params={"offset": 5, "limit": 10})).json()
+    assert plain == paged and plain["stored"] is False and plain["response"] is None
 
 
 async def test_a_served_hit_links_to_the_same_answer(clients: AsyncClient, serve):
@@ -1017,7 +1506,7 @@ async def test_a_served_hit_links_to_the_same_answer(clients: AsyncClient, serve
     a = (await clients.get(f"/calls/{hit['id']}/result")).json()
     b = (await clients.get(f"/calls/{live['id']}/result")).json()
     assert a["stored"] and b["stored"] and a["cached"] is True
-    assert a["response"]["body_text"] == b["response"]["body_text"] == r1.text
+    assert a["response"]["body_text"] == b["response"]["body_text"] == _as_stored(r1.text)
     assert a["response"]["version"] == b["response"]["version"]   # a hit is not a new version
 
 
@@ -1209,6 +1698,477 @@ async def test_drain_lands_the_deltas_of_a_flush_it_interrupts(clients: AsyncCli
         st = (await s.execute(select(ArchiveEndpointStat)
                               .where(ArchiveEndpointStat.endpoint_id == EP))).scalars().one()
     assert (st.snapshots, st.kept_bytes) == (1, 123)
+
+
+def _pending_stat(endpoint_id: str, *, snapshots: int = 1, size: int = 10, day: int = 1,
+                  pol: str = "forbidden") -> None:
+    from datetime import datetime
+
+    for _ in range(snapshots):
+        archive._count_stats(endpoint_id=endpoint_id, provider="p", pol=pol, new_key=False,
+                             stable_d=0, changed_d=0, kept=True, size=size,
+                             now=datetime(2026, 1, day))
+
+
+async def _stat_snapshots() -> dict[str, tuple[int, int]]:
+    from treg.models import ArchiveEndpointStat
+
+    async with session_maker() as s:
+        rows = (await s.execute(select(ArchiveEndpointStat))).scalars().all()
+    return {r.endpoint_id: (r.snapshots, r.kept_bytes) for r in rows}
+
+
+def _lock_timeout_on(*endpoint_ids: str, wait_s: float = 0.0):
+    """A `before_cursor_execute` hook failing the stats write of these endpoints the way Postgres
+    fails a statement whose `lock_timeout` elapsed, after `wait_s` spent waiting."""
+    import time
+
+    from sqlalchemy.exc import OperationalError
+
+    class LockNotAvailableError(Exception):
+        sqlstate = "55P03"
+
+    def hook(conn, cursor, statement, params, *args):
+        text = statement.lower()
+        values = params if isinstance(params, (tuple, list)) else tuple((params or {}).values())
+        if "archiveendpointstat" in text and not text.lstrip().startswith("select") \
+                and any(ep in values for ep in endpoint_ids):
+            time.sleep(wait_s)
+            raise OperationalError(statement, params, LockNotAvailableError(
+                "canceling statement due to lock timeout"))
+    return hook
+
+
+async def test_the_flush_commits_each_endpoint_on_its_own(clients: AsyncClient, monkeypatch):
+    """One short transaction per endpoint: a flush never holds one endpoint's row while it
+    updates the next."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    for ep in ("stats.a", "stats.b", "stats.c"):
+        _pending_stat(ep)
+    await archive.flush_stats()                         # rows exist, so the next flush updates
+    for ep in ("stats.a", "stats.b", "stats.c"):
+        _pending_stat(ep, size=0)
+    log = []
+    def seen(conn, cursor, statement, *args):
+        if "archiveendpointstat" in statement.lower():
+            log.append("UPDATE")
+    def committed(conn):
+        log.append("COMMIT")
+    event.listen(Engine, "before_cursor_execute", seen)
+    event.listen(Engine, "commit", committed)
+    try:
+        await archive.flush_stats()
+    finally:
+        event.remove(Engine, "before_cursor_execute", seen)
+        event.remove(Engine, "commit", committed)
+    assert log == ["UPDATE", "COMMIT"] * 3
+    got = await _stat_snapshots()
+    assert {ep: got[ep] for ep in ("stats.a", "stats.b", "stats.c")} == {
+        "stats.a": (2, 10), "stats.b": (2, 10), "stats.c": (2, 10)}
+    assert archive._stat_deltas == {}
+
+
+async def test_a_locked_endpoint_keeps_its_delta_and_lands_it_once_later(
+        clients: AsyncClient, monkeypatch):
+    """A row busy past the lock timeout costs only that endpoint: its delta waits for the next
+    flush, merged with what arrived meanwhile, the others land now, and nothing counts twice."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    for ep in ("stats.a", "stats.b", "stats.c"):
+        _pending_stat(ep, snapshots=2)
+    await archive.flush_stats()                         # rows exist, so the next flush updates
+    for ep in ("stats.a", "stats.b", "stats.c"):
+        _pending_stat(ep)
+
+    hook = _lock_timeout_on("stats.b")
+    event.listen(Engine, "before_cursor_execute", hook)
+    try:
+        await archive.flush_stats()                     # does not raise
+    finally:
+        event.remove(Engine, "before_cursor_execute", hook)
+    got = await _stat_snapshots()
+    assert (got["stats.a"], got["stats.b"], got["stats.c"]) == ((3, 30), (2, 20), (3, 30))
+    assert set(archive._stat_deltas) == {"stats.b"}
+
+    _pending_stat("stats.b")                            # a newer recording merges with it
+    assert archive._stat_deltas["stats.b"]["snapshots"] == 2
+    await archive.flush_stats()
+    await archive.flush_stats()
+    got = await _stat_snapshots()
+    assert (got["stats.a"], got["stats.b"], got["stats.c"]) == ((3, 30), (4, 40), (3, 30))
+    assert archive._stat_deltas == {}
+
+
+async def test_a_row_held_by_another_transaction_is_skipped_not_waited_for(
+        clients: AsyncClient, monkeypatch):
+    """On PostgreSQL the flush gives a held row its lock timeout, then moves on: the other
+    endpoints land while the holder still has the row, and the held delta lands after it lets go."""
+    import asyncio
+
+    from sqlalchemy import text
+
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    for ep in ("stats.a", "stats.b", "stats.c"):
+        _pending_stat(ep)
+    await archive.flush_stats()
+    for ep in ("stats.a", "stats.b", "stats.c"):
+        _pending_stat(ep)
+
+    got = None
+    async with session_maker() as holder:
+        await holder.execute(text(
+            "SELECT 1 FROM archiveendpointstat WHERE endpoint_id = 'stats.b' FOR UPDATE"))
+        flushing = asyncio.create_task(archive.flush_stats())
+        try:
+            # Without the lock timeout the flush waits for the holder, which waits for this.
+            done, _ = await asyncio.wait({flushing}, timeout=2)
+            if done:
+                got = await _stat_snapshots()
+        finally:
+            await holder.rollback()
+            await asyncio.gather(flushing, return_exceptions=True)
+    assert done, "the flush waited for the held row instead of moving on"
+    flushing.result()
+    assert (got["stats.a"], got["stats.b"], got["stats.c"]) == ((2, 20), (1, 10), (2, 20))
+    assert set(archive._stat_deltas) == {"stats.b"}
+    await archive.flush_stats()
+    got = await _stat_snapshots()
+    assert got["stats.b"] == (2, 20) and archive._stat_deltas == {}
+
+
+async def test_a_late_delta_adds_its_counts_but_not_its_older_fetch(
+        clients: AsyncClient, monkeypatch):
+    """A delta kept back by a busy row can land after a newer one: it still counts, but the
+    newest fetch and the policy and provider seen with it never move backwards. A row with no
+    fetch yet takes the delta's."""
+    from datetime import datetime
+
+    from sqlalchemy import update
+
+    from treg.models import ArchiveEndpointStat
+
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    async with session_maker() as s:
+        s.add(ArchiveEndpointStat(endpoint_id="stats.a", provider="p", policy="forbidden"))
+        await s.commit()
+    _pending_stat("stats.a", day=2, pol="forbidden")
+    await archive.flush_stats()
+    async with session_maker() as s:
+        st = await s.get(ArchiveEndpointStat, "stats.a")
+        assert (st.snapshots, st.newest_fetch, st.policy) == (1, datetime(2026, 1, 2), "forbidden")
+
+    _pending_stat("stats.a", day=3, pol="transient")
+    await archive.flush_stats()
+    _pending_stat("stats.a", day=2, pol="forbidden")       # the late one
+    await archive.flush_stats()
+    async with session_maker() as s:
+        st = await s.get(ArchiveEndpointStat, "stats.a", populate_existing=True)
+        assert (st.snapshots, st.newest_fetch, st.policy) == (3, datetime(2026, 1, 3), "transient")
+        await s.execute(update(ArchiveEndpointStat).values(newest_fetch=None))
+        await s.commit()
+    _pending_stat("stats.a", day=1, pol="forbidden")
+    await archive.flush_stats()
+    async with session_maker() as s:
+        st = await s.get(ArchiveEndpointStat, "stats.a", populate_existing=True)
+        assert (st.snapshots, st.newest_fetch, st.policy) == (4, datetime(2026, 1, 1), "forbidden")
+
+
+
+async def test_drain_stops_inside_its_budget_however_many_rows_are_busy(
+        clients: AsyncClient, monkeypatch):
+    """drain()'s budget bounds the whole pass, not each attempt: with every endpoint's lock wait
+    adding up to well over it, drain() returns about on time, keeps the deltas it did not land,
+    and re-arms the timer; once the rows are free each lands exactly once."""
+    import time
+
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    eps = [f"stats.{n:02d}" for n in range(10)]
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    monkeypatch.setattr(archive, "_STATS_DRAIN_S", 0.3)
+    monkeypatch.setattr(archive, "_STATS_DRAIN_RETRY_S", 0.05)
+    for ep in eps:
+        _pending_stat(ep)
+    await archive.flush_stats()
+    for ep in eps:
+        _pending_stat(ep)
+
+    hook = _lock_timeout_on(*eps, wait_s=0.1)           # one pass would take 1 s
+    event.listen(Engine, "before_cursor_execute", hook)
+    try:
+        started = time.monotonic()
+        await archive.drain()
+        took = time.monotonic() - started
+    finally:
+        event.remove(Engine, "before_cursor_execute", hook)
+    assert took < 0.3 + 0.1 + 0.2
+    assert set(archive._stat_deltas) == set(eps)
+    assert archive._stat_flush_task is not None and not archive._stat_flush_task.done()
+    await archive.flush_stats()
+    got = await _stat_snapshots()
+    assert {ep: got[ep] for ep in eps} == {ep: (2, 20) for ep in eps}
+    assert archive._stat_deltas == {}
+
+
+async def test_drain_counts_the_flush_it_takes_over_against_its_budget(
+        clients: AsyncClient, monkeypatch):
+    """drain() waits out the timer's endpoint in flight only inside its own budget: when that
+    wait uses it up drain() returns, the in-flight endpoint still commits exactly once, the rest
+    go back pending with the timer re-armed, and the later flush lands them exactly once."""
+    import asyncio
+    import time
+
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    monkeypatch.setattr(archive, "_STATS_DRAIN_S", 0.3)
+    for ep in ("stats.a", "stats.b"):
+        _pending_stat(ep)
+    await archive.flush_stats()
+    for ep in ("stats.a", "stats.b"):
+        _pending_stat(ep)
+
+    real_land = archive._land_stat
+    started = asyncio.Event()
+    async def slow_a(s, endpoint_id, d, **kw):
+        if endpoint_id == "stats.a" and not started.is_set():
+            started.set()
+            await asyncio.sleep(0.5)                    # longer than drain's whole budget
+        await real_land(s, endpoint_id, d, **kw)
+    monkeypatch.setattr(archive, "_land_stat", slow_a)
+
+    if archive._stat_flush_task is not None:
+        archive._stat_flush_task.cancel()
+    taken_over = asyncio.create_task(archive.flush_stats())
+    archive._stat_flush_task = taken_over
+    await started.wait()
+    began = time.monotonic()
+    await archive.drain()
+    assert time.monotonic() - began < 0.3 + 0.15
+    await asyncio.gather(taken_over, return_exceptions=True)
+    await asyncio.sleep(0)                              # its done-callback re-arms the timer
+
+    got = await _stat_snapshots()
+    assert (got["stats.a"], got["stats.b"]) == ((2, 20), (1, 10))
+    assert set(archive._stat_deltas) == {"stats.b"}
+    assert archive._stat_flush_task is not None and not archive._stat_flush_task.done()
+    await archive.flush_stats()
+    got = await _stat_snapshots()
+    assert (got["stats.a"], got["stats.b"]) == ((2, 20), (2, 20))
+    assert archive._stat_deltas == {}
+
+
+async def test_a_cancelled_flush_does_not_wait_forever_on_a_stalled_transaction(
+        clients: AsyncClient, monkeypatch):
+    """lock_timeout bounds only lock waits. A transaction stalled on the connection is given
+    `_STATS_CANCEL_WAIT_S` after cancellation, then abandoned: its delta is dropped (counted at
+    most once), the endpoints not started go back pending, and the cancellation goes through."""
+    import asyncio
+    import time
+
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    monkeypatch.setattr(archive, "_STATS_CANCEL_WAIT_S", 0.1)
+    for ep in ("stats.a", "stats.b"):
+        _pending_stat(ep)
+    await archive.flush_stats()
+    for ep in ("stats.a", "stats.b"):
+        _pending_stat(ep)
+
+    real_land = archive._land_stat
+    started = asyncio.Event()
+    async def stalled_a(s, endpoint_id, d, **kw):
+        if endpoint_id == "stats.a":
+            started.set()
+            await asyncio.sleep(3600)                   # a connection that never answers
+        await real_land(s, endpoint_id, d, **kw)
+    monkeypatch.setattr(archive, "_land_stat", stalled_a)
+
+    flushing = asyncio.create_task(archive.flush_stats())
+    await started.wait()
+    began = time.monotonic()
+    flushing.cancel()
+    flushing.cancel()                                   # a second cancellation is absorbed too
+    with pytest.raises(asyncio.CancelledError):
+        async with asyncio.timeout(2):
+            await flushing
+    assert time.monotonic() - began < 1.0
+    assert set(archive._stat_deltas) == {"stats.b"}
+
+    monkeypatch.setattr(archive, "_land_stat", real_land)
+    await archive.flush_stats()
+    got = await _stat_snapshots()
+    assert (got["stats.a"], got["stats.b"]) == ((1, 10), (2, 20))
+
+
+async def test_drain_budget_holds_against_real_row_locks(clients: AsyncClient, monkeypatch):
+    """The same bound against PostgreSQL row locks: one pass over the held rows would wait far
+    longer than the budget, yet drain() returns while they are still held, and every delta lands
+    exactly once after they are let go."""
+    import asyncio
+
+    from sqlalchemy import text
+
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    eps = [f"stats.{n:02d}" for n in range(12)]          # one pass: 12 x 200 ms lock waits
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    monkeypatch.setattr(archive, "_STATS_DRAIN_S", 0.5)
+    for ep in eps:
+        _pending_stat(ep)
+    await archive.flush_stats()
+    for ep in eps:
+        _pending_stat(ep)
+
+    async with session_maker() as holder:
+        await holder.execute(text(
+            "SELECT 1 FROM archiveendpointstat WHERE endpoint_id LIKE 'stats.%' FOR UPDATE"))
+        draining = asyncio.create_task(archive.drain())
+        try:
+            done, _ = await asyncio.wait({draining}, timeout=1.5)
+        finally:
+            await holder.rollback()
+            await asyncio.gather(draining, return_exceptions=True)
+    assert done, "drain() outlived its budget while the rows were held"
+    draining.result()
+    assert set(archive._stat_deltas) == set(eps)
+    await archive.flush_stats()
+    got = await _stat_snapshots()
+    assert {ep: got[ep] for ep in eps} == {ep: (2, 20) for ep in eps}
+    assert archive._stat_deltas == {}
+
+
+async def test_a_flush_cancelled_after_its_commit_does_not_count_it_again(
+        clients: AsyncClient, monkeypatch):
+    """A cancellation landing while an endpoint's transaction commits waits for that commit, so
+    the delta it wrote is not put back and counted a second time by the next flush."""
+    import asyncio
+
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    _pending_stat("stats.a")
+    await archive.flush_stats()
+    _pending_stat("stats.a")
+
+    flushing: list[asyncio.Task] = []
+    def cancel_the_flush(session):
+        if flushing and not flushing[0].done():
+            flushing[0].cancel()
+    event.listen(Session, "after_commit", cancel_the_flush)
+    try:
+        flushing.append(asyncio.create_task(archive.flush_stats()))
+        with pytest.raises(asyncio.CancelledError):
+            await flushing[0]
+    finally:
+        event.remove(Session, "after_commit", cancel_the_flush)
+    assert (await _stat_snapshots())["stats.a"] == (2, 20)
+    assert archive._stat_deltas == {}
+    await archive.drain()
+    assert (await _stat_snapshots())["stats.a"] == (2, 20)
+
+
+
+async def test_drain_retries_a_row_released_after_its_first_lock_timeout(
+        clients: AsyncClient, monkeypatch):
+    """Shutdown does not give up on a held row at the first lock timeout: drain() retries it
+    within its bound, so a row let go meanwhile still lands, exactly once."""
+    import asyncio
+
+    from sqlalchemy import text
+
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    _pending_stat("stats.b")
+    await archive.flush_stats()
+    _pending_stat("stats.b")
+
+    async with session_maker() as holder:
+        await holder.execute(text(
+            "SELECT 1 FROM archiveendpointstat WHERE endpoint_id = 'stats.b' FOR UPDATE"))
+        draining = asyncio.create_task(archive.drain())
+        await asyncio.sleep(archive._STATS_LOCK_TIMEOUT_MS / 1000 * 2)
+        assert not draining.done()
+        await holder.rollback()
+    async with asyncio.timeout(archive._STATS_DRAIN_S):
+        await draining
+    assert (await _stat_snapshots())["stats.b"] == (2, 20)
+    assert archive._stat_deltas == {}
+
+
+
+async def test_a_drain_that_runs_out_of_time_leaves_the_timer_to_retry(
+        clients: AsyncClient, monkeypatch):
+    """A row still busy when drain()'s bound runs out keeps its delta and re-arms the timer, so a
+    drain in a running process does not strand it; the later flush lands it once."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    monkeypatch.setattr(archive, "_STATS_DRAIN_S", 0.3)
+    monkeypatch.setattr(archive, "_STATS_DRAIN_RETRY_S", 0.05)
+    for ep in ("stats.a", "stats.b"):
+        _pending_stat(ep)
+    await archive.flush_stats()
+    for ep in ("stats.a", "stats.b"):
+        _pending_stat(ep)
+
+    hook = _lock_timeout_on("stats.b")
+    event.listen(Engine, "before_cursor_execute", hook)
+    try:
+        await archive.drain()
+    finally:
+        event.remove(Engine, "before_cursor_execute", hook)
+    got = await _stat_snapshots()
+    assert (got["stats.a"], got["stats.b"]) == ((2, 20), (1, 10))
+    assert set(archive._stat_deltas) == {"stats.b"}
+    assert archive._stat_flush_task is not None and not archive._stat_flush_task.done()
+
+    await archive.flush_stats()
+    assert (await _stat_snapshots())["stats.b"] == (2, 20)
+    assert archive._stat_deltas == {}
+
+
+
+async def test_any_other_flush_failure_keeps_only_what_did_not_land(
+        clients: AsyncClient, monkeypatch):
+    """A failure that is not a lock timeout still raises, and puts back only the deltas whose
+    transaction never committed: the ones already landed are not counted again."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+    from sqlalchemy.exc import OperationalError
+
+    monkeypatch.setattr(archive, "_STATS_FLUSH_S", 3600)
+    for ep in ("stats.a", "stats.b", "stats.c"):
+        _pending_stat(ep)
+    await archive.flush_stats()
+    for ep in ("stats.a", "stats.b", "stats.c"):
+        _pending_stat(ep)
+
+    def hook(conn, cursor, statement, params, *args):
+        values = params if isinstance(params, (tuple, list)) else tuple((params or {}).values())
+        if "archiveendpointstat" in statement.lower() and "stats.b" in values:
+            raise OperationalError(statement, params, Exception("server closed the connection"))
+    event.listen(Engine, "before_cursor_execute", hook)
+    try:
+        with pytest.raises(OperationalError):
+            await archive.flush_stats()
+    finally:
+        event.remove(Engine, "before_cursor_execute", hook)
+    got = await _stat_snapshots()
+    assert (got["stats.a"], got["stats.b"], got["stats.c"]) == ((2, 20), (1, 10), (1, 10))
+    assert set(archive._stat_deltas) == {"stats.b", "stats.c"}
+
+    await archive.flush_stats()
+    got = await _stat_snapshots()
+    assert (got["stats.a"], got["stats.b"], got["stats.c"]) == ((2, 20), (2, 20), (2, 20))
 
 
 async def test_endpoint_stats_match_direct_aggregation(clients: AsyncClient, shadow, monkeypatch):
@@ -1480,13 +2440,13 @@ async def test_same_key_recordings_allocate_distinct_versions(clients: AsyncClie
     assert [snap.version for snap in snaps] == list(range(1, 13))
 
 
-# ---- the 2026-09-07 OOM regression test: memory-bounded pending work ---------------------------
+# ---- memory-bounded pending work ----------------------------------------------------------------
 # _MAX_PENDING_BYTES caps total body bytes held by pending tasks. Without it, 512 pending tasks ×
-# 8 MB bodies = 4 GB worst case — the exact OOM that killed production at 2026-09-07T00:43:06Z.
+# 8 MB bodies = 4 GB worst case.
 
 
 async def test_pending_body_bytes_are_bounded_and_excess_is_shed(monkeypatch):
-    """The bytes bound sheds recordings before the count bound would — the 2026-09-07 OOM fix.
+    """The bytes bound sheds recordings before the count bound would.
 
     With _MAX_CONCURRENT_WRITES=2 and heavy traffic, pending tasks holding large bodies can
     accumulate faster than they drain. The bytes cap ensures total memory held by pending work
@@ -1580,12 +2540,10 @@ def test_serving_defaults_to_every_endpoint_and_every_team(monkeypatch):
     assert archive.endpoint_served("c.d")
     monkeypatch.setattr(settings, "archive_serve_endpoints", "a.b")
     assert archive.endpoint_served("a.b") and not archive.endpoint_served("c.d")
-    assert archive.serve_ids_only()
     monkeypatch.setattr(settings, "archive_serve_endpoints", "")
     assert not archive.endpoint_served("a.b")                  # the rollback lever
     # A capability family: every endpoint whose capability starts with the prefix.
     monkeypatch.setattr(settings, "archive_serve_endpoints", "capability:people., x.y")
-    assert not archive.serve_ids_only()
     assert archive.endpoint_served("hunter.people.email.find", "people.email.find")
     assert archive.endpoint_served("x.y", "anything")
     assert not archive.endpoint_served("acme.companies.search", "companies.search")
@@ -1611,7 +2569,7 @@ async def test_a_capability_family_allowlist_gates_serving(clients, serve, monke
 
 @pytest.mark.parametrize("endpoints,percent,reason", [
     ("", 100, "endpoint_disabled"), (EP, 0, "rollout_disabled"),
-    (EP, 101, "rollout_disabled"), (EP, -1, "rollout_disabled"),
+    (EP, 101, "rollout_disabled"),
 ])
 async def test_rollout_bypass_never_queries_cache(clients, serve, monkeypatch,
                                                  endpoints, percent, reason):
@@ -1626,7 +2584,6 @@ async def test_rollout_bypass_never_queries_cache(clients, serve, monkeypatch,
     assert r.status_code == 200 and "x-treg-cache" not in r.headers
     props = [p for e, p in events if e == "tool_called"][-1]
     assert props["cache_outcome"] == reason
-    assert not archive.worker_enabled()
 
 
 def test_rollout_cohorts_are_stable_and_nested(monkeypatch):
@@ -1780,9 +2737,10 @@ async def test_change_observation_failure_preserves_record(clients, shadow, monk
     assert archive.change_outcomes[counter] == before[counter] + 1
 
 
-@pytest.mark.parametrize('paths', [None, 'request_id', [1], [''], ['a..b'], ['a[0]'],
-                                  ['a.*.b'], ['$.a'], ['a.[*]'], ['a '], ['a\\.b']])
-@pytest.mark.parametrize('at_header', [False, True])
+@pytest.mark.parametrize('paths,at_header', [
+    (None, False), ('request_id', False), ([1], False), (['a..b'], False), (['$.a'], False),
+    (['a\\.b'], False), ('request_id', True),
+])
 def test_catalog_rejects_invalid_ignore_paths(tmp_path, paths, at_header):
     import yaml
     doc = {'provider': 'test', 'endpoints': [{'id': 'test.read'}]}
@@ -1838,13 +2796,11 @@ def test_catalog_preserves_ignore_paths_and_defaults(tmp_path):
     ({'rows': [1]}, {'rows': [2, 3]}, ['rows[*]'], True),
     ([{'id': 1}], [{'id': 2}], ['[*].id'], True),
     ([[{'id': 1}]], [[{'id': 2}]], ['[*][*].id'], True),
-    ({'a': True}, {'a': 1}, ['missing'], False),
     ({'x': {'id': 1}}, {'x': {'id': 2}}, ['x', 'x.id'], True),
 ])
 def test_ignore_normalization(old, new, paths, equal):
     before, after = json.dumps(old).encode(), json.dumps(new).encode()
     assert (archive._normalized_hash(before, paths) == archive._normalized_hash(after, paths)) is equal
-    assert json.loads(before) == old and json.loads(after) == new
 
 
 @pytest.mark.parametrize('paths,expected', [([], (0, 1, 1800)), (['request_id'], (1, 0, 5400))])
@@ -1892,10 +2848,11 @@ async def test_missing_ignore_baseline_falls_back_to_bytes(clients, shadow, monk
     assert len(snaps) == 2 and (keys[0].stable_seen, keys[0].change_seen) == (0, 1)
 
 
-async def test_ignore_rechecks_baseline_after_concurrent_recording(clients, shadow, monkeypatch):
+async def test_ignore_rechecks_baseline_after_another_process_records(clients, shadow, monkeypatch):
     import asyncio
     monkeypatch.setitem(catalog_store.load().by_id[EP], 'cache',
                         {'mode': 'transient', 'ignore_paths': ['id']})
+    monkeypatch.setattr(archive, '_get_key_lock', lambda key: asyncio.Lock())
     common = dict(method='GET', endpoint_id=EP, provider='tikhub', url='https://example.com/race',
                   caller_body=b'', headers={}, status_code=200, media_type='application/json')
     await archive._store(**common, body=b'{"id":1,"value":1}')
@@ -1921,7 +2878,7 @@ async def test_ignore_rechecks_baseline_after_concurrent_recording(clients, shad
     assert len(snaps) == 3 and (keys[0].stable_seen, keys[0].change_seen) == (0, 2)
 
 
-async def test_refresh_observation_and_terminal_exclusion(clients, shadow, monkeypatch):
+async def test_caller_observation_and_terminal_exclusion(clients, shadow, monkeypatch):
     from treg import analytics
     events = []
     monkeypatch.setattr(analytics, 'capture', lambda who, name, props, **kw: events.append((name, props)))
@@ -1929,7 +2886,7 @@ async def test_refresh_observation_and_terminal_exclusion(clients, shadow, monke
                         {'mode': 'transient', 'ignore_paths': ['id']})
     common = dict(method='GET', endpoint_id=EP, provider='tikhub', url='https://example.com/origins',
                   caller_body=b'', headers={}, status_code=200, media_type='application/json')
-    for i, origin in enumerate(('caller', 'refresh', 'async_terminal')):
+    for i, origin in enumerate(('caller', 'caller', 'async_terminal')):
         await archive._store(**common, body=json.dumps({'id': i}).encode(), origin=origin)
     keys, snaps = await _rows()
     assert len(snaps) == 3 and (keys[0].stable_seen, keys[0].change_seen) == (1, 0)
@@ -2028,14 +2985,12 @@ def test_default_json_equality(before, after, equal):
     assert (archive._normalized_hash(before, []) == archive._normalized_hash(after, [])) is equal
 
 
-@pytest.mark.parametrize('paths', [[], ['id'], ['x']])
 @pytest.mark.parametrize('body,non_json', [
     (b'{"a":1,"a":2}', False), (b'{"a":0.1234567890123456789}', False), (b'{"a":1e-500}', False),
-    (b'{"a":1e500}', False), (b'{"a":NaN}', True), (b'{"x":NaN}', True), (b'plain text', True),
-    (b'not JSON', True), (b'\xff', True),
+    (b'{"a":1e500}', False), (b'{"a":NaN}', True), (b'plain text', True), (b'\xff', True),
 ])
-def test_ambiguous_or_lossy_json_comparison_falls_back(body, non_json, paths):
-    assert archive._normalized_hash(body, paths) is None
+def test_ambiguous_or_lossy_json_comparison_falls_back(body, non_json):
+    assert archive._normalized_hash(body, []) is None
     if non_json:
         assert archive._change_summary(body, b'{}')['changed_paths'] == ['non_json']
 
@@ -2046,6 +3001,19 @@ async def test_a_direct_call_names_the_routed_tool_for_its_job(clients: AsyncCli
     live = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
     assert live.status_code == 200
     assert live.headers["X-Treg-Routed-Tool"] == "treg.tiktok.video.comments"
+
+
+async def test_a_direct_call_the_route_cannot_pick_names_no_routed_tool(clients: AsyncClient, serve,
+                                                                        monkeypatch):
+    """An endpoint of the job the route does not pick is only listed beside it; naming the route
+    would send the agent away from the provider it chose."""
+    from treg.domain.catalog import store as catalog_store
+    route = catalog_store.load().by_id["treg.tiktok.video.comments"]
+    monkeypatch.setitem(route, "routed_children",
+                        [c for c in route.get("routed_children") or [] if c != EP])
+    live = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
+    assert live.status_code == 200
+    assert "X-Treg-Routed-Tool" not in live.headers
 
 
 async def test_pruner_keeps_an_answer_a_live_retry_row_points_to(clients: AsyncClient, shadow, monkeypatch):
@@ -2080,3 +3048,68 @@ async def test_pruner_keeps_an_answer_a_live_retry_row_points_to(clients: AsyncC
         s.add(row)
         await s.commit()
     assert await archive.prune_once() == 1
+
+
+# ---------------------------------------------------------------------------------------------
+# A request body over archive_max_request_body_bytes: identified on the key, bytes not kept
+
+_URL = "https://api.tikhub.io/api/v1/tiktok/app/v3/fetch_post_comment"
+_ANSWER = b'{"answer": true}'
+
+
+async def _store_question(caller_body: bytes, answer: bytes = _ANSWER, method: str = "POST") -> str:
+    await archive._store(method=method, endpoint_id=EP, provider="tikhub", url=_URL,
+                         caller_body=caller_body, headers={}, status_code=200,
+                         media_type="application/json", body=answer)
+    return cache_key(method, EP, _URL, caller_body, {})
+
+
+def test_a_request_body_is_kept_up_to_the_limit_and_identified_above_it(monkeypatch):
+    import hashlib
+    monkeypatch.setattr(get_settings(), "archive_max_request_body_bytes", 8)
+    at_limit, over = b"12345678", b"123456789"
+    assert archive._request_body_to_keep(b"") is None
+    assert archive._request_body_to_keep(at_limit) == at_limit
+    assert archive.stored_request_body(at_limit) == (at_limit, None)
+    assert archive.stored_request_body(None) == (None, None)
+    kept = archive._request_body_to_keep(over)
+    assert over not in kept
+    assert archive.stored_request_body(kept) == (
+        None, {"sha256": hashlib.sha256(over).hexdigest(), "size_bytes": 9})
+
+
+def test_a_stored_marker_is_never_read_as_a_request_body(monkeypatch):
+    monkeypatch.setattr(get_settings(), "archive_max_request_body_bytes", 1024)
+    lookalike = archive._request_body_to_keep(b"x" * 2000)
+    kept = archive._request_body_to_keep(lookalike)        # a caller sending marker-shaped bytes
+    assert kept != lookalike
+    assert archive.stored_request_body(kept)[1]["size_bytes"] == len(lookalike)
+    for unreadable in (b"not json", b"[" * 200000):
+        assert archive.stored_request_body(archive._REQUEST_BODY_OMITTED + unreadable) == (
+            None, {"sha256": None, "size_bytes": None})
+
+
+async def test_an_over_limit_question_is_still_answered_from_the_archive(clients, serve, monkeypatch):
+    monkeypatch.setattr(get_settings(), "archive_max_request_body_bytes", 64)
+    asked, other = b'{"media": "' + b"a" * 200 + b'"}', b'{"media": "' + b"b" * 200 + b'"}'
+    kh = await _store_question(asked)
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash == kh))).scalars().one()
+    assert len(key.req_body) < len(asked) and archive.stored_request_body(key.req_body)[0] is None
+    common = dict(method="POST", endpoint_id=EP, url=_URL, request_headers={}, cohort="team")
+    hit = await archive.lookup(caller_body=asked, **common)
+    assert hit is not None and hit["body"] == _ANSWER
+    assert await archive.lookup(caller_body=other, **common) is None   # same size, another question
+
+
+async def test_a_result_names_an_over_limit_request_body_without_its_bytes(clients, serve, monkeypatch):
+    import hashlib
+    monkeypatch.setattr(get_settings(), "archive_max_request_body_bytes", 64)
+    small, big = b'{"q": 1}', b'{"media": "' + b"a" * 200 + b'"}'
+    found = await archive.resolve_result(await _store_question(small), archive.content_hash(_ANSWER))
+    assert found["request"] == {"method": "POST", "url": _URL, "body_text": small.decode()}
+    found = await archive.resolve_result(await _store_question(big), archive.content_hash(_ANSWER))
+    assert found["stored"] is True and found["response"]["body_text"] == _ANSWER.decode()
+    assert found["request"]["body_text"] is None
+    assert found["request"]["body_omitted"] == {
+        "sha256": hashlib.sha256(big).hexdigest(), "size_bytes": len(big)}

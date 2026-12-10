@@ -25,6 +25,8 @@ descriptors"). `/tasks/{call_id}` lets a client follow that task by the call id 
 (`X-Treg-Call-Id`) while the registry does the reading: the descriptor is interpreted only by
 `domain.asynctasks`, server-side, so a client in another language never ports it. The Go CLI's
 `call --await` is built on it; the frozen Python CLI still reads `X-Treg-Async` and polls `/call/`.
+`poll_view` recognizes an exact descriptor `pending_response` HTTP envelope as pending for these
+clients; an unrelated non-2xx remains a poll failure.
 
 ## The record
 
@@ -37,7 +39,10 @@ after the answer is read whole, so no connection is held while the provider is t
 - **treg's key.** The body settlement already read (overflow-served and spooled answers excepted),
   as the caller receives it ([proxy-model](proxy-model.md), "The provider's reported charge").
 - **A team's own key.** The answer is read whole up to `_TASK_ANSWER_MAX` (gzip or deflate decoded
-  for reading only) and relayed byte for byte; a larger one streams untouched and gets no record.
+  for reading only) and relayed byte for byte, save, on a row marked `echoes_credential`, a
+  credential it quotes, which is masked for the caller and the record alike
+  ([proxy-model](proxy-model.md), "Answers that quote a credential"); a larger one streams
+  untouched and gets no record.
 - **A routed pending answer** (202). The parent's call id names the child's task: its endpoint,
   descriptor and task id. There is no digest, because that body is treg's own envelope.
 
@@ -49,7 +54,8 @@ out either way and `/tasks/` will not find it. Team deletion deletes the rows; n
 ## Reading it
 
 Both methods find the row by call id within the caller's team and pin (`pinned_tag_predicates`);
-anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets.
+anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets. A
+request with `X-Treg-End-User` finds only a task that an answer gave to that end user.
 
 - **`POST /tasks/{call_id}`**, body the call's answer as received: no provider call. The body must
   hash to the recorded digest (409 `submission_mismatch`), so what is read is what treg relayed. It

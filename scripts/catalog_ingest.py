@@ -230,6 +230,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "cost", "observed_cost", "expect", "untestable", "status",
             # A caller-facing caveat about the whole tool, written by a reviewer: no ingest writes one.
             "note",
+            # Whether the row handles a person's data: a reviewed decision, true or false.
+            "people_data",
             # Meta publishes no machine-readable request schema or grant matrix. These contracts
             # are reviewed against its HTML docs and must survive the next deterministic ingest.
             "authorization_method", "authorization_methods", "authorization_paths",
@@ -335,7 +337,20 @@ def write_extended(provider: str, source: dict, endpoints: list[dict], notes: li
         default_flow_style=False,
     )
     out.write_text("\n".join(header) + "\n\n" + body)
+    one_vocabulary(out)
     return out
+
+
+def one_vocabulary(path: Path) -> None:
+    """Rewrite a generated file's parameter declarations into the one type vocabulary, by the
+    rules `scripts/catalog_param_types.py` applies to the catalog."""
+    try:
+        from catalog_param_types import File, Report  # type: ignore[import-not-found]
+    except ModuleNotFoundError:
+        from scripts.catalog_param_types import File, Report
+    samples: dict = {}
+    File(path, Report(), samples).collect()
+    path.write_text(File(path, Report(), samples).rewrite(), encoding="utf-8")
 
 
 # path segment after /api/v1/ → platform slug. Absent = use the segment as-is.
@@ -902,6 +917,8 @@ def dfs_task_get_row(post: dict, get_path: str, op: dict) -> dict:
             "example": "00000000-0000-0000-0000-000000000000"}}},
         "price": {"value": "0", "currency": "USD", "unit": "call",
                   "note": "DataForSEO does not bill task_get; the submission paid for the task"},
+        # The answer's `cost` repeats the task's price, which the submission already settled.
+        "settle": None,
         # a task_get answers 20000 only once its task is done; the async status words judge it
         "expect": None,
         "resource_ownership": {"requires": {"kind": f"poll:{endpoint_id}", "param": "id"}},
@@ -1369,6 +1386,7 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
            "async": async_default, "endpoints": generated["endpoints"]}
     header, _, _ = out.read_text().partition("provider:")
     out.write_text(header + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=4096))
+    one_vocabulary(out)
     return out, {"models": len(endpoints)}
 
 
@@ -1582,14 +1600,15 @@ def _anyapi_flat_floor(api: dict) -> float:
 
 
 def anyapi_cost_note(lanes: int, ceiling: float) -> str:
-    """The row's `price.note`: how far a failover can take one charge, what settles it and how a
-    caller caps it. A caller reads it; how the listed price was measured stays in `_anyapi_price`.
+    """The row's `price.note`: how far a failover can take one charge, what settles it, how a
+    caller caps it, and that a miss is billed (the `bill` default in anyapi.yaml). A caller reads it; how the listed price was measured stays in `_anyapi_price`.
     The hand-curated core rows in anyapi.yaml use the same sentences."""
     serve = (f"{lanes} sources serve this, cheapest first; a failed attempt retries on the next, up "
              f"to ${ceiling:g} at the dearest." if lanes > 1 else
              f"One source serves this, at up to ${ceiling:g} a call.")
     return (f"{serve} The charge follows the answer's `costUsd`, not the listed price. Send "
-            "X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling.")
+            "X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or "
+            "empty answer is billed too, at its own `costUsd`.")
 
 
 def ingest_anyapi(refresh: bool = False):
@@ -2263,7 +2282,7 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
 
 X_OPENAPI = "https://api.twitter.com/2/openapi.json"
 # treg's X app requests these across its read + write capabilities. Anything else is a scope gap.
-X_GRANTED = {"tweet.read", "tweet.write", "users.read", "offline.access"}
+X_GRANTED = {"tweet.read", "tweet.write", "media.write", "users.read", "offline.access"}
 # Path fragments that make a route act on the CONNECTED account rather than read public data.
 X_OWN = re.compile(
     r"/(me|dm_conversations|dm_events|bookmarks|blocking|muting|compliance|usage"

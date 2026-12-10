@@ -23,6 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from . import schema
 from .schema import CONFIDENCES, COST_SOURCES, COST_UNITS  # noqa: F401 - re-exported vocabulary
@@ -97,7 +98,7 @@ class Catalog:
     # capped free taste served on treg's own free-tier key. Endpoints whose catalog cost is `free`
     # do not consume it. The allowance lives beside the zero because at $0 the price gives no brake
     # — the cap is the only per-team congestion control, so an entry without one is invalid
-    # (check_fx). application.call.reserve._enforce_trial_allowance reads this.
+    # (check_fx). application.call.trial.take_place reads this.
     trial_pools: dict[str, int] = field(default_factory=dict)
     # provider service -> meter name -> USD per one unit of that meter (fx.yaml `unit_rates_usd`).
     # Providers that bill in a proprietary meter (Semrush API units, Majestic's three pools, Moz's
@@ -108,6 +109,7 @@ class Catalog:
     capabilities: dict[str, str] = field(default_factory=dict)   # id -> description
     # id -> a short title for people, where the description (written for agents too) runs long
     capability_titles: dict[str, str] = field(default_factory=dict)
+    capability_people_data: dict[str, bool] = field(default_factory=dict)
     endpoints: list[dict] = field(default_factory=list)          # normalized endpoint dicts
     # query word -> catalog words that mean the same thing (aliases.yaml) — search-time only
     aliases: dict[str, list[str]] = field(default_factory=dict)
@@ -124,6 +126,7 @@ class Catalog:
     # Kept off provider_meta so catalog reads do not grow a new public field.
     ceiling_params: dict[str, dict] = field(default_factory=dict)
     client_headers: dict[str, str] = field(default_factory=dict)
+    partner_headers: dict[str, str] = field(default_factory=dict)
     contracts: dict = field(default_factory=dict)   # capability -> routing.Contract
     adapters: dict = field(default_factory=dict)    # endpoint id -> routing.Adapter (verified flag set)
 
@@ -212,6 +215,11 @@ class Catalog:
         floor = cost.get("table_min")
         if isinstance(floor, (int, float)) and rate is not None and per > 0 and usd is not None:
             out["usd_min"] = min(usd, round(floor * rate / per, 9))
+        # `usd_default` is what the table holds for a call that takes every declared default, the
+        # figure a table is quoted at (`advertised_usd`); reserve and eligibility still read `usd`.
+        quoted = cost.get("table_default")
+        if isinstance(quoted, (int, float)) and rate is not None and per > 0 and usd is not None:
+            out["usd_default"] = round(quoted * rate / per, 9)
         # A meter-priced table is advertised as a unit rate; `usd`/`usd_min` stay the reserve
         # ceiling and floor for a whole call.
         span = cost.get("table_rate")
@@ -234,15 +242,17 @@ class Catalog:
         `usd` is the reserve unit: for `per` > 1 it is the linear slice (Hunter Domain Search
         → $0.00245/email). When `display.grouped` is set, `display_usd` is the chargeable
         event — one search credit, one started block — which is what a live successful call
-        actually bills and what `usd_per_call` must say. Settlement still reads `usd`.
+        actually bills and what `usd_per_call` must say. A price table without a `display` is
+        quoted at `usd_default`, its hold for a call that takes every declared default, not at its
+        ceiling. Settlement still reads `usd`.
         """
         if not cost or cost.get("varies"):
             return None  # a routed row whose children bill misses: the note carries the range
-        shown = cost.get("display_usd")
-        if isinstance(shown, (int, float)) and not isinstance(shown, bool):
-            return shown
-        usd = cost.get("usd")
-        return usd if isinstance(usd, (int, float)) and not isinstance(usd, bool) else None
+        for key in ("display_usd", "usd_default", "usd"):
+            value = cost.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return value
+        return None
 
     def platform_eligible(self, endpoint: dict) -> bool:
         """May treg serve this endpoint with a PLATFORM key, billed to the caller's balance?
@@ -376,7 +386,8 @@ def _table_floor(cost: object, input_schema: object) -> float | None:
             continue
         value = float(row["value"])
         if isinstance(row.get("times"), str):
-            low = row.get("times_min", fields.get(row["times"], {}).get("min"))
+            spec = fields.get(row["times"], {})
+            low = row.get("times_min", spec.get("minItems" if spec.get("type") == "array" else "min"))
             value *= float(low) if isinstance(low, (int, float)) and low > 0 else 1.0
         floors.append(value)
     return min(floors) if floors else None
@@ -408,6 +419,71 @@ def _table_rate(cost: object) -> tuple[float, float, str] | None:
     return (min(values), max(values), meter)
 
 
+_ABSENT = object()
+
+
+def _defaults(block: object, sample: object) -> dict:
+    """One input block's fields as a default call sends them: each field's declared `default`, a
+    required field's `test_request` value, else the one value its enum admits; nested objects
+    likewise. Other fields are left out."""
+    out: dict = {}
+    for name, spec in (block.items() if isinstance(block, dict) else ()):
+        if not isinstance(spec, dict):
+            continue
+        given = sample.get(name, _ABSENT) if isinstance(sample, dict) else _ABSENT
+        enum = spec.get("enum")
+        value = (spec["default"] if "default" in spec
+                 else given if spec.get("required") and given is not _ABSENT
+                 else enum[0] if spec.get("required") and isinstance(enum, list) and len(enum) == 1
+                 else _ABSENT)
+        nested = spec.get("properties")
+        if isinstance(nested, dict) and (value is _ABSENT or isinstance(value, dict)):
+            inner = _defaults(nested, given)
+            if inner or value is not _ABSENT:
+                value = {**(value if isinstance(value, dict) else {}), **inner}
+        if value is not _ABSENT:
+            out[name] = value
+    return out
+
+
+def default_request(ep: dict) -> dict:
+    """The request a call that takes every declared default sends (`_defaults`), in the
+    `queryParams` / `pathParams` / `body` shape the hold prices."""
+    sample = ep.get("test_request") if isinstance(ep.get("test_request"), dict) else {}
+    out = {}
+    for location in ("queryParams", "pathParams", "body"):
+        block = (ep.get("input") or {}).get(location)
+        if isinstance(block, dict) and isinstance(block.get("properties"), dict):
+            block = block["properties"]
+        out[location] = _defaults(block, sample.get(location))
+    return out
+
+
+def _no_table_price(ep: dict, request: dict) -> None:
+    return None
+
+
+_table_price: Callable[[dict, dict], object] = _no_table_price
+
+
+def configure_table_price(price: Callable[[dict, dict], object]) -> None:
+    """Composition seam (`bootstrap`): what a price table holds for a request, in the table's own
+    currency per `per` units, read from the call runtime's pricer, which this domain does not
+    import. The catalog quotes each table at its default request (`table_default`); unconfigured,
+    a table is quoted at its ceiling. A catalog loaded before this is loaded again."""
+    global _table_price, _CACHE
+    if price is not _table_price:
+        _table_price, _CACHE = price, None
+
+
+def _table_default(ep: dict) -> float | None:
+    table = (ep.get("price") or {}).get("table") if schema.v2.is_v2(ep) else (ep.get("cost") or {}).get("table")
+    if not isinstance(table, list):
+        return None
+    value = _table_price(ep, default_request(ep))
+    return None if value is None else float(value)
+
+
 def _parse(directory: Path) -> Catalog:
     if not directory.is_dir():
         return Catalog()
@@ -419,12 +495,15 @@ def _parse(directory: Path) -> Catalog:
         for slug, v in (taxonomy.get("platforms") or {}).items()
     }
     capabilities = dict(taxonomy.get("capabilities") or {})
+    capability_people_data = _people_data_map(taxonomy.get("capability_people_data"), "capability_people_data")
+    proposed_people_data: dict[str, bool] = {}
 
     endpoints: list[dict] = []
     by_id: dict[str, dict] = {}
     provider_meta: dict[str, dict] = {}
     ceiling_params: dict[str, dict] = {}
     client_headers: dict[str, str] = {}
+    partner_headers: dict[str, str] = {}
     # Sorted so a rebuild is deterministic; `<service>.yaml` is read right before
     # `<service>.extended.yaml`, and both land under the same provider (curation splits a
     # provider's core operations from the long tail across two files). Reading the core file first
@@ -450,6 +529,13 @@ def _parse(directory: Path) -> Catalog:
         # already the join key of its endpoints — carry its description so the API can label it.
         for cap, desc in (doc.get("proposed_capabilities") or {}).items():
             capabilities.setdefault(cap, desc)
+        for cap, decided in _people_data_map(doc.get("proposed_people_data"), "proposed_people_data").items():
+            if cap not in (doc.get("proposed_capabilities") or {}):
+                raise ValueError(f"{path.name}: proposed_people_data names no proposed capability: {cap}")
+            if proposed_people_data.setdefault(cap, decided) != decided:
+                raise ValueError(f"{path.name}: proposed_people_data {cap}: {str(decided).lower()} disagrees with "
+                                 "another provider file's proposal")
+            capability_people_data.setdefault(cap, decided)
         # Provider-wide facts live once at the top of the file, not on every endpoint; the detail
         # view reunites them with the endpoint. `<service>.extended.yaml` fills only what its core
         # file left blank, so the curated file stays authoritative.
@@ -473,6 +559,9 @@ def _parse(directory: Path) -> Catalog:
         header = doc.get("client_header")
         if isinstance(header, str) and header:
             client_headers.setdefault(provider, header.lower())
+        header = doc.get("partner_header")
+        if isinstance(header, str) and header:
+            partner_headers.setdefault(provider, header.lower())
         for raw in doc["endpoints"]:
             raw = schema.merge(raw, defaults.get(provider))
             row = schema.parse_row(raw, path.name)
@@ -516,8 +605,11 @@ def _parse(directory: Path) -> Catalog:
                     ep["cost"].update(table_rate=list(span[:2]), table_rate_unit=span[2])
             else:
                 ep = _normalize(raw, provider, directory)
+            if (quoted := _table_default(ep)) is not None:
+                ep["cost"] = {**ep["cost"], "table_default": quoted}
             if ep["id"] in by_id:
                 raise schema.CatalogSchemaError(f"{path.name}: duplicate endpoint id {ep['id']}")
+            ep["people_data"] = raw.get("people_data")
             by_id[ep["id"]] = ep
             # Marked endpoints stay addressable by id so a caller holding yesterday's id gets the
             # provider's retirement story and replacement. Browse/search/census all read
@@ -526,6 +618,8 @@ def _parse(directory: Path) -> Catalog:
             if not ep["status"]:
                 endpoints.append(ep)
 
+    for ep in by_id.values():
+        _resolve_people_data(ep, capability_people_data)
     for ep in endpoints:  # a platform seen only in provider files still deserves a label
         platforms.setdefault(ep["platform"], {"label": ep["platform"], "category": "Other"})
     # Routing: contracts + adapters, each adapter verified against its endpoint's fixtures, then one
@@ -564,10 +658,13 @@ def _parse(directory: Path) -> Catalog:
     capability_titles = dict(taxonomy.get("capability_titles") or {})
     if unknown := sorted(set(capability_titles) - set(capabilities)):
         raise ValueError(f"capability_titles name no capability: {', '.join(unknown)}")
+    if unknown := sorted(set(capability_people_data) - set(capabilities)):
+        raise ValueError(f"capability_people_data names no capability: {', '.join(unknown)}")
     cat = Catalog(fx=fx, credit_rates=credit_rates, unit_rates=unit_rates,
                   shared_plans=shared_plans, trial_pools=trial_pools, platforms=platforms,
-                  capabilities=capabilities, capability_titles=capability_titles, endpoints=endpoints, by_id=by_id,
-                  provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, aliases=aliases,
+                  capabilities=capabilities, capability_titles=capability_titles,
+                  capability_people_data=capability_people_data, endpoints=endpoints, by_id=by_id,
+                  provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, partner_headers=partner_headers, aliases=aliases,
                   contracts=contracts, adapters=adapters)
     from .routing.synthetic import routed_endpoint
     for cap, contract in contracts.items():
@@ -575,9 +672,27 @@ def _parse(directory: Path) -> Catalog:
             continue
         row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view)
         if row is not None and row["id"] not in by_id:
+            row["people_data"] = None
+            _resolve_people_data(row, capability_people_data)
             by_id[row["id"]] = row
             endpoints.append(row)
     return cat
+
+
+def _people_data_map(value: object, where: str) -> dict[str, bool]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or any(not isinstance(v, bool) for v in value.values()):
+        raise ValueError(f"{where} maps a capability id to true or false")
+    return dict(value)
+
+
+def _resolve_people_data(ep: dict, by_capability: dict[str, bool]) -> None:
+    decided = ep["people_data"]
+    if decided is None:
+        decided = by_capability.get(ep["capability"])
+    ep["people_data_set"] = decided is not None
+    ep["people_data"] = decided is True
 
 
 def _load_routing(directory: Path, by_id: dict[str, dict]):
@@ -756,7 +871,12 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # A metered 2xx too large to buffer (inline media): read to disk and settled from the
         # keys its usage terms read (application/call/settle.py `_spool_response`).
         "spooled_response": raw.get("spooled_response") is True,
+        # The provider writes the credential treg injected into a successful answer (Meta's Graph
+        # API puts `access_token` in its paging links): the call path masks this row's answers.
+        "echoes_credential": raw.get("echoes_credential") is True,
         "platform_request": raw.get("platform_request") or None,
+        **({"platform_check": raw["platform_check"]} if raw.get("platform_check") else {}),
+        **({"platform_query": raw["platform_query"]} if raw.get("platform_query") else {}),
         # Request fields that must carry the calling team's own label on treg's shared key, so
         # objects a provider keeps per label (monitors, schedules, feeds) stay one team's.
         "team_label": raw.get("team_label") or None,
@@ -852,7 +972,8 @@ def cost_row(ep: dict, cat: Catalog) -> dict | None:
 
 
 _QUOTE_COST = frozenset({"type", "value", "currency", "per", "unit", "usd", "usd_min", "varies", "display_usd",
-                         "display_unit", "display_prefix", "display_suffix", "rate_usd", "rate_usd_min", "rate_unit"})
+                         "display_unit", "display_prefix", "display_suffix", "rate_usd", "rate_usd_min", "rate_unit",
+                         "trial_calls_per_team_day"})
 
 
 def quote_cost(cost: dict | None) -> dict | None:
@@ -921,7 +1042,7 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *
         "platform_eligible": cat.platform_eligible(ep) if cat else None,
         **({"platform_auth": "anonymous"} if ep.get("platform_auth") == "anonymous" else {}),
         "platform_blocked": ep.get("platform_blocked") or None,
-        "miss": ({k: v for k, v in ep["miss"].items() if k not in ("when", "plugin")}
+        "miss": ({k: v for k, v in ep["miss"].items() if k not in ("when", "plugin", "ok_when")}
                  if isinstance(ep.get("miss"), dict) and "status" in ep["miss"] else None),
         **({"not_found": {k: v for k, v in ep["not_found"].items() if k != "when"}} if isinstance(ep.get("not_found"), dict) else {}),
         # Only direct-id lookups can return a marked row; discovery surfaces never include one.
@@ -1105,7 +1226,24 @@ def _id_shape(endpoint_id: str) -> tuple[str, list[str]]:
     return head, [t for t in _SPLIT.split(rest) if t]
 
 
-def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3) -> list[str]:
+def _near_id_usable(ep: dict, cat: Catalog, keep: Callable[[dict], bool] | None) -> bool:
+    if ep.get("status") or paused(ep) or (keep is not None and not keep(ep)):
+        return False
+    if ep.get("kind") == "routed":
+        if not routed_discovery_on():
+            return False
+        return any(
+            (child := cat.by_id.get(cid)) is not None
+            and not child.get("status")
+            and not paused(child)
+            and (keep is None or keep(child))
+            for cid in ep.get("routed_children") or ()
+        )
+    return True
+
+
+def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3, *,
+             keep: Callable[[dict], bool] | None = None) -> list[str]:
     """Real ids close to one that doesn't exist — for the answer to an unknown id.
 
     An id is not free text: an agent that has one and is told only "no endpoint 'x'" has hit a dead
@@ -1117,7 +1255,8 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3) -> list[str]:
 
     Deliberately cheap and predictable, in this order: same provider and the same remaining segments
     ignoring the tier marker, then a shared-token overlap ranked by how much of the id matched. No
-    edit-distance library, no fuzzy threshold to tune.
+    edit-distance library, no fuzzy threshold to tune. `keep` lets a caller limit suggestions
+    to the endpoints available on its surface.
     """
     provider, want = _id_shape(endpoint_id)
     if not want:
@@ -1129,11 +1268,11 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3) -> list[str]:
     # credential. On a path that spends money, "did you mean <competitor>?" is provider routing
     # wearing a spellcheck's clothes, which is exactly what treg does not do:
     # treg compares providers side by side and the CALLER chooses.
-    if provider not in cat.provider_meta:
+    if provider != "treg" and provider not in cat.provider_meta:
         return []
     exact, scored = [], []
     for eid, ep in cat.by_id.items():
-        if ep.get("provider") != provider:
+        if ep.get("provider") != provider or not _near_id_usable(ep, cat, keep):
             continue
         _, have = _id_shape(eid)
         if not have:
@@ -1178,6 +1317,12 @@ def _tokens(text: str) -> list[str]:
 # miss allowance apply to the words that matter. Never words that select ("open", "search", "list").
 _STOPWORDS = frozenset("""a an and are as at be by can do does for from how i in is it its me my
     of on or that the this to was what when where which who will with you your""".split())
+
+
+def content_words(text: str) -> list[str]:
+    """The distinct words of `text` that search would score, in order: no function words, no
+    single letters. Each one costs search a pass over the catalog."""
+    return list(dict.fromkeys(t for t in _tokens(text) if t not in _STOPWORDS and len(t) > 1))
 
 
 def _haystacks(ep: dict, cat: Catalog) -> list[tuple[int, str]]:
@@ -1526,6 +1671,21 @@ def score_extra(query: str, cat: Catalog,
     return out
 
 
+def matches_every_word(query: str, ep: dict, cat: Catalog) -> bool:
+    """Whether `ep`'s searched fields hold every word `search` scores for `query`, matched as
+    `search` matches them (word starts, aliases). `search` itself admits a row that misses one
+    word in three."""
+    raw = _tokens(query)
+    tokens = [t for t in raw if t not in _STOPWORDS and len(t) > 1] or raw
+    if not tokens:
+        return False
+    short = _short_provider_names(cat)
+    fields = [_padded(text) for _, text in _haystacks(ep, cat)]
+    return all(any(v in text for text in fields
+                   for v in _needles([tok, *cat.aliases.get(tok, ())], whole=tok in short))
+               for tok in tokens)
+
+
 def merge_by_score(primary: list[tuple[dict, float]], extra: list[tuple[dict, float]]) -> list[tuple[dict, float]]:
     """Merge a second ranked list into the first by descending score. On a tie the primary (catalog)
     rows stay first: a hub tool gets no boost."""
@@ -1678,19 +1838,20 @@ def rerank(rows: list[tuple[dict, float]], stats: dict[str, dict],
     is a number nobody can predict or argue with. Unmeasured sits ABOVE measured-poor and below
     measured-good — a new endpoint is an unknown, not a suspect.
     """
-    def bucket(ep: dict) -> int:
-        rate = (stats.get(ep["id"]) or {}).get("ok_rate")
-        if rate is None:
-            return 1        # no evidence either way (or too few samples to publish one)
-        # `ok_rate` is computed from DECIDED samples only (4xx excluded as the caller's fault), so a
-        # 0 here means the provider failed every call that was its to answer.
-        if rate == 0:
-            return 3
-        return 0 if rate >= 0.9 else 2
+    from ...config import get_settings
+    tiers = get_settings().ranking_tier_map
+
+    def callable_(ep: dict) -> bool:
+        return cat.platform_eligible(ep) if cat else True
+
+    def quality(ep: dict) -> int:
+        tier = tiers.get(ep.get("capability") or "", {}).get(ep.get("provider") or "")
+        return 0 if tier == "good" else 2 if tier == "bad" else 1
 
     def price(ep: dict) -> float:
-        cost = (cat.cost_view(ep.get("cost"), ep.get("provider")) if cat else ep.get("cost")) or {}
-        usd = cost.get("usd")
+        cost = cat.cost_view(ep.get("cost"), ep.get("provider")) if cat else ep.get("cost")
+        usd = cat.advertised_usd(cost) if cat else None
+        usd = usd if usd is not None else (cost or {}).get("usd")
         return float(usd) if isinstance(usd, (int, float)) else float("inf")
 
     # Evidence outranks curation — a core row that has never once answered is not the better
@@ -1699,8 +1860,35 @@ def rerank(rows: list[tuple[dict, float]], stats: dict[str, dict],
     # over the curated answer trades relevance for change: "tiktok comments" would lead with
     # douyin danmaku because it is cheap.
     return sorted(rows, key=lambda row: (
-        -row[1], bucket(row[0]), row[0]["tier"] != "core", price(row[0]),
-        not row[0]["verified"], row[0]["id"]))
+        -row[1], not callable_(row[0]), quality(row[0]), reliability_band(stats.get(row[0]["id"])),
+        row[0]["tier"] != "core", price(row[0]), not row[0]["verified"], row[0]["id"]))
+
+
+def reliability_band(observed: dict | None) -> int:
+    rate = (observed or {}).get("ok_rate")
+    if rate is None:
+        return 2
+    if rate == 0:
+        return 5
+    n = (observed or {}).get("decided") or (observed or {}).get("samples") or 0
+    low, high = _wilson(rate, n)
+    if low >= 0.9:
+        return 0
+    if low >= 0.8:
+        return 1
+    if high >= 0.8:
+        return 2
+    return 3 if rate >= 0.6 else 4
+
+
+def _wilson(rate: float, n: int, z: float = 1.96) -> tuple[float, float]:
+    if n <= 0:
+        return rate, rate
+    centre = rate + z * z / (2 * n)
+    margin = z * math.sqrt(rate * (1 - rate) / n + z * z / (4 * n * n))
+    scale = 1 + z * z / n
+    return (centre - margin) / scale, (centre + margin) / scale
+
 
 
 def _placeholder(spec: dict):
@@ -1709,7 +1897,8 @@ def _placeholder(spec: dict):
         # Keep structured examples structured until the wire encoder sees them: str() here would
         # give Python repr (`['US']`, `True`) before the JSON/comma metadata could choose.
         return example
-    return f"<{spec.get('type') or 'value'}>"
+    declared = spec.get("type")
+    return f"<{declared if isinstance(declared, str) and declared else 'value'}>"
 
 
 def wire_value(value) -> str:
@@ -1782,6 +1971,57 @@ def unflatten_dotted(flat: dict) -> dict:
     return nested
 
 
+@dataclass(frozen=True)
+class CallTemplateParts:
+    method: str
+    authorization_method: str
+    path_params: dict
+    query_params: dict
+    body: Any
+    body_type: str | None
+    files: dict
+
+
+def call_template_parts(
+    ep: dict, your_values: dict | None = None, *, merge_path_params: bool = False,
+) -> CallTemplateParts:
+    inp = ep.get("input") or {}
+    test = ep.get("test_request") or {}
+    methods = tuple(ep.get("authorization_methods") or ())
+    auth = str(ep.get("authorization_method") or (methods[0] if methods else ""))
+    path_params = _required_examples(inp.get("pathParams"), auth) | (test.get("pathParams") or {})
+    query_params = _required_examples(inp.get("queryParams"), auth) | (test.get("queryParams") or {})
+    if merge_path_params:
+        path_params, query_params = {}, path_params | query_params
+
+    body = test.get("body")
+    if body is None:
+        body = _required_examples(inp.get("body"), auth) or None
+    if your_values:
+        body_values = {}
+        slots = {
+            "pathParams": query_params if merge_path_params else path_params,
+            "queryParams": query_params,
+            "body": body_values,
+        }
+        for dotted, value in your_values.items():
+            slot, _, name = dotted.partition(".")
+            if slot in slots:
+                slots[slot][name] = value
+        if body_values:
+            body = {**(body or {}), **body_values}
+
+    return CallTemplateParts(
+        method=ep["method"],
+        authorization_method=auth if len(methods) <= 1 else "",
+        path_params=path_params,
+        query_params=query_params,
+        body=body,
+        body_type=test.get("bodyType") or inp.get("bodyType"),
+        files=test.get("files") or {},
+    )
+
+
 def call_template(ep: dict) -> str:
     """A paste-ready `treg call …` line for this endpoint.
 
@@ -1792,25 +2032,16 @@ def call_template(ep: dict) -> str:
     tool (the server walks the marketplace credential ladder), and path `{placeholders}` ride as
     `--query` params the server substitutes — so the line is copy-paste-true for everyone.
     """
-    inp = ep.get("input") or {}
-    test = ep.get("test_request") or {}
-    authorization_methods = tuple(ep.get("authorization_methods") or ())
-    authorization_method = str(ep.get("authorization_method") or "")
-    if not authorization_method and authorization_methods:
-        authorization_method = authorization_methods[0]
-
+    template = call_template_parts(ep)
     parts = ["treg call", ep["id"]]
-    if ep["method"] != "GET":
-        parts += ["--method", ep["method"]]
-    # A static catalog template cannot know which grants this team already connected. Let the
-    # resolver choose the sole existing grant, or the ordered default when both/none exist. A
-    # single-method endpoint stays explicit because there is no alternate route to suppress.
-    if authorization_method and len(authorization_methods) <= 1:
-        parts += ["--authorization-method", authorization_method]
+    if template.method != "GET":
+        parts += ["--method", template.method]
+    if template.authorization_method:
+        parts += ["--authorization-method", template.authorization_method]
     # Path params first (the server folds them into the path), then query params proper.
-    for name, value in {**_required_examples(inp.get("pathParams"), authorization_method), **(test.get("pathParams") or {})}.items():
+    for name, value in template.path_params.items():
         parts += ["--query", shlex.quote(f"{name}={wire_value(value)}")]
-    for name, value in {**_required_examples(inp.get("queryParams"), authorization_method), **(test.get("queryParams") or {})}.items():
+    for name, value in template.query_params.items():
         for encoded in query_values(ep, name, value):
             # Quote the COMPLETE argv token, not just its value. `name=['US']` lost its inner
             # quotes after shell parsing and became either an unmatched glob (zsh) or `[US]`;
@@ -1818,8 +2049,7 @@ def call_template(ep: dict) -> str:
             # same request the structured MCP path sends.
             parts += ["--query", shlex.quote(f"{name}={encoded}")]
 
-    body = test.get("body") if test.get("body") is not None else (
-        _required_examples(inp.get("body"), authorization_method) or None)
+    body = template.body
     # `is not None`, not truthiness: `body: {}` is a real stored test request — a POST that takes no
     # arguments but still requires a JSON body — and dropping `--data '{}'` from the line hands the
     # reader a command that differs from the one that was tested, on handlers that reject an empty
@@ -1827,7 +2057,7 @@ def call_template(ep: dict) -> str:
     # treg can faithfully relay a caller-supplied GET body, but generated shell commands never add
     # one: too many clients/proxies silently discard it. The stored test request can still preserve
     # the provider's unusual verification contract without printing a misleading paste-ready line.
-    if body is not None and ep["method"] != "GET":
+    if body is not None and template.method != "GET":
         # Catalog schemas flatten nested JSON as dotted keys (`params.domain`). MCP callers
         # nest the object themselves; the paste-ready command must do the same expansion so
         # `--data` is a valid wire body rather than a flat object Serpstat (and JSON-RPC)
@@ -1837,6 +2067,25 @@ def call_template(ep: dict) -> str:
         parts += ["--data", shlex.quote(json.dumps(
             body, separators=(",", ":"), ensure_ascii=False))]
     return " ".join(parts)
+
+
+def provider_auth_hint(ep: dict) -> str:
+    if ep.get("platform_auth") == "anonymous":
+        return "no provider key required"
+    return "key injected server-side"
+
+
+def overflow_billing_hint(provider: str, fields: dict) -> str | None:
+    via = fields.get("overflow_via")
+    price = fields.get("overflow_price_usd")
+    unit = fields.get("overflow_price_unit")
+    if not via or price is None or not unit:
+        return None
+    return (
+        f"when treg's own {provider} account is out this may be served through the "
+        f"overflow relay ({via}) and bill ${price:g} per {unit} instead "
+        "of the direct price; the answer says so (X-Treg-Served-Via / served_via)"
+    )
 
 
 def _input_hint(ep: dict) -> str:
@@ -1876,20 +2125,20 @@ def tool_examples(service: str) -> list[dict]:
     return out
 
 
-_HEADLINE: tuple[Catalog, tuple[str, int]] | None = None
+_HEADLINE: tuple[Catalog, tuple[str, str]] | None = None
 
 
-def headline_counts(cat: Catalog) -> tuple[str, int]:
+def headline_counts(cat: Catalog) -> tuple[str, str]:
     """The two numbers every agent-facing surface quotes, taken from the loaded catalog instead of
-    typed by hand: direct (non-routed) endpoints rounded DOWN to the hundred with a trailing "+",
-    and the providers behind them. Six hand-written copies once disagreed with each other and the
-    smallest undersold the catalog by six hundred endpoints; generated, the number cannot drift."""
+    typed by hand: direct (non-routed) endpoints rounded DOWN to the hundred and the providers
+    behind them rounded DOWN to the ten, each with a trailing "+". Rounded down, a copy generated
+    earlier still tells the truth while the catalog grows."""
     global _HEADLINE
     if _HEADLINE is not None and _HEADLINE[0] is cat:
         return _HEADLINE[1]
     direct = [e for e in cat.by_id.values() if e.get("kind") != "routed"]
     providers = {e.get("provider") for e in direct if e.get("provider")}
-    counts = f"{len(direct) // 100 * 100:,}+", len(providers)
+    counts = f"{len(direct) // 100 * 100:,}+", f"{len(providers) // 10 * 10:,}+"
     _HEADLINE = cat, counts
     return counts
 

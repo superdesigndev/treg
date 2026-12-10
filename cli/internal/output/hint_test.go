@@ -67,3 +67,20 @@ func TestEveryInvitationPrintsTheRegistryTextWhenSent(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownInvitationIsIgnored(t *testing.T) {
+	h := http.Header{}
+	h.Set("X-Treg-Call-Id", "c_1")
+	h.Set("X-Treg-Hint", "compare")
+	h.Set("X-Treg-Hint-Text", "legacy invitation")
+	r := &api.Response{Status: 200, Header: h, Body: []byte(`{}`)}
+	var errOut bytes.Buffer
+	(&Printer{Err: &errOut}).hintLine(r)
+	if errOut.Len() != 0 {
+		t.Errorf("unexpected invitation: %q", errOut.String())
+	}
+	env := envelope(r, "application/json")
+	if env.Treg.Value("hint") != nil || env.Treg.Value("hint_text") != nil {
+		t.Error("unknown invitation in JSON envelope")
+	}
+}

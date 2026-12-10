@@ -74,8 +74,8 @@ def _enforced(bucket: str) -> bool:
 def unknown_enforced_names() -> list[str]:
     """Listed names that are no bucket this build declares a rate for (a deployment's own
     `CapacityPolicy` rows may still declare one), for a startup warning."""
-    from .policy import _ENDPOINT_RATE_LIMITS, _RATE_LIMITS
-    return sorted(enforced_names() - {*_RATE_LIMITS, *_ENDPOINT_RATE_LIMITS})
+    from .policy import _ENDPOINT_RATE_FAMILIES, _ENDPOINT_RATE_LIMITS, _RATE_LIMITS
+    return sorted(enforced_names() - {*_RATE_LIMITS, *_ENDPOINT_RATE_LIMITS, *_ENDPOINT_RATE_FAMILIES})
 
 
 async def observe(provider: str, bucket: tuple[str, int, float] | None) -> Seen | None:

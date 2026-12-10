@@ -5,10 +5,15 @@ A caller whose client gave up on a long route reads the answer it paid for throu
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from httpx import AsyncClient
+from sqlmodel import select
 
 from treg import audit
 from treg.application.call import service as call_service
+from treg.infra.db import session_maker
+from treg.models import CallRecord
 
 from test_marketplace_call import platform_on  # noqa: F401
 from test_routing import ROUTED, _relay_by_provider, enrichment_on  # noqa: F401
@@ -35,3 +40,23 @@ async def test_a_routed_call_result_names_its_child_calls(clients: AsyncClient, 
     # Each child is readable through the same endpoint.
     child = await clients.get(f"/calls/{kids[1]['call_ref']}/result")
     assert child.status_code == 200 and child.json()["endpoint_id"] == r.json()["_treg"]["served_by"]
+
+
+async def test_a_routed_call_result_lists_only_children_written_during_its_run(
+        clients: AsyncClient, enrichment_on, monkeypatch):
+    """The children are read within the parent's run, so a row bearing the parent's prefix from
+    long before it started is not one of them."""
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tomba": [(200, {"data": {"email": "ada@example.com"}})]}, []))
+    r = await clients.post(f"/call/{ROUTED}", json={"full_name": "Ada Example", "domain": "example.com"})
+    assert r.status_code == 200, r.text
+    await audit.drain()
+    ref = r.headers["X-Treg-Call-Id"]
+    async with session_maker() as db:
+        parent = (await db.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+        db.add(CallRecord(org_id=parent.org_id, user_email=parent.user_email, tool_name="x",
+                          method="GET", path="/", status_code=200, call_ref=f"{ref}:r9",
+                          created_at=parent.created_at - timedelta(minutes=30)))
+        await db.commit()
+    kids = (await clients.get(f"/calls/{ref}/result")).json()["children"]
+    assert [k["call_ref"] for k in kids] == [f"{ref}:r0"]

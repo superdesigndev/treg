@@ -18,11 +18,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `GET /agentpay/credit` shows a wallet its credit and recent payments. Revision `0106` is a
   rollback floor (see the deploy guide).
 
+- **`X-Treg-Route-Verify: strict` on the email and phone finds.** An opt-in value: a hit the check
+  calls `invalid` (a phone: `dead`) is not returned. The next providers are asked, for at most two
+  more such hits, and the call is a miss when none passes. Each find and each check is billed at its
+  own price inside `X-Treg-Route-Max-Cost`. Without it nothing changes.
+
+- **`X-Treg-Route-Verify: name` on the phone find.** An opt-in value: a +1 number on
+  record under another name is not returned, and the next providers are asked as under
+  `strict`. Each find and each check (TrestleIQ, and a name lookup when you sent no `full_name`) is
+  billed at its own price inside `X-Treg-Route-Max-Cost`. Without it nothing changes.
+
 - **`X-Treg-Route-Confirm` on `treg.people.email.find`.** An opt-in header: a hit counts only once
   a second provider returns the same address, so one provider's wrong guess no longer comes back
   alone. Each extra attempt is billed at its own price inside `X-Treg-Route-Max-Cost`. The first
   address is returned either way, with `_treg.confirmation` and `X-Treg-Route-Confirmed` saying
   whether another provider agreed. Without the header nothing changes.
+
+- **`X-Treg-Route-Domain-Match: strict` on `treg.people.email.find`.** An opt-in header: when you
+  sent a `domain`, a hit at another mail domain no longer ends the call. The next providers are
+  asked, each billed at its own price inside `X-Treg-Route-Max-Cost`, for at most two more
+  off-domain hits; the first on-domain hit wins, else the first off-domain answer comes back as
+  `weak` with `_treg.domain_match: false`. Without the header nothing changes.
 
 - **`X-Treg-Route-Decisive` on `treg.people.email.verify`.** An opt-in header: an answer counts only
   when it says `valid` or `invalid`. Unknown, catch-all or risky sends the check on to at most two

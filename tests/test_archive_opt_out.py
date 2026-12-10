@@ -14,8 +14,9 @@ from conftest import verified_signup, accept_with_code
 from treg import archive, archive_bodies, audit, bootstrap
 from treg.application import archive_erasure
 from treg.application.call import service as call_service
+from treg.domain.governance import teams
 from treg.infra.db import session_maker
-from treg.models import ArchiveEndpointStat, ArchiveKeyOrg, ArchiveSnapshot, Org
+from treg.models import ArchiveEndpointStat, ArchiveKeyOrg, ArchiveSnapshot, CallComparison, Org
 from tests.fake_object_store import MemoryObjectStore
 from tests.test_archive import (  # noqa: F401 - fixtures
     EP, OWN, PLAT, _own_key, _rows, _spend_entries, _vendor_says, own_key_serve, platform_on, serve,
@@ -50,6 +51,35 @@ async def _record_own_answer(org_id: int, body: bytes, question: str = "aweme_id
         url=f"https://api.tikhub.io/x?{question}", caller_body=b"", headers={},
         status_code=200, media_type="application/json", body=body,
         origin_org_id=org_id, scope=f"org:{org_id}")
+
+
+@pytest.mark.parametrize("delete_team", [False, True], ids=["archive", "team"])
+async def test_erasure_removes_only_the_teams_historical_comparisons(clients, delete_team):
+    org_id = await _org_id(clients)
+    other = await clients.post("/orgs", json={"name": "Other comparison team"})
+    assert other.status_code == 200, other.text
+    other_id = other.json()["org_id"]
+    pairs = [(org_id, status) for status in ("pending", "ready", "failed", "decided")]
+    pairs.append((other_id, "ready"))
+    async with session_maker() as db:
+        db.add_all([
+            CallComparison(
+                org_id=team, user_email="reviewer@example.test", call_ref=f"{team}-{status}",
+                capability="web.search", a_endpoint="vendor-a.web.search", a_provider="vendor-a",
+                b_provider="vendor-b", status=status,
+            ) for team, status in pairs
+        ])
+        await db.commit()
+    if delete_team:
+        async with session_maker() as db:
+            await teams.cascade_delete_org(await db.get(Org, org_id), db)
+            await db.commit()
+    else:
+        await _opt_out(clients, org_id)
+        await archive_erasure.erase_org(org_id)
+    async with session_maker() as db:
+        assert (await db.get(Org, org_id) is None) is delete_team
+        assert (await db.execute(select(CallComparison.org_id))).scalars().all() == [other_id]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -353,13 +383,6 @@ async def test_the_worker_command_erases_one_opted_out_team(clients: AsyncClient
     await archive.drain()
     org_id = await _org_id(clients)
     monkeypatch.setattr(worker, "_need_server", lambda: None)
-    # The command's startup check refuses a Postgres database without TREG_SECRET_KEY, which the
-    # CI Postgres job does not set; the check is the server's, not this command's, to test.
-    import treg.infra.db as infra_db
-
-    async def verified():
-        return None
-    monkeypatch.setattr(infra_db, "verify_db", verified)
     import argparse
     assert await worker._admin_erase_archive(argparse.Namespace(org=org_id)) == 1   # still in
     assert "still in the archive" in capsys.readouterr().out
@@ -395,11 +418,6 @@ async def test_a_dry_run_counts_what_would_go_and_deletes_nothing(
     from treg import worker
     import argparse
     import json
-    import treg.infra.db as infra_db
-
-    async def verified():
-        return None
-    monkeypatch.setattr(infra_db, "verify_db", verified)
     assert await worker._admin_erase_archive(argparse.Namespace(org=org_id, dry_run=True)) == 0
     assert json.loads(capsys.readouterr().out) == expected
     keys, _ = await _rows()

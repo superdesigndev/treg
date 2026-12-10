@@ -1,0 +1,9 @@
+{
+  "name": "@superdesigndev/treg",
+  "version": "0.33.4",
+  "description": "Access 4000+ live data & tools across enrichment, social, SEO, ads, scraping, image and video generation. 0% markup, Pay per call.",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Superdesign Dev Pty Ltd",
+  "homepage": "https://treg.to",
+  "repository": "github:superdesigndev/treg"
+}

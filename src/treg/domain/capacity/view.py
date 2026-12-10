@@ -15,8 +15,10 @@ from sqlalchemy import select
 from ...infra.db import session_maker
 from ...models import Ephemeral
 from ...timeutil import utcnow_naive
+from .collectors import account_key
 from .marks import LOCK_NS, Lock, lock_key
-from .policy import _CONCURRENCY, _ENDPOINT_CONCURRENCY, _ENDPOINT_RATE_LIMITS, _RATE_LIMITS, LatestState
+from .policy import (
+    _CONCURRENCY, _ENDPOINT_CONCURRENCY, _ENDPOINT_RATE_FAMILIES, _ENDPOINT_RATE_LIMITS, _RATE_LIMITS, LatestState)
 from .sweep import STATE_NS, state_key
 
 TTL_S = 60.0
@@ -25,7 +27,7 @@ TTL_S = 60.0
 class LatestStateView:
     def __init__(self, ttl_s: float = TTL_S) -> None:
         self._ttl = ttl_s
-        self._loaded_at = -1.0
+        self._loaded_at = float("-inf")
         self._states: dict[str, LatestState] = {}
         self._locks: dict[str, Lock] = {}
 
@@ -41,9 +43,10 @@ class LatestStateView:
         self._loaded_at = time.monotonic()
         return self._states
 
-    def get(self, provider: str) -> LatestState | None:
-        """The sweep's state; call `load()` first. Sync and I/O-free on purpose (resolve.py rule)."""
-        return self._states.get(state_key(provider))
+    def get(self, provider: str, slot: str | None = None) -> LatestState | None:
+        """The sweep's state of one account (`slot` None is the primary); call `load()` first. Sync
+        and I/O-free on purpose (resolve.py rule)."""
+        return self._states.get(state_key(account_key(provider, slot)))
 
     def locks(self, provider: str, endpoint_id: str | None = None,
               slot: str | None = None, *, metered: bool = True) -> list[Lock]:
@@ -66,22 +69,32 @@ class LatestStateView:
     def exhausted_until(self, provider: str, endpoint_id: str | None = None, slot: str | None = None,
                         *, metered: bool = True):
         """When this call serves again per whichever source refuses it now, else None. The sweep
-        reads only the provider's own account, so it never speaks for a further one, and only its
-        balance, so it never speaks for a free route."""
+        reads only an account's balance, so it never speaks for a free route."""
         lock = self.active_lock(provider, endpoint_id, slot, metered=metered)
         if lock is not None:
             return lock.until
-        state = self._states.get(state_key(provider)) if slot is None and metered else None
+        state = self.get(provider, slot) if metered else None
         return state.exhausted_until if state and state.is_exhausted() else None
+
+    def is_low(self, provider: str, slot: str | None = None, *, metered: bool = True) -> bool:
+        """The sweep read this account below its provider's drain mark (`policy._DRAIN_BELOW`)."""
+        state = self.get(provider, slot) if metered else None
+        return state is not None and state.health == "low"
 
     def rate_bucket(self, provider: str, endpoint_id: str | None,
                     slot: str | None = None) -> tuple[str, int, float] | None:
         """(bucket key, limit, window_s) smoothing this platform call, or None when unknown. An
-        endpoint with its own allowance (`_ENDPOINT_RATE_LIMITS`) is its own bucket; every other
-        endpoint shares the provider's. Each further treg-owned account (`slot`) has its own
+        endpoint with its own allowance (`_ENDPOINT_RATE_LIMITS`) is its own bucket, endpoints that
+        share one (`_ENDPOINT_RATE_FAMILIES`) are one bucket, and every other endpoint shares the
+        provider's. Each further treg-owned account (`slot`) has its own
         allowance, so its own bucket. Sync, I/O-free."""
         pair = _pair(_ENDPOINT_RATE_LIMITS.get(endpoint_id or ""))
         key = endpoint_id
+        if not pair:
+            for family, row in _ENDPOINT_RATE_FAMILIES.items():
+                if endpoint_id in row["endpoints"]:
+                    pair, key = _pair(row), family
+                    break
         if not pair:
             pair, key = self.rate_limit(provider), provider
         if not pair:
@@ -95,21 +108,24 @@ class LatestStateView:
         return _pair((state.rate_limit if state and state.rate_limit else None)
                      or _RATE_LIMITS.get(provider))
 
-    def concurrency(self, provider: str) -> int:
-        """Calls in progress the provider allows on its platform key, or 0 when unknown (no gate)."""
-        return _CONCURRENCY.get(provider, 0)
+    def concurrency(self, provider: str, slot: str | None = None) -> int:
+        """Calls in progress this treg-owned account allows, or 0 when unknown (no gate): what the
+        account reported to the sweep, else the declared default. Sync, I/O-free."""
+        state = self.get(provider, slot)
+        return (state.current_concurrency() if state else None) or _CONCURRENCY.get(provider, 0)
 
-    def concurrency_pool(self, provider: str, endpoint_id: str | None) -> tuple[str, int]:
+    def concurrency_pool(self, provider: str, endpoint_id: str | None,
+                         slot: str | None = None) -> tuple[str, int]:
         """(places key, calls in progress allowed) for this platform call; the limit is 0 when
         unknown (no gate). An endpoint family with its own allowance (`_ENDPOINT_CONCURRENCY`) has
         its own places; every other endpoint shares the provider's. Sync, I/O-free."""
         for family, row in _ENDPOINT_CONCURRENCY.items():
             if endpoint_id in row["endpoints"]:
                 return family, int(row["limit"])
-        return provider, self.concurrency(provider)
+        return provider, self.concurrency(provider, slot)
 
     def invalidate(self) -> None:
-        self._loaded_at = -1.0
+        self._loaded_at = float("-inf")
 
 
 def _pair(rl: dict | None) -> tuple[int, float] | None:
