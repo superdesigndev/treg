@@ -1,14 +1,14 @@
 # PeekPanda public REST API v1 listing for treg.
 # Every authenticated call counts 1 toward the subscriber's daily API + MCP allowance
-# (Peek: $59/mo for 30 calls/day = 900 calls/30-day month -> $0.0656/call;
-# Panda: $99/mo for 1,000 calls/day = 30,000 calls/30-day month -> $0.0033/call).
+# (Peek: $59/mo for 300 calls/day = 9,000 calls/30-day month -> $0.0066/call;
+# Panda: $99/mo for 2,500 calls/day = 75,000 calls/30-day month -> $0.0013/call).
 # Empty search results and 404 misses after auth still count 1 daily call.
 provider: peekpanda
 source:
   docs: https://peekpanda.com/docs/api-reference
   openapi: null
-  curated: '2026-12-09'
-limits: "60 read requests/minute and 10 write requests/minute per key; daily API + MCP call cap is 30/day on Peek ($59/mo) and 1,000/day on Panda ($99/mo), reset at 00:00 UTC."
+  curated: '2026-12-10'
+limits: "60 read requests/minute and 10 write requests/minute per account owner; daily API + MCP call cap is 300/day on Peek ($59/mo) and 2,500/day on Panda ($99/mo), reset at 00:00 UTC."
 pricing_url: https://peekpanda.com/pricing
 proposed_capabilities:
   app-store.app.detail: "One app on Apple's App Store"
@@ -26,8 +26,8 @@ proposed_capabilities:
   ads.market.intelligence: "Get paid-ad market intelligence with top advertisers, survival curves, longevity, and cadence"
   ugc.viral_posts.search: "Search curated viral short-form posts across TikTok, Instagram, Threads, and YouTube"
 defaults:
-  provenance: {source: docs, source_url: 'https://peekpanda.com/pricing', checked: '2026-12-09', confidence: documented}
-  price: {value: '0.0656', currency: USD, per: 1, unit: call, note: "entry Peek subscription ($59/mo, daily cap of 30); Panda ($99/mo) raises the daily cap to 1,000 ($0.0033 each)"}
+  provenance: {source: docs, source_url: 'https://peekpanda.com/pricing', checked: '2026-12-10', confidence: documented}
+  price: {value: '0.0066', currency: USD, per: 1, unit: call, note: "entry Peek subscription ($59/mo, daily cap of 300); Panda ($99/mo) raises the daily cap to 2,500 ($0.0013 each)"}
   bill: {miss: charged}
 endpoints:
   - id: peekpanda.app-store.search.apps
