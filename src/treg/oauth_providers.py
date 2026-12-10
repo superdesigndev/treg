@@ -2198,16 +2198,16 @@ PIAPI = OAuthProvider(
 
 HEROGPU = OAuthProvider(
     service="herogpu",
-    display_name="HeroGPU",
+    display_name="Herogpu",
     auth_kind="key",
     token_label="API key",
-    token_placeholder="your HeroGPU API key",
+    token_placeholder="your Herogpu API key",
     token_header="x-api-key",
     token_format="{secret}",
     setup_url="https://platform.herogpu.com/dashboard",
-    setup_action_label="Get your HeroGPU API key",
+    setup_action_label="Get your Herogpu API key",
     setup_steps=(
-        "Sign in to the HeroGPU dashboard and open API Keys.",
+        "Sign in to the Herogpu dashboard and open API Keys.",
         "Copy your API key.",
     ),
     setup_note="Decisions and video are billed by token, speech by the second of audio; the batch list probe is free.",

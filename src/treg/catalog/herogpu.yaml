@@ -21,7 +21,7 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: d1.2}
-    name: "HeroGPU: d1.2 (System One)"
+    name: "Herogpu: d1.2 (System One)"
     summary: "Answer named yes/no (`noul`), multiple-choice (`choice`) and rubric (`score`) questions about a text or JSON state with LiquidAI's d1.2 decision model, each with probabilities. A judge, never a writer."
     input:
       body:
@@ -46,8 +46,8 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: zlm-v1-iab-classify-edge}
-    name: "HeroGPU: zlm-v1-iab-classify-edge (System One)"
-    summary: "Answer yes/no, multiple-choice and rubric questions about content against the IAB Content 2.2 and Audience 1.1 taxonomies with HeroGPU's ZLM IAB classifier, each with probabilities."
+    name: "Herogpu: zlm-v1-iab-classify-edge (System One)"
+    summary: "Answer yes/no, multiple-choice and rubric questions about content against the IAB Content 2.2 and Audience 1.1 taxonomies with Herogpu's ZLM IAB classifier, each with probabilities."
     input:
       body:
         model: {type: string, required: true, enum: [zlm-v1-iab-classify-edge], example: zlm-v1-iab-classify-edge}
@@ -70,8 +70,8 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: zlm-v1-iab-domain-classifier}
-    name: "HeroGPU: zlm-v1-iab-domain-classifier (System One)"
-    summary: "Answer IAB category questions about a website, from its domain or URL, with HeroGPU's ZLM domain classifier, each with probabilities."
+    name: "Herogpu: zlm-v1-iab-domain-classifier (System One)"
+    summary: "Answer IAB category questions about a website, from its domain or URL, with Herogpu's ZLM domain classifier, each with probabilities."
     input:
       body:
         model: {type: string, required: true, enum: [zlm-v1-iab-domain-classifier], example: zlm-v1-iab-domain-classifier}
@@ -94,8 +94,8 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: zlm-v2-iab-classify-edge-enriched}
-    name: "HeroGPU: zlm-v2-iab-classify-edge-enriched (System One)"
-    summary: "Answer IAB category, brand-safety and commercial-intent questions about content in one request with HeroGPU's enriched ZLM IAB classifier, each with probabilities."
+    name: "Herogpu: zlm-v2-iab-classify-edge-enriched (System One)"
+    summary: "Answer IAB category, brand-safety and commercial-intent questions about content in one request with Herogpu's enriched ZLM IAB classifier, each with probabilities."
     input:
       body:
         model: {type: string, required: true, enum: [zlm-v2-iab-classify-edge-enriched], example: zlm-v2-iab-classify-edge-enriched}
@@ -118,8 +118,8 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: zlm-v1-moderation-edge}
-    name: "HeroGPU: zlm-v1-moderation-edge (System One)"
-    summary: "Answer moderation questions about text with HeroGPU's ZLM moderation classifier: is it unsafe, which of the 13 OpenAI moderation categories applies, how severe, each with probabilities."
+    name: "Herogpu: zlm-v1-moderation-edge (System One)"
+    summary: "Answer moderation questions about text with Herogpu's ZLM moderation classifier: is it unsafe, which of the 13 OpenAI moderation categories applies, how severe, each with probabilities."
     input:
       body:
         model: {type: string, required: true, enum: [zlm-v1-moderation-edge], example: zlm-v1-moderation-edge}
@@ -142,7 +142,7 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: llama-guard-4-12b}
-    name: "HeroGPU: llama-guard-4-12b (System One)"
+    name: "Herogpu: llama-guard-4-12b (System One)"
     summary: "Answer moderation questions about text with Meta's Llama Guard 4 12B: the probability of an unsafe verdict and the moderation categories it names."
     input:
       body:
@@ -167,7 +167,7 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: deberta-v3-small}
-    name: "HeroGPU: deberta-v3-small (System One)"
+    name: "Herogpu: deberta-v3-small (System One)"
     summary: "Answer yes/no, multiple-choice and rubric questions about text against criteria you supply by zero-shot classification with deberta-v3-small, each with probabilities."
     input:
       body:
@@ -191,7 +191,7 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: gliner2.5-decide-v1}
-    name: "HeroGPU: gliner2.5-decide-v1 (System One)"
+    name: "Herogpu: gliner2.5-decide-v1 (System One)"
     summary: "Answer routing, intent and handoff questions about text against criteria you supply with Fastino's GLiNER2.5 Decide, each with probabilities."
     input:
       body:
@@ -215,7 +215,7 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: gliner2.5-base-v1}
-    name: "HeroGPU: gliner2.5-base-v1 (System One)"
+    name: "Herogpu: gliner2.5-base-v1 (System One)"
     summary: "Answer classification questions about English text against criteria you supply with Fastino's GLiNER2.5 Base, each with probabilities."
     input:
       body:
@@ -239,7 +239,7 @@ endpoints:
     method: POST
     path: /systemone
     platform_request: {body.model: gliner2.5-multi-v1}
-    name: "HeroGPU: gliner2.5-multi-v1 (System One)"
+    name: "Herogpu: gliner2.5-multi-v1 (System One)"
     summary: "Answer classification questions about text in languages other than English against criteria you supply with Fastino's GLiNER2.5 Multi, each with probabilities."
     input:
       body:
@@ -263,8 +263,8 @@ endpoints:
     method: POST
     path: /audio/speech
     platform_request: {body.model: chatterbox-nano}
-    name: "HeroGPU: Chatterbox Nano text to speech"
-    summary: "Speak up to 2,000 characters of English text in the built-in voice with Resemble AI's Chatterbox Nano on HeroGPU; the answer is the audio file itself."
+    name: "Herogpu: Chatterbox Nano text to speech"
+    summary: "Speak up to 2,000 characters of English text in the built-in voice with Resemble AI's Chatterbox Nano on Herogpu; the answer is the audio file itself."
     input:
       body:
         model: {type: string, required: true, enum: [chatterbox-nano], example: chatterbox-nano}
@@ -288,8 +288,8 @@ endpoints:
     method: POST
     path: /audio/speech
     platform_request: {body.model: chatterbox}
-    name: "HeroGPU: Chatterbox text to speech"
-    summary: "Speak up to 2,000 characters of English text in the built-in voice with Resemble AI's Chatterbox on HeroGPU; the answer is the audio file itself."
+    name: "Herogpu: Chatterbox text to speech"
+    summary: "Speak up to 2,000 characters of English text in the built-in voice with Resemble AI's Chatterbox on Herogpu; the answer is the audio file itself."
     input:
       body:
         model: {type: string, required: true, enum: [chatterbox], example: chatterbox}
@@ -313,8 +313,8 @@ endpoints:
     method: POST
     path: /chat/completions
     platform_request: {body.model: qwen3.6-35b-a3b}
-    name: "HeroGPU: Qwen3.6 35B A3B (video understanding)"
-    summary: "Answer a prompt about a video at a public https URL with Alibaba's Qwen3.6 35B A3B on HeroGPU's OpenAI-compatible chat API; the answer is text."
+    name: "Herogpu: Qwen3.6 35B A3B (video understanding)"
+    summary: "Answer a prompt about a video at a public https URL with Alibaba's Qwen3.6 35B A3B on Herogpu's OpenAI-compatible chat API; the answer is text."
     input:
       body:
         model: {type: string, required: true, enum: [qwen3.6-35b-a3b], example: qwen3.6-35b-a3b}
