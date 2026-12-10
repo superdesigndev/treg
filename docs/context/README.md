@@ -73,3 +73,9 @@ covers (frontmatter `sources:`). Regenerate this index with
 | [Provider capacity - knowing what treg's own vendor accounts have left](ops/capacity.md) | shipped | __init__.py, capacity_notice.py, test_capacity_notice.py, collectors.py, … |
 | [Running & deploying the server](ops/deploy.md) | shipped | pyproject.toml, hatch_build.py, build-dashboard.sh, build-web.sh, … |
 
+## Reference
+
+| Fragment | Status | Covers |
+|---|---|---|
+| [ADR 0001 - a private extension may grant a sponsored call](reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md) | reference | — |
+

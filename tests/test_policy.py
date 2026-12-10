@@ -345,3 +345,153 @@ async def test_an_extension_can_defer_credit_past_a_shared_count(clients, monkey
         token = await verified_identity(clients, f"{name}@example.org")
         funded.append(len(await _grants(await _team(clients, token, name))))
     assert funded == [1, 1, 0]
+
+
+SPONSORED = policy.SponsorContext(
+    org_id=2, user_id=1, caller_email="w@agents.treg.local", owner_email="a@gmail.com",
+    org_has_paid=False, org_created_at=None, api_key_id=None, endpoint_id="p.search",
+    provider="p", platform="search", estimate_micro=1_000, client_ip="203.0.113.7", client_asn="64500",
+)
+
+
+async def _grant(ctx):
+    return policy.SponsorGrant(handle=("held", ctx.endpoint_id))
+
+
+async def _done(ctx, grant, outcome):
+    return None
+
+
+def _sponsor_registry(*, opens=lambda endpoint_id: True, admission=_grant, finish=_done) -> policy.PolicyRegistry:
+    registry = policy.PolicyRegistry()
+    registry.on_sponsor(is_sponsored_endpoint=opens, admission=admission, finish=finish)
+    return registry
+
+
+async def test_without_a_sponsor_nothing_is_sponsored_and_admission_refuses():
+    registry = policy.PolicyRegistry()
+    assert registry.offers_sponsored_calls is False
+    assert registry.is_sponsored_endpoint("p.search") is False
+    assert await registry.sponsor_admission(SPONSORED) == policy.SPONSOR_NOT_OFFERED
+    assert policy.SPONSOR_NOT_OFFERED.status == 400
+    await registry.sponsor_finish(SPONSORED, policy.SponsorGrant(), policy.SponsorOutcome.FAILED)
+
+
+async def test_the_handle_a_grant_carries_reaches_finish_unchanged():
+    finished = []
+
+    async def finish(ctx, grant, outcome):
+        finished.append((ctx, grant, outcome))
+    registry = _sponsor_registry(finish=finish)
+    assert registry.offers_sponsored_calls is True
+    grant = await registry.sponsor_admission(SPONSORED)
+    assert grant == policy.SponsorGrant(handle=("held", "p.search"))
+    await registry.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.SERVED)
+    assert finished == [(SPONSORED, grant, policy.SponsorOutcome.SERVED)]
+
+
+@pytest.mark.parametrize("refusal", [
+    policy.SponsorRefusal(429, "Today's free calls are used up.", retry_after_s=3600),
+    policy.SponsorRefusal(400, "Not open for free calls."),
+    policy.SponsorRefusal(503, "Try later.", retry_after_s=0),
+])
+async def test_a_valid_refusal_reaches_the_caller_as_written(refusal):
+    async def refuse(ctx):
+        return refusal
+    assert await _sponsor_registry(admission=refuse).sponsor_admission(SPONSORED) is refusal
+
+
+def test_one_sponsor_per_registry():
+    registry = _sponsor_registry()
+    with pytest.raises(RuntimeError, match="already registered"):
+        registry.on_sponsor(is_sponsored_endpoint=lambda e: True, admission=_raises, finish=_raises)
+
+
+async def _slow_grant(ctx):
+    await asyncio.sleep(1)
+    return policy.SponsorGrant()
+
+
+async def _grants_a_decision(ctx):
+    return policy.CallDecision.ALLOW
+
+
+def _refusing(status, message="no", retry=None):
+    async def refuse(ctx):
+        return policy.SponsorRefusal(status, message, retry)
+    return refuse
+
+
+@pytest.mark.parametrize(("handler", "error"), [
+    (_slow_grant, "TimeoutError"), (_raises, "ValueError"), (_grants_a_decision, "BadOutcome"),
+    (_refusing(403), "BadOutcome"), (_refusing(429, " "), "BadOutcome"), (_refusing(429, retry=-1), "BadOutcome"),
+    (_refusing(429, retry=True), "BadOutcome"), (_refusing(429, retry=1.5), "BadOutcome"),
+])
+async def test_a_failing_admission_refuses_with_503_never_grants(monkeypatch, caplog, faults, handler, error):
+    monkeypatch.setattr(policy, "SPONSOR_ADMISSION_BUDGET_S", 0.01)
+    with caplog.at_level(logging.WARNING, logger="treg"):
+        answer = await _sponsor_registry(admission=handler).sponsor_admission(SPONSORED)
+    assert answer == policy.SPONSOR_UNAVAILABLE
+    assert answer.status == 503
+    assert f"event=policy_failed point=sponsor_admission error={error} outcome=unavailable" in caplog.text
+    assert faults == [{"component": "policy", "fault_type": "PolicyFailed", "value": f"sponsor_admission {error}"}]
+    assert "rule-name-123" not in caplog.text + repr(faults)
+
+
+def _opens_raises(endpoint_id):
+    raise KeyError("rule-name-123")
+
+
+@pytest.mark.parametrize(("opens", "error"), [(_opens_raises, "KeyError"), (lambda e: 1, "BadOutcome"),
+                                              (lambda e: "yes", "BadOutcome")])
+def test_a_failing_endpoint_predicate_is_not_sponsored(caplog, faults, opens, error):
+    with caplog.at_level(logging.WARNING, logger="treg"):
+        assert _sponsor_registry(opens=opens).is_sponsored_endpoint("p.search") is False
+    assert f"event=policy_failed point=is_sponsored_endpoint error={error}" in caplog.text
+    assert "rule-name-123" not in caplog.text + repr(faults)
+
+
+async def test_a_failing_finish_is_reported_and_swallowed(monkeypatch, caplog, faults):
+    monkeypatch.setattr(policy, "SPONSOR_FINISH_BUDGET_S", 0.01)
+
+    async def slow(ctx, grant, outcome):
+        await asyncio.sleep(1)
+    with caplog.at_level(logging.WARNING, logger="treg"):
+        await _sponsor_registry(finish=slow).sponsor_finish(SPONSORED, policy.SponsorGrant(), policy.SponsorOutcome.FAILED)
+    assert "event=policy_failed point=sponsor_finish error=TimeoutError outcome=dropped" in caplog.text
+
+
+async def test_finish_runs_to_the_end_when_the_call_is_cancelled():
+    started, released = asyncio.Event(), []
+
+    async def finish(ctx, grant, outcome):
+        started.set()
+        await asyncio.sleep(0.02)
+        released.append(outcome)
+    registry = _sponsor_registry(finish=finish)
+    call = asyncio.ensure_future(registry.sponsor_finish(SPONSORED, policy.SponsorGrant(), policy.SponsorOutcome.FAILED))
+    await started.wait()
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    assert released == []
+    await asyncio.sleep(0.05)
+    assert released == [policy.SponsorOutcome.FAILED]
+
+
+class _Sponsoring:
+    api_version = policy.POLICY_API_VERSION
+
+    def install(self, app, registry):
+        if not hasattr(registry, "on_sponsor"):
+            raise RuntimeError("this treg has no sponsor points")
+        registry.on_sponsor(is_sponsored_endpoint=lambda e: e == "p.search", admission=_grant, finish=_done)
+
+
+def test_an_extension_finds_the_sponsor_points_by_feature_on_api_version_1(monkeypatch):
+    monkeypatch.setattr(policy, "registry", policy.registry)
+    assert policy.POLICY_API_VERSION == 1
+    _entry_points(monkeypatch, daily=_Sponsoring())
+    assert policy.load_extensions(object(), "daily") == ["daily"]
+    assert policy.registry.is_sponsored_endpoint("p.search") is True
+    assert policy.registry.is_sponsored_endpoint("p.other") is False

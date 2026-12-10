@@ -9,15 +9,21 @@ integer `api_version` and an `install(app, registry)` method. `create_app` loads
 extension; `TREG_REQUIRED_EXTENSIONS` (comma-separated entry-point names) makes a missing one a
 startup failure, so a broken build never serves without the policy its operator relies on.
 
-Extensions can only restrict. Each decision point defines its outcomes and what treg does when the
-extension is slow or fails; the extension cannot change either. A point with no handler runs its
-public default, which is treg's behavior without any extension.
+Each decision point defines its outcomes and what treg does when the extension is slow or fails;
+the extension cannot change either. A point with no handler runs its public default, which is
+treg's behavior without any extension.
 
-A failing extension is almost always a bug or a misconfiguration on the operator's side, not
-something a caller can trigger, so every point falls back to its public default and reports the
+Restricting points (`signup_credit`, `call_admission`) can only take away what treg would give. A
+failing extension there is almost always a bug or a misconfiguration on the operator's side, not
+something a caller can trigger, so the point falls back to its public default and reports the
 failure (a log line and a fault event) for the operator to fix. An extension that wants to be
 strict when its own state is missing (a counter store down, say) decides that itself and answers
 normally.
+
+The sponsor points (`on_sponsor`) are the one granting category: the deployment pays for a call the
+team does not. They fail closed instead: a failing admission refuses the call, and an endpoint the
+extension cannot answer for is not sponsored. Extensions find them by feature detection
+(`hasattr(registry, "on_sponsor")`); the API version stays the same.
 """
 from __future__ import annotations
 
@@ -41,6 +47,9 @@ POLICY_API_VERSION = 1
 ENTRY_POINT_GROUP = "treg.extensions"
 SIGNUP_CREDIT_BUDGET_S = 0.3
 CALL_ADMISSION_BUDGET_S = 0.02
+SPONSOR_ADMISSION_BUDGET_S = 0.25
+SPONSOR_FINISH_BUDGET_S = 0.25
+SPONSOR_REFUSAL_STATUSES = frozenset({400, 429, 503})
 _FAILED_LOG_EVERY_S = 10.0
 
 _log = logging.getLogger("treg")
@@ -96,8 +105,77 @@ class CallDecision(StrEnum):
     DENY = "deny"
 
 
+@dataclass(frozen=True)
+class SponsorContext:
+    """A caller asked for a sponsored call: the deployment, not the team, would pay for it.
+
+    Asked after the caller is authenticated and before anything reaches the provider. The team facts
+    (`owner_email`, `org_has_paid`, `org_created_at`) may be up to a minute old; every other field is
+    this call's own. The names shared with `CallAdmissionContext` mean the same thing.
+    """
+    org_id: int
+    user_id: int | None
+    caller_email: str  # the calling identity: a person, or an agent identity
+    owner_email: str | None  # the team's first owner, the person behind every agent identity
+    org_has_paid: bool  # the team bought credit at least once and was not refunded for it
+    org_created_at: datetime | None
+    api_key_id: int | None
+    endpoint_id: str
+    provider: str
+    platform: str  # the catalog row's platform, for example `video-gen`; empty when it has none
+    estimate_micro: int  # the catalog's public price of this one call
+    client_ip: str  # empty when unknown
+    client_asn: str  # empty when unknown
+
+
+@dataclass(frozen=True)
+class SponsorGrant:
+    """The deployment pays for this call. treg never reads `handle`; it hands it back to
+    `sponsor_finish` unchanged, in the same process, once the call is over."""
+    handle: object = None
+
+
+@dataclass(frozen=True)
+class SponsorRefusal:
+    """No sponsored call. `status` is 400, 429 or 503, `message` reaches the caller as written, and
+    `retry_after_s` becomes `Retry-After`."""
+    status: int
+    message: str
+    retry_after_s: int | None = None
+
+
+class SponsorOutcome(StrEnum):
+    SERVED = "served"  # a paid call with this result would have been charged
+    # It would have been charged nothing: the upstream failed or timed out, the call never reached
+    # it, or a `per_success` endpoint missed.
+    FAILED = "failed"
+
+
+SPONSOR_NOT_OFFERED = SponsorRefusal(
+    400, "This deployment does not offer sponsored calls. Call the endpoint without :free to pay its normal price.")
+SPONSOR_UNAVAILABLE = SponsorRefusal(
+    503, "Sponsored calls are unavailable right now. Call the endpoint without :free to pay its normal price.")
+
+
+def _valid_refusal(refusal: SponsorRefusal) -> bool:
+    retry = refusal.retry_after_s
+    return (type(refusal.status) is int and refusal.status in SPONSOR_REFUSAL_STATUSES
+            and isinstance(refusal.message, str) and bool(refusal.message.strip())
+            and (retry is None or (type(retry) is int and retry >= 0)))
+
+
 SignupCreditHandler = Callable[[SignupCreditContext], Awaitable[CreditDecision]]
 CallAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[CallDecision]]
+SponsoredEndpointPredicate = Callable[[str], bool]
+SponsorAdmissionHandler = Callable[[SponsorContext], Awaitable[SponsorGrant | SponsorRefusal]]
+SponsorFinishHandler = Callable[[SponsorContext, SponsorGrant, SponsorOutcome], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class _Sponsor:
+    is_sponsored_endpoint: SponsoredEndpointPredicate
+    admission: SponsorAdmissionHandler
+    finish: SponsorFinishHandler
 
 
 class PolicyRegistry:
@@ -111,6 +189,7 @@ class PolicyRegistry:
     def __init__(self) -> None:
         self._signup_credit: SignupCreditHandler | None = None
         self._call_admission: CallAdmissionHandler | None = None
+        self._sponsor: _Sponsor | None = None
 
     def on_signup_credit(self, handler: SignupCreditHandler) -> None:
         if self._signup_credit is not None:
@@ -121,6 +200,15 @@ class PolicyRegistry:
         if self._call_admission is not None:
             raise RuntimeError("a call_admission handler is already registered")
         self._call_admission = handler
+
+    def on_sponsor(self, *, is_sponsored_endpoint: SponsoredEndpointPredicate,
+                   admission: SponsorAdmissionHandler, finish: SponsorFinishHandler) -> None:
+        """Offer sponsored calls. The three come together, so nothing is granted that cannot be
+        finished. `is_sponsored_endpoint` is called for every row of a catalog listing: it must
+        answer from memory."""
+        if self._sponsor is not None:
+            raise RuntimeError("sponsor handlers are already registered")
+        self._sponsor = _Sponsor(is_sponsored_endpoint, admission, finish)
 
     @property
     def asks_call_admission(self) -> bool:
@@ -137,6 +225,58 @@ class PolicyRegistry:
         return await _ask("call_admission", self._call_admission, ctx, CALL_ADMISSION_BUDGET_S,
                           CallDecision.ALLOW)
 
+    @property
+    def offers_sponsored_calls(self) -> bool:
+        return self._sponsor is not None
+
+    def is_sponsored_endpoint(self, endpoint_id: str) -> bool:
+        """The extension's own answer; default and failure False. treg's public scope rule
+        (`domain/catalog/sponsored.py`) narrows it further."""
+        if self._sponsor is None:
+            return False
+        try:
+            answer = self._sponsor.is_sponsored_endpoint(endpoint_id)
+        except Exception as exc:  # noqa: BLE001 - any extension failure takes the default
+            return _failed("is_sponsored_endpoint", type(exc).__name__, False)
+        if type(answer) is not bool:
+            return _failed("is_sponsored_endpoint", "BadOutcome", False)
+        return answer
+
+    async def sponsor_admission(self, ctx: SponsorContext) -> SponsorGrant | SponsorRefusal:
+        """Default `SPONSOR_NOT_OFFERED`; failure `SPONSOR_UNAVAILABLE`, never a grant."""
+        if self._sponsor is None:
+            return SPONSOR_NOT_OFFERED
+        try:
+            async with asyncio.timeout(SPONSOR_ADMISSION_BUDGET_S):
+                answer = await self._sponsor.admission(ctx)
+        except Exception as exc:  # noqa: BLE001 - any extension failure refuses
+            return _failed("sponsor_admission", type(exc).__name__, SPONSOR_UNAVAILABLE, "unavailable")
+        if isinstance(answer, SponsorGrant) or (isinstance(answer, SponsorRefusal) and _valid_refusal(answer)):
+            return answer
+        return _failed("sponsor_admission", "BadOutcome", SPONSOR_UNAVAILABLE, "unavailable")
+
+    async def sponsor_finish(self, ctx: SponsorContext, grant: SponsorGrant, outcome: SponsorOutcome) -> None:
+        """Call once for every grant, on every path. The handler runs to its budget even when the
+        caller is cancelled, so counters a grant took are given back."""
+        if self._sponsor is None:
+            return
+        task = asyncio.create_task(_finish(self._sponsor.finish, ctx, grant, outcome))
+        _finishing.add(task)
+        task.add_done_callback(_finishing.discard)
+        await asyncio.shield(task)
+
+
+_finishing: set[asyncio.Task] = set()
+
+
+async def _finish(handler: SponsorFinishHandler, ctx: SponsorContext, grant: SponsorGrant,
+                  outcome: SponsorOutcome) -> None:
+    try:
+        async with asyncio.timeout(SPONSOR_FINISH_BUDGET_S):
+            await handler(ctx, grant, outcome)
+    except Exception as exc:  # noqa: BLE001 - nothing left to decide; report it
+        _failed("sponsor_finish", type(exc).__name__, None, "dropped")
+
 
 async def _ask(point: str, handler, ctx, budget_s: float, default):
     if handler is None:
@@ -151,7 +291,7 @@ async def _ask(point: str, handler, ctx, budget_s: float, default):
     return decision
 
 
-def _failed(point: str, error: str, fallback):
+def _failed(point: str, error: str, fallback, outcome: str | None = None):
     """Report an extension failure and return the point's default. Only the exception TYPE is
     recorded: an extension's message might name one of its private rules.
 
@@ -162,7 +302,7 @@ def _failed(point: str, error: str, fallback):
     last, held = _failed_logged.get((point, error), (None, 0))
     if last is None or now - last >= _FAILED_LOG_EVERY_S:
         _log.warning("event=policy_failed point=%s error=%s outcome=%s suppressed=%d",
-                     point, error, fallback, held)
+                     point, error, fallback if outcome is None else outcome, held)
         _failed_logged[(point, error)] = (now, 0)
     else:
         _failed_logged[(point, error)] = (last, held + 1)

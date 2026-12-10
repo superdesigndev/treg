@@ -7,8 +7,12 @@ sources:
   - src/treg/application/signup.py
   - src/treg/application/call/admission.py
   - src/treg/domain/identity/promotions.py
+  - src/treg/domain/catalog/sponsored.py
   - tests/test_policy.py
   - tests/test_call_admission.py
+  - tests/test_sponsored_scope.py
+related:
+  - reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md
 ---
 
 # Policy extensions
@@ -16,21 +20,26 @@ sources:
 Every defense mechanism is public, but the values it is tuned with need not be: a public threshold
 is a target a farm script can pace under. A deployment may therefore keep its abuse policy
 (thresholds, lists, scoring) in a private extension that plugs into fixed decision points.
-An extension sees only what a point hands it and answers only with that point's outcomes, so it can
-restrict but never grant what treg would refuse, move money or change a public limit. Without an
+An extension sees only what a point hands it and answers only with that point's outcomes. The
+restricting points can refuse but never grant what treg would refuse, move money or change a public
+limit. The sponsor points are the one granting category: the deployment pays for a call the team does
+not, on an endpoint treg's public scope rule admits
+([ADR 0001](../reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md)). Without an
 extension every point takes its public default, which is the behavior the rest of these docs describe.
 
 ## Contract (`src/treg/policy.py`)
 
 - `treg.policy` is the only treg module an extension may import; an incompatible change bumps
-  `POLICY_API_VERSION`.
+  `POLICY_API_VERSION`. A new point is not incompatible: it keeps the version, and an extension finds
+  it by feature detection (`hasattr(registry, "on_sponsor")`), since a bump makes every deployed
+  extension refuse to start.
 - `create_app` loads every `treg.extensions` entry point last. A version mismatch, a failing
   `install`, or a name in `TREG_REQUIRED_EXTENSIONS` that is not installed refuses startup, so a broken
   build never serves without the policy its operator relies on.
 - One handler per point; a second registration is an error.
-- A slow, raising or out-of-range handler falls back to the point's public default. An extension
-  failure is the operator's bug, not something a caller can provoke, so it must cost users nothing
-  beyond treg's default. It is reported (`event=policy_failed`, fault component `policy`) with the
+- A slow, raising or out-of-range handler falls back to the point's public default. On a restricting
+  point an extension failure is the operator's bug, not something a caller can provoke, so it must
+  cost users nothing beyond treg's default; on a sponsor point the default refuses. It is reported (`event=policy_failed`, fault component `policy`) with the
   exception type only, never the message, which might name a private rule. An extension that wants to
   be strict when its own state is missing decides that itself and answers normally.
 - The budget cancels a handler at its next `await`; a handler that blocks the event loop is not
@@ -99,3 +108,43 @@ bound the spend, instead of refusing every metered call. Failures arrive at the 
 `event=policy_failed` line is written at most once per point and error every 10 s with a `suppressed`
 count; the fault event rolls up on its own. The budget cancels a handler only at an await, so a handler
 deciding from memory is never cut short by a busy event loop.
+
+## Sponsor points
+
+Terms, one word each: a **sponsored call** is one the deployment pays for instead of the team. A **sponsored endpoint** is one a sponsored call may reach.
+A **call variant** is a suffix the caller writes after an endpoint id, `<endpoint_id>:<variant>`. The
+colon is reserved for it, so neither a catalog endpoint id nor a team's tool name may contain `:` (the
+catalog refuses to load one, `scripts/catalog_validate.py` fails on it, and `POST /tools` and skill
+registration answer 422); otherwise `x:free` could name an endpoint or a tool as well as a variant. Never say *free endpoint* or *free call* for these: `free` in the catalog is a price of zero.
+
+An extension registers all three with one `on_sponsor` call, so nothing is granted that cannot be
+finished:
+
+- `is_sponsored_endpoint(endpoint_id) -> bool`: synchronous and from memory, since a catalog listing asks
+  it for every row. A raise or a non-bool answer is `False`.
+- `sponsor_admission(SponsorContext) -> SponsorGrant | SponsorRefusal`, budget 250 ms (it may count in
+  a store of its own several times). With no handler, the 400 `SPONSOR_NOT_OFFERED`. A raise, a timeout
+  or anything but a grant or a well-formed refusal (status 400, 429 or 503, a non-empty message, a
+  non-negative integer `retry_after_s`) is the 503 `SPONSOR_UNAVAILABLE`: unlike the restricting points
+  it fails closed, because the failure would otherwise spend the deployment's money without the limits
+  the extension exists to apply. A refusal's message reaches the caller as written.
+- `sponsor_finish(SponsorContext, SponsorGrant, SponsorOutcome)`, budget 250 ms: exactly once for every
+  grant, on every path, with `served` when a paid call with that result would have been charged and
+  `failed` otherwise. The grant's `handle` comes back unchanged, so an extension gives back what it took.
+  It runs to its budget even when the caller is cancelled; a failure is reported and dropped. A refusal,
+  or an admission cut off by its budget, is never finished: the extension undoes what it took itself.
+
+The context carries the call's team, caller, key, endpoint, provider, catalog `platform` and public
+price, the client's IP address and ASN, and the team facts `call_admission` reads (`owner_email`,
+`org_has_paid`, `org_created_at`), with the same names and meaning, so a rule written for one runs on
+the other. A sponsored call is never asked `call_admission`: a rule that must hold on both runs in
+`sponsor_admission` too.
+
+**Scope** (`domain/catalog/sponsored.py`). treg sponsors an endpoint only when the extension opens it
+and treg's own rule admits it: synchronous, not routed, a provider without a trial pool, and a price
+fixed before the call is made: `cost.type` `per_call` or `per_success`, a positive `value` per one call,
+and no cost key beyond `_FIXED_PRICE_KEYS` (so no table, reserve, reported or settled charge, usage
+meter or modifier) and no `display.variable`. The rule keeps the deployment's spend per call known in
+advance, so a sponsor can budget by the public price, and lets its configuration say "all eligible".
+An endpoint the extension opens outside it is logged once per process (`event=sponsored_out_of_scope`)
+and is not sponsored.

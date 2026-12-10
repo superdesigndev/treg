@@ -1,0 +1,47 @@
+---
+title: ADR 0001 - a private extension may grant a sponsored call
+status: reference
+sources: []
+related:
+  - architecture/policy-extensions.md
+---
+
+# ADR 0001: a private extension may grant a sponsored call
+
+## Context
+
+Until now a policy extension could only restrict: `signup_credit` may defer a grant, `call_admission`
+may refuse a call treg's money would pay for, and a failing extension falls back to treg's public
+behavior. A deployment that wants to pay for some of its users' calls (a limited number a day, say, or
+calls a provider sponsors) needs limits that are only useful while private: per-team and per-address
+counts, a spending budget, which endpoints are open. Published, they are a target a farm script paces
+under, like any other abuse threshold.
+
+## Decision
+
+The deployment's private extension may grant a sponsored call, through three points in `treg.policy`
+registered together (`on_sponsor`): which endpoints are open, admission of one call, and its finish.
+treg keeps the parts every deployment shares public: the points and their failure behavior, and a scope
+rule that bounds what any extension may open (synchronous endpoints with a fixed price per call).
+
+Because these points spend the deployment's money, they fail closed: a failing admission refuses with a
+503, and an endpoint the extension cannot answer for is not sponsored. The restricting points keep
+failing open. The policy API version stays 1; extensions detect the points by feature.
+
+## Consequences
+
+- Without an extension nothing is sponsored, so a self-hosted treg behaves exactly as before.
+- An extension can now cost the deployment money, bounded per call by the public scope rule: the price
+  of one call is known before it is made, and the extension counts it against its own budget.
+- A sponsored call skips `call_admission`, so a team rule that must hold on both is the extension's to
+  run in `sponsor_admission` as well.
+- `:` is reserved for call variants (`<endpoint_id>:free`), so catalog ids and team tool names cannot
+  contain it.
+
+## Alternatives rejected
+
+- All the logic in treg, configured by environment: every self-hosted deployment would carry a feature
+  it does not use, and the abuse thresholds would be public.
+- A fork of treg for the deployment: it would fall behind a repository that changes daily.
+- Granting through `call_admission`: a restricting point fails open, which for a grant means spending
+  money without limits whenever the extension breaks.
