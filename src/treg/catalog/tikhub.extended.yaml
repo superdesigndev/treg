@@ -15310,6 +15310,7 @@ endpoints:
       url:
         type: string
         required: true
+        linkedin: true
         note: Profile URL or slug
         example: https://www.linkedin.com/in/williamhgates/
       type:
@@ -15333,6 +15334,7 @@ endpoints:
       url:
         type: string
         required: true
+        linkedin: true
         note: Profile URL or slug
         example: https://www.linkedin.com/in/williamhgates/
   test_request:
