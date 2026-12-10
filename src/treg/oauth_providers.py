@@ -4877,6 +4877,35 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+FODDA = OAuthProvider(
+    service="fodda",
+    display_name="Fodda",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Fodda API key",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://app.fodda.ai",
+    setup_action_label="Get your Fodda API key",
+    setup_steps=(
+        "Sign in to Fodda at app.fodda.ai and open API Keys.",
+        "Create or copy your API key.",
+    ),
+    setup_note=(
+        "Self-serve API keys at app.fodda.ai. Discovery endpoints (GET /v1/graphs, /v1/analysts, /v1/offerings) "
+        "are free; intelligence queries are billed per call in USD ($0.50 for search/consult, $2.00 for brand intelligence). "
+        "The key check on GET /v1/graphs is unmetered; an invalid key returns 401 INVALID_API_KEY."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Expert-curated knowledge graphs, Human Agents, market trends, and brand intelligence for AI systems.",
+    base_url="https://api.fodda.ai",
+    docs_url="https://www.fodda.ai/api-reference",
+    probe_path="/v1/graphs",  # auth required, unmetered; invalid key: 401 INVALID_API_KEY
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4904,7 +4933,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
-        FINANCIALDATASETS,
+        FINANCIALDATASETS, FODDA,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
