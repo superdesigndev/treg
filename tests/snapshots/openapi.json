@@ -4949,7 +4949,7 @@
     },
     "/auth/github/device/poll": {
       "post": {
-        "description": "Pending until the person approves on GitHub, then the identity token, exactly once.",
+        "description": "Pending until the person approves on GitHub, then the identity token and a session cookie,\nexactly once. The cookie is what lets the CLI fetch an existing team's key, as after\n/auth/email/verify; a bootstrap token alone cannot.",
         "operationId": "auth_github_device_poll_auth_github_device_poll_post",
         "requestBody": {
           "content": {
