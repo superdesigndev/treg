@@ -377,7 +377,7 @@ endpoints:
     input:
       body:
         company_url: {type: string, required: false, note: "Company page URL. Send at least one of company_url, keywords or filters"}
-        keywords: {type: array, items: {type: string}, required: false, note: "Several match any of them", example: ["golang"]}
+        keywords: {type: array, items: {type: string}, required: false, note: "Several match any of them. Passed to LinkedIn as typed and broad-matched there: a keyword with no real match returns loosely related jobs, not an empty list", example: ["golang"]}
         filters:
           type: object
           required: false
