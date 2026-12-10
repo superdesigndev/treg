@@ -2687,20 +2687,37 @@ async def test_a_fold_that_commits_during_the_last_look_still_gives_the_answer(
     """The fold with the call's charge runs past the folding time; the last read finds no
     entry yet, and the fold commits before the deadline. The call answers with what the
     ledger took, not with its charge."""
-    # Folding stops at 0.48 s; the fold below commits at about 0.52 s.
-    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 0.6)
+    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 60.0)     # the deadline never comes first
     async with session_maker() as db:
         await allowance.record_charges(db, [
             allowance.Charge("queued", org_id, "e", 10, reserved_micro=10)])
         await db.commit()
-    fold = allowance.fold_charges_in_transaction
+    folding, reads, looked = [], [], asyncio.Event()
+    timeout_at, read, fold = asyncio.timeout_at, runtime._read_settled, allowance.fold_charges_in_transaction
+
+    def call_timeout_at(when):
+        timeout = timeout_at(when)
+        if asyncio.current_task() is call:
+            folding.append(timeout)                           # the first one bounds the folding
+        return timeout
+
+    async def last_read(org, call_id):
+        settled = await read(org, call_id)
+        reads.append(settled)
+        looked.set()
+        return settled
 
     async def commits_after_the_folding_time(db, org, **kwargs):
-        await asyncio.sleep(0.45)
+        folding[0].reschedule(asyncio.get_running_loop().time())   # the folding time is up
+        await looked.wait()
         return await fold(db, org, **kwargs)
 
+    monkeypatch.setattr(asyncio, "timeout_at", call_timeout_at)
+    monkeypatch.setattr(runtime, "_read_settled", last_read)
     monkeypatch.setattr(allowance, "fold_charges_in_transaction", commits_after_the_folding_time)
-    assert await runtime._settled(org_id, "queued", 99) == 10
+    call = asyncio.create_task(runtime._settled(org_id, "queued", 99))
+    assert await call == 10
+    assert reads[0] is None, "the last read came before the fold committed"
     await _background_done()
 
 
