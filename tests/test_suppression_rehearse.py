@@ -14,10 +14,11 @@ from httpx import AsyncClient
 from treg import analytics, archive
 from treg.application import suppression as staff_suppression
 from treg.application.call import service as call_service
-from treg.application.call import suppression_rehearse as rehearsal
+from treg.application.call import suppression, suppression_rehearse as rehearsal
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
+from treg.domain import suppression as rules
 from treg.domain.suppression import answers
 
 from test_archive import _own_key, _rows, serve  # noqa: F401
@@ -67,9 +68,11 @@ def _try(answer, *, phone_tool: bool = False, plain_lists: bool = False) -> dict
 
 
 def _counted(found: dict) -> dict:
-    """`found` without its CPU time, which every rehearsal reports."""
+    """`found` without its CPU time, which every rehearsal reports, and without the prefilter state
+    of a rehearsal given no list."""
     cpu_ms = found.pop("cpu_ms")
     assert isinstance(cpu_ms, int) and cpu_ms >= 0
+    assert found.pop("prefilter_state", "no_list") == "no_list"
     return found
 
 
@@ -81,7 +84,7 @@ async def test_a_metered_answer_is_rehearsed_with_no_list_no_key_and_the_switch_
     (event,) = await _rehearsed(events)
     assert event.pop("ms") >= 0 and event.pop("cpu_ms") >= 0
     assert event == {"endpoint_id": EP, "result": "would_cut", "rows": 1, "skipped_shared": {}, "skipped_phones": {},
-                     "answer_bytes": len(ANSWER), "sample_percent": 100}
+                     "answer_bytes": len(ANSWER), "sample_percent": 100, "prefilter_state": "no_list"}
 
 
 async def test_the_answer_the_charge_and_the_archive_are_the_same_as_with_the_mode_off(
@@ -282,16 +285,20 @@ async def test_no_value_answer_key_or_team_in_any_event_or_log(
     odd = {"zzvendorkey": [{"full_name": "Jane Example", "email": "jane@example.com", "zzother": 4155550100,
                             "jane@example.com": 4155552671}, {"full_name": "Omar Example", "zzother": 1}]}
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, json.dumps(odd).encode()))
+    against = _listing(("email", "jane@example.com"))
+    monkeypatch.setattr(suppression, "trusted_list", lambda: against)
     await clients.get(CALL)
     await _drain()
     (who, _, props, extra), = [e for e in events if e[1] == "optout_answer_rehearsed"]
     assert who == analytics.SERVER_DISTINCT_ID and extra == {}
     assert props["skipped_phones"]["other"] >= 1
+    assert props["prefilter_hit"] is True
     written = json.dumps(props) + " ".join(r.getMessage() for r in caplog.records if r.name == "treg.suppression")
-    for secret in ("jane", "Jane", "Omar", "zz", "4155"):
+    for secret in ("jane", "Jane", "Omar", "zz", "4155", *(digest for _, digest in against[1])):
         assert secret not in written
     assert set(props) == {"endpoint_id", "result", "rows", "skipped_shared", "skipped_phones", "answer_bytes", "ms",
-                          "cpu_ms", "sample_percent"}
+                          "cpu_ms", "sample_percent", "prefilter_state", "prefilter_hit", "prefilter_values",
+                          "prefilter_ms"}
 
 
 def test_a_one_word_name_is_its_own_reason():
@@ -407,3 +414,99 @@ def test_the_cpu_time_is_the_scans_own(monkeypatch):
 
     monkeypatch.setattr(rehearsal, "_scan", busy)
     assert rehearsal.rehearse(ANSWER, "", frozenset())["cpu_ms"] >= 50
+
+
+KEY = b"made-up-test-key"
+
+
+def _listing(*people: tuple[str, str]) -> rehearsal.Against:
+    """The key and digests a list holding `people` (kind, value) has, as staff add stores them."""
+    return KEY, frozenset((kind, rules.digest(KEY, kind, norm))
+                          for kind, value in people for norm in staff_suppression.keys(kind, value))
+
+
+def _prefilter(answer, *people: tuple[str, str], slug_fields: frozenset[str] = frozenset(),
+               phone_tool: bool = False) -> dict:
+    body = json.dumps(answer).encode()
+    found = rehearsal.rehearse(body, "", slug_fields, phone_tool=phone_tool, against=_listing(*people))
+    assert found["prefilter_state"] == "ok" and isinstance(found["prefilter_ms"], float)
+    return found
+
+
+def test_the_prefilter_finds_no_one_and_the_row_rule_still_runs():
+    found = _prefilter(PEOPLE, ("email", "nobody@example.com"))
+    assert found["prefilter_hit"] is False and found["prefilter_values"] == 2
+    assert found["result"] == "would_cut"
+
+
+@pytest.mark.parametrize("answer, person, slug_fields", [
+    (PEOPLE, ("email", "Omar@Example.com"), frozenset()),
+    ([{"full_name": "Jane Example", "profile": "jane-example-1"}, {"full_name": "Omar Example", "profile": "omar"}],
+     ("linkedin", "https://www.linkedin.com/in/jane-example-1"), frozenset({"profile"})),
+    (_phones("(415) 555-2671", "+1 415 555 0100"), ("phone", "+14155552671"), frozenset()),
+    (_phones("+33 6 12 34 56 78", None), ("phone", "0033612345678"), frozenset()),
+], ids=["email", "linkedin_slug", "phone_us", "phone_fr"])
+def test_the_prefilter_finds_a_listed_person_however_the_answer_writes_them(answer, person, slug_fields):
+    found = _prefilter(answer, person, slug_fields=slug_fields)
+    assert found["prefilter_hit"] is True and found["prefilter_values"] >= 1
+
+
+def test_the_prefilter_stops_at_the_first_listed_value():
+    many = {"people": [{"full_name": f"Person {n} Example", "email": f"p{n}@example.com"} for n in range(50)]}
+    assert _prefilter(many, ("email", "p0@example.com"))["prefilter_values"] <= 50
+    assert _prefilter(many, ("email", "nobody@example.com"))["prefilter_values"] == 50
+
+
+@pytest.mark.parametrize("answer, slug_fields, phone_tool", [
+    (PEOPLE, frozenset(), False),
+    (_phones("+1 415 555 2671", "(415) 555-2671", 4155552671, None), frozenset(), False),
+    ({"data": json.dumps(PEOPLE), "contact": {"mobile": "+44 20 7946 0958"}}, frozenset(), False),
+    ([{"full_name": "Jane Example", "profile": "jane-example-1", "linkedin_url": "linkedin.com/in/jane-x"}],
+     frozenset({"profile"}), False),
+    ({"value": 4155552671, "other": "call 020 7946 0958"}, frozenset(), True),
+    (COMPANY_EMAILS, frozenset(), False),
+    ({"jane@example.com": {"full_name": "Jane Example"}}, frozenset(), False),
+], ids=["emails", "phones", "nested_json", "linkedin", "phone_tool", "plain_list", "naming_key"])
+def test_the_prefilter_reads_every_value_the_row_rule_asks_about(answer, slug_fields, phone_tool):
+    """Enforce skips the row rule when the prefilter finds no one, so it must never read fewer values."""
+    text = json.dumps(answer)
+    asked: set[tuple[str, str]] = set()
+    answers.remove(text, slug_fields, lambda *one: asked.add(one) or False, lambda _: set(), phone_tool=phone_tool)
+    assert asked and asked <= answers.identifiers(text, slug_fields, phone_tool=phone_tool)
+
+
+def test_with_no_trusted_list_the_prefilter_says_so_and_nothing_raises():
+    assert rehearsal.prefilter(json.dumps(PEOPLE), frozenset(), False, None) == {"prefilter_state": "no_list"}
+
+
+def test_too_large_and_unreadable_answers_have_no_prefilter_numbers():
+    against = _listing(("email", "jane@example.com"))
+    for body, encoding in ((b"\xff\xfe\x00", ""), (gzip.compress(b"[" + b" " * rehearsal.SCAN_MAX + b"]"), "gzip")):
+        assert not any(key.startswith("prefilter") for key in rehearsal.rehearse(body, encoding, frozenset(),
+                                                                                  against=against))
+
+
+def test_the_trusted_list_is_the_one_a_people_request_is_checked_against(monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "suppression_enabled", False)
+    assert suppression.trusted_list() is None
+    monkeypatch.setattr(settings, "suppression_enabled", True)
+    monkeypatch.setattr(settings, "suppression_key", KEY.decode())
+    assert suppression.trusted_list() is None
+    held = _listing(("email", "jane@example.com"))[1]
+    monkeypatch.setattr(suppression, "_list", suppression._List())
+    suppression._list.digests, suppression._list.loaded, suppression._list.loaded_at = held, True, suppression._clock()
+    assert suppression.trusted_list() == (KEY, held)
+    suppression._list.key_ok = False
+    assert suppression.trusted_list() is None
+    suppression._list.key_ok, suppression._list.loaded_at = True, -1e9
+    assert suppression.trusted_list() is None
+
+
+async def test_a_sampled_answer_is_checked_against_the_live_list(rehearse, events, monkeypatch):
+    monkeypatch.setattr(suppression, "trusted_list", lambda: _listing(("email", "omar@example.com")))
+    rehearsal.sample(_answered(ANSWER), _response())
+    (event,) = await _rehearsed(events)
+    assert {key: event[key] for key in ("prefilter_state", "prefilter_hit")} == {"prefilter_state": "ok",
+                                                                                  "prefilter_hit": True}
+    assert isinstance(event["prefilter_values"], int) and isinstance(event["prefilter_ms"], float)
