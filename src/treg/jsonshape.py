@@ -19,6 +19,7 @@ _MAX_OUTLINE_NODES = 100_000
 _MAX_TRUNCATED_ARRAYS = 20
 _FIELD_SEGMENT = re.compile(r"[A-Za-z0-9_-]+")
 _FIELD_DECODER = json.JSONDecoder()
+_NUMBER_PREFIX_RE = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]*)?(?:[eE][+-]?[0-9]*)?")
 _FIELD_PATH_ERROR = 'fields must use dot-separated keys, [] for arrays, or ["quoted keys"]'
 _JSON_STRUCTURAL = re.compile(r'\\.|["{}\[\]]')
 _MISSING = object()
@@ -91,6 +92,8 @@ def _valid_container_prefix(text: str, pos: int, depth: int) -> bool:
             return "Unterminated string" in exc.msg
     elif ch == "-" or ch.isdigit():
         if ch == "-" and pos + 1 == len(text):
+            return True
+        if _NUMBER_PREFIX_RE.fullmatch(text, pos):
             return True
         try:
             _, end = _FIELD_DECODER.raw_decode(text, pos)
