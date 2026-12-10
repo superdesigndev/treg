@@ -3,6 +3,7 @@ import asyncio
 from collections import Counter
 import hashlib
 from pathlib import Path
+import time
 
 import pytest
 from sqlalchemy import event, select
@@ -1126,18 +1127,28 @@ async def test_terminal_upload_budget_leaves_time_for_db(clients, r2, monkeypatc
 
 
 async def test_upload_wait_is_not_transfer_timeout(r2, monkeypatch):
-    monkeypatch.setattr(get_settings(), 'archive_r2_timeout_s', 0.01)
-    sem = archive_bodies._upload_sem()
-    for _ in range(get_settings().archive_r2_upload_concurrency):
-        await sem.acquire()
+    budget_s = 0.01
+    monkeypatch.setattr(get_settings(), 'archive_r2_timeout_s', budget_s)
+    waiting = asyncio.Event()
+
+    class FullQueue(asyncio.Semaphore):                       # every upload slot is taken
+        async def acquire(self):
+            waiting.set()
+            return await super().acquire()
+
+    queue = FullQueue(0)
+    monkeypatch.setattr(archive_bodies, '_upload_sem', lambda: queue)
     observation = archive_bodies.StorageReport()
     task = asyncio.create_task(archive_bodies.prepare(RAW, archive.content_hash(RAW), mode="both", observation=observation))
-    await asyncio.sleep(0.03)
+    await waiting.wait()
+    began = time.monotonic()
+    await asyncio.sleep(3 * budget_s)
     assert not task.done()
-    for _ in range(get_settings().archive_r2_upload_concurrency):
-        sem.release()
-    assert (await task).storage == 'both'
-    assert observation.props['archive_body_queue_wait_ms'] >= 20
+    waited_s = time.monotonic() - began
+    queue.release()
+    assert (await task).storage == 'both', "a wait longer than the transfer budget is no timeout"
+    assert waited_s > budget_s
+    assert observation.props['archive_body_queue_wait_ms'] >= waited_s * 1000
 
 async def test_terminal_reads_are_bounded_and_do_not_load_db_body(clients, r2, monkeypatch):
     from sqlalchemy import inspect
