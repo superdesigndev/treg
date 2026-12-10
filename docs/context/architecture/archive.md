@@ -473,12 +473,16 @@ snapshot with that content hash, `body_of` carrier, and returns the pre-injectio
 plus the answer; a hash-only version reports `stored: false`, and a key or answer no longer on
 file (erasure, row retention) returns None, which the route reports as `expired`. `GET /calls/{id}/result` exposes it
 to members of the row's org, whole: the route reads the pointer, closes its session, and the bytes
-come from object storage or the row with no connection held. `offset`/`limit` (`_page_result`) cut
+come from object storage or the row with no connection held. A successful direct async submission
+without an audit pointer looks up its `AsyncTaskRecord` by call ref, team and pinned tags.
+Pending, failed and timed-out tasks report their state in `note`. For a settled task, the
+request session closes before `load_terminal_snapshots` reads the stored terminal JSON and
+status, and `GET /calls` / `GET /activity` set `has_result` true when that snapshot is present. `offset`/`limit` (`_page_result`) cut
 a page of characters after masking, so pages join into the masked whole; MCP clients cut long
 tool replies, so the MCP `call_result` always pages and puts `page` (total, next offset) before
-the body; what makes it safe is that the row belongs to the team and names
-bytes that team already received. A metered answer is returned as its caller received it: with
-`strip_reported_charge` on, without the provider's reported charge unless the request keeps it
+the body. The call row scopes the read to the team, pinned tags and any requested end user.
+With `strip_reported_charge` on, the read removes the provider's reported charge from a metered
+answer unless the request keeps it
 ([proxy-model](proxy-model.md), "The provider's reported charge"); the snapshot itself keeps the
 provider's bytes, which repeat hits settle from. A routed parent has no link of its own and lists its
 `children`, audited before the parent, so the lookup reads from the start of the first attempt

@@ -730,6 +730,44 @@ async def test_activity_terminal_reads_release_request_session(clients, r2, monk
     assert r2.get_calls > 0
 
 
+@pytest.mark.parametrize("body", [RAW, b"\xff"])
+async def test_call_result_releases_request_session_before_loading_terminal_snapshot(clients, r2, monkeypatch, body):
+    from treg.models import AsyncTaskRecord, CallRecord
+    from treg.timeutil import utcnow_naive
+
+    monkeypatch.setattr(get_settings(), "archive_body_read_terminal", "r2-first")
+    await clients.get(URL)
+    await archive.drain()
+    await audit.drain()
+    async with db.session_maker() as session:
+        call = (await session.execute(select(CallRecord))).scalar_one()
+        ref = call.call_ref
+        call.archive_key_hash = call.archive_content_hash = None
+        session.add(AsyncTaskRecord(call_id=ref, org_id=call.org_id, endpoint_id=EP, provider="tikhub",
+                                    reserved_micro=1, settled_micro=1, status="settled",
+                                    next_check_at=utcnow_naive(), completed_at=utcnow_naive()))
+        await session.commit()
+    path = f"/calls/{ref}/result"
+    missing = (await clients.get(path)).json()
+    assert missing["stored"] is False and "no terminal answer is on file" in missing["note"]
+
+    await archive.store_terminal_response(ref, "tikhub", EP, 201, body)
+    before = r2.get_calls
+    load = archive.load_terminal_snapshots
+
+    async def check_request_connection(tasks):
+        r2.check_io()
+        return await load(tasks)
+
+    monkeypatch.setattr(archive, "load_terminal_snapshots", check_request_connection)
+    response = await clients.get(path, params={"offset": 0})
+    assert response.status_code == 200 and r2.get_calls > before
+    answer = response.json()
+    assert answer["stored"] is True and answer["response"]["status_code"] == 201
+    assert answer["response"]["size_bytes"] == len(body)
+    assert answer["response"]["body_text"] == (RAW.decode() if body == RAW else None)
+
+
 async def test_upload_timeout_and_byte_shedding_are_observable(clients, r2, monkeypatch):
     events = []
     monkeypatch.setattr(service.analytics, 'capture', lambda who, name, props, **kw: events.append((name, props)))

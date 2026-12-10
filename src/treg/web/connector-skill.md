@@ -48,6 +48,9 @@ that ceiling. Track `cost_usd` across calls and get agreement before exceeding t
 
 ## Recover a response
 
+If `call` or `call_media` returns `async_task`, follow its polling hint. For a directly submitted
+task treg settles in the background, pass its `call_id` to `call_result` to read the stored answer.
+
 If a response timed out, dropped, or was truncated, check `call_result` first. Pass the `call_id`
 if you have it. Otherwise omit it to list recent calls and find the matching entry with
 `has_result`.

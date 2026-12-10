@@ -374,7 +374,7 @@ async def test_team_mcp_reports_reserved_usd_on_direct_deferred_submission(
     clients, monkeypatch, replicate_platform, tool,
 ):
     import jsonschema
-    from test_mcp import _call_tool, mcp_session
+    from test_mcp import _call_tool, _rpc, mcp_session
     from treg.mcp import mcp as server
 
     schemas = {t.name: t.output_schema for t in await server.list_tools()}
@@ -386,14 +386,153 @@ async def test_team_mcp_reports_reserved_usd_on_direct_deferred_submission(
     assert http.headers["X-Treg-Cost-Micro"] == "3000"
     assert http.headers["X-Treg-Reserved-Micro"] == "3000"
 
-    script2 = Script({"id": "t-mcp-hold-2", "status": "starting"})
+    script2 = Script({"id": "t-mcp-hold-2", "status": "starting"},
+                     {"id": "t-mcp-hold-2", "status": "processing"})
     monkeypatch.setattr(call_service, "relay", script2)
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
-        receipt = await _call_tool(client, tool, {"endpoint_id": EP, "body": SUBMISSION}, token)
-    jsonschema.validate(receipt, schemas[tool])
+        response = await _rpc(client, "tools/call", {
+            "name": tool, "arguments": {"endpoint_id": EP, "body": SUBMISSION},
+        }, token)
+        receipt = response.json()["result"]["structuredContent"]
+        jsonschema.validate(receipt, schemas[tool])
+        task = receipt["async_task"]
+        assert (task["state"], task["task_id"], task["retry_after_s"]) == ("pending", "t-mcp-hold-2", 2)
+        assert "Wait 2 seconds" in task["hint"] and "call_result" in task["hint"]
+        polled = await _call_tool(client, "call", json.loads(task["poll_call"]), token)
+    assert polled["status"] == 200 and polled["body"]["status"] == "processing"
+    assert script2.seen[-1][0].endswith("/v1/predictions/t-mcp-hold-2")
     assert receipt["reserved_usd"] == 0.003
-    assert "cost_usd" not in receipt
+    assert receipt.get("cost_usd") is None
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+async def test_team_mcp_async_receipt_for_a_post_body_poll(clients, monkeypatch, tool):
+    from test_mcp import _call_tool, mcp_session
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "test-platform-token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas")
+    get_settings.cache_clear()
+    script = Script({"success": True, "item": {"_id": "search-owned", "status": "NONE"}},
+                    {"success": True, "items": []})
+    monkeypatch.setattr(call_service, "relay", script)
+    token = clients.headers["X-Treg-Token"]
+    try:
+        async with mcp_session(clients) as client:
+            receipt = await _call_tool(client, tool, {
+                "endpoint_id": "icypeas.people.email.find",
+                "body": {"firstname": "A", "lastname": "B", "domainOrCompany": "example.com"},
+            }, token)
+            task = receipt["async_task"]
+            assert task["task_id"] == "search-owned" and task["retry_after_s"] == 3
+            poll = json.loads(task["poll_call"])
+            assert poll == {"endpoint_id": "icypeas.search.results.read",
+                            "method": "POST", "params": {"id": "search-owned"}}
+            result = await _call_tool(client, "call", poll, token)
+        assert result["status"] == 200 and result["body"] == {"success": True, "items": []}
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_team_mcp_passes_a_post_poll_path_id_as_query(
+        clients, monkeypatch, replicate_platform, descriptor):
+    from test_mcp import _call_tool, mcp_session
+
+    poll_id = "replicate.predictions.get"
+    monkeypatch.setitem(catalog_store.load().by_id[poll_id], "method", "POST")
+    descriptor(poll={"endpoint": poll_id, "param": {"in": "pathParams", "name": "id"}})
+    script = Script({"id": "t-post", "status": "starting"}, {"id": "t-post", "status": "processing"})
+    monkeypatch.setattr(call_service, "relay", script)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        receipt = await _call_tool(client, "call", {"endpoint_id": EP, "body": SUBMISSION}, token)
+        poll = json.loads(receipt["async_task"]["poll_call"])
+        assert poll == {"endpoint_id": poll_id, "method": "POST", "query": {"id": "t-post"}}
+        polled = await _call_tool(client, "call", poll, token)
+    assert polled["status"] == 200 and script.seen[-1][0].endswith("/v1/predictions/t-post")
+
+
+async def test_team_mcp_async_receipt_for_a_dynamic_url(clients, monkeypatch, replicate_platform, descriptor):
+    from test_mcp import _call_tool, mcp_session
+
+    descriptor(poll={"url_from": "urls.get", "url_hosts": ["api.replicate.com"], "interval": 12},
+               max_age=90, result={"path": "output", "ttl_note": "Fetch within one hour."})
+    document = {"id": "t-url", "urls": {"get": "https://api.replicate.com/v1/predictions/t-url"}}
+    monkeypatch.setattr(call_service, "relay", Script(document))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        receipt = await _call_tool(client, "call_media", {"endpoint_id": EP, "body": SUBMISSION}, token)
+    task = receipt["async_task"]
+    assert task["state"] == "pending" and task["task_id"] == "t-url"
+    assert (task["retry_after_s"], task["max_wait_s"], task["ttl_note"]) == (12, 90, "Fetch within one hour.")
+    assert "poll_call" not in task and "dynamic poll URL" in task["hint"]
+    assert receipt["body"] == document
+
+
+@pytest.mark.parametrize("header", [b"{", b"[]", b'{"id_from":"id","poll":42}', None])
+async def test_team_mcp_omits_async_receipt_for_invalid_descriptor_or_missing_id(
+        clients, monkeypatch, replicate_platform, header):
+    from test_mcp import _call_tool, mcp_session
+    from treg.routers import call as call_routes
+
+    document = {"status": "starting"}
+    if header is not None:
+        document["id"] = "t-malformed"
+
+        def attach(upstream, context, rest):
+            upstream.raw_headers += ((b"x-treg-async", header),)
+
+        monkeypatch.setattr(call_routes, "_attach_async_descriptor", attach)
+    monkeypatch.setattr(call_service, "relay", Script(document))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        result = await _call_tool(client, "call", {"endpoint_id": EP, "body": SUBMISSION}, token)
+    assert result["status"] == 201 and result["body"] == document
+    assert "async_task" not in result
+
+
+@pytest.mark.parametrize("document", [
+    {"id": "t-failed", "status": "failed", "urls": {"get": "https://api.replicate.com/v1/predictions/t-failed"}},
+    {"id": "t-upstream-failed", "status": "starting",
+     "urls": {"get": "https://api.replicate.com/v1/predictions/t-upstream-failed"}},
+])
+async def test_team_mcp_omits_async_receipt_on_failed_submission(
+        clients, monkeypatch, replicate_platform, document):
+    from test_mcp import _call_tool, mcp_session
+    from treg.domain.catalog import results as catalog_results
+
+    if document["id"] == "t-upstream-failed":
+        monkeypatch.setattr(catalog_results, "fails_expect", lambda endpoint_id, body: "tasks.0.status_code=40501")
+    monkeypatch.setattr(call_service, "relay", Script(document))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        result = await _call_tool(client, "call", {"endpoint_id": EP, "body": SUBMISSION}, token)
+    assert result["status"] == 201 and result["body"] == document
+    assert "async_task" not in result
+
+
+async def test_v2_deferred_call_keeps_its_wire_contract(clients, monkeypatch, bounceban_on):
+    import jsonschema
+    from test_mcp_directory import _rpc, directory_session
+
+    monkeypatch.setattr(call_service, "relay", Upstream(VERIFYING))
+    endpoint_id = "bounceban.people.email.verify"
+    params = {"email": "dev@bounceban.com"}
+    http = await clients.get(f"/call/{endpoint_id}", params=params)
+    assert http.headers["X-Treg-Async"] and http.headers["X-Treg-Reserved-Micro"]
+    token = clients.headers["X-Treg-Token"]
+    async with directory_session() as client:
+        tools = (await _rpc(client, "tools/list", token=token)).json()["result"]["tools"]
+        schema = next(tool["outputSchema"] for tool in tools if tool["name"] == "catalog_call_read")
+        response = await _rpc(client, "tools/call", {
+            "name": "catalog_call_read", "arguments": {"endpoint_id": endpoint_id, "params": params},
+        }, token)
+    receipt = response.json()["result"]["structuredContent"]
+    jsonschema.validate(receipt, schema)
+    assert receipt["status"] == 200 and receipt["body"] == VERIFYING
+    assert receipt["cost_usd"] == int(http.headers["X-Treg-Cost-Micro"]) / 1_000_000
+    assert {"async_task", "reserved_usd"}.isdisjoint(receipt)
+    assert {"async_task", "reserved_usd"}.isdisjoint(schema["properties"])
 
 
 async def test_team_mcp_keeps_cost_usd_on_terminal_submission(clients, monkeypatch, bounceban_on):
@@ -412,6 +551,7 @@ async def test_team_mcp_keeps_cost_usd_on_terminal_submission(clients, monkeypat
             "endpoint_id": "bounceban.people.email.verify", "query": {"email": "dev@bounceban.com"},
         }, token)
     assert receipt["cost_usd"] > 0 and "reserved_usd" not in receipt
+    assert "async_task" not in receipt
 
 
 @pytest.mark.parametrize("tool", ["call", "call_media"])
@@ -433,8 +573,9 @@ async def test_team_mcp_replays_deferred_submission_without_reserved_usd(
     assert len(script.seen) == 1
 
 
+@pytest.mark.parametrize("tool", ["call", "call_media"])
 async def test_team_mcp_reports_reserved_usd_on_routed_pending(
-    clients, monkeypatch, bounceban_on, fast_polls,
+    clients, monkeypatch, bounceban_on, fast_polls, tool,
 ):
     from test_mcp import _call_tool, mcp_session
 
@@ -443,13 +584,22 @@ async def test_team_mcp_reports_reserved_usd_on_routed_pending(
     monkeypatch.setattr(call_route, "ROUTED_ASYNC_WAIT_SECONDS", 0.05)
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
-        receipt = await _call_tool(client, "call", {
+        receipt = await _call_tool(client, tool, {
             "endpoint_id": "treg.people.email.verify",
             "body": {"email": "dev@bounceban.com"},
             "headers": {"X-Treg-Route-Prefer": "bounceban"},
         }, token)
-    assert receipt["status"] == 202 and receipt["body"]["_treg"]["outcome"] == "pending"
-    assert receipt["reserved_usd"] > 0 and "cost_usd" not in receipt
+        assert receipt["status"] == 202 and receipt["body"]["_treg"]["outcome"] == "pending"
+        assert receipt["reserved_usd"] > 0 and "cost_usd" not in receipt
+        task = receipt["async_task"]
+        assert (task["state"], task["task_id"], task["retry_after_s"]) == ("pending", TASK, 0.01)
+        poll = json.loads(task["poll_call"])
+        assert poll == {
+            "endpoint_id": "bounceban.people.email.verify.status", "method": "GET", "params": {"id": TASK},
+        }
+        polled = await _call_tool(client, "call", poll, token)
+    assert polled["status"] == 200 and polled["body"] == VERIFYING
+    assert "settlement in the background" in task["hint"] and "call_result" not in task["hint"]
 
 
 async def test_service_strips_spoofed_reserved_micro_header_on_unmetered_call(clients, monkeypatch):

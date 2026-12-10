@@ -35,6 +35,7 @@ from .application.call import service as call_service
 from .application.call.resolve import END_USER_HEADER
 from .caller_metadata import _client_of
 from .config import get_settings
+from .domain import asynctasks
 from .domain.catalog import store as catalog_store
 from .domain.connections.team_secrets import get_team_secret
 from .infra import team_guard
@@ -53,7 +54,10 @@ from .domain.identity.access import (
 )
 from .domain.identity import api_keys as managed_keys
 from .domain.identity import session as identity_session
-from .models import (CallCharge, CallRecord, CapabilityPin, LedgerEntry, Membership, Org, RunRecord, Tool, ToolRequest, User)
+from .models import (
+    AsyncTaskRecord, CallCharge, CallRecord, CapabilityPin, LedgerEntry, Membership, Org,
+    RunRecord, Tool, ToolRequest, User,
+)
 from .routers import activity as activity_routes
 from .routers import admin as admin_routes
 from .routers import api_keys as api_key_routes
@@ -738,10 +742,13 @@ async def list_calls(
     # A metered async submission audited its RESERVE as the charge. The task record is the account
     # of what happened afterwards (settled, refunded, timed out) and what the caller bought.
     await db.close()  # release the request session before terminal archive object I/O
+    stored_terminal: set[str] = set()
     tasks = await async_task_app.views_for(
         caller.org_id, [c.call_ref for c in rows if c.call_ref and c.credential_tier == "platform"],
-        pinned_tags=caller.membership.pinned_tags)
-    return [activity_routes.call_row(c, tasks.get(c.call_ref)) for c in rows]
+        pinned_tags=caller.membership.pinned_tags, stored_ids=stored_terminal)
+    return [activity_routes.call_row(c, tasks.get(c.call_ref),
+                                     has_terminal=bool(c.call_ref and c.call_ref in stored_terminal))
+            for c in rows]
 
 
 RESULT_PAGE_MAX_CHARS = 2_097_152
@@ -770,6 +777,9 @@ async def get_call_result(
     `children`, each readable here by its call ref. The request shape is the vendor-facing one
     BEFORE credential injection, so no secret can appear in it.
 
+    A settled async submission can return its terminal JSON from the archive without an audit
+    pointer. While settlement is pending, the receipt says so.
+
     The answer is whole unless `offset` or `limit` asks for a page: `limit` characters of the
     answer from `offset`, with `offset`, `total_chars` and `next_offset` (null on the last page) in
     `response`. Pages are cut after masking, so they join back into the whole answer; past the
@@ -791,6 +801,42 @@ async def get_call_result(
            "cached": row.cached, "created_at": row.created_at.isoformat() if row.created_at else None,
            "stored": False, "note": None, "request": None, "response": None}
     if not row.archive_key_hash or not row.archive_content_hash:
+        if row.call_ref and row.credential_tier == "platform" and 200 <= row.status_code < 300:
+            task_status = (await db.execute(
+                select(AsyncTaskRecord.status).where(
+                    AsyncTaskRecord.org_id == caller.org_id, AsyncTaskRecord.call_id == row.call_ref,
+                    *pinned_tag_predicates(AsyncTaskRecord.tags, caller.membership.pinned_tags),
+                ))).scalar_one_or_none()
+            if task_status == asynctasks.PENDING:
+                out["note"] = "not stored yet: the async task is still pending"
+                return out
+            if task_status == asynctasks.RELEASED:
+                out["note"] = "not stored: the async task failed, so there is no terminal answer on file"
+                return out
+            if task_status == asynctasks.TIMED_OUT:
+                out["note"] = "not stored: the async task timed out before producing a terminal answer"
+                return out
+            if task_status == asynctasks.SETTLED:
+                await db.close()
+                answers = await archive.load_terminal_snapshots([(row.call_ref, row.endpoint_id)])
+                if (terminal := answers.get(row.call_ref)) is None:
+                    out["note"] = "not stored: the async task settled and no terminal answer is on file"
+                    return out
+                status, raw = terminal
+                # AsyncTaskRecord only exists for metered platform calls; CallRecord.cost_charged_micro is backfilled asynchronously.
+                masked = call_service.stored_answer_for_caller(
+                    row.provider, row.endpoint_id, raw, request.headers, metered=True,
+                )
+                try:
+                    text = masked.decode("utf-8")
+                except UnicodeDecodeError:
+                    text = None
+                out["stored"] = True
+                out["response"] = {"status_code": status, "media_type": "application/json",
+                                   "body_text": text, "size_bytes": len(masked)}
+                if offset is not None or limit is not None:
+                    _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
+                return out
         if row.credential_tier == "routed" and row.call_ref:
             since = await audit.child_rows_since(db, row)
             children = (await db.execute(
