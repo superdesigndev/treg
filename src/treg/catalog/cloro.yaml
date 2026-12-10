@@ -418,13 +418,13 @@ endpoints:
       per: 1
       unit: call
       source: docs
-      source_url: 'https://cloro.dev/docs/api-reference/endpoint/monitor-meta-ai'
+      source_url: 'https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai'
       checked: '2026-11-28'
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
       note: "4 base + the 2-credit sync surcharge. include.markdown and include.html are free — only `state` moves the price, by 2. A failed extraction is not charged."
-    docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-meta-ai
+    docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai
 
   # --- Google -----------------------------------------------------------------------------------
   - id: cloro.google.serp.ai_mode
