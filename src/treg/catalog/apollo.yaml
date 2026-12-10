@@ -94,7 +94,11 @@ endpoints:
       interval: 10
       max_age: 600
       pending_response: {status: 404, path: error_code, equals: result_pending}
-    expect: {json_path: phone_enrichment.status, equals: pending}
+      # Apollo starts no job on these: not_attempted is "no person matched" (no credits), skipped
+      # is "this person's lookup is already running". The request_id_str beside them names nothing
+      # to poll, so the submission is the answer, a miss.
+      answered_on_submission: {path: phone_enrichment.status, in: [not_attempted, skipped]}
+    expect: {json_path: phone_enrichment.status, equals: pending, misses: [not_attempted, skipped]}
     name: Find a person's phone numbers with Apollo
     summary: Retrieve available phone numbers and their types for one person.
     input:
@@ -105,7 +109,7 @@ endpoints:
         domain: {type: string, required: false, example: "apple.com"}
         reveal_phone_number: {type: boolean, required: true, enum: [true], example: true}
         poll_only: {type: boolean, required: true, enum: [true], example: true}
-      note: "Send an email, LinkedIn URL or name plus employer domain. Apollo returns a request_id_str when phone_enrichment.status is pending; poll the linked result tool. The result labels each number with type_cd, including mobile or work_direct. Waterfalls and caller webhooks are excluded."
+      note: "Send an email, LinkedIn URL or name plus employer domain. Apollo returns a request_id_str when phone_enrichment.status is pending; poll the linked result tool. not_attempted (no person matched) and skipped (a lookup for this person is already running) start no job: that answer is final, a miss, with nothing to poll. The result labels each number with type_cd, including mobile or work_direct. Waterfalls and caller webhooks are excluded."
     test_request: {queryParams: {name: "Tim Cook", domain: "apple.com", reveal_phone_number: true, poll_only: true}}
     cost:
       type: per_success
