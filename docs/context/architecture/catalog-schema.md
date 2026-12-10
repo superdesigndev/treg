@@ -63,6 +63,9 @@ filter, output and row fields alike, uses one vocabulary (`catalog/params.py`):
 - **`format`** annotates a string: `url`, `email` or `date` (YYYY-MM-DD). It is never a type; a routed identity
   field of `format: url` is read as a URL (`invalid_identity`), and a row field of it is never cut;
   a routed filter of `format: date` that is not such a day is refused the same way.
+- **`linkedin: true`** marks a string parameter that takes a LinkedIn profile, as a URL or a bare
+  slug, so the people opt-out check reads a bare value there as a slug (`suppression.md`). Agents
+  never see it: `endpoint_view` drops it from every parameter spec (`store.public_input`).
 - **Range keys match the type**: `min`/`max` bound a number or an integer, `minLength`/`maxLength` a
   string, `minItems`/`maxItems` an array.
 - **`enum`** names whole values: on an array it lists whole arrays; an enum of each item goes in

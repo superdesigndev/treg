@@ -21,6 +21,7 @@ from sqlalchemy import select
 from ... import oauth_providers
 from ...config import get_settings
 from ...domain import suppression as rules
+from ...domain.catalog import params as catalog_params
 from ...domain.catalog import store as catalog_store
 from ...infra.db import own_connection_session
 from ...models import PeopleSuppression
@@ -208,21 +209,41 @@ def scans_off_loop(query: list[tuple[str, str]], path: str, body: bytes) -> bool
 
 
 def slug_fields(endpoint: dict) -> frozenset[str]:
-    """The request fields this endpoint's routing adapter fills from a LinkedIn identity (its
-    `linkedin_url` / `linkedin_handle` targets, without the `queryParams.` / `body.` / `pathParams.`
-    prefix), as `rules.field_key` keys. Built once per catalog load."""
+    """The request fields of this endpoint that hold a LinkedIn profile: those its routing adapter
+    fills from a LinkedIn identity (its `linkedin_url` / `linkedin_handle` targets) and those its
+    catalog row declares `linkedin: true`, without the `queryParams.` / `body.` / `pathParams.`
+    prefix, as `rules.field_key` keys. Built once per catalog load."""
     global _SLUG_FIELDS
     catalog = catalog_store.load()
     if _SLUG_FIELDS[0] is not catalog:
-        built: dict[str, frozenset[str]] = {}
+        built: dict[str, set[str]] = {}
         for eid, adapter in (getattr(catalog, "adapters", None) or {}).items():
-            keys = {rules.field_key(target.split(".", 1)[1])
-                    for name, target in adapter.in_map.items()
-                    if name in _IDENTITY_FIELDS and "." in target}
-            if keys:
-                built[eid] = frozenset(keys)
-        _SLUG_FIELDS = (catalog, built)
+            built.setdefault(eid, set()).update(
+                rules.field_key(target.split(".", 1)[1]) for name, target in adapter.in_map.items()
+                if name in _IDENTITY_FIELDS and "." in target)
+        for eid, row in catalog.by_id.items():
+            built.setdefault(eid, set()).update(_declared_linkedin(row.get("input") or {}))
+        _SLUG_FIELDS = (catalog, {eid: frozenset(keys) for eid, keys in built.items() if keys})
     return _SLUG_FIELDS[1].get(str(endpoint.get("id") or ""), frozenset())
+
+
+def _declared_linkedin(inp: dict) -> set[str]:
+    """The `field_key` keys of the parameters a row declares `linkedin: true`, a nested one by its
+    dotted path; an array's items add no segment, as the request scan reads a JSON array."""
+    found: set[str] = set()
+    blocks = [inp.get("queryParams"), inp.get("pathParams"), catalog_params.body_fields(inp.get("body"))[0]]
+    stack = [(spec, (name,)) for block in blocks if isinstance(block, dict) for name, spec in block.items()]
+    while stack:
+        spec, path = stack.pop()
+        if not isinstance(spec, dict):
+            continue
+        if spec.get("linkedin") is True:
+            found.add(rules.field_key(".".join(path)))
+        if isinstance(props := spec.get("properties"), dict):
+            stack.extend((child, (*path, name)) for name, child in props.items())
+        if isinstance(spec.get("items"), dict):
+            stack.append((spec["items"], path))
+    return found
 
 
 def looks_up_companies(endpoint: dict) -> bool:

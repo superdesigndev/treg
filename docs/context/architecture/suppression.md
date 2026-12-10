@@ -211,8 +211,12 @@ a query or fragment (`jane-doe?trk=x`), and a list split on `,`, `;`, `|` or whi
 name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,
 `profileUrlOrUrn`, `username`, `handle`, `urn`, `slug`; compared lowercase without `-` and `_`, on
 every segment of a JSON key path, so `profileIdentifier.value` counts), a field the endpoint's
-routing adapter fills from `linkedin_url` or `linkedin_handle`, or a path segment the row's path
-template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name counts.
+routing adapter fills from `linkedin_url` or `linkedin_handle`, a parameter the row declares
+`linkedin: true` (`catalog-schema.md`; in any body shape, a nested one by its dotted path, an array's
+items adding no segment), or a path segment the
+row's path template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name
+counts. Like the adapter's, a declared field counts under its name wherever it appears in that row's
+request, and in its answer (`slug_fields`, which the answer rule and rehearse read too).
 A phone is read with no library, from runs of digits and the separators people write between
 them. Digits of any script (Arabic-Indic `٤١٥`, fullwidth `４１５`) are read as ASCII digits first. An
 ISO date or timestamp (`2026-12-03`, `2026/12/03`, `2026-12-03T10:15:00.123+02:00`, a space in
