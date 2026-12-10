@@ -841,6 +841,29 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+UNSORA = OAuthProvider(
+    service="unsora",
+    display_name="Unsora",
+    auth_kind="token",
+    token_label="API key",
+    token_placeholder="uns_…",
+    setup_url="https://app.tryunsora.com/api-keys",
+    setup_action_label="Get your Unsora API key",
+    setup_steps=(
+        "Sign in to Unsora and open Developers → API keys.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Posts go to the social accounts connected to your Unsora account; connect more from the dashboard or with unsora.account.connect.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Schedule and publish posts to your connected social accounts, and read how they performed.",
+    base_url="https://mvp.tryunsora.com/api/v1",
+    docs_url="https://tryunsora.com/docs/api-guide",
+    probe_path="/user/me",
+    probe_reject_statuses=(401, 403),
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4886,7 +4909,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
-        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
+        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO, UNSORA,
         OPENROUTER,
         TYPESAFE,
         REPLICATE,
