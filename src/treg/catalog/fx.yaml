@@ -27,7 +27,7 @@
 # NOTE: this block must stay ABOVE `rates_to_usd:` -- catalog_fx_update.py rewrites the file
 # from the text before that key, so anything below it is discarded on the next FX refresh.
 credit_rates_usd:
-  up2data: {usd: 0.0149, basis: "Starter: $149 / 10,000 credits = $0.0149 per credit, credits never expire", source: "https://up2data.ai/#pricing", checked: "2026-12-10"}
+  up2data: {usd: 0.0025, basis: "Entry tier: $25 / 10,000 credits = $0.0025 per credit, pay as you go, credits never expire", source: "https://up2data.ai/#pricing", checked: "2026-12-10"}
   upspring: {usd: 0.0745, basis: "Starter monthly: $149 / 2,000 credits", source: "https://www.upspring.ai/pricing", checked: "2026-12-06"}
   airscale: {usd: 0.01225, basis: "Starter monthly: $49 / 4,000 credits", source: "https://airscale.io/pricing", checked: "2026-11-29"}
   orbisearch: {usd: 0.0062, basis: "Purchased 10,000 credits for $62 = $0.0062 per credit; 0.2 credits per verification and one per finder search or company enrichment", source: "Account owner supplied purchase and https://orbisearch.com/docs/concepts/credits", checked: "2026-10-28"}
