@@ -16,6 +16,7 @@ from .auth import _AUTH_HEAD, _BRAND, _auth_page
 from .auth_helpers import trusted_public_base
 from .orgs import _require_admin_of
 from .resources import _visible_secret_ids
+from .responses import connections as res
 
 
 class OAuthStartIn(BaseModel):
@@ -106,14 +107,14 @@ def _request_host(request: Request) -> str:
     return urlsplit(trusted_public_base(request)).hostname or ""
 
 
-@oauth_router.get("/oauth/providers")
+@oauth_router.get("/oauth/providers", response_model=list[res.OAuthProviderListing], response_model_exclude_unset=True)
 async def oauth_providers_list() -> list[dict]:
     """Providers treg holds its own approved app for. `configured` is false when this deployment
     hasn't set that provider's client credentials — listed, but its flow can't run here."""
     return oauth_providers.listing()
 
 
-@oauth_router.post("/oauth/start")
+@oauth_router.post("/oauth/start", response_model=res.OAuthStartOut, response_model_exclude_unset=True)
 async def oauth_start(
     body: OAuthStartIn, request: Request, caller: Caller = Depends(require_member),
 ) -> dict:
@@ -147,7 +148,7 @@ def _require_end_user(caller: Caller, provider: str = "") -> None:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
 
 
-@oauth_router.post("/end-users/{external_id}/connect")
+@oauth_router.post("/end-users/{external_id}/connect", response_model=res.OAuthStartOut, response_model_exclude_unset=True)
 async def end_user_connect(
     external_id: str, body: EndUserConnectIn, request: Request, caller: Caller = Depends(require_member),
 ) -> dict:
@@ -176,7 +177,7 @@ def _end_user_http_error(exc: end_user_use_cases.EndUserError) -> HTTPException:
                          headers={"X-Treg-Error-Code": exc.kind})
 
 
-@oauth_router.get("/end-users")
+@oauth_router.get("/end-users", response_model=res.EndUserPage)
 async def end_users_list(
     after: int = 0, limit: int = 50, q: str = "", provider: str = "", attention: bool = False,
     caller: Caller = Depends(require_member),
@@ -189,7 +190,7 @@ async def end_users_list(
         org_id=caller.org_id, after=after, limit=limit, q=q, provider=provider, attention=attention)
 
 
-@oauth_router.get("/end-users/{external_id}")
+@oauth_router.get("/end-users/{external_id}", response_model=res.EndUserDetail)
 async def end_user_detail(external_id: str, caller: Caller = Depends(require_member)) -> dict:
     """One end user's connections, with status and expiry. No token material."""
     _require_end_user(caller)
@@ -205,7 +206,7 @@ class EndUserLimitsIn(BaseModel):
     calls_per_day: int | None = Field(default=None, ge=-1, le=2**31 - 1)
 
 
-@oauth_router.put("/end-users/{external_id}/limits")
+@oauth_router.put("/end-users/{external_id}/limits", response_model=res.EndUserLimitsOut)
 async def end_user_limits(
     external_id: str, body: EndUserLimitsIn, caller: Caller = Depends(require_member),
 ) -> dict:
@@ -218,7 +219,7 @@ async def end_user_limits(
         raise _end_user_http_error(exc) from exc
 
 
-@oauth_router.delete("/end-users/{external_id}/connections/{provider}")
+@oauth_router.delete("/end-users/{external_id}/connections/{provider}", response_model=res.EndUserConnectionRemoved)
 async def end_user_connection_remove(
     external_id: str, provider: str, caller: Caller = Depends(require_member),
 ) -> dict:
@@ -231,7 +232,7 @@ async def end_user_connection_remove(
         raise _end_user_http_error(exc) from exc
 
 
-@oauth_router.delete("/end-users/{external_id}")
+@oauth_router.delete("/end-users/{external_id}", response_model=res.EndUserRemoved)
 async def end_user_remove(external_id: str, caller: Caller = Depends(require_member)) -> dict:
     """Forget the end user and every connection they made."""
     _require_can_register(caller)
@@ -277,7 +278,7 @@ def _pick_page(listing: dict, token: str, error: str = "") -> HTMLResponse:
     return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
 
-@oauth_router.get("/oauth/pick")
+@oauth_router.get("/oauth/pick", response_model=None, response_class=HTMLResponse)
 async def oauth_pick_page(request: Request, t: str = ""):
     """After an end user's consent: choose the account (a Facebook Page) the connection acts on.
     The single-use token in the address, handed to this browser by the callback, is the only key."""
@@ -292,7 +293,7 @@ async def oauth_pick_page(request: Request, t: str = ""):
     return _pick_page(listing, t)
 
 
-@oauth_router.post("/oauth/pick")
+@oauth_router.post("/oauth/pick", response_model=None, response_class=HTMLResponse)
 async def oauth_pick(request: Request, t: str = Form(""), resource: str = Form("")):
     try:
         outcome = await connect_use_cases.end_user_pick(
@@ -317,7 +318,7 @@ async def _end_user_connected(outcome: connect_use_cases.OAuthCallbackOutcome) -
         "Connected", f"{team} uses treg to connect your account. It is connected, so you can close this tab.")
 
 
-@oauth_router.get("/oauth/callback")
+@oauth_router.get("/oauth/callback", response_model=None, response_class=HTMLResponse)
 async def oauth_callback(
     request: Request, state: str = "", code: str = "", error: str = "",
 ):
@@ -354,7 +355,7 @@ async def oauth_callback(
 token_router = APIRouter()
 
 
-@token_router.post("/connections/token")
+@token_router.post("/connections/token", response_model=res.Connection)
 async def connect_with_token(
     body: TokenConnectIn, request: Request,
     caller: Caller = Depends(require_member),
@@ -381,7 +382,7 @@ async def connect_with_token(
 status_router = APIRouter()
 
 
-@status_router.get("/oauth/status/{state}")
+@status_router.get("/oauth/status/{state}", response_model=res.OAuthStatus)
 async def oauth_status(
     state: str, caller: Caller = Depends(require_member),
 ) -> dict:
@@ -394,7 +395,7 @@ async def oauth_status(
 resources_router = APIRouter()
 
 
-@resources_router.get("/connections")
+@resources_router.get("/connections", response_model=list[res.ConnectionListItem], response_model_exclude_unset=True)
 async def list_connections(
     caller: Caller = Depends(require_member),
 ) -> list[dict]:
@@ -402,7 +403,7 @@ async def list_connections(
     return await connect_use_cases.list_connections(org_id=caller.org_id)
 
 
-@resources_router.get("/connections/{secret_id}/resources")
+@resources_router.get("/connections/{secret_id}/resources", response_model=res.ConnectionResources)
 async def connection_resources(
     secret_id: int, request: Request,
     caller: Caller = Depends(require_member),
@@ -421,7 +422,7 @@ async def connection_resources(
         raise _connect_http_error(exc) from exc
 
 
-@resources_router.post("/connections/{secret_id}/resource")
+@resources_router.post("/connections/{secret_id}/resource", response_model=res.Connection)
 async def set_connection_resource(
     secret_id: int, body: ResourceRefIn, request: Request,
     caller: Caller = Depends(require_member),
@@ -441,7 +442,7 @@ async def set_connection_resource(
 management_router = APIRouter()
 
 
-@management_router.post("/connections/{secret_id}/extra-credential")
+@management_router.post("/connections/{secret_id}/extra-credential", response_model=res.ConnectionWithTool)
 async def set_extra_credential(
     secret_id: int, body: ExtraCredentialIn,
     caller: Caller = Depends(require_member),
@@ -464,7 +465,7 @@ async def set_extra_credential(
         raise _connect_http_error(exc) from exc
 
 
-@management_router.patch("/connections/{secret_id}")
+@management_router.patch("/connections/{secret_id}", response_model=res.Connection)
 async def rename_connection(
     secret_id: int, body: ConnectionRenameIn,
     caller: Caller = Depends(require_member),
@@ -480,7 +481,7 @@ async def rename_connection(
         raise _connect_http_error(exc) from exc
 
 
-@management_router.delete("/connections/{secret_id}")
+@management_router.delete("/connections/{secret_id}", response_model=res.ConnectionRevoked)
 async def revoke_connection(
     secret_id: int, caller: Caller = Depends(require_member),
 ) -> dict:
@@ -502,7 +503,7 @@ async def revoke_connection(
 health_router = APIRouter()
 
 
-@health_router.post("/health/run")
+@health_router.post("/health/run", response_model=res.HealthRun)
 async def run_health(
     request: Request, all_orgs: bool = False,
     caller: Caller = Depends(require_member),
@@ -518,7 +519,7 @@ async def run_health(
         raise _connect_http_error(exc) from exc
 
 
-@health_router.get("/health")
+@health_router.get("/health", response_model=list[res.CredentialHealthListItem])
 async def get_health(
     caller: Caller = Depends(require_member),
 ) -> list[dict]:

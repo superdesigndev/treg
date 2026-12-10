@@ -74,14 +74,18 @@ async def test_archive_content_is_loaded_only_after_pin_authorization(clients, i
         await db.commit()
         row_id = row.id
     loads = []
+    stored = {'status_code': 200, 'media_type': 'application/json', 'size_bytes': 14,
+              'fetched_at': '2026-01-01T00:00:00', 'origin': 'caller', 'version': 1, 'body_text': '{"answer":"a"}'}
     async def load(key, body):
         loads.append((key, body))
-        return {'stored': True, 'request': {'query': 'a'}, 'response': {'answer': 'a'}}
+        return {'stored': True, 'request': {'method': 'GET', 'url': 'https://example.invalid/?query=a',
+                                            'body_text': None},
+                'response': dict(stored)}
     monkeypatch.setattr(archive, 'resolve_result', load)
     assert (await clients.get(f'/calls/{row_id}/result', headers=h['b'])).status_code == 404
     assert loads == []
     response = await clients.get(f'/calls/{row_id}/result', headers=h['a'])
-    assert response.status_code == 200 and response.json()['response'] == {'answer': 'a'}
+    assert response.status_code == 200 and response.json()['response'] == stored
     assert loads == [('key', 'body')]
 
 

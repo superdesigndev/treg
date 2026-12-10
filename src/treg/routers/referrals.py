@@ -6,12 +6,13 @@ from ..application import referrals
 from ..config import get_settings
 from ..domain.identity.access import require_identity
 from ..models import User
+from .responses.referrals import ReferralCode, ReferralSummary
 
 
 app = APIRouter()
 
 
-@app.get("/referrals")
+@app.get("/referrals", response_model=ReferralSummary)
 async def my_referrals(
     user: User = Depends(require_identity),
 ) -> dict:
@@ -25,7 +26,7 @@ async def my_referrals(
     return await referrals.get_referral_summary(user.id)
 
 
-@app.post("/referrals/code")
+@app.post("/referrals/code", response_model=ReferralCode)
 async def mint_referral_code(
     user: User = Depends(require_identity),
 ) -> dict:

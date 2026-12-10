@@ -5,11 +5,12 @@ from fastapi.responses import StreamingResponse
 from ..application import media as media_app
 from ..config import get_settings
 from ..domain.identity.access import Caller, require_member
+from .responses.meta import HostedMedia
 
 app = APIRouter()
 
 
-@app.post("/media", status_code=201)
+@app.post("/media", status_code=201, response_model=HostedMedia)
 async def host_media(request: Request, caller: Caller = Depends(require_member)) -> dict:
     """Raw body in, public URL out. The Content-Type header names the media type; there is no
     multipart wrapper because the CLI and an agent's HTTP client both send bytes more simply."""

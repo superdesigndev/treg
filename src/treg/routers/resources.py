@@ -41,6 +41,7 @@ from ..domain.identity.access import (
 from ..infra.upstream import injectors
 from ..models import Bundle, Secret, Tool
 from .orgs import _resolve_project
+from .responses import resources as res
 
 
 app = APIRouter()
@@ -107,7 +108,7 @@ async def _visible_secret_ids(caller: Caller, db: AsyncSession) -> set[int] | No
     return ids
 
 
-@app.post("/secrets")
+@app.post("/secrets", response_model=res.SecretView)
 async def create_secret(
     body: SecretIn, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -125,7 +126,7 @@ async def create_secret(
     return _secret_view(secret)
 
 
-@app.get("/secrets")
+@app.get("/secrets", response_model=list[res.SecretView])
 async def list_secrets(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -137,7 +138,7 @@ async def list_secrets(
     return [_secret_view(s) for s in rows]
 
 
-@app.patch("/secrets/{secret_id}")
+@app.patch("/secrets/{secret_id}", response_model=res.SecretView)
 async def update_secret(
     secret_id: int,
     body: SecretUpdate,
@@ -186,7 +187,7 @@ async def update_secret(
     return _secret_view(secret)
 
 
-@app.delete("/secrets/{secret_id}")
+@app.delete("/secrets/{secret_id}", response_model=res.Deleted)
 async def delete_secret(
     secret_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -335,7 +336,7 @@ async def _validate_cli_secrets(cli: dict | None, caller: Caller, db: AsyncSessi
         raise HTTPException(status_code=422, detail=exc.detail) from exc
 
 
-@app.post("/tools")
+@app.post("/tools", response_model=res.ToolView)
 async def create_tool(
     body: ToolIn, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -367,7 +368,7 @@ async def create_tool(
     return _tool_view(tool)
 
 
-@app.get("/tools")
+@app.get("/tools", response_model=list[res.ToolView])
 async def list_tools(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -375,7 +376,7 @@ async def list_tools(
     return [_tool_view(t) for t in await access_policy.usable_tools_of(db, caller)]
 
 
-@app.get("/tools/by-name/{name}")
+@app.get("/tools/by-name/{name}", response_model=res.ToolView)
 async def get_tool_by_name(
     name: str, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -389,7 +390,7 @@ async def get_tool_by_name(
     return _tool_view(tool)
 
 
-@app.patch("/tools/{tool_id}")
+@app.patch("/tools/{tool_id}", response_model=res.ToolView)
 async def update_tool(
     tool_id: int,
     body: ToolUpdate,
@@ -439,7 +440,7 @@ async def update_tool(
     return _tool_view(tool)
 
 
-@app.delete("/tools/{tool_id}")
+@app.delete("/tools/{tool_id}", response_model=res.Deleted)
 async def delete_tool(
     tool_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -517,7 +518,7 @@ app = APIRouter()
 skill_router = app
 
 
-@app.post("/skills")
+@app.post("/skills", response_model=res.BundleView)
 async def register_skill(
     body: SkillIn, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -646,7 +647,7 @@ def _scan_uploaded_skills(root: str, catalog: list, env_names: set) -> list:
     return dets
 
 
-@app.post("/skills/analyze")
+@app.post("/skills/analyze", response_model=res.SkillAnalysis, response_model_exclude_unset=True)
 async def analyze_skill_folder(
     body: SkillAnalyzeIn, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -682,7 +683,7 @@ async def analyze_skill_folder(
         shutil.rmtree(root, ignore_errors=True)
 
 
-@app.post("/skills/import")
+@app.post("/skills/import", response_model=res.SkillImport, response_model_exclude_unset=True)
 async def import_skill_folder(
     body: SkillImportIn, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -754,7 +755,7 @@ async def _bundle_allowed(caller: Caller, bundle: Bundle, db: AsyncSession) -> b
     return any(r[0] in access for r in tools)
 
 
-@app.get("/bundles")
+@app.get("/bundles", response_model=list[res.BundleSummary])
 async def list_bundles(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -763,7 +764,7 @@ async def list_bundles(
             for b in rows if await _bundle_allowed(caller, b, db)]
 
 
-@app.get("/bundles/by-name/{name}")
+@app.get("/bundles/by-name/{name}", response_model=res.BundleView)
 async def get_bundle_by_name(
     name: str, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -779,7 +780,7 @@ async def get_bundle_by_name(
     return await _bundle_view(bundle.id, db)
 
 
-@app.get("/bundles/{bundle_id}")
+@app.get("/bundles/{bundle_id}", response_model=res.BundleView)
 async def get_bundle(
     bundle_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -792,7 +793,7 @@ async def get_bundle(
     return await _bundle_view(bundle_id, db)
 
 
-@app.patch("/bundles/{bundle_id}")
+@app.patch("/bundles/{bundle_id}", response_model=res.BundleView)
 async def update_bundle(
     bundle_id: int, body: BundleUpdate,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -811,7 +812,7 @@ async def update_bundle(
     return await _bundle_view(bundle_id, db)
 
 
-@app.delete("/bundles/{bundle_id}")
+@app.delete("/bundles/{bundle_id}", response_model=res.Deleted)
 async def delete_bundle(
     bundle_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
