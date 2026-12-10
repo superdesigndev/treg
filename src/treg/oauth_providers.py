@@ -1992,6 +1992,31 @@ MILLIONVERIFIER = OAuthProvider(
     token_reject_field="error",
 )
 
+EMAILVERIFIER = OAuthProvider(
+    service="emailverifier",
+    display_name="Email Verifier",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Email Verifier API key (ev_...)",
+    token_header="X-Api-Key",
+    token_format="{secret}",
+    setup_url="https://emailverifier.loganbesecker.com/#try",
+    setup_action_label="Get your Email Verifier API key",
+    setup_steps=(
+        "Open the Email Verifier home page and enter your email under Try it, or POST {\"email\": ...} to /v1/keys.",
+        "Copy the ev_ key it returns (it is shown once) and paste it here.",
+    ),
+    setup_note=("A check costs $0.00001 and an unknown answer is free; the name-and-company check is free. "
+                "The account probe is free."),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Verify email deliverability with a live SMTP mailbox probe and catch-all detection.",
+    base_url="https://emailverifier.loganbesecker.com",
+    docs_url="https://emailverifier.loganbesecker.com/docs",
+    probe_path="/v1/account",  # free; an invalid key gets a 401 here
+)
+
 BOUNCEBAN = OAuthProvider(
     service="bounceban",
     display_name="BounceBan",
@@ -4858,7 +4883,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
-        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
+        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, EMAILVERIFIER, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
