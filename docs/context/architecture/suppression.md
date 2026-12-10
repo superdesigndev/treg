@@ -212,7 +212,8 @@ name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `pr
 `profileUrlOrUrn`, `username`, `handle`, `urn`, `slug`; compared lowercase without `-` and `_`, on
 every segment of a JSON key path, so `profileIdentifier.value` counts), a field the endpoint's
 routing adapter fills from `linkedin_url` or `linkedin_handle`, a parameter the row declares
-`linkedin: true` (`catalog-schema.md`; a nested body one by its dotted path), or a path segment the
+`linkedin: true` (`catalog-schema.md`; in any body shape, a nested one by its dotted path, an array's
+items adding no segment), or a path segment the
 row's path template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name
 counts. Like the adapter's, a declared field counts under its name wherever it appears in that row's
 request, and in its answer (`slug_fields`, which the answer rule and rehearse read too).

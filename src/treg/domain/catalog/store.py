@@ -25,7 +25,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import schema
+from . import params, schema
 from .schema import CONFIDENCES, COST_SOURCES, COST_UNITS  # noqa: F401 - re-exported vocabulary
 
 # The YAML data ships at the package root (`src/treg/catalog/`), not next to this module.
@@ -1019,9 +1019,15 @@ def public_input(inp: dict | None) -> dict | None:
     people opt-out check reads."""
     if not inp:
         return None
-    return {where: ({name: _public_spec(spec) for name, spec in value.items()}
-                    if where in _PARAM_SLOTS and isinstance(value, dict) else value)
-            for where, value in inp.items()}
+    return {where: _public_block(where, value) for where, value in inp.items()}
+
+
+def _public_block(where: str, value: object) -> object:
+    if where not in _PARAM_SLOTS or not isinstance(value, dict):
+        return value
+    if where == "body" and params.body_fields(value)[0] is not value:
+        return _public_spec(value)
+    return {name: _public_spec(spec) for name, spec in value.items()}
 
 
 def _public_spec(spec: object) -> object:

@@ -21,6 +21,7 @@ from sqlalchemy import select
 from ... import oauth_providers
 from ...config import get_settings
 from ...domain import suppression as rules
+from ...domain.catalog import params as catalog_params
 from ...domain.catalog import store as catalog_store
 from ...infra.db import own_connection_session
 from ...models import PeopleSuppression
@@ -228,10 +229,10 @@ def slug_fields(endpoint: dict) -> frozenset[str]:
 
 def _declared_linkedin(inp: dict) -> set[str]:
     """The `field_key` keys of the parameters a row declares `linkedin: true`, a nested one by its
-    dotted path."""
+    dotted path; an array's items add no segment, as the request scan reads a JSON array."""
     found: set[str] = set()
-    stack = [(spec, (name,)) for where in ("queryParams", "body", "pathParams")
-             if isinstance(inp.get(where), dict) for name, spec in inp[where].items()]
+    blocks = [inp.get("queryParams"), inp.get("pathParams"), catalog_params.body_fields(inp.get("body"))[0]]
+    stack = [(spec, (name,)) for block in blocks if isinstance(block, dict) for name, spec in block.items()]
     while stack:
         spec, path = stack.pop()
         if not isinstance(spec, dict):
@@ -240,6 +241,8 @@ def _declared_linkedin(inp: dict) -> set[str]:
             found.add(rules.field_key(".".join(path)))
         if isinstance(props := spec.get("properties"), dict):
             stack.extend((child, (*path, name)) for name, child in props.items())
+        if isinstance(spec.get("items"), dict):
+            stack.append((spec["items"], path))
     return found
 
 

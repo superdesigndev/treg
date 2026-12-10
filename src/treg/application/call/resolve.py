@@ -21,6 +21,7 @@ from sqlmodel import select
 from ... import oauth, oauth_providers
 from ...config import get_settings
 from ...domain.capacity import marks as capacity_marks
+from ...domain.catalog import params as catalog_params
 from ...domain.capacity.routes_view import view as overflow_routes_view
 from ...domain.capacity.view import view as capacity_view
 from ...domain.catalog import params, schema, store as catalog_store
@@ -1605,18 +1606,6 @@ def _enforce_declared_query(ep: dict, query: QueryValues) -> tuple[str, str] | N
     return None
 
 
-def _body_fields(declared: object) -> tuple[dict, dict | None]:
-    """(field specs, the whole-body spec): a body declared field by field, as an object with
-    `properties`, or as one spec for the whole document."""
-    if not isinstance(declared, dict) or not declared:
-        return {}, None
-    if isinstance(declared.get("properties"), dict):
-        return declared["properties"], None
-    if all(isinstance(spec, dict) for spec in declared.values()):
-        return declared, None
-    return {}, declared
-
-
 class _Repeated(list):
     """Every value of a field a JSON object repeats: which one a provider reads is its own choice,
     so each is checked."""
@@ -1655,7 +1644,7 @@ def _body_refusal(ep: dict, body: bytes) -> tuple[str, str, str] | None:
     field is checked; a body that does not parse is relayed for the provider to judge. A multipart
     body is not read."""
     inputs = ep.get("input") or {}
-    fields, whole = _body_fields(inputs.get("body"))
+    fields, whole = catalog_params.body_fields(inputs.get("body"))
     text = inputs.get("bodyType") == "form"
     if not body or (not fields and whole is None) or inputs.get("bodyType") == "multipart":
         return None
@@ -1956,7 +1945,7 @@ def _enforce_platform_check(ep: dict, body: bytes, query) -> None:
     rule = ep.get("platform_check")
     if not rule:
         return
-    _fields, whole = _body_fields((ep.get("input") or {}).get("body"))
+    _fields, whole = catalog_params.body_fields((ep.get("input") or {}).get("body"))
     strict = _strict_json if params.takes_list(whole) else _strict_json_object
     document = strict(body, ep["id"]) if body else {}
     items = query.multi_items() if query is not None else []

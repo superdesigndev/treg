@@ -25,6 +25,18 @@ _NAMES = {"string": "a string", "integer": "a whole number", "number": "a number
           "boolean": "true or false", "array": "an array", "object": "a JSON object"}
 
 
+def body_fields(declared: object) -> tuple[dict, dict | None]:
+    """(field specs, the whole-body spec): a body declared field by field, as an object with
+    `properties`, or as one spec for the whole document."""
+    if not isinstance(declared, dict) or not declared:
+        return {}, None
+    if isinstance(declared.get("properties"), dict):
+        return declared["properties"], None
+    if all(isinstance(spec, dict) for spec in declared.values()):
+        return declared, None
+    return {}, declared
+
+
 def types_of(spec: Mapping | None) -> tuple[str, ...]:
     """The declared type words: one, or a union's list."""
     declared = (spec or {}).get("type")

@@ -1329,6 +1329,26 @@ async def test_a_bare_word_elsewhere_or_free_text_is_not_a_handle(clients, suppr
     assert not await _refused([("social_url", "omar-example-2")])
 
 
+@pytest.mark.parametrize("body_spec, body", [
+    ({"type": "object", "properties": {"social_url": {"type": "string", "linkedin": True}}},
+     {"social_url": "jane-example-1"}),
+    ({"people": {"type": "array", "items": {"type": "object", "properties": {
+        "social_url": {"type": "string", "linkedin": True}}}}},
+     {"people": [{"social_url": "omar-example-2"}, {"social_url": "jane-example-1"}]}),
+], ids=["wrapped_body", "array_items"])
+async def test_a_declaration_in_any_body_shape_is_read(clients, suppression_on, monkeypatch, body_spec, body):
+    from treg.domain.catalog import store as catalog_store
+    row = {"id": "x.shapes", "people_data": True, "input": {"body": body_spec}}
+    monkeypatch.setitem(catalog_store.load().by_id, row["id"], row)
+    call_suppression.reset()
+    await _block("linkedin", PROFILE)
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(row, [], "", json.dumps(body).encode(), "application/json")
+    assert exc.value.status_code == 451
+    shown = json.dumps(catalog_store.public_input(row["input"]))
+    assert '"linkedin"' not in shown and "social_url" in shown
+
+
 def test_slug_fields_are_the_adapter_ones_and_the_declared_ones(declared, monkeypatch):
     from treg.domain.catalog import store as catalog_store
     assert call_suppression.slug_fields(DECLARED) == {"socialurl", "who", "person.socialurl"}
