@@ -43,3 +43,15 @@ def test_nft_ruleset_owner_match_scopes_uid():
     assert "ip daddr { 1.2.3.4 } tcp dport 443 accept" in r
     assert "meta skuid 380 drop" in r               # this uid, everything else: dropped
     assert 'oifname "lo" accept' in r
+
+
+def test_nft_ruleset_allows_v6_hosts_like_pf():
+    r = egress.nft_ruleset(["1.2.3.4", "2001:db8::1"], 380)
+    assert "ip daddr { 1.2.3.4 } tcp dport 443 accept" in r
+    assert "ip6 daddr { 2001:db8::1 } tcp dport 443 accept" in r
+
+
+def test_nft_ruleset_v6_only_has_no_v4_placeholder():
+    r = egress.nft_ruleset(["2001:db8::1"], 380)
+    assert "ip6 daddr { 2001:db8::1 } tcp dport 443 accept" in r
+    assert "ip daddr" not in r
