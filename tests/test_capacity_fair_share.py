@@ -91,16 +91,16 @@ async def test_free_places_are_never_left_empty_while_a_call_waits():
 # ---- the cap across processes -------------------------------------------------------------------
 
 class _SharedStore:
-    """The slot half of the shared store, in memory; `down` makes every command fail and `delay`
-    holds every acquire reply that long."""
+    """The slot half of the shared store, in memory; `down` makes every command fail, `delay`
+    holds every acquire reply that long, and `hold` holds every acquire reply until it is set."""
 
     def __init__(self) -> None:
         self.owners: dict[str, set[str]] = {}
         self.down = False
         self.delay = 0.0
+        self.hold: asyncio.Event | None = None
         self.acquires = 0
         self.asking = self.most_asking = 0
-        self.most_held = 0
 
     async def acquire_slot(self, key, token, ttl_ms, limit):
         self.acquires += 1
@@ -109,6 +109,8 @@ class _SharedStore:
         try:
             if self.delay:
                 await asyncio.sleep(self.delay)
+            if self.hold is not None:
+                await self.hold.wait()
         finally:
             self.asking -= 1
         if self.down:
@@ -117,7 +119,6 @@ class _SharedStore:
         if len(owners) >= limit:
             return "busy"
         owners.add(token)
-        self.most_held = max(self.most_held, len(owners))
         return "acquired"
 
     async def renew_slot(self, key, token, ttl_ms):
@@ -240,11 +241,13 @@ async def test_a_reply_after_the_lease_ran_out_is_never_handed_out(shared, monke
 
 
 async def test_free_places_fill_at_once_however_slow_the_store_answers(shared):
-    shared.delay = 0.025                                  # each answer takes a round trip
+    shared.hold = asyncio.Event()                         # no answer until every request was sent
     gate = FairShare()
-    slots = await asyncio.gather(*(gate.acquire("p", n % 5, 20, max_wait_s=0.2) for n in range(20)))
-    assert shared.most_held == 20, "one request at a time would need 0.5 s for 20 places"
-    for s in slots:
+    calls = [asyncio.create_task(gate.acquire("p", n % 5, 20)) for n in range(20)]
+    await _turns()
+    assert shared.asking == 20, "one request at a time leaves a free place empty per round trip"
+    shared.hold.set()
+    for s in await asyncio.gather(*calls):
         s.release()
 
 
