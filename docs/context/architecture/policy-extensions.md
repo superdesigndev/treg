@@ -124,10 +124,12 @@ finished:
   it for every row. A raise or a non-bool answer is `False`.
 - `sponsor_admission(SponsorContext) -> SponsorGrant | SponsorRefusal`, budget 250 ms (it may count in
   a store of its own several times). With no handler, the 400 `SPONSOR_NOT_OFFERED`. A raise, a timeout
-  or anything but a grant or a well-formed refusal (status 400, 429 or 503, a non-empty message, a
+  or anything but a grant or a well-formed refusal (status 400, 403, 429 or 503, a non-empty message, a
   non-negative integer `retry_after_s`) is the 503 `SPONSOR_UNAVAILABLE`: unlike the restricting points
   it fails closed, because the failure would otherwise spend the deployment's money without the limits
-  the extension exists to apply. A refusal's message reaches the caller as written.
+  the extension exists to apply. A refusal's message reaches the caller as written. 403 is for a team
+  that cannot get a sponsored call at all until it changes something (a payment, say): not a limit
+  that resets (429) and not an outage (503), so it carries no `retry_after_s`.
 - `sponsor_finish(SponsorContext, SponsorGrant, SponsorOutcome)`, budget 250 ms: exactly once for every
   grant, on every path, with `served` when a paid call with that result would have been charged and
   `failed` otherwise. The grant's `handle` comes back unchanged, so an extension gives back what it took.

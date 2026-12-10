@@ -393,6 +393,7 @@ async def test_the_handle_a_grant_carries_reaches_finish_unchanged():
 @pytest.mark.parametrize("refusal", [
     policy.SponsorRefusal(429, "Today's free calls are used up.", retry_after_s=3600),
     policy.SponsorRefusal(400, "Not open for free calls."),
+    policy.SponsorRefusal(403, "Add funds, then call without :free."),
     policy.SponsorRefusal(503, "Try later.", retry_after_s=0),
 ])
 async def test_a_valid_refusal_reaches_the_caller_as_written(refusal):
@@ -424,8 +425,8 @@ def _refusing(status, message="no", retry=None):
 
 @pytest.mark.parametrize(("handler", "error"), [
     (_slow_grant, "TimeoutError"), (_raises, "ValueError"), (_grants_a_decision, "BadOutcome"),
-    (_refusing(403), "BadOutcome"), (_refusing(429, " "), "BadOutcome"), (_refusing(429, retry=-1), "BadOutcome"),
-    (_refusing(429, retry=True), "BadOutcome"), (_refusing(429, retry=1.5), "BadOutcome"),
+    (_refusing(401), "BadOutcome"), (_refusing(429, " "), "BadOutcome"), (_refusing(429, retry=-1), "BadOutcome"),
+    (_refusing(429, retry=True), "BadOutcome"), (_refusing(403, retry=60), "BadOutcome"), (_refusing(429, retry=1.5), "BadOutcome"),
 ])
 async def test_a_failing_admission_refuses_with_503_never_grants(monkeypatch, caplog, faults, handler, error):
     monkeypatch.setattr(policy, "SPONSOR_ADMISSION_BUDGET_S", 0.01)

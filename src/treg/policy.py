@@ -49,7 +49,7 @@ SIGNUP_CREDIT_BUDGET_S = 0.3
 CALL_ADMISSION_BUDGET_S = 0.02
 SPONSOR_ADMISSION_BUDGET_S = 0.25
 SPONSOR_FINISH_BUDGET_S = 0.25
-SPONSOR_REFUSAL_STATUSES = frozenset({400, 429, 503})
+SPONSOR_REFUSAL_STATUSES = frozenset({400, 403, 429, 503})
 _FAILED_LOG_EVERY_S = 10.0
 
 _log = logging.getLogger("treg")
@@ -137,7 +137,9 @@ class SponsorGrant:
 
 @dataclass(frozen=True)
 class SponsorRefusal:
-    """No sponsored call. `status` is 400, 429 or 503, `message` reaches the caller as written, and
+    """No sponsored call. `status` is 400 (the endpoint is not sponsored), 403 (this team cannot get
+    a sponsored call until something it can change, such as a payment, lifts it; never retried), 429
+    (a limit that resets) or 503 (unavailable for now). `message` reaches the caller as written, and
     `retry_after_s` becomes `Retry-After`."""
     status: int
     message: str
@@ -161,7 +163,7 @@ def _valid_refusal(refusal: SponsorRefusal) -> bool:
     retry = refusal.retry_after_s
     return (type(refusal.status) is int and refusal.status in SPONSOR_REFUSAL_STATUSES
             and isinstance(refusal.message, str) and bool(refusal.message.strip())
-            and (retry is None or (type(retry) is int and retry >= 0)))
+            and (retry is None or (type(retry) is int and retry >= 0 and refusal.status != 403)))
 
 
 SignupCreditHandler = Callable[[SignupCreditContext], Awaitable[CreditDecision]]
