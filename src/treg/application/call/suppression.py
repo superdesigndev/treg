@@ -262,10 +262,26 @@ async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str,
 
     def names_someone() -> bool:
         found = rules.request_identifiers(query, path, body, content_type, fields, template)
-        return any((kind, rules.digest(k, kind, norm)) in digests for kind, norm in found)
+        return any(is_listed(k, digests, kind, norm) for kind, norm in found)
 
     if await asyncio.to_thread(names_someone) if scans_off_loop(query, path, body) else names_someone():
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
+
+
+def is_listed(k: bytes, digests: frozenset[tuple[str, str]], kind: str, norm: str) -> bool:
+    """Whether one normalized identifier is on the list held as `digests` under key `k`."""
+    return (kind, rules.digest(k, kind, norm)) in digests
+
+
+def trusted_list() -> tuple[bytes, frozenset[tuple[str, str]]] | None:
+    """The key and the digests, without starting a reload; None when the switch is off, the key is
+    unset, or the list is not loaded, not vouched for or too old."""
+    if not enabled():
+        return None
+    k = key()
+    if k is None or not _list.loaded or not _list.key_ok or _too_old():
+        return None
+    return k, _list.digests
 
 
 def seen_elsewhere(query: list[tuple[str, str]], path: str) -> bool:
@@ -277,7 +293,7 @@ def seen_elsewhere(query: list[tuple[str, str]], path: str) -> bool:
         k = key()
         if k is None or not _list.loaded or not _list.key_ok or _too_old() or not _list.digests:
             return False
-        return any((kind, rules.digest(k, kind, norm)) in _list.digests
+        return any(is_listed(k, _list.digests, kind, norm)
                    for kind, norm in rules.query_path_identifiers(query, path))
     except Exception:
         log.warning("suppression seen_elsewhere failed", exc_info=True)

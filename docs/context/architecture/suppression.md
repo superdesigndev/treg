@@ -380,8 +380,8 @@ every field.
 
 `TREG_SUPPRESSION_ANSWER_MODE=rehearse` (default `off`) tries the row rule on
 `TREG_SUPPRESSION_REHEARSE_PERCENT` of the 2xx answers of people tools, on every key, and only counts.
-It needs no list, no key and no `TREG_SUPPRESSION_ENABLED`, and it changes no answer, refuses no call
-and reads no list. It does not test the list or the key.
+It needs no list, no key and no `TREG_SUPPRESSION_ENABLED`, and it changes no answer and refuses no
+call. When the list is trusted it also runs the prefilter (below) against it; it does not test the key.
 
 `suppression_rehearse.sample` runs once, in `execute_call`, after the response is ready. An answer
 treg already holds whole is scanned in a background thread: one email, LinkedIn name or phone in it,
@@ -396,6 +396,14 @@ add would store (`application/phone_keys.py`, shared with it); with one key, the
 the same phone written another way. Read with no country, a number is tried with a country code, then
 as a US and a UK number; one that fits none is listed as it was read.
 
+Before that, the prefilter is the fast pass enforce will run first: `answers.identifiers` reads every
+value the row rule can ask `listed` about (the same `_Reader`, so never fewer), and each one, a phone also
+under every key `keys_of_digits` gives it, is digested and looked up with `call/suppression.is_listed`,
+the request check's own lookup, until the first listed one. No hit means enforce would skip the row rule.
+It reads the list from `trusted_list()`, which starts no reload and is None under the same conditions as
+`seen_elsewhere`; then nothing is looked up. In rehearse the row rule runs either way, so its own counts
+stay comparable.
+
 One scan runs at a time per process, in its own thread, and only on an answer of at most 1 MiB: a scan
 holds Python's interpreter lock while it parses, which pauses the event loop. Its task starts with an
 empty context, so it keeps no reference to the call's opened credentials. While one runs, others
@@ -406,7 +414,10 @@ hub call is rehearsed through its child calls, not its own reply.
 Each one is an `optout_answer_rehearsed` event under the server's own id, with the endpoint id, the
 answer's size, the scan time and a `result`. A scan that ran reports `ms`, the clock time from its start
 to its end, waits included, and `cpu_ms`, the CPU time of its own thread (`time.thread_time`); a scan
-that failed (`error`) has `ms` only:
+that failed (`error`) has `ms` only. A scan that read the answer also reports `prefilter_state`: `ok`,
+or `no_list` with no trusted list. With `ok` come `prefilter_hit`, whether a value is listed;
+`prefilter_values`, how many lookups ran; and `prefilter_ms`, the prefilter's clock time, which `ms`
+and `cpu_ms` include:
 
 | Result | Also |
 |---|---|
