@@ -2754,24 +2754,54 @@ async def test_a_call_waiting_on_its_teams_fold_reads_what_that_fold_committed(
         org_id, store, monkeypatch):
     """Two calls of a team. The first folds both charges and commits after the folding time; the
     second only waited for it. The second still answers with what the ledger took for it."""
-    # The fold below commits at about 0.55 s: after the second call's folding time (it starts at
-    # 0.02 s and folds until 0.50 s), before its deadline (0.62 s).
-    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 0.6)
+    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 60.0)     # the deadlines never come first
     async with session_maker() as db:
         await allowance.record_charges(db, [
             allowance.Charge(name, org_id, "e", 10, reserved_micro=10) for name in ("a", "b")])
         await db.commit()
+    folding: dict[asyncio.Task, asyncio.Timeout] = {}
+    reads: list[int | None] = []
+    first_folds, second_waits, second_looked = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    timeout_at, read, ended = asyncio.timeout_at, runtime._read_settled, runtime._team_session_ended
     fold = allowance.fold_charges_in_transaction
 
+    def call_timeout_at(when):
+        timeout = timeout_at(when)
+        folding.setdefault(asyncio.current_task(), timeout)  # a call's first bounds its folding
+        return timeout
+
+    async def waits_for_the_team(org):
+        if asyncio.current_task() is second:
+            second_waits.set()
+        await ended(org)
+
+    async def last_read(org, call_id):
+        settled = await read(org, call_id)
+        if call_id == "b":
+            reads.append(settled)
+            second_looked.set()
+        return settled
+
     async def commits_after_the_folding_time(db, org, **kwargs):
-        await asyncio.sleep(0.5)
+        first_folds.set()
+        await second_waits.wait()
+        now = asyncio.get_running_loop().time()
+        for call in (first, second):
+            folding[call].reschedule(now)                     # both folding times are up
+        await second_looked.wait()
         return await fold(db, org, **kwargs)
 
+    monkeypatch.setattr(asyncio, "timeout_at", call_timeout_at)
+    monkeypatch.setattr(runtime, "_team_session_ended", waits_for_the_team)
+    monkeypatch.setattr(runtime, "_read_settled", last_read)
     monkeypatch.setattr(allowance, "fold_charges_in_transaction", commits_after_the_folding_time)
     first = asyncio.create_task(runtime._settled(org_id, "a", 99))
-    await asyncio.sleep(0.02)
-    assert await runtime._settled(org_id, "b", 99) == 10
+    await first_folds.wait()
+    second = asyncio.create_task(runtime._settled(org_id, "b", 99))
+    assert await second == 10
     assert await first == 10
+    assert reads[0] is None, "the second call last looked before the fold committed"
+    await _background_done()
 
 
 async def test_a_failed_last_read_still_takes_the_answer_of_a_fold_still_running(
@@ -2896,13 +2926,22 @@ async def test_a_refill_between_an_overruns_end_and_its_commit_does_not_leave_it
         org_id, store, monkeypatch):
     """The call has ended; its charge is not in the database yet. A refill now cannot see the
     charge and must not be what decides. The freeze comes with the commit, after it."""
-    monkeypatch.setattr(get_settings(), "money_allowance_linger_ms", 30)
+    ended, refilled = asyncio.Event(), asyncio.Event()
+    write_team = runtime._ChargeWriter._write_team
+
+    async def writes_after_the_refill(org, rows, again):
+        ended.set()
+        await refilled.wait()
+        return await write_team(org, rows, again)
+
+    monkeypatch.setattr(runtime._ChargeWriter, "_write_team", staticmethod(writes_after_the_refill))
     epoch = await runtime.take(org_id, 600)
     request = asyncio.create_task(
         _finish(org_id, "over", epoch, 600, billable=True, actual_micro=900))
-    await asyncio.sleep(0.005)
+    await ended.wait()
     store.expire()
     assert await runtime.take(org_id, 100) == epoch, "nothing is known yet: an ordinary refill"
+    refilled.set()
     assert await request == 900
     counter = store.counters[org_id]
     assert counter["frozen"] == 1 and counter["thawed"] == 0, "frozen by the commit, not thawed"
@@ -3928,7 +3967,22 @@ async def test_the_stalest_starved_team_is_folded_beside_the_pass_until_its_queu
     for index in range(20):
         await _queue_charge(org_id, f"behind-{index}", 900)
     await _queue_charge(other, "fresh", 5)
-    _slow_for(monkeypatch, other, 0.3)
+    lane_over = asyncio.Event()
+    fold_behind, fold_team = allowance_sweep._fold_behind, allowance_sweep._fold_team
+
+    async def lane(*args, **kwargs):
+        try:
+            return await fold_behind(*args, **kwargs)
+        finally:
+            lane_over.set()
+
+    async def busy_with_the_other_team_while_the_lane_runs(session_maker, team, *args, **kwargs):
+        if team == other:
+            await lane_over.wait()
+        return await fold_team(session_maker, team, *args, **kwargs)
+
+    monkeypatch.setattr(allowance_sweep, "_fold_behind", lane)
+    monkeypatch.setattr(allowance_sweep, "_fold_team", busy_with_the_other_team_while_the_lane_runs)
     with caplog.at_level(logging.INFO, logger="treg.money_allowance"):
         assert await allowance_sweep.fold_queued_once(session_maker, shard=_ONE_SHARE) == 21
     assert await _queued(org_id) == 0 and await _queued(other) == 0
