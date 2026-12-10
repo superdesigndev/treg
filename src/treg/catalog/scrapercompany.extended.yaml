@@ -91,16 +91,16 @@ endpoints:
     bodyType: json
     body:
       query: {type: string, required: false, note: "Destination as a guest would type it: a city, region, district, landmark or airport.", example: "Lisbon"}
-      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
+      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
       nights: {type: integer, required: false, note: "Length of stay.", example: 1}
       currency: {type: string, required: false, note: "ISO 4217 code for the returned prices.", example: "EUR"}
       limit: {type: integer, required: false, note: "Properties to return, in Booking's order.", example: 5}
       dest_id: {type: integer, required: false, note: "Booking's destination id from `POST /v1/ota/booking/destinations` (negative for most cities, e.g. Lisbon is `-2167973`).", example: -2167973}
       dest_type: {type: string, required: false, note: "The `dest_type` that came with `dest_id`.", example: "city"}
-      url: {type: string, required: false, note: "A `booking.com/searchresults.html` link.", example: "https://www.booking.com/searchresults.html?ss=Lisbon&checkin=2026-12-08&checkout=2026-12-10&group_adults=2"}
+      url: {type: string, required: false, note: "A `booking.com/searchresults.html` link.", example: "https://www.booking.com/searchresults.html?ss=Lisbon&checkin=2027-03-08&checkout=2027-03-10&group_adults=2"}
       check_out: {type: string, required: false, note: "Departure date.", example: "2027-03-29"}
   test_request:
-    body: {"query": "Lisbon", "check_in": "2026-12-10", "nights": 1, "currency": "EUR", "limit": 5}
+    body: {"query": "Lisbon", "check_in": "2027-03-10", "nights": 1, "currency": "EUR", "limit": 5}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-trivago
   added: '2026-12-10'
@@ -117,7 +117,7 @@ endpoints:
     bodyType: json
     body:
       hotel_id: {type: string, required: false, note: "Trivago hotel id: the number after `100-` in a Trivago URL's `search=` (`12715` is The Savoy, London).", example: "12715"}
-      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
+      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
       nights: {type: integer, required: false, note: "Length of stay.", example: 1}
       market: {type: string, required: false, note: "Trivago market (ISO country; `GB` is trivago.co.uk): language, partners and price display (US before taxes, Europe all-in).", example: "US"}
       currency: {type: string, required: false, note: "Currency of every price; omit for the market's own.", example: "USD"}
@@ -126,7 +126,7 @@ endpoints:
       city: {type: string, required: false, note: "With `name`: the city, sent with it.", example: "London"}
       check_out: {type: string, required: false, note: "Departure date.", example: "2027-03-22"}
   test_request:
-    body: {"hotel_id": "12715", "check_in": "2026-12-10", "nights": 1, "market": "US", "currency": "USD"}
+    body: {"hotel_id": "12715", "check_in": "2027-03-10", "nights": 1, "market": "US", "currency": "USD"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-tripadvisor
   added: '2026-12-10'
@@ -143,7 +143,7 @@ endpoints:
     bodyType: json
     body:
       location_id: {type: string, required: false, note: "Numeric Tripadvisor id (the digits after `-d` in a page URL), e.g. `17768161`.", example: "17768161"}
-      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
+      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
       nights: {type: integer, required: false, note: "Length of stay.", example: 1}
       currency: {type: string, required: false, note: "One of 30 supported currencies.", example: "USD"}
       url: {type: string, required: false, note: "Any Tripadvisor page for the location, on any Tripadvisor domain: `Hotel_Review`, `Restaurant_Review`, `Attraction_Review`, `ShowUserReviews` ...", example: "https://www.tripadvisor.com/Hotel_Review-g60745-d17768161-Reviews-Moxy_Boston_Downtown-Boston_Massachusetts.html"}
@@ -151,7 +151,7 @@ endpoints:
       city: {type: string, required: false, note: "With `name`: the city, sent with the name and used to rank same-name places elsewhere lower.", example: "Boston"}
       check_out: {type: string, required: false, note: "Departure date.", example: "2027-01-19"}
   test_request:
-    body: {"location_id": "17768161", "check_in": "2026-12-10", "nights": 1, "currency": "USD"}
+    body: {"location_id": "17768161", "check_in": "2027-03-10", "nights": 1, "currency": "USD"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-hostelworld
   added: '2026-12-10'
@@ -168,12 +168,12 @@ endpoints:
     bodyType: json
     body:
       property_id: {type: string, required: true, note: "Numeric property id from Hostelworld URL, e.g. `hostelworld.com/pwa/hosteldetails.php/88047/...`.", example: "88047"}
-      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
+      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
       nights: {type: integer, required: false, note: "Length of stay.", example: 1}
       guests: {type: integer, required: false, note: "Number of guests.", example: 1}
       check_out: {type: string, required: false, note: "Departure date.", example: "2027-01-28"}
   test_request:
-    body: {"property_id": "88047", "check_in": "2026-12-10", "nights": 1, "guests": 1}
+    body: {"property_id": "88047", "check_in": "2027-03-10", "nights": 1, "guests": 1}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-rakuten
   added: '2026-12-10'
@@ -189,13 +189,13 @@ endpoints:
   input:
     bodyType: json
     body:
-      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
+      check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
       nights: {type: integer, required: false, note: "Length of stay.", example: 1}
       adults: {type: integer, required: false, note: "Adults in the one room quoted.", example: 2}
       hotel_no: {type: string, required: true, note: "Rakuten Travel hotel number, or a hotel URL that carries it: `travel.rakuten.co.jp/HOTEL/74637/` or `hotel.travel.rakuten.co.jp/hotelinfo/plan/74637`.", example: "74637"}
       check_out: {type: string, required: false, note: "Departure date.", example: "2027-03-10"}
   test_request:
-    body: {"hotel_no": "74637", "check_in": "2026-12-10", "nights": 1, "adults": 2}
+    body: {"hotel_no": "74637", "check_in": "2027-03-10", "nights": 1, "adults": 2}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.serp-google-flights-calendar
   added: '2026-12-10'
@@ -213,7 +213,7 @@ endpoints:
     body:
       departure: {type: string, required: true, note: "IATA departure airport code.", example: "JFK"}
       arrival: {type: string, required: true, note: "IATA arrival airport code.", example: "LAX"}
-      departure_date: {type: string, required: true, note: "Target outbound date (center of date range).", example: "2026-12-10"}
+      departure_date: {type: string, required: true, note: "Target outbound date (center of date range).", example: "2027-03-10"}
       currency: {type: string, required: false, note: "ISO 4217 code for the returned prices.", example: "USD"}
       date_window_days: {type: integer, required: false, note: "Days before/after target date to include in grid.", example: 3}
       return_date: {type: string, required: false, note: "Target return date for round-trip.", example: "2027-02-06"}
@@ -221,7 +221,7 @@ endpoints:
       hl: {type: string, required: false, note: "Language code.", example: "en"}
       gl: {type: string, required: false, note: "Market/country code.", example: "us"}
   test_request:
-    body: {"departure": "JFK", "arrival": "LAX", "departure_date": "2026-12-10", "date_window_days": 3, "currency": "USD"}
+    body: {"departure": "JFK", "arrival": "LAX", "departure_date": "2027-03-10", "date_window_days": 3, "currency": "USD"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.google-autocomplete
   added: '2026-12-10'

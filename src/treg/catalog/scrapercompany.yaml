@@ -67,14 +67,14 @@ endpoints:
         q: {type: string, required: true, note: "Destination query exactly as a traveller would type it into Google Hotels, e.g. `hotels in Montreal`, `Paris`, `hotels near JFK`.", example: "hotels in Montreal"}
         currency: {type: string, required: false, note: "ISO 4217 code for the returned prices.", example: "CAD"}
         gl: {type: string, required: false, note: "Two-letter Google country (market).", example: "ca"}
-        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
-        check_out: {type: string, required: true, note: "Departure date, after `check_in`; at most 30 nights.", example: "2026-12-11"}
+        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
+        check_out: {type: string, required: true, note: "Departure date, after `check_in`; at most 30 nights.", example: "2027-03-11"}
         adults: {type: integer, required: false, note: "Adults in the room.", example: 2}
         hl: {type: string, required: false, note: "Interface language.", example: "en"}
         sort_by: {type: string, required: false, note: "Result order, as Google's Sort by control."}
         price_min: {type: integer, required: false, note: "Minimum nightly price in `currency`.", example: 50}
     test_request:
-      body: {"q": "hotels in Montreal", "check_in": "2026-12-10", "check_out": "2026-12-11", "currency": "CAD", "gl": "ca"}
+      body: {"q": "hotels in Montreal", "check_in": "2027-03-10", "check_out": "2027-03-11", "currency": "CAD", "gl": "ca"}
     price: {value: '4', currency: credit, per: 1, unit: call}
     miss: {when: {path: response.properties, op: empty}}
     docs_url: https://scrapercompany.com/docs/reference/hotels-destination-search
@@ -116,7 +116,7 @@ endpoints:
       bodyType: json
       body:
         token: {type: string, required: true, note: "Google property token.", example: "ChUIoben2Mv6-CYaCi9tLzA3czVwbjQQAQ"}
-        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
+        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
         nights: {type: integer, required: false, note: "Ignored when `check_out` is given.", example: 1}
         market: {type: string, required: false, note: "Market/country, e.g. `US`, `MX`, `AU`, `GB`.", example: "US"}
         currency: {type: string, required: false, note: "ISO currency for the returned prices.", example: "USD"}
@@ -125,7 +125,7 @@ endpoints:
         rates_include_tax: {type: boolean, required: false, note: "Which basis the summary price uses."}
         property_name: {type: string, required: false, note: "Improves official-site detection"}
     test_request:
-      body: {"token": "ChUIoben2Mv6-CYaCi9tLzA3czVwbjQQAQ", "check_in": "2026-12-10", "nights": 1, "market": "US", "currency": "USD"}
+      body: {"token": "ChUIoben2Mv6-CYaCi9tLzA3czVwbjQQAQ", "check_in": "2027-03-10", "nights": 1, "market": "US", "currency": "USD"}
     price: {value: '10', currency: credit, per: 1, unit: call, note: "14 credits when require_rooms is true."}
     miss: {when: {path: response.offers, op: empty}}
     docs_url: https://scrapercompany.com/docs/reference/offers
@@ -146,13 +146,13 @@ endpoints:
         market: {type: string, required: false, note: "Market/country, e.g. `US`, `MX`, `AU`, `GB`.", example: "US"}
         currency: {type: string, required: false, note: "ISO currency for the returned prices.", example: "USD"}
         days: {type: integer, required: false, note: "Nights to price, starting at `start`.", example: 7}
-        start: {type: string, required: false, note: "First stay date.", example: "2026-12-10"}
+        start: {type: string, required: false, note: "First stay date.", example: "2027-03-10"}
         country: {type: string, required: false, note: "Two-letter `gl` override.", example: "us"}
         adults: {type: integer, required: false, note: "Occupancy.", example: 2}
         los: {type: integer, required: false, note: "Length of stay per quote.", example: 1}
         rates_include_tax: {type: boolean, required: false, note: "Overrides the market default; pass the property's own setting"}
     test_request:
-      body: {"token": "ChUIoben2Mv6-CYaCi9tLzA3czVwbjQQAQ", "market": "US", "currency": "USD", "days": 7, "start": "2026-12-10"}
+      body: {"token": "ChUIoben2Mv6-CYaCi9tLzA3czVwbjQQAQ", "market": "US", "currency": "USD", "days": 7, "start": "2027-03-10"}
     price: {value: '8', currency: credit, per: 1, unit: call, note: "Plus 3 credits per night with basis=mainstream and 3 per verify_sources spot-check."}
     miss: {when: {path: response.rates, op: empty}}
     docs_url: https://scrapercompany.com/docs/reference/calendar
@@ -171,14 +171,14 @@ endpoints:
       body:
         pagename: {type: string, required: true, note: "URL slug returned by `POST /v1/ota/booking/search`, e.g. `moxy-boston-downtown` from `booking.com/hotel/us/moxy-boston-downtown.html`.", example: "moxy-boston-downtown"}
         country: {type: string, required: false, note: "Two-letter segment before the slug in that URL.", example: "us"}
-        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
+        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
         nights: {type: integer, required: false, note: "Length of stay.", example: 1}
         currency: {type: string, required: false, note: "ISO 4217 code for the returned prices.", example: "USD"}
         adults: {type: integer, required: false, note: "Adults in the room.", example: 2}
         rooms: {type: integer, required: false, note: "Rooms requested.", example: 1}
         country_market: {type: string, required: false, note: "Visitor country (point of sale), two letters, e.g. `GB`.", example: "GB"}
     test_request:
-      body: {"pagename": "moxy-boston-downtown", "country": "us", "check_in": "2026-12-10", "nights": 1, "currency": "USD"}
+      body: {"pagename": "moxy-boston-downtown", "country": "us", "check_in": "2027-03-10", "nights": 1, "currency": "USD"}
     price: {value: '12', currency: credit, per: 1, unit: call}
     miss: {when: {path: response.rooms, op: empty}}
     docs_url: https://scrapercompany.com/docs/reference/booking-rooms
@@ -197,14 +197,14 @@ endpoints:
       body:
         pagename: {type: string, required: true, note: "URL slug returned by `POST /v1/ota/booking/search`.", example: "moxy-boston-downtown"}
         country: {type: string, required: false, note: "The two-letter segment in the URL *before* the slug — part of the property's address on Booking, not your own location.", example: "us"}
-        start: {type: string, required: false, note: "Defaults to today.", example: "2026-12-10"}
+        start: {type: string, required: false, note: "Defaults to today.", example: "2027-03-10"}
         days: {type: integer, required: false, example: 7}
         currency: {type: string, required: false, note: "ISO 4217 code for the returned prices.", example: "USD"}
         adults: {type: integer, required: false, note: "Adults in the room.", example: 2}
         rooms: {type: integer, required: false, note: "Rooms requested.", example: 1}
         country_market: {type: string, required: false, note: "Visitor country (point of sale), two letters, e.g. `GB`.", example: "GB"}
     test_request:
-      body: {"pagename": "moxy-boston-downtown", "country": "us", "start": "2026-12-10", "days": 7, "currency": "USD"}
+      body: {"pagename": "moxy-boston-downtown", "country": "us", "start": "2027-03-10", "days": 7, "currency": "USD"}
     price: {value: '12', currency: credit, per: 1, unit: call}
     miss: {when: {path: response.calendar, op: empty}}
     docs_url: https://scrapercompany.com/docs/reference/booking-calendar
@@ -222,7 +222,7 @@ endpoints:
       bodyType: json
       body:
         property_id: {type: string, required: true, note: "Numeric id returned by `POST /v1/ota/agoda/search`, or from the Agoda URL — the digits in `agoda.com/…/hotel/…-h8795952.html`, or the `hotelId` query parameter.", example: "8795952"}
-        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
+        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
         nights: {type: integer, required: false, note: "Length of stay.", example: 1}
         currency: {type: string, required: false, note: "One of 23 supported.", example: "USD"}
         check_out: {type: string, required: false, note: "Departure date.", example: "2027-01-02"}
@@ -230,7 +230,7 @@ endpoints:
         rooms: {type: integer, required: false, note: "Rooms requested.", example: 1}
         tax_breakdown: {type: boolean, required: false, note: "Also read Agoda's \"per night before taxes\" view and return each offer's `price_before_taxes` plus the derived stay `taxes_and_fees` (with its own provenance)."}
     test_request:
-      body: {"property_id": "8795952", "check_in": "2026-12-10", "nights": 1, "currency": "USD"}
+      body: {"property_id": "8795952", "check_in": "2027-03-10", "nights": 1, "currency": "USD"}
     price: {value: '12', currency: credit, per: 1, unit: call}
     miss: {when: {path: response.property.rooms, op: empty}}
     docs_url: https://scrapercompany.com/docs/reference/agoda-rooms
@@ -247,7 +247,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2026-12-10"}
+        check_in: {type: string, required: true, note: "First night of the stay, `YYYY-MM-DD`.", example: "2027-03-10"}
         nights: {type: integer, required: false, note: "Length of stay.", example: 1}
         currency: {type: string, required: false, note: "ISO 4217 code for the returned prices.", example: "USD"}
         booking_pagename: {type: string, required: false, note: "Booking slug.", example: "moxy-boston-downtown"}
@@ -258,7 +258,7 @@ endpoints:
         hotels_property_id: {type: string, required: false, note: "Hotels.com numeric id from `POST /v1/ota/hotels/search`.", example: "38766175"}
         hotels_market: {type: string, required: false, note: "Hotels.com point-of-sale; also picks its currency.", example: "US"}
     test_request:
-      body: {"check_in": "2026-12-10", "nights": 1, "currency": "USD", "booking_pagename": "moxy-boston-downtown", "booking_country": "us", "agoda_property_id": "8795952"}
+      body: {"check_in": "2027-03-10", "nights": 1, "currency": "USD", "booking_pagename": "moxy-boston-downtown", "booking_country": "us", "agoda_property_id": "8795952"}
     price: {value: '30', currency: credit, per: 1, unit: call}
     docs_url: https://scrapercompany.com/docs/reference/ota-compare
 
@@ -276,14 +276,14 @@ endpoints:
       body:
         departure: {type: string, required: true, note: "IATA airport code (`JFK`) or IATA city code (`NYC`, `LON`, `PAR`, `TYO`...: every airport of that city).", example: "JFK"}
         arrival: {type: string, required: true, note: "IATA airport code (`JFK`) or IATA city code (`NYC`, `LON`, `PAR`, `TYO`...: every airport of that city).", example: "LAX"}
-        departure_date: {type: string, required: true, note: "Outbound flight date, `YYYY-MM-DD`.", example: "2026-12-10"}
+        departure_date: {type: string, required: true, note: "Outbound flight date, `YYYY-MM-DD`.", example: "2027-03-10"}
         currency: {type: string, required: false, note: "ISO 4217 code for the returned prices.", example: "USD"}
         return_date: {type: string, required: false, note: "Return flight date for round-trip.", example: "2027-02-06"}
         departure_id: {type: string, required: false, note: "SerpApi's `departure_id`: overrides `departure` with comma-separated IATA airport/city codes and/or Google city ids (`/m/02_286`), up to 7.", example: "JFK,EWR"}
         arrival_id: {type: string, required: false, note: "SerpApi's `arrival_id`: overrides `arrival` the same way, e.g. a city id from `/v1/serp/google_flights_location_search`.", example: "/m/05qtj"}
         multi_city: {type: array, items: {type: object}, required: false, note: "Makes the trip multi-city: the legs after the first (`departure` -> `arrival` on `departure_date`), 1-4 of them, in date order."}
     test_request:
-      body: {"departure": "JFK", "arrival": "LAX", "departure_date": "2026-12-10", "currency": "USD"}
+      body: {"departure": "JFK", "arrival": "LAX", "departure_date": "2027-03-10", "currency": "USD"}
     price: {value: '4', currency: credit, per: 1, unit: call}
     miss: {when: {path: response.itineraries, op: empty}}
     docs_url: https://scrapercompany.com/docs/reference/google-flights
