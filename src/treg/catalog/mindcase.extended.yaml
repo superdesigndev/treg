@@ -104,63 +104,6 @@ endpoints:
   price: {value: "0.002", currency: "USD", unit: "record", note: "$0.002 per ad delivered; a failed job is free."}
   provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/linkedin/ads-library', checked: '2026-12-09', confidence: verified}
   reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
-- id: mindcase.x.llm-decisions
-  added: '2026-12-09'
-  verified: '2026-12-09'
-  example_response: examples/mindcase.x.llm-decisions.json
-  terminal_example_response: examples/mindcase.x.llm-decisions.terminal.json
-  platform: ai-judge
-  scope: any_account
-  people_data: false
-  method: POST
-  path: /v1/data/llm/decisions/run
-  name: "Decisions"
-  summary: "Ask a decision model one typed question about each item you send (a yes/no, a pick from your options, or a position on your scale) and get the decision with its score, confidence and probabilities, the exact model version, its maker, token counts and the exact cost of each call. You pay exactly what each call costs at the model's own token rates."
-  docs_url: https://mindcase.co/api/llm/decisions
-  resource_ownership:
-    produces:
-    - {kind: job, path: job_id}
-  input:
-    bodyType: json
-    body:
-      params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
-      params.items: {type: "array", items: {type: "string"}, required: true, note: "The texts to judge, one per row. Each item is one call to the model.", maxItems: 100, example: ["The battery died after two days and support never answered my emails."]}
-      params.question: {type: "string", required: true, note: "The one question to ask about every item, e.g. 'Is this review negative?'.", example: "Is this review negative?"}
-      params.answerType: {type: "string", required: false, enum: ["yes_no", "choice", "score"], default: "yes_no", note: "yes_no, choice (decision is one of your options) or score (your options are an ordered scale, lowest first).", example: "yes_no"}
-      params.options: {type: "array", items: {type: "string"}, required: false, note: "For choice: the options to pick from (2 to 50). For score: the scale, lowest first (2 to 50). Not used for yes_no."}
-      params.model: {type: "string", required: false, enum: ["~typesafe/jev-latest", "typesafe/jev-1.14", "perplexity/pplx-decider-flash-v1.2", "liquid/d1.3-ultra", "nace-ai/drex-max-finance", "cloudflare/clef-omni", "openai/gpt-6-luna-decisions", "baseten/bison-1", "baseten/elephant-1", "baseten/groundhog-1", "baseten/joey-1", "baseten/mammoth-1", "cloudflare/clef", "cloudflare/clef-flash", "google/gemini-decision-1", "heygen/heygen-decision-1", "heygen/heygen-decision-1-turbo", "jaredpalmer/kev-4b", "~liquid/d1-latest", "liquid/d1-ultra", "~liquid/d1-ultra-latest", "liquid/d1.2", "liquid/d1.2-ultra", "microsoft/microsoft-decision-1", "microsoft/microsoft-decision-1.1", "morph/reflex", "nace-ai/drex-max", "nace-ai/drex-v1.5", "nace-ai/drex-v2.0", "~perplexity/pplx-decider-flash-latest", "~perplexity/pplx-decider-latest", "perplexity/pplx-decider-v1.2", "respan/span-01", "respan/span-02", "scaledown/classify-1", "togethercomputer/tev1-4b-experimental", "typesafe/jev-1.13", "upstage/solar-decide", "upstage/solar-decide-flash"], default: "~typesafe/jev-latest", note: "The decision model. Pick from the list (the leaders first). Each model shows its own rate per 1M input tokens, and that is exactly what each call costs.", example: "~typesafe/jev-latest"}
-    note: "Billed by the model you pick, at that model's published rate (1M tokens); GET https://api.mindcase.co/v1/data/llm/decisions?expand=options lists every model with its rates. The finished job reports its charge as usd_used. Default model: TypeSafe: Jev Latest. Answers 200 with a queued job; poll mindcase.web.scrape.job.status, then read rows from mindcase.web.scrape.job.results."
-  test_request:
-    body: {params: {items: ["The battery died after two days and support never answered my emails."], question: "Is this review negative?", answerType: "yes_no", model: "~typesafe/jev-latest"}}
-- id: mindcase.x.ai-answers
-  added: '2026-12-09'
-  verified: '2026-12-09'
-  example_response: examples/mindcase.x.ai-answers.json
-  terminal_example_response: examples/mindcase.x.ai-answers.terminal.json
-  platform: ai-search
-  scope: any_account
-  people_data: false
-  method: POST
-  path: /v1/data/ai/answers/run
-  name: "AI Assistant Answers"
-  summary: "Returns an AI assistant's answer to a prompt with its cited sources, localised by country."
-  docs_url: https://mindcase.co/api/ai/answers
-  resource_ownership:
-    produces:
-    - {kind: job, path: job_id}
-  input:
-    bodyType: json
-    body:
-      params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
-      params.prompts: {type: "array", items: {type: "string"}, required: true, note: "One or more questions to ask the AI assistants, up to 2,000 characters each.", maxItems: 100, example: ["What is the best CRM for small business?"]}
-      params.assistants: {type: "array", items: {type: "string", enum: ["chatgpt", "gemini", "perplexity", "claude", "google-ai-mode", "google-ai-overview"]}, required: false, note: "Which AI assistants to query for each prompt.", example: ["chatgpt"]}
-      params.country: {type: "string", required: false, enum: ["AU", "BR", "CA", "FR", "DE", "IN", "IT", "JP", "MX", "NL", "ZA", "KR", "ES", "GB", "US"], default: "US", note: "Country the assistants answer from, e.g. United States. Defaults to United States.", example: "US"}
-    note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status, then read rows from mindcase.web.scrape.job.results."
-  test_request:
-    body: {params: {prompts: ["What is the best CRM for small business?"], assistants: ["chatgpt"], country: "US"}}
-  price: {value: "0.008", currency: "USD", unit: "record", note: "$0.008 per answer delivered; a failed job is free."}
-  provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/ai/answers', checked: '2026-12-09', confidence: verified}
-  reserve: {entities: {from: body.params.prompts, max: 100}}
 - id: mindcase.x.llm-brand-mentions
   added: '2026-12-09'
   verified: '2026-12-09'
@@ -1649,59 +1592,6 @@ endpoints:
   price: {value: "0.0015", currency: "USD", unit: "record", note: "$0.0015 per rate delivered; a failed job is free."}
   provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/treasury/rates', checked: '2026-12-09', confidence: verified}
   reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
-- id: mindcase.x.ai-embeddings
-  added: '2026-12-09'
-  verified: '2026-12-09'
-  example_response: examples/mindcase.x.ai-embeddings.json
-  terminal_example_response: examples/mindcase.x.ai-embeddings.terminal.json
-  platform: embeddings
-  scope: any_account
-  people_data: false
-  method: POST
-  path: /v1/data/ai/embeddings/run
-  name: "Embeddings"
-  summary: "Turn texts into embedding vectors with the model you pick (OpenAI, Google Gemini, Cohere, Voyage, Qwen and more) for search, clustering and RAG: one row per text with the vector, its size, the tokens it used, the exact model version, its maker and its exact share of the call's cost. You pay exactly what each call costs at the model's own token rate."
-  docs_url: https://mindcase.co/api/ai/embeddings
-  resource_ownership:
-    produces:
-    - {kind: job, path: job_id}
-  input:
-    bodyType: json
-    body:
-      params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
-      params.texts: {type: "array", items: {type: "string"}, required: true, note: "The texts to embed, one row per text (up to 100,000 characters each).", maxItems: 100, example: ["Wireless noise-cancelling headphones with 30-hour battery life"]}
-      params.model: {type: "string", required: false, enum: ["openai/text-embedding-3-small", "openai/text-embedding-3-large", "google/gemini-embedding-2", "google/gemini-embedding-2-preview", "cohere/embed-multilingual-v3.0", "cohere/embed-english-v3.0", "mongodb/voyage-4-lite", "mongodb/voyage-4", "qwen/qwen3-embedding-8b", "amazon/titan-embed-text-v1", "amazon/titan-embed-image-v1", "amazon/titan-embed-text-v2", "baai/bge-base-en-v1.5", "baai/bge-large-en-v1.5", "baai/bge-m3", "cohere/embed-5-fast", "cohere/embed-5-pro", "cohere/embed-v4", "google/gemini-embedding-001", "intfloat/e5-base-v2", "intfloat/e5-large-v2", "intfloat/multilingual-e5-large", "mistralai/codestral-embed-2505", "mistralai/mistral-embed-2312", "openai/text-embedding-ada-002", "perplexity/pplx-embed-v1-0.6b", "perplexity/pplx-embed-v1-4b", "perplexity/pplx-embed-v2-context-0.6b", "perplexity/pplx-embed-v2-context-9b", "qwen/qwen3-embedding-4b", "sentence-transformers/all-minilm-l12-v2", "sentence-transformers/all-minilm-l6-v2", "sentence-transformers/all-mpnet-base-v2", "sentence-transformers/multi-qa-mpnet-base-dot-v1", "sentence-transformers/paraphrase-minilm-l6-v2", "thenlper/gte-base", "thenlper/gte-large", "mongodb/voyage-4-large", "mongodb/voyage-code-4", "mongodb/voyage-multimodal-3.5"], default: "openai/text-embedding-3-small", note: "The embedding model. Each model shows its own rate per 1M input tokens, and that is exactly what each call costs.", example: "openai/text-embedding-3-small"}
-      params.dimensions: {type: "integer", required: false, enum: [256, 512, 768, 1024, 1536, 2048, 3072, 4096], note: "The vector size, for models that support choosing it (OpenAI text-embedding-3, Gemini, Cohere Embed 5, Voyage 4, Qwen3 and others). Leave empty for the model's native size.", example: 256}
-    note: "Billed by the model you pick, at that model's published rate (1M tokens); GET https://api.mindcase.co/v1/data/ai/embeddings?expand=options lists every model with its rates. The finished job reports its charge as usd_used. Default model: OpenAI: Text Embedding 3 Small. Answers 200 with a queued job; poll mindcase.web.scrape.job.status, then read rows from mindcase.web.scrape.job.results."
-  test_request:
-    body: {params: {texts: ["Wireless noise-cancelling headphones with 30-hour battery life"], model: "openai/text-embedding-3-small", dimensions: 256}}
-- id: mindcase.x.ai-rerank
-  added: '2026-12-09'
-  verified: '2026-12-09'
-  example_response: examples/mindcase.x.ai-rerank.json
-  terminal_example_response: examples/mindcase.x.ai-rerank.terminal.json
-  platform: embeddings
-  scope: any_account
-  people_data: false
-  method: POST
-  path: /v1/data/ai/rerank/run
-  name: "Rerank"
-  summary: "Rank documents by how well they answer a query with the rerank model you pick (Cohere, Voyage, Qwen and more): one row per query and document with its rank and relevance score, the exact model version, its maker and its exact share of the call's cost. You pay exactly what each call costs at the model's own rate."
-  docs_url: https://mindcase.co/api/ai/rerank
-  resource_ownership:
-    produces:
-    - {kind: job, path: job_id}
-  input:
-    bodyType: json
-    body:
-      params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
-      params.queries: {type: "array", items: {type: "string"}, required: true, note: "The search query, or several queries; each is ranked against the same documents and is one call.", maxItems: 100, example: ["How do I reset my password?"]}
-      params.documents: {type: "array", items: {type: "string"}, required: true, note: "The documents to rank (up to 1,000).", example: ["To reset your password, open Settings, choose Security and click Reset password."]}
-      params.model: {type: "string", required: false, enum: ["cohere/rerank-v3.5", "cohere/rerank-5-fast", "cohere/rerank-5-pro", "cohere/rerank-4-pro", "mongodb/rerank-3-lite", "mongodb/rerank-3", "qwen/qwen3-reranker-0.6b", "amazon/rerank-v1", "cohere/rerank-4-fast", "qwen/qwen3-reranker-8b", "mongodb/rerank-2.5", "mongodb/rerank-2.5-lite"], default: "cohere/rerank-v3.5", note: "The rerank model. Each model shows its own rate (per search, or per 1M tokens), and that is exactly what each call costs.", example: "cohere/rerank-v3.5"}
-      params.topN: {type: "integer", required: false, min: 1, max: 1000, note: "Return only the best N documents for each query. Leave empty to rank them all."}
-    note: "Billed by the model you pick, at that model's published rate (search); GET https://api.mindcase.co/v1/data/ai/rerank?expand=options lists every model with its rates. The finished job reports its charge as usd_used. Default model: Cohere: Rerank v3.5. Answers 200 with a queued job; poll mindcase.web.scrape.job.status, then read rows from mindcase.web.scrape.job.results."
-  test_request:
-    body: {params: {queries: ["How do I reset my password?"], documents: ["To reset your password, open Settings, choose Security and click Reset password."], model: "cohere/rerank-v3.5"}}
 - id: mindcase.x.espn-scores
   added: '2026-12-09'
   verified: '2026-12-09'
@@ -2864,37 +2754,6 @@ endpoints:
   price: {value: "0.0045", currency: "USD", unit: "record", note: "$0.0045 per product delivered; a failed job is free."}
   provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/ikea/products', checked: '2026-12-09', confidence: verified}
   reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
-- id: mindcase.x.ai-images
-  added: '2026-12-09'
-  verified: '2026-12-09'
-  example_response: examples/mindcase.x.ai-images.json
-  terminal_example_response: examples/mindcase.x.ai-images.terminal.json
-  platform: image-gen
-  scope: any_account
-  people_data: false
-  method: POST
-  path: /v1/data/ai/images/run
-  name: "Image Generation"
-  summary: "Generate images from text prompts with the image model of your choice, and get each image as a file link with its size, the exact model version, its maker, the options used and the exact cost of the call. You pay exactly what each image costs at the model's own rates."
-  docs_url: https://mindcase.co/api/ai/images
-  resource_ownership:
-    produces:
-    - {kind: job, path: job_id}
-  input:
-    bodyType: json
-    body:
-      params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
-      params.prompts: {type: "array", items: {type: "string"}, required: true, note: "What to draw, one prompt per line. Each prompt makes Count images, one call and one row each.", maxItems: 100, example: ["A red apple on a white table, studio light"]}
-      params.model: {type: "string", required: false, default: "google/gemini-2.5-flash-image", note: "The image model. Each model shows its own rates, per image or per 1M image tokens, and that is exactly what each image costs. 68 accepted values, listed by GET https://api.mindcase.co/v1/data/ai/images?expand=options.", example: "recraft/recraft-v4.1-flash"}
-      params.aspectRatio: {type: "string", required: false, enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "1:4", "1:8", "4:1", "8:1", "auto", "2:1", "1:2", "3:1", "1:3", "7:5", "5:7", "9:21", "9:19.5", "19.5:9", "9:20", "20:9", "5:2", "2.35:1"], note: "The image shape, e.g. 1:1 or 16:9. Leave blank for the model's default. Only the ratios the selected model offers are accepted.", example: "1:1"}
-      params.resolution: {type: "string", required: false, enum: ["1K", "1.5K", "2K", "4K", "2.5K", "3.5K", "512", "768"], note: "The size tier, e.g. 1K, 2K or 4K, on models that offer one. Leave blank for the model's default."}
-      params.quality: {type: "string", required: false, enum: ["auto", "low", "medium", "high", "xhigh", "max"], note: "Rendering quality (low, medium, high...) on models that offer it. Leave blank for the model's default."}
-      params.outputFormat: {type: "string", required: false, enum: ["png", "jpeg", "webp", "gif", "svg"], note: "The file type (png, jpeg, webp...) on models that offer a choice. Leave blank for the model's default."}
-      params.count: {type: "integer", required: false, enum: [1, 2, 3, 4], default: 1, note: "How many images to make for each prompt, 1 to 4. Each image is its own call and its own row."}
-      params.referenceImages: {type: "array", items: {type: "string"}, required: false, note: "Optional public image URLs to edit or draw from, for models that take reference images."}
-    note: "Billed by the model you pick, at that model's published rate (image); GET https://api.mindcase.co/v1/data/ai/images?expand=options lists every model with its rates. The finished job reports its charge as usd_used. Default model: Google: Nano Banana (Gemini 2.5 Flash Image). Answers 200 with a queued job; poll mindcase.web.scrape.job.status, then read rows from mindcase.web.scrape.job.results."
-  test_request:
-    body: {params: {prompts: ["A red apple on a white table, studio light"], model: "recraft/recraft-v4.1-flash", aspectRatio: "1:1"}}
 - id: mindcase.x.imdb-videos
   added: '2026-12-09'
   verified: '2026-12-09'
@@ -3695,32 +3554,6 @@ endpoints:
   price: {value: "0.0025", currency: "USD", unit: "record", note: "$0.0025 per profile delivered; a failed job is free."}
   provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/linktree/profiles', checked: '2026-12-09', confidence: verified}
   reserve: {entities: {from: body.params.profiles, max: 100}}
-- id: mindcase.x.llm-route
-  added: '2026-12-09'
-  verified: '2026-12-09'
-  example_response: examples/mindcase.x.llm-route.json
-  terminal_example_response: examples/mindcase.x.llm-route.terminal.json
-  platform: llm
-  scope: any_account
-  people_data: false
-  method: POST
-  path: /v1/data/llm/route/run
-  name: "LLM Router"
-  summary: "Run prompts through the LLM of your choice and get each answer with the exact model version, its maker, the finish reason, token counts and the exact cost of the call. You pay exactly what each call costs at the model's own token rates."
-  docs_url: https://mindcase.co/api/llm/route
-  resource_ownership:
-    produces:
-    - {kind: job, path: job_id}
-  input:
-    bodyType: json
-    body:
-      params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
-      params.prompts: {type: "array", items: {type: "string"}, required: true, note: "One or more prompts. Each prompt is one call to the model and one row.", maxItems: 100, example: ["Describe this image in one short sentence."]}
-      params.model: {type: "string", required: false, default: "openai/gpt-4o-mini", note: "The model that answers. Each model shows its own rates per 1M input and output tokens, and that is exactly what each call costs. 360 accepted values, listed by GET https://api.mindcase.co/v1/data/llm/route?expand=options.", example: "openai/gpt-4o-mini"}
-      params.files: {type: "array", items: {type: "string"}, required: false, note: "Optional public file URLs (image, audio, video or PDF) for models that can read them.", example: ["https://upload.wikimedia.org/wikipedia/commons/3/3a/Cat03.jpg"]}
-    note: "Billed by the model you pick, at that model's published rate (1M tokens); GET https://api.mindcase.co/v1/data/llm/route?expand=options lists every model with its rates. The finished job reports its charge as usd_used. Default model: OpenAI: GPT-4o-mini. Answers 200 with a queued job; poll mindcase.web.scrape.job.status, then read rows from mindcase.web.scrape.job.results."
-  test_request:
-    body: {params: {prompts: ["Describe this image in one short sentence."], files: ["https://upload.wikimedia.org/wikipedia/commons/3/3a/Cat03.jpg"], model: "openai/gpt-4o-mini"}}
 - id: mindcase.x.polymarket-markets
   added: '2026-12-09'
   verified: '2026-12-09'
@@ -6092,62 +5925,6 @@ endpoints:
   price: {value: "0.01", currency: "USD", unit: "record", note: "$0.01 per store delivered; a failed job is free."}
   provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/ubereats/stores', checked: '2026-12-09', confidence: verified}
   reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
-- id: mindcase.x.ai-videos
-  added: '2026-12-09'
-  verified: '2026-12-09'
-  example_response: examples/mindcase.x.ai-videos.json
-  terminal_example_response: examples/mindcase.x.ai-videos.terminal.json
-  platform: video-gen
-  scope: any_account
-  people_data: false
-  method: POST
-  path: /v1/data/ai/videos/run
-  name: "Video Generation"
-  summary: "Generate short videos from text prompts, or from a starting image, with the video model of your choice, and get each clip as a file link with its size, length, the exact model version, its maker, the options used and the exact cost of the job. You pay exactly what each video costs at the model's own rates."
-  docs_url: https://mindcase.co/api/ai/videos
-  resource_ownership:
-    produces:
-    - {kind: job, path: job_id}
-  input:
-    bodyType: json
-    body:
-      params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
-      params.prompts: {type: "array", items: {type: "string"}, required: true, note: "What happens in the video, one prompt per line. Each prompt is one video, one job and one row.", maxItems: 100, example: ["A paper boat drifting on a calm pond"]}
-      params.model: {type: "string", required: false, enum: ["google/veo-3.1-lite", "google/veo-3.1-fast", "google/veo-3.1", "bytedance/seedance-2.5-flash", "bytedance/seedance-2.0-mini", "alibaba/wan-3.0-prime", "minimax/hailuo-3-max", "runway/gen-4.5", "x-ai/grok-imagine-video-1.5-lite", "alibaba/happyhorse-1.0", "alibaba/happyhorse-1.1", "alibaba/happywan", "alibaba/happywan-prime", "alibaba/wan-3.0", "black-forest-labs/flux-3-video", "bytedance/seedance-2.0", "bytedance/seedance-2.0-fast", "bytedance/seedance-2.5", "google/gemini-omni-1.1-flash", "google/gemini-omni-1.2-flash", "heygen/heygen-video-1", "minimax/hailuo-3", "minimax/hailuo-2.3", "x-ai/grok-imagine-video", "x-ai/grok-imagine-video-1.5", "tbc/mischief-1"], default: "google/veo-3.1-lite", note: "The video model. Each model shows its own rates, mostly per second of video at each resolution, and that is exactly what each video costs.", example: "x-ai/grok-imagine-video-1.5-lite"}
-      params.duration: {type: "integer", required: false, note: "The clip length in seconds. Leave blank for the model's default. Only the lengths the selected model offers are accepted. 46 accepted values, listed by GET https://api.mindcase.co/v1/data/ai/videos?expand=options.", example: 1}
-      params.resolution: {type: "string", required: false, enum: ["360p", "480p", "720p", "768p", "1080p", "2K", "4K"], note: "The video resolution, e.g. 480p or 720p. Leave blank for the model's default.", example: "480p"}
-      params.aspectRatio: {type: "string", required: false, enum: ["16:9", "9:16", "4:3", "1:1", "3:4", "21:9", "9:21", "3:2", "2:3", "5:2", "2:1"], note: "The frame shape, e.g. 16:9 or 9:16. Leave blank for the model's default.", example: "16:9"}
-      params.startImage: {type: "string", required: false, note: "Optional public image URL used as the first frame, for image-to-video models. The same image starts every prompt's video."}
-    note: "Billed by the model you pick, at that model's published rate (second of video); GET https://api.mindcase.co/v1/data/ai/videos?expand=options lists every model with its rates. The finished job reports its charge as usd_used. Default model: Google: Veo 3.1 Lite. Answers 200 with a queued job; poll mindcase.web.scrape.job.status, then read rows from mindcase.web.scrape.job.results."
-  test_request:
-    body: {params: {prompts: ["A paper boat drifting on a calm pond"], model: "x-ai/grok-imagine-video-1.5-lite", duration: 1, resolution: "480p", aspectRatio: "16:9"}}
-- id: mindcase.x.ai-speech
-  added: '2026-12-09'
-  verified: '2026-12-09'
-  example_response: examples/mindcase.x.ai-speech.json
-  terminal_example_response: examples/mindcase.x.ai-speech.terminal.json
-  platform: voice-gen
-  scope: any_account
-  people_data: false
-  method: POST
-  path: /v1/data/ai/speech/run
-  name: "Text to Speech"
-  summary: "Turn text into spoken audio with the voice model of your choice, and get each recording as a file link with its length, the voice, the exact model version, its maker and the exact cost of the call. You pay exactly what each text costs at the model's own rates."
-  docs_url: https://mindcase.co/api/ai/speech
-  resource_ownership:
-    produces:
-    - {kind: job, path: job_id}
-  input:
-    bodyType: json
-    body:
-      params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
-      params.texts: {type: "array", items: {type: "string"}, required: true, note: "The texts to speak, up to 5,000 characters each. Each text is one call and one audio file.", maxItems: 100, example: ["Hello from Mindcase."]}
-      params.model: {type: "string", required: false, default: "elevenlabs/eleven-flash-v2.5", note: "The text-to-speech model. Each model shows its own rate, mostly per 1M characters, and that is exactly what each text costs. 42 accepted values, listed by GET https://api.mindcase.co/v1/data/ai/speech?expand=options.", example: "heygen/heygen-voice-1-turbo"}
-      params.voice: {type: "string", required: false, note: "The voice, from the selected model's own voices. Leave blank for the model's first listed voice. 1375 accepted values, listed by GET https://api.mindcase.co/v1/data/ai/speech?expand=options."}
-      params.format: {type: "string", required: false, enum: ["mp3", "wav"], default: "mp3", note: "mp3 or wav. A model that only produces raw audio returns wav, and the row's Format says so."}
-    note: "Billed by the model you pick, at that model's published rate (1M characters); GET https://api.mindcase.co/v1/data/ai/speech?expand=options lists every model with its rates. The finished job reports its charge as usd_used. Default model: ElevenLabs: Eleven Flash v2.5. Answers 200 with a queued job; poll mindcase.web.scrape.job.status, then read rows from mindcase.web.scrape.job.results."
-  test_request:
-    body: {params: {texts: ["Hello from Mindcase."], model: "heygen/heygen-voice-1-turbo"}}
 - id: mindcase.x.walmart-products
   added: '2026-12-09'
   verified: '2026-12-09'

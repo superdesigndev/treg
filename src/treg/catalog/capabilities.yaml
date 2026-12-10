@@ -98,9 +98,7 @@ platforms:
   flipkart-minutes: {label: "Flipkart Minutes (India quick commerce)", category: "E-commerce", summary: "Products, prices, MRP and stock from Flipkart Minutes, for the store serving an Indian pincode."}
   amazon-now: {label: "Amazon Now (India quick commerce)", category: "E-commerce", summary: "Products, prices, MRP and stock from Amazon Now, for the dark store serving an Indian pincode."}
   # Mindcase extended tier: retail, reviews, community, AI and public-records sources
-  embeddings: {label: "Embeddings & rerank", category: "AI generation", summary: "Embedding vectors and relevance reranking across models, with prices side by side."}
   transcription: {label: "Audio transcription", category: "AI generation", summary: "Transcripts of audio and video files across transcription models."}
-  llm: {label: "LLM text generation", category: "AI generation", summary: "One prompt answered by the text model you pick, with files as context."}
   aliexpress: {label: "AliExpress", category: "E-commerce", summary: "Product listings and reviews from AliExpress."}
   asos: {label: "ASOS", category: "E-commerce", summary: "Fashion product listings and prices from ASOS."}
   autozone: {label: "AutoZone", category: "E-commerce", summary: "Auto parts listings and prices from AutoZone."}
