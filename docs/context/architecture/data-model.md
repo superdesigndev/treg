@@ -606,12 +606,14 @@ batch commits without waiting for the WAL flush ("Commits that do not wait for t
 The same lossy discipline, with PostHog's `/batch/` as the sink. `capture()` is synchronous and
 never raises (call sites sit inside the Stripe webhook, where an exception would 500 and retry an
 already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-batches. An empty
-`posthog_key` turns the module off. Every event carries `build` and `archive_config` (a digest of
-the archive settings that change what a call does) so an analysis can be bounded to one version or
-configuration. It drains last in the lifespan, after `audit.drain()` and `archive.drain()`, because
-those report their losses into it. Server events never carry URLs, search data, bodies or amounts
-beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_called`'s
-`failure_kind` is likewise a fixed failure name, never the refusal's detail
+`posthog_key` turns the module off. Server events disable GeoIP and keep person-profile processing
+on for lifecycle and grouped events, because PostHog drops group associations on personless events.
+Every event carries `build` and `archive_config` (a digest of the archive settings that change what
+a call does) so an analysis can be bounded to one version or configuration. It drains last in the
+lifespan, after `audit.drain()` and `archive.drain()`, because those report their losses into it.
+Server events never carry URLs, search data, bodies or amounts beyond their declared fields;
+`funnel_surface` accepts only fixed names. `tool_called`'s `failure_kind` is likewise a fixed
+failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
