@@ -9,7 +9,7 @@ source:
 pricing_url: https://docs.seltz.ai/pricing?utm_source=treg&utm_medium=integration&utm_campaign=marketplace
 limits: "HTTP 429 is RATE_LIMITED. The pricing page does not publish a numeric cap."
 defaults:
-  provenance: {source: docs, source_url: 'https://docs.seltz.ai/pricing?utm_source=treg&utm_medium=integration&utm_campaign=marketplace', checked: '2026-11-17', confidence: documented}
+  provenance: {source: docs, source_url: 'https://docs.seltz.ai/pricing?utm_source=treg&utm_medium=integration&utm_campaign=marketplace', checked: '2026-12-10', confidence: documented}
   error: {when: {path: response.error, op: present}}
 proposed_capabilities:
   wikipedia.search.articles: Wikipedia articles matching a query
@@ -267,10 +267,10 @@ endpoints:
     added: '2026-11-17'
     example_response: examples/seltz.web.fetch.json
     price:
-      value: '0.01'
+      value: '0.001'
       currency: USD
       unit: result
-      note: "Pro is $10 per 1,000 URLs that return status ok. A URL with status error is not billed."
+      note: "Pro is $1 per 1,000 URLs that return status ok. A URL with status error is not billed."
     reserve: {entities: {from: body.urls, max: 20}}
     settle: {count: {path: "response.results[status=ok]"}}
     miss:
