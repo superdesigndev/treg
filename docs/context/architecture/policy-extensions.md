@@ -8,9 +8,11 @@ sources:
   - src/treg/application/call/admission.py
   - src/treg/domain/identity/promotions.py
   - src/treg/domain/catalog/sponsored.py
+  - src/treg/application/call/sponsored.py
   - tests/test_policy.py
   - tests/test_call_admission.py
   - tests/test_sponsored_scope.py
+  - tests/test_sponsored_call.py
 related:
   - reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md
 ---
@@ -170,3 +172,32 @@ budget by the public price. `create_app` checks every pool's endpoints right aft
 scope or on a trial pool, naming each with its reason: a wrong list stops a deploy instead of leaving
 an endpoint silently closed. The catalog is parsed once per process from the files shipped with treg,
 so pools that passed at startup cannot go stale before the next start.
+
+**The call path** (`application/call/sponsored.py`). A sponsored call is a `CallInput` with
+`sponsored` set to a `SponsoredCall`: the team facts the sponsor points need (owner email, whether the
+team has paid) and the caller's deny rules, read by `read_sponsored_call` and kept by the entry point
+that serves sponsored calls for up to a minute, so a cached caller reaches the upstream without a team
+read. `routers/call.run_sponsored_call` runs one. It goes through `execute_call` with these
+differences, and the paid path is untouched:
+
+- Refused with 400 before anything else when no sponsor is registered (`sponsored_not_offered`, the
+  `SPONSOR_NOT_OFFERED` message), when the endpoint is not a sponsored endpoint
+  (`sponsored_not_offered`), or when the call acts for an end user, carries tags, or comes from the
+  public demo team (`sponsored_unsupported`). Every message tells the caller to call the endpoint
+  without the variant to pay its normal price.
+- Resolution goes straight to the platform tier: no tool, secret or capability-pin read, no
+  anonymous offer, and no overflow aggregator. The capacity state and lock apply as on a paid call; an
+  endpoint with no platform key to serve it answers 503 `sponsored_unavailable`.
+- Authorization keeps the path check, the member's tool permissions and the deny rules from the
+  `SponsoredCall`; it skips the member daily cap and `call_admission`.
+- `sponsor_admission` is asked where a paid call would reserve. A refusal answers with its status,
+  message and `Retry-After` (`sponsored_refused`, or `sponsored_unavailable` for a 503). A grant runs
+  the call holdless on treg's key: no hold, no spend cap, no `CallRecord`, no idempotency record,
+  archive off. The response reports a cost of 0. The settle still decides what a paid call would have
+  been charged, and `sponsor_finish` gets `served` when that is above 0, else `failed`; it runs in
+  `execute_call`'s `finally`, so success, an upstream error, a timeout, an exception and cancellation
+  all finish the grant once.
+- The call id is `sf1_` and 32 hex digits (`ids.new_sponsored_call_id`). Nothing is kept under it, so
+  `/reviews`, `/marks`, `/feedback` and the MCP `review` and `mark` tools refuse an `sf1_` id with a 400
+  that says so, before any database read. The call event is written as for any call, with `funding`
+  `sponsored` and `key_slot` in its `input_meta`.

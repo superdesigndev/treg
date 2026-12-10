@@ -372,7 +372,8 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 - `call_ref` is the `X-Treg-Call-Id` and the ledger's `call_id` on a metered call: one value joins
   audit, money and the builder's records.
 - Id shape: `ids.new_id` mints the call id (`create_call_context`, and `_stamp_call_exit` for a
-  request refused early) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
+  request refused early; a sponsored call's id is `sf1_` and the same 32 hex characters,
+  `ids.new_sponsored_call_id`, with no row under it) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
   characters, a random UUID (version 4) by default. With the deploy switch `time_ordered_ids`
   (`TREG_TIME_ORDERED_IDS`, off by default) a new id is an RFC 9562 version 7 UUID
   (`ids.uuid7_hex`): 48 bits of Unix milliseconds first, then random bits, so new rows land at the

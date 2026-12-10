@@ -562,6 +562,10 @@ class MarketplaceCall:
     # A v2 row's frozen cost terms (`call.cost`): the settle follows the v2 settlement order.
     cost_terms: dict | None = None
     capability_pinned: bool = False
+    # A sponsored call (`CallInput.sponsored`): reserved with no hold whatever its price, and its
+    # settle keeps what the team would have been charged here instead of charging it.
+    sponsored: bool = False
+    sponsored_charge_micro: int | None = None
 
     @property
     def free_owned_poll(self) -> bool:
@@ -2687,9 +2691,12 @@ async def _resolve_catalog_tier(
     authorization_method: str = "",
     skip_own_key: bool = False,
     end_user: tuple[int, str] | None = None,
+    sponsored: bool = False,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
+    `sponsored` resolves on treg's key or not at all, reading none of the team's tools, connections
+    or pins: a sponsored call never runs on the team's own credential.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2702,7 +2709,7 @@ async def _resolve_catalog_tier(
             "method_mismatch", status_code=400,
             detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
-    capability_pinned = await _enforce_capability_pin(ep, caller, db)
+    capability_pinned = False if sponsored else await _enforce_capability_pin(ep, caller, db)
     _enforce_catalog_status(ep)
     service = ep["provider"]
     provider = oauth_providers.get(service)
@@ -2728,6 +2735,8 @@ async def _resolve_catalog_tier(
             "catalog_parameter_invalid", status_code=400, rule="authorization_method",
             detail=str(exc),
         ) from None
+    if sponsored and methods:
+        raise _sponsored_unserved(ep)
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
     chosen_method = ""
@@ -2816,7 +2825,7 @@ async def _resolve_catalog_tier(
     if chosen_tool is not None:
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
-    if not methods and not skip_own_key and not as_end_user:
+    if not methods and not skip_own_key and not as_end_user and not sponsored:
         for candidate in provider.tool_lookup_urls(written):
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
                 target = await resolve_call(candidate, caller, db)
@@ -2828,7 +2837,7 @@ async def _resolve_catalog_tier(
 
     # tier 2. A public provider has nothing to connect, so a team secret that merely shares its name
     # (a vendor's private-API key saved under the provider's name) is not its credential: the keyless relay serves it.
-    secret = None if provider.auth_kind == "public" or skip_own_key else (
+    secret = None if provider.auth_kind == "public" or skip_own_key or sponsored else (
         chosen_secret or await _marketplace_secret(service, caller.org_id, db))
     if secret is not None:
         virtual = Tool(
@@ -2842,7 +2851,7 @@ async def _resolve_catalog_tier(
     # still wins, and before tier 4 because no treg provider credential or money is needed. The
     # empty binding list is the whole behavior: the normal faithful relay sends the caller's
     # request without inventing an Authorization or provider-key header.
-    anonymous_cost = _anonymous_offer(ep, caller.org)
+    anonymous_cost = None if sponsored else _anonymous_offer(ep, caller.org)
     if anonymous_cost is not None:
         _enforce_platform_request(ep, body, request_headers, query)
         virtual = Tool(
@@ -2926,7 +2935,7 @@ async def _resolve_catalog_tier(
                 keyslots.capacity_key(service, key_slot), state.observed_at):
             probe_lock_id = capacity_marks.sweep_probe_id(state.observed_at)
         elif (get_settings().overflow_mode == "on" and not caller.org.platform_overflow_disabled
-                and overflow_routes_view.for_endpoint(ep["id"])):
+                and not sponsored and overflow_routes_view.for_endpoint(ep["id"])):
             skip_direct = True
         else:
             raise _provider_capacity_unavailable(
@@ -2942,9 +2951,20 @@ async def _resolve_catalog_tier(
                                async_owner_call_id=async_owner_call_id,
                                public_resource_ids=public_resource_ids,
                                probe_lock_id=probe_lock_id,
-                               key_slot=key_slot, **{
+                               key_slot=key_slot, sponsored=sponsored, holdless=sponsored, **{
             **common, "cost_type": str(cost.get("type") or "per_call")})
+    if sponsored:
+        raise _sponsored_unserved(ep)
     raise _marketplace_no_credential(service, ep["id"], provider, ep, caller.org)
+
+
+def _sponsored_unserved(ep: dict) -> ResolutionFailed:
+    """A sponsored endpoint treg's own key cannot serve on this deployment: no key for its provider,
+    or a row only a team's own authorization serves."""
+    return ResolutionFailed("sponsored_unavailable", status_code=503, detail={
+        "error": "sponsored_unavailable", "endpoint_id": ep["id"],
+        "message": (f"{ep['id']} cannot be served as a sponsored call on this deployment right now. "
+                    "Call it without :free to pay its normal price.")})
 
 
 CAPACITY_RETRY_AFTER_S = 60
@@ -3050,6 +3070,7 @@ async def resolve_marketplace_target(
     log_would_refuse: bool = True,
     skip_own_key: bool = False,
     end_user: tuple[int, str] | None = None,
+    sponsored: bool = False,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -3057,7 +3078,7 @@ async def resolve_marketplace_target(
     # connection is held at a time, and before any hold exists. Cached 60 s; a stale or empty view
     # never refuses: blocking fires on confirmed signals only.
     await capacity_view.load()
-    if get_settings().overflow_mode != "off":
+    if get_settings().overflow_mode != "off" and not sponsored:
         await overflow_routes_view.load()  # same discipline: before the session, cached 60 s
     async with session_maker() as db:
         return await _resolve_marketplace_call(
@@ -3074,6 +3095,7 @@ async def resolve_marketplace_target(
             log_would_refuse=log_would_refuse,
             skip_own_key=skip_own_key,
             end_user=end_user,
+            sponsored=sponsored,
         )
 
 

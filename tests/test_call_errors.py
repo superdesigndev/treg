@@ -336,7 +336,7 @@ def _crashing_child(monkeypatch, raised: Exception):
                                      query_items=(), body=body, client_ip="",
                                      caller=SimpleNamespace(org_id=7) if with_caller else None)
         return SimpleNamespace(input=call_input, call_ref=ref, marketplace=None, idempotency=None,
-                               audited=False, cost_micro=None)
+                               audited=False, cost_micro=None, sponsorship=None)
 
     return call_service.execute_call, context
 

@@ -71,6 +71,7 @@ from starlette.responses import JSONResponse
 
 from . import analytics, client_ip, hints, jsonshape, jsontext, mcp_skills, oauth_providers
 from .application import catalog_find as find_app
+from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import search_experiment
 from .application.call.types import CALL_OUTCOME_SINK
@@ -80,6 +81,7 @@ from .domain.catalog import store as catalog_store
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import printable_ascii
 from .config import PRIMARY_SLOT, Settings, get_settings, platform_setting_name
+from .ids import is_sponsored_call_id
 from .feedback_contract import (
     FEEDBACK_DESCRIPTION, MARK_DESCRIPTION, REVIEW_ROWS_DESCRIPTION, FeedbackCategory, MarkBasis,
     MarkVerdict, ReviewUsefulness,
@@ -1989,6 +1991,8 @@ async def mark(
     checked: int | None = None, evidence_call_id: str | None = None, note: str | None = None,
     replaces: int | None = None,
 ) -> MarkOut:
+    if is_sponsored_call_id(call_id):
+        return {"detail": feedback_app.SPONSORED_NOT_REVIEWABLE}
     body = {"call_id": call_id, "basis": basis,
             "items": [item.model_dump(exclude_none=True) for item in items]}
     optional = {"checked": checked, "evidence_call_id": evidence_call_id, "note": note,
@@ -2003,6 +2007,8 @@ async def _review_impl(
     call_id: str, usefulness: ReviewUsefulness, ctx: Context, reason: str | None,
     *, surface: _SurfacePolicy, rows: list["MarkItemIn"] | None = None,
 ) -> ReviewOut:
+    if is_sponsored_call_id(call_id):
+        return {"detail": feedback_app.SPONSORED_NOT_REVIEWABLE}
     token = _bearer(ctx)
     body = {"call_id": call_id, "usefulness": usefulness, "reason": reason}
     if rows:

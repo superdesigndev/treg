@@ -1,0 +1,436 @@
+"""Sponsored calls: a call the deployment's policy extension pays for (`policy.on_sponsor`).
+
+Served on treg's key with no money moved and nothing recorded but its call event: no hold, no
+ledger entry, no call record, no idempotency row, no archive. Admitted by `sponsor_admission`
+after the caller's own gates, and finished exactly once on every path. The entry point that
+serves these calls is built separately; here a small app mounts `run_sponsored_call` behind
+`require_member`, as that entry point does.
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+
+import httpx
+import pytest
+from fastapi import Depends, FastAPI, Request
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import event, update
+from sqlmodel import select
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from treg import archive, audit, bootstrap_handlers, crypto, mcp, policy
+from treg.api import app as registry_app
+from treg.application.call import keyslots, service as call_service
+from treg.application.call.sponsored import read_sponsored_call
+from treg.application.call.types import CallerSnapshot
+from treg.config import PRIMARY_SLOT, get_settings
+from treg.domain.identity.access import Caller, require_member
+from treg.infra.db import _engines, session_maker
+from treg.models import CallRecord, Hold, IdempotentCall, LedgerEntry, Membership, Org, User
+from treg.routers.call import run_sponsored_call
+
+from test_call_events import _flushed, events_on  # noqa: F401 - fixture reuse
+from test_marketplace_call import _balance
+from test_routing import _relay_by_provider
+
+CLIENT_IP, CLIENT_ASN = "203.0.113.9", "64500"
+SPONSORED_ID = re.compile(r"^sf1_[0-9a-f]{32}$")
+EP = "serpapi.google.serp.organic"   # GET, cost.type per_success, in the sponsored scope
+EP_MICRO = 15_000                     # $0.015 a call
+NOT_SPONSORED = "serpapi.youtube.search.videos"
+QUERY = {"engine": "google", "q": "coffee"}
+
+
+@pytest.fixture
+def platform_on(monkeypatch):
+    """treg's own key for EP's provider, the way a deploy turns it on."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_SERPAPI", "PLATFORM-SERPAPI-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "serpapi")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def sponsor(monkeypatch):
+    """A deployment that sponsors EP: admission answers `state["answer"]` (a grant by default) and
+    records what it was asked; finish records each grant it is handed back."""
+    state: dict = {"answer": None, "raise": None, "asked": [], "finished": [], "done": asyncio.Event()}
+
+    async def admission(ctx):
+        state["asked"].append(ctx)
+        if state["raise"] is not None:
+            raise state["raise"]
+        if state["answer"] is not None:
+            return state["answer"]
+        return policy.SponsorGrant(handle=("taken", len(state["asked"])))
+
+    async def finish(ctx, grant, outcome):
+        state["finished"].append((ctx, grant, outcome))
+        state["done"].set()
+
+    async def balance(ctx):
+        return {}
+
+    registry = policy.PolicyRegistry()
+    registry.on_sponsor(pools=[policy.SponsorPool(id="house", endpoints=[EP])],
+                        admission=admission, finish=finish, balance=balance)
+    monkeypatch.setattr(policy, "registry", registry)
+    return state
+
+
+def _sponsored_app() -> FastAPI:
+    sponsored = FastAPI()
+    sponsored.add_exception_handler(StarletteHTTPException, bootstrap_handlers._mark_treg_own_errors)
+    sponsored.state.reads = []
+
+    @sponsored.api_route("/call/{rest:path}", methods=["GET", "POST"])
+    async def call(rest: str, request: Request, caller: Caller = Depends(require_member)):
+        snapshot = CallerSnapshot.capture(caller)
+        facts = await read_sponsored_call(snapshot)
+        with _statements() as reads:
+            try:
+                return await run_sponsored_call(rest, request, snapshot, facts,
+                                                client_ip=CLIENT_IP, client_asn=CLIENT_ASN)
+            finally:
+                sponsored.state.reads.append(reads)
+    return sponsored
+
+
+class _statements:
+    """Every SQL statement run while the block is open, on every engine."""
+
+    def __enter__(self) -> list[str]:
+        self.seen: list[str] = []
+        self.engines = {id(e.sync_engine): e.sync_engine for e in _engines}.values()
+        for engine in self.engines:
+            event.listen(engine, "before_cursor_execute", self._record)
+        return self.seen
+
+    def _record(self, conn, cursor, statement, *args):
+        self.seen.append(statement.lower())
+
+    def __exit__(self, *exc) -> None:
+        for engine in self.engines:
+            event.remove(engine, "before_cursor_execute", self._record)
+
+
+@pytest.fixture
+async def free(clients):
+    """A client of the sponsored entry point, signed in as the `clients` owner."""
+    sponsored = _sponsored_app()
+    sponsored.state.http = registry_app.state.http
+    async with AsyncClient(transport=ASGITransport(app=sponsored), base_url="http://free",
+                           headers={"X-Treg-Token": clients.headers["X-Treg-Token"]}) as c:
+        c.app = sponsored
+        yield c
+
+
+async def _org_id(clients: AsyncClient) -> int:
+    return (await clients.get("/orgs")).json()[0]["org_id"]
+
+
+async def _nothing_recorded(org_id: int) -> None:
+    await audit.drain()
+    async with session_maker() as db:
+        assert (await db.execute(select(CallRecord).where(CallRecord.org_id == org_id))).first() is None
+        assert (await db.execute(select(IdempotentCall))).first() is None
+        assert (await db.execute(select(Hold).where(Hold.org_id == org_id))).first() is None
+        kinds = (await db.execute(select(LedgerEntry.kind).where(LedgerEntry.org_id == org_id))).scalars().all()
+    assert set(kinds) == {"grant"}
+
+
+# ---- the call ------------------------------------------------------------------------------------
+
+async def test_a_sponsored_call_costs_nothing_and_records_nothing(clients, free, platform_on, sponsor):
+    org_id = await _org_id(clients)
+    before = await _balance(clients)
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == "0"
+    assert SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    assert "X-Treg-Hint" not in r.headers and "X-Treg-Review" not in r.headers
+    assert await _balance(clients) == before
+    await _nothing_recorded(org_id)
+    [(_, grant, outcome)] = sponsor["finished"]
+    assert grant.handle == ("taken", 1) and outcome is policy.SponsorOutcome.SERVED
+
+
+async def test_admission_is_asked_with_the_sponsored_context(clients, free, platform_on, sponsor):
+    org_id = await _org_id(clients)
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 200, r.text
+    [ctx] = sponsor["asked"]
+    assert (ctx.funding, ctx.endpoint_id, ctx.provider, ctx.platform) == ("sponsored", EP, "serpapi", "google")
+    assert (ctx.org_id, ctx.caller_email, ctx.owner_email) == (org_id, "tim@superdesign.dev", "tim@superdesign.dev")
+    assert (ctx.client_ip, ctx.client_asn) == (CLIENT_IP, CLIENT_ASN)
+    assert ctx.estimate_micro == EP_MICRO and ctx.org_has_paid is False and ctx.org_created_at is not None
+    assert sponsor["finished"][0][0] is ctx
+
+
+async def test_the_call_reads_no_team_table(clients, free, platform_on, sponsor):
+    """The caller's facts arrive with it: resolution reads no tool, connection or pin, and the
+    gates read no deny rule or member cap, so a cached caller costs the call no team read."""
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 200, r.text
+    [reads] = free.app.state.reads
+    for table in ("tool", "secret", "capabilitypin", "denyrule", "membership", "callrecord",
+                  "idempotentcall", "hold", "ledgerentry", "org", "user"):
+        assert not [s for s in reads if re.search(rf'\b(from|join|into|update)\s+"?{table}"?\b', s)], (table, reads)
+
+
+async def test_the_call_event_says_who_paid_and_on_which_account(clients, free, platform_on, sponsor, events_on):
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 200, r.text
+    [e] = await _flushed(events_on)
+    assert e["call_ref"] == r.headers["X-Treg-Call-Id"] and e["endpoint_id"] == EP
+    assert e["input_meta"]["funding"] == "sponsored"
+    assert e["input_meta"]["key_slot"] == PRIMARY_SLOT
+    assert e["credential_tier"] == "platform"
+
+
+async def test_an_idempotency_key_is_ignored(clients, free, platform_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {"data": [1]})] * 2}, seen))
+    headers = {"Idempotency-Key": "sponsored-retry-1"}
+    first = await free.get(f"/call/{EP}", params=QUERY, headers=headers)
+    second = await free.get(f"/call/{EP}", params=QUERY, headers=headers)
+    assert first.status_code == second.status_code == 200
+    assert "X-Treg-Idempotent-Replay" not in second.headers
+    assert len(seen) == 2 and len(sponsor["asked"]) == 2
+    assert first.headers["X-Treg-Call-Id"] != second.headers["X-Treg-Call-Id"]
+    await _nothing_recorded(await _org_id(clients))
+
+
+async def test_the_archive_is_neither_read_nor_written(clients, free, platform_on, sponsor, monkeypatch):
+    monkeypatch.setenv("TREG_ARCHIVE_MODE", "serve")
+    get_settings.cache_clear()
+    used = []
+
+    async def lookup(**kwargs):
+        used.append("lookup")
+        return None
+
+    def record(**kwargs):
+        used.append("record")
+        return None, None
+    monkeypatch.setattr(archive, "lookup", lookup)
+    monkeypatch.setattr(archive, "record", record)
+    assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
+    assert used == []
+    assert (await clients.get(f"/call/{EP}", params=QUERY)).status_code == 200
+    assert used, "the paid call on the same path does use the archive"
+    get_settings.cache_clear()
+
+
+# ---- finish, once, on every path -------------------------------------------------------------------
+
+@pytest.mark.parametrize(("status", "outcome"), [
+    (200, policy.SponsorOutcome.SERVED),
+    (500, policy.SponsorOutcome.FAILED),
+    (429, policy.SponsorOutcome.FAILED),   # never billed on treg's shared key
+    (400, policy.SponsorOutcome.FAILED),   # per_call bills a 4xx only on a reported charge
+])
+async def test_finish_reports_whether_a_paid_call_would_have_been_charged(
+        clients, free, platform_on, sponsor, monkeypatch, status, outcome):
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(status, {"data": []})]}, []))
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == status, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == "0"
+    assert [o for _, _, o in sponsor["finished"]] == [outcome]
+    await _nothing_recorded(await _org_id(clients))
+
+
+async def test_a_timeout_finishes_failed(clients, free, platform_on, sponsor, monkeypatch):
+    async def timeout(*args, **kwargs):
+        raise httpx.ReadTimeout("slow")
+    monkeypatch.setattr(call_service, "relay", timeout)
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 502, r.text
+    assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.FAILED]
+
+
+async def test_a_crash_finishes_failed(clients, free, platform_on, sponsor, monkeypatch):
+    async def crash(*args, **kwargs):
+        raise RuntimeError("bug in the relay")
+    monkeypatch.setattr(call_service, "relay", crash)
+    with pytest.raises(RuntimeError):
+        await free.get(f"/call/{EP}", params=QUERY)
+    assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.FAILED]
+
+
+async def test_a_cancelled_call_finishes_failed(clients, free, platform_on, sponsor, monkeypatch):
+    sent = asyncio.Event()
+
+    async def hang(*args, **kwargs):
+        sent.set()
+        await asyncio.Event().wait()
+    monkeypatch.setattr(call_service, "relay", hang)
+    call = asyncio.create_task(free.get(f"/call/{EP}", params=QUERY))
+    await asyncio.wait_for(sent.wait(), 5)
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    await asyncio.wait_for(sponsor["done"].wait(), 5)
+    assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.FAILED]
+
+
+# ---- refusals --------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("refusal", "kind"), [
+    (policy.SponsorRefusal(429, "Used up for today. They reset at 00:00 UTC.", retry_after_s=3600), "sponsored_refused"),
+    (policy.SponsorRefusal(400, "Not open to sponsored calls."), "sponsored_refused"),
+    (policy.SponsorRefusal(403, "Not for this team until it pays once."), "sponsored_refused"),
+    (policy.SponsorRefusal(503, "Counting is down.", retry_after_s=5), "sponsored_unavailable"),
+])
+async def test_a_refusal_is_answered_as_written(clients, free, platform_on, sponsor, monkeypatch, refusal, kind):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": []}, seen))
+    sponsor["answer"] = refusal
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == refusal.status, r.text
+    assert r.json()["detail"] == {"error": kind, "endpoint_id": EP, "message": refusal.message}
+    assert r.headers["X-Treg-Error-Code"] == kind
+    assert r.headers.get("Retry-After") == (str(refusal.retry_after_s) if refusal.retry_after_s is not None else None)
+    assert SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    assert seen == [] and sponsor["finished"] == []
+    await _nothing_recorded(await _org_id(clients))
+
+
+async def test_a_failing_extension_refuses_with_503(clients, free, platform_on, sponsor):
+    sponsor["raise"] = RuntimeError("private-rule")
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"]["message"] == policy.SPONSOR_UNAVAILABLE.message
+    assert "private-rule" not in r.text and sponsor["finished"] == []
+
+
+async def test_an_endpoint_that_is_not_sponsored_is_a_400(clients, free, platform_on, sponsor):
+    r = await free.get(f"/call/{NOT_SPONSORED}", params=QUERY)
+    assert r.status_code == 400, r.text
+    d = r.json()["detail"]
+    assert d["error"] == "sponsored_not_offered" and "without :free" in d["message"]
+    assert sponsor["asked"] == []
+    await _nothing_recorded(await _org_id(clients))
+
+
+async def test_a_deployment_with_no_sponsor_says_so(clients, free, platform_on, monkeypatch):
+    monkeypatch.setattr(policy, "registry", policy.PolicyRegistry())
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"]["message"] == policy.SPONSOR_NOT_OFFERED.message
+
+
+@pytest.mark.parametrize("headers", [{"X-Treg-End-User": "u-1"}, {"X-Treg-Meta": "customer=acme"}])
+async def test_an_end_user_or_tagged_call_is_a_400(clients, free, platform_on, sponsor, headers):
+    r = await free.get(f"/call/{EP}", params=QUERY, headers=headers)
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"]["error"] == "sponsored_unsupported"
+    assert sponsor["asked"] == []
+
+
+async def test_the_public_demo_team_is_a_400(clients, free, platform_on, sponsor):
+    org_id = await _org_id(clients)
+    async with session_maker() as db:
+        await db.execute(update(Org).where(Org.id == org_id).values(public_demo=True))
+        await db.commit()
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 400, r.text
+    assert "public demo" in r.json()["detail"]["message"] and sponsor["asked"] == []
+
+
+async def test_a_team_deny_rule_still_applies(clients, free, platform_on, sponsor):
+    org_id = await _org_id(clients)
+    rule = await clients.post(f"/orgs/{org_id}/deny", json={"path_prefix": "/search", "note": "no searches"})
+    assert rule.status_code == 200, rule.text
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 403, r.text
+    assert "no searches" in r.json()["detail"] and sponsor["asked"] == []
+
+
+async def test_a_members_tool_access_still_applies(clients, free, platform_on, sponsor):
+    org_id = await _org_id(clients)
+    token = crypto.new_token()
+    async with session_maker() as db:
+        user = User(email="member@x.dev")
+        db.add(user)
+        await db.flush()
+        db.add(Membership(user_id=user.id, org_id=org_id, role="member", token_hash=crypto.hash_token(token),
+                          tool_access=["some.other.tool"]))
+        await db.commit()
+    r = await free.get(f"/call/{EP}", params=QUERY, headers={"X-Treg-Token": token})
+    assert r.status_code == 403, r.text
+    assert "access" in r.json()["detail"] and sponsor["asked"] == []
+
+
+async def test_no_overflow_when_treg_account_is_out(clients, free, platform_on, sponsor, monkeypatch):
+    """The paid call would go straight to an overflow aggregator; a sponsored one is refused."""
+    from treg.application.call import resolve
+    monkeypatch.setenv("TREG_OVERFLOW_MODE", "on")
+    get_settings.cache_clear()
+    monkeypatch.setattr(keyslots, "exhausted", lambda *a, **k: True)
+    monkeypatch.setattr(keyslots, "all_exhausted", lambda *a, **k: True)
+    monkeypatch.setattr(resolve.overflow_routes_view, "for_endpoint", lambda endpoint_id: True)
+    monkeypatch.setattr(resolve.overflow_routes_view, "load", _nothing)
+    overflowed = []
+
+    async def maybe_overflow(**kwargs):
+        overflowed.append(kwargs["mk"].endpoint_id)
+    monkeypatch.setattr(call_service.overflow_cycle, "maybe_overflow", maybe_overflow)
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"]["error"] == "provider_capacity_unavailable"
+    assert sponsor["asked"] == [] and overflowed == []
+    await clients.get(f"/call/{EP}", params=QUERY)
+    assert overflowed == [EP], "the paid call on the same path does overflow"
+    get_settings.cache_clear()
+
+
+async def _nothing() -> None:
+    return None
+
+
+# ---- the paid path ---------------------------------------------------------------------------------
+
+async def test_a_paid_call_is_unchanged_by_a_sponsor(clients, platform_on, sponsor):
+    org_id = await _org_id(clients)
+    r = await clients.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == str(EP_MICRO)
+    assert re.fullmatch(r"[0-9a-f]{32}", r.headers["X-Treg-Call-Id"])
+    assert sponsor["asked"] == [] and sponsor["finished"] == []
+    assert await _balance(clients) == 1_000_000 - EP_MICRO
+    await audit.drain()
+    async with session_maker() as db:
+        rows = (await db.execute(select(CallRecord).where(CallRecord.org_id == org_id))).scalars().all()
+    assert [row.call_ref for row in rows] == [r.headers["X-Treg-Call-Id"]]
+
+
+# ---- reviews, marks and feedback ---------------------------------------------------------------------
+
+SF = "sf1_" + "a" * 32
+
+
+@pytest.mark.parametrize(("path", "body"), [
+    ("/reviews", {"call_id": SF, "usefulness": "useful"}),
+    ("/marks", {"call_id": SF, "basis": "bounced", "items": [{"verdict": "wrong"}]}),
+    ("/feedback", {"category": "quality", "message": "odd answer", "call_ids": [SF]}),
+])
+async def test_a_sponsored_call_cannot_be_reviewed(clients, path, body):
+    with _statements() as reads:
+        r = await clients.post(path, json=body)
+    assert r.status_code == 400, r.text
+    assert "Sponsored calls (call ids starting sf1_)" in r.json()["detail"]
+    assert not [s for s in reads if "callrecord" in s or "ratestore" in s or "ephemeral" in s]
+
+
+async def test_mcp_refuses_a_sponsored_call_without_asking_the_api(monkeypatch):
+    def no_api(*args, **kwargs):
+        raise AssertionError("the API must not be asked")
+    monkeypatch.setattr(mcp, "_api", no_api)
+    monkeypatch.setattr(mcp, "_bearer", lambda ctx: "token")
+    review = await mcp._review_impl(SF, "useful", None, None, surface=mcp._TEAM_SURFACE)
+    mark = await mcp.mark(SF, "bounced", [], None)
+    assert review["detail"] == mark["detail"]
+    assert review["detail"].startswith("Sponsored calls (call ids starting sf1_) cannot be reviewed")

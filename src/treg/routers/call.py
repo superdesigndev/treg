@@ -46,6 +46,7 @@ from ..application.call.types import (
     CallerSnapshot,
     CallFailure,
     CallInput,
+    SponsoredCall,
     UpstreamResponse,
 )
 from ..caller_metadata import _client_of
@@ -615,6 +616,56 @@ async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefi
         surface="table" if prefix == "/table/" else None,
     )
     return await run_call_input(request, caller, call_input, finish=finish, rest=rest)
+
+
+async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot, sponsored: SponsoredCall,
+                             *, client_ip: str, client_asn: str = "") -> Response:
+    """One sponsored call (`CallInput.sponsored`), for the entry point that serves them: it reads
+    `caller` and `sponsored` (`application.call.sponsored.read_sponsored_call`) and may keep both a
+    minute, and it alone knows the caller's address. No exit writes a call record, so the refusal
+    fallback stands down; the team's concurrency and flow limits and the review invitation do not
+    apply."""
+    org_traffic.identify(request.scope, caller.org_id, enter=True, api_key_id=caller.api_key_id)
+    request.state.call_audited = True
+    raw_path = request.scope.get("raw_path")
+    if raw_path:
+        _, sep, raw_rest = raw_path.decode("ascii", "replace").partition("/call/")
+        if sep:
+            rest = raw_rest
+    call_input = CallInput(
+        method=request.method,
+        raw_rest=rest,
+        raw_headers=tuple(request.headers.raw),
+        query_items=tuple(request.query_params.multi_items()),
+        raw_query=request.url.query or "",
+        body=_HttpRequestBody(request),
+        caller=caller,
+        client_ip=client_ip,
+        sponsored=sponsored,
+        client_asn=client_asn,
+    )
+    try:
+        context = create_call_context(call_input)
+    except CallFailure as exc:
+        raise _translate_call_failure(exc) from exc
+    request.state.call_ref = context.call_ref
+    try:
+        upstream = await execute_call(context, request.app.state.http)
+        response = _http_upstream_response(upstream)
+        for name in (*_INVITATION_HEADERS, "X-Treg-Routed-Tool"):
+            del response.headers[name]
+        return response
+    except CallFailure as exc:
+        if not context.audited:
+            call_errors.emit(exc.status_code, org_id=caller.org_id, call_ref=context.call_ref,
+                             road="catalog", endpoint_id=context.endpoint_id, provider=context.provider,
+                             refused_by=_refusal_kind(exc.status_code), failure=exc, answered=False)
+        raise _translate_call_failure(exc) from exc
+    finally:
+        org_traffic.describe(request.scope, tool_name=context.tool_name,
+                             endpoint_id=context.endpoint_id, replay_of=None,
+                             provider=context.provider, credential_tier=context.credential_tier,
+                             refused_by=context.refused_by)
 
 
 def enter_call(request: Request, caller: Caller) -> None:

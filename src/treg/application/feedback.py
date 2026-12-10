@@ -13,6 +13,7 @@ from ..domain import feedback
 from ..domain.feedback import marks, reviews, verdicts
 from ..domain.governance.access import pinned_tag_predicates
 from ..feedback_contract import FeedbackCategory, MarkBasis, ReviewUsefulness
+from ..ids import SPONSORED_CALL_PREFIX, is_sponsored_call_id
 from ..infra.db import session_maker
 from ..models import CallCharge, CallMark, CallRecord, LedgerEntry
 from ..timeutil import utcnow_naive
@@ -26,10 +27,27 @@ class FeedbackRateLimited(Exception):
     pass
 
 
+class SponsoredCallNamed(Exception):
+    """A request named a sponsored call, which treg keeps no record of; refused before any read."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+SPONSORED_NOT_REVIEWABLE = (f"Sponsored calls (call ids starting {SPONSORED_CALL_PREFIX}) cannot be "
+                            "reviewed or marked: treg keeps no record of them.")
+SPONSORED_NOT_REFERABLE = (f"Sponsored calls (call ids starting {SPONSORED_CALL_PREFIX}) cannot be "
+                           "named in call_ids: treg keeps no record of them. Describe the call in "
+                           "the message instead.")
+
+
 async def submit(
     *, org_id: int, user_email: str, category: FeedbackCategory, message: str,
     call_ids: list[str], endpoint_id: str | None, pinned_tags: dict | None = None,
 ) -> int:
+    if any(is_sponsored_call_id(ref) for ref in call_ids):
+        raise SponsoredCallNamed(SPONSORED_NOT_REFERABLE)
     async with session_maker() as db:
         await ratestore.sweep(db, RATE_NAMESPACE)
         if not await ratestore.rate_check(
@@ -136,6 +154,8 @@ async def submit_review(
     `rows` (the rows the reviewer judged, mark items) become one mark tied to the review in the
     same transaction and spend the team's mark allowance; a repeated review of the same call keeps
     the first, records no rows and returns the first one's mark id."""
+    if is_sponsored_call_id(call_id):
+        raise SponsoredCallNamed(SPONSORED_NOT_REVIEWABLE)
     async with session_maker() as db:
         record = await _attributable_call(
             db, org_id=org_id, call_id=call_id, pinned_tags=pinned_tags, end_user=end_user)
@@ -220,6 +240,8 @@ async def submit_mark(
 
     Attribution is the called endpoint as audited; row indexes stay the caller's claim and are
     not resolved to a routed child here. A replaced mark must be this team's, on the same call."""
+    if is_sponsored_call_id(call_id):
+        raise SponsoredCallNamed(SPONSORED_NOT_REVIEWABLE)
     payload = {"basis": basis, "items": items, "checked": checked,
                "evidence_call_id": evidence_call_id, "note": note, "replaces": replaces}
     tags = dict(pinned_tags) if pinned_tags else None

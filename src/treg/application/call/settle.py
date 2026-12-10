@@ -1078,7 +1078,9 @@ async def _platform_settle(
                                  observed_override=observed_override, cached_hit=cached_hit,
                                  cached_headers=cached_headers, cached_repeat=cached_repeat)
         mk.settled_free = _paid_nothing(decision)
-        if decision.charged_micro:
+        if mk.sponsored:
+            mk.sponsored_charge_micro = decision.charged_micro
+        elif decision.charged_micro:
             logging.getLogger("treg.ledger").error(
                 "holdless call on %s computed a charge of %s micro; nothing was held, treg absorbs it",
                 mk.endpoint_id, decision.charged_micro)

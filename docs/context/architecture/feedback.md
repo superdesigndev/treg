@@ -70,6 +70,10 @@ per-team rate-limit hit in one transaction before acknowledging 201. It spends n
 provider and never goes through the best-effort audit writer, so a storage failure cannot produce a
 success acknowledgement.
 
+A sponsored call's id (`sf1_`, [policy-extensions.md](policy-extensions.md)) names nothing treg
+kept, so `/feedback` refuses one in `call_ids`, and `/reviews`, `/marks` and the MCP `review` and
+`mark` tools refuse one as `call_id`, each with a 400 that says why and before any database read.
+
 `call_ids` and `endpoint_id` stay claims. `verified_call_ids` is the subset found in the submitting
 team's `CallRecord.call_ref`, `LedgerEntry.call_id` or a still-queued `CallCharge.call_id`; no
 cross-team lookup runs. A pinned caller verifies only against rows carrying its own pin (on the
