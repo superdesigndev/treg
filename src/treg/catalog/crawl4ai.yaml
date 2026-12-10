@@ -1503,7 +1503,7 @@ endpoints:
           type: string
           required: true
           note: 'the post''s facebook.com URL: a /posts/, permalink.php, photo, videos, reel or share link'
-          example: https://www.facebook.com/NASA/posts/1110592997763013
+          example: https://www.facebook.com/NASA/posts/1652244896270880
     cost:
       type: per_success
       value: 1.35
@@ -1519,9 +1519,10 @@ endpoints:
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body:
-        post: https://www.facebook.com/NASA/posts/1110592997763013
-    unverified: not run yet
+        post: https://www.facebook.com/NASA/posts/1652244896270880
+    verified: '2026-12-10'
     added: '2026-10-11'
+    example_response: examples/crawl4ai.facebook.post.detail.json
   - id: crawl4ai.facebook.user.posts
     async: false
     capability: facebook.user.posts
