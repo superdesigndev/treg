@@ -17,12 +17,13 @@ from ..domain.identity.access import Caller, require_member, require_superadmin
 from ..feedback_contract import FeedbackCategory
 from ..infra.db import get_admin_session, get_session
 from . import view
+from .responses import feedback as F
 from .views import account as account_views
 
 app = APIRouter()
 
 
-@app.post("/feedback", status_code=201)
+@app.post("/feedback", status_code=201, response_model=F.FeedbackReceived)
 async def submit_feedback(body: feedback_app.FeedbackIn, caller: Caller = Depends(require_member)) -> dict:
     try:
         return await feedback_app.feedback_from(caller, body)
@@ -30,7 +31,7 @@ async def submit_feedback(body: feedback_app.FeedbackIn, caller: Caller = Depend
         raise HTTPException(exc.status_code, exc.detail) from None
 
 
-@app.get("/feedback/{feedback_id}")
+@app.get("/feedback/{feedback_id}", response_model=F.FeedbackView)
 async def get_feedback(
     feedback_id: int, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
@@ -60,7 +61,7 @@ async def admin_feedback(
             "next_before": rows[-1].id if len(rows) == limit else None}
 
 
-@app.post("/reviews", status_code=201)
+@app.post("/reviews", status_code=201, response_model=F.ReviewReceived, response_model_exclude_unset=True)
 async def submit_review(
     body: feedback_app.ReviewIn, request: Request, response: Response,
     caller: Caller = Depends(require_member),
@@ -85,7 +86,7 @@ async def admin_reviews(
             "next_before": rows[-1].id if len(rows) == limit else None}
 
 
-@app.post("/marks", status_code=201)
+@app.post("/marks", status_code=201, response_model=F.MarkReceived)
 async def submit_mark(
     body: feedback_app.MarkIn, request: Request, response: Response,
     caller: Caller = Depends(require_member),

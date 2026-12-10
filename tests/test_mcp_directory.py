@@ -217,7 +217,7 @@ async def test_routed_catalog_get_shows_only_measured_latencies_on_both_paths(cl
     from treg.api import app
 
     async def get_many(ids):
-        return {key: {"p50_ms": value} for key, value in measured.items() if key in ids}
+        return {key: {"samples": 0, "p50_ms": value} for key, value in measured.items() if key in ids}
 
     measured = {"treg.people.email.find": 75, "tomba.people.email.find": 0, "hunter.people.email.find": None}
     monkeypatch.setattr(app.state.endpoint_observation_reader, "get_many", get_many)
