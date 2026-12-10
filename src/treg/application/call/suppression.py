@@ -1,11 +1,13 @@
 """The people opt-out list on the call path: held in memory on each worker, and the checks.
 
-Each worker reloads the digests in the background every `suppression_refresh_s`, so a call never
-reads the database for them and holds no connection for them. A failed reload keeps the last list
-for up to three intervals; a worker that never loaded it, or whose list is older than that, or that
+Each worker reloads the digests in the background every `suppression_refresh_s`, on a connection
+of its own outside every pool, so a call never reads the database for them, holds no connection for
+them, and an exhausted pool does not stop a reload. A failed reload keeps the last list for up to
+`suppression_max_age_s`; a worker that never loaded it, or whose list is older than that, or that
 has the feature on but no key, or a list whose entries its key-check row does not vouch for under
-that key, refuses people endpoints (fail closed). Every other endpoint is untouched, and with the
-switch off nothing here reads or starts anything.
+that key, refuses people endpoints (fail closed). Until its first trusted load a worker is not
+ready (`ready()`, read by the health check), so a bad deploy takes no traffic. Every other endpoint
+is untouched, and with the switch off nothing here reads or starts anything.
 """
 from __future__ import annotations
 
@@ -20,12 +22,13 @@ from ... import oauth_providers
 from ...config import get_settings
 from ...domain import suppression as rules
 from ...domain.catalog import store as catalog_store
-from ...infra.db import session_maker
+from ...infra.db import own_connection_session
 from ...models import PeopleSuppression
 from .resolve import QueryValues, vendor_path_endpoint
 from .types import CallFailure
 
-READ_TIMEOUT_S = 2.0
+CONNECT_TIMEOUT_S = 5.0
+STATEMENT_TIMEOUT_S = 5.0
 INLINE_SCAN_MAX = 64 * 1024  # bytes scanned on the event loop; a larger scan runs in a thread
 _clock = time.monotonic
 log = logging.getLogger("treg.suppression")
@@ -59,13 +62,17 @@ class _List:
         self.digests: frozenset[tuple[str, str]] = frozenset()
         self.loaded = False
         self.key_ok = True
+        self.trusted_once = False
+        self.refused_since_log = 0
+        self.refusal_logged_at: float | None = None
         self.loaded_at = 0.0
         self.next_refresh = 0.0
         self.task: asyncio.Task | None = None
 
     async def refresh(self) -> None:
         try:
-            async with asyncio.timeout(READ_TIMEOUT_S), session_maker() as db:
+            async with (asyncio.timeout(CONNECT_TIMEOUT_S + STATEMENT_TIMEOUT_S + 1),
+                        own_connection_session(CONNECT_TIMEOUT_S, STATEMENT_TIMEOUT_S) as db):
                 rows = (await db.execute(select(PeopleSuppression.kind, PeopleSuppression.digest,
                                                 PeopleSuppression.extra_digests))).all()
         except Exception:  # a failed or timed-out read keeps the last list
@@ -80,6 +87,7 @@ class _List:
             log.error(_KEY_REFUSED[state])
         self.digests = frozenset((kind, d) for kind, digest, extra in people for d in (digest, *extra.split()))
         self.key_ok, self.loaded, self.loaded_at = not blocks, True, _clock()
+        self.trusted_once = self.trusted_once or (not blocks and key() is not None)
 
     def current(self) -> tuple[bool, frozenset[tuple[str, str]]]:
         """(loaded, digests), at once; a stale list starts one background reload."""
@@ -128,8 +136,16 @@ async def keep_fresh() -> None:
 
 
 def _too_old() -> bool:
-    """A list no reload has replaced for three intervals: new rows may be missing, so fail closed."""
-    return _clock() - _list.loaded_at > 3 * get_settings().suppression_refresh_s + READ_TIMEOUT_S
+    """A list no reload has replaced for `suppression_max_age_s`: new rows may be missing, so fail
+    closed."""
+    return _clock() - _list.loaded_at > get_settings().suppression_max_age_s
+
+
+def ready() -> bool:
+    """Whether this worker may take traffic: with the switch off always; with it on, once a load
+    has been trusted under a set key. Later failures (a stale list, a key-check row that stops
+    vouching) do not undo it: people tools then refuse 503, and the rest of the site stays up."""
+    return not enabled() or (key() is not None and _list.trusted_once)
 
 
 def reset() -> None:
@@ -215,13 +231,29 @@ def looks_up_companies(endpoint: dict) -> bool:
     return str(endpoint.get("capability") or "").startswith("companies.")
 
 
+REFUSAL_LOG_EVERY_S = 60.0
+
+
+def _note_refusal(reason: str) -> None:
+    """One log line per worker per `REFUSAL_LOG_EVERY_S` while people tools refuse 503, with the
+    count since the last line: the production alert reads it."""
+    _list.refused_since_log += 1
+    now = _clock()
+    if _list.refusal_logged_at is None or now - _list.refusal_logged_at >= REFUSAL_LOG_EVERY_S:
+        log.error("event=suppression_unavailable reason=%s refused=%d", reason, _list.refused_since_log)
+        _list.refusal_logged_at, _list.refused_since_log = now, 0
+
+
 async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str, body: bytes,
                         content_type: str) -> None:
     """Refuse a call whose request names an opted-out person. Fails closed when the list cannot be
     trusted. A request over `INLINE_SCAN_MAX` is scanned and its identifiers digested in a thread."""
     loaded, digests = _list.current()
     k = key()
-    if k is None or not loaded or not _list.key_ok or _too_old():
+    reason = ("no_key" if k is None else "not_loaded" if not loaded else
+              "key_refused" if not _list.key_ok else "too_old" if _too_old() else None)
+    if reason is not None:
+        _note_refusal(reason)
         raise CallFailure("suppression_unavailable", status_code=503, detail=UNAVAILABLE,
                           retry_after_s=5)
     if not digests:

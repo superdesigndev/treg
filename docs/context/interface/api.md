@@ -530,7 +530,8 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   `/media-files/`). `scripts/publish_page_media.py` uploads a new or edited video and records it;
   a test fails when a page names a video the manifest lacks.
 - `GET /meta` exposes only public configuration; empty third-party keys mean self-hosted pages
-  load neither PostHog nor Intercom. `intercom_secret` never leaves the server: `GET /auth/me`
+  load neither PostHog nor Intercom. It is also the hosting health check: with the opt-out request check on, it
+  answers 503 (same body) until the worker's list is trusted ([suppression](../architecture/suppression.md)). `intercom_secret` never leaves the server: `GET /auth/me`
   carries its HMAC of the email as `intercom_user_hash`.
 - `/sitetrack.js` sets the first-party `treg_utm` first-touch cookie read at team creation;
   `/click-id.js` is empty when conversion tracking is off, so unconfigured deployments set no

@@ -140,13 +140,27 @@ never echoed.
 ## In memory, and failing closed
 
 Each worker holds the digests in memory and reloads them every `suppression_refresh_s` (60 s). The
-list is checked with no database read on the call path. Fail closed: with the switch on, a people
-tool refuses 503 `suppression_unavailable` when the list is not loaded, when no reload has
-succeeded for three intervals plus the read timeout, when `TREG_SUPPRESSION_KEY` is unset, or when
-the key-check row refuses the list (the table above). Each load compares the row with the key in
-use; a refused list logs one error per load (never the key), which says whether the key is not set,
-does not match, or the row is missing, and the list is treated as not loaded, so people tools
-refuse and `optout_seen` is never set until a load is trusted again. Other tools are untouched.
+list is checked with no database read on the call path. A reload reads the primary on a connection
+of its own, opened outside every pool and closed after (`own_connection_session`: 5 s to connect,
+5 s statement timeout), so an exhausted API pool does not stop it. A failed reload keeps the last
+list. The list changes rarely and an opt-out is handled in days, so a list is trusted for
+`suppression_max_age_s` (45 min) after its last load.
+
+Ready: with the switch on, a worker is not ready until a load is trusted (the list read, the key
+set, and the key-check row vouching for it). Until then `GET /meta`, the hosting health check,
+answers 503 with its usual body, so a deploy with a missing or wrong key, or that cannot read the
+list, never takes traffic. Once trusted, a worker stays ready: a later failure refuses people tools
+(below) but does not take the whole site out of service.
+
+Fail closed, the last line: with the switch on, a people tool refuses 503 `suppression_unavailable`
+when the list is not loaded, when no reload has succeeded for `suppression_max_age_s`, when
+`TREG_SUPPRESSION_KEY` is unset, or when the key-check row refuses the list (the table above). Each
+load compares the row with the key in use; a refused list logs one error per load (never the key),
+which says whether the key is not set, does not match, or the row is missing, and the list is
+treated as not loaded, so people tools refuse and `optout_seen` is never set until a load is
+trusted again. Other tools are untouched. While it refuses, each worker logs
+`event=suppression_unavailable reason=<no_key|not_loaded|key_refused|too_old> refused=<count>` at
+most once a minute, for an operator's alert.
 
 ## Which calls are checked
 
