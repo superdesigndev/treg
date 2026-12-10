@@ -109,7 +109,20 @@ def keys(kind: str, value: str) -> tuple[str, ...]:
     normalized = rules.normalize(kind, value)
     if normalized is None:
         raise SuppressionError("invalid", f"not a usable {kind}")
+    if kind == "email" and not value.isascii() and (legacy := _legacy_email(value)) not in (None, normalized):
+        return normalized, legacy
     return (normalized,)
+
+
+def _legacy_email(value: str) -> str | None:
+    """The form a non-ASCII email was stored under before NFC and punycode (lowercase, the domain as
+    written), so an entry added then is still found by `check` and by a new add."""
+    e = value.strip().lower()
+    local, _, domain = e.rpartition("@")
+    if not local or not domain or "." not in domain:
+        return None
+    local = local.split("+", 1)[0]
+    return f"{local}@{domain}" if local else None
 
 
 def _digests(kind: str, found: tuple[str, ...]) -> tuple[str, ...]:
@@ -202,9 +215,10 @@ async def _write(values: list[tuple[str, tuple[str, ...]]], request_id: str, *, 
             state, check_row = await _key_state(db, key)
             out: list[tuple[PeopleSuppression, bool]] = []
             for kind, (digest, *extra) in values:
+                found = (digest, *extra) if kind == "email" else (digest,)  # an email's other key is its old form
                 existing = (await db.execute(select(PeopleSuppression).where(
-                    PeopleSuppression.kind == kind, PeopleSuppression.digest == digest,
-                    PeopleSuppression.request_id == request_id))).scalar_one_or_none()
+                    PeopleSuppression.kind == kind, PeopleSuppression.digest.in_(found),
+                    PeopleSuppression.request_id == request_id).order_by(PeopleSuppression.id))).scalars().first()
                 out.append((existing, False) if existing is not None else (PeopleSuppression(
                     kind=kind, digest=digest, extra_digests=" ".join(extra), note=note, added_by=added_by,
                     request_received_at=request_received_at, request_id=request_id), True))
@@ -268,12 +282,14 @@ async def add_request(values: list[tuple[str, str]], *, note: str, added_by: str
 async def check(kind: str, value: str) -> dict:
     """Whether one identifier is on the list, and its entries when it is: one per request that
     listed it, the one added alone first, with each `request_id`. A phone is looked up as it is
-    added, by its full international number."""
-    digest = _digests(kind, keys(kind, value))[0]
+    added, by its full international number; an email outside ASCII also by its old form."""
+    digests = _digests(kind, keys(kind, value))
+    if kind != "email":
+        digests = digests[:1]
     async with admin_session_maker() as db:
         await _key_state(db, _key())
         rows = (await db.execute(select(PeopleSuppression).where(
-            PeopleSuppression.kind == kind, PeopleSuppression.digest == digest)
+            PeopleSuppression.kind == kind, PeopleSuppression.digest.in_(digests))
             .order_by(PeopleSuppression.request_id != "", PeopleSuppression.id))).scalars().all()
         found = [_public(row) for row in rows]
         return {"blocked": bool(found), **({"entry": found[0], "entries": found} if found else {})}

@@ -664,3 +664,14 @@ async def test_a_listed_profile_is_refused_when_its_url_is_percent_encoded(clien
                            json={"kind": "linkedin", "value": "https://www.linkedin.com/in/jane-example"})
     assert r.status_code == 200, r.text
     assert await _blocked("linkedin_url", "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example%2F")
+
+
+async def test_an_email_outside_ascii_added_before_punycode_is_still_found(clients, staff):
+    old = listing._digests("email", ("jané@exämple.com",))  # the form stored before NFC and punycode
+    [(row, _)] = await listing._write([("email", old)], "", note="", added_by="staff@example.com",
+                                      request_received_at=None)
+    found = await listing.check("email", "JANÉ@EXÄMPLE.COM")
+    assert found["blocked"] and found["entry"]["id"] == row.id
+    again = await listing.add("email", "jané@exämple.com", note="", added_by="staff@example.com")
+    assert again["id"] == row.id and again["created"] is False
+    assert len(listing.keys("email", "jane.doe@example.com")) == 1

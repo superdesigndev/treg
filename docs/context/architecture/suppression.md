@@ -43,7 +43,9 @@ HMAC digests of the normalized identifier (an email in NFC and lowercase, its do
 (`exämple.com` and `xn--exmple-cua.com` are one), without its `+tag`, and on Gmail
 without dots and with `googlemail.com` read as `gmail.com`; a LinkedIn slug lowercase without a
 leading `@`; a phone's keys, below), keyed by `TREG_SUPPRESSION_KEY`, never the identifier. An
-email or a slug has one digest, in `digest`; `(kind, digest, request_id)` is unique. The key is
+email or a slug has one digest, in `digest`; an email outside ASCII also keeps its older form
+(lowercase, the domain as written) in `extra_digests`, and a check or a new add finds a row by either,
+so an entry added before NFC and punycode is still found. `(kind, digest, request_id)` is unique. The key is
 used for nothing else. Only `application/suppression.py` writes the table, through the staff routes
 `/admin/suppression*` (add, add a request, check, list, remove an entry, remove a request). The pure rules (normalize, digest, find
 identifiers in a request, the key check) are in `domain/suppression`.
