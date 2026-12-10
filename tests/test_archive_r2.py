@@ -320,6 +320,7 @@ async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkey
     from treg import analytics, worker
     from treg.application import arena_insights
     from treg.infra import object_store
+    await db.reset_db()                                       # the worker reads a migrated database
     steps = []
     @asynccontextmanager
     async def opened(settings):
