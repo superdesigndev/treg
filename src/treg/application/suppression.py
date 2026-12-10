@@ -213,6 +213,7 @@ async def _write(values: list[tuple[str, tuple[str, ...]]], request_id: str, *, 
         async with admin_session_maker() as db:
             await _serialize_adds(db)
             state, check_row = await _key_state(db, key)
+            upgraded = await _upgrade_old_emails(db, values)
             out: list[tuple[PeopleSuppression, bool]] = []
             for kind, (digest, *extra) in values:
                 found = (digest, *extra) if kind == "email" else (digest,)  # an email's other key is its old form
@@ -224,6 +225,8 @@ async def _write(values: list[tuple[str, tuple[str, ...]]], request_id: str, *, 
                     request_received_at=request_received_at, request_id=request_id), True))
             new = [row for row, created in out if created]
             if not new:
+                if upgraded:
+                    await db.commit()
                 return out
             try:
                 if state != "ok":
@@ -247,6 +250,22 @@ async def _write(values: list[tuple[str, tuple[str, ...]]], request_id: str, *, 
             for row in new:
                 await db.refresh(row)
             return out
+
+
+async def _upgrade_old_emails(db, values: list[tuple[str, tuple[str, ...]]]) -> bool:
+    """Give every row stored under an email's old form (`_legacy_email`), in any request, the
+    email's current digest in `extra_digests`, so the call path, which reads only the current form,
+    refuses it again. Whether any row changed."""
+    changed = False
+    for kind, (digest, *old) in values:
+        if kind != "email" or not old:
+            continue
+        for row in (await db.execute(select(PeopleSuppression).where(
+                PeopleSuppression.kind == kind, PeopleSuppression.digest.in_(old)))).scalars():
+            if digest not in row.extra_digests.split():
+                row.extra_digests = " ".join([*row.extra_digests.split(), digest])
+                changed = True
+    return changed
 
 
 async def add(kind: str, value: str, *, note: str, added_by: str,
@@ -282,7 +301,8 @@ async def add_request(values: list[tuple[str, str]], *, note: str, added_by: str
 async def check(kind: str, value: str) -> dict:
     """Whether one identifier is on the list, and its entries when it is: one per request that
     listed it, the one added alone first, with each `request_id`. A phone is looked up as it is
-    added, by its full international number; an email outside ASCII also by its old form."""
+    added, by its full international number. An email outside ASCII stored only under its old form
+    is not blocked (the call path reads only the current form) until staff add it again."""
     digests = _digests(kind, keys(kind, value))
     if kind != "email":
         digests = digests[:1]
@@ -291,7 +311,8 @@ async def check(kind: str, value: str) -> dict:
         rows = (await db.execute(select(PeopleSuppression).where(
             PeopleSuppression.kind == kind, PeopleSuppression.digest.in_(digests))
             .order_by(PeopleSuppression.request_id != "", PeopleSuppression.id))).scalars().all()
-        found = [_public(row) for row in rows]
+        found = [_public(row) for row in rows
+                 if row.digest == digests[0] or digests[0] in row.extra_digests.split()]
         return {"blocked": bool(found), **({"entry": found[0], "entries": found} if found else {})}
 
 

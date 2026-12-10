@@ -666,12 +666,30 @@ async def test_a_listed_profile_is_refused_when_its_url_is_percent_encoded(clien
     assert await _blocked("linkedin_url", "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example%2F")
 
 
-async def test_an_email_outside_ascii_added_before_punycode_is_still_found(clients, staff):
-    old = listing._digests("email", ("jané@exämple.com",))  # the form stored before NFC and punycode
-    [(row, _)] = await listing._write([("email", old)], "", note="", added_by="staff@example.com",
+async def _old_form_row(value: str, request_id: str = ""):
+    old = listing._digests("email", (value,))  # the only form stored before NFC and punycode
+    [(row, _)] = await listing._write([("email", old)], request_id, note="", added_by="staff@example.com",
                                       request_received_at=None)
-    found = await listing.check("email", "JANÉ@EXÄMPLE.COM")
-    assert found["blocked"] and found["entry"]["id"] == row.id
-    again = await listing.add("email", "jané@exämple.com", note="", added_by="staff@example.com")
+    return row
+
+
+async def test_an_email_outside_ascii_stored_in_its_old_form_is_blocked_again_after_one_add(clients, staff):
+    row = await _old_form_row("jo@exämple.test")
+    assert not (await listing.check("email", "jo@exämple.test"))["blocked"]
+    assert not await _blocked("email", "jo@exämple.test")
+    again = await listing.add("email", "JO@EXÄMPLE.TEST", note="", added_by="staff@example.com")
     assert again["id"] == row.id and again["created"] is False
+    found = await listing.check("email", "jo@exämple.test")
+    assert found["blocked"] and found["entry"]["id"] == row.id
+    assert await _blocked("email", "jo@exämple.test")
+    assert await _blocked("email", "jo@xn--exmple-cua.test")
     assert len(listing.keys("email", "jane.doe@example.com")) == 1
+
+
+async def test_a_request_with_an_old_form_email_blocks_it_again(clients, staff):
+    row = await _old_form_row("jo@exämple.test", request_id="an-older-request-id-0123456789")
+    added = await listing.add_request([("email", "jo@exämple.test")], note="", added_by="staff@example.com")
+    assert added["entries"][0]["id"] != row.id
+    assert await _blocked("email", "jo@exämple.test")
+    found = await listing.check("email", "jo@exämple.test")
+    assert {e["id"] for e in found["entries"]} == {row.id, added["entries"][0]["id"]}
