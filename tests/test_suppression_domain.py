@@ -173,6 +173,10 @@ HOSTILE = {
     "brackets": "(1" * (MB // 2),
     "separator run": "1" + " " * MB,
     "escapes": "\\u0040" * (MB // 6),
+    "percent codes": "a%40" * (MB // 4),
+    "double percent codes": "%2540b." * (MB // 7),
+    "html references": "a&#64;b." * (MB // 8),
+    "encoded profile urls": "linkedin.com%2Fin%2F" * (MB // 20),
     "iso dates": "2026-12-03T10:15:00.123+02:00 " * (MB // 30),
     "almost dates": "2026-12-0" * (MB // 9),
     "slashes": "0612345678/" * (MB // 11),
@@ -184,9 +188,9 @@ HOSTILE = {
 @pytest.mark.parametrize("name", sorted(HOSTILE))
 def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
     text = HOSTILE[name].encode()[:MB]
-    started = time.monotonic()
+    started = time.thread_time()
     request_identifiers([], "", text, "text/plain")
-    assert time.monotonic() - started < 0.2
+    assert time.thread_time() - started < 0.2
 
 
 @pytest.mark.parametrize("text", [
@@ -196,16 +200,16 @@ def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
 ], ids=["bracketed zero", "prefixes", "extensions"])
 def test_every_phone_form_of_a_hostile_megabyte_is_read_fast(text):
     """Distinct runs, so none is read from the cache, each with every form `_run_phones` tries."""
-    started = time.monotonic()
+    started = time.thread_time()
     request_identifiers([], "", text.encode()[:MB], "text/plain")
-    assert time.monotonic() - started < 1.0
+    assert time.thread_time() - started < 1.0
 
 
 def test_request_identifiers_is_bounded_at_the_body_cap():
     text = " ".join(str(i % 9 + 1) for i in range(0, 9 * MB)).encode()[:8 * MB]
-    started = time.monotonic()
+    started = time.thread_time()
     request_identifiers([], "", text, "text/plain")
-    elapsed = time.monotonic() - started
+    elapsed = time.thread_time() - started
     assert elapsed < 2.0, elapsed
 
 
@@ -223,11 +227,11 @@ def test_the_slowest_bodies_at_the_cap_scan_and_digest_in_time(name):
     identifiers. CI runners are two to three times slower than a laptop."""
     text, content_type = SLOW_AT_THE_CAP[name]
     sup._run_phones.cache_clear()
-    started = time.monotonic()
+    started = time.thread_time()
     found = request_identifiers([], "", text.encode()[:8 * MB], content_type)
     for kind, norm in found:
         sup.digest(KEY, kind, norm)
-    elapsed = time.monotonic() - started
+    elapsed = time.thread_time() - started
     assert elapsed < 8.0, elapsed
 
 
@@ -336,9 +340,9 @@ def test_json_strings_are_walked_only_a_few_levels_deep():
 def test_nested_json_strings_scan_fast():
     inner = json.dumps({"q": "a@" * 20_000})
     body = json.dumps({"a": [json.dumps({"b": [inner] * 4})] * 6}).encode()[:MB]
-    started = time.monotonic()
+    started = time.thread_time()
     request_identifiers([("query", body.decode())], "", body, "application/json")
-    assert time.monotonic() - started < 0.5
+    assert time.thread_time() - started < 0.5
 
 
 def test_googlemail_and_gmail_key_the_same():
@@ -371,9 +375,9 @@ def test_the_plus_readings_of_one_email_are_bounded():
     local = "+".join(["a"] * 32)
     found = identifiers(f"{local}@acme.com")
     assert ("email", "a@acme.com") in found and len(found) <= 2
-    started = time.monotonic()
+    started = time.thread_time()
     identifiers(("+a" * 32 + "@acme.com ") * 20_000)
-    assert time.monotonic() - started < 1.0
+    assert time.thread_time() - started < 1.0
 
 
 def test_every_value_of_a_repeated_json_key_is_read():
@@ -438,9 +442,9 @@ def test_in_inside_another_path_is_not_a_slug_either(value):
 
 def test_hostless_profile_paths_scan_fast():
     for text in ("/in/" * (MB // 4), " /in/" * (MB // 5), "@a," * (MB // 3)):
-        started = time.monotonic()
+        started = time.thread_time()
         request_identifiers([("handle", text)], "", text.encode(), "text/plain")
-        assert time.monotonic() - started < 0.5
+        assert time.thread_time() - started < 0.5
 
 
 def test_an_email_in_sql_quotes_is_read_without_the_quote():
@@ -550,3 +554,93 @@ def test_the_key_check_row_values_are_pinned():
 ])
 def test_key_check_state(stored, key, has_entries, want):
     assert sup.key_check_state(stored, key, has_entries) == want
+
+
+def test_request_identifiers_reads_json_keys():
+    body = json.dumps({"lookups": {"jane@example.com": {}, "https://linkedin.com/in/jane-example": {}}}).encode()
+    got = request_identifiers([], "", body, "application/json")
+    assert {("email", "jane@example.com"), ("linkedin", "jane-example")} <= got
+    nested = json.dumps({"q": json.dumps({"jane@example.com": 1})}).encode()
+    assert ("email", "jane@example.com") in request_identifiers([], "", nested, "application/json")
+
+
+def test_a_key_under_a_linkedin_field_is_no_bare_slug():
+    body = json.dumps({"linkedin": {"url": "https://linkedin.com/in/jane-example"}}).encode()
+    got = request_identifiers([], "", body, "application/json")
+    assert ("linkedin", "jane-example") in got and ("linkedin", "url") not in got
+    nested = json.dumps({"linkedin": json.dumps({"url": "jane-example"})}).encode()
+    got = request_identifiers([], "", nested, "application/json")
+    assert ("linkedin", "jane-example") in got and ("linkedin", "url") not in got
+
+
+JANE = ("email", "jane.doe@example.com")
+JANE_IN = ("linkedin", "jane-example")
+ENCODED_EMAILS = [
+    "jane.doe%40example.com", "jane.doe%2540example.com", "jane%2Edoe%40example%2Ecom",
+    "jane.doe&#64;example.com", "jane.doe&#x40;example.com", "jane.doe&commat;example.com",
+    "JANE.DOE%40EXAMPLE.COM", "jane.doe&#64example.com", "jane.doe&#x40example.com", "jane.doe&COMMAT;example.com",
+    "jane.doe%2Bwork@example.com", "jane%2Edoe@example.com", "jane.doe@example%2Ecom",
+    "jane.doe&amp;#64;example.com", "jane.doe%26%2364%3Bexample.com", "jane.doe&#37;40example.com",
+    "jane.doe%25252540example.com",
+]
+ENCODED_PROFILES = [
+    "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example", "https%253A%252F%252Fwww.linkedin.com%252Fin%252Fjane-example%252F",
+    "linkedin.com&#47;in&#47;jane-example", "linkedin.com&sol;in&sol;jane-example", "www.linkedin.com%2fin%2fJane-Example",
+    "linkedin.com%2Fin/jane-example", "linkedin.com%2fin/jane-example", "linkedin.com/in%2Fjane-example",
+    "linkedin.com/%69n/jane-example", "linkedin.com&#47in&#47jane-example",
+]
+
+
+@pytest.mark.parametrize("written", ENCODED_EMAILS)
+def test_an_encoded_email_is_read(written):
+    assert JANE in identifiers(written)
+    assert JANE in request_identifiers([], f"people/{written}", b"", "")
+    assert JANE in request_identifiers([("q", written)], "", b"", "")
+    assert JANE in request_identifiers([], "", json.dumps({"filter": {"email": written}}).encode(), "application/json")
+    assert JANE in request_identifiers([], "", json.dumps({written: 1}).encode(), "application/json")
+
+
+@pytest.mark.parametrize("written", ENCODED_PROFILES)
+def test_an_encoded_profile_url_is_read(written):
+    assert JANE_IN in identifiers(written)
+    assert JANE_IN in request_identifiers([("url", written)], "", b"", "")
+    assert JANE_IN in request_identifiers([], "", json.dumps({"profile_url": written}).encode(), "application/json")
+    assert JANE_IN in request_identifiers([], "", json.dumps({written: {}}).encode(), "application/json")
+
+
+@pytest.mark.parametrize("written, listed", [
+    ("jané@example.com", "jané@example.com"),
+    ("jane@exämple.com", "jane@xn--exmple-cua.com"),
+    ("jane@xn--exmple-cua.com", "jane@xn--exmple-cua.com"),
+    ("josé.garcia@example.com", "josé.garcia@example.com"),
+    ("josé.garcia@example.com", "josé.garcia@example.com"),
+    ("JOSÉ.GARCIA@EXAMPLE.COM", "josé.garcia@example.com"),
+    ("王小明@example.com", "王小明@example.com"),
+    ("jané%40example.com", "jané@example.com"),
+    ("jan%C3%A9%40example.com", "jané@example.com"),
+    ("jan%C3%A9@example.com", "jané@example.com"),
+])
+def test_an_email_with_letters_outside_ascii_is_read_as_one_address(written, listed):
+    assert sup.normalize("email", listed) == listed
+    assert ("email", listed) in identifiers(f"contact {written} today")
+    assert ("email", listed) in request_identifiers([], "", json.dumps({"email": written}).encode(), "application/json")
+
+
+@pytest.mark.parametrize("raw", ["Jane.Doe+news@Example.com", "jane.doe@gmail.com", "J.a.n.e@googlemail.com",
+                                 "o'brien@example.co.uk", "x_y-z@sub.example.org"])
+def test_an_ascii_email_keeps_its_normal_form(raw):
+    local, _, domain = raw.lower().rpartition("@")
+    local = local.split("+", 1)[0]
+    if domain in ("gmail.com", "googlemail.com"):
+        local, domain = local.replace(".", ""), "gmail.com"
+    assert sup.normalize("email", raw) == f"{local}@{domain}"
+
+
+def test_text_that_only_looks_encoded_reads_nothing_new():
+    assert identifiers("50% off, 100%40 sure & more &#64; nothing") == set()
+    assert identifiers("%" * 100 + "@") == set()
+
+
+@pytest.mark.parametrize("written", ["%2B14155550100", "&#43;14155550100", "&plus;14155550100"])
+def test_an_encoded_plus_phone_is_read(written):
+    assert ("phone", "14155550100") in identifiers(written)

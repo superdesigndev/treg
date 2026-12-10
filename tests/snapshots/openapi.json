@@ -776,6 +776,36 @@
         "title": "FeedbackIn",
         "type": "object"
       },
+      "GitHubDevicePollIn": {
+        "properties": {
+          "login_id": {
+            "title": "Login Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login_id"
+        ],
+        "title": "GitHubDevicePollIn",
+        "type": "object"
+      },
+      "GitHubDeviceStartIn": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "title": "GitHubDeviceStartIn",
+        "type": "object"
+      },
       "GrantIn": {
         "properties": {
           "argv": {
@@ -4915,6 +4945,95 @@
           }
         },
         "summary": "Auth Github Callback"
+      }
+    },
+    "/auth/github/device/poll": {
+      "post": {
+        "description": "Pending until the person approves on GitHub, then the identity token and a session cookie,\nexactly once. The cookie is what lets the CLI fetch an existing team's key, as after\n/auth/email/verify; a bootstrap token alone cannot.",
+        "operationId": "auth_github_device_poll_auth_github_device_poll_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubDevicePollIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Github Device Poll Auth Github Device Poll Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Github Device Poll"
+      }
+    },
+    "/auth/github/device/start": {
+      "post": {
+        "description": "`treg login --github` calls this first: GitHub's device flow, signed in from the terminal with\nno treg web page. Returns the code the person types at github.com/login/device and an opaque\nlogin_id to poll with; the GitHub device code never leaves the server.",
+        "operationId": "auth_github_device_start_auth_github_device_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GitHubDeviceStartIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Github Device Start Auth Github Device Start Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Github Device Start"
       }
     },
     "/auth/google": {

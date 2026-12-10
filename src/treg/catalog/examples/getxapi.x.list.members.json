@@ -1,0 +1,43 @@
+{
+  "listId": "1505070704420524035",
+  "user_count": 20,
+  "has_more": true,
+  "next_cursor": "4611686018630370427|2130698278491127786",
+  "members": [
+    {
+      "type": "user",
+      "id": "1331060842494758913",
+      "userName": "saviomartin",
+      "name": "Savio",
+      "url": "https://x.com/saviomartin",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/2018437104527929344/nRytr8wL_400x400.jpg",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/1331060842494758913/1770067892",
+      "description": "Co-founder & CTO Result (@tryresult)",
+      "location": "",
+      "followers": 58670,
+      "following": 412,
+      "createdAt": "Tue Nov 24 02:23:42 +0000 2020"
+    },
+    {
+      "type": "user",
+      "id": "1292738130441908224",
+      "userName": "VittoStack",
+      "name": "Vitto Rivabella",
+      "url": "https://x.com/VittoStack",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/1700274932393918464/e8v4skIC_400x400.png",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/1292738130441908224/1781077420",
+      "description": "AI at @ethereumfndn  | Prompts enchanter @BT6_Official | Ex CPO @Cyfrin and @Alchemy | Created @cyfrinupdraft and @AlchemyLearn | Robotics\n\nOpinions are my own",
+      "location": "Ethereum",
+      "followers": 128528,
+      "following": 523,
+      "createdAt": "Mon Aug 10 08:23:03 +0000 2020"
+    },
+    "… 18 more item(s) truncated"
+  ]
+}

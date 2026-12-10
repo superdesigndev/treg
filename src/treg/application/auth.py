@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hmac
+import re
 import secrets as _secrets
 import time
 from typing import Any
@@ -81,7 +82,7 @@ async def _prune_handshakes() -> None:
     """Remove one bounded batch on CLI start, in a separate transaction."""
     async with _cli_store_session() as db:
         expired = (select(Ephemeral.ns, Ephemeral.k).where(
-            Ephemeral.ns.in_((CLI_LOGIN_NS, CLI_OAUTH_NS)),
+            Ephemeral.ns.in_((CLI_LOGIN_NS, CLI_OAUTH_NS, GITHUB_DEVICE_NS)),
             Ephemeral.expires_at <= _utcnow_naive(),
         ).order_by(Ephemeral.expires_at).limit(CLI_GC_BATCH_SIZE)
                    .with_for_update(skip_locked=True).cte("expired_cli_handshakes")
@@ -702,6 +703,7 @@ async def finish_social_check(nonce: str, captcha_token: str, client_ip: str) ->
 async def _provision_social_user(
     email: str, state: str, door: str, entry_surface: str = "", *,
     account_created_at: str = "", captcha: str = "", promo_eligible: bool = True,
+    client: str = "", source: str = "",
 ) -> SocialLoginProof:
     created: set[int] = set()
     proven: set[int] = set()
@@ -721,13 +723,14 @@ async def _provision_social_user(
         if proven:
             await signup.grant_signup_promo_on_proof(user.id)
         # Browser session OR `treg login` handshake - both go through the /login team picker.
-        cli_state = await _consume_cli_state(state)
+        cli_state = await _consume_cli_state(state) if state else None
         if user.id in proven:
             logging.getLogger("treg").info(
                 "event=social_signup door=%s captcha=%s promo=%s account_age_days=%s",
                 door, captcha or "-", promo_eligible, _age_days(account_created_at))
         signup.track_signup(user, created, door, entry_surface, captcha=captcha,
-                            client="cli_browser" if cli_state is not None else "browser")
+                            client=client or ("cli_browser" if cli_state is not None else "browser"),
+                            source=source)
         return SocialLoginProof(user=user, cli_state=cli_state)
 
 
@@ -759,23 +762,166 @@ async def complete_github_login(
         access = tok.get("access_token")
         if not access:
             raise SocialLoginError("github_no_access_token")
-        gh = {"Authorization": f"Bearer {access}", "Accept": "application/json", "User-Agent": "treg"}
-        prof = (await client.get(f"{s.github_api_url}/user", headers=gh)).json()
-        email = prof.get("email")
-        if not email:
-            emails = (await client.get(f"{s.github_api_url}/user/emails", headers=gh)).json()
-            if isinstance(emails, list):
-                email = (next((e["email"] for e in emails if e.get("primary") and e.get("verified")), None)
-                         or next((e["email"] for e in emails if e.get("verified")), None))
-        if not email:
-            raise SocialLoginError("github_no_verified_email")
+        email, created_at = await _github_identity(client, access)
     except SocialLoginError:
         raise
     except Exception as exc:
         print(f"[auth] github callback error: {exc}")  # keep internals server-side, not in the response
         raise SocialLoginError("callback_failed") from exc
-    return await _social_identity_proven(email, state, "github", entry_surface,
-                                         str(prof.get("created_at") or ""))
+    return await _social_identity_proven(email, state, "github", entry_surface, created_at)
+
+
+async def _github_identity(client: Any, access: str) -> tuple[str, str]:
+    """The verified email and account creation time behind a GitHub access token."""
+    s = get_settings()
+    gh = {"Authorization": f"Bearer {access}", "Accept": "application/json", "User-Agent": "treg"}
+    prof = (await client.get(f"{s.github_api_url}/user", headers=gh)).json()
+    email = prof.get("email")
+    if not email:
+        emails = (await client.get(f"{s.github_api_url}/user/emails", headers=gh)).json()
+        if isinstance(emails, list):
+            email = (next((e["email"] for e in emails if e.get("primary") and e.get("verified")), None)
+                     or next((e["email"] for e in emails if e.get("verified")), None))
+    if not email:
+        raise SocialLoginError("github_no_verified_email")
+    return email, str(prof.get("created_at") or "")
+
+
+GITHUB_DEVICE_NS = "github_device"
+GITHUB_DEVICE_RATE_NS = "github_device_rate"
+GITHUB_DEVICE_START_MAX_PER_IP = 30  # device codes from one IP per OTP window
+GITHUB_DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+GITHUB_VERIFICATION_URI = "https://github.com/login/device"
+_SOURCE_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
+
+
+def signup_source(raw: str | None) -> str:
+    """A caller-named signup source (`last30days`), kept only when it is a short slug."""
+    value = (raw or "").strip().lower()
+    return value if _SOURCE_RE.fullmatch(value) else ""
+
+
+def _bounded_int(value: Any, default: int, low: int, high: int) -> int:
+    try:
+        return min(max(int(value), low), high)
+    except (TypeError, ValueError):
+        return default
+
+
+async def start_github_device_login(
+    client_factory: Callable[[], Any], client_ip: str, source: str = "",
+) -> dict:
+    """Start GitHub's device flow for `treg login --github`. The device code stays server-side;
+    the terminal holds only an opaque login id and the code the person types on github.com."""
+    s = get_settings()
+    client_id = s.github_device_client_id or s.github_client_id
+    if not client_id:
+        raise SocialLoginError("github_not_configured")
+    async with database.session_maker() as db:
+        allowed = await ratestore.rate_check(
+            db, GITHUB_DEVICE_RATE_NS,
+            ratestore.ip_limit(client_ip, GITHUB_DEVICE_START_MAX_PER_IP, key=f"i:{client_ip}"),
+            OTP_START_WINDOW_S)
+        await db.commit()
+    if not allowed:
+        raise SocialLoginError("rate_limited")
+    try:
+        got = (await client_factory().post(
+            s.github_device_code_url, headers={"Accept": "application/json"},
+            data={"client_id": client_id, "scope": "read:user user:email"})).json()
+    except Exception as exc:
+        print(f"[auth] github device start error: {exc}")
+        raise SocialLoginError("callback_failed") from exc
+    if not isinstance(got, dict):
+        raise SocialLoginError("callback_failed")
+    if got.get("error") == "device_flow_disabled":
+        raise SocialLoginError("github_not_configured")
+    device_code, user_code = got.get("device_code"), got.get("user_code")
+    if not isinstance(device_code, str) or not isinstance(user_code, str) or not device_code or not user_code:
+        raise SocialLoginError("callback_failed")
+    expires_in = _bounded_int(got.get("expires_in"), 900, 60, 900)
+    interval = _bounded_int(got.get("interval"), 5, 5, 30)
+    login_id = _secrets.token_urlsafe(18)
+    await _prune_handshakes()
+    async with _cli_store_session() as db:
+        db.add(Ephemeral(
+            ns=GITHUB_DEVICE_NS, k=crypto.hash_token(login_id),
+            v={"device_code": crypto.encrypt(device_code), "source": signup_source(source)},
+            expires_at=_utcnow_naive() + timedelta(seconds=expires_in),
+        ))
+        await db.commit()
+    return {"login_id": login_id, "user_code": user_code, "verification_uri": GITHUB_VERIFICATION_URI,
+            "interval": interval, "expires_in": expires_in}
+
+
+async def _forget_device_login(key: str) -> bool:
+    """Delete a device login; True only for the caller whose delete removed it."""
+    async with _cli_store_session() as db:
+        gone = (await db.execute(delete(Ephemeral).where(
+            Ephemeral.ns == GITHUB_DEVICE_NS, Ephemeral.k == key,
+        ).returning(Ephemeral.k).execution_options(synchronize_session=False))).one_or_none()
+        await db.commit()
+        return gone is not None
+
+
+async def poll_github_device_login(client_factory: Callable[[], Any], login_id: str) -> dict:
+    """Ask GitHub once whether the person approved; on approval sign them in exactly once.
+
+    No database connection is held while GitHub answers."""
+    key = crypto.hash_token(login_id)
+    async with _cli_store_session() as db:
+        entry = await db.get(Ephemeral, (GITHUB_DEVICE_NS, key))
+        if entry is None or entry.expires_at <= _utcnow_naive():
+            raise SocialLoginError("device_expired")
+        device_code = crypto.decrypt(entry.v["device_code"])
+        source = entry.v.get("source", "")
+    s = get_settings()
+    client = client_factory()
+    try:
+        tok = (await client.post(
+            s.github_token_url, headers={"Accept": "application/json"},
+            data={"client_id": s.github_device_client_id or s.github_client_id,
+                  "device_code": device_code, "grant_type": GITHUB_DEVICE_GRANT})).json()
+    except Exception as exc:
+        print(f"[auth] github device poll error: {exc}")
+        raise SocialLoginError("callback_failed") from exc
+    if not isinstance(tok, dict):
+        raise SocialLoginError("callback_failed")
+    error = tok.get("error")
+    if error == "authorization_pending":
+        return {"status": "pending"}
+    if error == "slow_down":
+        return {"status": "pending", "interval": _bounded_int(tok.get("interval"), 10, 5, 60)}
+    access = tok.get("access_token")
+    if not access:
+        await _forget_device_login(key)
+        raise SocialLoginError("device_denied" if error == "access_denied" else "device_expired")
+    if not await _forget_device_login(key):
+        raise SocialLoginError("device_expired")  # a concurrent poll already signed this one in
+    try:
+        email, created_at = await _github_identity(client, access)
+    except SocialLoginError:
+        raise
+    except Exception as exc:
+        print(f"[auth] github device identity error: {exc}")
+        raise SocialLoginError("callback_failed") from exc
+    proof = await _provision_social_user(
+        email, "", "github", account_created_at=created_at, captcha="device",
+        promo_eligible=_account_older_than(created_at, s.github_device_min_account_age_days),
+        client="cli_github", source=source)
+    user = proof.user
+    return {"status": "ok", "email": user.email, "token": sess.make_identity(
+        user.id, user.token_version, ttl=sess.BOOTSTRAP_TTL_SECONDS, scope=sess.BOOTSTRAP_SCOPE),
+        "session_cookie": sess.make_session(user.id, token_version=user.token_version)}
+
+
+def _account_older_than(created_at: str, days: int) -> bool:
+    """Whether a provider's ISO-8601 account creation time is at least `days` old; an absent or
+    unreadable time counts as new."""
+    if days <= 0:
+        return True
+    age = _age_days(created_at)
+    return age.isdigit() and int(age) >= days
 
 
 async def complete_google_login(

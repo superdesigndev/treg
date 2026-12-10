@@ -9,12 +9,13 @@ from __future__ import annotations
 import codecs
 import hashlib
 import hmac
+import html
 import re
 import unicodedata
 from functools import lru_cache
 from urllib.parse import parse_qsl, unquote
 
-from .jsonvalues import APART, JSON_DEPTH, json_leaves, loads, unescape
+from .jsonvalues import APART, JSON_DEPTH, KEY, json_leaves, loads, unescape
 
 KINDS = ("email", "phone", "linkedin")
 KEYCHECK_KIND = "keycheck"
@@ -27,6 +28,33 @@ _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}"
 _EMAIL_WIDE = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}"
                          r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
 _WIDE_ONLY = re.compile(r"[!#$&*/=?^`{|}~]")
+# An address with a letter outside ASCII (`jané@exämple.com`); read only in text that is not ASCII.
+_EMAIL_UNICODE = re.compile(r"(?<![\w.%+'-])[\w.%+'-]{1,64}@(?:[^\W_]|-){1,63}(?:\.(?:[^\W_]|-){1,63}){1,8}")
+# What makes a value worth decoding (`encoded`): an `@`, a `+` before a digit, a slash of a LinkedIn
+# URL, a letter of `/in/` or a letter outside ASCII written %-encoded (any depth) or as an HTML
+# character reference (with or without its `;`); a %-code or reference beside a plain `@` in an
+# address; or a second layer (`&amp;#64;`, `%26%2364%3B`, `&#37;40`).
+_SLASH = r"(?:%(?:25)*2f|&#0*47;?|&#x0*2f;?|&sol;?)"
+_ENCODED_SIGN = re.compile(  # by first character, so the search tries one short branch per position
+    rf"%(?:25)*(?:40|2b\d|2fin{_SLASH}|[c-f][0-9a-f]%(?:25)*[89ab][0-9a-f]|26(?:%(?:25)*23|[a-z]+%(?:25)*3b))"
+    rf"|&(?:#0*(?:64|43;?\d|47;?in{_SLASH}|37)|#x0*(?:40|2b;?\d|2f;?in{_SLASH}|25)|commat|plus;?\d"
+    rf"|sol;?in{_SLASH}|amp;(?:#|[a-z]+;))"
+    r"|linkedin\.com\S{0,6}?[%&]",
+    re.IGNORECASE)
+# Every sign starts with one of these; a value without one (`%%%%`, `& `) needs no longer search.
+_SIGN_START = re.compile(r"%[0-9a-f]{2}|&[#a-z]|linkedin\.com", re.IGNORECASE)
+# The local part before and the domain after a plain `@`, with %-codes and references in them.
+_LOCAL_BEFORE = re.compile(r"[\w.+'%&#;-]{1,80}$")
+_DOMAIN_AFTER = re.compile(r"[\w.%&#;-]{1,255}")
+_CODE = re.compile(r"%[0-9a-f]{2}|&#?\w{1,8};?", re.IGNORECASE)
+# The references for `@`, `/` and `+`, also without their `;`: `html.unescape` reads `&#x40example`
+# as one hex number and knows `&commat;` only in lower case.
+_SIGN_REFERENCE = re.compile(r"&#x0*(40|2f|2b)(?![0-9a-f]*;)|&#0*(64|47|43)(?![0-9;])"
+                             r"|&(commat|sol|plus);?", re.IGNORECASE)
+_SIGN_CHARACTER = {"40": "@", "2f": "/", "2b": "+", "64": "@", "47": "/", "43": "+",
+                   "commat": "@", "sol": "/", "plus": "+"}
+_DECODE_ROUNDS = 6
+_PERCENT_CODE = re.compile(r"%[0-9A-Fa-f]{2}")
 _ISO_DATE = (r"(?:19|20)[0-9]{2}(?P<sep>[-/])(?:0[1-9]|1[0-2])(?P=sep)(?:0[1-9]|[12][0-9]|3[01])"
              r"(?:[T ](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{1,9})?)?"
              r"(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?"
@@ -47,16 +75,21 @@ _INTL_PREFIXES = ("00", "011")  # dialled before a country code instead of `+`
 def normalize(kind: str, raw: str) -> str | None:
     """The one form an identifier is keyed by, or None when `raw` is not one.
 
-    Email: lowercase, no `+tag`, and on Gmail no dots in the local part and `gmail.com` for
+    Email: NFC, lowercase, the domain in punycode, no `+tag`, and on Gmail no dots in the local part and `gmail.com` for
     `googlemail.com` (Gmail ignores the dots and serves both domains). LinkedIn: the `/in/` profile
     slug (from a URL, or a path with or without its leading `/`) or `@handle`, lowercase, without a
     query or fragment. A phone has several keys, made when staff add it; a request is read for each
     form a phone may take there (`_run_phones`)."""
     if kind == "email":
-        e = (raw or "").strip().lower()
+        e = unicodedata.normalize("NFC", (raw or "").strip()).lower()
         local, _, domain = e.rpartition("@")
         if not local or not domain or "." not in domain:
             return None
+        if not domain.isascii():
+            try:
+                domain = domain.encode("idna").decode("ascii")
+            except UnicodeError:
+                return None
         local = local.split("+", 1)[0]
         if domain in _GMAIL:
             local, domain = local.replace(".", ""), _GMAIL[0]
@@ -100,6 +133,30 @@ def key_check_state(stored: str | None, key: bytes | None, has_entries: bool) ->
     if hmac.compare_digest(stored, keycheck_digest(key)):
         return "ok", False
     return "mismatch", has_entries
+
+
+def key_may_name(key: str) -> bool:
+    """Whether an object key could hold an identifier, decided before any pattern runs: it holds an
+    `@`, a LinkedIn profile path, a JSON escape, a `%` or a `&` (an encoded `@` or `/`), enough
+    digits for a phone, or is itself JSON. A key
+    is never read as a bare LinkedIn name, so no other key can hold one."""
+    sign = _KEY_SIGN.search(key)
+    if sign is None:
+        return False
+    if not sign.group().isdigit():
+        return True
+    return sum(map(str.isdigit, key)) >= PHONE_MIN or _KEY_TEXT_SIGN.search(key, sign.end()) is not None
+
+
+def naming_keys(keys: list[str]) -> list[int]:
+    """The positions of the keys that `key_may_name` takes; one search first, over them all."""
+    if _KEY_SIGN.search("\n".join(keys)) is None:
+        return []
+    return [at for at, key in enumerate(keys) if key_may_name(key)]
+
+
+_KEY_TEXT_SIGN = re.compile(r"[@\\{\[%&]|/in/", re.IGNORECASE)
+_KEY_SIGN = re.compile(r"[@\\{\[%&]|/in/|\d", re.IGNORECASE)
 
 
 def _add_forms(out: set[str], digits: str) -> None:
@@ -210,7 +267,9 @@ def field_key(name: str) -> str:
 
 def _slug_field(path: tuple[str, ...], slug_fields: frozenset[str] | None) -> bool:
     """Whether a value at this key path is read as a bare LinkedIn slug. `slug_fields` is None off a
-    checked endpoint: only a name holding `linkedin` then counts."""
+    checked endpoint: only a name holding `linkedin` then counts. An object's key is never one."""
+    if path[-1:] == (KEY,):
+        return False
     keys = [field_key(p) for p in path]
     if any("linkedin" in k for k in keys):
         return True
@@ -239,16 +298,68 @@ def _last_joiner(match: str) -> int:
     return max(local.rfind(c) for c in _JOINERS)
 
 
+def encoded(value: str) -> bool:
+    """Whether `value` holds an identifier sign written %-encoded or as an HTML reference."""
+    if "%" not in value and "&" not in value or _SIGN_START.search(value) is None:
+        return False
+    return _ENCODED_SIGN.search(value) is not None or "@" in value and _code_beside_at(value)
+
+
+def _code_beside_at(value: str) -> bool:
+    at = value.find("@")
+    while at >= 0:
+        local = _LOCAL_BEFORE.search(value, max(0, at - 80), at)
+        domain = _DOMAIN_AFTER.match(value, at + 1)
+        if any(m and _CODE.search(m.group()) for m in (local, domain)):
+            return True
+        at = value.find("@", at + 1)
+    return False
+
+
+def _reference(match: re.Match) -> str:
+    return _SIGN_CHARACTER[next(g for g in match.groups() if g).lower()]
+
+
+def decoded(value: str) -> str:
+    """`value` with its %-encoding and HTML character references undone, layer by layer, up to
+    `_DECODE_ROUNDS` rounds, so `jane%40example.com`, `jane&#64;example.com`, `jane&amp;#64;example.com`
+    and a %-coded profile URL read as written plainly. `value` itself when there is nothing to undo."""
+    out = value
+    for _ in range(_DECODE_ROUNDS):
+        before = out
+        if _PERCENT_CODE.search(out) is not None:
+            out = unquote(out)
+        if "&" in out:
+            out = html.unescape(_SIGN_REFERENCE.sub(_reference, out))
+        if out == before:
+            break
+    return out
+
+
 def identifiers(value: str, field: str = "", *, slug: bool | None = None,
                 phones: bool = True) -> set[tuple[str, str]]:
-    """Every (kind, normalized identifier) written in one value. The value is also read as a bare
-    LinkedIn profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn.
-    Phones are left out when `phones` is False."""
+    """Every (kind, normalized identifier) written in one value, as written and with its %-encoding
+    and HTML character references undone (`decoded`; only the values joined by `APART` that are
+    `encoded` are read again). The value is also read as a bare LinkedIn
+    profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn. Phones are
+    left out when `phones` is False."""
     if not value:
         return set()
+    out = _read(value, field, slug=slug, phones=phones)
+    if "%" in value or "&" in value:
+        changed = [plain for piece in value.split(APART)
+                   if encoded(piece) and (plain := decoded(piece)) != piece]
+        if changed:
+            out |= _read(APART.join(changed), field, slug=slug, phones=phones)
+    return out
+
+
+def _read(value: str, field: str, *, slug: bool | None, phones: bool) -> set[tuple[str, str]]:
     out: set[tuple[str, str]] = set()
     if "@" in value:
         found = set(_EMAIL.findall(value))
+        if not value.isascii():
+            found.update(_EMAIL_UNICODE.findall(unicodedata.normalize("NFC", value)))
         if _WIDE_ONLY.search(value):
             wide = _EMAIL_WIDE.findall(value)
             found.update(wide)
@@ -287,7 +398,7 @@ def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0) -> set[tup
             except (ValueError, RecursionError):
                 pass
             else:
-                out |= _scan(json_leaves(root, path), slug_fields, depth + 1)
+                out |= _scan(json_leaves(root, path, keys=naming_keys), slug_fields, depth + 1)
                 continue
         by_path.setdefault(path, {})[value] = None
     texts: tuple[list[str], list[str]] = ([], [])
@@ -378,7 +489,7 @@ def _body_identifiers(body: bytes, content_type: str,
             root = loads(text)
         except (ValueError, RecursionError):
             return identifiers(unescape(text))
-        return _scan(json_leaves(root), slug_fields, 1)
+        return _scan(json_leaves(root, keys=naming_keys), slug_fields, 1)
     return identifiers(unescape(text))
 
 

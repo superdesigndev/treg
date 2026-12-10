@@ -2086,7 +2086,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         detail=own_key_credit.refusal(
                             held, provider=mk.provider, endpoint_id=mk.endpoint_id),
                         retry_after_s=held.retry_after_s())
-                share_pool, cap = (capacity_view.concurrency_pool(mk.provider, mk.endpoint_id)
+                share_pool, cap = (capacity_view.concurrency_pool(
+                    mk.provider, mk.endpoint_id, keyslots.capacity_slot(mk.key_slot))
                                    if platform_tier else ("", 0))
                 if cap and (wait_s := get_settings().fair_share_wait_s) > 0:
                     # Fair share (domain/capacity/fair_share.py): every team shares this account's

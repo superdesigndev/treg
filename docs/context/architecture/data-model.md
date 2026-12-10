@@ -143,7 +143,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `OverflowRoute` | `treg-worker overflow sync`; read-only to the call path |
 | `OverflowSpend` | the overflow child's settle transaction (and the shadow probe); not a balance |
 | `ProviderResource` | `domain/provider_resources.py`, driven by the call runtime; BYOK objects are never written here |
-| `ArenaObservation`, `ArenaInsightState` | `application.arena_insights` |
+| `ArenaObservation`, `ArenaObservationDay`, `ArenaInsightState` | `application.arena_insights` |
 | `ArenaVerificationSnapshot` | `application.arena_verification_insights.publish_snapshot` |
 | `RankingsSnapshot` | `application.rankings.refresh`, replacing the row whole |
 | `AdClickStash` | `application.signup.stash_ad_click` |
@@ -551,7 +551,8 @@ plainly.
 It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
 (`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), demand touches and
-running-total flushes, and the arena observations (`ArenaObservation`, `ArenaInsightState`). Each
+running-total flushes, and the arena observations (`ArenaObservation`,
+`ArenaObservationDay`, `ArenaInsightState`). Each
 is already best-effort or recomputed, and a lost one costs a statistic or a cache entry a later
 call makes again.
 
@@ -605,12 +606,14 @@ batch commits without waiting for the WAL flush ("Commits that do not wait for t
 The same lossy discipline, with PostHog's `/batch/` as the sink. `capture()` is synchronous and
 never raises (call sites sit inside the Stripe webhook, where an exception would 500 and retry an
 already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-batches. An empty
-`posthog_key` turns the module off. Every event carries `build` and `archive_config` (a digest of
-the archive settings that change what a call does) so an analysis can be bounded to one version or
-configuration. It drains last in the lifespan, after `audit.drain()` and `archive.drain()`, because
-those report their losses into it. Server events never carry URLs, search data, bodies or amounts
-beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_called`'s
-`failure_kind` is likewise a fixed failure name, never the refusal's detail
+`posthog_key` turns the module off. Server events disable GeoIP and keep person-profile processing
+on for lifecycle and grouped events, because PostHog drops group associations on personless events.
+Every event carries `build` and `archive_config` (a digest of the archive settings that change what
+a call does) so an analysis can be bounded to one version or configuration. It drains last in the
+lifespan, after `audit.drain()` and `archive.drain()`, because those report their losses into it.
+Server events never carry URLs, search data, bodies or amounts beyond their declared fields;
+`funnel_surface` accepts only fixed names. `tool_called`'s `failure_kind` is likewise a fixed
+failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.

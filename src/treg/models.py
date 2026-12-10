@@ -318,8 +318,10 @@ class PeopleSuppression(SQLModel, table=True):
     """A person who asked treg never to return their contact details: one identifier per row, kept
     only as HMAC digests of its normalized forms (`domain.suppression`), never the address itself. A
     phone has more than one form: `digest` keys its full international number and `extra_digests`
-    the others. One `keycheck` row is no person: it proves which key wrote the list. Written only by
-    `application.suppression`; the call runtime reads every digest into memory."""
+    the others. The entries of one opt-out request share a random `request_id`; an entry added alone,
+    and the key-check row, have the empty one. One `keycheck` row is no person: it proves which key
+    wrote the list. Written only by `application.suppression`; the call runtime reads every digest
+    into memory."""
 
     id: int | None = Field(default=None, primary_key=True)
     kind: str                                     # email | phone | linkedin | keycheck (one row)
@@ -330,7 +332,10 @@ class PeopleSuppression(SQLModel, table=True):
     added_by: str = Field(default="")             # the staff member's email
     request_received_at: NaiveUTC | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
-    __table_args__ = (UniqueConstraint("kind", "digest", name="uq_peoplesuppression_kind_digest"),)
+    # The opt-out request this entry came with: random, holds nothing about the person. Appended last.
+    request_id: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    __table_args__ = (UniqueConstraint("kind", "digest", "request_id",
+                                       name="uq_peoplesuppression_kind_digest_request"),)
 
 
 class SignupPromoClaim(SQLModel, table=True):
@@ -2675,7 +2680,7 @@ class WebArenaCallDayStat(SQLModel, table=True):
     decided: int = 0
     hits: int = 0
     timed: int = 0
-    duration_sum_ms: int = 0
+    duration_sum_ms: int = Field(default=0, sa_type=BigInteger)
     duration_sample: list[int] = Field(default_factory=list, sa_type=JSON)
 
 
@@ -2712,7 +2717,7 @@ class WebArenaSeedDayStat(SQLModel, table=True):
     decided: int = 0
     hits: int = 0
     timed: int = 0
-    duration_sum_ms: int = 0
+    duration_sum_ms: int = Field(default=0, sa_type=BigInteger)
     duration_sample: list[int] = Field(default_factory=list, sa_type=JSON)
 
 
@@ -2789,6 +2794,28 @@ class ArenaObservation(SQLModel, table=True):
     created_at: NaiveUTC
 
 
+class ArenaObservationDay(SQLModel, table=True):
+    """One UTC day of `ArenaObservation` for one endpoint, task and input; written only by
+    application.arena_insights, with the facts. The published aggregate sums these rows."""
+    version: str = Field(primary_key=True)
+    endpoint: str = Field(primary_key=True)
+    task: str = Field(primary_key=True)
+    input: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from ArenaObservation.created_at
+    hits: int = 0
+    misses: int = 0
+    excluded: int = 0
+    unresolved: int = 0
+    # Requests whose latest decided fact is on this day: each counts on one day, so days add up.
+    unique_requests: int = 0
+    unique_hits: int = 0
+    timed_hits: int = 0
+    # Hit durations, {domain.arena_insights.duration_bucket: count}.
+    durations: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    first_at: NaiveUTC
+    last_at: NaiveUTC
+
+
 class ArenaInsightState(SQLModel, table=True):
     """Persistent collection cursor and public aggregate, never raw request/response content."""
     id: str = Field(primary_key=True)
@@ -2798,6 +2825,9 @@ class ArenaInsightState(SQLModel, table=True):
     resume_cursor: int | None = None
     scan_until: NaiveUTC
     updated_at: NaiveUTC | None = None
+    # Facts up to here (`created_at`) are in `ArenaObservationDay`. None: none is yet;
+    # `arena_insights.ALL_ROLLED`: every one.
+    rolled_until: NaiveUTC | None = None
     payload: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
 
 

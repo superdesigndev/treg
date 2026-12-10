@@ -181,3 +181,19 @@ def test_the_home_heading_markup_matches_what_its_script_writes():
     h1 = re.search(r"<h1\b.*?</h1>", text, re.S).group(0)
     assert f'<span class="ri grad2 on">{first_role}</span>' in h1
     assert re.findall(r'<img src="/media/landing/assets/([^"]+)" alt="([^"]+)"', h1) == [(i, n) for n, i in agents]
+
+
+async def test_claude_connector_and_plugin_pages_point_new_setups_at_team_mcp(clients: AsyncClient):
+    from urllib.parse import quote
+
+    base = get_settings().public_url.rstrip("/")
+    connector = await clients.get("/connectors/claude")
+    plugin = await clients.get("/plugins/claude")
+    assert connector.status_code == 200 and plugin.status_code == 200
+    assert "{CONNECTOR_URL}" not in connector.text and "{BASE}" not in connector.text
+    assert "{BASE}" not in plugin.text
+    expected_url = quote(f"{base}/mcp/", safe="")
+    assert f"connectorUrl={expected_url}" in connector.text
+    assert f"<code>{base}/mcp/</code>" in connector.text
+    assert f"<code>{base}/mcp/v2/</code>" in connector.text
+    assert f"<code>{base}/mcp/</code>" in plugin.text

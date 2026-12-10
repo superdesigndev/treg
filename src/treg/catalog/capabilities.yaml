@@ -184,6 +184,7 @@ capabilities:
   video-gen.seedance-2-5.generate: "Seedance 2.5"
   video-gen.seedance-2-5-unrestricted.generate: "Seedance 2.5 (Less Restriction)"
   image-gen.gemini-3-pro-image.generate: "Gemini 3 Pro Image"
+  image-gen.gemini-nano-banana-2-1.generate: "Nano Banana 2.1"
   image-gen.gpt-image-2.generate: "GPT Image 2"
   image-gen.gpt-image-2-5.generate: "GPT Image 2.5"
 
@@ -1392,6 +1393,10 @@ capability_people_data:
   linkedin.user.comments: true
   linkedin.user.reactions: true
   linkedin.search.people: true
+  x.user.profile: true
+  x.user.posts: true
+  x.post.comments: true
+  x.search.posts: true
   linkedin.company.people: true
   people.search.count: false
   people.search.filters: false

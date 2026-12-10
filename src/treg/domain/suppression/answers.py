@@ -9,9 +9,11 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 
 from ... import jsonspans
-from . import PHONE_MIN, SLUG_WORDS, field_key, names
+from . import PHONE_MIN, SLUG_WORDS, field_key, names, naming_keys
+from . import decoded, encoded
 from . import identifiers as _identifiers
 from .jsonvalues import APART, JSON_DEPTH, JsonObject, json_leaves, loads, unescape
+from .jsonvalues import KEY as _KEY
 
 # The member or element position at each level: a repeated key is not ambiguous.
 Path = tuple[int, ...]
@@ -21,6 +23,8 @@ _PHONE_PARTS = ("phone", "mobile", "landline", "msisdn", "whatsapp", "e164", "fa
                 "directdial")  # anywhere in a key
 _PHONE_WORDS = frozenset({"tel", "cell", "dial", "sms", "mob"})  # only as a whole word of a key
 _SAID_PHONE = "\0phone"  # stands on a key path for a field beside it that says "phone"
+_KEY_MAX = 320  # longer than any email, profile URL or phone
+_PHONE_AS_KEY = re.compile(r"\s*(?:\+[\d\s().\-]+|\(\d+\)[\d\s.\-]+|\d+(?:\s+\d+)+)\s*")
 _SAYS = ("type", "kind", "label")
 _WRITTEN_PHONE = re.compile(r"\+[\s(]*\d|\d[\s()\-‐-―]+\d")
 _AFTER_PHONE_WORD = re.compile(
@@ -93,8 +97,11 @@ class _Reader:
         return known
 
     def _path(self, keys: Keys) -> tuple[bool, bool]:
-        """(a LinkedIn identity field, a phone field)."""
+        """(a LinkedIn identity field, a phone field). An object's key is no identity field, and is
+        read for phones when its object is."""
         known = self._paths.get(keys)
+        if known is None and keys[-1:] == (_KEY,):
+            known = self._paths[keys] = False, self._path(keys[:-1])[1] if keys[:-1] else self.phone_tool
         if known is None:
             read = [self._key(key) for key in keys]
             folded = [key for key, _, _ in read if key != _SAID_PHONE]
@@ -114,8 +121,12 @@ class _Reader:
         identity, phone = self._path(keys)
         value = unescape(value)
         slug = identity and len(value.split(None, 1)) == 1 and not value.strip().isdigit()
-        phone = _DIGIT.search(value) is not None if phone else not self.sure and _written_phone(value)
-        if slug or phone or "@" in value or "/in/" in value.lower():
+        coded = ("%" in value or "&" in value) and encoded(value)
+        if phone:
+            phone = _DIGIT.search(value) is not None
+        elif not self.sure:
+            phone = _written_phone(value) or coded and _written_phone(decoded(value))
+        if slug or phone or coded or "@" in value or "/in/" in value.lower():
             return slug, phone
         return None
 
@@ -199,9 +210,11 @@ def _says_phone(item: JsonObject) -> bool:
     return any(isinstance(value, str) and key.lower() in _SAYS and _phone_key(value) for key, value in item)
 
 
-def _leaves(root: object, keys: Keys = (), *, rows: bool = False) -> Iterator[tuple[Path, Keys, str, Keys]]:
-    """(position, key path, text, row keys) of every string and number, as `json_leaves` reads them.
-    With `rows`, the row keys are those below the outermost list of similar objects on the path, else
+def _leaves(root: object, keys: Keys = (), *, rows: bool = False,
+            with_keys: bool = True) -> Iterator[tuple[Path, Keys, str, Keys]]:
+    """(position, key path, text, row keys) of every string and number, as `json_leaves` reads them,
+    and, `with_keys`, of every object key that may hold an identifier (`naming_keys`), at its
+    member's position under the key path `(*object's, _KEY)`. With `rows`, the row keys are those below the outermost list of similar objects on the path, else
     below the innermost list, else all; without, they are empty."""
     stack: list[tuple[Path, Keys, object, Keys, bool]] = [((), keys, root, keys, False)]
     while stack:
@@ -211,6 +224,9 @@ def _leaves(root: object, keys: Keys = (), *, rows: bool = False) -> Iterator[tu
                 keys = tuple(key for key in keys if key != _SAID_PHONE)
             if _says_phone(value):
                 keys = *keys, _SAID_PHONE
+            if with_keys:
+                for at in naming_keys([key for key, _ in value]):
+                    yield (*path, at), (*keys, _KEY), value[at][0], own
             stack.extend(((*path, at), (*keys, key), item, (*own, key) if rows else own, in_row)
                          for at, (key, item) in enumerate(value))
         elif isinstance(value, list):
@@ -249,6 +265,17 @@ def _locate(root: list, reader: _Reader, listed: Callable[[str, str], bool],
     return out
 
 
+def _identifier_key(key: str) -> bool:
+    """Whether a key is an email, a LinkedIn profile URL or a phone written as one (`+`, brackets or
+    spaced groups); never a date, an id or a bare run of digits."""
+    if len(key) > _KEY_MAX:
+        return False
+    if _PHONE_AS_KEY.fullmatch(key):
+        return any(kind == "phone" for kind, _ in _identifiers(key, slug=False))
+    return ("@" in key or "/in/" in key.lower()) and any(
+        kind in ("email", "linkedin") for kind, _ in _identifiers(key, slug=False, phones=False))
+
+
 def _similar(items: list) -> bool:
     """Whether a list holds at least two objects, with similar keys over its first items."""
     first = items[:_SIMILAR_ITEMS]
@@ -271,6 +298,8 @@ class _Rows:
     def __init__(self, people: names.People, spend: Callable[[int], None]) -> None:
         self._people, self._spend = people, spend
         self._similar: dict[int, bool] = {}
+        self._values: dict[int, list | None] = {}
+        self._named: dict[int, bool] = {}
         self._repeated: dict[int, set[str]] = {}
         self._lists: dict[Path, tuple[list, set[int]]] = {}
 
@@ -285,13 +314,30 @@ class _Rows:
             self._similar[id(items)] = _similar(items)
         return self._similar[id(items)]
 
+    def _map_rows(self, item: JsonObject) -> list | None:
+        """The values of an object keyed by identifiers, when they are a list of similar objects."""
+        if id(item) not in self._values:
+            self._spend(len(item))
+            self._values[id(item)] = None
+            if len(item) > 1 and all(map(_identifier_key, (key for key, _ in item))):
+                values = [value for _, value in item]
+                if _similar(values):
+                    self._values[id(item)] = values
+        return self._values[id(item)]
+
+    def _names_people(self, items: list) -> bool:
+        if id(items) not in self._named:
+            self._named[id(items)] = self._people.two_people(items)
+        return self._named[id(items)]
+
     def find(self, root: list, paths: list[Path]) -> set[Path] | str:
         for path in paths:
             self._spend(len(path))
             if reason := self._add(root, path):
                 return reason
-        if any(len(indexes) == len(items) for items, indexes in self._lists.values()):
-            return "every_row"
+        for items, indexes in self._lists.values():
+            if len(indexes) == len(items):
+                return "one_person" if self._people.one_name(items) else "every_row"
         return {(*path, at) for path, (_, indexes) in self._lists.items() for at in indexes}
 
     def _add(self, root: list, path: Path) -> str:
@@ -305,7 +351,13 @@ class _Rows:
                 key, inner = value[at]
                 if self._repeats(value, key):
                     return "repeated_key"
-                keys.append(key)
+                if row is None and (values := self._map_rows(value)) is not None:
+                    row = inner
+                    if reason := self._add_row(values, path[:depth], at, above, keys, value):
+                        return reason
+                    keys = []
+                else:
+                    keys.append(key)
             else:
                 inner = value[at]
                 if row is None and self._is_list(value):
@@ -321,9 +373,10 @@ class _Rows:
                     return "other_person"
         return "" if row is not None else "no_row"
 
-    def _add_row(self, items: list, path: Path, at: int, above: list[list], keys: list[str]) -> str:
+    def _add_row(self, items: list, path: Path, at: int, above: list[list], keys: list[str],
+                 rows: JsonObject | None = None) -> str:
         if path not in self._lists:
-            if any(map(self._people.about_one, reversed(above))):
+            if any(self._people.about_one(container, rows) for container in reversed(above)):
                 return "one_person"
             if any(names.holds_companies(key) or "account" in field_key(key) for key in keys):
                 return "no_name"
@@ -331,14 +384,14 @@ class _Rows:
                 return "one_person"
             self._lists[path] = items, set()
         if at not in self._lists[path][1]:
-            if not self._people.is_person(items[at]):
+            if not self._people.is_person(items[at]) and not self._names_people(items):
                 return "no_name"
             self._lists[path][1].add(at)
         return ""
 
 
 def _cut(text: str, rows: set[Path]) -> str:
-    """`text` without the list items at `rows`, every other byte as it was."""
+    """`text` without the list items and object members at `rows`, every other byte as it was."""
     by_list: dict[Path, set[int]] = {}
     for row in rows:
         by_list.setdefault(row[:-1], set()).add(row[-1])
@@ -358,7 +411,8 @@ def _cut(text: str, rows: set[Path]) -> str:
     pieces, done = [], 0
     for (start, end), indexes in sorted(((span(path), indexes) for path, indexes in by_list.items()),
                                         key=lambda found: found[0]):
-        pieces += text[done:start], jsonspans.without_elements(text[start:end], 0, indexes)
+        cut = jsonspans.without_members if text[start] == "{" else jsonspans.without_elements
+        pieces += text[done:start], cut(text[start:end], 0, indexes)
         done = end
     return "".join((*pieces, text[done:]))
 
@@ -421,6 +475,8 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
         if any(listed(*one) for one in near):
             return Removal(None, reason="still_there")
         removed = [_at(root, path) for path in chosen]
+        removed += [((*keys[:-1], _KEY), keys[-1]) for path, (keys, _) in zip(chosen, removed)
+                    if isinstance(_at(root, path[:-1])[1], JsonObject)]
         own, skipped = _removed_identifiers(removed, _Reader(slug_fields, False, sure=True), near, phone_keys, spend)
         left = {kind for kind, _ in own & near}
         handles = {norm for kind, norm in own if kind == "linkedin"}
@@ -436,7 +492,7 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
 def _kept(rest: str, reader: _Reader) -> tuple[list[tuple[Keys, str]], set[tuple[str, str]]]:
     """The kept answer's values and keys, and the identifiers in them."""
     kept_root = loads(rest)
-    kept = [*_fields(kept_root), *_json_keys(kept_root)]
+    kept = list(_fields(kept_root))
     return kept, reader.read(kept)
 
 
@@ -515,20 +571,6 @@ def _at(root: list, path: Path) -> tuple[Keys, object]:
     return keys, value
 
 
-def _json_keys(root: list) -> Iterator[tuple[Keys, str]]:
-    """Every key of a JSON value, as text under no key."""
-    stack = [root]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, JsonObject):
-            for key, inner in item:
-                yield (), key
-                if isinstance(inner, list):
-                    stack.append(inner)
-        else:
-            stack.extend(inner for inner in item if isinstance(inner, list))
-
-
 _CATEGORIES = (
     ("date", ("date", "time", "year", "month", "day", "created", "updated", "since", "until", "period")),
     ("count", ("count", "total", "num", "amount", "size", "follower", "following", "price", "revenue",
@@ -561,7 +603,7 @@ def skipped_phones(text: str, valid: Callable[[str], bool], *, most: int = 1000)
         return out
     reader = _Reader(frozenset(), False)
     seen: set[tuple[str, str]] = set()
-    for _, keys, value, _ in _leaves(root):
+    for _, keys, value, _ in _leaves(root, with_keys=False):
         ways = reader.ways(keys, value)
         if (ways is not None and ways[1]) or value.lstrip()[:1] in ("{", "["):
             continue

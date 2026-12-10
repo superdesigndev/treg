@@ -13,10 +13,7 @@ key the browser uses; /batch/ accepts it.
 
 Unlike audit.py there is no semaphore: that cap exists to protect the shared DB pool,
 which HTTP traffic to PostHog never touches. One flusher task micro-batches the queue
-(≤ _BATCH_MAX per POST, at most every _FLUSH_INTERVAL_S) so outbound requests stay ~0.5/s
-no matter how hot /call runs. The client is opened per flush, not cached at module level —
-a loop-bound client is exactly the footgun audit._get_sem() exists to dodge, and at one
-flush per two seconds keepalive buys nothing.
+(<= _BATCH_MAX per POST, at most every _FLUSH_INTERVAL_S).
 
 Server faults share this intentionally lossy pipe. A root logging handler mirrors ERROR+
 records into PostHog's Error Tracking `$exception` event; Uvicorn's error logger gets the
@@ -36,6 +33,8 @@ this pipe was ever at risk from.
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import os
@@ -59,10 +58,11 @@ def funnel_surface(value: str) -> str:
 
 _queue: list[dict] = []
 _MAX_PENDING = 2000        # shed load past this: drop the event rather than grow unbounded
-_BATCH_MAX = 100           # events per /batch/ POST
+_BATCH_MAX = 500           # events per /batch/ POST
 _FLUSH_INTERVAL_S = 2.0    # max staleness before a flush
 
 _flusher: asyncio.Task | None = None
+_flush_client: ContextVar[list[httpx.AsyncClient | None] | None] = ContextVar("_flush_client", default=None)
 
 SERVER_DISTINCT_ID = "treg-server"
 _SERVER_DISTINCT_ID = SERVER_DISTINCT_ID  # older name, kept for callers
@@ -147,6 +147,7 @@ async def flag_variant(key: str, distinct_id: str, timeout_s: float = 0.8) -> st
 # empty. A generic list on purpose: the point is that every event says which code produced it.
 _COMMIT_ENV_NAMES = ("SOURCE_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "HEROKU_SLUG_COMMIT",
                      "VERCEL_GIT_COMMIT_SHA", "GITHUB_SHA")
+_PERSON_EVENTS = frozenset({"signup_completed", "topup_started", "topup_completed", "org_renamed"})
 
 
 def build_id() -> str:
@@ -203,6 +204,10 @@ def capture(distinct_id: str, event: str, properties: dict | None = None,
         if groups:
             props["$groups"] = groups
         props["$lib"] = "treg-server"
+        # PostHog /batch/ defaults person processing on, drops $groups when it is off, and GeoIPs the sender IP.
+        person = event in _PERSON_EVENTS or bool(groups)
+        props.setdefault("$process_person_profile", person)
+        props.setdefault("$geoip_disable", True)
         props.setdefault("build", build_id())
         props.setdefault("archive_config", archive_config_id())
         _queue.append({
@@ -464,26 +469,49 @@ def _ensure_flusher() -> None:
         _flusher = loop.create_task(_flush_loop())
 
 
-async def _flush_loop() -> None:
-    while _queue or _fault_summaries_pending() or _quota_summary_pending():
-        await asyncio.sleep(_FLUSH_INTERVAL_S)
-        _emit_fault_summaries()
-        _emit_quota_summary()
-        while _queue:
-            batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
+@asynccontextmanager
+async def _flush_scope():
+    box: list[httpx.AsyncClient | None] = [None]
+    token = _flush_client.set(box)
+    try:
+        yield
+    finally:
+        _flush_client.reset(token)
+        if box[0] is not None:
             try:
-                await _post(batch)
-            except Exception:  # noqa: BLE001 — a failed batch is dropped, the loop survives
+                await box[0].aclose()
+            except Exception:  # noqa: BLE001
                 pass
+
+
+async def _flush_loop() -> None:
+    async with _flush_scope():
+        while _queue or _fault_summaries_pending() or _quota_summary_pending():
+            await asyncio.sleep(_FLUSH_INTERVAL_S)
+            _emit_fault_summaries()
+            _emit_quota_summary()
+            while _queue:
+                batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
+                try:
+                    await _post(batch)
+                except Exception:  # noqa: BLE001 - a failed batch is dropped, the loop survives
+                    pass
 
 
 async def _post(batch: list[dict]) -> None:
     s = get_settings()
+    url = f"{s.posthog_host.rstrip('/')}/batch/"
+    payload = {"api_key": s.posthog_key, "batch": batch}
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            await client.post(f"{s.posthog_host.rstrip('/')}/batch/",
-                              json={"api_key": s.posthog_key, "batch": batch})
-    except Exception:  # noqa: BLE001 — a PostHog hiccup costs this batch, nothing else
+        box = _flush_client.get()
+        if box is not None:
+            if box[0] is None:
+                box[0] = httpx.AsyncClient(timeout=10)
+            await box[0].post(url, json=payload)
+        else:
+            async with httpx.AsyncClient(timeout=10) as client:
+                await client.post(url, json=payload)
+    except Exception:  # noqa: BLE001 - a PostHog hiccup costs this batch, nothing else
         pass
 
 
@@ -503,9 +531,10 @@ async def drain() -> None:
         except (asyncio.CancelledError, Exception):  # noqa: BLE001
             pass
     _flusher = None
-    while _queue:
-        batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
-        try:
-            await _post(batch)
-        except Exception:  # noqa: BLE001 — drain runs in lifespan shutdown; never mask teardown
-            pass
+    async with _flush_scope():
+        while _queue:
+            batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
+            try:
+                await _post(batch)
+            except Exception:  # noqa: BLE001 - drain runs in lifespan shutdown; never mask teardown
+                pass

@@ -143,3 +143,24 @@ def classify_record(row, endpoint, adapter, contract, evidence=None):
         return label, problem
     verdict, _ = arena.classify(contract, adapter, endpoint, row["status_code"], evidence[2])
     return label, verdict if verdict in ("hit", "miss") else "unresolved_body"
+
+
+def duration_bucket(ms: int) -> int:
+    """The duration a histogram keeps for `ms`: itself below 128 ms, else its range's midpoint.
+    Ranges split each doubling in 64, so the kept value is within 0.8% of the real one."""
+    shift = max(0, ms.bit_length() - 7)
+    return ((ms >> shift) << shift) + ((1 << shift) - 1) // 2
+
+
+def median_duration(buckets) -> float | int | None:
+    """The median of a histogram {bucket: count}; an even count averages its two middle values."""
+    total = sum(buckets.values())
+    if not total:
+        return None
+    middle, seen = [], 0
+    for ms, count in sorted((int(bucket), count) for bucket, count in buckets.items()):
+        for rank in ((total - 1) // 2, total // 2):
+            if seen <= rank < seen + count:
+                middle.append(ms)
+        seen += count
+    return sum(middle) / 2

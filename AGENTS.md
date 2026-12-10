@@ -20,161 +20,66 @@ changing production behavior.
 
 Everything else in this file is guidance; these are the contract, and they win over any other passage.
 
-1. A team's own key always wins over treg's, is never metered, and is never routed or overflowed.
-   One fallback, on by default: when a team's own key fails a root catalog call (the provider
-   answers 401, 402, 403 or 429, or an error the capacity signature table reads as the account
-   out of money or allowance, or the call is held out of credit), treg sends it once more as a
-   separate child (`{call_ref}:fallback`) on treg's key, an ordinary metered call with its own
-   hold, and relays that answer unaltered, marked `X-Treg-Served-Via: own-key-fallback`. Only a
-   GET, HEAD or POST whose body treg holds, never an async or spooled row, a routed or hub child,
-   a row only the team's own grant or no treg offer can serve, or a team that turned it off
-   (`own_key_fallback` in its settings; `TREG_OWN_KEY_FALLBACK=false` turns it off for all). A
-   child that is refused, crashes or fails unbilled leaves the own key's answer. The child is its
-   own admitted call, so the protective call allowance counts it as one more.
-   An operator's exact org/endpoint protective call allowance applies to every credential tier;
-   it counts admitted logical calls, not money or provider credits.
-   This temporary allowance permits calls when Redis state cannot be confirmed; it is not a durable cap.
-   One more own-key refusal, off by default (`TREG_OWN_KEY_CREDIT_HOLD_S`): after a streak of
-   out-of-credit answers from the provider on one team's own key for one endpoint, treg answers
-   that key's next direct calls to that endpoint itself, before sending, with a typed 402 that
-   quotes the provider's last answer, for a fixed short hold that held calls cannot renew.
-   One refusal on every key, off by default (`TREG_SUPPRESSION_ENABLED`): a call to a `people_data`
-   tool whose request names someone on the people opt-out list, or whose body cannot be checked, is
-   refused before it is sent (451, 413, 415, or 503 while the list is not loaded), uncharged
-   ([suppression](docs/context/architecture/suppression.md)).
+1. A team's own key always wins over treg's, is never metered, and is never routed or overflowed,
+   with three exceptions. The own-key fallback, on by default (`own_key_fallback` in the team's
+   settings; `TREG_OWN_KEY_FALLBACK=false` turns it off for all): a root catalog call the team's own
+   key fails (401, 402, 403, 429, or read as out of money or allowance) is sent once more as a
+   separate metered child (`{call_ref}:fallback`) on treg's key, relayed unaltered and marked
+   `X-Treg-Served-Via: own-key-fallback`. The own-key credit hold, off by default
+   (`TREG_OWN_KEY_CREDIT_HOLD_S`): after a streak of out-of-credit answers on one own key for one
+   endpoint, treg answers that key's next calls there itself with a typed 402, before sending. The
+   people opt-out refusal on every key, off by default (`TREG_SUPPRESSION_ENABLED`,
+   [suppression](docs/context/architecture/suppression.md)). Their exact conditions live in
+   [proxy-model](docs/context/architecture/proxy-model.md). An operator's exact org/endpoint call
+   allowance applies to every credential tier and counts admitted logical calls, not money
+   ([org-endpoint-quota](docs/context/architecture/org-endpoint-quota.md)).
 2. A hold (the balance `reserve` sets aside for one call) is settled or released exactly once, on
-   every path: timeout, cancellation and exceptions included. A call of a team the operator put on
-   the allowance (`allowance.listed`: named in `money_allowance_org_ids`, or every team under
-   `money_allowance_all_orgs`, never one in `money_allowance_excluded_org_ids`) may instead take
-   its reservation from the team's allowance (one standing hold, mirrored in a shared counter);
-   that take is charged or given back exactly once on the same paths, and a take that is never
-   finished stays in the allowance hold, never spent and never charged, until the hold is closed.
-   A routed child's take (only under `money_allowance_routed_org_ids` or
-   `money_allowance_routed_all_orgs`) is finished by its routed parent, as its hold would be.
+   every path: timeout, cancellation and exceptions included. A call of a team on the money
+   allowance takes its reservation from the allowance instead, and that take is charged or given
+   back exactly once on the same paths ([money](docs/context/architecture/money.md)).
 3. A request holds zero database connections while upstream, object-storage, KMS or payment-rail
    (chain or facilitator) I/O is in flight. Keep `reserve` and `settle` separate; read archive
    pointers, close the session, then fetch bytes; verify or settle a payment, then open the session;
    end the transaction before a credential is opened or sealed.
-4. Plain `/call/` is a faithful relay: the injected credential (on treg's shared key, one of treg's
-   accounts for the provider, chosen per call and fixed for anything an account created; on a
-   connection to treg's own Meta app it also carries `appsecret_proof`, the HMAC of the injected
-   token with the app secret, replacing any caller value; a credential half the provider reads
-   from the URL path, such as an account id bound to the key, fills only its own `{name}` path
-   segment), the transport headers listed in
-   `src/treg/infra/upstream/relay.py`, and (on treg's shared key only) the per-org and, for pinned
-   agents, per-pin re-scoping of the caller's `Idempotency-Key`, treg's own `User-Agent` in place
-   of the caller's, and, where the provider file names a `client_header`, treg's opaque per-team code
-   in that header (HMAC of `TREG_CLIENT_ID_SECRET` over provider and team, never a team id, name or
-   email), and, where the provider file names a `partner_header` and the deployment holds a partner
-   name for the account the call uses, that name in that header are the only rewrites of what the
-   caller sent. One addition is allowed: when the
-   catalog declares `ceiling_param` (`{in: query, name, unit: usd}` on the provider file or on that
-   endpoint's `cost`), the call carries a caller ceiling, and the caller did not already send that
-   query name, the call application appends `name=<remaining ceiling in USD>` to the outbound query
-   before `relay()`. An explicit caller value is never rewritten. The appended pair is absent from
-   the inbound query, so it does not enter `params_hash` or the archive key. A credential
-   binding with `location: "json"` explicitly parses and reserializes the top-level JSON object; it
-   is not byte-faithful and must never be used with an upstream that signs or hashes the raw body.
-   Never add upstream-specific modeling.
-   One more rewrite: every spelling of an injected credential the provider echoes back in an error
-   body is masked (`***`) before the caller, an idempotent replay or the evidence row sees it, on
-   every row, owned free polls included. The error body is read whole (gzip/deflate decoded) up to
-   8 MiB; on a credentialed call one that cannot be scanned is replaced whole, never relayed as a
-   prefix. Any other answer (a status below 400) is masked the same way only on a catalog row
-   marked `echoes_credential` (a provider that writes the credential into successful answers:
-   Meta's Graph rows, whose paging links carry `access_token`), before the caller, an idempotent
-   replay, a task record or the archive sees it, and only where the application holds it whole: a
-   metered answer or an owned free poll, both read whole already (a marked row's free answer on
-   treg's key is read whole too, never streamed unread); an own-key 2xx, read whole up to
-   `archive_max_body_bytes`, asked for identity when the archive records the row, otherwise with
-   the request keeping only the caller's gzip and deflate and up to the larger of that and 2 MiB
-   when it names a task; and an archive hit, also masked with treg's own credentials for its
-   provider. Only spellings of 8 or more characters that are not all digits, never a whole-body
-   replacement. Relayed exactly as without this rewrite: every answer of a row not so marked, and
-   on a marked row an own-key 1xx or 3xx answer, one past that bound (it streams on, never cut), a
-   spooled answer, one treg cannot decode whole (br, zstd, a multi-member gzip, or one past 8 MiB
-   decoded) and one whose credentials cannot be rendered. So on a row not so marked, an answer
-   that quotes a credential reaches the caller as received, is stored as received on a call on
-   treg's key, and is served so on other teams' hits; marking the row is the remedy. Stored copies
-   are masked with treg's own credentials for the provider off the call path: terminal task
-   evidence is stored masked
-   on a marked row and as received on any other, and `GET /calls/{id}/result`, Activity, the review
-   judge and the staff archive read (`GET /admin/archive/body`) mask every row's stored copy when
-   they read it. Error bodies aside, on a row not so marked the call path renders no spelling and
-   searches no answer. A recording on a team's own credential is stored as received, since an
-   answer holding a spelling of it is never recorded.
-   One more, on a metered 2xx and only while the deploy switch `TREG_STRIP_REPORTED_CHARGE` is on
-   (off by default): the member the row's settlement reads the provider's own charge from
-   (`settle.reported.path`, or `cost.reported_charge.path` in today's spelling) is removed after
-   settlement and outcome, every other byte as sent, live and archive hits alike, before the caller
-   or an idempotent replay sees it. The archive keeps the answer whole; a call sending
-   `X-Treg-Keep-Reported-Charge: true` keeps the member.
-   One more, on every answer: the invitation headers `X-Treg-Hint`, `X-Treg-Hint-Text` and
-   `X-Treg-Review` are treg's own, so an upstream's copies are removed before treg decides its
-   invitation; clients show their text as treg's ([feedback](docs/context/architecture/feedback.md)).
-   The same applies to `X-Treg-Result-State` and `X-Treg-Routed-Tool`. treg sets the former only
-   for a classified empty metered result, and the latter only as guidance to a routed tool.
-   One replacement, on treg's shared key only: an answer the capacity signature table reads as
-   treg's account out of money or out of its period allowance (`balance` or `quota`, any status, a
-   2xx included), that overflow did not serve and that settled at zero, reaches the caller,
-   uncharged, as the typed 503 `provider_capacity_unavailable` with `Retry-After`; a masked copy of
-   the provider's answer stays in the call's error evidence, and a routed call skips that provider.
-   A team's own key is relayed unchanged.
-   On an end user's connection, access tokens the platform issues in its answer (`issued_token` on
-   the provider) are masked too, on every status; an answer that cannot be read whole within 8 MiB
-   fails the call.
-   A live-verified free catalog endpoint may declare an anonymous fallback; its empty binding list
-   omits credential injection but does not strip or rewrite caller headers.
-   Routed endpoints and overflow wrap the child's answer and say so; they never alter it. With
-   `X-Treg-Route-Strict-Filters`, the wrap's `output` leaves out list rows whose own field clearly
-   breaks a filter the caller sent (the contract's `row_filters`); an answer left with no row asks at
-   most 2 more providers, each billed as usual (Max-Cost caps the total), and reports it in
-   `_treg.strict_filtered`; `raw` keeps the child's body whole. A `row_filters` entry the contract marks
-   `always` (only `from` on `companies.news`) does the same without the header, when the caller sends it. A routed
-   call reads each child's answer up to the same 8 MiB; a larger one is that child's unbilled error. With
-   `X-Treg-Route-Verify`, an email or phone find makes one more linked child call (the check), with its own
-   reservation and charge, and reports it in `_treg.verification`; the find's answer is not altered. With
-   `X-Treg-Route-Verify: strict`, every hit is checked so before it counts: one the check rejects (the
-   contract's `check.reject`) is billed as usual and not returned, and the next provider is asked, at most
-   two more such hits; when none passes, the call is a miss. `X-Treg-Route-Verify: name` on a phone find
-   does the same with the contract's `check_name` (is the person's name on record for the number); when the caller sent no
-   name, one more linked child looks it up, with its own reservation and charge. With
-   `X-Treg-Route-Confirm`, an email find keeps asking providers after a hit until another returns the
-   same address, each attempt billed as usual, and reports it in `_treg.confirmation`; the answer
-   returned is the first provider's, unaltered. With `X-Treg-Route-Decisive`, an email check keeps
-   asking providers until one answers valid or invalid, each attempt billed as usual, and reports it
-   in `_treg.decision`; the answer returned is the deciding provider's, unaltered. With
-   `X-Treg-Route-Domain-Match: strict`, an email find that sent a domain keeps asking providers past a
-   hit at another mail domain, each attempt billed as usual, at most two more such hits; the answer
-   returned is the first on-domain hit, or else the first off-domain one, unaltered and flagged
-   (`_treg.domain_match: false`). Responses needing settlement or ownership evidence are buffered by the application
-   up to 8 MiB; exceeding that limit fails without charging, never returns a successful prefix.
-   An endpoint declaring `spooled_response` (inline media) instead reads its metered 2xx to an
-   unlinked temp file under a per-body cap and per-process budget, settles from only the paths its
-   row reads (usage meters, `expect` success leaf), then relays the file byte for byte; it is never
-   archived or replayed.
-   Free answers needing no body evidence (an authorized final fetch, or a free `utility` reference
-   list with no ownership rule) stream in full, save on a row marked `echoes_credential`.
-   `/table/` runs the same call through the same road and returns it as rows and columns; it never
-   changes what `/call/` returns (docs/context/architecture/table.md).
-   A keyless agent-payments call (no treg credential of any kind) has its payment credential
-   (`Authorization: Payment …`, `PAYMENT-SIGNATURE`, `X-PAYMENT`, `SIGN-IN-WITH-X`) consumed
-   by treg and removed before the relay; nothing else it sent changes. A request carrying any treg
-   credential is never read for a payment (docs/context/architecture/agent-payments.md).
-   A 2xx async answer is read whole (bounded) to record the task it names, then relayed byte for
-   byte save the credential masking above on a marked row; one too large streams untouched and is
-   not recorded. `/tasks/{call_id}` polls that task through the same road and reads the answer
-   with the descriptor; it never changes what `/call/` returns (docs/context/architecture/tasks.md).
-   The people opt-out check reads a `people_data` call's query, path and body and either refuses
-   the call before any relay or leaves every byte as sent; it never rewrites a request.
+4. Plain `/call/` is a faithful relay of the caller's real request and the upstream's real answer.
+   Never add upstream-specific modeling. Every change treg makes is one of the cases below; each
+   case's exact rules, bounds and switches live in
+   [proxy-model](docs/context/architecture/proxy-model.md), and a new case goes there and is named
+   here.
+   - To the request: the injected credential (on treg's shared key, one of treg's accounts for the
+     provider, fixed for anything that account created; with companions such as Meta's
+     `appsecret_proof` or a credential path segment); the transport headers listed in
+     `src/treg/infra/upstream/relay.py`; on treg's shared key only, the re-scoped
+     `Idempotency-Key`, treg's own `User-Agent` and the `client_header` and `partner_header` values
+     the provider file names; the `ceiling_param` query pair, never over a caller's own value; and
+     a keyless agent payment's credential, consumed and removed (a request carrying any treg
+     credential is never read for a payment). A credential binding with `location: "json"`
+     reserializes the body: never use it with an upstream that signs or hashes the raw body.
+   - To the answer: injected credentials the provider echoes are masked, always in an error body
+     and in any other answer only on a row marked `echoes_credential`. On an unmarked row a 2xx
+     that quotes a credential reaches the caller as received and, on treg's key, is archived as
+     received (stored copies are masked when read); marking the row is the remedy. Also: platform
+     tokens (`issued_token`) on an end user's connection are masked; upstream copies of treg's own
+     `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State` and
+     `X-Treg-Routed-Tool` are removed; the reported-charge member is removed behind
+     `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying treg's account
+     is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
+     A team's own key is relayed unchanged.
+   - An answer treg must read for settlement or ownership evidence is read whole up to a bound; one
+     past it fails uncharged, never a successful prefix.
+   - Routed endpoints and overflow wrap a child's answer and say so; they never alter it. They are
+     the only two cases where treg chooses a provider. Routing headers live in
+     [catalog](docs/context/architecture/catalog.md).
+   - `/table/`, `/tasks/{call_id}` and the people opt-out check never change what `/call/` returns.
 5. Balances change only through money's six entries: grant, topup, reserve, settle, release,
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
    There is no adjustment entry; an ops correction is a grant.
 
-**Changing any invariant in this file means editing this file in the same PR.** Routed endpoints
-and overflow once shipped with every other doc updated while this file still said "no router";
-agents then built against a constitution that was wrong.
+**Changing an invariant means editing this file in the same PR.** Routed endpoints once shipped
+while this file still said "no router", and agents built against a constitution that was wrong.
+This file states each invariant and names its cases; bounds, headers, switches and per-subsystem
+detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
 
 ## Where the truth lives
 
@@ -202,7 +107,7 @@ agents then built against a constitution that was wrong.
 |---|---|---|
 | `routers/` | HTTP and MCP translation in, response shape out | business rules, query orchestration, money |
 | `application/` | use-case sequencing, transaction boundaries, compensation, cross-domain composition | empty wrappers around one-domain CRUD |
-| `domain/` | rules explainable and testable alone: `identity`, `governance`, `connections`, `tools`, `catalog`, `capacity`, `money`, `asynctasks`, `feedback`, `hub` (a maker's tool made of tools: the manifest, the reference language, the graph), `showcase` (leaderboard applications, tiers, badges, consent), `images` (picture kinds, sizes and limits), `suppression` (the people opt-out list's identifiers, normalizing and digests), `plugins` (a provider's pure functions a catalog row names, resolved by import) | routers, application, concrete SDKs |
+| `domain/` | rules explainable and testable alone, by subsystem under `src/treg/domain/` | routers, application, concrete SDKs |
 | `infra/` | DB engine and sessions, crypto, upstream relay and SSRF, ratestore, the shared key-value store, email, Stripe | decisions |
 
 - Domains do not import each other, with four sanctioned edges: `governance -> identity`,
@@ -226,83 +131,38 @@ agents then built against a constitution that was wrong.
   the auto-top-up fields; the call runtime may persist an OAuth token refresh into `secret`; audit
   writes `callrecord`, domains only read it (`application/evidence_retention.py` also updates it,
   blanking the two evidence columns past retention).
-- **Referral affiliates.** `domain/referrals.py` alone writes `User.referral_affiliate`, its
-  version and `ReferralAffiliateEvent`; the private admin calls the authenticated API. The flag
-  exempts only future qualification from the per-referrer cap, never abuse gates or historical
-  capped records. See `docs/context/architecture/money.md`.
-- **Feedback handling.** This repo owns `FeedbackHandling` and `FeedbackHandlingEvent` models and
-  migrations; the private admin service is their only runtime writer. Original reports remain
-  owned by the feedback domain. See `docs/context/architecture/feedback.md`.
-- **Showcase leaderboard and pictures.** `application/showcase.py` is the only writer of
-  `ShowcaseApp`, `ShowcaseAppEvent`, `ShowcaseAppKey`, `ShowcaseWeek`, `ShowcaseCursor` and `ShowcaseVote` (team
-  deletion removes them with the team, as it does every team's rows); the private admin acts
-  through its staff API (`/admin/showcase/*`), never the tables. `application/images.py` is the
-  only writer of `user.avatar_key` and `org.avatar_key`. The public leaderboard never returns a
-  team, an exact count or money. See `docs/context/architecture/showcase.md`.
-- **Lifecycle email.** `application/lifecycle_email.py` is the only writer of `LifecycleEmail` and
-  `user.lifecycle_email_off_at`; every lifecycle email skips a person who turned it off. See
-  `docs/context/architecture/lifecycle-email.md`.
+- **Named only-writers.** `domain/referrals.py` (the referral affiliate flag and its events),
+  `application/showcase.py` (the `Showcase*` tables), `application/images.py` (the avatar keys),
+  `application/lifecycle_email.py` (`LifecycleEmail` and the opt-out mark) and
+  `application/agent_payments.py` (`AgentPayment`). The private admin is the only runtime writer of
+  `FeedbackHandling` and acts on showcase only through `/admin/showcase/*`. Each one's fragment
+  says what it owns.
 - **The call runtime is self-contained.** `src/treg/application/call/` depends on no management
   code (routes, login, OAuth consent, Stripe top-up), reads only membership, deny rules,
-  credentials, catalog prices, balances and the people opt-out list (plus, when a policy extension asks `call_admission`,
-  the team's first owner and whether it ever bought credit), and writes only what
-  `tests/test_call_architecture.py`
-  allowlists (the ledger entries, the allowance counter, its refills and queued call charges,
-  idempotency claims, OAuth refresh, audit and telemetry, first-call
-  markers, tag budgets, capacity marks, overflow spend, the member's and the end user's daily-cap slots, the per-team
-  archive-question marks, durable provider-resource ownership, the job ids given to an end user,
-  the task an async answer names,
-  Redis org/endpoint quota admission counters, the shared provider rate window's members, a
-  throttled team's shared in-flight places (money.md "Team backpressure"), the short-lived per-team
-  balance-empty mark a confirmed balance refusal leaves in the shared store, and the
-  short-lived own-key out-of-credit mark a streak of out-of-credit answers on a team's own key
-  leaves there). Extend the
-  test's allowlist in the same PR as any new write, and expect the reviewer to ask why.
+  credentials, catalog prices, balances and the people opt-out list (plus, when a policy extension
+  asks `call_admission`, the team's first owner and whether it ever bought credit), and writes
+  only what `tests/test_call_architecture.py` allowlists. Extend the test's allowlist in the same
+  PR as any new write, and expect the reviewer to ask why.
 - **The tool hub** (`application/hub/`, behind `TREG_HUB_ENABLED`) runs a maker's recipe as ordinary
-  calls: every step goes through `execute_call` under its own hold, a catalog step as the caller and
-  an own-tool step as the maker; the seller's price is one more hold, settled to the maker as an
-  `earned` block in one transaction (`money.settle_to_in_transaction`, the only cross-team money
-  movement). A steps recipe has one fixed price (`price_usd`); a script declares `max_price_usd` and
-  prices itself with `ctx.charge(usd, note)` lines, so the cap is held and the sum of the lines is
-  settled, the rest refunded (hub.md "ctx.charge: a script's price"). A script runs in a separate process
-  with no network; `ctx.call` is its only road out and `uses` in the manifest names every host it
-  may reach. A hub tool is out of catalog search until its maker asks and treg approves (`HubListing`); once
-  approved it stays under review for good, unlisted or not, and its share
-  page shows a run log of outcomes only unless the maker turns `public_log` off
-  (hub.md "The surfaces"). See `docs/context/architecture/hub.md`.
-- **Signup credit.** Once per new verified user and once per inbox (Gmail dots and `+tag` aliases
-  share one), enforced by a user-level atomic claim plus a `SignupPromoClaim` row committed with
-  the grant. Team deletion never restores eligibility; an invitation code is not email proof.
-  An installed policy extension may defer it through the `signup_credit` decision point
-  (`src/treg/policy.py`, docs/context/architecture/policy-extensions.md); extensions only restrict.
-- **Call admission.** Before treg's own money pays for a call (its key or its pay-per-use OAuth
-  app), an installed policy extension may refuse it through the `call_admission` decision point: a
-  403 before any hold and before the provider is reached, `funds_required` for a team that never
-  bought credit and `own_key_required` for one that did, naming the remedy and never the rule. A
-  slow or failing extension allows the call, and a call on the team's own credential is never asked.
-- **Agent payments** (behind `TREG_AGENT_PAYMENTS_ENABLED`). A keyless caller's payment confirmed
-  on chain is an ordinary `topup` on its wallet's payer team, one per (network, address)
-  (`governance.teams.make_payer_team`: a machine user, a member with no token); the call then runs
-  the normal road as that team. What a call does not use stays as that team's credit, which a
-  later call draws with a signed proof that moves no money (MPP's zero-amount charge, x402's
-  sign-in-with-x). `application/agent_payments.py` is the only
-  writer of `AgentPayment`; the protocol SDKs live only in `infra/agent_payments/`. A payment whose
-  settlement went unanswered is resolved by `treg-worker agentpay reconcile` from the chain: the
-  same `topup`, under the same reference, only for a transfer that landed. See
-  `docs/context/architecture/agent-payments.md`.
+  calls, each step through `execute_call` under its own hold; the seller's price settles to the
+  maker through `money.settle_to_in_transaction`, the only cross-team money movement. A script runs
+  in a separate process with no network; `ctx.call` is its only road out. See
+  `docs/context/architecture/hub.md`.
+- **Signup credit.** Once per new verified user and once per inbox (aliases share one), enforced by
+  a user-level atomic claim plus a `SignupPromoClaim` row committed with the grant. Team deletion
+  never restores eligibility; an invitation code is not email proof.
+- **Policy extensions only restrict** (`src/treg/policy.py`): `signup_credit` may defer that grant
+  and `call_admission` may refuse a call treg's own money would pay for. A slow or failing
+  extension allows, and a call on the team's own credential is never asked. See
+  `docs/context/architecture/policy-extensions.md`.
 - **Money.** Everything is **integer micro-USD** - never floats, never cents. The Stripe SDK lives
   only in `infra/stripe.py`, orchestration in `application/billing.py`, and `reconcile.py` is
   read-only. See `docs/context/architecture/money.md`.
-- **The archive serves every tier, keyed by whose question it is.** Own-credential answers are
-  recorded (bounded read, never a prefix) under an org-scoped key, or a connection-scoped key on
-  an `own_account` endpoint, and reach other teams only where the endpoint itself declares
-  `cache.sharing: public`; a provider's storage licence never decides that. A hit on an own key
-  is free; a metered hit settles through the same hold, at `archive_hit_repeat_price_percent`
-  once the team has paid for that question. A team that has opted out (`Org.archive_opt_out_at`)
-  is neither served from nor recorded into the archive on any tier; erasing what it stored is a
-  separate act (team deletion, `treg-worker admin erase-archive`), never a side effect of the
-  switch. A call on an end user's connection (`X-Treg-End-User`) stays out of it too. See
-  `docs/context/architecture/archive.md`.
+- **The archive is keyed by whose question it is.** An own-credential answer reaches other teams
+  only where the endpoint declares `cache.sharing: public`; a provider's storage licence never
+  decides that. A team that opted out (`Org.archive_opt_out_at`) and a call on an end user's
+  connection are neither served from nor recorded into it; erasing what is stored is a separate
+  act, never a side effect of the switch. See `docs/context/architecture/archive.md`.
 
 ### Security guards that look redundant on purpose
 
@@ -372,9 +232,8 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
 
 ## Working agreement
 
-- Keep the suite green. Conventional Commits (`feat(scope): ...`,
-  `fix: ...`, `docs: ...`); one logical change per commit; the PR says what changed and why and
-  names the fragments it updated.
+- Keep the suite green. Conventional Commits (`feat(scope): ...`, `fix: ...`, `docs: ...`); one
+  logical change per commit; the PR says what changed and why and names the fragments it updated.
 - **Comments only for external constraints and public contracts**: behavior a vendor, platform
   or protocol forces on us, or a public API contract. History goes in the commit message, an
   invariant goes in a test, design goes in `docs/context` (`.agents/skills/code-quality`).
@@ -382,9 +241,9 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   `/catalog/*`, `/calls/*`) updates both `packages/sdk-ts` and `packages/sdk-python`, with tests and
   readmes, in the same PR, or the PR says why not. Published versions keep working. See
   `docs/context/architecture/sdks.md`.
-- `/mcp/` and `/mcp/v2/` differ on purpose. A change to either or to shared MCP code is reviewed
-  against both; do not unify them in passing. `/mcp/v2/`'s tools and hidden platforms match the
-  Claude directory submission: change them only with a resubmission. New features go to `/mcp/`.
+- `/mcp/v2/` is deprecated and in maintenance-only compatibility mode during migration. New MCP
+  features, copy, and schema changes go to `/mcp/` only and do not require `/mcp/v2/` parity.
+  Changes to shared call, search, or auth code must preserve existing `/mcp/v2/` behavior until retirement.
 - **Every tool row carries `added:`**, the UTC day it reached main (`scripts/catalog_added.py`
   writes today's where it is missing). Never change an existing one without the
   `added-date-change` label; CI compares every tool id with the base branch.

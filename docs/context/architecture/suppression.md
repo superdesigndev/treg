@@ -12,6 +12,7 @@ sources:
   - src/treg/application/call/suppression_rehearse.py
   - src/treg/routers/suppression.py
   - src/treg/alembic/versions/0145_peoplesuppression.py
+  - src/treg/alembic/versions/0153_peoplesuppression_request_id.py
   - src/treg/application/call/service.py
   - src/treg/application/call/route.py
   - src/treg/application/call/types.py
@@ -38,13 +39,40 @@ A person who asked not to be looked up is refused on the people tools. The switc
 ## What is stored
 
 One `PeopleSuppression` row per identifier: an email, a phone or a LinkedIn slug. The row holds only
-HMAC digests of the normalized identifier (an email lowercase without its `+tag`, and on Gmail
+HMAC digests of the normalized identifier (an email in NFC and lowercase, its domain in punycode
+(`exämple.com` and `xn--exmple-cua.com` are one), without its `+tag`, and on Gmail
 without dots and with `googlemail.com` read as `gmail.com`; a LinkedIn slug lowercase without a
 leading `@`; a phone's keys, below), keyed by `TREG_SUPPRESSION_KEY`, never the identifier. An
-email or a slug has one digest, in `digest`; `(kind, digest)` is unique. The key is used for
-nothing else. Only `application/suppression.py` writes the table, through the staff routes
-`/admin/suppression*` (add, check, list, remove). The pure rules (normalize, digest, find
+email or a slug has one digest, in `digest`; an email outside ASCII also keeps its older form
+(lowercase, the domain as written) in `extra_digests`. A row added before NFC and punycode holds only
+that older form, which the call path never reads, so it blocks nobody and `check` reports it as not
+blocked: after this release staff add each such email once more (alone or in a request). The add
+puts the current digest into `extra_digests` of every row stored under the older form, in any
+request; `check` and a single add then find that row by any spelling of the email (punycode too),
+and the add returns it instead of making a second one. `(kind, digest, request_id)`
+is unique. The key is
+used for nothing else. Only `application/suppression.py` writes the table, through the staff routes
+`/admin/suppression*` (add, add a request, check, list, remove an entry, remove a request). The pure rules (normalize, digest, find
 identifiers in a request, the key check) are in `domain/suppression`.
+
+**One opt-out request.** `POST /admin/suppression/request` adds every value of one request (at most
+`REQUEST_MAX`) in one transaction, every value or none, under one new `request_id`
+(`secrets.token_urlsafe(24)`: random, holds nothing about the person) and answers it with the
+entries. The same value twice in one request is one entry. A value two requests listed is one row per
+request, so removing one person's request leaves the other's value blocked. An entry added alone
+(`POST /admin/suppression`) and the key-check row have the empty `request_id`, so two such rows for
+one value still collide, as before. Staff check answers every entry of a value (`entries`, the one
+added alone first, each with its `request_id`; `entry` is the first), so any one value the person
+gives finds the request. `DELETE /admin/suppression/request/{request_id}` removes every entry of that
+request and nothing else: never an entry added alone, never the key-check row. The call path loads
+every digest of every row into one set, so a value stays blocked while any row for it remains.
+
+**Undoing an opt-out is a staff act.** The request id alone never removes anything for a person: there
+is no self-serve form. Staff remove a request only after proof that the asker is the person (for
+example a reply from an email the request listed), and check by hand a value another request also
+listed before removing an entry added alone. Removing one entry by its id (the older staff path) leaves a value
+blocked while another request's or an entry added alone remains (the safe direction), so an opt back in
+uses the request removal.
 
 **The list cannot be re-keyed in place.** A changed key makes every stored digest stop matching,
 and the list holds only digests, so treg cannot rewrite it under a new key. A new key means emptying
@@ -53,7 +81,7 @@ was added), kept in a safe place outside treg; without it the list cannot be reb
 
 **The key-check row.** One row of kind `keycheck` holds, in `extra_digests`, the digest of a fixed
 public value (`KEYCHECK_VALUE`, under the kind `keycheck`) with the list's key. Its `digest` column
-holds the word `keycheck`, so `(kind, digest)` uniqueness allows one such row whatever the key. It
+holds the word `keycheck`, so `(kind, digest, request_id)` uniqueness allows one such row whatever the key. It
 names no one; it proves which key wrote the list. It is not an entry: the staff list hides it and
 never counts it, a delete by its id answers 404, staff check accepts only `email`, `phone` and
 `linkedin`, and the call path never puts it in the matching set. `domain.suppression.key_check_state`
@@ -142,12 +170,27 @@ tool's base URL may hold part of the row's path or a query of its own), and the 
 form decoded, otherwise text). A query or form pair whose raw text holds a `+` is read twice, as a
 space and as a literal `+` (`jane+work@acme.com`). Because a `+` before an address may be a space,
 an email whose local part holds a `+` is also read from after each `+` (`find+jane.doe+work@acme.com`
-is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value. Any value that is
+is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key that may hold an identifier is read as a value under its object's path, never as a bare LinkedIn name (`key_may_name`: an `@`, a `/in/` path, a JSON escape, a `%` or a `&`, seven or more digits, or JSON text; one search over an object's keys first, so most objects cost one pattern run; a reader that learns a new
+spelling, such as `%40`, `&#64;` or a %-coded LinkedIn URL, must widen `key_may_name` with it, and
+`test_a_skipped_key_never_holds_an_identifier` fails until it does). Any value that is
 itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
 the same way, its keys added to the field path, up to three levels deep; text that is not JSON has
 its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,
 UTF-16 or UTF-32), else as UTF-8. Emails, phones and LinkedIn profile paths (`linkedin.com/in/`,
-`linkedin.com/mwlite/in/`, or `/in/<slug>` starting a value or a word) are found in any value. A
+`linkedin.com/mwlite/in/`, or `/in/<slug>` starting a value or a word) are found in any value, as
+written and, where the value is `encoded`, once more with its %-encoding and HTML character
+references undone together, layer by layer, up to six rounds (`decoded`). A value is `encoded` when
+it holds an `@`, a `+` before a digit, a slash of `/in/` or a letter outside ASCII written as a
+%-code (any depth) or a reference (`%40`, `%2540`, `&#64;` or `&#64` without `;`, `&#x40;`,
+`&commat;` in any case, `%2F`, `&#47;`, `&sol;`, `%2B`, `&#43;`, `%C3%A9`); a `linkedin.com`
+followed closely by a `%` or `&` (one slash or the `in` encoded, `linkedin.com/%69n/`); a %-code or
+reference in the local part or domain beside a plain `@` (`jane%2Bwork@`, `jane@example%2Ecom`); or
+a second layer (`&amp;#64;`, `%26%2364%3B`, `&#37;40`). The references for `@`, `/` and `+` are
+read also without their `;`, where `html.unescape` would read `&#x40example` as one hex number. Only
+those values are read again, so a page of plain URLs costs no second read. An
+address with letters outside ASCII (`jané@exämple.com`, `王小明@example.com`) is read by a second
+pattern that runs only on text that is not ASCII, after NFC, so a letter written in two parts is one
+letter. The answer check reads the same way. A
 bare value is read as a LinkedIn slug only on a checked row, and only under a LinkedIn identity
 field; there `@handle`, a profile path without its leading `/` (`in/jane-doe`), a slug followed by
 a query or fragment (`jane-doe?trk=x`), and a list split on `,`, `;`, `|` or whitespace are read too. The identity fields are: a name with `linkedin` in it, a
@@ -212,25 +255,30 @@ its path names one (`phone`, `mobile`, `fax`, `tel`, ...), when a `type`, `kind`
 does, when the tool's capability contains `.phone`, or when the answer is not JSON; elsewhere only a
 number written as a phone: after a phone word (`Tel:415...`), with a `+`, in groups, or in a sentence.
 Any other number that stands alone, or is in a URL, is not read there, because answers are full of ids
-and links. JSON keys are read only after a cut.
+and links. Every JSON object key that may hold an identifier (the same `key_may_name` test as the request
+check) is read as a value under its object's key path: never as a bare
+LinkedIn name, and for phones where its object's values are. So `{"jane@example.com": {...}}` names Jane.
 
 **Which row.** The item of the outermost list of similar objects that holds the value. The outermost,
 because its mistake removes too much; a nearer list may hold the parts of one person, and a person
-left without their email cannot be seen by a second scan. Every row that holds the value goes.
+left without their email cannot be seen by a second scan. Every row that holds the value goes. An
+object of two or more members, each keyed by an email, a LinkedIn profile URL or a phone written as one
+(with `+`, brackets or spaced groups; never a date, an id or a bare run of digits), whose values
+are similar objects, is such a list too: its member is the row, removed with its key.
 
 **When not to cut.** `answers.remove` is the whole rule: it finds the rows, removes them with every other
 byte kept, and reads the result again. Each of these withholds the whole answer:
 
 | Reason | When |
 |---|---|
-| `no_row` | a listed value is in no such list (one person, a map keyed by person, a list of plain emails outside the company-tool case below, text) |
-| `no_name` | the row names no person, or it is under a key that names an organisation, a place or a job |
-| `one_person` | an object above the list, or beside it, names a person; or every row is named only by its subject, and all by the same names |
+| `no_row` | a listed value is in no such list (one person, a map keyed by an opaque id, a list of plain emails outside the company-tool case below, text) |
+| `no_name` | the row names no person and no other row of its list does, or it is under a key that names an organisation, a place or a job |
+| `one_person` | an object above the list, or beside it, names a person; or every row is named only by its subject, and all by the same names; or every row holds a listed value and all name the same person |
 | `other_person` | the value is in an object inside the row that names someone else (`referred_by`) |
 | `repeated_key` | a key on the way to the value is repeated, so the position is not certain |
 | `too_deep` | the answer is nested more than 40 levels; checked first, whoever it names |
 | `too_much_work` | the scan passed `WORK_MAX` steps, counted and not timed, so load does not change the result |
-| `every_row` | no row would be left, or a company tool's plain list would be left empty |
+| `every_row` | no row would be left and the rows do not all name the same person, or a company tool's plain list would be left empty |
 | `still_there` | a listed value is in the answer after the cut |
 | `left_over` | something else of a removed row is in the answer after the cut |
 
@@ -245,10 +293,14 @@ runs for the listed values; a cut that would leave such a list empty withholds a
 stays 0. When either condition fails the row rule runs as above. Other tools do not get it: there a plain
 list of emails with no name is mostly one person's, and cutting one would leave the others.
 
-**The name test** (`names.py`). A row is a person when it, or an object inside it, has `full_name`,
-`first_name`, `last_name`, `display_name` or `person_name`, or a `name` or `author` of two words. A
+**The name test** (`names.py`). A row is a person when it, or an object inside it, has a field whose
+name is `full_name`, `first_name`, `last_name`, `display_name` or `person_name`, alone or after only
+`profile` or `contact` (`contact_full_name`, `profileFullName`; not `page_display_name`, `legal_full_name`
+or `owner_full_name`), or a `name` or `author` of two words. A
 value with a contact label in it (`Work`, `Home`, `Mobile`) is no name, and neither is a company's, a
-place's or a job's. Above and beside the list the test is wider (`profile_full_name`, `given_name`,
+place's or a job's. A row that fails the test is still cut when at least two other rows of its list pass
+it and name different people: in a list of people, a nameless row is one of them. One named row is not
+enough, because a person's own contact entries may name only that person once. Above and beside the list the test is wider (`given_name`,
 `name: {first, last}`, one word, an object under `account` or alone in its list), because there a match
 withholds; a plain `name` under `team`, `source` or the like is still no person there.
 
@@ -289,8 +341,14 @@ every field.
 - An unnamed one-person answer whose entries each hold a subject list with another spelling of the
   name (`Jane Doe`, `Janie Doe`) is taken for a list of people: one entry goes, the person stays.
 - The removed person named again elsewhere (another list, a note) with none of their identifiers stays.
-- An identifier written encoded (`jane%40example.com`, `&#64;`, `[at]`).
+- Values not on the list: a person's row that holds only values not on the list stays, even when it
+  names them (two rows of Jane, one listed email; or a nameless row with the listed email cut beside
+  Jane's named row with another email). Only listing all of a person's values closes it.
+- An identifier written in words (`jane [at] example [dot] com`), or in an encoding other than %-codes
+  and HTML character references (base64, a fullwidth `＠`).
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
+- An identifier in an object key in another spelling than a value would have (a bare LinkedIn name as a
+  key) is not read.
 - A copy of the person tied to them only by a value under a company or place field, or by a phone that
   stands under no phone key in the removed row.
 - On a company tool's plain lists, the listed email goes from every list that holds it, but the same
@@ -401,7 +459,7 @@ are tried, each value left is counted under `not_tried` instead of a category. N
 - An email in an SQL or LIKE string is read without its quotes and leading `%`, but a pattern
   that changes the address itself (`jane.d%@acme.com`, `_ane.doe@acme.com`) is not matched.
 - A LinkedIn member URN (`urn:li:...`) is not read as a slug; only the public profile handle is.
-- Identifiers in request headers and in JSON keys (not values) are not read. What treg adds itself is
+- Identifiers in request headers are not read. What treg adds itself is
   not read either: the injected credential, the ceiling parameter and the provider's fixed headers.
 - Archive answers, saved results and async results are not checked.
 - An own-tool or full-URL replay is not checked again, and neither is a hub tool's replay.

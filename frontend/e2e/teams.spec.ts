@@ -46,6 +46,7 @@ test('a slow answer for the team you left never replaces the team you switched t
 })
 
 test('a member with no daily cap reads as no limit, a cap can be set and cleared, spend waits for the rollup, and tabs live in the address', async ({ page }) => {
+  const historyFrom = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)
   await signIn(page, 'team-cap')
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
   const cap = page.getByRole('spinbutton', { name: /^Calls per day for / })
@@ -109,9 +110,9 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
     asked.push(new URL(route.request().url()).search)
     // A month answer takes a moment, as a real one can: long enough to point at the old bars.
     if (new URL(route.request().url()).searchParams.get('group') === 'month') await new Promise(r => setTimeout(r, 700))
-    if (!ready) return route.fulfill(json({ ready: false, history_from: '2026-09-11' }))
+    if (!ready) return route.fulfill(json({ ready: false, history_from: historyFrom }))
     return route.fulfill(json({
-      ready: true, history_from: '2026-09-11', from: '2026-09-12', to: '2026-10-11', stack: 'key',
+      ready: true, history_from: historyFrom, from: '2026-09-12', to: '2026-10-11', stack: 'key',
       group: new URL(route.request().url()).searchParams.get('group') || 'day',
       spent_micro: 1_504_321, charges: 4,
       series: [{ id: '7', name: 'Laptop · dev', spent_micro: 1_000_000, slot: 0 }, { id: 'none', name: 'No API key', spent_micro: 500_000, slot: 3 }],
