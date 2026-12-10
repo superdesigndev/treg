@@ -1,0 +1,455 @@
+# Up2Data /v1: live LinkedIn scraping at request time. Every answer is a {data, meta} or {error, meta}
+# envelope, and meta.creditsUsed is the exact charge of that call, so it settles every row. A target
+# that is missing, private or deleted answers 422 unprocessable_target and is billed; an empty search
+# or engagement page bills its smallest unit. 400, 401, 402, 429, 500 and 504 are never billed.
+provider: up2data
+source:
+  docs: https://docs.up2data.ai/v1/
+  openapi: https://docs.up2data.ai/v1/openapi.yaml
+  curated: '2026-12-10'
+limits: "Per-key request limits plus a per-organization search quota, reported in X-RateLimit-* headers; 429 above them."
+pricing_url: https://up2data.ai/#pricing
+defaults:
+  provenance: {source: observed, source_url: 'https://docs.up2data.ai/v1/guides/credits/', checked: '2026-12-10', confidence: verified}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  settle: {reported: {path: response.meta.creditsUsed, unit: credit}}
+  bill: {miss: charged}
+  docs_url: https://docs.up2data.ai/v1/
+endpoints:
+  - id: up2data.linkedin.user.profile
+    added: '2026-12-10'
+    capability: linkedin.user.profile
+    platform: linkedin
+    scope: any_account
+    domain: contacts
+    people_data: true
+    method: POST
+    path: /profiles/enrich
+    name: "Enrich a LinkedIn profile"
+    summary: "Scrape a LinkedIn profile live from its URL: name, headline, location, about, positions, education and skills"
+    input:
+      body:
+        url: {type: string, required: false, note: "Public profile URL or public identifier. Send url or urn, not both", example: "https://www.linkedin.com/in/satyanadella"}
+        urn: {type: string, required: false, note: "LinkedIn member URN, if already known"}
+        fields: {type: array, items: {type: string}, required: false, note: "Top-level response fields to keep. Same cost; an unknown field name is a free 400"}
+        with_followers_and_connections: {type: boolean, required: false, default: false, note: "Adds followers_count, connections_count and is_verified; raises the rate to 2 credits"}
+        with_verification_details: {type: boolean, required: false, default: false, note: "Adds the About this profile panel; raises the rate to 2 credits"}
+        with_latest_company_details: {type: boolean, required: false, default: false, note: "Nests the company page of up to 3 current companies; +1 credit per company"}
+        with_recommendations: {type: boolean, required: false, default: false, note: "+1 credit when the profile is found"}
+        with_interests: {type: boolean, required: false, default: false, note: "+5 credits when the profile is found"}
+    test_request:
+      body: {url: "https://www.linkedin.com/in/satyanadella"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "2 credits with any scrape flag; company details, recommendations and interests add on top. A not-found profile is billed"}
+    settle: {reported: {path: response.meta.creditsUsed, unit: credit}, worst_case: '14'}
+    miss: {status: [422], means: "the profile is missing, private, deleted or unreachable"}
+    docs_url: https://docs.up2data.ai/v1/api/profiles-enrich/
+
+  - id: up2data.linkedin.user.posts
+    added: '2026-12-10'
+    capability: linkedin.user.posts
+    platform: linkedin
+    scope: any_account
+    domain: contacts
+    people_data: true
+    method: POST
+    path: /profiles/activity
+    name: "Get a LinkedIn member's activity"
+    summary: "List a member's recent posts, comments, reactions or reposts, newest first, up to the 100 most recent"
+    input:
+      body:
+        url: {type: string, required: false, note: "Profile URL. Send url or urn", example: "https://www.linkedin.com/in/satyanadella"}
+        urn: {type: string, required: false, note: "LinkedIn member URN, preferred when known"}
+        kind: {type: string, required: true, enum: [posts, comments, reactions, reposts, all], note: "One kind costs 2 credits; all costs 4 and answers one section per kind", example: "posts"}
+        posted_within: {type: string, required: false, enum: ['24h', week, month, all], default: all, note: "Applies to posts and reposts"}
+        page: {type: integer, required: false, min: 1, default: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100, default: 25}
+        pagination_token: {type: string, required: false, note: "From the previous page, required for pages after the first"}
+    test_request:
+      body: {url: "https://www.linkedin.com/in/satyanadella", kind: "posts", per_page: 1}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "kind all is 4 credits. Empty activity is billed"}
+    settle: {reported: {path: response.meta.creditsUsed, unit: credit}, worst_case: '4'}
+    miss: {status: [422], means: "the profile is missing, private, deleted or unreachable"}
+    docs_url: https://docs.up2data.ai/v1/api/profiles-activity/
+
+  - id: up2data.linkedin.company.profile
+    added: '2026-12-10'
+    capability: linkedin.company.profile
+    platform: linkedin
+    scope: any_account
+    domain: companies
+    people_data: false
+    method: POST
+    path: /companies/enrich
+    name: "Enrich a LinkedIn company"
+    summary: "Scrape a LinkedIn company page live: name, website, industry, size, headquarters, description and specialties"
+    input:
+      body:
+        url: {type: string, required: false, note: "Company page URL or slug. Send url or linkedin_id", example: "https://www.linkedin.com/company/microsoft"}
+        linkedin_id: {type: string, required: false, note: "Numeric LinkedIn company id"}
+        fields: {type: array, items: {type: string}, required: false, note: "Top-level response fields to keep. Same cost"}
+        with_company_type: {type: boolean, required: false, default: false, note: "Adds company_type; raises the rate to 2 credits"}
+    test_request:
+      body: {url: "https://www.linkedin.com/company/microsoft"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "2 credits with with_company_type. A not-found company is billed"}
+    settle: {reported: {path: response.meta.creditsUsed, unit: credit}, worst_case: '2'}
+    miss: {status: [422], means: "the company page is missing or unreachable"}
+    docs_url: https://docs.up2data.ai/v1/api/companies-enrich/
+
+  - id: up2data.linkedin.company.posts
+    added: '2026-12-10'
+    capability: linkedin.company.posts
+    platform: linkedin
+    scope: any_account
+    domain: companies
+    people_data: false
+    method: POST
+    path: /companies/posts
+    name: "Get a LinkedIn company's posts"
+    summary: "List the posts a company page published, newest first, with text, media and engagement counts"
+    input:
+      body:
+        url: {type: string, required: false, note: "Company page URL or slug. Send url or linkedin_id", example: "https://www.linkedin.com/company/microsoft"}
+        linkedin_id: {type: string, required: false, note: "Numeric LinkedIn company id"}
+        page: {type: integer, required: false, min: 1, default: 1}
+        per_page: {type: integer, required: false, min: 1, max: 25, default: 25}
+        max_results: {type: integer, required: false, min: 1, max: 100, note: "Caps posts returned across pages, defaults to per_page"}
+        pagination_token: {type: string, required: false, note: "From the previous page, required for pages after the first"}
+    test_request:
+      body: {url: "https://www.linkedin.com/company/microsoft", max_results: 1}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "Minimum 1 credit a call"}
+    reserve: {rows: {param: body.max_results, default: {value: 25, source: docs}, max: 100}}
+    miss: {status: [422], means: "the company page is missing or unreachable", ok_when: {path: response.data.posts, op: empty}}
+    docs_url: https://docs.up2data.ai/v1/api/companies-posts/
+
+  - id: up2data.linkedin.job.detail
+    added: '2026-12-10'
+    capability: linkedin.job.detail
+    platform: linkedin
+    scope: any_account
+    domain: jobs
+    people_data: false
+    method: POST
+    path: /jobs/enrich
+    name: "Enrich a LinkedIn job"
+    summary: "Scrape a LinkedIn job posting live: title, company, location, full description, employment type and state"
+    input:
+      body:
+        url: {type: string, required: false, note: "Job URL (/jobs/view/<id> or a jobs page URL with currentJobId). Send url or job_id"}
+        job_id: {type: string, required: false, note: "Numeric LinkedIn job id"}
+        with_hiring_team: {type: boolean, required: false, default: false, note: "Adds the Meet the hiring team people; raises the rate to 2 credits, billed even when empty"}
+    test_request:
+      body: {job_id: "4494650696"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "2 credits with with_hiring_team. A closed posting still answers; a not-found one is billed"}
+    settle: {reported: {path: response.meta.creditsUsed, unit: credit}, worst_case: '2'}
+    miss: {status: [422], means: "the job posting is missing or unreachable"}
+    docs_url: https://docs.up2data.ai/v1/api/jobs-enrich/
+
+  - id: up2data.linkedin.post.detail
+    added: '2026-12-10'
+    capability: linkedin.post.detail
+    platform: linkedin
+    scope: any_account
+    domain: contacts
+    people_data: true
+    method: POST
+    path: /posts/enrich
+    name: "Enrich a LinkedIn post"
+    summary: "Scrape a LinkedIn post live: author, text, media, posted date and reaction, comment and repost counts"
+    input:
+      body:
+        url: {type: string, required: false, note: "Public post URL. Send url or urn"}
+        urn: {type: string, required: false, note: "urn:li:activity:..., urn:li:ugcPost:..., urn:li:share:... or a numeric activity id"}
+        with_comments: {type: boolean, required: false, default: false, note: "Adds the first 25 comments; +1 credit"}
+        with_reactions: {type: boolean, required: false, default: false, note: "Adds the first 25 reactions; +1 credit"}
+        with_reposts: {type: boolean, required: false, default: false, note: "Adds the first 25 reposts; +1 credit"}
+    test_request:
+      body: {urn: "urn:li:activity:7536663541525889024"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "+1 credit per with_ flag. A not-found post is billed"}
+    settle: {reported: {path: response.meta.creditsUsed, unit: credit}, worst_case: '4'}
+    miss: {status: [422], means: "the post is missing, deleted or unreachable"}
+    docs_url: https://docs.up2data.ai/v1/api/posts-enrich/
+
+  - id: up2data.linkedin.post.comments
+    added: '2026-12-10'
+    capability: linkedin.post.comments
+    platform: linkedin
+    scope: any_account
+    domain: contacts
+    people_data: true
+    method: POST
+    path: /posts/engagement/comments
+    name: "Get a LinkedIn post's comments"
+    summary: "List a post's comments with text, date and each commenter's name, headline and profile URL"
+    input:
+      body: &engagement_input
+        urn: {type: string, required: false, note: "Post URN or numeric activity id, preferred. Send urn or url"}
+        url: {type: string, required: false, note: "Public post URL"}
+        page: {type: integer, required: false, min: 1, default: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100}
+        max_results: {type: integer, required: false, min: 1}
+        pagination_token: {type: string, required: false, note: "From the previous page"}
+        sort: {type: string, required: false, enum: [recent, oldest, relevance], default: recent}
+    test_request:
+      body: {urn: "urn:li:activity:7536663541525889024", per_page: 1}
+    price: {value: '1', currency: credit, per: 100, unit: item, round: up, note: "Billed per page of up to 100, minimum 1 page, empty pages included"}
+    miss: {status: [422], means: "the post is missing, deleted or unreachable", ok_when: {path: response.data.comments, op: empty}}
+    docs_url: https://docs.up2data.ai/v1/api/posts-engagement-comments/
+
+  - id: up2data.linkedin.post.reactions
+    added: '2026-12-10'
+    capability: linkedin.post.reactions
+    platform: linkedin
+    scope: any_account
+    domain: contacts
+    people_data: true
+    method: POST
+    path: /posts/engagement/reactions
+    name: "Get a LinkedIn post's reactions"
+    summary: "List a post's reactions with the reaction type and each reactor's name, headline and profile URL"
+    input:
+      body:
+        urn: {type: string, required: false, note: "Post URN or numeric activity id, preferred. Send urn or url"}
+        url: {type: string, required: false, note: "Public post URL"}
+        page: {type: integer, required: false, min: 1, default: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100}
+        max_results: {type: integer, required: false, min: 1}
+        pagination_token: {type: string, required: false, note: "From the previous page"}
+        reaction_type: {type: string, required: false, enum: [ALL, LIKE, EMPATHY, APPRECIATION, INTEREST, PRAISE, ENTERTAINMENT], default: ALL}
+    test_request:
+      body: {urn: "urn:li:activity:7536663541525889024", per_page: 1}
+    price: {value: '1', currency: credit, per: 100, unit: item, round: up, note: "Billed per page of up to 100, minimum 1 page, empty pages included"}
+    miss: {status: [422], means: "the post is missing, deleted or unreachable", ok_when: {path: response.data.reactions, op: empty}}
+    docs_url: https://docs.up2data.ai/v1/api/posts-engagement-reactions/
+
+  - id: up2data.linkedin.post.reposts
+    added: '2026-12-10'
+    capability: linkedin.post.reposts
+    platform: linkedin
+    scope: any_account
+    domain: contacts
+    people_data: true
+    method: POST
+    path: /posts/engagement/reposts
+    name: "Get a LinkedIn post's reposts"
+    summary: "List a post's reposts with date, commentary and each reposter's name and profile URL"
+    input:
+      body:
+        urn: {type: string, required: false, note: "Post URN or numeric activity id, preferred. Send urn or url"}
+        url: {type: string, required: false, note: "Public post URL"}
+        page: {type: integer, required: false, min: 1, default: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100}
+        max_results: {type: integer, required: false, min: 1}
+        pagination_token: {type: string, required: false, note: "From the previous page"}
+    test_request:
+      body: {urn: "urn:li:activity:7536663541525889024", per_page: 1}
+    price: {value: '1', currency: credit, per: 100, unit: item, round: up, note: "Billed per page of up to 100, minimum 1 page, empty pages included"}
+    miss: {status: [422], means: "the post is missing, deleted or unreachable", ok_when: {path: response.data.reposts, op: empty}}
+    docs_url: https://docs.up2data.ai/v1/api/posts-engagement-reposts/
+
+  - id: up2data.linkedin.search.people
+    added: '2026-12-10'
+    capability: linkedin.search.people
+    platform: linkedin
+    scope: any_account
+    domain: search
+    people_data: true
+    method: POST
+    path: /search/people/standard
+    name: "Search LinkedIn people"
+    summary: "Search LinkedIn members by keywords, title, seniority, company, location, industry or school"
+    input:
+      body:
+        filters:
+          type: object
+          required: true
+          note: "At least one filter. Filters combine with AND; values inside one filter match any. company_urls and locations are resolved to LinkedIn ids; an unknown one is a free 400"
+          properties:
+            keywords: {type: string, required: false, example: "kubernetes"}
+            titles: {type: array, items: {type: string}, required: false, example: ["CTO"]}
+            seniorities: {type: array, items: {type: string}, required: false, note: "owner, partner, cxo, vp, director, manager, senior, entry"}
+            company_urls: {type: array, items: {type: string}, required: false, note: "Current company page URLs or slugs"}
+            company_ids: {type: array, items: {type: string}, required: false}
+            past_company_ids: {type: array, items: {type: string}, required: false}
+            industry_ids: {type: array, items: {type: string}, required: false}
+            location_ids: {type: array, items: {type: string}, required: false}
+            locations: {type: array, items: {type: string}, required: false, example: ["United States"]}
+            school_ids: {type: array, items: {type: string}, required: false}
+            first_name: {type: string, required: false}
+            last_name: {type: string, required: false}
+        page: {type: integer, required: false, min: 1, default: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100}
+        max_results: {type: integer, required: false, min: 1, max: 100, default: 25, note: "A call returns at most 100 results; LinkedIn serves the first 1,000 of a query"}
+    test_request:
+      body: {filters: {titles: ["CEO"], company_urls: ["https://www.linkedin.com/company/microsoft"]}, max_results: 1}
+    price: {value: '1', currency: credit, per: 25, unit: result, round: up, note: "1 credit per page of up to 25 results, minimum 1 page, empty searches included"}
+    reserve: {rows: {param: body.max_results, default: {value: 25, source: docs}, max: 100}}
+    miss: {when: {path: response.data.results, op: empty}}
+    docs_url: https://docs.up2data.ai/v1/api/search-people-standard/
+
+  - id: up2data.people.search
+    added: '2026-12-10'
+    capability: people.search
+    platform: people
+    scope: any_account
+    domain: search
+    people_data: true
+    method: POST
+    path: /search/people
+    name: "Search people (Sales Navigator filters)"
+    summary: "Find lead lists with Sales Navigator filters: title, seniority, function, company, company size, industry, geography and tenure"
+    input:
+      body:
+        filters:
+          type: object
+          required: true
+          note: "At least one filter. Company, industry, geo and school filters take LinkedIn ids, not free text"
+          properties:
+            keywords: {type: string, required: false, example: "kubernetes"}
+            titles: {type: array, items: {type: string}, required: false, example: ["CTO"]}
+            past_titles: {type: array, items: {type: string}, required: false}
+            seniorities: {type: array, items: {type: string}, required: false, note: "owner, partner, cxo, vp, director, manager, senior, entry, training, strategic"}
+            function_ids: {type: array, items: {type: string}, required: false, note: "LinkedIn function ids, 25 is Sales"}
+            company_ids: {type: array, items: {type: string}, required: false}
+            past_company_ids: {type: array, items: {type: string}, required: false}
+            company_sizes: {type: array, items: {type: string}, required: false, note: "self-employed, 1-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000, 5001-10000, 10001+"}
+            industry_ids: {type: array, items: {type: string}, required: false}
+            location_ids: {type: array, items: {type: string}, required: false}
+            school_ids: {type: array, items: {type: string}, required: false}
+            years_of_experience: {type: array, items: {type: string}, required: false, note: "1 through 5"}
+            years_at_current_company: {type: array, items: {type: string}, required: false, note: "1 through 5"}
+            years_in_current_position: {type: array, items: {type: string}, required: false, note: "1 through 5"}
+            first_name: {type: string, required: false}
+            last_name: {type: string, required: false}
+            posted_on_linkedin: {type: boolean, required: false}
+            recently_changed_jobs: {type: boolean, required: false}
+        page: {type: integer, required: false, min: 1, default: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100}
+        max_results: {type: integer, required: false, min: 1, max: 100, default: 25, note: "A call returns at most 100 results"}
+    test_request:
+      body: {filters: {titles: ["CEO"], keywords: "microsoft"}, max_results: 1}
+    price: {value: '2', currency: credit, per: 1, unit: result, note: "Counted as at least 25 results, so every search costs at least 50 credits, empty ones included"}
+    reserve: {rows: {param: body.max_results, default: {value: 25, source: docs}, max: 100}}
+    settle: {reported: {path: response.meta.creditsUsed, unit: credit}, worst_case: '200'}
+    miss: {when: {path: response.data.results, op: empty}}
+    docs_url: https://docs.up2data.ai/v1/api/search-people/
+
+  - id: up2data.companies.search
+    added: '2026-12-10'
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    domain: search
+    people_data: false
+    method: POST
+    path: /search/companies/standard
+    name: "Search LinkedIn companies"
+    summary: "Search LinkedIn companies by keywords, industry, headquarters location and company size"
+    input:
+      body:
+        filters:
+          type: object
+          required: true
+          note: "At least one filter. Industry and location take LinkedIn ids"
+          properties:
+            keywords: {type: string, required: false, example: "fintech"}
+            industry_ids: {type: array, items: {type: string}, required: false, example: ["4"]}
+            location_ids: {type: array, items: {type: string}, required: false, note: "Headquarters geo ids"}
+            company_sizes: {type: array, items: {type: string}, required: false, note: "self-employed, 1-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000, 5001-10000, 10001+", example: ["51-200"]}
+        max_results: {type: integer, required: false, min: 1, max: 100, default: 25, note: "A call returns at most 100 results"}
+    test_request:
+      body: {filters: {keywords: "microsoft"}, max_results: 1}
+    price: {value: '1', currency: credit, per: 25, unit: result, round: up, note: "1 credit per page of up to 25 results, minimum 1 page, empty searches included"}
+    reserve: {rows: {param: body.max_results, default: {value: 25, source: docs}, max: 100}}
+    miss: {when: {path: response.data.results, op: empty}}
+    docs_url: https://docs.up2data.ai/v1/api/search-companies-standard/
+
+  - id: up2data.linkedin.search.jobs
+    added: '2026-12-10'
+    capability: linkedin.search.jobs
+    platform: linkedin
+    scope: any_account
+    domain: jobs
+    people_data: false
+    method: POST
+    path: /search/jobs
+    name: "Search LinkedIn jobs"
+    summary: "Search live LinkedIn job postings by keyword, company, location, seniority, function, workplace and job type, newest first"
+    input:
+      body:
+        company_url: {type: string, required: false, note: "Company page URL. Send at least one of company_url, keywords or filters"}
+        keywords: {type: array, items: {type: string}, required: false, note: "Several match any of them", example: ["golang"]}
+        filters:
+          type: object
+          required: false
+          note: "Without locations the search covers the United States only; an unknown place or function is a free 400"
+          properties:
+            locations: {type: array, items: {type: string}, required: false}
+            seniority: {type: array, items: {type: string}, required: false, note: "entry, senior, manager, director, executive"}
+            function: {type: array, items: {type: string}, required: false}
+            workplace_type: {type: array, items: {type: string}, required: false, note: "remote, hybrid, onsite"}
+            job_type: {type: array, items: {type: string}, required: false, note: "full_time, part_time, contract, temporary, internship, volunteer, other"}
+            posted_within_days: {type: integer, required: false}
+        max_results: {type: integer, required: false, min: 1, max: 100, default: 25}
+        per_page: {type: integer, required: false, min: 1, max: 100}
+        page: {type: integer, required: false, min: 1, default: 1}
+        pagination_token: {type: string, required: false}
+        with_hiring_team: {type: boolean, required: false, default: false, note: "+1 credit per job, billed even when empty"}
+    test_request:
+      body: {company_url: "https://www.linkedin.com/company/microsoft", max_results: 1}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "Minimum 1 credit a search; with_hiring_team adds 1 per job"}
+    reserve: {rows: {param: body.max_results, default: {value: 25, source: docs}, max: 100}}
+    settle: {reported: {path: response.meta.creditsUsed, unit: credit}, worst_case: '200'}
+    miss: {when: {path: response.data.jobs, op: empty}}
+    docs_url: https://docs.up2data.ai/v1/api/search-jobs/
+
+  - id: up2data.linkedin.search.posts
+    added: '2026-12-10'
+    capability: linkedin.search.posts
+    platform: linkedin
+    scope: any_account
+    domain: search
+    people_data: true
+    method: POST
+    path: /search/posts
+    name: "Search LinkedIn posts"
+    summary: "Search LinkedIn posts by keyword, hashtag, author, mention, company, content type and date"
+    input:
+      body:
+        keywords: {type: array, items: {type: string}, required: false, note: "Send at least one of keywords, hashtags, author_url, author_urn, author_urns, mentioned_urns or mentioned_company_ids", example: ["ai agents"]}
+        hashtags: {type: array, items: {type: string}, required: false, note: "Without the leading #"}
+        author_url: {type: string, required: false, note: "Reads that profile's recent posts; cannot be combined with the filters below"}
+        author_urn: {type: string, required: false}
+        author_urns: {type: array, items: {type: string}, required: false}
+        author_company_ids: {type: array, items: {type: string}, required: false}
+        mentioned_urns: {type: array, items: {type: string}, required: false}
+        mentioned_company_ids: {type: array, items: {type: string}, required: false}
+        author_industry_ids: {type: array, items: {type: string}, required: false}
+        author_job_titles: {type: array, items: {type: string}, required: false}
+        content_type: {type: string, required: false, enum: [video, image, document]}
+        posted_within: {type: string, required: false, enum: ['24h', week, month, all], default: all}
+        sort: {type: string, required: false, enum: [recent, top, relevance], default: recent}
+        page: {type: integer, required: false, min: 1, default: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100}
+        max_results: {type: integer, required: false, min: 1, max: 100, default: 25}
+    test_request:
+      body: {keywords: ["microsoft"], max_results: 1}
+    price: {value: '1', currency: credit, per: 25, unit: result, round: up, note: "1 credit per page of up to 25 posts, minimum 1 page, empty searches included"}
+    reserve: {rows: {param: body.max_results, default: {value: 25, source: docs}, max: 100}}
+    miss: {status: [422], means: "the author profile is unreachable", ok_when: {path: response.data.posts, op: empty}}
+    docs_url: https://docs.up2data.ai/v1/api/search-posts/
+
+  - id: up2data.account.usage
+    added: '2026-12-10'
+    capability: account.usage
+    platform: account
+    scope: own_account
+    kind: account
+    people_data: false
+    method: GET
+    path: /account
+    name: "Get the Up2Data account"
+    summary: "Read the key's organization, credit balance and rate limits"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    docs_url: https://docs.up2data.ai/v1/api/account-get/
