@@ -8,7 +8,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
-from .. import audit, oauth_providers
+from .. import audit, client_ip, client_notice, oauth_providers
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import agent_payments
@@ -358,6 +358,18 @@ async def catalog_search(request: Request, q: str = "", limit: int = 25,
     `engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the
     judged answer where it runs, the same records), in this route's row shape: the CLI's search.
     Absent, the route is the plain keyword search it always was."""
+    out = await _search(request, q, limit, added_within_days, sort, engine, observations, db)
+    token = request.headers.get("x-treg-token", "")
+    if out["results"] and (row := client_notice.legacy_search_row(
+            request.headers, token or client_ip.of(request),
+            get_settings().cli_legacy_search_notice_percent)):
+        out["results"].append(row)
+    return out
+
+
+async def _search(request: Request, q: str, limit: int, added_within_days: int | None, sort: str,
+                  engine: str, observations: endpoint_stats.EndpointObservationReader,
+                  db: AsyncSession) -> dict:
     cat = catalog_store.load()
     limit = max(1, min(limit, 100))
     try:
