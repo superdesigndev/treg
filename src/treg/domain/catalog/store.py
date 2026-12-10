@@ -623,6 +623,9 @@ def _parse(directory: Path) -> Catalog:
                 ep["cost"] = {**ep["cost"], "table_default": quoted}
             if ep["id"] in by_id:
                 raise schema.CatalogSchemaError(f"{path.name}: duplicate endpoint id {ep['id']}")
+            if ":" in ep["id"]:
+                raise schema.CatalogSchemaError(
+                    f"{path.name}: endpoint id {ep['id']} contains ':', which starts a call variant")
             ep["people_data"] = raw.get("people_data")
             by_id[ep["id"]] = ep
             # Marked endpoints stay addressable by id so a caller holding yesterday's id gets the

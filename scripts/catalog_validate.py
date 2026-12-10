@@ -6,7 +6,8 @@ Exit 0 = valid. Every violation prints one line: `<file>: <problem>`.
 
 Checks (the success criteria from docs/context/architecture/catalog.md):
   - provider file's `provider` matches its filename and exists in treg.oauth_providers.REGISTRY
-  - endpoint ids unique across the WHOLE catalog; id convention `<provider>.<capability>`
+  - endpoint ids unique across the WHOLE catalog; id convention `<provider>.<capability>`; no `:`
+    in an id, since `<id>:<variant>` names a call variant
   - `capability` exists in capabilities.yaml OR the file's own proposed_capabilities
   - a proposed capability is not already in capabilities.yaml and carries one description across
     files; WARN once endpoints of two providers use it (promote it), and WARN when two
@@ -2150,6 +2151,8 @@ def main(argv: list[str]) -> int:
             seen_ids[eid] = name
             if service and not eid.startswith(f"{service}."):
                 fail(errors, where, f"id must start with '{service}.'")
+            if ":" in str(eid):
+                fail(errors, where, "id must not contain ':', which starts a call variant (`<id>:free`)")
             # extended entries are unmapped by design; one that DOES claim a capability is held to
             # the same referential rules as core, so a hand-promoted entry can't drift
             cap = ep.get("capability", "")

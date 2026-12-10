@@ -152,7 +152,7 @@ defaults:                              # optional: endpoint keys every row inher
   bill: {miss: charged, error: charged}
   provenance: {source: rate_card_api, source_url: https://..., checked: '2026-07-28', confidence: verified}
 endpoints:
-  - id: tikhub.tiktok.user.profile   # unique across the whole catalog; convention <provider>.<capability>
+  - id: tikhub.tiktok.user.profile   # unique across the whole catalog; convention <provider>.<capability>; never ':'
     capability: tiktok.user.profile
     platform: tiktok                 # must equal the capability's first segment
     domain: user                     # optional section; derived when absent (see "Domain sections")
