@@ -2598,15 +2598,24 @@ def test_wall_page_does_not_read_a_long_page():
 
 def test_wall_page_stops_after_a_bounded_number_of_values():
     """Every value counts, not only text: millions of empty strings, numbers and nulls are left
-    unjudged in a few milliseconds."""
-    import time
-    flat = [{"text": "Please verify you are human.", "a": [""] * 3_000_000, "b": [0, None] * 1_000_000}]
-    nested = [{"text": "Please verify you are human.", "a": [[0] * 40] * 40_000}]
-    started = time.perf_counter()
+    unjudged once the value budget is spent, never read to the end."""
+    read = [0]
+
+    class Counted(list):
+        def __iter__(self):
+            for value in super().__iter__():
+                read[0] += 1
+                yield value
+
+    wall = "Please verify you are human."
+    flat = [{"text": wall, "a": Counted([""] * 3_000_000), "b": Counted([0, None] * 1_000_000)}]
+    nested = [{"text": wall, "a": Counted([Counted([0] * 40)] * 40_000)}]
     assert P.wall_page(flat) is False
     assert P.wall_page(nested) is False
-    assert time.perf_counter() - started < 0.05
-    assert P.wall_page([{"text": "Please verify you are human.", "a": [0] * 100}]) is True
+    assert read[0] <= P._WALL_NODES_MAX
+    read[0] = 0
+    assert P.wall_page([{"text": wall, "a": Counted([0] * 100)}]) is True
+    assert read[0] == 100, "every value read is counted"
 
 
 def test_a_wall_page_is_a_miss_the_extract_route_moves_on_from_and_a_per_success_child_does_not_bill():
