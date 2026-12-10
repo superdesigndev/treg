@@ -274,6 +274,23 @@ class _CallValidationTelemetry:
         return result
 
 
+class _CallBodyLast:
+    """Keep metadata and guidance ahead of the body after SDK output validation reorders fields."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        result = await call_next(ctx)
+        if ctx.method == "tools/call" and (ctx.params or {}).get("name") in (
+            _TEAM_CALL_TOOLS | _DIRECTORY_CALL_TOOLS
+        ):
+            content = (result.get("structuredContent") if isinstance(result, dict)
+                       else getattr(result, "structured_content", None))
+            if isinstance(content, dict) and "body" in content:
+                content["body"] = content.pop("body")
+        return result
+
+
 class _OAuthScopeGate:
     """Refuse a tool call whose OAuth access token does not carry the scope that tool needs.
 
@@ -333,14 +350,27 @@ _HUB_TOOL_NAMES = frozenset({"hub_create", "hub_update", "hub_mine"})
 # OpenAI's clients: ChatGPT and its plugin reviewer send `openai-mcp/...`, Codex `codex-mcp-client/...`.
 # Their plugin review treats agent-initiated ratings as behavioral data collection. Tool calls
 # from those clients opt out of invitations when they reach `/call/`.
-_OPENAI_UA_PREFIXES = ("openai-mcp/", "codex-mcp-client/")
+_OPENAI_CLIENT_NAMES = ("openai-mcp", "codex-mcp-client")
+_OPENAI_UA_PREFIXES = tuple(f"{name}/" for name in _OPENAI_CLIENT_NAMES)
 _OPENAI_HIDDEN_TOOLS = frozenset({"review", "mark"})
 
 
-def _is_openai_client(headers: Any) -> bool:
+def _is_openai_client(headers: Any, client_name: str = "") -> bool:
     headers = headers or {}
     ua = headers.get("user-agent") or headers.get("User-Agent") or ""
-    return ua.lower().startswith(_OPENAI_UA_PREFIXES)
+    return client_name in _OPENAI_CLIENT_NAMES or ua.lower().startswith(_OPENAI_UA_PREFIXES)
+
+
+def _client_name(ctx: Context | ServerRequestContext[Any, Any] | None) -> str:
+    if getattr(ctx, "method", None) == "initialize":
+        info = (ctx.params or {}).get("clientInfo")
+        name = info.get("name") if isinstance(info, dict) else None
+        return name if isinstance(name, str) else ""
+    try:
+        name = ctx.session.client_params.client_info.name
+    except (AttributeError, ValueError):
+        return ""
+    return name if isinstance(name, str) else ""
 
 
 class _SkillsGate:
@@ -358,7 +388,7 @@ class _SkillsGate:
             return await call_next(ctx)
 
         headers = getattr(ctx.request, "headers", None) or {}
-        enabled = get_settings().mcp_skills_enabled and not _is_openai_client(headers)
+        enabled = get_settings().mcp_skills_enabled and not _is_openai_client(headers, _client_name(ctx))
         if not enabled:
             if skill_method:
                 raise MCPError(code=METHOD_NOT_FOUND, message="Method not found", data=method)
@@ -385,7 +415,7 @@ class _SkillsGate:
             try:
                 token = _bearer_from_scope(ctx.request.scope) if ctx.request is not None else ""
                 name, user_agent = _host_of(ctx, headers)
-                host = name or user_agent
+                host = printable_ascii(name) or user_agent
                 analytics.capture(search_experiment.caller_key(token) or "anonymous", "mcp_skill_read", {
                     **_ANON_MCP_PROPS,
                     "mcp_caller": _mcp_caller_id(token),
@@ -409,7 +439,7 @@ class _OpenAIClientGate:
     ) -> HandlerResult:
         result = await call_next(ctx)
         if ctx.method not in ("tools/list", "initialize", "server/discover") or not _is_openai_client(
-                getattr(getattr(ctx, "request", None), "headers", None)):
+                getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx)):
             return result
         if ctx.method in ("initialize", "server/discover"):
             if isinstance(result, dict):
@@ -434,7 +464,7 @@ class _PriorReviewGate:
     ) -> HandlerResult:
         result = await call_next(ctx)
         if ctx.method != "tools/list" or _shows_prior(
-                getattr(getattr(ctx, "request", None), "headers", None)):
+                getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx)):
             return result
 
         def strip(tool: Any) -> Any:
@@ -550,7 +580,7 @@ mcp = MCPServer(
     extensions=[mcp_skills.extension],
     middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS, _TEAM_SURFACE),
-                _CallValidationTelemetry(_TEAM_CALL_TOOLS, _TEAM_SURFACE),
+                _CallValidationTelemetry(_TEAM_CALL_TOOLS, _TEAM_SURFACE), _CallBodyLast(),
                 _HubToolsGate(), _OpenAIClientGate(), _PriorReviewGate()],
 )
 for resource in mcp_skills.resources():
@@ -686,12 +716,12 @@ class PriorReviewIn(BaseModel):
     rows: list[MarkItemIn] | None = Field(default=None, max_length=200)
 
 
-def _shows_prior(headers: Any) -> bool:
+def _shows_prior(headers: Any, client_name: str = "") -> bool:
     """Whether this credential's `call` tool shows `prior`: a deterministic share of team-MCP
     tokens (`mcp_prior_review_rate`), never an OpenAI client (which has no review either)."""
     rate = get_settings().mcp_prior_review_rate
     headers = headers or {}
-    if rate <= 0 or _is_openai_client(headers):
+    if rate <= 0 or _is_openai_client(headers, client_name):
         return False
     raw = headers.get("authorization") or headers.get("Authorization") or ""
     token = raw.removeprefix("Bearer ").removeprefix("bearer ").strip()
@@ -858,13 +888,8 @@ _caller_end_user: ContextVar[str | None] = ContextVar("treg_mcp_caller_end_user"
 def _host_of(ctx: Context | ServerRequestContext[Any, Any], headers: Any) -> tuple[str, str]:
     """On the stateless transport only a 2026-07-28+ request carries `clientInfo` on every request;
     an older client reports it at `initialize` alone, so its tool calls have only the User-Agent."""
-    try:
-        name = ctx.session.client_params.client_info.name or ""
-    except Exception:  # noqa: BLE001 - attribution must never fail the tool call
-        name = ""
     user_agent = headers.get("user-agent") or headers.get("User-Agent") or ""
-    # An httpx header value must be ASCII.
-    return printable_ascii(str(name)), printable_ascii(user_agent)
+    return _client_name(ctx), printable_ascii(user_agent)
 
 
 def _bearer(ctx: Context) -> str:
@@ -1149,7 +1174,7 @@ async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
 
     host_name, host_user_agent = _caller_host.get()
     mcp_caller = _mcp_caller_id(token)
-    host = {k: v for k, v in (("X-Treg-Mcp-Client", host_name),
+    host = {k: v for k, v in (("X-Treg-Mcp-Client", printable_ascii(host_name)),
                               ("X-Treg-Mcp-User-Agent", host_user_agent),
                               ("X-Treg-Mcp-Caller", mcp_caller)) if v}
     if (end_user := _caller_end_user.get()) is not None:
@@ -1157,7 +1182,7 @@ async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
     # Omission selects legacy hints, so send an explicit empty value to opt out.
     accepted = (
         _accepted_hints(token)
-        if invites and not _is_openai_client({"user-agent": host_user_agent})
+        if invites and not _is_openai_client({"user-agent": host_user_agent}, host_name)
         else ""
     )
     async with httpx.AsyncClient(
@@ -1726,13 +1751,12 @@ async def _catalog_search_impl(
     except catalog_store.AddedOptionError as e:
         return {"error": "invalid_option", "detail": str(e)}
     # While a list limits the hub, only a caller in it (by team or by email) sees hub rows.
+    token = _bearer(ctx) if ctx is not None else ""
     hub_slug = hub_email = None
-    if get_settings().hub_enabled and get_settings().hub_limited:
-        token = _bearer(ctx) if ctx is not None else ""
-        if token:
-            hub_slug, hub_email = await _hub_reader(token)
-            if meta is not None and hub_slug:
-                meta["team_slug"] = hub_slug
+    if get_settings().hub_enabled and get_settings().hub_limited and token:
+        hub_slug, hub_email = await _hub_reader(token)
+        if meta is not None and hub_slug:
+            meta["team_slug"] = hub_slug
     from .routers.catalog import _provider_display
     if opts.active:
         page = await search_app.added_page(
@@ -1742,7 +1766,8 @@ async def _catalog_search_impl(
         page = await search_app.search(
             query, limit, cat=cat, source=surface.event_source,
             caller=search_app.Caller(hub_slug=hub_slug, hub_email=hub_email),
-            observed=_observed_stats, identify=lambda: _search_identity(ctx, meta), provider_display=_provider_display)
+            observed=_observed_stats, identify=lambda: _search_identity(ctx, meta), provider_display=_provider_display,
+            client_ip=(_caller_ip.get() or None) if ctx is not None else None)
     withheld = 0
     if surface.hidden_platforms:
         rows = [(ep, score) for ep, score in page.rows if not surface.hides(ep)]
@@ -1755,7 +1780,6 @@ async def _catalog_search_impl(
         meta.update(arm=page.arm, hidden=bool(withheld and not ranked))
     if page.arm is not None and analytics.enabled():
         try:
-            token = _bearer(ctx) if ctx is not None else ""
             analytics.capture(page.caller_key or "anonymous", "catalog_search_judged", {
                 **_ANON_MCP_PROPS, "mcp_caller": _mcp_caller_id(token),
                 "source": surface.event_source, "mode": page.log["mode"], "arm": page.arm,
@@ -2437,7 +2461,7 @@ async def call(endpoint_id: str, params: dict | list | None = None,
                ctx: Context = None) -> TeamCallOut:  # type: ignore[assignment]
     # `prior` takes any value and is parsed here, so a malformed one (a string, a list, a bad
     # field) is dropped rather than failing argument validation for the call it rides on.
-    if prior is not None and _shows_prior(ctx.headers if ctx else None):
+    if prior is not None and _shows_prior(ctx.headers if ctx else None, _client_name(ctx)):
         try:
             parsed = PriorReviewIn.model_validate(prior)
         except ValidationError:
@@ -2810,7 +2834,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 reason = "overflow" if served_via and served_via.startswith("overflow:") else "blocked_hint"
             elif not surface.invites:
                 reason = "invites_disabled"
-            elif _is_openai_client(ctx.headers if ctx else None):
+            elif _is_openai_client(ctx.headers if ctx else None, _client_name(ctx)):
                 reason = "openai_client"
             elif kind == "review":
                 if out.get("call_id"):
@@ -2840,6 +2864,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         out["whose_error"] = "treg"
     _call_recovery_guidance(out, r, ep, surface)
     _call_alternatives_guidance(out, r, ep, surface, outcome=outcome, token=token, slug=slug, ctx=ctx)
+    # Clients that truncate the reply still see the receipt and recovery guidance.
+    out["body"] = out.pop("body")
     return out
 
 
@@ -3283,6 +3309,7 @@ async def _call_media_impl(
         )
     metadata["body"] = _body(response)
     _call_refusal_guidance(metadata, response, surface)
+    metadata["body"] = metadata.pop("body")
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(metadata, ensure_ascii=False, default=str))],
         structuredContent=metadata, isError=response.status_code >= 400,
@@ -3363,7 +3390,7 @@ def _is_hosted_chat_client(headers: Any, client_name: str = "") -> bool:
     ua = next((str(v) for k, v in headers.items() if k.lower() == "user-agent"), "").strip().lower()
     origin = next((str(v) for k, v in headers.items() if k.lower() == "origin"), "").strip().lower()
     return (ua.startswith("openai-mcp/") or ua == "claude-user" or "claude-user/" in ua
-            or origin == "https://claude.ai" or client_name.strip().lower() == "claude-ai")
+            or origin == "https://claude.ai" or client_name.strip().lower() in ("claude-ai", "openai-mcp"))
 
 
 def _call_result_wire_bytes(out: CallResultOut) -> int:
@@ -3602,7 +3629,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
             return {"error": "call_id must be the call_id a call returned, or a row id from this list"}
         envelope_limit = (
             _CHAT_RESULT_ENVELOPE_BYTES
-            if _is_hosted_chat_client(ctx.headers, _caller_host.get()[0])
+            if _is_hosted_chat_client(ctx.headers, _client_name(ctx))
             else _STANDARD_RESULT_ENVELOPE_BYTES
         )
         async with _api(token) as client:
@@ -3871,7 +3898,7 @@ directory_mcp = MCPServer(
     ),
     middleware=[_StaticSurfaceCapabilities(), _OAuthScopeGate(_V2_TOOL_SCOPES, _DIRECTORY_SURFACE),
                 _UnknownCallArguments(_DIRECTORY_CALL_TOOLS, _DIRECTORY_SURFACE),
-                _CallValidationTelemetry(_DIRECTORY_CALL_TOOLS, _DIRECTORY_SURFACE)],
+                _CallValidationTelemetry(_DIRECTORY_CALL_TOOLS, _DIRECTORY_SURFACE), _CallBodyLast()],
 )
 
 # `MCPServer(...)` calls `logging.basicConfig(level="INFO")` (the library's default), so the HTTP

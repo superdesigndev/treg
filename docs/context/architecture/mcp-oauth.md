@@ -97,6 +97,8 @@ supplies both, the values must match. The V2 tool schemas stay fixed: `TeamCallO
 `result_state` and `call_template` only on `/mcp/` and composes 2xx empty-result guidance ahead of
 any rendered invitation in `hint` (keeping `compare` inline), while V2 keeps its `CallOut` output
 schema, never invites, and carries empty-result guidance in `hint` and `suggestion`.
+On both surfaces, the call receipt, attribution and recovery guidance appear before `body` in
+the text and structured replies so clients can read them when a long reply is truncated.
 
 On team `/mcp/`, `call` may name up to two alternative providers in `suggestion` when the resolved
 direct catalog tool reached its provider and returned 424, 429 or 5xx with a call ID. The adapter
@@ -183,7 +185,7 @@ shadowed by a same-named team tool.
   binary or incomplete bodies, malformed JSON, excessive nesting or non-finite numbers,
   `fields_need_json` names the reason.
   `_fit_result_page` shortens an
-  oversized page to the caller's combined JSON envelope budget (224 KiB for ChatGPT `openai-mcp/`
+  oversized page to the caller's combined JSON envelope budget (224 KiB for ChatGPT `openai-mcp`
   and Claude.ai `Claude-User` / `claude.ai` hosted chat connectors, 4.5 MiB otherwise) while
   keeping `page` and `result.response` cursors in sync, and `_fit_recent_calls` trims oversized
   recent-call lists. In a session with `X-Treg-End-User` it reads only that end user's calls
@@ -197,10 +199,11 @@ shadowed by a same-named team tool.
   only the invitation kinds the caller's scopes allow (`review`, `mark` and `feedback` need
   `treg:catalog`; `compare` needs `treg:read`, because it shows the team's past inputs and answers,
   like `call_result`). See [feedback](feedback.md).
-- **OpenAI clients** (`openai-mcp/` for ChatGPT and its plugin reviewer, `codex-mcp-client/` for Codex,
-  by User-Agent) are not offered `review`, `mark` or `compare`: `_OpenAIClientGate` drops them from `tools/list` and the
-  instructions returned by `initialize` and `server/discover`. Their tool calls send an empty
-  `X-Treg-Hints` because OpenAI's review treats agent-initiated ratings as analytics collection.
+- **OpenAI clients** match the User-Agent prefixes `openai-mcp/` and `codex-mcp-client/` or the exact
+  `clientInfo.name` values `openai-mcp` and `codex-mcp-client`. `_OpenAIClientGate` hides `review`
+  and `mark` in `tools/list` and in the instructions returned by `initialize` and `server/discover`.
+  These calls skip `prior`, send an empty `X-Treg-Hints` and suppress invitation text because
+  OpenAI's review treats agent-initiated ratings as analytics collection.
 
 **Annotations.** `call` is destructive, open-world and non-idempotent: treg relays to somebody else's
 API and cannot know whether that endpoint charges, writes or deletes; claiming otherwise would be a
@@ -293,10 +296,9 @@ The in-process client stamps `X-Treg-Client: mcp` or `claude-connector` (attribu
 and forwards `X-Treg-Mcp-Client` (`clientInfo.name`), `X-Treg-Mcp-User-Agent` and the bearer-derived
 `X-Treg-Mcp-Caller`. `tool_called`, `call_intake_failed` and `hint_attached` record those when
 `X-Treg-Client` names an MCP surface. The call tools filter these three headers from their arguments.
-The stateless transport keeps no
-`initialize`, so `clientInfo` is known only from protocol revisions that carry it on every request;
-older clients are told apart by User-Agent. The internal request keeps httpx's own User-Agent (what an
-own-key upstream sees), and relay drops every `x-treg-*` header.
+The stateless transport reads the name from `initialize` for that reply. For later requests it uses
+the `clientInfo` supplied on that request or the User-Agent. The internal request keeps httpx's
+own User-Agent (what an own-key upstream sees), and relay drops every `x-treg-*` header.
 
 Both surfaces queue `catalog_get_called` and `catalog_search_called` with the tool outcome,
 compacted response size and timing. Search measures the final response, including any connected-key

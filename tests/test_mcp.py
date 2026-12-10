@@ -40,12 +40,13 @@ async def _rpc(client: AsyncClient, method: str, params=None, token: str | None 
     return r
 
 
-async def _modern_rpc(client: AsyncClient, method: str, params=None, token: str = "opaque-test-token"):
+async def _modern_rpc(client: AsyncClient, method: str, params=None, token: str = "opaque-test-token",
+                      *, client_name: str = "test"):
     body_params = dict(params or {})
     body_params["_meta"] = {
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientCapabilities": {},
-        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
+        "io.modelcontextprotocol/clientInfo": {"name": client_name, "version": "1"},
     }
     return await client.post("http://localhost/mcp/", json={
         "jsonrpc": "2.0", "id": 1, "method": method, "params": body_params,
@@ -134,6 +135,73 @@ async def test_openai_clients_get_no_review_tool_or_review_instruction(clients):
     assert "compare" not in names and "compare(" not in instructions
 
 
+@pytest.mark.parametrize(("client_name", "gated"), [
+    ("openai-mcp", True), ("codex-mcp-client", True),
+    ("openai-mcp ", False), ("codex-mcp-client-proxy", False),
+])
+async def test_client_info_controls_openai_mcp_gates(clients, monkeypatch, client_name, gated):
+    from starlette.datastructures import Headers
+    from starlette.responses import JSONResponse
+
+    from treg import api, mcp, mcp_skills
+    from treg.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "mcp_skills_enabled", True)
+    monkeypatch.setattr(settings, "mcp_prior_review_rate", 1)
+    prior_calls = []
+    monkeypatch.setattr(mcp, "_start_prior", lambda prior, token: prior_calls.append(prior.call_id))
+
+    forwarded_hints = []
+    endpoint = "tikhub.tiktok.video.comments"
+
+    async def internal_app(scope, receive, send):
+        if scope["path"] == f"/call/{endpoint}":
+            forwarded_hints.append(Headers(scope=scope).get("X-Treg-Hints"))
+            response = JSONResponse({"example": []}, headers={
+                "X-Treg-Hint": "review", "X-Treg-Call-Id": "call_example",
+            })
+            await response(scope, receive, send)
+        else:
+            await app(scope, receive, send)
+
+    monkeypatch.setattr(api, "app", internal_app)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = "undici"
+        init = await _rpc(c, "initialize", {
+            "protocolVersion": "2025-11-25", "capabilities": {},
+            "clientInfo": {"name": client_name, "version": "1"},
+        }, token)
+        async def modern(method, params=None):
+            return (await _modern_rpc(c, method, params, token, client_name=client_name)).json()
+
+        for handshake in (init.json(), await modern("server/discover")):
+            result = handshake["result"]
+            assert all((f"{tool}(" in result["instructions"]) is not gated for tool in ("review", "mark"))
+            assert (mcp_skills.EXTENSION_ID in result["capabilities"].get("extensions", {})) is not gated
+        listed = await modern("tools/list")
+        tools = {tool["name"]: tool for tool in listed["result"]["tools"]}
+        assert all((name in tools) is not gated for name in ("review", "mark"))
+        assert ("prior" in tools["call"]["inputSchema"]["properties"]) is not gated
+
+        skills = await modern("skills/list")
+        if gated:
+            assert skills["error"]["code"] == -32601
+        else:
+            assert skills["result"]["skills"]
+        called = await modern("tools/call", {"name": "call", "arguments": {
+            "endpoint_id": endpoint, "params": {"aweme_id": "7"},
+            "prior": {"call_id": "call_previous", "usefulness": "useful"},
+        }})
+
+    result = mcp_text_result("call", called)
+    assert result["status"] == 200
+    assert ("review(" in result.get("hint", "")) is not gated
+    assert forwarded_hints == ["" if gated else mcp._accepted_hints(token)]
+    assert prior_calls == ([] if gated else ["call_previous"])
+
+
 async def _tool_names(clients, token):
     async with mcp_session(clients) as c:
         await _rpc(c, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -208,6 +276,33 @@ async def test_call_media_returns_native_audio_with_structured_metadata(clients,
         assert result["structuredContent"]["endpoint_id"] == "fishaudio.tts.s2-1-pro"
     finally:
         get_settings.cache_clear()
+
+
+async def test_call_media_error_places_guidance_before_body(clients, monkeypatch):
+    from starlette.responses import JSONResponse
+
+    from treg import api
+
+    async def internal_app(scope, receive, send):
+        if scope["path"].startswith("/call/"):
+            response = JSONResponse({"detail": "provider overloaded"}, status_code=503)
+            await response(scope, receive, send)
+        else:
+            await app(scope, receive, send)
+
+    monkeypatch.setattr(api, "app", internal_app)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        response = await _rpc(c, "tools/call", {"name": "call_media", "arguments": {
+            "endpoint_id": "fishaudio.tts.s2-1-pro",
+            "body": {"text": "hello"},
+        }}, token)
+    payload = response.json()
+    text = mcp_text_result("call_media", payload)
+    structured = payload["result"]["structuredContent"]
+    for reply in (text, structured):
+        assert reply["whose_error"] == "provider"
+        assert list(reply)[-1] == "body"
 
 
 async def test_call_accepts_base64_multipart_uploads_and_resources_list_reads_the_result(
@@ -3258,8 +3353,11 @@ async def test_call_result_projection_schema_is_team_only():
     ({"User-Agent": "Claude-User"}, "", True),
     ({"User-Agent": "Claude-User/1.0"}, "", True),
     ({"User-Agent": "openai-mcp/1.0.0"}, "", True),
+    ({"User-Agent": "undici"}, "openai-mcp", True),
+    ({"User-Agent": "undici"}, "codex-mcp-client", False),
     ({"Origin": "https://claude.ai"}, "", True),
     ({}, "claude-ai", True),
+    ({}, "claude\x00-ai", False),
     ({"User-Agent": "claude-code/2.1.330"}, "claude-code", False),
     ({"User-Agent": "Cursor"}, "cursor", False),
     ({"User-Agent": "codex-mcp-client/0.160.1"}, "", False),
@@ -3269,6 +3367,14 @@ def test_is_hosted_chat_client_matches_bare_claude_user_and_chat_connectors(head
     from treg import mcp
 
     assert mcp._is_hosted_chat_client(headers, client_name) is expected
+
+
+def test_client_name_outside_request_context_returns_empty():
+    from mcp.server.mcpserver import Context
+
+    from treg import mcp
+
+    assert mcp._client_name(Context(mcp_server=mcp.mcp)) == ""
 
 
 def test_fit_recent_calls_trims_oldest_entries_to_fit_envelope_budget():

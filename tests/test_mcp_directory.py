@@ -70,6 +70,22 @@ async def _call_tool(client: AsyncClient, name: str, args: dict, token: str,
     return mcp_text_result(name, response.json())
 
 
+async def _checked_call_reply(client: AsyncClient, name: str, args: dict, token: str,
+                              *, path: str = "/mcp/v2/") -> dict:
+    import jsonschema
+
+    listed = await _rpc(client, "tools/list", token=token, path=path)
+    schema = next(tool["outputSchema"] for tool in listed.json()["result"]["tools"] if tool["name"] == name)
+    response = await _rpc(client, "tools/call", {"name": name, "arguments": args}, token, path=path)
+    payload = response.json()
+    text = mcp_text_result(name, payload)
+    structured = payload["result"]["structuredContent"]
+    for reply in (text, structured):
+        jsonschema.validate(reply, schema)
+        assert list(reply)[-1] == "body"
+    return text
+
+
 async def _modern_rpc(client: AsyncClient, method: str, params=None,
                       token: str = "opaque-test-token"):
     body_params = dict(params or {})
@@ -591,9 +607,9 @@ async def test_catalog_call_parameter_recovery_on_both_surfaces(clients, monkeyp
         raw_kwargs["json" if method == "POST" else "params"] = args["params"]
     raw = await clients.request(method, f"/call/{endpoint}", **raw_kwargs)
     async with paired_mcp_session() as client:
-        team = await _call_tool(client, "call", request, token, path="/mcp/")
-        directory = await _call_tool(client, "catalog_call_read" if method == "GET" else "catalog_call_write",
-                                     request, token)
+        team = await _checked_call_reply(client, "call", request, token, path="/mcp/")
+        directory = await _checked_call_reply(
+            client, "catalog_call_read" if method == "GET" else "catalog_call_write", request, token)
         catalog = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint}, token)
 
     assert raw.status_code == 400 and raw.headers["X-Treg-Error"]
@@ -1337,8 +1353,8 @@ async def test_call_result_guidance_matches_on_team_and_directory(
         token = clients.headers["X-Treg-Token"]
         try:
             async with paired_mcp_session() as client:
-                team = await _call_tool(client, "call", args, token, path="/mcp/")
-                directory = await _call_tool(client, f"catalog_call_{method}", args, token)
+                team = await _checked_call_reply(client, "call", args, token, path="/mcp/")
+                directory = await _checked_call_reply(client, f"catalog_call_{method}", args, token)
         finally:
             get_settings.cache_clear()
 

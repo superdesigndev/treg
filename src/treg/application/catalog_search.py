@@ -403,12 +403,9 @@ async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: 
     arm = search_experiment.arm_for(arm_key)
     lexical_ids, lexical_total = [ep["id"] for ep, _ in page.rows], page.total
 
-    # The cap is keyed by WHO the caller is; a token the search could not resolve (the tool reads
-    # the catalog without validating a per-team token, so any string reaches here) shares one
-    # bucket, or a caller rotating made-up tokens would have a fresh cap per search. A surface that
-    # knows the caller's address (`client_ip`, the open HTTP route) keys the unresolved by it
-    # instead, so one script cannot spend every signed-out caller's judge.
-    unresolved = f"ip:{client_ip}" if client_ip else UNRESOLVED
+    # Unresolved callers are capped by address when available and share a fallback bucket
+    # otherwise. Rotating an unrecognized token does not give a caller a fresh cap.
+    unresolved = f"ip:{client_ip}" if client_ip and client_ip != "?" else UNRESOLVED
     if mode == "v2" and not await _judge_cap(identity or unresolved):
         # past the cap no judge runs for this caller this hour, whichever arm: the lexical page,
         # recorded as such (a search is not metered; this is the bound on what one can spend)

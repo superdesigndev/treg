@@ -251,11 +251,11 @@ identical pages contribute nothing.
   always means something, so `decide` is asked for `keyword` and the lexical page is served
   (`keyword:not_task`). An abstaining judge or a failed answer also serves the lexical page.
 - **Per-caller cap.** Search is unmetered, so `search_judge_max_per_caller_hour` (a `ratestore`
-  window) is the only bound on an agent looping on the judge. It is keyed by team and email; an
-  unresolved MCP caller shares one bucket (the tool reads the catalog without validating a token,
-  so a made-up token would otherwise be a fresh cap), and on the HTTP route an unresolved caller is
-  keyed by address (`ip:<address>`). Past the cap the lexical page is served as
-  `keyword:rate_limited`.
+  window) bounds the semantic search path. It is keyed by team and email when resolved, and by
+  address (`ip:<address>`) for unresolved MCP and HTTP callers when an address is available.
+  Unresolved callers without an address share a fallback bucket. The cap runs before semantic
+  recall, which may embed the query remotely to build the candidate list for the judge cache key.
+  Past the cap the lexical page is served as `keyword:rate_limited`.
 
 A recently-added search (`added_within_days`, `sort=newest`) bypasses the experiment entirely: no
 judge, no record.
