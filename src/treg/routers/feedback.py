@@ -50,8 +50,6 @@ async def submit_feedback(body: FeedbackIn, caller: Caller = Depends(require_mem
         )
     except feedback_app.FeedbackRateLimited:
         raise HTTPException(429, "Too many feedback reports. Try again later.") from None
-    except feedback_app.SponsoredCallNamed as exc:
-        raise HTTPException(400, exc.message) from None
     return {"feedback_id": feedback_id, "status": "received"}
 
 

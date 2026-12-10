@@ -37,17 +37,14 @@ class SponsoredCallNamed(Exception):
 
 SPONSORED_NOT_REVIEWABLE = (f"Sponsored calls (call ids starting {SPONSORED_CALL_PREFIX}) cannot be "
                             "reviewed or marked: treg keeps no record of them.")
-SPONSORED_NOT_REFERABLE = (f"Sponsored calls (call ids starting {SPONSORED_CALL_PREFIX}) cannot be "
-                           "named in call_ids: treg keeps no record of them. Describe the call in "
-                           "the message instead.")
 
 
 async def submit(
     *, org_id: int, user_email: str, category: FeedbackCategory, message: str,
     call_ids: list[str], endpoint_id: str | None, pinned_tags: dict | None = None,
 ) -> int:
-    if any(is_sponsored_call_id(ref) for ref in call_ids):
-        raise SponsoredCallNamed(SPONSORED_NOT_REFERABLE)
+    # A sponsored call is kept nowhere, so its id is stored as named and never looked up.
+    lookup = [ref for ref in call_ids if not is_sponsored_call_id(ref)]
     async with session_maker() as db:
         await ratestore.sweep(db, RATE_NAMESPACE)
         if not await ratestore.rate_check(
@@ -58,19 +55,19 @@ async def submit(
         # Only look inside this team. Missing audit rows and delayed reports remain reportable;
         # unknown references never grant access or count as verified attribution.
         verified: set[str] = set()
-        if call_ids:
+        if lookup:
             # A pinned reporter verifies only against its own pin's rows, like every other read.
             verified.update((await db.execute(select(CallRecord.call_ref).where(
-                CallRecord.org_id == org_id, CallRecord.call_ref.in_(call_ids),
+                CallRecord.org_id == org_id, CallRecord.call_ref.in_(lookup),
                 *pinned_tag_predicates(CallRecord.tags, pinned_tags),
             ))).scalars())
             # A charge still queued, read before the ledger so a fold in between cannot hide it.
             verified.update((await db.execute(select(CallCharge.call_id).where(
-                CallCharge.org_id == org_id, CallCharge.call_id.in_(call_ids),
+                CallCharge.org_id == org_id, CallCharge.call_id.in_(lookup),
                 *pinned_tag_predicates(CallCharge.meta["tags"], pinned_tags),
             ))).scalars())
             verified.update((await db.execute(select(LedgerEntry.call_id).where(
-                LedgerEntry.org_id == org_id, LedgerEntry.call_id.in_(call_ids),
+                LedgerEntry.org_id == org_id, LedgerEntry.call_id.in_(lookup),
                 # The reserve entry carries `meta.tags`, or for an allowance call its settle
                 # entry, so a pinned reporter matches on them.
                 *([LedgerEntry.kind.in_(("reserve", "settle")),

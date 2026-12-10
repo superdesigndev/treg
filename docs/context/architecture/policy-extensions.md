@@ -198,6 +198,7 @@ differences, and the paid path is untouched:
   `execute_call`'s `finally`, so success, an upstream error, a timeout, an exception and cancellation
   all finish the grant once.
 - The call id is `sf1_` and 32 hex digits (`ids.new_sponsored_call_id`). Nothing is kept under it, so
-  `/reviews`, `/marks`, `/feedback` and the MCP `review` and `mark` tools refuse an `sf1_` id with a 400
-  that says so, before any database read. The call event is written as for any call, with `funding`
+  `/reviews`, `/marks` and the MCP `review` and `mark` tools refuse an `sf1_` id with a 400 that says
+  so, before any database read. `/feedback` accepts one in `call_ids` and keeps it unverified, without
+  looking it up. The call event is written as for any call, with `funding`
   `sponsored` and `key_slot` in its `input_meta`.

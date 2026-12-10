@@ -27,7 +27,7 @@ from treg.application.call.types import CallerSnapshot
 from treg.config import PRIMARY_SLOT, get_settings
 from treg.domain.identity.access import Caller, require_member
 from treg.infra.db import _engines, session_maker
-from treg.models import CallRecord, Hold, IdempotentCall, LedgerEntry, Membership, Org, User
+from treg.models import CallRecord, Feedback, Hold, IdempotentCall, LedgerEntry, Membership, Org, User
 from treg.routers.call import run_sponsored_call
 
 from test_call_events import _flushed, events_on  # noqa: F401 - fixture reuse
@@ -415,7 +415,6 @@ SF = "sf1_" + "a" * 32
 @pytest.mark.parametrize(("path", "body"), [
     ("/reviews", {"call_id": SF, "usefulness": "useful"}),
     ("/marks", {"call_id": SF, "basis": "bounced", "items": [{"verdict": "wrong"}]}),
-    ("/feedback", {"category": "quality", "message": "odd answer", "call_ids": [SF]}),
 ])
 async def test_a_sponsored_call_cannot_be_reviewed(clients, path, body):
     with _statements() as reads:
@@ -423,6 +422,23 @@ async def test_a_sponsored_call_cannot_be_reviewed(clients, path, body):
     assert r.status_code == 400, r.text
     assert "Sponsored calls (call ids starting sf1_)" in r.json()["detail"]
     assert not [s for s in reads if "callrecord" in s or "ratestore" in s or "ephemeral" in s]
+
+
+async def test_feedback_keeps_a_sponsored_call_id_without_looking_it_up(clients, platform_on):
+    paid = (await clients.get(f"/call/{EP}", params=QUERY)).headers["X-Treg-Call-Id"]
+    await audit.drain()
+    with _statements() as reads:
+        alone = await clients.post("/feedback", json={"category": "quality", "message": "odd", "call_ids": [SF]})
+    assert alone.status_code == 201, alone.text
+    assert not [s for s in reads if "callrecord" in s or "callcharge" in s or "ledgerentry" in s]
+    mixed = await clients.post("/feedback", json={"category": "quality", "message": "odd",
+                                                  "call_ids": [SF, paid, "f" * 32]})
+    assert mixed.status_code == 201, mixed.text
+    async with session_maker() as db:
+        rows = {row.id: row for row in (await db.execute(select(Feedback))).scalars()}
+    first, second = rows[alone.json()["feedback_id"]], rows[mixed.json()["feedback_id"]]
+    assert (first.call_ids, first.verified_call_ids) == ([SF], [])
+    assert (second.call_ids, second.verified_call_ids) == ([SF, paid, "f" * 32], [paid])
 
 
 async def test_mcp_refuses_a_sponsored_call_without_asking_the_api(monkeypatch):
