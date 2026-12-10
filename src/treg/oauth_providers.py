@@ -3872,14 +3872,15 @@ DATALEGION = OAuthProvider(
                  "Open API Keys in the dashboard, create a key and copy it."),
     setup_note=(
         "One credit is one record returned; a lookup or search that finds nothing is free, and so "
-        "are counts and the clean, validate and hash helpers. The fields and the price per credit "
-        "come from the products the team bought (Base or Premium, with or without contact data)."
+        "are the clean, validate and hash helpers. Data Legion issues one key per product, and a "
+        "key answers only its own product's tools: your key serves the products your team bought."
     ),
     auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
     category="Enrichment",
     summary=(
-        "Enrich a person or company, search people and companies by filters, SQL or a "
-        "plain-English description, count a search for free, and clean, validate or hash identifiers."
+        "Enrich a person or company, find a person's mobile, work email or personal email, search "
+        "people and companies by filters, SQL or a plain-English description, and clean, validate "
+        "or hash identifiers."
     ),
     base_url="https://api.datalegion.ai",
     docs_url="https://www.datalegion.ai/docs/introduction",

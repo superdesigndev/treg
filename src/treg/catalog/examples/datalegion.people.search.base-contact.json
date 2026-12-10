@@ -1,0 +1,181 @@
+{
+  "matches": [
+    {
+      "person": {
+        "legion_id": "sandbox_person_001",
+        "full_name": "jane sandbox",
+        "first_name": "jane",
+        "middle_name": "marie",
+        "middle_initial": "m",
+        "last_name": "sandbox",
+        "last_initial": "s",
+        "suffix": "jr",
+        "prefix": "ms",
+        "sex": "female",
+        "headline": {
+          "cleaned": "senior software engineer at sandbox corp"
+        },
+        "summary": {
+          "cleaned": "experienced engineer building developer tools."
+        },
+        "birth_date": "1990-01-10",
+        "birth_year": 1990,
+        "birth_month": 1,
+        "birth_day": 10,
+        "age": 35,
+        "job_title": "senior software engineer",
+        "company_legion_id": "sandbox_company_001",
+        "company_name": "sandbox corp",
+        "company_domain": "sandboxcorp.example.com",
+        "company_industry": "software development",
+        "company_size": "51-200",
+        "company_linkedin_url": "https://linkedin.com/company/sandboxcorp",
+        "company_linkedin_id": "98765432",
+        "work_email": "jane.sandbox@example.com",
+        "mobile_phone": "+15555550100",
+        "linkedin_url": "https://linkedin.com/in/janesandbox",
+        "linkedin_id": "123456789",
+        "city": "san francisco",
+        "state": "california",
+        "state_code": "US-CA",
+        "country": "united states",
+        "country_code": "US",
+        "phones": [
+          {
+            "type": "mobile",
+            "number": "+15555550100",
+            "current": true
+          },
+          {
+            "type": "landline",
+            "number": "+15555550101",
+            "current": true
+          }
+        ],
+        "emails": [
+          {
+            "address": "jane.sandbox@example.com",
+            "type": "professional",
+            "current": true
+          },
+          {
+            "address": "jane.s@personal-example.com",
+            "type": "personal",
+            "current": true
+          }
+        ],
+        "locations": [
+          {
+            "street_address": "100 main st",
+            "address_line_2": "suite 200",
+            "city": "san francisco",
+            "state": "california",
+            "state_code": "US-CA",
+            "country": "united states",
+            "country_code": "US",
+            "continent": "north america",
+            "continent_code": "NA",
+            "postal_code": "94105",
+            "postal_code_4": "1000",
+            "current": true
+          }
+        ],
+        "experience": [
+          {
+            "title": {
+              "cleaned": "senior software engineer"
+            },
+            "organization": {
+              "legion_id": "sandbox_company_001",
+              "name": {
+                "cleaned": "sandbox corp"
+              },
+              "website": "sandboxcorp.example.com",
+              "linkedin_url": "https://linkedin.com/company/sandboxcorp",
+              "linkedin_id": "98765432",
+              "industry": "software development",
+              "size": "51-200"
+            },
+            "start_date": "2021-03",
+            "end_date": null,
+            "current": true,
+            "tenure_months": 66,
+            "description": {
+              "cleaned": "senior software engineer at sandbox corp"
+            }
+          },
+          {
+            "title": {
+              "cleaned": "software engineer"
+            },
+            "organization": {
+              "legion_id": "sandbox_company_previousinc",
+              "name": {
+                "cleaned": "previous inc"
+              },
+              "website": "previousinc.example.com",
+              "linkedin_url": "https://linkedin.com/company/previousinc",
+              "linkedin_id": "10011000",
+              "industry": "it services and it consulting",
+              "size": "201-500"
+            },
+            "start_date": "2017-06",
+            "end_date": "2021-02",
+            "current": false,
+            "tenure_months": 44,
+            "description": {
+              "cleaned": "software engineer at previous inc"
+            }
+          }
+        ],
+        "education": [
+          {
+            "organization": {
+              "name": {
+                "cleaned": "stanford university"
+              },
+              "website": "stanforduniversity.example.edu",
+              "linkedin_url": "https://linkedin.com/school/stanforduniversity"
+            },
+            "degree": {
+              "cleaned": "bachelor of science"
+            },
+            "field_of_study": {
+              "cleaned": "computer science"
+            },
+            "start_date": "2008",
+            "end_date": "2012",
+            "current": false
+          }
+        ],
+        "skills": [
+          {},
+          {},
+          "… 1 more item(s) truncated"
+        ],
+        "languages": [
+          {}
+        ],
+        "socials": [
+          {
+            "network": "linkedin",
+            "url": "https://linkedin.com/in/janesandbox",
+            "username": "janesandbox",
+            "id": "700000000",
+            "current": true
+          },
+          {
+            "network": "github",
+            "url": "https://github.com/janesandbox",
+            "username": "janesandbox",
+            "id": "700000001",
+            "current": true
+          }
+        ],
+        "build_version": "sandbox"
+      }
+    }
+  ],
+  "total": 8492,
+  "next_cursor": "NP7qZJ7RpNnFAvtpSvcgB_EQBUBozmGiTLEERZ5gyo8ZZXz7ihwDq3eMSgGyoGPmmmSlPkdQfKGOy9R00hGfeHCCfv4t1FHoGD8oWyqjptkB8M2IUAPcAPMqtC-TNrAcrf3a1qURWeduDhPGViEp_Vo4vVQZy9AiCCNkuJ6xInNGPeKErGQM4RmcvnQq1Day1LDS8oqWPrTJEeDCgg_pOkFyMQ3NwY_zz66C2b5UMpKXI4xqvHSsBQ8xc25QaILs80yLu0ZRGiDcxSZxcVGhBAQ4oEXe-2Ktw0rL6U1gJ1qtZ2OqNptsFvtsYYy2U-qVMIzBrMWD8UB2pdlIOvU5YA-kZ_rJqR3JJ0J0MbCdYKA84xLZhZbvDrXhcxI"
+}
