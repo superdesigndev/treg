@@ -2074,6 +2074,35 @@ FISHAUDIO = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+MURF = OAuthProvider(
+    service="murf",
+    display_name="Murf",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Murf API key",
+    token_header="api-key",
+    token_format="{secret}",
+    setup_url="https://murf.ai/api/docs/introduction/quickstart",
+    setup_action_label="Get your Murf API key",
+    setup_steps=(
+        "Sign up at Murf and open the API quickstart.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Listing voices is free. Falcon speech is billed per character and Finch transcription per second of audio.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Stream Falcon 2.1 speech from text and transcribe recordings with Finch.",
+    base_url="https://api.murf.ai",
+    catalog_targets=(
+        CatalogTarget(host="us-east.api.murf.ai", base_url="https://us-east.api.murf.ai"),
+        CatalogTarget(host="in.api.murf.ai", base_url="https://in.api.murf.ai"),
+    ),
+    docs_url="https://murf.ai/api/docs/introduction/overview",
+    probe_path="/v1/speech/voices?model=falcon-2.1",
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -4886,7 +4915,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
-        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
+        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO, MURF,
         OPENROUTER,
         TYPESAFE,
         REPLICATE,
