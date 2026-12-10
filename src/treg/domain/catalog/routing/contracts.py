@@ -14,7 +14,7 @@ from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 
 from ... import plugins
 from .. import outcome
-from ..params import takes_list
+from ..params import takes_list, wire
 from ..schema.v2 import is_v2
 from . import paths as P
 from . import row_filters
@@ -308,20 +308,23 @@ class Adapter:
             if target.startswith("pathParams."):
                 # `/v1/email-verifier/{email}`: the call path fills placeholders from the query
                 # (`_marketplace_upstream` consumes them), so a path param travels as a query value.
-                query[target.split(".", 1)[1]] = str(v)
+                query[target.split(".", 1)[1]] = wire(v)
                 continue
-            P.set_path(doc, target, v if target.startswith("body.") else str(v))
+            P.set_path(doc, target, v if target.startswith("body.") else wire(v))
         # Expressions run AFTER the plain map so they can reshape a mapped value (`list(domain)`).
         for target, expr in (self.in_expr or {}).items():
             v = P.evaluate(expr, identity)
             if v is None:
                 continue
             if target.startswith("pathParams."):
-                query[target.split(".", 1)[1]] = str(v)
+                query[target.split(".", 1)[1]] = wire(v)
             else:
-                P.set_path(doc, target, v if target.startswith("body.") else str(v))
+                P.set_path(doc, target, v if target.startswith("body.") else wire(v))
         for target, v in (self.const or {}).items():
-            P.set_path(doc, target, v)
+            if target.startswith("pathParams."):
+                query[target.split(".", 1)[1]] = wire(v)
+            else:
+                P.set_path(doc, target, v if target.startswith("body.") else wire(v))
         return query, ([body] if self.body_array else body)
 
     def from_upstream(self, provider_body: Any) -> dict[str, Any]:

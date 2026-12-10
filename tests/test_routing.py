@@ -910,10 +910,26 @@ def test_every_routed_adapter_request_meets_its_childs_declarations():
                 if supplied is None:
                     continue
                 query, body = adapter.to_upstream(identity, variant)
+                if non_str := {k: type(v).__name__ for k, v in query.items() if not isinstance(k, str) or not isinstance(v, str)}:
+                    refused[(endpoint_id, capability, variant)] = f"non-string query values: {non_str}"
+                    continue
                 if why := (call_resolve._query_refusal(ep, call_resolve.QueryValues(tuple(query.items())))
                            or call_resolve._body_refusal(ep, call_route._child_body(ep, body))):
                     refused[(endpoint_id, capability, variant)] = why
     assert refused == {}, refused
+
+
+def test_adapter_const_query_values_use_wire_text():
+    cat = catalog_store.load()
+    q_work, _ = cat.adapters["contactout.people.contact.work"].to_upstream(
+        {"linkedin_url": "https://www.linkedin.com/in/alex-smith"}, ("linkedin_url",))
+    assert q_work["include_phone"] == "false" and type(q_work["include_phone"]) is str
+    q_phone, _ = cat.adapters["contactout.people.contact.phone"].to_upstream(
+        {"linkedin_url": "https://www.linkedin.com/in/alex-smith"}, ("linkedin_url",))
+    assert q_phone["include_phone"] == "true" and type(q_phone["include_phone"]) is str
+    q_verify, _ = cat.adapters["orbisearch.people.email.verify"].to_upstream(
+        {"email": "alex@stripe.com"}, ("email",))
+    assert q_verify["timeout"] == "20" and type(q_verify["timeout"]) is str
 
 
 async def test_a_ceiling_is_judged_on_the_adapted_request_not_the_plan_upper_bound(clients, monkeypatch):
