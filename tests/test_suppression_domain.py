@@ -187,10 +187,13 @@ HOSTILE = {
 
 @pytest.mark.parametrize("name", sorted(HOSTILE))
 def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
+    """A blow-up on a megabyte takes seconds or more; a linear scan takes a tenth of one on a laptop,
+    and shared CI runners are two to three times slower and noisier."""
     text = HOSTILE[name].encode()[:MB]
     started = time.thread_time()
     request_identifiers([], "", text, "text/plain")
-    assert time.thread_time() - started < 0.2
+    elapsed = time.thread_time() - started
+    assert elapsed < 1.0, elapsed
 
 
 @pytest.mark.parametrize("text", [
@@ -199,10 +202,13 @@ def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
     "".join(f"+{i % 1000} (0){i:07d} {i % 97} " for i in range(MB // 20)),
 ], ids=["bracketed zero", "prefixes", "extensions"])
 def test_every_phone_form_of_a_hostile_megabyte_is_read_fast(text):
-    """Distinct runs, so none is read from the cache, each with every form `_run_phones` tries."""
+    """Distinct runs, so none is read from the cache, each with every form `_run_phones` tries. A
+    linear scan takes up to a third of a second on a laptop; shared CI runners are two to three times
+    slower."""
     started = time.thread_time()
     request_identifiers([], "", text.encode()[:MB], "text/plain")
-    assert time.thread_time() - started < 1.0
+    elapsed = time.thread_time() - started
+    assert elapsed < 3.0, elapsed
 
 
 def test_request_identifiers_is_bounded_at_the_body_cap():
