@@ -17,6 +17,7 @@ from ..domain.identity.access import Caller, require_member, require_superadmin
 from ..feedback_contract import FeedbackCategory, MarkBasis, MarkVerdict, ReviewUsefulness
 from ..infra.db import get_admin_session, get_session
 from . import view
+from .responses import feedback as F
 from .views import account as account_views
 
 app = APIRouter()
@@ -41,7 +42,7 @@ class FeedbackIn(BaseModel):
         return list(dict.fromkeys(values))
 
 
-@app.post("/feedback", status_code=201)
+@app.post("/feedback", status_code=201, response_model=F.FeedbackReceived)
 async def submit_feedback(body: FeedbackIn, caller: Caller = Depends(require_member)) -> dict:
     try:
         feedback_id = await feedback_app.submit(
@@ -53,7 +54,7 @@ async def submit_feedback(body: FeedbackIn, caller: Caller = Depends(require_mem
     return {"feedback_id": feedback_id, "status": "received"}
 
 
-@app.get("/feedback/{feedback_id}")
+@app.get("/feedback/{feedback_id}", response_model=F.FeedbackView)
 async def get_feedback(
     feedback_id: int, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
@@ -105,7 +106,7 @@ class ReviewIn(BaseModel):
     basis: MarkBasis = "impression"
 
 
-@app.post("/reviews", status_code=201)
+@app.post("/reviews", status_code=201, response_model=F.ReviewReceived, response_model_exclude_unset=True)
 async def submit_review(
     body: ReviewIn, request: Request, response: Response,
     caller: Caller = Depends(require_member),
@@ -162,7 +163,7 @@ class MarkIn(BaseModel):
         return self
 
 
-@app.post("/marks", status_code=201)
+@app.post("/marks", status_code=201, response_model=F.MarkReceived)
 async def submit_mark(
     body: MarkIn, request: Request, response: Response,
     caller: Caller = Depends(require_member),

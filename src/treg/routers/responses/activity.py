@@ -1,0 +1,190 @@
+"""A team's call and run history: `/calls`, `/calls/{call_ref}`, `/calls/{call_id}/result`,
+`/runs` and the merged `/activity` feed."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+
+class AsyncTaskView(BaseModel):
+    """What happened to a metered async submission after it was reserved."""
+
+    status: str
+    task_id: str | None
+    reserved_micro: int
+    settled_micro: int | None
+    created_at: str | None
+    completed_at: str | None
+    error: str | None
+    result_url: str | None
+    fetch_command: str | None
+    ttl_note: str | None
+
+
+class CallRow(BaseModel):
+    """One audited call. Analytics, not an invoice: rows can be shed under load."""
+
+    id: int
+    user_email: str | None
+    tool_name: str | None
+    method: str | None
+    path: str | None
+    status_code: int
+    kind: str | None
+    client: str | None
+    api_key_id: int | None
+    api_key_name: str | None
+    api_key_prefix: str | None
+    endpoint_id: str | None
+    provider: str | None
+    credential_tier: str | None
+    cached: bool | None
+    has_result: bool
+    cost_estimated_micro: int | None
+    cost_observed_micro: int | None
+    cost_charged_micro: int | None
+    duration_ms: int | None
+    response_bytes: int | None
+    params_hash: str | None
+    refused_by: str | None
+    call_ref: str | None
+    budget_dim: str | None
+    budget_val: str | None
+    tags: dict[str, Any] | None
+    created_at: str
+    async_task: AsyncTaskView | None
+
+
+class RunRow(BaseModel):
+    """One CLI run: `where` is "server" (id `s…`) or "local" (id `l…`, a local run's grant)."""
+
+    id: str
+    user_email: str | None
+    tool: str | None
+    argv: Any
+    exit_code: int | None
+    duration_ms: int | None
+    where: str
+    client: str | None
+    api_key_id: int | None
+    api_key_name: str | None
+    api_key_prefix: str | None
+    created_at: str
+
+
+class ActivityCallRow(CallRow):
+    source: str
+
+
+class ActivityRunRow(RunRow):
+    source: str
+
+
+class ActivityFeed(BaseModel):
+    rows: list[ActivityCallRow | ActivityRunRow]
+    next: str | None
+
+
+class CallView(BaseModel):
+    id: int
+    call_ref: str | None
+    user_email: str | None
+    tool_name: str | None
+    method: str | None
+    path: str | None
+    status_code: int
+    kind: str | None
+    client: str | None
+    api_key_id: int | None
+    api_key_name: str | None
+    api_key_prefix: str | None
+    endpoint_id: str | None
+    provider: str | None
+    credential_tier: str | None
+    cost_estimated_micro: int | None
+    cost_observed_micro: int | None
+    cost_charged_micro: int | None
+    duration_ms: int | None
+    response_bytes: int | None
+    refused_by: str | None
+    budget_dim: str | None
+    budget_val: str | None
+    tags: dict[str, Any] | None
+    created_at: str | None
+
+
+class LedgerLine(BaseModel):
+    kind: str
+    amount_micro: int
+    endpoint_id: str | None
+    created_at: str | None
+
+
+class CallLookup(BaseModel):
+    """One call by its call ref: the audit row (null when shed), its async task and the ledger's
+    durable view of the same reference."""
+
+    call: CallView | None
+    async_task: AsyncTaskView | None
+    ledger: list[LedgerLine]
+    charged_micro: int
+
+
+class StoredRequest(BaseModel):
+    """The vendor-facing request before credential injection, as the archive recorded it."""
+
+    model_config = ConfigDict(extra="allow")
+
+    method: str | None = None
+    url: str | None = None
+    body_text: str | None = None
+    body_omitted: dict[str, Any] | None = None
+
+
+class StoredResponse(BaseModel):
+    """The archived answer: `body_text` is the provider's answer as text, relayed as stored."""
+
+    model_config = ConfigDict(extra="allow")
+
+    status_code: int | None = None
+    media_type: str | None = None
+    size_bytes: int | None = None
+    fetched_at: str | None = None
+    origin: str | None = None
+    version: int | None = None
+    body_text: str | None = None
+    offset: int | None = None
+    total_chars: int | None = None
+    next_offset: int | None = None
+
+
+class ChildCall(BaseModel):
+    id: int
+    call_ref: str | None
+    endpoint_id: str | None
+    provider: str | None
+    status_code: int
+    has_result: bool
+
+
+class CallResult(BaseModel):
+    """What one call asked and what came back, from the archive. `stored` false with a `note`
+    when there is no copy; a routed call lists its `children`."""
+
+    id: int
+    call_ref: str | None
+    endpoint_id: str | None
+    provider: str | None
+    credential_tier: str | None
+    method: str | None
+    path: str | None
+    status_code: int
+    cached: bool | None
+    created_at: str | None
+    stored: bool
+    note: str | None
+    request: StoredRequest | None
+    response: StoredResponse | None
+    children: list[ChildCall] | None = None

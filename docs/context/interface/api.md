@@ -46,6 +46,24 @@ sources:
   - src/treg/routers/api_keys.py
   - src/treg/routers/resources.py
   - src/treg/routers/referrals.py
+  - src/treg/routers/responses/__init__.py
+  - src/treg/routers/responses/activity.py
+  - src/treg/routers/responses/admin.py
+  - src/treg/routers/responses/api_keys.py
+  - src/treg/routers/responses/auth.py
+  - src/treg/routers/responses/billing.py
+  - src/treg/routers/responses/catalog.py
+  - src/treg/routers/responses/connections.py
+  - src/treg/routers/responses/enterprise_sso.py
+  - src/treg/routers/responses/feedback.py
+  - src/treg/routers/responses/hub.py
+  - src/treg/routers/responses/local_runs.py
+  - src/treg/routers/responses/meta.py
+  - src/treg/routers/responses/onboard.py
+  - src/treg/routers/responses/orgs.py
+  - src/treg/routers/responses/referrals.py
+  - src/treg/routers/responses/resources.py
+  - tests/test_openapi_schemas.py
   - src/treg/routers/signup_cookies.py
   - src/treg/routers/view.py
   - src/treg/application/view_context.py
@@ -75,6 +93,13 @@ related:
 The route table, request and response models live in the running server's OpenAPI (`/openapi.json`,
 rendered at `/docs`; FastAPI's console is at `/docs/api`). This fragment keeps only the contracts
 and guards the schema cannot show. CLI usage is in `USAGE.md`.
+
+Every JSON route declares a response model from `src/treg/routers/responses/`, so the OpenAPI
+document carries a typed schema SDK generators can use. The routes that answer something treg
+does not shape (the `/call/` relay, `/tasks/{call_id}`, `POST /hub/run`, redirects, pages, streams)
+stay untyped, and `tests/test_openapi_schemas.py` lists each with its reason. A key a route only
+sometimes returns is an optional field on a route with `response_model_exclude_unset=True`, so
+absent keys stay absent on the wire.
 
 ## Composition
 

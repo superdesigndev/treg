@@ -24,6 +24,7 @@ from . import view
 from .views import account as account_views
 from .views import catalog as catalog_views
 from .views import toon
+from .responses import catalog as R
 
 
 app = APIRouter()
@@ -94,14 +95,14 @@ def _endpoint_observation_reader(request: Request) -> endpoint_stats.EndpointObs
     return request.app.state.endpoint_observation_reader
 
 
-@app.get("/catalog/platforms")
+@app.get("/catalog/platforms", response_model=R.CatalogPlatforms, response_model_exclude_unset=True)
 async def catalog_platforms() -> dict:
     """Open: the platform shelves of the endpoint catalog, busiest first, and the display name of
     every vendor on them (the /search page's pile is one tile per vendor)."""
     return _platforms_payload()
 
 
-@app.get("/catalog/platforms/{slug}")
+@app.get("/catalog/platforms/{slug}", response_model=R.CatalogPlatform, response_model_exclude_unset=True)
 async def catalog_platform(slug: str, include_hidden: int = 0,
                            observations: endpoint_stats.EndpointObservationReader | None = Depends(
                                _endpoint_observation_reader)) -> dict:
@@ -187,7 +188,7 @@ def _mark_compared(domains: list[dict], slug: str, cat) -> list[dict]:
     return domains
 
 
-@app.get("/catalog/providers/{service}")
+@app.get("/catalog/providers/{service}", response_model=R.CatalogProvider, response_model_exclude_unset=True)
 async def catalog_provider(service: str) -> dict:
     """Open: every tool one provider serves, filed by platform. A tool that is one of several
     providers doing the same capability on its platform (`Catalog.compared`) carries `compare`: the capability, its
@@ -338,7 +339,7 @@ def _wallet(ep: dict) -> dict:
     return {"wallet": view} if view is not None else {}
 
 
-@app.get("/catalog/search")
+@app.get("/catalog/search", response_model=R.CatalogSearch, response_model_exclude_unset=True)
 async def catalog_search(request: Request, q: str = "", limit: int = 25,
                          added_within_days: int | None = None, sort: str = "", engine: str = "",
                          observations: endpoint_stats.EndpointObservationReader = Depends(
@@ -647,7 +648,7 @@ def _sibling_hint(top: dict) -> str:
     return f"treg catalog get {top['id']}   # {how}"
 
 
-@app.get("/catalog/endpoints/{endpoint_id}")
+@app.get("/catalog/endpoints/{endpoint_id}", response_model=R.CatalogEndpointAnswer, response_model_exclude_unset=True)
 async def catalog_endpoint(
     request: Request,
     response: Response,

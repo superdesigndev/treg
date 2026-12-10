@@ -76,6 +76,7 @@ from .auth_helpers import require_managed_cli, trusted_public_base
 from .signup_cookies import REFERRAL_COOKIE, _client_country, _forget_affiliate, _take_affiliate_click, _take_partner_code
 from .views import account as account_views
 from .views import toon
+from .responses import orgs as R
 
 
 _day_start_utc = usage_policy._day_start_utc
@@ -438,7 +439,7 @@ app = APIRouter()
 signup_router = app
 
 
-@app.post("/orgs")
+@app.post("/orgs", response_model=R.TeamCredential)
 async def create_org(
     body: OrgIn, request: Request, response: Response,
     user: User = Depends(require_identity),
@@ -480,7 +481,7 @@ async def _visible_orgs(user_id: int, x_treg_token: str, x_treg_org: str, treg_s
     return orgs if sso_org_id is None else [org for org in orgs if org["org_id"] == sso_org_id]
 
 
-@app.get("/orgs")
+@app.get("/orgs", response_model=list[R.OrgEntry])
 async def list_orgs(
     user: User = Depends(require_identity),
     x_treg_token: str = Header(default=""),
@@ -494,7 +495,7 @@ async def list_orgs(
     return orgs
 
 
-@app.get("/home")
+@app.get("/home", response_model=R.Home, response_model_exclude_unset=True)
 async def home(
     request: Request,
     x_treg_token: str = Header(default=""),
@@ -535,7 +536,7 @@ app = APIRouter()
 invite_entry_router = app
 
 
-@app.post("/orgs/{org_id}/invites")
+@app.post("/orgs/{org_id}/invites", response_model=R.InviteCreated)
 async def create_invite(
     org_id: int, body: InviteIn, request: Request,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -594,7 +595,7 @@ async def create_invite(
             "expires_at": expires_at.isoformat()}  # email_token deliberately NOT returned (inbox-only)
 
 
-@app.post("/invites/accept")
+@app.post("/invites/accept", response_model=R.TeamCredential)
 async def accept_invite(
     body: AcceptIn, request: Request, response: Response, user: User = Depends(require_person),
     db: AsyncSession = Depends(get_session),
@@ -656,7 +657,7 @@ async def _join_invited_team(
     return {"org": org.slug, "org_id": org.id, "name": org.name, "role": invite.role, "token": token}
 
 
-@app.get("/invites/mine")
+@app.get("/invites/mine", response_model=list[R.MyInvite])
 async def my_invites(
     user: User = Depends(require_identity), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -711,7 +712,7 @@ app = APIRouter()
 invite_management_router = app
 
 
-@app.post("/invites/{invite_id}/accept")
+@app.post("/invites/{invite_id}/accept", response_model=R.TeamCredential)
 async def accept_my_invite(
     invite_id: int, request: Request, response: Response, user: User = Depends(require_person),
     db: AsyncSession = Depends(get_session),
@@ -721,7 +722,7 @@ async def accept_my_invite(
     return await _join_invited_team(db, response, await db.get(Invite, invite_id), user)
 
 
-@app.get("/orgs/{org_id}/invites")
+@app.get("/orgs/{org_id}/invites", response_model=list[R.PendingInvite])
 async def list_invites(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -741,7 +742,7 @@ async def list_invites(
     ]
 
 
-@app.delete("/orgs/{org_id}/invites/{invite_id}")
+@app.delete("/orgs/{org_id}/invites/{invite_id}", response_model=R.InviteRevoked)
 async def revoke_invite(
     org_id: int, invite_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -758,7 +759,7 @@ app = APIRouter()
 member_list_router = app
 
 
-@app.get("/orgs/{org_id}/members")
+@app.get("/orgs/{org_id}/members", response_model=list[R.MemberView])
 async def list_members(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -791,7 +792,7 @@ async def list_members(
     return out
 
 
-@app.get("/orgs/{org_id}/admins")
+@app.get("/orgs/{org_id}/admins", response_model=list[R.TeamAdmin])
 async def list_admins(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -812,7 +813,7 @@ app = APIRouter()
 member_management_router = app
 
 
-@app.patch("/orgs/{org_id}/members/{user_id}/cap")
+@app.patch("/orgs/{org_id}/members/{user_id}/cap", response_model=R.MemberCap)
 async def set_member_cap(
     org_id: int, user_id: int, body: CapIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -837,7 +838,7 @@ async def set_member_cap(
     return {"user_id": user_id, "org_id": org_id, "daily_call_cap": body.daily_call_cap}
 
 
-@app.patch("/orgs/{org_id}/members/{user_id}/spend-cap")
+@app.patch("/orgs/{org_id}/members/{user_id}/spend-cap", response_model=R.MemberSpendCap)
 async def set_member_spend_cap(
     org_id: int, user_id: int, body: SpendCapIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -857,7 +858,7 @@ async def set_member_spend_cap(
             **(await _member_spend_view(db, caller.org, [membership]))[membership.id]}
 
 
-@app.patch("/orgs/{org_id}/members/{user_id}/access")
+@app.patch("/orgs/{org_id}/members/{user_id}/access", response_model=R.MemberAccess)
 async def set_member_access(
     org_id: int, user_id: int, body: AccessIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -885,7 +886,7 @@ async def set_member_access(
             "local_run_enabled": membership.local_run_enabled}
 
 
-@app.get("/usage/me")
+@app.get("/usage/me", response_model=R.MyUsage)
 async def my_usage(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -900,7 +901,7 @@ async def my_usage(
             "daily_spend_cap_micro": spend_cap, "spent_today_micro": spent}
 
 
-@app.delete("/orgs/{org_id}/members/{user_id}")
+@app.delete("/orgs/{org_id}/members/{user_id}", response_model=R.MemberRemoved)
 async def remove_member(
     org_id: int, user_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -920,7 +921,7 @@ async def remove_member(
     return {"removed": user_id}
 
 
-@app.patch("/orgs/{org_id}/members/{user_id}")
+@app.patch("/orgs/{org_id}/members/{user_id}", response_model=R.MemberRole)
 async def set_member_role(
     org_id: int, user_id: int, body: RoleIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -955,7 +956,7 @@ async def set_member_role(
     return {"user_id": user_id, "role": body.role, "org_id": org_id}
 
 
-@app.post("/orgs/{org_id}/leave")
+@app.post("/orgs/{org_id}/leave", response_model=R.LeftOrg)
 async def leave_org(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -968,7 +969,7 @@ async def leave_org(
     return {"left_org": org_id}
 
 
-@app.delete("/orgs/{org_id}")
+@app.delete("/orgs/{org_id}", response_model=R.OrgDeleted)
 async def delete_org(
     org_id: int, confirm: str = Query(..., min_length=1),
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1057,7 +1058,7 @@ class AgentIn(BaseModel):
     pinned_tags: dict | None = None
 
 
-@app.post("/orgs/{org_id}/agents")
+@app.post("/orgs/{org_id}/agents", response_model=R.AgentCreated)
 async def create_agent(
     org_id: int, body: AgentIn, response: Response,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1150,7 +1151,7 @@ async def create_agent(
             "note": "save this token now — it is shown once; POST the same name again to rotate it"}
 
 
-@app.get("/orgs/{org_id}/agents")
+@app.get("/orgs/{org_id}/agents", response_model=list[R.AgentView])
 async def list_agents(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -1186,7 +1187,7 @@ async def list_agents(
     return out
 
 
-@app.get("/orgs/{org_id}/agents/{user_id}/connection")
+@app.get("/orgs/{org_id}/agents/{user_id}/connection", response_model=R.AgentConnection)
 async def agent_connection(
     org_id: int, user_id: int, response: Response, api_key_id: int = Query(gt=0),
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1212,7 +1213,7 @@ async def agent_connection(
     return {"connected": connected}
 
 
-@app.get("/orgs/{org_id}/first-call")
+@app.get("/orgs/{org_id}/first-call", response_model=R.TeamFirstCall)
 async def team_first_call(
     org_id: int, response: Response,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1246,7 +1247,7 @@ async def team_first_call(
     return {"connected": seen, "first_call": None}
 
 
-@app.post("/agents/checkin")
+@app.post("/agents/checkin", response_model=R.AgentCheckin)
 async def agent_checkin(
     request: Request,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1270,7 +1271,7 @@ async def agent_checkin(
     return {"connected": True, "you": caller.email, "org": caller.org.slug}
 
 
-@app.get("/orgs/{org_id}/agents/observed")
+@app.get("/orgs/{org_id}/agents/observed", response_model=list[R.ObservedAgent])
 async def list_observed_agents(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_report_session)
 ) -> list[dict]:
@@ -1337,7 +1338,7 @@ async def list_observed_agents(
     return sorted(rows.values(), key=lambda r: (r["member"], r["client"]))
 
 
-@app.delete("/orgs/{org_id}/agents/{user_id}")
+@app.delete("/orgs/{org_id}/agents/{user_id}", response_model=R.AgentRevoked)
 async def revoke_agent(
     org_id: int, user_id: int,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1366,7 +1367,7 @@ app = APIRouter()
 org_usage_router = app
 
 
-@app.get("/orgs/{org_id}/usage")
+@app.get("/orgs/{org_id}/usage", response_model=R.OrgUsage, response_model_exclude_unset=True)
 async def org_usage(
     org_id: int, days: int = 30,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_report_session),
@@ -1389,7 +1390,7 @@ async def org_usage(
     return {**out, "ready": True, **await _usage_rollup(db, org_id, since, folded)}
 
 
-@app.get("/orgs/{org_id}/usage/spend")
+@app.get("/orgs/{org_id}/usage/spend", response_model=R.UsageSpend, response_model_exclude_unset=True)
 async def usage_spend(
     org_id: int,
     from_: str | None = Query(default=None, alias="from"), to: str | None = None,
@@ -1434,7 +1435,7 @@ app = APIRouter()
 tag_controls_router = app
 
 
-@app.get("/orgs/{org_id}/tag-keys")
+@app.get("/orgs/{org_id}/tag-keys", response_model=R.TagKeys)
 async def list_tag_keys(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -1452,7 +1453,7 @@ async def list_tag_keys(
             "primary": _primary_dim_of(caller)}
 
 
-@app.get("/orgs/{org_id}/usage/by-tag")
+@app.get("/orgs/{org_id}/usage/by-tag", response_model=R.UsageByTag)
 async def usage_by_tag(
     org_id: int, key: str | None = None, days: int = 30,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_report_session),
@@ -1492,7 +1493,7 @@ async def usage_by_tag(
     }
 
 
-@app.patch("/orgs/{org_id}")
+@app.patch("/orgs/{org_id}", response_model=R.OrgRenamed)
 async def rename_org(
     org_id: int, body: OrgPatchIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1522,7 +1523,7 @@ async def rename_org(
     return {"org_id": org.id, "org": org.slug, "previous_slug": org.previous_slug, "name": org.name}
 
 
-@app.get("/orgs/{org_id}/settings")
+@app.get("/orgs/{org_id}/settings", response_model=R.OrgSettings)
 async def get_org_settings(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -1549,7 +1550,7 @@ async def get_org_settings(
             "end_user_providers": [p for p in allowed if p not in (org.end_user_providers_off or [])]}
 
 
-@app.patch("/orgs/{org_id}/settings")
+@app.patch("/orgs/{org_id}/settings", response_model=R.OrgSettings)
 async def set_org_settings(
     org_id: int, body: OrgSettingsIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1618,7 +1619,7 @@ async def set_org_settings(
     return await get_org_settings(org_id, caller, db)
 
 
-@app.get("/orgs/{org_id}/budgets")
+@app.get("/orgs/{org_id}/budgets", response_model=list[R.TagBudgetView])
 async def list_tag_budgets(
     org_id: int, dim: str | None = None,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1641,7 +1642,7 @@ async def list_tag_budgets(
     return [_tag_budget_view(r) for r in rows]
 
 
-@app.put("/orgs/{org_id}/budgets/{dim}")
+@app.put("/orgs/{org_id}/budgets/{dim}", response_model=R.TagBudgetView)
 async def set_tag_default(
     org_id: int, dim: str, body: TagBudgetIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1655,7 +1656,7 @@ async def set_tag_default(
     return await set_tag_budget(org_id, dim, TAG_DEFAULT, body, caller, db)
 
 
-@app.put("/orgs/{org_id}/budgets/{dim}/{val}")
+@app.put("/orgs/{org_id}/budgets/{dim}/{val}", response_model=R.TagBudgetView)
 async def set_tag_budget(
     org_id: int, dim: str, val: str, body: TagBudgetIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1701,7 +1702,7 @@ async def set_tag_budget(
     return _tag_budget_view(row)
 
 
-@app.delete("/orgs/{org_id}/budgets/{dim}/{val}")
+@app.delete("/orgs/{org_id}/budgets/{dim}/{val}", response_model=R.TagBudgetDeleted)
 async def delete_tag_budget(
     org_id: int, dim: str, val: str,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1720,7 +1721,7 @@ app = APIRouter()
 projects_router = app
 
 
-@app.post("/orgs/{org_id}/projects")
+@app.post("/orgs/{org_id}/projects", response_model=R.ProjectView, response_model_exclude_unset=True)
 async def create_project(
     org_id: int, body: ProjectIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1742,7 +1743,7 @@ async def create_project(
     return _project_view(project, tool_count=0)
 
 
-@app.get("/orgs/{org_id}/projects")
+@app.get("/orgs/{org_id}/projects", response_model=list[R.ProjectView], response_model_exclude_unset=True)
 async def list_projects(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -1760,7 +1761,7 @@ async def list_projects(
     return [_project_view(p, tool_count=counts.get(p.id, 0)) for p in projects]
 
 
-@app.delete("/orgs/{org_id}/projects/{project_id}")
+@app.delete("/orgs/{org_id}/projects/{project_id}", response_model=R.ProjectDeleted)
 async def delete_project(
     org_id: int, project_id: int,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1802,7 +1803,7 @@ app = APIRouter()
 policy_router = app
 
 
-@app.post("/orgs/{org_id}/deny")
+@app.post("/orgs/{org_id}/deny", response_model=R.DenyRuleView)
 async def create_deny_rule(
     org_id: int, body: DenyRuleIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -1840,7 +1841,7 @@ async def create_deny_rule(
     return _deny_view(rule)
 
 
-@app.get("/orgs/{org_id}/deny")
+@app.get("/orgs/{org_id}/deny", response_model=list[R.DenyRuleView])
 async def list_deny_rules(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -1849,7 +1850,7 @@ async def list_deny_rules(
     return [_deny_view(r) for r in rules]
 
 
-@app.get("/orgs/{org_id}/policy/cli-deny")
+@app.get("/orgs/{org_id}/policy/cli-deny", response_model=list[R.CliDeny])
 async def list_cli_deny(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
@@ -1873,7 +1874,7 @@ async def list_cli_deny(
     return out
 
 
-@app.delete("/orgs/{org_id}/deny/{rule_id}")
+@app.delete("/orgs/{org_id}/deny/{rule_id}", response_model=R.DenyRuleDeleted)
 async def delete_deny_rule(
     org_id: int, rule_id: int,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),

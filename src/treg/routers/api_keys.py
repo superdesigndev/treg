@@ -16,6 +16,7 @@ from ..domain.identity.access import Caller, _role_at_least, require_member
 from ..infra.db import get_session
 from ..models import ApiKey, ApiKeyEvent, EnterpriseSSO, Membership, Org, User
 from ..timeutil import utcnow_naive
+from .responses import api_keys as R
 
 
 router = APIRouter()
@@ -134,7 +135,7 @@ async def _ensure_team_records(org_id: int, db: AsyncSession) -> None:
     await db.flush()
 
 
-@router.get("/orgs/{org_id}/api-keys")
+@router.get("/orgs/{org_id}/api-keys", response_model=list[R.ApiKeyView])
 async def list_api_keys(
     org_id: int,
     include_hidden: bool = Query(default=False),
@@ -188,7 +189,7 @@ async def list_api_keys(
     return views
 
 
-@router.get("/orgs/{org_id}/api-keys/spend")
+@router.get("/orgs/{org_id}/api-keys/spend", response_model=R.ApiKeySpend)
 async def api_key_spend(
     org_id: int,
     caller: Caller = Depends(require_member),
@@ -214,7 +215,7 @@ async def api_key_spend(
             "unattributed": spend["unattributed"]}
 
 
-@router.post("/orgs/{org_id}/api-keys")
+@router.post("/orgs/{org_id}/api-keys", response_model=R.ApiKeySecret)
 async def create_api_key(
     org_id: int,
     body: KeyNameIn,
@@ -251,7 +252,7 @@ async def create_api_key(
             "note": "copy this key now; treg stores only its hash"}
 
 
-@router.patch("/orgs/{org_id}/api-keys/{key_id}")
+@router.patch("/orgs/{org_id}/api-keys/{key_id}", response_model=R.ApiKeyView)
 async def rename_api_key(
     org_id: int,
     key_id: int,
@@ -314,7 +315,7 @@ async def _set_state(
     return _view(row, caller)
 
 
-@router.post("/orgs/{org_id}/api-keys/{key_id}/disable")
+@router.post("/orgs/{org_id}/api-keys/{key_id}/disable", response_model=R.ApiKeyView)
 async def disable_api_key(
     org_id: int, key_id: int, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
@@ -324,7 +325,7 @@ async def disable_api_key(
     )
 
 
-@router.post("/orgs/{org_id}/api-keys/{key_id}/enable")
+@router.post("/orgs/{org_id}/api-keys/{key_id}/enable", response_model=R.ApiKeyView)
 async def enable_api_key(
     org_id: int, key_id: int, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
@@ -334,7 +335,7 @@ async def enable_api_key(
     )
 
 
-@router.post("/orgs/{org_id}/api-keys/{key_id}/revoke")
+@router.post("/orgs/{org_id}/api-keys/{key_id}/revoke", response_model=R.ApiKeyStateChange)
 async def revoke_api_key(
     org_id: int, key_id: int, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
@@ -344,7 +345,7 @@ async def revoke_api_key(
     )
 
 
-@router.post("/orgs/{org_id}/api-keys/{key_id}/rotate")
+@router.post("/orgs/{org_id}/api-keys/{key_id}/rotate", response_model=R.ApiKeySecret)
 async def rotate_api_key(
     org_id: int, key_id: int, response: Response,
     caller: Caller = Depends(require_member),
@@ -424,7 +425,7 @@ async def rotate_api_key(
             "note": "copy this key now; the old key was revoked"}
 
 
-@router.post("/orgs/{org_id}/api-keys/{key_id}/hide")
+@router.post("/orgs/{org_id}/api-keys/{key_id}/hide", response_model=R.ApiKeyHidden)
 async def hide_api_key(
     org_id: int, key_id: int, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
@@ -441,7 +442,7 @@ async def hide_api_key(
     return {"id": row.id, "hidden": True}
 
 
-@router.get("/orgs/{org_id}/api-keys/{key_id}/events")
+@router.get("/orgs/{org_id}/api-keys/{key_id}/events", response_model=list[R.ApiKeyEvent])
 async def list_api_key_events(
     org_id: int, key_id: int, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),

@@ -30,6 +30,8 @@ from ..domain.identity import mcp_oauth
 from ..domain.identity import session as sess
 from ..domain.identity.access import require_identity, require_person
 from ..models import User
+from .responses.auth import (CliApproved, CliLoginPoll, CliLoginStarted, CliOrgs, CliToken, EmailCodeSent,
+                             GitHubDevicePoll, GitHubDeviceStarted, Me, Ok, SignedIn, TokensRevoked)
 from .auth_helpers import (
     _is_https, _remember_oauth_return, _same_origin, require_managed_cli, trusted_public_base,
 )
@@ -103,7 +105,7 @@ def _client(request: Request) -> str:
     return "cli" if request.headers.get("X-Treg-Key-Protocol") == "1" else "browser"
 
 
-@app.post("/auth/email/start")
+@app.post("/auth/email/start", response_model=None, responses={200: {"model": EmailCodeSent}})
 async def auth_email_start(
     request: Request, body: EmailStartIn,
 ) -> dict:
@@ -119,10 +121,10 @@ async def auth_email_start(
         raise _email_http_error(exc, _client(request)) from exc
 
 
-@app.post("/auth/email/verify")
+@app.post("/auth/email/verify", response_model=SignedIn)
 async def auth_email_verify(
-    request: Request, body: EmailVerifyIn,
-) -> JSONResponse:
+    request: Request, response: Response, body: EmailVerifyIn,
+) -> dict:
     """Check the code → find-or-create the user → mint an identity token AND set a browser session
     cookie. The CLI reads the token from the body; the dashboard just reloads into session mode
     (same path as GitHub login) — one endpoint serves both clients."""
@@ -137,11 +139,10 @@ async def auth_email_verify(
         raise _email_http_error(exc) from exc
     # Only a proven email: stashing at /start would let anyone tie their click to any address.
     await signup.stash_ad_click(verified.email, request.cookies.get("treg_ad", ""))
-    resp = JSONResponse({"token": verified.token, "email": verified.email})
-    resp.headers["Cache-Control"] = "no-store"
-    resp.set_cookie(sess.COOKIE, verified.session_cookie, httponly=True,
-                    samesite="lax", secure=_is_https(request), max_age=sess.TTL_SECONDS)
-    return resp
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie(sess.COOKIE, verified.session_cookie, httponly=True,
+                        samesite="lax", secure=_is_https(request), max_age=sess.TTL_SECONDS)
+    return {"token": verified.token, "email": verified.email}
 
 
 async def _find_or_create_user(db: AsyncSession, email: str) -> User:
@@ -485,7 +486,7 @@ app = APIRouter()
 cli_router = app
 
 
-@app.post("/auth/cli/start")
+@app.post("/auth/cli/start", response_model=CliLoginStarted)
 async def auth_cli_start(response: Response) -> dict:
     """`treg login` calls this FIRST. The SERVER mints both the login_id and a short pairing code and
     remembers them (pending approval). The code is shown only in that terminal; the browser must echo it
@@ -499,7 +500,7 @@ async def auth_cli_start(response: Response) -> dict:
         raise _cli_http_error(exc) from exc
 
 
-@app.get("/auth/cli/poll")
+@app.get("/auth/cli/poll", response_model=CliLoginPoll, response_model_exclude_unset=True)
 async def auth_cli_poll(response: Response, login_id: str = "") -> dict:
     """The CLI polls this after opening the browser; returns the identity token once, then forgets it.
     A token only lands here after auth_cli_approve validated the terminal pairing code, so a login the
@@ -541,7 +542,7 @@ def _device_http_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=status_code, detail=detail, headers={"Cache-Control": "no-store"})
 
 
-@app.post("/auth/github/device/start")
+@app.post("/auth/github/device/start", response_model=GitHubDeviceStarted)
 async def auth_github_device_start(request: Request, response: Response,
                                    body: GitHubDeviceStartIn | None = None) -> dict:
     """`treg login --github` calls this first: GitHub's device flow, signed in from the terminal with
@@ -555,7 +556,7 @@ async def auth_github_device_start(request: Request, response: Response,
         raise _device_http_error(exc) from exc
 
 
-@app.post("/auth/github/device/poll")
+@app.post("/auth/github/device/poll", response_model=GitHubDevicePoll, response_model_exclude_unset=True)
 async def auth_github_device_poll(request: Request, response: Response, body: GitHubDevicePollIn) -> dict:
     """Pending until the person approves on GitHub, then the identity token and a session cookie,
     exactly once. The cookie is what lets the CLI fetch an existing team's key, as after
@@ -585,7 +586,7 @@ class CliApproveIn(BaseModel):
     org: str | None = None  # the team slug the user picked in the /login org picker (optional)
 
 
-@app.get("/auth/cli/orgs")
+@app.get("/auth/cli/orgs", response_model=CliOrgs)
 async def auth_cli_orgs(treg_session: str = Cookie(default="")) -> dict:
     """The /login page fetches this (session-cookie authed) to render the team picker before completing
     a `treg login` handshake. Returns the signed-in user's teams; empty list if no session."""
@@ -608,7 +609,7 @@ def _cli_http_error(exc: auth_use_cases.CliPairingError) -> HTTPException:
     return HTTPException(status_code=status_code, detail=detail, headers={"Cache-Control": "no-store"})
 
 
-@app.post("/auth/cli/approve")
+@app.post("/auth/cli/approve", response_model=CliApproved)
 async def auth_cli_approve(
     request: Request, body: CliApproveIn,
     treg_session: str = Cookie(default=""),
@@ -869,7 +870,7 @@ def _intercom_user_hash(email: str) -> str:
     return hmac.new(secret.encode(), email.encode(), hashlib.sha256).hexdigest()
 
 
-@app.get("/auth/me")
+@app.get("/auth/me", response_model=Me, response_model_exclude_unset=True)
 async def auth_me(
     x_treg_token: str = Header(default=""),
     treg_session: str = Cookie(default=""),
@@ -891,16 +892,15 @@ async def auth_me(
     return out
 
 
-@app.post("/auth/logout")
-async def auth_logout(request: Request) -> JSONResponse:
+@app.post("/auth/logout", response_model=Ok)
+async def auth_logout(request: Request, response: Response) -> dict:
     # A cross-site auto-submitted form could force-logout the victim (the cookie delete is a "simple"
     # request). Bind it to same-origin: reject a request whose Origin isn't treg's own.
     if not _same_origin(request):
         raise HTTPException(status_code=403, detail="cross-origin logout rejected")
     await auth_use_cases.end_session(request.cookies.get(sess.COOKIE, ""))
-    resp = JSONResponse({"ok": True})
-    resp.delete_cookie(sess.COOKIE)
-    return resp
+    response.delete_cookie(sess.COOKIE)
+    return {"ok": True}
 
 
 app = APIRouter()
@@ -1472,7 +1472,7 @@ app = APIRouter()
 token_router = app
 
 
-@app.get("/auth/cli-token")
+@app.get("/auth/cli-token", response_model=CliToken)
 async def auth_cli_token(
     response: Response,
     request: Request,
@@ -1510,11 +1510,12 @@ async def auth_cli_token(
     return result
 
 
-@app.post("/auth/revoke-tokens")
+@app.post("/auth/revoke-tokens", response_model=TokensRevoked)
 async def auth_revoke_tokens(
     request: Request,
+    response: Response,
     user: User = Depends(require_identity),
-) -> JSONResponse:
+) -> dict:
     """Kill switch for a leaked token: invalidate every signed identity token (from `treg login`) AND
     every browser session this user holds, in one step. Bumping user.token_version makes all previously
     minted tokens (which carry the old tv) mismatch and be rejected. Unlike suspending the account this
@@ -1524,8 +1525,7 @@ async def auth_revoke_tokens(
     type and are unaffected — those are revoked by removing the membership.)"""
     revoked = await auth_use_cases.revoke_identity_tokens(
         user.id, sso_org_id=getattr(request.state, "sso_org_id", None))
-    resp = JSONResponse({"token": revoked.token, "email": revoked.email, "revoked": True})
-    resp.headers["Cache-Control"] = "no-store"
-    resp.set_cookie(sess.COOKIE, revoked.session_cookie, httponly=True,
-                    samesite="lax", secure=_is_https(request), max_age=sess.TTL_SECONDS)
-    return resp
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie(sess.COOKIE, revoked.session_cookie, httponly=True,
+                        samesite="lax", secure=_is_https(request), max_age=sess.TTL_SECONDS)
+    return {"token": revoked.token, "email": revoked.email, "revoked": True}

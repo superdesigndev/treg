@@ -129,3 +129,11 @@ def test_the_update_row_reaches_a_stable_share_of_callers():
     assert 250 < sum(shown) < 350
     assert shown == [client_notice.legacy_search_row(headers, f"token-{i}", 30) is not None
                      for i in range(1000)]
+
+
+async def test_an_old_python_cli_finds_the_update_row_in_its_search(clients: AsyncClient, monkeypatch):
+    monkeypatch.setattr(get_settings(), "cli_legacy_search_notice_percent", 100, raising=False)
+    r = await clients.get("/catalog/search", params={"q": "search"}, headers={
+        "User-Agent": "python-httpx/0.27.0", "ngrok-skip-browser-warning": "1"})
+    assert r.status_code == 200
+    assert r.json()["results"][-1] == client_notice.LEGACY_SEARCH_ROW

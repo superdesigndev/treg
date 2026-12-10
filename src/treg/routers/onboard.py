@@ -14,6 +14,7 @@ from ..domain.identity.access import (
 )
 from ..models import User
 from .auth_helpers import require_managed_cli
+from .responses.onboard import AcceptedTeammate, DemoReset, DemoTeam, FirstTeam, Onboarded, SeededTool
 from .orgs import _require_admin_of, _owned_team_limit_error, _signup_http_error
 from .signup_cookies import REFERRAL_COOKIE, _client_country, _forget_affiliate, _take_affiliate_click, _take_partner_code
 from ..domain.governance.teams import OwnedTeamLimitReached
@@ -38,7 +39,7 @@ class OnboardIn(BaseModel):
     team_name: str = "Acme Design"
 
 
-@app.post("/onboard/demo")
+@app.post("/onboard/demo", response_model=DemoTeam)
 async def onboard_demo(
     body: OnboardIn | None = None,
     user: User = Depends(require_identity),
@@ -55,7 +56,7 @@ async def onboard_demo(
         raise _owned_team_limit_error() from exc
 
 
-@app.post("/onboard/skip")
+@app.post("/onboard/skip", response_model=Onboarded)
 async def onboard_skip(
     user: User = Depends(require_identity),
 ) -> dict:
@@ -63,7 +64,7 @@ async def onboard_skip(
     return await onboard_use_cases.skip(user_id=user.id)
 
 
-@app.post("/onboard/reset")
+@app.post("/onboard/reset", response_model=DemoReset)
 async def onboard_reset(
     user: User = Depends(require_identity),
 ) -> dict:
@@ -75,7 +76,7 @@ class OnboardTeamIn(BaseModel):
     ref: str = ""  # as `OrgIn.ref`: a Dub partner's link key
 
 
-@app.post("/onboard/team")
+@app.post("/onboard/team", response_model=FirstTeam, response_model_exclude_unset=True)
 async def onboard_team(
     request: Request, response: Response,
     body: OnboardTeamIn | None = None,
@@ -114,7 +115,7 @@ class TeammateIn(BaseModel):
     email: str
 
 
-@app.post("/onboard/seed-tool")
+@app.post("/onboard/seed-tool", response_model=SeededTool)
 async def onboard_seed_tool(
     caller: Caller = Depends(require_member),
 ) -> dict:
@@ -128,7 +129,7 @@ async def onboard_seed_tool(
         raise _onboard_http_error(exc) from exc
 
 
-@app.post("/onboard/accept-teammate")
+@app.post("/onboard/accept-teammate", response_model=AcceptedTeammate)
 async def onboard_accept_teammate(
     body: TeammateIn, caller: Caller = Depends(require_member),
 ) -> dict:

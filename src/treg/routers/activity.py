@@ -18,6 +18,7 @@ from ..domain.governance.access import pinned_tag_predicates
 from ..domain.identity.access import Caller, require_member
 from ..infra.db import get_session
 from ..models import CallRecord, RunRecord
+from .responses.activity import ActivityFeed
 
 app = APIRouter()
 
@@ -130,7 +131,7 @@ def _older(created_at, row_id, source: str, cursor: tuple[datetime, str, int] | 
     return [created_at <= at, or_(created_at < at, row_id < cursor_id)]
 
 
-@app.get("/activity")
+@app.get("/activity", response_model=ActivityFeed)
 async def activity_feed(
     limit: int = 100, before: str | None = None, api_key_id: int | None = None,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
