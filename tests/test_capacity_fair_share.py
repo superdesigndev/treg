@@ -6,13 +6,15 @@ charged. Own keys are never gated."""
 from __future__ import annotations
 
 import asyncio
-import time
+import selectors
+from types import SimpleNamespace
 
 import pytest
 from httpx import AsyncClient
 
 from treg.application.call import service as call_service
 from treg.config import get_settings
+from treg.domain.capacity import fair_share as fair_share_module
 from treg.domain.capacity.fair_share import FairShare, ShareBusy, fair_share
 from treg.domain.capacity.view import view as capacity_view
 from treg.infra import kv, provider_concurrency
@@ -450,6 +452,48 @@ async def test_a_failing_store_leaves_the_ceiling_open(shared):
         s.release()
 
 
+class _InstantSelector(selectors.DefaultSelector):
+    """Never waits: when nothing is ready, the clock moves to the next timer instead."""
+
+    now = 0.0
+
+    def select(self, timeout=None):
+        ready = super().select(0)
+        if ready or timeout == 0:
+            return ready
+        if timeout is None:
+            raise RuntimeError("every task waits and no timer is set: the scenario never ends")
+        self.now += timeout
+        return []
+
+
+class _VirtualTimeLoop(asyncio.SelectorEventLoop):
+    def __init__(self) -> None:
+        super().__init__(_InstantSelector())
+
+    def time(self) -> float:
+        return self._selector.now
+
+
+def _in_virtual_time(monkeypatch, scenario):
+    """Run `scenario()` on an event loop whose clock moves only while every task waits, the gate's
+    and the leases' clock with it: what happens at which time is fixed by the scenario alone,
+    however slow or paused the process running it."""
+    loop = _VirtualTimeLoop()
+    clock = SimpleNamespace(monotonic=loop.time)
+    monkeypatch.setattr(fair_share_module, "time", clock)
+    monkeypatch.setattr(provider_concurrency, "time", clock)
+    try:
+        return loop.run_until_complete(scenario())
+    finally:
+        left = asyncio.all_tasks(loop)
+        for task in left:
+            task.cancel()
+        if left:
+            loop.run_until_complete(asyncio.wait(left))
+        loop.close()
+
+
 class _HungStore(_SharedStore):
     """A request sent while `hung` waits `delay`, then fails (the client's attempt timeout),
     whatever happens meanwhile; outside it every request answers at once."""
@@ -474,60 +518,62 @@ class _HungStore(_SharedStore):
         return "unavailable" if await self._hang() else await super().release_slot(key, token)
 
 
-async def test_a_hanging_store_costs_one_wait_and_the_ceiling_returns_under_traffic(monkeypatch):
-    from treg.domain.capacity import fair_share as fair_share_module
-
-    period = 0.05                                           # one call every 50 ms, across the hang
+def test_a_hanging_store_costs_one_wait_and_the_ceiling_returns_under_traffic(monkeypatch):
     store = _HungStore(0.1)
     monkeypatch.setattr(kv, "configured", lambda: True)
     monkeypatch.setattr(kv, "store", lambda: store)
     monkeypatch.setattr(fair_share_module, "_STORE_DOWN_S", 0.4)
-    delay, hang = store.hang_delay, (0.3, 1.8)             # several store windows long
-    # A request sent just before recovery fails one delay later and may open one more window; the
-    # first call after it in each process asks the account, and from the second the ceiling holds.
-    ceiling_back = hang[1] + delay + 0.4 + 4 * period + 0.1
-    total_s = ceiling_back + 4 * period + 0.3
-    pools = [FairShare() for _ in range(4)]                 # four server processes, one account
-    loop = asyncio.get_running_loop()
-    start = loop.time()
-    rows: list[tuple[float, float, bool]] = []              # (started, waited, held a team place)
-    refused = 0
 
-    async def one_call(i: int) -> None:
-        nonlocal refused
-        began = loop.time() - start
-        try:
-            slot = await pools[i % 4].acquire("p", i % 3, 10, max_wait_s=1, team_ceiling_percent=80)
-        except ShareBusy:
-            refused += 1
-            return
-        rows.append((began, loop.time() - start - began, slot.team_lease is not None))
-        await asyncio.sleep(0.03)
-        slot.release()
+    async def scenario() -> None:
+        period = 0.05                                           # one call every 50 ms, across the hang
+        delay, hang = store.hang_delay, (0.3, 1.8)             # several store windows long
+        # A request sent just before recovery fails one delay later and may open one more window; the
+        # first call after it in each process asks the account, and from the second the ceiling holds.
+        ceiling_back = hang[1] + delay + 0.4 + 4 * period + 0.1
+        total_s = ceiling_back + 4 * period + 0.3
+        pools = [FairShare() for _ in range(4)]                 # four server processes, one account
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        rows: list[tuple[float, float, bool]] = []              # (started, waited, held a team place)
+        refused = 0
 
-    calls, i, left_by_hang = [], 0, None
-    while loop.time() - start < total_s:
-        store.hung = hang[0] <= loop.time() - start < hang[1]
-        if left_by_hang is None and loop.time() - start >= hang[1]:
-            left_by_hang = {key: set(owners) for key, owners in store.owners.items()}
-        calls.append(asyncio.create_task(one_call(i)))
-        i += 1
-        await asyncio.sleep(period)
-    store.hung = False
-    await asyncio.gather(*calls)
-    await asyncio.sleep(0.3)                                # releases sent during the hang finish
-    await _turns()
+        async def one_call(i: int) -> None:
+            nonlocal refused
+            began = loop.time() - start
+            try:
+                slot = await pools[i % 4].acquire("p", i % 3, 10, max_wait_s=1, team_ceiling_percent=80)
+            except ShareBusy:
+                refused += 1
+                return
+            rows.append((began, loop.time() - start - began, slot.team_lease is not None))
+            await asyncio.sleep(0.03)
+            slot.release()
 
-    assert refused == 0
-    during = [(round(b, 2), round(w, 3)) for b, w, _ in rows if hang[0] <= b < hang[1]]
-    assert during and not [r for r in during if r[1] > 1.5 * delay], "no call waits twice"
-    assert all(p._pools["p"].store_answered for p in pools), "every process left skip mode"
-    assert all(time.monotonic() >= p._pools["p"].store_down_until for p in pools)
-    after = [team for b, _, team in rows if b > ceiling_back]
-    assert after and all(after), "the ceiling applies again"
-    assert all(p._pools["p"].active == 0 for p in pools)
-    for key, owners in store.owners.items():               # a release the hang refused expires
-        assert owners <= left_by_hang.get(key, set()), key  # with its lease; nothing later stays
+        calls, i, left_by_hang = [], 0, None
+        while loop.time() - start < total_s:
+            store.hung = hang[0] <= loop.time() - start < hang[1]
+            if left_by_hang is None and loop.time() - start >= hang[1]:
+                left_by_hang = {key: set(owners) for key, owners in store.owners.items()}
+            calls.append(asyncio.create_task(one_call(i)))
+            i += 1
+            await asyncio.sleep(period)
+        store.hung = False
+        await asyncio.gather(*calls)
+        await asyncio.sleep(0.3)                                # releases sent during the hang finish
+        await _turns()
+
+        assert refused == 0
+        during = [(round(b, 2), round(w, 3)) for b, w, _ in rows if hang[0] <= b < hang[1]]
+        assert during and not [r for r in during if r[1] > 1.5 * delay], "no call waits twice"
+        assert all(p._pools["p"].store_answered for p in pools), "every process left skip mode"
+        assert all(loop.time() >= p._pools["p"].store_down_until for p in pools)
+        after = [team for b, _, team in rows if b > ceiling_back]
+        assert after and all(after), "the ceiling applies again"
+        assert all(p._pools["p"].active == 0 for p in pools)
+        for key, owners in store.owners.items():               # a release the hang refused expires
+            assert owners <= left_by_hang.get(key, set()), key  # with its lease; nothing later stays
+
+    _in_virtual_time(monkeypatch, scenario)
 
 
 async def test_a_team_request_without_an_answer_never_opens_the_store_window(shared, monkeypatch):
@@ -555,21 +601,25 @@ async def test_a_team_request_without_an_answer_never_opens_the_store_window(sha
     assert not any(shared.owners.values())
 
 
-async def test_a_slow_store_never_stretches_the_wait_past_its_setting(shared):
-    one, two = FairShare(), FairShare()
-    held = [await one.acquire("p", 9, 2) for _ in range(2)]   # the account is full elsewhere
-    shared.delay = 0.3                                        # slow, but every request answers
-    began = time.monotonic()
-    with pytest.raises(ShareBusy) as busy:
-        await two.acquire("p", 1, 2, max_wait_s=0.5, team_ceiling_percent=50)
-    assert busy.value.reason == "wait"
-    assert time.monotonic() - began < 0.5 + 0.1, "the team request's time is part of the wait"
-    shared.delay = 0.0
-    for s in held:
-        s.release()
-    await asyncio.sleep(0.4)                                  # the late account reply lands
-    await _turns()
-    assert shared.held("p") == 0 and shared.held("p:team:1") == 0
+def test_a_slow_store_never_stretches_the_wait_past_its_setting(shared, monkeypatch):
+    async def scenario() -> None:
+        loop = asyncio.get_running_loop()
+        one, two = FairShare(), FairShare()
+        held = [await one.acquire("p", 9, 2) for _ in range(2)]   # the account is full elsewhere
+        shared.delay = 0.3                                        # slow, but every request answers
+        began = loop.time()
+        with pytest.raises(ShareBusy) as busy:
+            await two.acquire("p", 1, 2, max_wait_s=0.5, team_ceiling_percent=50)
+        assert busy.value.reason == "wait"
+        assert loop.time() - began == pytest.approx(0.5), "the team request's time is part of the wait"
+        shared.delay = 0.0
+        for s in held:
+            s.release()
+        await asyncio.sleep(0.4)                                  # the late account reply lands
+        await _turns()
+        assert shared.held("p") == 0 and shared.held("p:team:1") == 0
+
+    _in_virtual_time(monkeypatch, scenario)
 
 
 async def test_a_call_over_its_team_ceiling_is_refused_for_that_reason(shared):
