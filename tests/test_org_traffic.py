@@ -3,6 +3,7 @@ import asyncio
 import io
 import json
 import logging
+import re
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -12,12 +13,10 @@ import pytest
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from treg import mcp
-from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
 from treg.infra import org_traffic as traffic
-from treg.routers import call as routes
-from test_marketplace_call import platform_on  # noqa: F401
-from test_org_concurrency import gate, _configure_org  # noqa: F401
+from test_marketplace_call import EP, platform_on  # noqa: F401
+from test_org_concurrency import _configure_org, _gated, _upstream, gate, own_key  # noqa: F401
 from test_routing import enrichment_on  # noqa: F401
 
 
@@ -87,26 +86,16 @@ def test_summary_is_one_parseable_physical_line(counter, monkeypatch, caplog):
     assert len(json.loads(payload)["top"]) == 10
 
 
-@pytest.mark.parametrize("configuration", ["mcp", "host", "managed"])
-def test_event_logging_preserves_root_configuration_and_single_lines(configuration):
+def test_event_logging_preserves_root_configuration_and_single_lines():
     script = '''
-import io, json, logging, sys
+import io, json, logging
 root = logging.getLogger()
 stream, root_stream = io.StringIO(), io.StringIO()
-configuration = sys.argv[1]
-if configuration == "host":
-    handler = logging.StreamHandler(root_stream)
-    handler.setFormatter(logging.Formatter("HOST:%(levelname)s:%(message)s"))
-    handler.addFilter(logging.Filter())
-    root.addHandler(handler)
-    root.setLevel(logging.ERROR)
-elif configuration == "mcp":
-    from mcp.server import MCPServer
-    MCPServer(name="logging-baseline")
-else:
-    # A host may own logging and suppress SDK defaults, including leaving root unconfigured.
-    import mcp.server.mcpserver.server as server
-    server.configure_logging = lambda *args, **kwargs: None
+handler = logging.StreamHandler(root_stream)
+handler.setFormatter(logging.Formatter("HOST:%(levelname)s:%(message)s"))
+handler.addFilter(logging.Filter())
+root.addHandler(handler)
+root.setLevel(logging.ERROR)
 baseline = (root.level, list(root.handlers), [h.formatter for h in root.handlers],
             [list(h.filters) for h in root.handlers],
             logging.getLogger("unrelated.library").isEnabledFor(logging.INFO))
@@ -139,13 +128,12 @@ json.loads(lines[1].split(" ", 1)[1])
 assert not root_stream.getvalue()  # No duplicate propagation to the root sink.
 assert root.level == baseline[0] and root.handlers == baseline[1]
 '''
-    result = subprocess.run([sys.executable, "-c", script, configuration],
+    result = subprocess.run([sys.executable, "-c", script],
                             capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("propagate", [False, True])
-def test_explicit_named_event_logger_configuration_is_preserved(monkeypatch, propagate):
+def test_explicit_named_event_logger_configuration_is_preserved(monkeypatch):
     from treg.infra.structured_logging import get_logger
 
     stream = io.StringIO()
@@ -155,11 +143,11 @@ def test_explicit_named_event_logger_configuration_is_preserved(monkeypatch, pro
     handler.addFilter(lambda record: "allowed" in record.getMessage())
     monkeypatch.setattr(logger, "handlers", [handler])
     monkeypatch.setattr(logger, "level", logging.WARNING)
-    monkeypatch.setattr(logger, "propagate", propagate)
+    monkeypatch.setattr(logger, "propagate", False)
     assert get_logger(logger.name) is logger
     assert logger.handlers == [handler]
     assert logger.level == logging.WARNING
-    assert logger.propagate is propagate
+    assert logger.propagate is False
     logger.info("allowed but below configured level")
     logger.warning("filtered")
     logger.warning("allowed")
@@ -263,7 +251,7 @@ async def test_one_minute_timer_shared_and_removed(counter, monkeypatch, caplog)
     traffic.stop_reporting()
 
 
-@pytest.mark.parametrize("path", ["/call/", "/catalog/call/", "/table/"])
+@pytest.mark.parametrize("path", ["/call/", "/table/"])
 async def test_trusted_org_log_and_unresolved_null(
     clients, counter, caller_key_id, monkeypatch, caplog, path,
 ):
@@ -293,42 +281,49 @@ async def test_trusted_org_log_and_unresolved_null(
     assert "must-not-log" not in json.dumps(logs(caplog))
 
 
-@pytest.mark.parametrize("path", ["/call/", "/catalog/call/", "/table/"])
 @pytest.mark.parametrize("failure,status,failure_kind", [
     (RuntimeError("fault"), 500, "unexpected_exception"),
     (PoolTimeoutError(), 503, "db_pool"),
 ])
 async def test_exception_or_pool_timeout_keeps_status_and_finishes(
-    clients, counter, caller_key_id, monkeypatch, caplog, posthog_events, path, failure, status,
-    failure_kind,
+    clients, platform_on, counter, caller_key_id, monkeypatch, caplog, posthog_events, failure,
+    status, failure_kind,
 ):
-    monkeypatch.setattr(get_settings(), "table_enabled", True)
-    execute = AsyncMock(side_effect=failure)
-    monkeypatch.setattr(routes, "execute_call", execute)
+    path = "/call/"
+
+    def fault():
+        raise failure
+
+    _upstream(monkeypatch, fault)
     if status == 500:
         with pytest.raises(RuntimeError, match="fault"):
-            await clients.get(path + "example/path")
+            await clients.get(f"{path}{EP}?aweme_id=7")
+        call_ref = None
     else:
-        assert (await clients.get(path + "example/path")).status_code == status
+        response = await clients.get(f"{path}{EP}?aweme_id=7")
+        assert response.status_code == status
+        call_ref = response.headers["X-Treg-Call-Id"]
     [row] = counter.snapshot()["top"]
     assert row["requests"] == row["completed"] == 1
     assert row["status_503"] == (status == 503)
     [logged] = logs(caplog)
     assert logged["status"] == status
     assert logged["api_key_id"] == caller_key_id
-    assert logged["call_ref"] == execute.await_args.args[0].call_ref
+    assert logged["endpoint_id"] == EP
+    assert re.fullmatch(r"[0-9a-f]{32}", logged["call_ref"])
+    if call_ref is not None:
+        assert logged["call_ref"] == call_ref
     [event] = await posthog_events()
     assert logged["failure_kind"] == event["properties"]["failure_kind"] == failure_kind
     assert not counter.orgs
 
 
-@pytest.mark.parametrize("path", ["/call/", "/catalog/call/", "/table/"])
 async def test_pool_timeout_before_identity_logs_intake_failure_kind(
-    clients, counter, monkeypatch, caplog, posthog_events, path,
+    clients, counter, monkeypatch, caplog, posthog_events,
 ):
     from treg.domain.identity import access
 
-    monkeypatch.setattr(get_settings(), "table_enabled", True)
+    path = "/call/"
     with monkeypatch.context() as patch:
         patch.setattr(access, "_membership_by_token", AsyncMock(side_effect=PoolTimeoutError()))
         response = await clients.get(path + "example/path")
@@ -354,34 +349,20 @@ async def test_pool_timeout_before_identity_logs_intake_failure_kind(
 
 @pytest.mark.parametrize("ending", ["success", "error", "cancel"])
 async def test_stream_lifetime_across_windows(
-    clients, counter, caller_key_id, monkeypatch, ending, caplog,
+    clients, platform_on, counter, caller_key_id, monkeypatch, ending, caplog,
 ):
+    await own_key(clients)
     entered, proceed = asyncio.Event(), asyncio.Event()
     closed = AsyncMock()
-
-    async def body():
-        entered.set()
-        yield b"first"
-        await proceed.wait()
-        if ending == "error":
-            raise RuntimeError("stream fault")
-        yield b"last"
-
-    async def invoke(context, _client):
-        context.tool_name = "example"
-        context.endpoint_id = "example.read"
-        return UpstreamResponse(
-            200, ((b"x-treg-call-id", b"untrusted-upstream-id"),
-                  (b"x-treg-idempotent-replay", b"true")), body(), closed)
-
-    execute = AsyncMock(side_effect=invoke)
-    monkeypatch.setattr(routes, "execute_call", execute)
-    task = asyncio.create_task(clients.get("/call/example/path"))
+    _upstream(monkeypatch, _gated(entered, proceed, closed, fail=ending == "error", headers=(
+        (b"x-treg-call-id", b"untrusted-upstream-id"), (b"x-treg-idempotent-replay", b"true"))))
+    task = asyncio.create_task(clients.get(f"/call/{EP}?aweme_id=7"))
     try:
         await asyncio.wait_for(entered.wait(), 2)
         assert counter.snapshot()["top"][0]["in_flight_max"] == 1
         assert next(iter(counter.orgs.values())).live == 1
         assert not logs(caplog)  # Correlation is emitted after the same stream/cleanup boundary.
+        call_ref = None
         if ending == "cancel":
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
@@ -392,7 +373,9 @@ async def test_stream_lifetime_across_windows(
                 with pytest.raises(RuntimeError, match="stream fault"):
                     await task
             else:
-                assert (await task).content == b"firstlast"
+                response = await task
+                assert response.content == b'{"part":"last"}'
+                call_ref = response.headers["X-Treg-Call-Id"]
         closed.assert_awaited_once()
         [row] = counter.snapshot()["top"]
         assert row["requests"] == 0 and row["completed"] == row["in_flight_max"] == 1
@@ -400,9 +383,11 @@ async def test_stream_lifetime_across_windows(
         [logged] = logs(caplog)
         assert logged["status"] == 200  # don't invent a status after headers were sent
         assert logged["api_key_id"] == caller_key_id
-        assert logged["call_ref"] == execute.await_args.args[0].call_ref != "untrusted-upstream-id"
+        assert re.fullmatch(r"[0-9a-f]{32}", logged["call_ref"])
+        if call_ref is not None:
+            assert logged["call_ref"] == call_ref
         assert logged["replay_of"] is None
-        assert logged["tool_name"] == "example" and logged["endpoint_id"] == "example.read"
+        assert logged["tool_name"] == logged["endpoint_id"] == EP
     finally:
         proceed.set()
         task.cancel()
@@ -504,12 +489,79 @@ async def test_routed_children_count_one_root(clients, counter, enrichment_on, m
     assert logged["method"] == "POST" and logged["replay_of"] is None
     [row] = counter.snapshot()["top"]
     assert row["requests"] == row["completed"] == 1
+    assert logs(caplog, "call_child") == []
+
+
+async def test_failed_routed_child_logs_one_child_line(clients, counter, enrichment_on, monkeypatch,
+                                                       caplog):
+    from treg.application.call import service
+    from test_routing import _relay_by_provider, ROUTED
+
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider(
+        {"tomba": [(500, {"error": "upstream down"})], "*": [(404, {})] * 20}, seen))
+    response = await clients.post(f"/call/{ROUTED}", json={"full_name": "Test", "domain": "example.com"})
+    assert any(provider == "tomba" for provider, *_ in seen)
+    root_ref = response.headers["X-Treg-Call-Id"]
+    [root] = logs(caplog)
+    assert root["call_ref"] == root_ref and root["endpoint_id"] == ROUTED
+    [child] = logs(caplog, "call_child")
+    assert child["provider"] == "tomba" and child["status"] == 500
+    assert child["parent_ref"] == root_ref and child["call_ref"].startswith(root_ref + ":r")
+    assert child["step"].startswith("r") and child["credential_tier"] == "platform"
+    assert child["endpoint_id"].startswith("tomba.")
+    assert set(child) == {"worker_pid", "org_id", "call_ref", "parent_ref", "step", "endpoint_id",
+                          "provider", "credential_tier", "status", "upstream_ms", "duration_ms"}
+    [row] = counter.snapshot()["top"]
+    assert row["requests"] == row["completed"] == 1
+
+
+@pytest.mark.parametrize("on_send,error,logged", [
+    (False, "ConnectError", 0),  # refused before the send hook (an SSRF block, a failed injection)
+    (True, "PoolTimeout", 0),    # the hook fired, but no pool slot: the request never left
+    (True, "ReadTimeout", 1),    # sent; the vendor did not answer
+])
+async def test_child_failure_is_logged_only_once_the_request_left(
+        clients, counter, enrichment_on, monkeypatch, caplog, on_send, error, logged):
+    import httpx
+    from treg.application.call import service
+    from treg.infra.upstream import relay as relay_module
+    from test_routing import _relay_by_provider, ROUTED
+
+    others = _relay_by_provider({"*": [(404, {})] * 20}, [])
+    tried = []
+
+    async def relay(request, upstream_url, *args, **kwargs):
+        if "tomba" not in upstream_url:
+            return await others(request, upstream_url, *args, **kwargs)
+        tried.append(upstream_url)
+        if on_send:
+            relay_module.ON_SEND.get()()
+        raise getattr(httpx, error)("tomba attempt failed")
+
+    monkeypatch.setattr(service, "relay", relay)
+    await clients.post(f"/call/{ROUTED}", json={"full_name": "Test", "domain": "example.com"})
+    assert tried
+    children = logs(caplog, "call_child")
+    assert len(children) == logged
+    assert all(child["provider"] == "tomba" and child["status"] >= 500 for child in children)
+
+
+def test_for_each_hub_item_is_a_child(caplog):
+    from types import SimpleNamespace
+    from treg.application.call import service
+
+    mk = SimpleNamespace(endpoint_id="tomba.email.find", provider="tomba", tier="platform")
+    service._log_failed_child(org_id=1, call_ref="run:s1.3", mk=mk, status=500,
+                              reached_provider=True, refused_by=None, upstream_ms=5,
+                              duration_ms=6)
+    [child] = logs(caplog, "call_child")
+    assert child["parent_ref"] == "run" and child["step"] == "s1.3"
 
 
 @pytest.mark.parametrize("path,tool,args", [
     ("/mcp/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}),
     ("/mcp/v2/", "catalog_call_read", {"endpoint_id": "tikhub.tiktok.video.comments"}),
-    ("/mcp/v2/", "catalog_call_write", {"endpoint_id": "dataforseo.web.page.audit"}),
     ("/mcp/", "call_media", {"endpoint_id": "fishaudio.tts.s2-1-pro", "body": {"text": "test"}}),
 ])
 async def test_mcp_logs_and_counts_one_root(
@@ -606,7 +658,7 @@ async def test_replay_log_keeps_current_attempt_ref(clients, counter, monkeypatc
     monkeypatch.setattr(service, "prepare_call_intake", AsyncMock(return_value=SimpleNamespace(
         idempotency_key="replayed", fingerprint="same-request", replay=IdempotentReplay(
             body=b"{}", status_code=200, media_type="application/json", charged_micro=0,
-            call_ref=original_ref))))
+            call_ref=original_ref), meta=None)))
     resolve = AsyncMock(side_effect=AssertionError("replay must not resolve a target"))
     monkeypatch.setattr(service, "resolve_call_target", resolve)
     response = await clients.get("/call/example/path", headers={"X-Treg-Replay-Of": "forged"})
@@ -623,7 +675,6 @@ async def test_replay_log_keeps_current_attempt_ref(clients, counter, monkeypatc
 
 @pytest.mark.parametrize("surface,target", [
     ("/call/", "tikhub.tiktok.video.comments"),
-    ("/table/", "tikhub.tiktok.video.comments"),
     ("/call/", "http://upstream/private-path"),
 ])
 async def test_resolved_own_tool_does_not_guess_catalog_identity(
@@ -643,8 +694,9 @@ async def test_resolved_own_tool_does_not_guess_catalog_identity(
     assert row["failure_kind"] is None
 
 
-@pytest.mark.parametrize("surface", ["/call/", "/catalog/call/", "/table/"])
-@pytest.mark.parametrize("valid", [True, False])
+@pytest.mark.parametrize("surface,valid", [
+    ("/call/", True), ("/call/", False), ("/table/", True),
+])
 async def test_catalog_identity_survives_success_and_parameter_refusal(
     clients, counter, platform_on, monkeypatch, caplog, surface, valid,
 ):

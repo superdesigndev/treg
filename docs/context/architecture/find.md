@@ -22,7 +22,6 @@ sources:
   - frontend/src/components/FindAnswer.vue
   - frontend/src/pages/SearchPage.vue
   - frontend/src/components/CatalogSearch.vue
-  - frontend/e2e/catalog-find.spec.ts
   - src/treg/application/catalog_search.py
   - src/treg/application/search_experiment.py
   - src/treg/domain/catalog/interleave.py
@@ -33,6 +32,7 @@ sources:
   - tests/test_search_experiment.py
   - tests/test_catalog_search.py
   - tests/test_search_agent_bench.py
+  - tests/test_tool_requests.py
 related:
   - architecture/catalog.md
   - interface/dashboard.md
@@ -109,8 +109,10 @@ unit: a job sold by thirty vendors spends thirty judge seats or none.
   own (the job may not be what it does). The long-term fix for such a member is its own capability.
 - **uncatalogued endpoint**: no capability; its own unit.
 
-Only the browse surface counts (`store.browsable`, no paused provider: catalog.md § Paused
-providers). A first-party endpoint may share its capability's id, so the index keeps jobs
+The browse surface counts (`store.browsable`, no paused provider: catalog.md § Paused
+providers), and so do hidden (account/utility) members of a catalogued job: a job that lives
+only under Account and setup can still be found. Hidden endpoints with no capability stay
+out. A first-party endpoint may share its capability's id, so the index keeps jobs
 (`job_pos`) and endpoints (`pos`) apart.
 
 **Channels.** The lexical channel scores each unit by the idf of every query word its card holds as
@@ -176,7 +178,7 @@ instances may embed the same cards) and no DB connection during the build.
 | 2 | the query is exactly a name, or a name's prefix with name p >= `find_name_min` | `name` (wins over strong) |
 | 3 | no strong fit, at most three words, the name table matches | `name` |
 | 4 | no strong fit, name p >= `find_name_min`, no name matched, nothing kept | `none`, `gap` |
-| 5 | platform Choice is `none` with confidence >= `find_gap_min` | top under 0.6: `none`, `gap`; else `closest`, never strong |
+| 5 | platform Choice is `none` with confidence >= `find_gap_min` | nothing at or over keep: `none`, `gap`; else `closest`, never strong |
 | 6 | a fit at or over high | `strong` |
 | 7 | a fit at or over keep | `closest` |
 | 8 | nothing kept, platform Choice names a platform with confidence >= `find_gap_min` | `none`, `gap` (the platform is listed, this job on it is not) |
@@ -249,14 +251,47 @@ identical pages contribute nothing.
   always means something, so `decide` is asked for `keyword` and the lexical page is served
   (`keyword:not_task`). An abstaining judge or a failed answer also serves the lexical page.
 - **Per-caller cap.** Search is unmetered, so `search_judge_max_per_caller_hour` (a `ratestore`
-  window) is the only bound on an agent looping on the judge. It is keyed by team and email; an
-  unresolved MCP caller shares one bucket (the tool reads the catalog without validating a token,
-  so a made-up token would otherwise be a fresh cap), and on the HTTP route an unresolved caller is
-  keyed by address (`ip:<address>`). Past the cap the lexical page is served as
-  `keyword:rate_limited`.
+  window) bounds the semantic search path. It is keyed by team and email when resolved, and by
+  address (`ip:<address>`) for unresolved MCP and HTTP callers when an address is available.
+  Unresolved callers without an address share a fallback bucket. The cap runs before semantic
+  recall, which may embed the query remotely to build the candidate list for the judge cache key.
+  Past the cap the lexical page is served as `keyword:rate_limited`.
 
 A recently-added search (`added_within_days`, `sort=newest`) bypasses the experiment entirely: no
 judge, no record.
+
+### A catalog request's matches
+
+`POST /tool-requests` files the request first, then answers with `matches`: the existing tools the
+request's text finds, which may already do the job (`request_reply`, a note says the request is
+recorded either way); when the text finds nothing, the request's `query` (the search that came up
+empty) is tried. `request_matches` is the shipped ranker alone (`store.search`, routed groups
+collapsed by `_group`, at most `REQUEST_MATCHES` rows): no judge, no hub rows, no observed stats, no
+database read. Its floor: search admits a row missing one word in three, which on a request is how
+a wrong job gets in, so only rows holding every searched word are kept
+(`store.matches_every_word`), and when none does, only the rows tied with the top score. Each
+searched word is one pass over the catalog, so a text with more than `REQUEST_TERMS` distinct words
+(`store.content_words`) is searched by its first `REQUEST_TERMS`. It runs on its own two-thread pool
+(`request_reply_off_loop`) after the request session is closed, and a failure answers
+`matches: []`, never a refused request.
+
+A long request (`REQUEST_JUDGE_WORDS` content words or more) is a sentence, which the word search
+mostly misses, so while the search judge runs (`search_experiment` at `v2`, a judge key set) its
+matches are the judge's first (`judged_request_matches`): the agent search's v2 road
+(`recall_with_meaning`, one `judge_and_decide` on `typesafe_timeout_s` with `not_task` as keyword,
+`serve` with no hub rows and no observed stats), awaited on the event loop after the request is
+committed. `asyncio.wait_for` bounds the whole of it by `typesafe_timeout_s` plus
+`find_embed_timeout_s`, since the HTTP clients' timeouts are per network phase. One judge request
+at most per request, only past the per-address filing limit, and only within the caller's
+`search_judge_max_per_caller_hour` (`_judge_cap`, shared with search, keyed by `request_cap_key`:
+team and email, else `ip:<address>`), checked atomically so concurrent filings count every hit,
+in its own session closed before the judge. That cap is what bounds an address exempt from the
+filing limit. Any answer without rows (an
+capped, abstaining, failing, slow or unconfigured judge, or one that kept nothing) falls back to the word
+search above, then the `query`. A short request never reaches the judge. The team `/mcp/` `catalog_request` passes the fields on; a
+`claude-connector` filing skips the matcher and the judge, and `/mcp/v2/` strips the fields
+(`_TEAM_ONLY_REQUEST_FIELDS`), since its schema is the submitted one. The CLI's text view is
+unchanged; `--json` shows them.
 
 ## What is recorded
 
@@ -277,8 +312,8 @@ All rows are fire-and-forget through `audit`; a dropped row costs one sample.
   a miss is still written whenever the **lexical** page is empty, whatever the judged page found:
   that log measures the shipped ranker's coverage and feeds `aliases.yaml`. A served v2 agent answer
   files a miss on a gap or an empty keyword fallback.
-- MCP searches also emit `catalog_search_judged` to PostHog (lossy by design); decisions read the
-  database.
+- MCP searches emit `catalog_search_called` for the tool outcome and `catalog_search_judged` when
+  the experiment runs. PostHog is lossy by design. Decisions read the database.
 
 ## Measuring it
 

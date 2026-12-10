@@ -12,6 +12,7 @@ from treg import archive, audit, cli
 from treg.application import asynctasks as async_task_app
 from treg.application.call import async_bridge
 from treg.application.call import route as call_route
+from treg.application.call.evidence import AnswerMask
 from treg.application.call import service as call_service
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
@@ -168,6 +169,7 @@ async def test_direct_verifying_then_success_settles_once_with_hit_and_verdict(
         assert await db.get(Hold, call_ref) is None
     original = await _row(call_ref)
     assert original.hit is True and original.verdict == "valid"
+    assert original.cost_charged_micro == task.settled_micro  # the call record shows the charge
 
 
 async def test_routed_immediate_answer_is_judged_at_once(clients, monkeypatch, bounceban_on):
@@ -208,6 +210,25 @@ async def test_routed_verifying_is_waited_for_not_a_miss(
     assert before - await _balance(clients) == task.settled_micro
     row = await _row(task.call_id)
     assert row.hit is True and row.verdict == "invalid"
+    assert row.cost_charged_micro == task.settled_micro
+
+
+async def test_a_routed_async_child_on_an_unmarked_row_searches_no_answer(
+    clients, monkeypatch, bounceban_on, fast_polls,
+):
+    """BounceBan's rows are not marked `echoes_credential`: waiting for the child's task, keeping its
+    terminal answer and reading its cost search no answer for a credential."""
+    searched: list[int] = []
+    real = AnswerMask.mask
+    monkeypatch.setattr(AnswerMask, "mask", lambda self, body: searched.append(len(body)) or real(self, body))
+    monkeypatch.setattr(call_service, "relay", Upstream(VERIFYING, [VERIFYING, _finished("undeliverable")]))
+    result = await clients.post(
+        "/call/treg.people.email.verify",
+        headers={"X-Treg-Route-Prefer": "bounceban"}, json={"email": EMAIL})
+    assert result.status_code == 200, result.text
+    [task] = await _tasks()
+    assert task.status == "settled" and task.settled_micro > 0
+    assert searched == []
 
 
 async def test_routed_verifying_past_the_wait_is_pending_and_the_worker_finishes_it(
@@ -275,6 +296,7 @@ async def test_worker_polls_inside_the_window_then_releases(clients, monkeypatch
             break
     [task] = await _tasks()
     assert task.status == "timed_out" and task.settled_micro == 0
+    assert (await _row(task.call_id)).cost_charged_micro == 0  # released: charged nothing
     assert polls and len(polls) <= 5 and max(polls) < 300
     assert (clock["now"] - created).total_seconds() <= 300
     assert await _balance(clients) == before
@@ -345,3 +367,30 @@ def test_only_a_per_call_async_price_waits_for_the_finished_answer(cost_type, te
         terminal=terminal, response_estimate_micro=4000)
     assert basis["when"] == when
     assert settlement.settle(basis, {"terminal": {"status": "success"}}) == 4000
+
+
+async def test_a_slow_async_child_counts_as_slow_though_it_is_never_cancelled(clients, monkeypatch, bounceban_on):
+    """An async child is exempt from cancellation, not from the slow-answer count: one that answers
+    past half its bound is recorded slow, so routing can still ask it after the healthy ones."""
+    import asyncio
+
+    from treg.application.call import route_health
+
+    monkeypatch.setenv("TREG_ROUTE_CHILD_TIMEOUT_S", "0.6")
+    get_settings.cache_clear()
+    upstream = Upstream(_finished("deliverable"))
+
+    from treg.infra.upstream import relay as relay_module
+
+    async def slow(*args, **kwargs):
+        if (on_send := relay_module.ON_SEND.get()) is not None:
+            on_send()   # as the real relay does once its local checks pass
+        await asyncio.sleep(0.35)
+        return await upstream(*args, **kwargs)
+    monkeypatch.setattr(call_service, "relay", slow)
+    result = await clients.post("/call/treg.people.email.verify",
+                                headers={"X-Treg-Route-Prefer": "bounceban"}, json={"email": EMAIL})
+    assert result.status_code == 200, result.text
+    assert result.json()["_treg"]["served_by"] == VERIFY
+    tally = (await route_health.read([VERIFY]))[VERIFY]
+    assert (tally.calls, tally.failed, tally.slow) == (1, 0, 1)

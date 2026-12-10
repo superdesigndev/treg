@@ -1,42 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: youtube-channel: Veritasium (UCHnyfMqiRRG1u-2MsSQLbXA) · 21.3M subscribers · 7 links"
-    ]
-  },
-  "recipe": "youtube-channel",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 156,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: youtube-channel: Veritasium (UCHnyfMqiRRG1u-2MsSQLbXA) · 21.3M subscribers · 7 links"
+      ]
     },
-    "units": 1
+    "recipe": "youtube-channel",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 156,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "avatar": "https://yt3.googleusercontent.com/7vCbvtCqtjQ3YLgsJt7Y952MQV1sBvhllSCSxHP8_sVZdcPCBrITfhkN2RdyCuwPnsByq-1GoA=s900-c-k-c0x00ffffff-no-rj",
@@ -64,5 +67,10 @@
       "videos": 539,
       "views": 4649364576
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "youtube-channel",
+  "usage": {
+    "credits": 0.9
+  }
 }

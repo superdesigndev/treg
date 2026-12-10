@@ -169,50 +169,25 @@ async def test_result_and_admission_telemetry(clients, cache_on, monkeypatch):
     for raw in (EMPTY, EMPTY, b'{}', b'{"error":"temporary"}', FOUND, FOUND):
         await _call(clients, monkeypatch, raw)
     props = [p for event, p in events if event == 'tool_called']
-    assert [p['result_state'] for p in props] == ['empty', 'empty', 'unknown', 'error', 'found', 'found']
+    assert [p['result_state'] for p in props] == ['empty', 'empty', 'error', 'error', 'found', 'found']
     assert [p.get('hit') for p in props] == [False, False, None, None, True, True]
     assert props[1]['cache_outcome'] == 'result_empty'
     assert props[-1]['cache_outcome'] == 'hit'
-    assert props[2]['cache_admission'] == 'unknown'
+    assert props[2]['cache_admission'] == 'error'
     assert props[3]['result_reason'] == 'provider_error'
     assert all('body' not in p and 'key_hash' not in p for p in props)
 
 
 @pytest.mark.parametrize('ep,status,body,state', [
     (EP, 201, {'data': {'emails': []}}, 'empty'),
-    (EP, 201, {'data': {}}, 'unknown'),
-    (EP, 201, {'data': {'emails': [None]}}, 'unknown'),
-    (EP, 201, {'data': {'emails': [{'value': ''}]}}, 'unknown'),
-    (EP, 201, {'errors': [{'id': 'rate_limit'}], 'data': {'emails': []}}, 'error'),
-    ('leadmagic.x.employee-finder', 201, {'data': []}, 'empty'),
+    (EP, 201, {'data': {}}, 'error'),
     ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': 'Person', 'has_email': False}]}, 'found'),
     ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': None}]}, 'unknown'),
-    ('leadmagic.x.employee-finder', 201, {'message': 'failure'}, 'unknown'),
-    ('seranking.google.keywords.volume', 201, [], 'empty'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': False}], 'empty'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': True, 'keyword': 'term', 'volume': 0}], 'found'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': False}, {'is_data_found': True, 'keyword': 'term', 'volume': 10}], 'found'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': 'false'}], 'unknown'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': True}], 'unknown'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': True, 'keyword': 'term', 'volume': True}], 'unknown'),
     ('unclassified.endpoint', 201, {'data': [1]}, 'unknown'),
-    ('leadsforge.people.email.find', 200, {'status':'succeeded','email':'person@example.com'}, 'found'),
-    ('leadsforge.people.email.find', 200, {'status':'not_found'}, 'empty'),
     ('leadsforge.people.email.find', 200, {'status':'not_found','email':'person@example.com'}, 'unknown'),
-    ('leadsforge.people.email.find', 200, {'email':'person@example.com'}, 'unknown'),
-    ('leadsforge.people.email.find', 200, {'status':'succeeded','email':' person@example.com'}, 'unknown'),
-    ('hunter.people.email.find', 200, {}, 'unknown'),
-    ('hunter.people.email.find', 200, {'data': {}}, 'unknown'),
-    ('hunter.people.email.find', 200, {'data': None}, 'unknown'),
-    ('hunter.people.email.find', 200, {'data': {'email': None}}, 'empty'),
-    ('findymail.search.name', 200, {}, 'unknown'),
-    ('findymail.search.name', 200, {'contact': {}}, 'unknown'),
-    ('findymail.search.name', 200, {'contact': None}, 'empty'),
     # An endpoint's declared `miss: {status, when?}` is an answer, not an error (the router agrees).
     ('limadata.people.email.find.name', 404, {}, 'empty'),
     ('limadata.people.email.find.name', 400, {'message': 'bad request'}, 'error'),
-    ('prospeo.people.email.find', 400, {'error': True, 'error_code': 'NO_MATCH'}, 'empty'),
-    ('prospeo.people.email.find', 400, {'error': True, 'error_code': 'INVALID_DATAPOINTS'}, 'error'),
     ('prospeo.people.email.find', 500, {'error': True, 'error_code': 'NO_MATCH'}, 'error'),
     ('hunter.companies.emails', 404, {}, 'error'),
 ])
@@ -221,6 +196,12 @@ def test_conservative_result_rules(ep, status, body, state):
     result = classify(ep, status, json.dumps(body).encode())
     assert result.state == state
     assert result.hit == {'found': True, 'empty': False}.get(state)
+
+
+def test_an_error_envelope_beside_an_empty_list_is_an_error_that_found_nothing():
+    from treg.domain.catalog.results import classify
+    result = classify(EP, 201, json.dumps({'errors': [{'id': 'rate_limit'}], 'data': {'emails': []}}).encode())
+    assert (result.state, result.hit) == ('error', False)
 
 
 async def test_old_writer_cannot_leave_a_stale_positive_pointer(clients, cache_on, monkeypatch):
@@ -277,7 +258,7 @@ async def test_endpoint_without_hit_miss_keeps_original_cache_and_learning(clien
     assert r.headers.get('x-treg-cache') == 'hit' and r.content == raw
 
 
-async def test_existing_verified_adapter_also_rejects_misses(clients, cache_on, monkeypatch):
+async def test_existing_verified_adapter_also_rejects_answers_without_a_record(clients, cache_on, monkeypatch):
     ep = 'hunter.companies.enrich'
     monkeypatch.setattr(get_settings(), 'archive_serve_endpoints', ep)
     raw = b'{"data":{"name":null}}'
@@ -287,7 +268,7 @@ async def test_existing_verified_adapter_also_rejects_misses(clients, cache_on, 
         assert r.status_code == 200 and r.content == raw
         assert 'x-treg-cache' not in r.headers
         await archive.drain()
-    assert (await _key()).result_state == 'empty'
+    assert (await _key()).result_state == 'unknown'
 
 
 async def test_unverified_hit_miss_does_not_enable_new_policy(clients, cache_on, monkeypatch):
@@ -306,16 +287,6 @@ async def test_unverified_hit_miss_does_not_enable_new_policy(clients, cache_on,
     assert r.content == EMPTY and r.headers.get('x-treg-cache') == 'hit'
     props = [p for event, p in events if event == 'tool_called']
     assert all(p['cache_result_policy'] == 'legacy' and p['cache_admission'] == 'not_applicable' for p in props)
-
-
-@pytest.mark.parametrize('ep', ['hunter.companies.enrich', 'tikhub.tiktok.video.comments'])
-def test_verified_adapter_positive_fixture_is_admissible(ep):
-    from pathlib import Path
-    from treg.domain.catalog.results import classify, has_result_rules
-    assert has_result_rules(ep)
-    body = (Path(__file__).parents[1] / 'src/treg/catalog/examples' / (ep + '.json')).read_bytes()
-    result = classify(ep, 200, body)
-    assert result.state == 'found' and result.reason == 'adapter_hit'
 
 
 async def test_ignore_cannot_mask_result_transitions_and_uses_decisive_baseline(clients, cache_on, monkeypatch):

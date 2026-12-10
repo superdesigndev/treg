@@ -1,52 +1,55 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 1210,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 3,
-    "partial": false,
-    "warnings": [
-      "module: x-user-tweets: @nasa · 20 posts"
-    ]
-  },
-  "recipe": "x-user-tweets",
-  "usage": {
-    "boxes": [
-      "gate",
-      "recipe"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "attempts": 1,
-        "cache": "api",
-        "call": "scrape",
-        "engine": "api",
-        "proxy": "none",
-        "units": 1,
-        "url": "https://api.x.com/…"
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 160,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1210,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 3,
+      "partial": false,
+      "warnings": [
+        "module: x-user-tweets: @nasa · 20 posts"
+      ]
     },
-    "units": 4
+    "recipe": "x-user-tweets",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "proxy": "none",
+          "units": 1,
+          "url": "https://api.x.com/…"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 160,
+        "search": 3000
+      },
+      "units": 4
+    },
+    "version": 3
   },
-  "version": 3,
+  "request_id": "req_…",
   "rows": [
     {
       "author": "NASA",
@@ -72,5 +75,10 @@
       "text": "RT @NASASpaceOps: .@NASA is advancing American leadership in space by taking the next step toward a future where commercial space stations lead the way in low Earth orbit. On Friday, the agency released its final Request for Proposals inviting industry to submit plans for the next generation of comm…",
       "url": "https://x.com/NASA/status/2108666692368990239"
     }
-  ]
+  ],
+  "took_ms": 1210,
+  "tool": "x-user-tweets",
+  "usage": {
+    "credits": 0.45
+  }
 }

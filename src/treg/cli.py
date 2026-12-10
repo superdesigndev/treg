@@ -99,10 +99,9 @@ def _load_config() -> dict:
         active = raw.get("active_org")
         tok = (raw.get("orgs", {}).get(active) or {}).get("token")
         return {"base_url": base, "token": tok, "email": raw.get("email"), "active_org": active,
-                "identity": False, "admin_token": raw.get("admin_token")}
+                "identity": False}
     return {"base_url": base, "token": raw.get("token"), "email": raw.get("email"),
-            "active_org": raw.get("active_org"), "identity": raw.get("identity", False),
-            "admin_token": raw.get("admin_token")}
+            "active_org": raw.get("active_org"), "identity": raw.get("identity", False)}
 
 
 def _save_config(cfg: dict) -> None:
@@ -328,11 +327,6 @@ def _client(cfg: dict, *, auth: bool = True) -> httpx.Client:
                            timeout=httpx.Timeout(190.0, connect=10.0))
 
 
-def _admin_client(cfg: dict) -> httpx.Client:
-    token = cfg.get("admin_token") or cfg.get("token") or ""
-    return httpx.Client(base_url=cfg["base_url"], headers={"X-Treg-Token": token, "ngrok-skip-browser-warning": "1"}, timeout=30.0)
-
-
 def _json_dict(resp: httpx.Response) -> dict:
     """A response's JSON object, or {} when the body is not one (an HTML error page, a list)."""
     try:
@@ -454,6 +448,25 @@ def _show_charge_line(resp: httpx.Response) -> None:
               "the body carries no result", file=sys.stderr)
 
 
+def _show_call_guidance(resp: httpx.Response) -> None:
+    headers = getattr(resp, "headers", {}) or {}
+    empty = headers.get("X-Treg-Result-State") == "empty"
+    if empty:
+        print("treg: the provider returned no match.", file=sys.stderr)
+    if routed := headers.get("X-Treg-Routed-Tool"):
+        if empty:
+            line = (f"if other providers are acceptable, check `treg catalog get {routed}` for its "
+                    f"inputs, then call {routed} to try other providers automatically.")
+        elif resp.status_code >= 400:
+            reason = "rate-limited" if resp.status_code == 429 else "unavailable"
+            line = (f"the provider is {reason}. Check `treg catalog get {routed}` for its inputs, "
+                    f"then call {routed} for automatic fallback.")
+        else:
+            line = (f"{routed} does this job and picks the provider, with fallback; "
+                    "prefer it unless you need options only this provider has.")
+        print(f"treg: {line}", file=sys.stderr)
+
+
 def _show_hint_line(resp: httpx.Response) -> None:
     """The server's optional invitation (`X-Treg-Hint: review|feedback`), one stderr line beside the
     charge line. `X-Treg-Review: requested` is the older review-only header a pre-0.19 registry
@@ -463,9 +476,7 @@ def _show_hint_line(resp: httpx.Response) -> None:
     kind = headers.get("X-Treg-Hint")
     if kind is None and headers.get("X-Treg-Review") == "requested":
         kind = "review"
-    if routed := headers.get("X-Treg-Routed-Tool"):
-        print(f"treg: {routed} does this job and picks the provider, with fallback; "
-              "prefer it unless you need options only this provider has.", file=sys.stderr)
+    _show_call_guidance(resp)
     if not call_id:
         return
     if kind == "review":
@@ -521,9 +532,12 @@ def _show_failure_diagnostics(resp: httpx.Response) -> None:
     print(line, file=sys.stderr)
     if notice:
         print(f"treg: {notice}", file=sys.stderr)
+    elif relayed and (review := headers.get("X-Treg-Review-Pending-Text")):
+        print(f"treg: {review}", file=sys.stderr)
     if resp.status_code == 401 and not relayed and os.environ.get("TREG_TOKEN"):
         print("treg: TREG_TOKEN was rejected, and it overrides `treg login`: set it to a current key",
               file=sys.stderr)
+    _show_call_guidance(resp)
 
 
 def _as_list(resp: httpx.Response) -> list[dict]:
@@ -640,9 +654,9 @@ def cmd_login(args, cfg) -> None:
     # session with one click, else offers every configured door (GitHub / Google / email code).
     import secrets as _secrets
     base = cfg["base_url"].rstrip("/")
-    # Ask the SERVER to start the login: it mints the login_id AND a short pairing code. The browser
-    # must echo the code back before it finishes, so a login you didn't start — someone mailing you a
-    # /login?cli=… link — can't be approved into a token for them. If the server is too old to know
+    # Ask the SERVER to start the login: it mints the login_id AND a short pairing code. The person
+    # types the code from this terminal on the sign-in page, so a login you didn't start — someone
+    # mailing you a /login?cli=… link — can't be approved into a token for them. If the server is too old to know
     # /start, fall back to a locally-minted id (no code) so login still works.
     code = None
     start_exc = None
@@ -666,16 +680,13 @@ def cmd_login(args, cfg) -> None:
             f"  then retry `treg login`.\n"
             f"  (error: {start_exc})"
         )
-    # The code rides in the URL FRAGMENT (never sent to the server, so it stays out of request logs):
-    # the /login page displays it for a visual match against this terminal instead of making the user
-    # type it. The server still validates the code at approve time — the guard itself is unchanged.
     ad_link = _pending_ad_link()
-    url = f"{base}/login?cli={lid}" + (f"&ad={ad_link}" if ad_link else "") + (f"#code={code}" if code else "")
+    url = f"{base}/login?cli={lid}" + (f"&ad={ad_link}" if ad_link else "")
     # flush=True for non-TTY agent shells where stdout is block-buffered — the pairing code must
     # appear immediately so an agent driving a browser can see and verify it.
     print(f"Opening your browser to sign in…\nIf it doesn't open, visit:\n  {url}\n", flush=True)
     if code:
-        print(f"  The sign-in page shows this code — check it matches:  {_B}{_TEAL}{code}{_R}\n", flush=True)
+        print(f"  Type this code on the sign-in page:  {_B}{_TEAL}{code}{_R}\n", flush=True)
     print("Waiting for authorization…", flush=True)
     try:
         webbrowser.open(url)
@@ -922,7 +933,7 @@ def _splash() -> None:
         import tty
     except ImportError:
         return
-    title, sub = "tools-registry", " — the tool catalog for your agent"
+    title, sub = "treg", " - the tool catalog for your agent"
     chars = ([("▚", f"{_A}{_B}"), (" ", "")] + [(c, _B) for c in title] + [(c, _M) for c in sub])
     frames = _dither_frames(chars)
 
@@ -947,7 +958,7 @@ def _splash() -> None:
         sys.stdout.flush()
 
 
-def _brand(sub: str) -> None: print(f"\n{_A}{_B}▚ tools-registry{_R} {_M}— {sub}{_R}")
+def _brand(sub: str) -> None: print(f"\n{_A}{_B}▚ treg{_R} {_M}- {sub}{_R}")
 def _ok(t: str) -> None: print(f"  {_G}✓{_R} {t}")
 def _dim(t: str) -> None: print(f"{_M}{t}{_R}")
 
@@ -1208,6 +1219,8 @@ def _run_catalog(cfg: dict, args) -> None:
     if tier == "platform":
         _kv("served", "on treg's key — you need no account with this provider")
         _kv("price", f"~${a.get('estimated_cost_usd', 0):g} per call, from your team balance")
+    elif tier == "anonymous":
+        _kv("served", "free, no key needed — a verified public route")
     elif tier in ("tool", "credential"):
         if a.get("metered"):
             # An oauth-billed provider (X): the credential is the team's, the upstream bill is
@@ -1219,9 +1232,12 @@ def _run_catalog(cfg: dict, args) -> None:
     else:
         _kv("served", "not yet")
         _dim(f"  {detail}")
-        _tip("Nobody on your team has a key for this provider, and treg is not serving it on its "
-             "own key. Connect one and this same call works:")
-        _cmd(f"treg connections connect --provider {ep.get('provider') or '<provider>'}")
+        # an older server sends no connect_command; a keyless public API sends it empty: nothing to connect
+        connect = a.get("connect_command", f"treg connections connect --provider {ep.get('provider') or '<provider>'}")
+        if connect:
+            _tip("Nobody on your team has a key for this provider, and treg is not serving it on its "
+                 "own key. Connect one and this same call works:")
+            _cmd(connect)
         return
 
     _section("③ Make the call")
@@ -1918,11 +1934,13 @@ def _import_env(args, cfg, env_path: str) -> None:
                     val = values.get(a.secret_name)
                     if not val:
                         print(f"  ✗ {a.tool_name}: {a.secret_name} has no value in the env — skipped"); continue
-                if a.tool_name in existing_tools:               # already registered → skip (or replace) BEFORE writing a secret
+                legacy = prov._legacy_slug(a.detection.provider or "")
+                found = a.tool_name if a.tool_name in existing_tools else (legacy if legacy in existing_tools else None)
+                if found:                                       # already registered → skip (or replace) BEFORE writing a secret
                     if not args.replace:
-                        print(f"  · {a.tool_name}: already registered (use --replace)")
-                        print(f"    ↗ {_detail_url(cfg, 'tool', a.tool_name)}"); continue
-                    c.delete(f"/tools/{existing_tools[a.tool_name]}")
+                        print(f"  · {found}: already registered (use --replace)")
+                        print(f"    ↗ {_detail_url(cfg, 'tool', found)}"); continue
+                    c.delete(f"/tools/{existing_tools[found]}")
                     if a.secret_name in existing_secrets:
                         c.delete(f"/secrets/{existing_secrets[a.secret_name]}")
                 elif a.secret_name in existing_secrets:         # stale orphan secret from a prior failed run
@@ -2075,12 +2093,11 @@ def _import_add_cli(args, cfg) -> None:
         rt = c.post("/tools", json={"name": name, "base_url": base_url, "bindings": bindings, "cli": profile})
         if rt.status_code >= 400:
             sys.exit(f"tool failed ({rt.status_code}) {rt.text[:120]}")
-    # An unknown bin is NOT on the server allow-list (the RCE guard), so it runs LOCALLY; server-run needs
-    # an admin to allow-list the bin. If a key was bound it's also a callable HTTP tool.
+    # The CLI runs locally; if a key was bound it's also a callable HTTP tool.
     print(f"✓ Registered '{name}'. Run it locally: `treg cli run {name}`.")
     print(f"  ↗ {_detail_url(cfg, 'tool', name)}")
     if bindings:
-        print(f"  (key stored — also a callable API tool; to run '{bin_}' on the SERVER too, an admin adds it to TREG_RUN_ALLOWED_BINS.)")
+        print("  (key stored — also a callable API tool.)")
     import json as _json
     entry = {"provider": name.title(), "tokens": [envvar.split("_")[0]] if envvar else [], "base_url": base_url,
              "auth": {"shape": "bearer"},
@@ -2253,6 +2270,8 @@ def _import_llm(c, unknowns: list, env_path: str, args) -> None:
             tool_name = f"{prov._slug(e.get('provider') or var)}-{n}"; n += 1
         if args.replace and var in existing_secrets:      # replace: clear the old secret + tool first
             existing_tools.get(tool_name) and c.delete(f"/tools/{existing_tools[tool_name]}")
+            legacy = prov._legacy_slug(e.get("provider") or var)
+            legacy != tool_name and existing_tools.get(legacy) and c.delete(f"/tools/{existing_tools[legacy]}")
             c.delete(f"/secrets/{existing_secrets[var]}")
         elif var in existing_secrets:
             print(f"  · {var}: already registered (use --replace)"); continue
@@ -2542,15 +2561,14 @@ from .domain.asynctasks import ExtractionError as _AsyncExtractionError  # noqa:
 from .domain.asynctasks import artifact as _async_artifact  # noqa: E402
 from .domain.asynctasks import extract_submission as _extract_submission  # noqa: E402
 from .domain.asynctasks import fetch_command as _async_fetch_command  # noqa: E402
+from .domain.asynctasks import poll_command as _async_poll_command  # noqa: E402
+from .domain.asynctasks import poll_inputs as _async_poll_inputs  # noqa: E402
 from .domain.asynctasks import shown as _shown  # noqa: E402
 from .domain.asynctasks import classify_terminal as _classify_terminal  # noqa: E402
 from .domain.asynctasks import finished_on_submission as _finished_on_submission  # noqa: E402
 from .domain.asynctasks import max_age as _async_max_age  # noqa: E402
 from .domain.asynctasks import json_path as _json_path  # noqa: E402
-
-
-def _async_param(rule: dict) -> tuple[str, str]:
-    return str(rule["in"]), str(rule["name"])
+from .domain.asynctasks import is_pending_response as _is_pending_response  # noqa: E402
 
 
 def _clock_report(clock, message: str) -> None:
@@ -2587,11 +2605,12 @@ def await_async_task(descriptor: dict, submission: httpx.Response, call_fn, cloc
         return {"code": 1, "response": submission, "error": str(exc)}
     task_id = extracted.task_id
     poll = descriptor["poll"]
+    poll_body = None
     if poll.get("endpoint"):
-        _, param_name = _async_param(poll["param"])
         target = poll["endpoint"]
-        params = [(param_name, task_id)]
-        recovery = f"treg call {target} -p {shlex.quote(param_name + '=' + task_id)}"
+        query, poll_body = _async_poll_inputs(poll["param"], task_id)
+        params = list(query)
+        recovery = _async_poll_command(target, poll["param"], task_id)
     else:
         target = extracted.poll_url
         params = []
@@ -2614,7 +2633,7 @@ def await_async_task(descriptor: dict, submission: httpx.Response, call_fn, cloc
                         "error": "timed out while waiting for the async task"}
             clock.sleep(interval if failures == 0 else min(60.0, interval * (2 ** (failures - 1))))
             try:
-                response = call_fn(target, params)
+                response = call_fn(target, params) if poll_body is None else call_fn(target, params, poll_body)
             except (httpx.RequestError, OSError) as exc:
                 failures += 1
                 _clock_report(clock, f"async poll retry {failures}/5 after a network error: {exc}")
@@ -2622,6 +2641,17 @@ def await_async_task(descriptor: dict, submission: httpx.Response, call_fn, cloc
                     return {"code": 3, "task_id": str(task_id), "recovery": recovery,
                             "error": f"polling failed five consecutive times: {exc}"}
                 continue
+            if response.status_code >= 400:
+                try:
+                    pending_document = response.json()
+                except ValueError:
+                    pending_document = None
+                if _is_pending_response(descriptor, response.status_code, pending_document):
+                    failures = 0
+                    _clock_report(clock, f"async task {_shown(task_id)}: "
+                                         f"{_shown(descriptor['pending_response']['equals'])} "
+                                         f"({int(clock.monotonic() - start)}s elapsed)")
+                    continue
             if response.status_code >= 500:
                 failures += 1
                 _clock_report(clock, f"async poll retry {failures}/5 after HTTP {response.status_code}")
@@ -2700,14 +2730,18 @@ def _call_envelope(response: httpx.Response, content_type: str) -> dict:
         meta["replay"] = True
     if upstream_failed := headers.get("X-Treg-Upstream-Failed"):
         meta["upstream_failed"] = upstream_failed
+    if review := headers.get("X-Treg-Review-Pending-Text"):
+        meta["review_pending"] = review
     if headers.get(CAPACITY_HEADER) == EXHAUSTED:
         meta["capacity"] = EXHAUSTED
     if headers.get("X-Treg-Async"):
         meta["async"] = True
     if kind := headers.get("X-Treg-Hint"):
         meta["hint"] = kind
+    if headers.get("X-Treg-Result-State") == "empty":
+        meta["result_state"] = "empty"
     if routed := headers.get("X-Treg-Routed-Tool"):
-        meta["routed_tool"] = routed
+        meta["routed_alternative"] = routed
     return {"result": result, "_treg": meta}
 
 
@@ -2890,10 +2924,11 @@ def cmd_call(args, cfg) -> None:
         except (TypeError, ValueError):
             sys.exit("treg: X-Treg-Async is not valid JSON")
 
-        def call_fn(target, poll_params):
+        def call_fn(target, poll_params, poll_body=None):
             # Dynamic poll URLs still travel THROUGH treg. Calling the absolute upstream URL from
             # the CLI would bypass server-side credential injection and the host safety check.
-            polled = c.get(f"/call/{target}", params=poll_params)
+            polled = (c.get(f"/call/{target}", params=poll_params) if poll_body is None
+                      else c.post(f"/call/{target}", params=poll_params, json=poll_body))
             _note(status_class=f"{polled.status_code // 100}xx")
             return polled
 
@@ -2910,8 +2945,7 @@ def cmd_call(args, cfg) -> None:
             task_id = extracted.task_id
             poll = descriptor.get("poll") or {}
             if poll.get("endpoint"):
-                _, resume_name = _async_param(poll["param"])
-                recovery = f"treg call {poll['endpoint']} -p {shlex.quote(resume_name + '=' + task_id)}"
+                recovery = _async_poll_command(poll["endpoint"], poll["param"], task_id)
             elif extracted.poll_url:
                 recovery = f"treg call {shlex.quote(extracted.poll_url)}"
         if task_id not in (None, ""):
@@ -2919,7 +2953,7 @@ def cmd_call(args, cfg) -> None:
             if recovery:
                 print(f"resume: {recovery}", file=sys.stderr)
         if reserved := submission.headers.get("X-Treg-Cost-Micro"):
-            print(f"generation reservation: ${int(reserved) / 1_000_000:g}", file=sys.stderr)
+            print(f"async task reservation: ${int(reserved) / 1_000_000:g}", file=sys.stderr)
         try:
             outcome = await_async_task(
                 descriptor, submission, call_fn, _CliAwaitClock(), getattr(args, "timeout", None)
@@ -4365,14 +4399,8 @@ def cmd_skill_bootstrap(args, cfg) -> None:
     if failed:
         print(f"Could not download: {', '.join(failed)}. Rerun the same command to retry.")
     if available:
-        width = max(len(nm) for nm, _ in available)
-        print("\nOptional skills from this registry (not installed):")
-        for nm, desc in available:
-            print(f"  {nm:<{width}}  {desc}")
-        print("If you are an agent: tell the user in one sentence each what these do and ask which they")
-        print("want; then run")
-        print("  treg skill bootstrap --skills <name>,<name>")
-        print("  treg skill bootstrap --skills all")
+        print(f"More skills, not installed: {', '.join(nm for nm, _ in available)}"
+              " (add later: treg skill bootstrap --skills <name>,<name> or --skills all)")
 
 
 def cmd_agents_ls(args, cfg) -> None:
@@ -4470,13 +4498,18 @@ def cmd_balance(args, cfg) -> None:
     # failing — so it gets said even though it costs a second request.
     auto = _billing_autotopup(cfg)
     if auto and auto.get("enabled"):
+        cap = f"cap {_usd(auto['monthly_cap_micro'])}/mo" if auto.get("monthly_cap_micro") else "no monthly cap"
         print(f"  {_M}auto top-up{_R}  on — add {_usd(auto['amount_micro'])} when it drops "
-              f"below {_usd(auto['threshold_micro'])}  {_M}(cap {_usd(auto['monthly_cap_micro'])}/mo, "
+              f"below {_usd(auto['threshold_micro'])}  {_M}({cap}, "
               f"{_usd(auto['month_spend_micro'])} used){_R}")
     elif auto and auto.get("disabled_reason"):
         print(f"  {_AM}auto top-up off — {auto['disabled_reason']}. Run `treg topup --auto on` after "
               f"fixing your card.{_R}")
-    items = (b.get("entries") or {}).get("items") or []
+    entries = b.get("entries") or {}
+    items = entries.get("items") or []
+    if not items and entries.get("withheld"):  # below admin: an empty list is withheld, not "nothing spent"
+        print(f"\n  {_M}the ledger is shown to team admins — `treg calls` lists this team's calls.{_R}\n")
+        return
     if not items:
         print(f"\n  {_M}no ledger activity yet — nothing has been spent.{_R}\n")
         return
@@ -4598,8 +4631,11 @@ def _topup_auto(args, cfg) -> None:
     print(f"\n  {_G}Auto top-up is on.{_R} Add {_usd(auto.get('amount_micro') or 0)} whenever the "
           f"balance drops below {_usd(auto.get('threshold_micro') or 0)}, at most "
           f"{auto.get('per_hour') or 5} times per hour.")
-    print(f"  {_M}Monthly ceiling {_usd(auto.get('monthly_cap_micro') or 0)} — we stop there, "
-          f"whatever happens.{_R}\n")
+    if auto.get("monthly_cap_micro"):
+        print(f"  {_M}Monthly ceiling {_usd(auto['monthly_cap_micro'])} — we stop there, "
+              f"whatever happens.{_R}\n")
+    else:
+        print(f"  {_M}No monthly ceiling. Set one with --cap.{_R}\n")
 
 
 def _confirm_consent() -> bool:
@@ -5319,65 +5355,6 @@ def cmd_org_rename(args, cfg) -> None:
               + (f"  (was {o['previous_slug']}; existing keys keep working)" if o.get("previous_slug") else ""))
         return
     _show(r)
-
-
-def cmd_admin_login(args, cfg) -> None:
-    cfg["admin_token"] = args.token
-    _save_config(cfg)
-    print("admin token saved")
-
-
-def _admin_get(cfg, path: str) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.get(path))
-
-
-def cmd_admin_stats(args, cfg) -> None: _admin_get(cfg, "/admin/stats")
-def cmd_admin_orgs(args, cfg) -> None: _admin_get(cfg, "/admin/orgs")
-def cmd_admin_org(args, cfg) -> None: _admin_get(cfg, f"/admin/orgs/{args.org_id}")
-def cmd_admin_users(args, cfg) -> None: _admin_get(cfg, "/admin/users")
-def cmd_admin_tools(args, cfg) -> None: _admin_get(cfg, "/admin/tools")
-def cmd_admin_calls(args, cfg) -> None: _admin_get(cfg, f"/admin/calls?limit={args.limit}")
-def cmd_admin_health(args, cfg) -> None: _admin_get(cfg, "/admin/health")
-
-
-def cmd_admin_grant(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/users/{args.user_id}/superadmin", json={"value": True}))
-
-
-def cmd_admin_revoke(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/users/{args.user_id}/superadmin", json={"value": False}))
-
-
-def cmd_admin_suspend_user(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/users/{args.user_id}/suspend", json={"value": not args.undo}))
-
-
-def cmd_admin_rm_user(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.delete(f"/admin/users/{args.user_id}"))
-
-
-def cmd_admin_suspend_org(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/orgs/{args.org_id}/suspend", json={"value": not args.undo}))
-
-
-def cmd_admin_rm_org(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.delete(f"/admin/orgs/{args.org_id}"))
-
-
-def cmd_admin_credit(args, cfg) -> None:
-    with _admin_client(cfg) as c:
-        _show(c.post(f"/admin/orgs/{args.org_id}/credit", json={
-            "amount_usd": args.amount_usd,
-            "ref": args.ref,
-            "reason": args.reason,
-        }))
 
 
 def cmd_oauth_providers(args, cfg) -> None:
@@ -7011,7 +6988,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="with --auto on: how many dollars to add on each automatic refill")
     tu.add_argument("--cap", dest="auto_cap", type=float, default=None,
                     help="with --auto on: the most auto top-up may charge in a calendar month "
-                         "(default 2000; 0 restores the default)")
+                         "(default: no cap; 0 removes one)")
     tu.add_argument("--per-hour", dest="auto_per_hour", type=int, default=None,
                     help="with --auto on: how many automatic refills may run in one hour (1-60, default 5)")
     tu.set_defaults(fn=cmd_topup)
@@ -7098,39 +7075,6 @@ def build_parser() -> argparse.ArgumentParser:
     _connect_args(mk(oa, "connect", "(alias) Connect a provider: browser consent, or a pasted key for key-based providers.",
                      "treg oauth connect --provider google-search-console"), "treg oauth")
 
-    ad = mk(sub, "admin", "Super-admin (cross-tenant): platform-wide view + control.",
-            "treg admin login --token <admin-token>", "treg admin stats", "treg admin orgs",
-            ).add_subparsers(dest="sub", required=True, metavar="<subcommand>")
-    al = mk(ad, "login", "Save the super-admin bearer token for later admin commands.", "treg admin login --token <admin-token>")
-    al.add_argument("--token", required=True, help="the cross-tenant admin token"); al.set_defaults(fn=cmd_admin_login)
-    mk(ad, "stats", "Platform-wide counts and health.", "treg admin stats").set_defaults(fn=cmd_admin_stats)
-    mk(ad, "orgs", "List every org across all tenants.", "treg admin orgs").set_defaults(fn=cmd_admin_orgs)
-    ao = mk(ad, "org", "Inspect one org by id.", "treg admin org 2")
-    ao.add_argument("org_id", type=int, help="the org id"); ao.set_defaults(fn=cmd_admin_org)
-    mk(ad, "users", "List every user.", "treg admin users").set_defaults(fn=cmd_admin_users)
-    mk(ad, "tools", "List every tool across all orgs.", "treg admin tools").set_defaults(fn=cmd_admin_tools)
-    ac = mk(ad, "calls", "The cross-tenant audit log.", "treg admin calls --limit 100")
-    ac.add_argument("--limit", type=int, default=50, help="how many recent calls (default: 50)"); ac.set_defaults(fn=cmd_admin_calls)
-    mk(ad, "health", "Platform-wide health rollup.", "treg admin health").set_defaults(fn=cmd_admin_health)
-    ag = mk(ad, "grant", "Grant a user super-admin.", "treg admin grant 5")
-    ag.add_argument("user_id", type=int, help="the user id"); ag.set_defaults(fn=cmd_admin_grant)
-    arv = mk(ad, "revoke", "Revoke a user's super-admin.", "treg admin revoke 5")
-    arv.add_argument("user_id", type=int, help="the user id"); arv.set_defaults(fn=cmd_admin_revoke)
-    asu = mk(ad, "suspend-user", "Suspend (or --undo) a user platform-wide.", "treg admin suspend-user 5", "treg admin suspend-user 5 --undo")
-    asu.add_argument("user_id", type=int, help="the user id"); asu.add_argument("--undo", action="store_true", help="un-suspend instead"); asu.set_defaults(fn=cmd_admin_suspend_user)
-    aru = mk(ad, "rm-user", "Delete a user platform-wide.", "treg admin rm-user 5")
-    aru.add_argument("user_id", type=int, help="the user id"); aru.set_defaults(fn=cmd_admin_rm_user)
-    aso = mk(ad, "suspend-org", "Suspend (or --undo) an org platform-wide.", "treg admin suspend-org 2", "treg admin suspend-org 2 --undo")
-    aso.add_argument("org_id", type=int, help="the org id"); aso.add_argument("--undo", action="store_true", help="un-suspend instead"); aso.set_defaults(fn=cmd_admin_suspend_org)
-    aro = mk(ad, "rm-org", "Delete an org platform-wide.", "treg admin rm-org 2")
-    aro.add_argument("org_id", type=int, help="the org id"); aro.set_defaults(fn=cmd_admin_rm_org)
-    acr = mk(ad, "credit", "Credit an org promotional balance (HTTP equivalent of scripts/manual_grant.py).",
-             "treg admin credit 2867 --amount-usd 100 --ref hs-1234 --reason 'goodwill comp'")
-    acr.add_argument("org_id", type=int, help="the org id to credit")
-    acr.add_argument("--amount-usd", dest="amount_usd", required=True, help="amount in USD (e.g. '100', '50.50')")
-    acr.add_argument("--ref", required=True, help="dedupe key (ticket id) — a repeat with the same ref refuses")
-    acr.add_argument("--reason", required=True, help="human explanation recorded on the ledger")
-    acr.set_defaults(fn=cmd_admin_credit)
     return p
 
 

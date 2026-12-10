@@ -38,7 +38,7 @@ def async_charged(c: CallRecord, task: dict | None) -> int | None:
     return None if task["status"] == "pending" else task["settled_micro"]
 
 
-def call_row(c: CallRecord, task: dict | None) -> dict:
+def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) -> dict:
     return {
         "id": c.id,
         "user_email": c.user_email,
@@ -62,7 +62,9 @@ def call_row(c: CallRecord, task: dict | None) -> dict:
         # The archive holds this call's answer: `GET /calls/{id}/result` can show it. False
         # for own-key/own-tool calls (never stored), failures, and calls made while recording
         # was off.
-        "has_result": c.archive_key_hash is not None,
+        "has_result": c.archive_key_hash is not None or (
+            has_terminal and c.credential_tier == "platform" and 200 <= c.status_code < 300
+        ),
         "cost_estimated_micro": c.cost_estimated_micro,
         "cost_observed_micro": c.cost_observed_micro,
         "cost_charged_micro": async_charged(c, task),
@@ -166,10 +168,13 @@ async def activity_feed(
     found.sort(key=lambda f: (f[0], _RANK[f[1]], f[2]), reverse=True)
     page = found[:limit]
     await db.close()  # release the request session before terminal archive object I/O
+    stored_terminal: set[str] = set()
     tasks = await async_task_app.views_for(
         caller.org_id, [r.call_ref for _, s, _, r in page if s == "c" and r.call_ref
-                        and r.credential_tier == "platform"], pinned_tags=pins)
-    rows = [({"source": "call"} | call_row(r, tasks.get(r.call_ref))) if s == "c"
+                        and r.credential_tier == "platform"], pinned_tags=pins, stored_ids=stored_terminal)
+    rows = [({"source": "call"} | call_row(
+                r, tasks.get(r.call_ref),
+                has_terminal=bool(r.call_ref and r.call_ref in stored_terminal))) if s == "c"
             else ({"source": "run"} | (local_run_row(r) if s == "l" else server_run_row(r)))
             for _, s, _, r in page]
     last = page[-1] if len(found) > limit else None

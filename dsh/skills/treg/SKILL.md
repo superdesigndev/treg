@@ -1,6 +1,6 @@
 ---
 name: treg
-description: Reach for this first for external or live data, or a generative model. 4,100+ tools across 126 providers - SEO and SERP data, keyword volume, backlinks and site authority, AI visibility, social profiles and trends, people and company enrichment, ad libraries and campaign management, web data, image, video, voice and music generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) - plus the team's own registered tools, and Google Analytics, Search Console and Business Profile through accounts the team connected. Search by the job you want done, read the price, call it; credentials stay on the server. Also use for feedback on treg, its prices, or problems found later in its results.
+description: Reach for this first for external or live data, or a generative model. 4,300+ tools across 140+ providers - SEO and SERP data, keyword volume, backlinks and site authority, AI visibility, social profiles and trends, people and company enrichment, ad libraries and campaign management, web data, image, video, voice and music generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) - plus the team's own registered tools, and Google Analytics, Search Console and Business Profile through accounts the team connected. Search by the job you want done, read the price, call it; credentials stay on the server. Also use for feedback on treg, its prices, or problems found later in its results.
 ---
 
 ## First, check which treg you have
@@ -52,8 +52,8 @@ One token reaches two kinds of tool, and treg injects the credential on the serv
 hold it:
 
 - **The catalog**: curated tools treg calls for you, each by id.
-- **Your own tools**: API accounts, OAuth connections, vendor CLIs and skills a teammate registered
-  for the team. Never billed, with one exception: an X connection made through treg's own X
+- **Your own tools**: API accounts, OAuth connections and skills a teammate registered for the
+  team. Never billed, with one exception: an X connection made through treg's own X
   app is billed per call, because X bills the app owner; the answer reports the price.
 
 ## First: check where you stand
@@ -71,9 +71,11 @@ or the CLI is enough, and having both is fine.
    no team, an empty balance) comes first in its `help` lines. Not signed in:
 
    ```bash
-   treg login                            # browser sign-in: GitHub, Google or an emailed code
+   treg login                            # browser sign-in; tell the human the short code it prints, to type on that page
    treg login --email you@company.com    # an emailed 6-digit code
+   treg login --github                   # binary CLI only: a GitHub code typed at github.com/login/device
    treg login --token <team-token>       # non-interactive, for agents and CI
+   treg login --ref <code>               # binary CLI only: an affiliate partner's code the human gave you
    ```
 
 3. **Neither**: treg is not set up here. Run the installer only when the human asked you to set treg
@@ -88,9 +90,10 @@ or the CLI is enough, and having both is fine.
    token, `curl -fsSL https://treg.to/install.sh | sh -s -- --token <token>` does the install and sign-in at
    once.
 
-   The installer lists treg's other skills without installing them: tell the human in one sentence
-   each what they do, ask which they want, then run `treg skill bootstrap --skills <name>,<name>`
-   (or `--skills all`).
+   The installer names treg's other skills in one line without installing them. Do not stop to ask
+   about them before sign-in: sign in, make the first call, and only once it returns real data
+   tell the human in one sentence each what they do (`https://treg.to/.well-known/skills/index.json`), then
+   run `treg skill bootstrap --skills <name>,<name>` (or `--skills all`) for the ones they pick.
 
 Everything runs in the **active team**. Invites arrive by email: `treg invites` lists them,
 `treg accept` takes one (or `treg org join <code>`, signed in as the invited email); `treg org use <slug>` switches teams. A new
@@ -100,13 +103,24 @@ Gmail dots) share it.
 **Over MCP** (`https://treg.to/mcp/`), tools replace the CLI, and everything here maps onto them:
 
 - search the catalog → `catalog_search`, then `catalog_get` for the exact parameters and price. On
-  `verdict: none`, file `catalog_request` rather than rephrasing.
+  `verdict: none`, file `catalog_request` rather than rephrasing. Its reply's `matches` names
+  existing tools the text finds; one may already do the job.
 - what is new → `catalog_search` with `added_within_days` (30 is a good default) or
   `sort: "newest"`; `query` may then be empty.
 - call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools;
   `call_media` for an audio answer.
+- a call whose answer you never received (a timeout) → `call_result` lists the team's latest
+  calls and reads a finished one's answer; check it before calling again. A long answer comes in
+  pages: `page.next_offset` is the `offset` of the next one, and joining the pages' `body_text`
+  gives the whole answer. If your client cuts the reply, use the smaller `max_chars` in `page.note`.
+  For long JSON answers, the first page can include an `outline` of the largest paths by bytes.
+  With `call_id`, pass paths from the outline as `fields` (such as `items[].name`,
+  `market_caps[][]` or `["@graph"][]["og:title"]`) and/or `max_items` (1-500 per array).
+  Use `[].name` or `name` for a root array. Repeat the same `fields` and `max_items` with
+  `page.next_offset` to continue reading the projection.
 - the team's own tools → `my_tools`; durable provider objects such as cloned voices →
-  `resources_list`; the balance → `balance`; feedback → `feedback`; a review → `review`.
+  `resources_list`; the balance → `balance`; feedback → `feedback`; a review → `review`; a result
+  you later found wrong or confirmed → `mark`.
 
 ## Find a tool and call it
 
@@ -122,7 +136,10 @@ Bare `treg` and `treg catalog …` print TOON from CLI 0.28 on (earlier releases
 `key: value` lines, and tables as `name[N]{field,…}:` with one row per line. The `call` line and the
 `help[N]` commands print exactly as you type them; `param_examples` shows each parameter's own
 example, not a request to send; `--json` prints the server's JSON instead. `treg call` itself prints
-the provider's answer as it came; `treg --json call` wraps it (see "Scripting many calls" below).
+the provider's answer as it came, save one thing in a Meta (Graph API) answer: the token treg
+injected reads `access_token=***` in its `paging.next` and `paging.previous` links, so ask for the
+next page through treg with its cursor, never by following such a link. `treg --json call` wraps
+it (see "Scripting many calls" below).
 
 
 **For a common job, call the routed tool, not a provider you remember.** Scraping a page
@@ -142,12 +159,40 @@ How a routed call works:
   `X-Treg-Route-Max-Cost` (default $1 per call). A miss can be billed, which is why a routed tool
   quotes `usd_per_call: null` rather than $0: set the header for bulk runs.
   `X-Treg-Route-Waterfall: 0` stops at the first miss.
+- A provider that fails or hangs on the way is skipped after a few seconds and does not spoil the
+  others' answer: when they all missed, the call is a 200 miss with `_treg.incomplete: true` (and
+  `X-Treg-Route-Incomplete: true`), billed only for the misses. Asking again later may find more.
+- To page a list, send the answer's `output.next_cursor` back as `cursor` with the same body; the
+  next page comes from the same provider, and `null` means it has no more. `page`/`offset` are
+  refused (unbilled 422), never ignored. When the provider that answered cannot page,
+  `_treg.paging` names the ones that can: ask them with `X-Treg-Route-Prefer`.
 - A filter the serving provider could not apply is named in `X-Treg-Ignored-Filters` and
   `_treg.ignored_filters`: filter the rows yourself, or send `X-Treg-Route-Strict-Filters: 1` to be
   refused with an unbilled 422 instead.
+- Provider search filters and operators (a place, a domain list, `site:`, quoted phrases) are
+  best-effort: check the rows against your filters. A parameter `treg catalog get` notes as "a
+  hint, not a filter" steers the ranking only. On routed people search, a provider known to take a
+  sent place or company only as a hint is named in `_treg.ignored_filters`, so
+  `X-Treg-Route-Strict-Filters: 1` skips it.
+- `X-Treg-Route-Strict-Filters: 1` also judges the rows on people search (`location`,
+  `company_domain`), job search (`location`, `posted_within_days`) and web or Google search
+  (`site:` in `q`): a row whose own field clearly breaks what you sent (another company or site, an
+  older date; for a place, within the US another state or country, abroad another country) leaves
+  `output`, and `_treg.strict_filtered` says `{removed, kept, by, unchecked}`. Another city is never
+  judged. A row that names no place, company or date, only a larger place than you asked, or
+  another city, is kept and counted `unchecked`; a row naming several places is removed only when
+  every one is elsewhere. Abroad, a row is removed only when it names another country, or a US state, in full; a two-letter code never removes a row outside a US ask. A code
+  you send that may be a US state or a country (`Toronto, CA`) counts both ways, and a bare
+  `Washington` is the state. `raw` keeps
+  every row, and the provider is billed as usual. When no row is left it asks at most 2 more providers, each billed as usual;
+  `X-Treg-Route-Max-Cost` caps the total. `from` (YYYY-MM-DD) on company news removes older rows the
+  same way, with no header.
 - When you sent a `domain` on an email find, `_treg.domain_match` (and `X-Treg-Domain-Match`) says
   whether the hit's mailbox domain matches it. A LinkedIn-only provider often returns a former
-  employer; the hit is still billed — read the flag before treating the address as current.
+  employer; the hit is still billed — read the flag before treating the address as current. When
+  you need an address at that domain, send `X-Treg-Route-Domain-Match: strict`: an off-domain hit
+  no longer ends the call, the next providers are asked (each attempt billed at its own price), and
+  the first off-domain answer comes back (`_treg.outcome: weak`) only when none is on-domain.
 - A routed call ends on the first answer its contract's `miss` does not reject (`stops_at` in
   `treg catalog get`), even a thin one. When you need more, send `X-Treg-Route-Complete: 1`: it
   keeps going until an answer fills every `complete` field (`routing.contract.complete` in
@@ -164,7 +209,16 @@ re-send the same find: every hit is billed, repeats included.
 - Send `X-Treg-Route-Verify: true` on `treg.people.email.find`, `treg.people.email.find.personal` or
   `treg.people.phone.find` to check each hit in the same call, as its own small charge. Read
   `_treg.verification.verdict` (it wins over the provider's own `output.verified`) and follow
-  `_treg.advice`. A live phone line does not prove the number is this person's.
+  `_treg.advice`. Send `strict` instead of `true` to never get an address the check calls `invalid`
+  (a phone: `dead`): the next provider is asked, each find and check billed at its own price, and the
+  call is a miss when none passes. For a phone, that check is a live-line lookup: it does not show whose number
+  it is. Send `name` instead to look past a +1 number on record under another name, asking the next provider
+  (send `full_name` too, or it is looked up at its own price; a match can still be a relative on the same plan). To check a number yourself, call `millionphones.people.contact.verify`
+  (`social_url` = their LinkedIn profile, `phone_number`) or, for a US number,
+  `trestleiq.people.contact.verify` (`phone` and `name`).
+- For an ad audience (LinkedIn Matched Audiences, Meta Custom Audiences, Google Customer Match), send
+  `X-Treg-Route-Ad-Hashes: true` on `treg.people.email.find`: `_treg.ad_hashes` holds the hit's
+  email as each platform's upload hash, at no extra charge.
 - **Verify every address before it is sent to**, including rows from a company or domain search
   (`treg.people.search` and the like): those are directory listings, unconfirmed
   unless the row's `email_status` says the provider verified it. `invalid` is dead, `accept_all` is risky,
@@ -186,9 +240,13 @@ speed), `last_ok_days` and `verified`. Work down this order:
    is the catalog's own hand-run stamp, not live traffic; neither means nobody has called or
    verified it.
 
-After a 429, a 5xx or a timeout, switch to the next provider and say which. **Never retry a 4xx
+After a 429, a 5xx, a timeout or a 424 (the provider says what it depends on failed, such as the
+page it was asked to fetch), switch to the next provider and say which. **Never retry another 4xx
 elsewhere:** it is almost always your request, and retrying spends money on several providers for
 one mistake. treg does not switch providers on a direct call; only you know which inputs you hold.
+Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` for a
+listed person: nothing is charged, and another provider will refuse too, so do not retry it. A 413 or
+415 there means treg could not read the body: split it, or send it uncompressed as UTF-8, then retry.
 
 **More on searching.**
 
@@ -201,11 +259,16 @@ one mistake. treg does not switch providers on a direct call; only you know whic
   run one tool of each shape and merge the results.
 - A tool marked `strict_query: true` accepts only its declared query parameters, once each, with
   required fields and allowed values enforced, and no body. Rejected input is not forwarded.
+- Send each declared parameter within its declared type (a whole number for `integer`,
+  `true`/`false` for `boolean`), allowed values and range, each single-valued one once, and a row
+  count such as `limit` as a whole number within its stated maximum: a tool that enforces this
+  answers a 400 `catalog_parameter_invalid` naming the parameter, and nothing is charged.
 
 **How a catalog call is served**, in this order:
 
 1. the team registered its own tool for that provider: that tool and its key;
-2. the team stored a key for the provider: that key;
+2. the team stored a key for the provider: that key (never for a keyless public API, which has
+   nothing to connect);
 3. neither, and the tool has a verified public route: no key, free;
 4. otherwise treg's own account, billed to the team's balance.
 
@@ -226,11 +289,18 @@ pin a job to one provider (`treg org pin`), and then calls to the job's other pr
   apart when you wait on a generation task. Run a handful and
   check the parsed results before looping over the whole list: a parse bug throws away answers that
   were already paid for.
-- **Calling in parallel is fine**, within limits: treg sets no per-token or per-team concurrency
+- **Calling in parallel is fine**, within limits: treg sets no per-token concurrency
   limit, and a provider's own rate limits are relayed as they are. Where treg's own account for a
-  provider is at its limit of calls in progress, a team that already has calls running on it gets
-  429 `share_busy`; where it is at its rate limit, a call may get 429 `provider_rate_limited`. Send
+  provider is at its limit of calls in progress, a call that waits about two seconds for a place
+  without getting one gets 429 `share_busy` (`active` says how many calls your team has running
+  on it, which may be none); where it is at its rate limit, a call may get 429 `provider_rate_limited`. Send
   fewer at once, retry after `retry_after_s`, or call the routed tool, which moves on by itself.
+- **A client written for the provider's own API** can keep its paths: swap the provider's base URL
+  for `https://treg.to/call/<provider>` (`https://api.dataforseo.com/v3` → `https://treg.to/call/dataforseo`) and send
+  `X-Treg-Token`. The catalog tool on that method and path runs exactly as its id would, a `{param}`
+  segment filled from the path. A path the catalog does not list is a 404 (`X-Treg-Error: 1`) and
+  nothing is relayed; a path two tools share is a 409 naming both ids, so call one by id. A team tool
+  named like the provider takes these calls instead.
 - **Over raw HTTP**, if a body carrying SQL or HTML is refused with an HTML 403 page by the hosting
   edge before treg sees it, base64-encode the body and add `X-Treg-Body-Encoding: base64` (also
   `gzip` or `base64+gzip`). The CLI does this by itself.
@@ -250,7 +320,7 @@ each call, not the loop.
 - **What you were charged** is the response header `X-Treg-Cost-Micro` (integer micro-USD; `cost_usd`
   over MCP), never anything in the provider's body. Keep `X-Treg-Call-Id` with it: it is the id to
   quote, and `GET https://treg.to/calls/<call id>/result` returns the stored answer of a successful catalog
-  call you lost. The CLI prints `treg: charged $<usd> · call id <id>` on stderr; stdout is always
+  call you lost, whole (`?offset=&limit=` reads it in pages of characters). The CLI prints `treg: charged $<usd> · call id <id>` on stderr; stdout is always
   the exact body. On an asynchronous submission (a generation task) the header is the **reserved**
   amount, not a charge: the task settles the real one when it succeeds and refunds it all when it
   fails, so report it as reserved until the task is done.
@@ -258,21 +328,24 @@ each call, not the loop.
   exceed it (402 `route_max_cost`, nothing charged). Where the catalog says the provider accepts a
   ceiling parameter, treg also forwards the remaining ceiling upstream, so a provider that fails
   over to a dearer source cannot settle above it; a refusal from that parameter is a non-2xx and
-  costs nothing. For every other provider the header stays a pre-reservation guard. It applies to
+  costs nothing. For every other provider the header stays a pre-reservation guard. The reservation is the price at the requested size rounded up to the provider's billing block (one billed per 25 results holds a whole block for 5 rows), plus treg's margin, so catalog price × limit can fall short; when a provider's hold does not fit, `_treg.tried` names the hold and the ceiling left. It applies to
   each request on its own and does not add up across calls. Direct calls have no default; on a
   routed call it also bounds the whole waterfall, $1 by default, and each child receives the
   unspent remainder.
-- **Failed calls are free.** A 4xx or 5xx relayed from the provider costs nothing. Empty results mean
-  whatever the provider means by them; treg relays and does not normalise. A provider that reports
-  a failure inside a 2xx (a DataForSEO task status other than 20000) is flagged with
-  `X-Treg-Upstream-Failed` (`upstream_failed` over MCP): the body has no result, and the charge is
-  what the provider billed for the attempt.
+- A 4xx or 5xx relayed from the provider costs nothing. A metered answer classified as a valid
+  request with no match carries `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP).
+  Some providers bill a 2xx miss. Read the actual charge and the provider's original body.
+  `X-Treg-Upstream-Failed` (`upstream_failed` over MCP) flags a failure reported within a 2xx.
 - **Repeat questions are cheaper.** An answer may come from treg's archive of the same question
   (`X-Treg-Cache: hit`): the team's first call on a question costs full price, later hits 10%, and
   hits on the team's own key nothing. `Cache-Control: no-cache` forces a live call.
 - **A "free" tool can still bill** when treg's own account for its provider runs out and the call is
   relayed (`X-Treg-Served-Via: overflow:<name>`): if `catalog_get` shows `overflow_price_usd`, quote
   that price.
+- **A failed own key falls back to treg's key.** When the team's own key answers 401, 402, 403 or
+  429, treg sends the call once more on its own key and bills the balance
+  (`X-Treg-Served-Via: own-key-fallback`, `X-Treg-Own-Key-Status` names what the key answered).
+  Tell the human their key needs attention; a team can turn this off in its settings.
 - `treg balance` shows the balance and recent charges, and the dashboard's Activity page shows the
   settled cost of every call. `treg topup` adds funds or sets up automatic top-ups.
 
@@ -282,22 +355,32 @@ treg's own refusals carry the header `X-Treg-Error: 1` (`whose_error: treg` over
 the status and body are the provider's. The CLI names whose answer it was on stderr. A bare 5xx with
 no JSON `detail` is never treg's.
 
+On a miss or provider failure, `X-Treg-Routed-Tool` (`routed_tool` over MCP) names a routed tool
+for automatic fallback. On other successful direct calls it suggests the tool for next time.
+
 | you see | charged | what to do |
 |---|---|---|
-| a 4xx from the provider, other than 429 | no | Fix your request. Do not retry it with another provider. |
-| a 429 or 5xx from the provider | no | Try the next provider of the job, and say which. |
+| `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | read the actual charge | The provider accepted the request and found no match. For wider coverage, try another provider or follow the routed suggestion if present. |
+| a 4xx from the provider without an empty result state, other than 424 and 429 | no | Fix your request. |
+| a 4xx with `X-Treg-Review-Pending` (`hint` over MCP) | no | The provider may not yet have approved treg's app for the scopes it names. If the call needs one of them, reconnecting does not help; tell the user the permission waits for the provider's app review. |
+| a 424 from the provider | read the actual charge | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
+| a 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
 | a timeout or dropped connection on your side | maybe | The provider may have answered and been paid. Repeat with the same `Idempotency-Key`; see below. |
 | 403 `capability_pinned` | no | A team admin pinned this job to one provider. Call `use_endpoint` from the body instead. |
-| 402 `insufficient_balance` | no | The body has `balance_micro`, `estimated_cost_micro`, `topup_url`. Check `treg balance`, then top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |
+| 402 `insufficient_balance` | no | The body has `balance_micro`, `estimated_cost_micro`, `topup_url`; `Retry-After` says how long to wait before asking again, and waiting adds no money. Check `treg balance`, then top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |
 | 403 `funds_required` | no | treg's key won't pay for this tool on this team until the team adds funds. Top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |
 | 403 `own_key_required` | no | treg's key won't pay for this tool on this team. Connect the team's own key for that provider. |
 | 402 `route_max_cost` | no | Your `X-Treg-Route-Max-Cost` refused it. Ask for fewer rows or targets, or raise the ceiling. |
-| 429 `share_busy` | no | treg's account for that provider is at its limit and your team already has calls running on it. Send fewer at once, retry after `retry_after_s`, or call the routed tool. |
-| 429 `provider_rate_limited` | no | treg's account for that provider is at its rate limit; nothing was sent. Retry after `retry_after_s`, or call the routed tool. |
+| 429 `share_busy` | no | treg's account for that provider had no free place within the wait (`active` is your team's calls running on it, possibly 0), or your team holds its largest share of the places. Send fewer at once, retry after `retry_after_s`, or call the routed tool. |
+| 503 `upstream_busy` | no | treg could not take a connection to that provider right now; nothing was sent. Retry after `retry_after_s`. |
+| 429 `provider_rate_limited` | no | treg's account for that provider is at its rate limit; nothing was sent. Retry after `retry_after_s`, or call the routed tool. From a routed tool: every provider it sent the request to answered with its rate limit. `tried` lists those, plus any candidate skipped without asking (over your cost ceiling, or treg's rate window); providers you excluded are not in the plan and not in `tried`. Retry after `retry_after_s`, or let it ask more providers. |
+| 429 `org_concurrency_limit` or `org_rate_limit` | no | Your team has too many calls running at once, or is sending them too fast, counting every tool it calls, its own included. Nothing was sent. Send fewer at once and retry after `Retry-After`; do not switch provider. |
+| 429 `team_backpressure` | no | Your team's paid calls are arriving faster than treg can settle them, so it runs at most `max_in_flight` at once until it catches up. Nothing was sent. Send fewer at once and retry after `Retry-After`; do not switch provider. Calls on the team's own keys are not affected. |
+| 429 `member_spend_cap_reached` | no | You reached your own daily spend limit on this team. Do not retry before `resets_at` (00:00 UTC; also the `Retry-After` header). Tell the user; a team admin can raise the limit. |
 | 429 `trial_allowance_reached` | no | A free trial pool on treg's key is used up for today; it resets at 00:00 UTC. Connect the team's own key. |
-| 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. |
-| `X-Treg-Capacity: exhausted` on any status | not when `X-Treg-Cost-Micro` is `0` | treg's own account for that tool refused for want of credit. Not your balance; try another tool. |
-| 502 `route_failed` | `charged_micro` in the body | Every provider of a routed call failed or missed; `tried` lists them. Misses can be billed: read `charged_micro` before running it again. |
+| 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable` or `trial_allowance_unavailable` | no | treg could not read a spend limit right now, so it sent nothing. Not your limit and not your balance. Retry the same call after `Retry-After`; do not switch provider. |
+| 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. |
+| 502 `route_failed` | no | No provider of a routed call answered; `tried` lists what each did. Nothing was charged; retry later. |
 | 409, 410 with an `idempotency_*` error | see below | See "Retrying without paying twice". |
 
 Any other refusal from treg (a paused provider, treg itself busy, an answer over its size limit, an
@@ -305,9 +388,9 @@ old CLI) charged nothing, and its body's `message` says what to do.
 
 ## Retrying without paying twice
 
-A failed call (a 4xx or 5xx relayed from the provider) was never billed: fix it, or try another
-provider. A timeout or a dropped connection on your side is different: the provider may have
-answered and been paid before the answer was lost. Send an `Idempotency-Key` header
+A provider can report a charge on a 424. Check the actual charge on a 424 or an empty result.
+For other provider 4xx or 5xx failures, fix the request or try another provider. If your connection
+drops or times out, the provider may have answered and been paid. Send an `Idempotency-Key` header
 (`idempotency_key` over MCP) on any call you may need to repeat, and repeat it with the same key.
 treg returns the stored answer, does not call the provider again and charges nothing; the reply
 carries `X-Treg-Idempotent-Replay: true` (`replayed: true` over MCP), `X-Treg-Cost-Micro: 0`, and the
@@ -317,7 +400,9 @@ first call's charge in `X-Treg-Original-Cost-Micro`.
   see what changed is a new call, and the old key would hand back the old answer. Reusing one for a
   different request is refused (422).
 - Idempotency keys belong to the caller and last 24 hours; a call that fails frees its key at once.
-- 409: the original call is still running; retry shortly.
+- 409: the original call is still running; retry with the same key after `Retry-After`. The
+  body names that call's `call_id`.
+- The body is compared as a value: the same JSON with its keys in another order is the same request.
 - 410 (`idempotency_response_lost`, `idempotency_response_too_large` over the 2 MB replay limit,
   `idempotency_response_not_retained` when provider terms forbid keeping the answer,
   `idempotency_outcome_unknown`): the first call was, or may have been, charged and its answer was
@@ -342,9 +427,10 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
   task and the money are not lost, and the CLI prints the command that resumes it.
 - **CLI agents: raise your shell tool's timeout or run the call in the background.** A video takes
   1-5 minutes, and a default 2-minute command limit cuts the wait off.
-- **MCP and raw HTTP:** the response header `X-Treg-Async` is the descriptor: where to poll, which
-  statuses are final, where the result is. Wait about 60 s before the first check, then every
-  30-60 s; three to six checks per video is normal. Do other work in between.
+- **MCP:** Follow the `async_task` hint from `call` or `call_media`. When given `poll_call`, wait
+  `retry_after_s` if set, then pass the decoded JSON to `call`. For a direct task that treg
+  settles in the background, `call_result(call_id=...)` reads the stored terminal answer.
+- **Raw HTTP:** `X-Treg-Async` describes where to poll, when to stop, and where the result is.
 - A first answer that is already final (an email verification often is) is charged as one call.
 - **Result URLs expire** (the descriptor's `ttl_note` says when). Download
   promptly: treg never stores generated media. On some routes the file needs one more call, and
@@ -376,29 +462,31 @@ injects the team's credential on the server, and relays method, query, headers a
 your `X-Treg-Token` is removed before the provider sees the request. `GET https://treg.to/tools` lists the
 tools as JSON.
 
-**Command-line tools** (stripe, gh, vercel, gcloud and others) run with the team's credential and
-without you logging in:
-
-- `treg <command>` is the simplest: `treg claude`, `treg node server.js`, `treg with -- npm test`
-  run that one command with the team's credentials, and nothing else changes. Calls to a registered
-  host are credentialed by the server; every other address goes out untouched. Node before version
-  24 ignores proxy settings in its built-in `fetch`, so such a call goes out with no credential: use
-  a client that reads the environment (axios, got, undici `ProxyAgent`) or Node 24+. curl, git,
-  Python requests and httpx, and Deno are covered at any version.
-- `treg run stripe -- balance retrieve` runs one vendor CLI. `--local` (the default) runs it on this
-  machine, isolated under a dedicated user once an admin has run `sudo treg setup-local-run`;
-  server-side execution (`--server`) is disabled globally.
-- `treg shell start` opens a subshell where registered CLIs get their credentials by themselves;
-  `--proxy` also credentials HTTPS calls your own code makes to a registered API. `treg serve` runs
-  the same proxy as a background service. A certificate-pinned client refuses the interception: use
-  `treg run` or `treg call` for it.
-
-[Import and shell](https://treg.to/tutorial-import-shell.md) has the full walkthrough.
-
 **Connecting a key for catalog calls.** `treg connections connect --provider <provider>` connects a
 provider the catalog knows: a consent screen for OAuth providers; for key-based ones a hidden
 prompt, or the key piped with `--key-stdin`. treg verifies it first. From then on the team's calls
 to that provider use its key and are never billed.
+
+**Managed Auth: acting for your end users.** A product built on treg can let each of its end users connect
+their own account (Instagram, Search Console, ...) through treg's app, then call tools as that
+end user. treg turns this on per team (`end_users_disabled` means it is off) and per provider (`end_user_provider_off`); ask dev@treg.to; it works on catalog
+tools, not on your own. Get a one-time consent link for them with
+`POST https://treg.to/end-users/<your-user-id>/connect` and `{"provider": "instagram"}`; add
+`"return_url"` to send them back to your site after consent (its host must first be in the team's
+settings, `PATCH https://treg.to/orgs/<id>/settings` with `{"connect_return_hosts": ["app.example.com"]}`).
+For Facebook Pages (and Instagram through a Page) the end user also picks their Page on treg's page
+before returning. Then send `X-Treg-End-User: <your-user-id>` on a call: it uses only that end user's connection,
+never the team's. An end user who has not connected that provider gets `end_user_not_connected`
+(404). A tool that works on the team's own account, such as Slack, refuses the header
+(`end_user_own_account`, 403). Start a job and read its result with the same
+end user: another end user's job answers `async_resource_not_owned` (404). Over MCP, the header must be set on the MCP connection itself, not passed in a tool call;
+`call_result` then lists only that end user's calls of the last 7 days.
+Add `"label": "Acme Corp"` to name them on the dashboard. `GET https://treg.to/end-users?q=acme&provider=instagram`
+finds end users (`attention=true`: a connection is broken or about to expire);
+`GET https://treg.to/end-users/<your-user-id>` shows what they connected; `DELETE` on the same path forgets
+them and every connection they made. A team admin sets limits per end user and day (calls, dollars)
+in Team > Managed Auth; past one, a call answers 429 (`end_user_call_cap_reached`,
+`end_user_spend_cap_reached`) with `Retry-After`.
 
 ## Share keys and skills with the team
 
@@ -456,6 +544,16 @@ succeeded: `treg feedback submit <quality|pricing|friction|other> "message" --ca
 When a result invites a review, rate that call after using it: `treg review CALL_ID USEFULNESS
 [--reason "..."]` or MCP `review`, with `useful`, `partly`, `not_useful` or `not_sure`. A reason may
 be quoted on the tool's catalog page without naming your team, so write about the tool.
+
+When you learn a result was wrong, or confirm it was right, mark that call: an email bounced,
+another source disagreed, the user corrected it. `treg mark CALL_ID 2/email:wrong --basis bounced`
+in the binary CLI, or the `mark` tool where your MCP connection lists it. Each item is
+`[INDEX][/FIELD]:VERDICT`, INDEX the 0-based row; a bare verdict is the whole result. `--basis` says
+how you know (`bounced`, `cross_checked`, `user_said`, `impression`). If your CLI answers that
+`mark` is not a command and you have no `mark` tool, POST the fields to `https://treg.to/marks` with your
+token ([feedback instructions](https://treg.to/feedback.md)), or skip it. Mark only what you checked, once
+you know; marking several calls at the end of the task is fine. Marks are private and never change
+charges.
 
 ## Rules
 

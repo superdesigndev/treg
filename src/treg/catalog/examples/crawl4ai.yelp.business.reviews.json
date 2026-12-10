@@ -1,42 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: step module: 36 null fields across 16 items"
-    ]
-  },
-  "recipe": "yelp-reviews",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 157,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: step module: 36 null fields across 16 items"
+      ]
     },
-    "units": 1
+    "recipe": "yelp-reviews",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 157,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "author": "[redacted]",
@@ -66,5 +69,10 @@
       "review_id": "40EmUvswKTCH1QNHb0urnA",
       "text": "Hanging out in Dolores Park and getting a contact high? Looking for that sweet $$$ treat? Well, search no further, my friend. Welcome to Tartine. The baked goods are definitely tasty, but be prepared to pay for them. Quality comes at a price, and Tartine certainly isn't the cheap-and-cheerful option…"
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "yelp-reviews",
+  "usage": {
+    "credits": 0.15
+  }
 }

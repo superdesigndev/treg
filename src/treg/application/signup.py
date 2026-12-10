@@ -12,13 +12,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import adsconv, analytics, crypto, policy, ratestore, sandbox as demo_sandbox
+from .. import adsconv, analytics, crypto, policy, ratestore
+from . import affiliates
 from ..config import get_settings
 from ..domain import money as ledger
 from ..domain import referrals
 from ..domain.governance.teams import _make_org_membership, _slugify, reserved_reason
 from ..domain.identity.access import _email_domain, _is_blocked_email, _is_machine_email, _norm_email
 from ..domain.identity.promotions import claim_signup_promo, promo_inbox, signup_promo_email
+from ..infra import dub
 from ..infra.db import session_maker
 from ..models import AdClickStash, Membership, Org, User
 from ..timeutil import utcnow_naive as _utcnow_naive
@@ -128,17 +130,20 @@ async def find_or_create_user(
 
 def track_signup(
     user: User, created: set[int], method: str, entry_surface: str, *, captcha: str = "",
-    client: str = "browser",
+    client: str = "browser", source: str = "",
 ) -> None:
     """Call only after commit. Existing users (including a concurrent signup's loser) emit nothing.
     `captcha` is the Turnstile outcome of the code request, when the deployment checks one.
     `client` is `cli` (the terminal's email door), `cli_browser` (a browser sign-in that completes a
-    `treg login`) or `browser`."""
+    `treg login`), `cli_github` (`treg login --github`) or `browser`. `source` is the tool that
+    started the signup, when it named itself (`treg login --github --source last30days`)."""
     if user.id in created:
         properties = {"signup_method": method, "entry_surface": analytics.funnel_surface(entry_surface),
                       "client": client}
         if captcha:
             properties["captcha"] = captcha
+        if source:
+            properties["source"] = source
         analytics.capture(user.email, "signup_completed", properties)
 
 
@@ -248,7 +253,7 @@ async def mint_ad_link(raw_cookie: str, *, address: str) -> str | None:
     code = "".join(secrets.choice(_AD_LINK_ALPHABET) for _ in range(6))
     per_address, window_s = AD_LINK_PER_ADDRESS
     async with session_maker() as db:
-        if not await ratestore.rate_check(db, "ad_link_ip", [(address, per_address)], window_s):
+        if not await ratestore.rate_check(db, "ad_link_ip", ratestore.ip_limit(address, per_address), window_s):
             await db.rollback()
             raise SignupError("too_many_links")
         await ratestore.sweep(db, AD_LINK_NS)
@@ -381,12 +386,26 @@ async def _redeem_referral(
         logging.getLogger("treg").warning("referral attribution failed for org %s: %s", org_id, exc)
 
 
+async def _partner_code(db: AsyncSession, code: str) -> str:
+    """A typed code as a Dub partner's link key, or "" when Dub is off, the code is malformed, or it
+    is a treg friend-referral code. A friend referral comes only from the `?ref=` link, never from
+    a typed code."""
+    code = dub.valid_partner_code(code)
+    if not code or not affiliates.enabled():
+        return ""
+    if await referrals.user_by_code(db, code):
+        logging.getLogger("treg").info("typed code is a friend-referral code; ignored")
+        return ""
+    return code
+
+
 async def create_org(
     *, user: User, name: str, ad_cookie: str, utm_cookie: str, referral_cookie: str,
+    affiliate_cookie: str = "", ref_code: str = "", client_country: str = "",
 ) -> dict:
+    """`ref_code` is a Dub partner's code typed at a CLI or agent signup; a Dub link click
+    (`affiliate_cookie`) wins over it. The friend referral comes only from `referral_cookie`."""
     async with session_maker() as db:
-        if demo_sandbox.is_sandbox_user(user):  # anonymous sandbox visitors cannot mint real teams
-            raise SignupError("sandbox_user")
         # Previously registered identities may still hold tokens, so check this door too.
         if blocked_email(user.email, "create_org"):
             raise SignupError("blocked_domain")
@@ -394,21 +413,28 @@ async def create_org(
             raise SignupError("reserved_name")
         click_field, gclid, landing = _ad_attribution_from(
             await _ad_cookie_for(db, user.email, ad_cookie))
-        for _ in range(3):  # a concurrent create can claim the slug before commit; retry a fresh lookup
-            org, token = await _make_org_membership(
-                db, user, name=name, slug_base=_slugify(name), role="owner",
-            )
-            if gclid:
-                org.ad_gclid = gclid
-                org.ad_click_id_type = click_field
-                org.ad_landing = landing or None
-                # asyncpg rejects aware datetimes for this TIMESTAMP WITHOUT TIME ZONE column.
-                org.ad_click_at = _utcnow_naive()
-                db.add(org)
-                await _forget_ad_click(db, user.email)  # inside the loop: a rollback undoes it
-            _stamp_utm(org, utm_cookie)
-            db.add(org)
+        partner_code = await _partner_code(db, ref_code)
+        if await affiliates.brought_before(db, user) or await affiliates.existing_customer(db, user):
+            affiliate_cookie = partner_code = ""
+        # The slug is chosen before the user lock, so a concurrent create can claim it before this
+        # insert flushes or commits; either fails on the unique index and retries a fresh lookup.
+        for _ in range(3):
             try:
+                org, token = await _make_org_membership(
+                    db, user, name=name, slug_base=_slugify(name), role="owner",
+                )
+                if gclid:
+                    org.ad_gclid = gclid
+                    org.ad_click_id_type = click_field
+                    org.ad_landing = landing or None
+                    # asyncpg rejects aware datetimes for this TIMESTAMP WITHOUT TIME ZONE column.
+                    org.ad_click_at = _utcnow_naive()
+                    db.add(org)
+                    await _forget_ad_click(db, user.email)  # inside the loop: a rollback undoes it
+                _stamp_utm(org, utm_cookie)
+                db.add(org)
+                affiliate = affiliates.stage_lead(db, org=org, user=user, click_id=affiliate_cookie,
+                                                  partner_code=partner_code, country=client_country)
                 await db.commit()
                 break
             except IntegrityError:
@@ -425,5 +451,6 @@ async def create_org(
             "token": token,
         }
         await _grant_signup_promo(db, org, user_id=user.id)
-        await _redeem_referral(db, referral_cookie, user, org)
+        if not affiliate:
+            await _redeem_referral(db, referral_cookie, user, org)
         return response

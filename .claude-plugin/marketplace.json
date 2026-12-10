@@ -21,6 +21,24 @@
       ]
     },
     {
+      "name": "ai-ugc-video",
+      "source": "./plugins/workflows/ai-ugc-video",
+      "description": "\"Make realistic AI UGC videos cheaply: viral research, locked assets, scripts, Seedance/Avatar IV generation, and final edit. Use for AI UGC ads, talking-head videos, or AIGC short films.\"",
+      "category": "productivity"
+    },
+    {
+      "name": "doomscroll",
+      "source": "./plugins/workflows/doomscroll",
+      "description": "Use when the user wants to know what people are posting about a topic right now or since a recent point in time - the last few hours, today, since a launch, since their last check - such as the best clips, tips, reactions, launches, drama or sentiment on X, TikTok, YouTube, Reddit, Hacker News or Product Hunt. Also for \"catch me up on X\", \"what's the internet saying about X\", \"what did I miss\", or keeping up with a live event.",
+      "category": "productivity"
+    },
+    {
+      "name": "follower-analysis",
+      "source": "./plugins/workflows/follower-analysis",
+      "description": "Use when someone wants to know who their followers on X, Instagram or TikTok are, with their roles, seniority, where they are, the topics they care about and their pain points, how many are potential customers, plus a shareable card and a tagged network map they can search.",
+      "category": "productivity"
+    },
+    {
       "name": "jev-memory",
       "source": "./plugins/workflows/jev-memory",
       "description": "Use when the user wants Claude Code to remember their preferences across sessions, asks for a memory mod or memory harness for Claude Code, mentions the Jev memory classifier or a \"classifier on every turn\" mod, or wants to build a Claude Code mod on treg and Jev. Installs a ready-made Claude Code mod that has Jev judge each prompt after the turn and saves lasting preferences to .claude/jev-memory.md, or builds the same mod from one prompt.",
@@ -45,9 +63,27 @@
       "category": "productivity"
     },
     {
+      "name": "rea-marketing",
+      "source": "./plugins/workflows/rea-marketing",
+      "description": "\"Use when the user wants to reverse engineer a brand's holiday marketing (Black Friday, Christmas, Singles' Day…): what ran on each channel, when, at what estimated budget, and whether it worked in sales.\"",
+      "category": "productivity"
+    },
+    {
+      "name": "rea-seo",
+      "source": "./plugins/workflows/rea-seo",
+      "description": "\"Use when the user wants to reverse engineer a company's SEO and AI search (AEO/GEO): what brings it search traffic, why AI recommends it, and what to copy.\"",
+      "category": "productivity"
+    },
+    {
       "name": "recruit",
       "source": "./plugins/workflows/recruit",
       "description": "Use when the user wants candidates for a role; they paste a LinkedIn job post (or a job description) and want the people who fit it, ranked, with a reason for each and a personal email and phone to reach them. Also for \"source candidates\", \"find people for this job\", \"build a shortlist\", or turning a job post into a contactable candidate list.",
+      "category": "productivity"
+    },
+    {
+      "name": "review-analysis",
+      "source": "./plugins/workflows/review-analysis",
+      "description": "Use when someone wants to read, group and count customer reviews across 2.5B+ public reviews on 16 live treg platforms — default fast stack App Store, Google Play and Trustpilot, plus Google Maps, Amazon, Tripadvisor, Yelp, Apple Maps, Walmart, TikTok Shop, Steam, Taobao/Tmall, Xiaohongshu, IMDb/Douban, Reddit and YouTube — including release regression checks by app version (\"which release broke it?\"), finding unshipped feature requests across a category (\"what to build\"), or quarterly competitor complaint tracking — judged by Jev and counted in code with linked short excerpts.",
       "category": "productivity"
     },
     {

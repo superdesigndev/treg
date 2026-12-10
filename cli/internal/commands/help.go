@@ -35,7 +35,9 @@ var helpGroups = []struct {
 	}},
 	{"TEAM MANAGEMENT", [][2]string{
 		{"audit", "Who called/ran what, when, and the result."},
-		{"org", "Manage teams (orgs): create, switch, members, agent keys."},
+		{"org", "Manage teams (orgs): create, switch, join, members, agent keys."},
+		{"invites", "List invites addressed to your email."},
+		{"accept", "Accept an invite addressed to your email."},
 	}},
 	{"CONFIG", [][2]string{
 		{"config", "Show or set the registry this CLI talks to."},
@@ -94,6 +96,8 @@ func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
 		for _, o := range globalOptions {
 			fmt.Fprintf(&b, "    %-16s %s\n", o[0], o[1])
 		}
+		b.WriteString("\nENVIRONMENT\n")
+		fmt.Fprintf(&b, "    %-16s %s\n", "TREG_TELEMETRY=0", "Disable anonymous usage events (also false/off, or DO_NOT_TRACK=1).")
 		b.WriteString("\n" + rootExamples)
 		fmt.Fprint(cmd.OutOrStdout(), b.String())
 	}

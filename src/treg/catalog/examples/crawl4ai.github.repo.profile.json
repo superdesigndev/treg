@@ -1,52 +1,55 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 1380,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 2,
-    "partial": false,
-    "warnings": [
-      "module: github-repo: unclecode/crawl4ai · 85172 stars · 5 releases"
-    ]
-  },
-  "recipe": "github-repo",
-  "usage": {
-    "boxes": [
-      "gate",
-      "recipe"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "attempts": 1,
-        "cache": "api",
-        "call": "scrape",
-        "engine": "api",
-        "proxy": "none",
-        "units": 1,
-        "url": "https://api.github.com/…"
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 195,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1380,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: github-repo: unclecode/crawl4ai · 85172 stars · 5 releases"
+      ]
     },
-    "units": 3
+    "recipe": "github-repo",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "proxy": "none",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 195,
+        "search": 3000
+      },
+      "units": 3
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "archived": false,
@@ -86,5 +89,10 @@
       "topics": null,
       "url": "https://github.com/unclecode/crawl4ai/releases/tag/v0.9.4"
     }
-  ]
+  ],
+  "took_ms": 1380,
+  "tool": "github-repo",
+  "usage": {
+    "credits": 1.65
+  }
 }

@@ -6,6 +6,8 @@ activeOrg(){
       if(this.sessionMode){ return this.myOrgs.find(o=>o.slug===this.activeSlug) || this.myOrgs[0] || null; }
       const a=this.cfg.orgs[this.cfg.active]; return a ? {slug:this.cfg.active, name:a.name, role:a.role, org_id:a.org_id} : null;
     },
+// treg turns end users on per team; the /orgs rows carry it in both sign-in modes.
+endUsersOn(){ return this.myOrgs.some(o=>o.slug===this.activeSlugNow && o.end_users_enabled); },
 activeName(){ const a=this.activeOrg; return a ? (a.name||a.slug) : ''; },
 renameDirty(){ const a=this.activeOrg||{}, n=this.renameName.trim(), s=this.renameSlug.trim();
       return !!((n && n!==a.name) || (s && s!==a.slug)); },

@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +35,7 @@ from ..domain.governance.budgets import (
     _primary_dim_of,
 )
 from ..domain.governance.publicdemo import PUBLIC_DEMO_RATE_MAX, PUBLIC_DEMO_RATE_WINDOW_S
+from ..domain.connections import end_users as end_user_rules
 from ..domain.governance import teams
 from ..domain.governance.teams import _slugify
 from ..domain.identity.access import (
@@ -52,6 +53,7 @@ from ..domain.identity.access import (
 )
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity import session as identity_session
+from ..infra import team_guard
 from ..infra.db import get_report_session, get_session
 from ..models import (
     ROLE_RANK,
@@ -72,8 +74,8 @@ from ..models import (
 from ..timeutil import as_naive as _as_naive
 from ..timeutil import utcnow_naive as _utcnow_naive
 from . import view
-from .auth_helpers import _is_https, require_managed_cli
-from .signup_cookies import REFERRAL_COOKIE
+from .auth_helpers import require_managed_cli, trusted_public_base
+from .signup_cookies import REFERRAL_COOKIE, _client_country, _forget_affiliate, _take_affiliate_click, _take_partner_code
 from .views import account as account_views
 from .views import toon
 
@@ -90,6 +92,9 @@ sys.modules.setdefault("treg.routers.providers", _providers)
 
 class OrgIn(BaseModel):
     name: str
+    # An affiliate partner's code typed at a CLI or agent signup (`treg org create --ref`): a Dub
+    # partner's link key, allowlisted. Never a friend-referral code; that comes only from `?ref=`.
+    ref: str = ""
 
 
 class InviteIn(BaseModel):
@@ -178,6 +183,28 @@ class RoleIn(BaseModel):
 
 class CapIn(BaseModel):
     daily_call_cap: int  # per-user, per-day usage cap for the member; -1 = unlimited
+
+
+class SpendCapIn(BaseModel):
+    # micro-USD per UTC day on treg's keys. None = follow the team default; -1 = no limit.
+    daily_spend_cap_micro: int | None = None
+
+
+def _check_spend_cap(value: int | None, field: str, *, allow_none_limit: bool) -> None:
+    if value is None:
+        return
+    if value < (-1 if allow_none_limit else 0):
+        allowed = "-1 (no limit) or 0 or more" if allow_none_limit else "0 or more, or null for none"
+        raise HTTPException(status_code=422, detail=f"{field} must be {allowed}")
+
+
+async def _member_spend_view(db: AsyncSession, org: Org, memberships) -> dict[int, dict]:
+    """Each member's daily spend limit (own figure and the one in force) and what counts against it
+    today. One grouped query for the whole roster."""
+    spent = await ledger.members_spent_since(db, org.id, usage_policy._day_start_utc())
+    return {m.id: {"daily_spend_cap_micro": m.daily_spend_cap_micro,
+                   "effective_daily_spend_cap_micro": budget_policy.member_daily_spend_cap(m, org),
+                   "spent_today_micro": spent.get(m.id, 0)} for m in memberships}
 
 
 class AccessIn(BaseModel):
@@ -308,10 +335,22 @@ class OrgPatchIn(BaseModel):
 
 class OrgSettingsIn(BaseModel):
     daily_cap_micro: int | None = None
+    # The daily spend limit every member and agent gets (not owners or admins). Setting it, or
+    # null to clear it, also clears each member's and agent's own figure: it applies to all.
+    member_daily_spend_cap_micro: int | None = None
     platform_overflow: bool | None = None  # False = opt out of the overflow relay
     archive: bool | None = None  # False = opt out of the archive (archive.md, "Opting out")
+    own_key_fallback: bool | None = None  # False = never send a failed own-key call on treg's key
     budget_dims: list[str] | None = None
     primary_dim: str | None = None
+    # Hosts an end user's connect link may send them back to (exact host names, https only).
+    connect_return_hosts: list[str] | None = None
+    # What every end user gets per UTC day, unless their own limits say otherwise. null = no limit.
+    end_user_daily_cap_micro: int | None = Field(default=None, ge=0)
+    end_user_calls_per_day: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    # The platforms end users may connect, from the ones treg allows the team
+    # (`end_user_providers_allowed`).
+    end_user_providers: list[str] | None = None
 
 
 class TagBudgetIn(BaseModel):
@@ -379,9 +418,6 @@ def _deny_view(r: DenyRule) -> dict:
 
 _SIGNUP_HTTP_ERRORS = {
     "blocked_domain": (403, "this address cannot be used to sign in"),  # same words: leaks no list
-    "sandbox_user": (403, (
-        "the demo sandbox can't create a real team — sign in with GitHub, Google, or email to make one"
-    )),
     "slug_conflict": (409, "could not allocate a unique org slug — retry"),
     "reserved_name": (422, "this team name is reserved: it reads as treg itself, as official, or as a "
                            "catalog provider or platform. Choose another name."),
@@ -421,8 +457,11 @@ async def create_org(
             ad_cookie=request.cookies.get("treg_ad") or "",
             utm_cookie=request.cookies.get("treg_utm") or "",
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
+            affiliate_cookie=_take_affiliate_click(request),
+            ref_code=body.ref or _take_partner_code(request), client_country=_client_country(request),
         )
         response.headers["Cache-Control"] = "no-store"
+        _forget_affiliate(response)
         return result
     except signup_use_cases.SignupError as exc:
         raise _signup_http_error(exc) from exc
@@ -531,9 +570,8 @@ async def create_invite(
     if body.landing is not None and not _LANDING_RE.match(body.landing):
         raise HTTPException(status_code=422, detail="landing must be a detail path like /app/skills/<name>")
     code = crypto.new_token()
-    # A SECOND secret for the email link only. The admin gets `code` back (out-of-band relay) so the
-    # code can never be a sign-in factor; `email_token` is never returned here — only the inbox sees
-    # it, which is what lets /auth/invite-signin treat it like an emailed OTP and mint a session.
+    # A second secret for the email link only, never returned here. Neither it nor `code` signs anyone
+    # in; /auth/invite-signin only prefills the invitee's address on the login page.
     email_token = crypto.new_token()
     invite = Invite(
         org_id=org_id, email=email, role=body.role,
@@ -546,15 +584,13 @@ async def create_invite(
     await db.commit()
     org = await db.get(Org, org_id)  # for the invite email's team name
     if not email.endswith("@" + demo_seed.DEMO_DOMAIN):  # don't email the onboarding's fake teammate domain
-        scheme = "https" if _is_https(request) else request.url.scheme
-        host = request.headers.get("host", "")
         shared = ""  # share-born invite → the email leads with what was shared
         if body.landing:
             kind, _, name = body.landing.removeprefix("/app/").partition("/")
             shared = f'the {"skill" if kind == "skills" else "tool"} “{name}”'
         await email_sender.send_invite(  # best-effort; the code is also returned for out-of-band relay
             email, caller.email, (org.name if org else email), body.role, code, email_token,
-            expires_at.isoformat(), link_base=(f"{scheme}://{host}" if host else ""), shared=shared,
+            expires_at.isoformat(), link_base=trusted_public_base(request), shared=shared,
         )
     return {"code": code, "email": email, "role": body.role, "org_id": org_id,
             "expires_at": expires_at.isoformat()}  # email_token deliberately NOT returned (inbox-only)
@@ -736,12 +772,14 @@ async def list_members(
         )).scalars().all()
     }
     used = await _used_today_by_user(db, org_id)  # one grouped query, not N+1
+    spend = await _member_spend_view(db, caller.org, memberships)
     out: list[dict] = []
     for m in memberships:
         user = users.get(m.user_id)
         if user is not None:
             out.append({"user_id": user.id, "email": user.email, "role": m.role,
                         "daily_call_cap": m.daily_call_cap, "used_today": used.get(user.email, 0),
+                        **spend[m.id],
                         "tool_access": m.tool_access, "project_access": m.project_access,
                         "local_run_enabled": m.local_run_enabled,
                         # so the dashboard can separate people from machines in one roster —
@@ -753,6 +791,23 @@ async def list_members(
                         "created_by": m.created_by,
                         "avatar_url": images.public_url(user.avatar_key)})
     return out
+
+
+@app.get("/orgs/{org_id}/admins")
+async def list_admins(
+    org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
+) -> list[dict]:
+    """The people who can add funds, for a member whose team ran out: owner and admin emails only.
+    The full roster stays admin-only."""
+    if caller.org_id != org_id:
+        raise HTTPException(status_code=403, detail="this org's token is required")
+    rows = (await db.execute(
+        select(User.email, Membership.role).join(Membership, Membership.user_id == User.id)
+        .where(Membership.org_id == org_id, Membership.role.in_(("owner", "admin")))
+    )).all()
+    people = [(email, role) for email, role in rows if not _is_agent_email(email)]
+    return [{"email": email, "role": role}
+            for email, role in sorted(people, key=lambda p: (p[1] != "owner", p[0]))]
 
 
 app = APIRouter()
@@ -782,6 +837,26 @@ async def set_member_cap(
     membership.daily_call_cap = body.daily_call_cap
     await db.commit()
     return {"user_id": user_id, "org_id": org_id, "daily_call_cap": body.daily_call_cap}
+
+
+@app.patch("/orgs/{org_id}/members/{user_id}/spend-cap")
+async def set_member_spend_cap(
+    org_id: int, user_id: int, body: SpendCapIn,
+    caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
+) -> dict:
+    """Set one member's daily spend limit on treg's keys (admin/owner), in micro-USD. `null` follows
+    the team default, `-1` is no limit, 0 or more is this member's own limit."""
+    _require_admin_of(org_id, caller)
+    _check_spend_cap(body.daily_spend_cap_micro, "daily_spend_cap_micro", allow_none_limit=True)
+    membership = (await db.execute(
+        select(Membership).where(Membership.org_id == org_id, Membership.user_id == user_id)
+    )).scalar_one_or_none()
+    if membership is None:
+        raise HTTPException(status_code=404, detail="not a member of this org")
+    membership.daily_spend_cap_micro = body.daily_spend_cap_micro
+    await db.commit()
+    return {"user_id": user_id, "org_id": org_id,
+            **(await _member_spend_view(db, caller.org, [membership]))[membership.id]}
 
 
 @app.patch("/orgs/{org_id}/members/{user_id}/access")
@@ -819,8 +894,12 @@ async def my_usage(
     """The caller's own usage today + cap for the active org — so a member sees 'used / cap' without
     admin access. `cap` is -1 when unlimited. Counted as the members list counts it."""
     used = await _used_today_by_user(db, caller.org_id)
+    spend_cap = budget_policy.member_daily_spend_cap(caller.membership, caller.org)
+    spent = (await ledger.member_spent_since(db, caller.membership.id, usage_policy._day_start_utc())
+             if spend_cap is not None else 0)
     return {"org": caller.org.slug, "used_today": used.get(caller.email, 0),
-            "cap": caller.membership.daily_call_cap}
+            "cap": caller.membership.daily_call_cap,
+            "daily_spend_cap_micro": spend_cap, "spent_today_micro": spent}
 
 
 @app.delete("/orgs/{org_id}/members/{user_id}")
@@ -1032,6 +1111,7 @@ class AgentIn(BaseModel):
     name: str
     role: str = "member"  # never "owner" (see below); "admin" is owner-granted only
     daily_call_cap: int = -1  # -1 = unlimited, mirroring set_member_cap
+    daily_spend_cap_micro: int | None = None  # None = the team default, mirroring set_member_spend_cap
     tool_access: list[str] | None = None  # None = every tool, mirroring set_member_access
     project_access: list | None = None  # None = every project; slugs or ids, mirroring set_member_access
     local_run_enabled: bool = True
@@ -1070,6 +1150,7 @@ async def create_agent(
         raise HTTPException(status_code=403, detail="only an owner can create an admin agent")
     if body.daily_call_cap < -1:
         raise HTTPException(status_code=422, detail="daily_call_cap must be -1 (unlimited) or >= 0")
+    _check_spend_cap(body.daily_spend_cap_micro, "daily_spend_cap_micro", allow_none_limit=True)
 
     email = _agent_email(caller.org, name)
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
@@ -1094,6 +1175,7 @@ async def create_agent(
     else:
         membership.role = _keep("role", membership.role)
     membership.daily_call_cap = _keep("daily_call_cap", membership.daily_call_cap)
+    membership.daily_spend_cap_micro = _keep("daily_spend_cap_micro", membership.daily_spend_cap_micro)
     if is_new or "tool_access" in sent:  # only re-validate what the caller actually sent
         membership.tool_access = _normalize_tool_access(
             body.tool_access, await _known_access_names(org_id, db))
@@ -1128,6 +1210,7 @@ async def create_agent(
     return {"token": token, "name": name, "email": email, "org": caller.org.slug, "user_id": user.id,
             "api_key_id": key.id,
             "role": membership.role, "daily_call_cap": membership.daily_call_cap,
+            "daily_spend_cap_micro": membership.daily_spend_cap_micro,
             "tool_access": membership.tool_access, "project_access": membership.project_access,
             "local_run_enabled": membership.local_run_enabled,
             "pinned_tags": membership.pinned_tags,
@@ -1196,6 +1279,40 @@ async def agent_connection(
     return {"connected": connected}
 
 
+@app.get("/orgs/{org_id}/first-call")
+async def team_first_call(
+    org_id: int, response: Response,
+    caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
+) -> dict:
+    """Getting started's progress: has an agent reached this team, and which tool did its first
+    successful call reach. Each answer is at most one indexed row; no usage scan."""
+    if caller.org_id != org_id:
+        raise HTTPException(status_code=403, detail="not your org")
+    response.headers["Cache-Control"] = "no-store"
+    first_call = None
+    if caller.org.first_call_at is not None:
+        row = (await db.execute(
+            select(CallRecord.endpoint_id, CallRecord.tool_name, CallRecord.created_at)
+            .where(CallRecord.org_id == org_id, CallRecord.kind == "call",
+                   CallRecord.status_code >= 200, CallRecord.status_code < 400)
+            .order_by(CallRecord.created_at, CallRecord.id).limit(1)
+        )).first()
+        # The audit row can be shed under load; first_call_at is not, so it still answers.
+        first_call = ({"tool": row.endpoint_id or row.tool_name, "at": row.created_at.isoformat()}
+                      if row else {"tool": None, "at": caller.org.first_call_at.isoformat()})
+        return {"connected": True, "first_call": first_call}
+    # A check-in or any audited call, or this member's Default key presented by a CLI or agent
+    # (a browser session never touches it).
+    seen = (await db.execute(select(select(CallRecord.id).where(
+        CallRecord.org_id == org_id).exists()))).scalar_one()
+    if not seen:
+        seen = (await db.execute(select(select(ApiKey.id).where(
+            ApiKey.org_id == org_id, ApiKey.membership_id == caller.membership.id,
+            ApiKey.kind == managed_keys.DEFAULT_KIND, ApiKey.last_used_at.is_not(None),
+        ).exists()))).scalar_one()
+    return {"connected": seen, "first_call": None}
+
+
 @app.post("/agents/checkin")
 async def agent_checkin(
     request: Request,
@@ -1205,6 +1322,10 @@ async def agent_checkin(
     token landed in the right environment. Audited synchronously (not fire-and-forget) so the
     dashboard's poll sees `connected` flip the moment this returns. Works for any member token —
     for a human it is just a no-op ping."""
+    # `callrecord` has no foreign key to `org` (data-model.md): the guard keeps a team's deletion
+    # from leaving this row behind.
+    if not await team_guard.share_if_there(db, caller.org_id, guard=team_guard.AUDIT_GUARD):
+        raise HTTPException(404, "team not found")
     rec = CallRecord(org_id=caller.org_id, user_email=caller.email, tool_name="—",
                      method="CHECKIN", path="agent connected", status_code=200, kind="checkin",
                      client=_client_of(request),
@@ -1392,7 +1513,7 @@ async def list_tag_keys(
     friends from the dashboard even though the API served them fine.
     """
     _require_admin_of(org_id, caller)
-    seen = await ledger.tag_dims(db, org_id)
+    seen = [d for d in await ledger.tag_dims(db, org_id) if _META_KEY_RE.match(d)]
     declared = _budget_dims_of(caller.org)
     return {"seen": sorted(set(seen)), "budgetable": declared,
             "primary": _primary_dim_of(caller)}
@@ -1477,14 +1598,22 @@ async def get_org_settings(
     if caller.org_id != org_id:
         raise HTTPException(status_code=403, detail="not your org")
     org = caller.org
+    allowed = [p for p in org.end_user_providers or [] if p not in get_settings().end_user_paused_set]
     return {"daily_cap_micro": _effective_daily_cap(org),  # 0 = no limit
             "daily_cap_set_by_team": int(org.daily_cap_micro or 0) or None,
             "platform_default_micro": get_settings().platform_daily_cap_micro,  # 0 = none
+            "member_daily_spend_cap_micro": org.member_daily_spend_cap_micro,  # None = none
             "platform_overflow": not org.platform_overflow_disabled,
+            "own_key_fallback": not org.own_key_fallback_disabled,
             # The archive opt-out (archive.md, "Opting out"): the moment the team objected, or None.
             "archive": org.archive_opt_out_at is None,
             "archive_opt_out_at": org.archive_opt_out_at.isoformat() if org.archive_opt_out_at else None,
-            "budget_dims": _budget_dims_of(org), "primary_dim": _primary_dim_of(caller)}
+            "budget_dims": _budget_dims_of(org), "primary_dim": _primary_dim_of(caller),
+            "connect_return_hosts": list(org.connect_return_hosts or []),
+            "end_user_daily_cap_micro": org.end_user_daily_cap_micro,  # None = no limit
+            "end_user_calls_per_day": org.end_user_calls_per_day,
+            "end_user_providers_allowed": allowed,
+            "end_user_providers": [p for p in allowed if p not in (org.end_user_providers_off or [])]}
 
 
 @app.patch("/orgs/{org_id}/settings")
@@ -1505,8 +1634,15 @@ async def set_org_settings(
         if body.daily_cap_micro < 0:
             raise HTTPException(status_code=422, detail="daily_cap_micro must be 0 or more")
         org.daily_cap_micro = body.daily_cap_micro
+    if "member_daily_spend_cap_micro" in sent:
+        _check_spend_cap(body.member_daily_spend_cap_micro, "member_daily_spend_cap_micro",
+                         allow_none_limit=False)
+        org.member_daily_spend_cap_micro = body.member_daily_spend_cap_micro
+        await budget_policy.reset_member_spend_caps(db, org_id)
     if "platform_overflow" in sent and body.platform_overflow is not None:
         org.platform_overflow_disabled = not body.platform_overflow
+    if "own_key_fallback" in sent and body.own_key_fallback is not None:
+        org.own_key_fallback_disabled = not body.own_key_fallback
     if "archive" in sent and body.archive is not None:
         if not body.archive and org.archive_opt_out_at is None:
             org.archive_opt_out_at = _utcnow_naive()   # the moment of objection is the record
@@ -1526,6 +1662,25 @@ async def set_org_settings(
         if not _META_KEY_RE.match(body.primary_dim):
             raise HTTPException(status_code=422, detail=f"{body.primary_dim!r} is not a valid tag key")
         org.primary_dim = body.primary_dim
+    if "connect_return_hosts" in sent:
+        try:
+            hosts = end_user_rules.valid_return_hosts(body.connect_return_hosts or [])
+        except end_user_rules.EndUserRuleError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        org.connect_return_hosts = hosts or None
+    if "end_user_daily_cap_micro" in sent:
+        org.end_user_daily_cap_micro = body.end_user_daily_cap_micro
+    if "end_user_calls_per_day" in sent:
+        org.end_user_calls_per_day = body.end_user_calls_per_day
+    if "end_user_providers" in sent and body.end_user_providers is not None:
+        chosen, allowed = set(body.end_user_providers), set(org.end_user_providers or [])
+        if unknown := sorted(chosen - allowed):
+            raise HTTPException(status_code=422, detail=(
+                f"not available for this team's end users: {', '.join(unknown)}; {end_user_rules.ASK}"))
+        # A platform treg paused is not on the form, so a save keeps the team's earlier choice for it.
+        unseen = get_settings().end_user_paused_set & set(org.end_user_providers_off or [])
+        org.end_user_providers_off = sorted(
+            (allowed - chosen - get_settings().end_user_paused_set) | unseen) or None
     await db.commit()
     return await get_org_settings(org_id, caller, db)
 

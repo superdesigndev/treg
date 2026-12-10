@@ -1,0 +1,70 @@
+{
+  "batchId": "661638be-5541-47e6-a63a-24f2036d8462",
+  "kind": "company-enrichment",
+  "status": "completed",
+  "creditsCharged": 1,
+  "resultCount": 1,
+  "results": [
+    {
+      "index": 0,
+      "domain": "anthropic.com",
+      "statusCode": 200,
+      "state": "succeeded",
+      "success": true,
+      "company": {
+        "id": "01925daf-4d65-7b71-b410-c66b43867984",
+        "name": "Anthropic",
+        "legalName": "Anthropic PBC",
+        "domain": "anthropic.com",
+        "website": "https://anthropic.com",
+        "logoUrl": "https://api.companyenrich.com/companies/logo/01925daf-4d65-7b71-b410-c66b43867984",
+        "description": "Anthropic is an AI safety and research company developing reliable, interpretable, and steerable artificial intelligence systems. The company conducts frontier AI research across areas including interpretability, reinforcement learning from human feedback, policy, and societal impacts. It deploys its research through products such as Claude and related enterprise, developer, coding, healthcare, education, and research applications worldwide.",
+        "type": "private",
+        "foundedYear": 2021,
+        "employees": "1K-5K",
+        "reportedEmployees": "501-1K",
+        "revenue": "50m-100m",
+        "industry": "Business Services",
+        "reportedIndustry": "Research Services",
+        "industries": [
+          "Software",
+          "Business Services",
+          "… 2 more item(s) truncated"
+        ],
+        "categories": [
+          "b2b",
+          "b2g",
+          "… 1 more item(s) truncated"
+        ],
+        "location": {
+          "country": {
+            "code": "US",
+            "name": "United States"
+          },
+          "state": {
+            "id": 4845,
+            "name": "California",
+            "code": "CA"
+          },
+          "city": {
+            "id": 131186,
+            "name": "San Francisco"
+          },
+          "address": "195 Howard St, San Francisco, California 94105, US",
+          "postalCode": "94105",
+          "phone": "+1 555-0100"
+        },
+        "socials": {
+          "linkedinUrl": "https://www.linkedin.com/company/anthropicresearch",
+          "linkedinId": "74126343",
+          "twitterUrl": "https://x.com/AnthropicAI",
+          "facebookUrl": "https://facebook.com/AnthropicAI/?ref=py_c",
+          "crunchbaseUrl": "https://www.crunchbase.com/organization/anthropic",
+          "youtubeUrl": "https://www.youtube.com/@anthropic-ai",
+          "g2Url": "https://www.g2.com/products/anthropic-claude/reviews"
+        },
+        "updatedAt": "2026-11-23T12:30:14.072934Z"
+      }
+    }
+  ]
+}

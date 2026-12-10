@@ -373,6 +373,7 @@
   .smodal input:focus { border-color: var(--ink); }
   .smodal .err { color: var(--red); font-size: 11.5px; margin-top: 10px; min-height: 14px; }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 </style>
 <script src="/captcha.js" defer></script>
 </head>
@@ -389,7 +390,7 @@
 <header class="hero">
   <div class="hero-in">
     <span class="eyebrow"><span class="dot"></span> Seedance 2.5 · Gemini 3 Pro · GPT Image 2.5 · one token</span>
-    <h1>Create hyper realistic AI UGC in <span class="hero-agents"><img src="media/people-search/claude-code.png" alt="Claude Code"><img src="media/people-search/codex.png" alt="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes"></span></h1>
+    <h1>Create hyper realistic AI UGC in <span class="vh">Claude Code, Codex, OpenClaw and Hermes</span><span class="hero-agents" aria-hidden="true"><img src="media/people-search/claude-code.png" alt="Claude Code"><img src="media/people-search/codex.png" alt="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes"></span></h1>
     <p class="sub">Brands pay creators <strong>$20 to $50 a video</strong> for content that looks like a real person sharing an app they just found. This is the workflow that replaces the creator, run from your coding agent through treg: <strong>4 finished clips for $2.67.</strong></p>
     <div class="ctas">
       <a class="pill dark" href="/app?ref=ugc" id="ctaHero">Set up treg</a>
@@ -712,7 +713,7 @@
       <div class="bf-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="bf-col"><div class="lab">Company</div>
-        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+        <!--hosted--><a href="/ai-ads">AI ads playbook</a><!--/hosted--><a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
     </nav>
   </div>
   <div class="bf-tag">© 2026 treg — OpenRouter for agent tools. The generated character in this guide does not exist.</div>
@@ -902,7 +903,7 @@
 })();
 </script>
 <script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 <script src="/media/signin-sso.js" defer></script>
 </body>

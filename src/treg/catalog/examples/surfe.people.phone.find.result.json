@@ -1,0 +1,20 @@
+{
+  "enrichmentID": "00000000-0000-4000-8000-000000000004",
+  "status": "COMPLETED",
+  "percentCompleted": 100,
+  "people": [
+    {
+      "externalID": "1",
+      "firstName": "Jane",
+      "lastName": "Doe",
+      "companyName": "Example Inc",
+      "companyDomain": "example.com",
+      "emails": null,
+      "landlines": [],
+      "mobilePhones": [
+        {"mobilePhone": "+15555550100", "confidenceScore": 0.75, "lineType": "MOBILE"}
+      ],
+      "status": "COMPLETED"
+    }
+  ]
+}

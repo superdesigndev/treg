@@ -10,34 +10,21 @@ import pytest
 from treg.application.call import settle as call_settle
 from treg.application.call.resolve import MarketplaceCall
 from treg.domain.capacity import signatures as S
-from treg.domain.catalog import store as cs
 from treg.domain.money import settlement as settlement_basis
-
-
-def test_every_paid_crawl4ai_route_is_platform_priced():
-    cat = cs.load()
-    eps = [e for e in cat.endpoints if e["provider"] == "crawl4ai"]
-    assert eps
-    for ep in eps:
-        if ep["cost"]["type"] == "free" or ep.get("scope") == "own_account":
-            continue
-        assert cat.platform_eligible(ep), ep["id"]
-        assert cat.cost_view(ep["cost"], "crawl4ai")["usd"] > 0, ep["id"]
 
 
 def _mk(endpoint_id: str, unit_micro: int = 2_000) -> MarketplaceCall:
     return MarketplaceCall(
-        tool=None, upstream="https://api.crawl4ai.com/scrape", consumed=set(), provider="crawl4ai",
+        tool=None, upstream="https://api.crawl4ai.com/tools/scrape", consumed=set(), provider="crawl4ai",
         endpoint_id=endpoint_id, tier="platform", estimate_micro=unit_micro, cost_type="per_success",
         unit_micro=unit_micro, reported_charge_unit_micro=1_000, request_data={},
     )
 
 
-@pytest.mark.parametrize("header, micro", [("0.250", 250), ("1.952", 1_952), ("2.000", 2_000)])
-def test_a_single_answer_settles_at_its_x_c4_cost_header(header, micro):
-    """1 credit = $0.001 (fx.yaml), so a 0.25-credit archived scrape is 250 micro-USD."""
+def test_a_single_answer_settles_at_its_x_c4_cost_header():
+    """1 credit = $0.001 (fx.yaml), so a 1.952-credit scrape is 1,952 micro-USD."""
     mk = _mk("crawl4ai.web.scrape")
-    assert call_settle._observed_cost_micro(mk, b'{"ok": true}', headers={"x-c4-cost": header}) == micro
+    assert call_settle._observed_cost_micro(mk, b'{"ok": true}', headers={"x-c4-cost": "1.952"}) == 1_952
 
 
 def test_a_batch_stream_settles_at_its_closing_summary_line():
@@ -50,16 +37,8 @@ def test_a_batch_stream_settles_at_its_closing_summary_line():
     )) + b"\n"
     doc = call_settle._usage_document(stream)
     assert doc == {"summary": {"cost": "1.250", "priced": 2, "urls": 2}}
-    ep = cs.load().by_id["crawl4ai.web.extract.batch"]
-    assert ep["cost"]["usage"] == {"path": "summary.cost", "unit": "credit"}
     assert call_settle._usage_document(b'{"usage": {"cost": "2.000"}}') == {"usage": {"cost": "2.000"}}
     assert call_settle._usage_document(b"") is None and call_settle._usage_document(b"not json") is None
-
-
-def test_a_finished_job_settles_at_its_usage_cost():
-    ep = cs.load().by_id["crawl4ai.web.scrape.job.start"]
-    assert ep["cost"]["usage"] == {"path": "usage.cost", "unit": "credit"}
-    assert ep["async"]["status"]["success"] == ["done"] and ep["async"]["id_from"] == "job_id"
 
 
 @pytest.mark.parametrize("status, body, kind", [

@@ -3,7 +3,7 @@ source:
   docs: https://scrapercompany.com/docs
   openapi: https://scrapercompany.com/openapi.json
   curated: '2026-11-09'
-limits: "Per-plan concurrency: 10 concurrent requests on Starter, 40 Growth, 100 Scale, 150 Business; a free trial runs 1. Over the limit returns HTTP 429; out of credits returns HTTP 402."
+limits: "Per-plan concurrency: 10 concurrent requests on Starter, 40 Growth, 100 Scale; a free trial runs 1. Over the limit returns HTTP 429; out of credits returns HTTP 402."
 pricing_url: https://scrapercompany.com/pricing
 
 # ScraperCompany collects public web data and returns it as JSON: hotel prices, rooms and
@@ -34,7 +34,7 @@ defaults:
 
 endpoints:
   - id: scrapercompany.account.usage
-    added: '2026-11-09'
+    added: '2026-12-10'
     kind: account
     capability: account.usage
     platform: account
@@ -53,7 +53,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/usage
 
   - id: scrapercompany.google-hotels.search.hotels
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: google-hotels.search.hotels
     platform: google-hotels
     scope: any_account
@@ -80,7 +80,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/hotels-destination-search
 
   - id: scrapercompany.google-hotels.hotel.find
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: google-hotels.hotel.find
     platform: google-hotels
     scope: any_account
@@ -95,7 +95,7 @@ endpoints:
         city: {type: string, required: false, note: "Strongly recommended.", example: "Chicago"}
         market: {type: string, required: false, note: "ISO country/Google market to try first, e.g. `US`, `MX`, `GD`.", example: "US"}
         limit: {type: integer, required: false, note: "Candidates to return, best match first.", example: 1}
-        fallback_markets: {type: array, required: false, note: "Markets tried in order only when the requested market returns zero candidates.", example: ["US"]}
+        fallback_markets: {type: array, items: {type: string}, required: false, note: "Markets tried in order only when the requested market returns zero candidates.", example: ["US"]}
         currency: {type: string, required: false, note: "ISO 4217 code for the returned prices.", example: "USD"}
         verify: {type: boolean, required: false, note: "Fetch each candidate to confirm the token resolves and read back its real name."}
     test_request:
@@ -104,7 +104,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/search
 
   - id: scrapercompany.google-hotels.hotel.offers
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: google-hotels.hotel.offers
     platform: google-hotels
     scope: any_account
@@ -131,7 +131,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/offers
 
   - id: scrapercompany.google-hotels.hotel.calendar
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: google-hotels.hotel.calendar
     platform: google-hotels
     scope: any_account
@@ -158,7 +158,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/calendar
 
   - id: scrapercompany.booking.hotel.rooms
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: booking.hotel.rooms
     platform: booking
     scope: any_account
@@ -184,7 +184,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/booking-rooms
 
   - id: scrapercompany.booking.hotel.calendar
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: booking.hotel.calendar
     platform: booking
     scope: any_account
@@ -210,7 +210,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/booking-calendar
 
   - id: scrapercompany.agoda.hotel.rooms
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: agoda.hotel.rooms
     platform: agoda
     scope: any_account
@@ -236,7 +236,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/agoda-rooms
 
   - id: scrapercompany.hotel-rates.compare
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: hotel-rates.compare
     platform: hotel-rates
     scope: any_account
@@ -263,7 +263,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/ota-compare
 
   - id: scrapercompany.google-flights.search.flights
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: google-flights.search.flights
     platform: google-flights
     scope: any_account
@@ -281,7 +281,7 @@ endpoints:
         return_date: {type: string, required: false, note: "Return flight date for round-trip.", example: "2027-02-06"}
         departure_id: {type: string, required: false, note: "SerpApi's `departure_id`: overrides `departure` with comma-separated IATA airport/city codes and/or Google city ids (`/m/02_286`), up to 7.", example: "JFK,EWR"}
         arrival_id: {type: string, required: false, note: "SerpApi's `arrival_id`: overrides `arrival` the same way, e.g. a city id from `/v1/serp/google_flights_location_search`.", example: "/m/05qtj"}
-        multi_city: {type: array, required: false, note: "Makes the trip multi-city: the legs after the first (`departure` -> `arrival` on `departure_date`), 1-4 of them, in date order."}
+        multi_city: {type: array, items: {type: object}, required: false, note: "Makes the trip multi-city: the legs after the first (`departure` -> `arrival` on `departure_date`), 1-4 of them, in date order."}
     test_request:
       body: {"departure": "JFK", "arrival": "LAX", "departure_date": "2026-12-10", "currency": "USD"}
     price: {value: '4', currency: credit, per: 1, unit: call}
@@ -289,7 +289,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/google-flights
 
   - id: scrapercompany.attractions.park.calendar
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: attractions.park.calendar
     platform: attractions
     scope: any_account
@@ -312,7 +312,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/attractions-calendar
 
   - id: scrapercompany.google.serp.maps
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: google.serp.maps
     platform: google
     scope: any_account
@@ -333,7 +333,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/maps-search
 
   - id: scrapercompany.google.serp.news
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: google.serp.news
     platform: google
     scope: any_account
@@ -357,7 +357,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/news
 
   - id: scrapercompany.walmart.search.products
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: walmart.search.products
     platform: walmart
     scope: any_account
@@ -378,7 +378,7 @@ endpoints:
     docs_url: https://scrapercompany.com/docs/reference/walmart-search
 
   - id: scrapercompany.amazon.search.products
-    added: '2026-11-09'
+    added: '2026-12-10'
     capability: amazon.search.products
     platform: amazon
     scope: any_account

@@ -33,7 +33,7 @@ proposed_capabilities:
 
 endpoints:
 - id: scrapercompany.x.google-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   platform: google
   method: POST
   path: /v1/google/search
@@ -56,7 +56,7 @@ endpoints:
     body: {"q": "Hilton Chicago", "gl": "us", "hl": "en"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-agoda-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: agoda.hotel.find
   platform: agoda
   method: POST
@@ -77,7 +77,7 @@ endpoints:
     body: {"name": "Moxy Boston Downtown", "city": "Boston", "limit": 1}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-booking-hotels
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: booking.search.hotels
   platform: booking
   method: POST
@@ -103,7 +103,7 @@ endpoints:
     body: {"query": "Lisbon", "check_in": "2026-12-10", "nights": 1, "currency": "EUR", "limit": 5}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-trivago
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: trivago.hotel.offers
   platform: trivago
   method: POST
@@ -129,7 +129,7 @@ endpoints:
     body: {"hotel_id": "12715", "check_in": "2026-12-10", "nights": 1, "market": "US", "currency": "USD"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-tripadvisor
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: tripadvisor.hotel.offers
   platform: tripadvisor
   method: POST
@@ -154,7 +154,7 @@ endpoints:
     body: {"location_id": "17768161", "check_in": "2026-12-10", "nights": 1, "currency": "USD"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-hostelworld
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: hostelworld.property.rooms
   platform: hostelworld
   method: POST
@@ -176,7 +176,7 @@ endpoints:
     body: {"property_id": "88047", "check_in": "2026-12-10", "nights": 1, "guests": 1}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-rakuten
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: rakuten-travel.hotel.rooms
   platform: rakuten-travel
   method: POST
@@ -198,7 +198,7 @@ endpoints:
     body: {"hotel_no": "74637", "check_in": "2026-12-10", "nights": 1, "adults": 2}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.serp-google-flights-calendar
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: google-flights.calendar
   platform: google-flights
   method: POST
@@ -224,7 +224,7 @@ endpoints:
     body: {"departure": "JFK", "arrival": "LAX", "departure_date": "2026-12-10", "date_window_days": 3, "currency": "USD"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.google-autocomplete
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: google.serp.autocomplete
   platform: google
   method: POST
@@ -246,7 +246,7 @@ endpoints:
     body: {"q": "coffee", "gl": "us", "hl": "en"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.trends-interest
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: google.keywords.trends
   platform: google
   method: POST
@@ -266,7 +266,7 @@ endpoints:
     body: {"keyword": "Hilton", "geo": "US", "time_range": "today 1-m"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.retail-target-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: target.search.products
   platform: target
   method: POST
@@ -286,7 +286,7 @@ endpoints:
     body: {"q": "lego"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.retail-zalando-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: zalando.search.products
   platform: zalando
   method: POST
@@ -306,7 +306,7 @@ endpoints:
     body: {"q": "nike air max", "market": "GB"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.retail-idealo-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: idealo.search.products
   platform: idealo
   method: POST
@@ -325,7 +325,7 @@ endpoints:
     body: {"q": "playstation 5", "domain": "idealo.de"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.retail-tcgplayer-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: tcgplayer.search.products
   platform: tcgplayer
   method: POST
@@ -344,7 +344,7 @@ endpoints:
     body: {"q": "foundations play booster box", "size": 5}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.retail-shopify-products
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: shopify.store.products
   platform: shopify
   method: POST
@@ -367,7 +367,7 @@ endpoints:
     body: {"store": "allbirds.com", "limit": 10}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.seatgeek-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: seatgeek.search.events
   platform: seatgeek
   method: POST
@@ -390,7 +390,7 @@ endpoints:
     body: {"q": "Taylor Swift", "per_page": 5}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.youtube-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: youtube.search.videos
   platform: youtube
   method: POST
@@ -411,7 +411,7 @@ endpoints:
     body: {"q": "python tutorial"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.app-store-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: app-store.search.apps
   platform: app-store
   method: POST
@@ -431,7 +431,7 @@ endpoints:
     body: {"q": "budget tracker", "country": "us", "limit": 5}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.google-play-search
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: google-play.search.apps
   platform: google-play
   method: POST
@@ -451,7 +451,7 @@ endpoints:
     body: {"q": "budget tracker", "gl": "us", "hl": "en"}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.sec-filings
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: sec-edgar.company.filings
   platform: sec-edgar
   method: POST
@@ -465,14 +465,14 @@ endpoints:
     body:
       company: {type: string, required: true, note: "Ticker (`AAPL`, `BRK.B`) or SEC CIK number (`320193`).", example: "AAPL"}
       limit: {type: integer, required: false, note: "Most filings returned, newest first.", example: 3}
-      forms: {type: array, required: false, note: "Form types to keep (`10-K`, `10-Q`, `8-K`, `4`, `S-1`, `13F-HR`); each also keeps its amendments (`10-K/A`).", example: ["10-K", "10-Q", "8-K"]}
+      forms: {type: array, items: {type: string}, required: false, note: "Form types to keep (`10-K`, `10-Q`, `8-K`, `4`, `S-1`, `13F-HR`); each also keeps its amendments (`10-K/A`).", example: ["10-K", "10-Q", "8-K"]}
       since: {type: string, required: false, note: "Earliest filing date.", example: "2026-01-01"}
       until: {type: string, required: false, note: "Latest filing date.", example: "2026-10-27"}
   test_request:
     body: {"company": "AAPL", "limit": 3}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.careers-jobs
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: companies.jobs
   platform: companies
   method: POST
@@ -495,7 +495,7 @@ endpoints:
     body: {"url": "https://www.figma.com/careers/", "limit": 5}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.businesses-for-sale-empireflippers
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: businesses-for-sale.listings
   platform: businesses-for-sale
   method: POST
@@ -518,7 +518,7 @@ endpoints:
     body: {"status": "for_sale", "limit": 2}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.weather-forecast
-  added: '2026-11-09'
+  added: '2026-12-10'
   capability: weather.forecast.daily
   platform: weather
   method: GET
@@ -541,7 +541,7 @@ endpoints:
     queryParams: {"lat": 45.5, "lon": -73.57, "days": 1, "hours": 6}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.attractions-parks
-  added: '2026-11-09'
+  added: '2026-12-10'
   platform: attractions
   method: GET
   path: /v1/attractions/parks
@@ -556,7 +556,7 @@ endpoints:
     queryParams: {}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.billing-plans
-  added: '2026-11-09'
+  added: '2026-12-10'
   platform: account
   kind: account
   method: GET
@@ -572,7 +572,7 @@ endpoints:
     queryParams: {}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.markets
-  added: '2026-11-09'
+  added: '2026-12-10'
   platform: hotel-rates
   method: GET
   path: /v1/markets
@@ -587,7 +587,7 @@ endpoints:
     queryParams: {}
   skipped: "treg verification pending: vendor self-verified this test_request live (see the PR description); no verified stamp or example claimed"
 - id: scrapercompany.x.ota-sources
-  added: '2026-11-09'
+  added: '2026-12-10'
   platform: hotel-rates
   method: GET
   path: /v1/ota/sources

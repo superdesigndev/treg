@@ -4,31 +4,36 @@ Asked only before treg's own money pays, with the facts its context promises and
 connection held; a refusal is a 403 that names the remedy and leaves no hold behind.
 """
 import logging
+import time
+from types import SimpleNamespace
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.exc import OperationalError
 from sqlmodel import select
 
 from treg import audit, policy
 from treg.domain import money as ledger
-from treg.infra.db import _engine, session_maker
-from treg.models import Hold, LedgerEntry
+from treg.domain.governance import teams
+from treg.infra.db import session_maker
+from treg.models import Hold, LedgerEntry, Membership, Org, User
 
 from test_marketplace_call import EP, EP_MICRO, _balance, platform_on  # noqa: F401 - fixture reuse
 from test_mcp_directory import _call_tool as _directory_call_tool, paired_mcp_session
 from test_routing import ROUTED, _relay_by_provider, enrichment_on  # noqa: F401 - fixture reuse
-from treg.application.call import service as call_service
+from treg.application.call import admission as admission_rules, service as call_service
 
 SIGNUP_EMAIL = "tim@superdesign.dev"  # the `clients` fixture's verified owner
 
 
 @pytest.fixture
-def admission(monkeypatch):
-    """A registered handler that records what it was asked and answers `state["decision"]`."""
+def admission(monkeypatch, connections_held_here):
+    """A registered handler that records what it was asked, with how many pooled connections the
+    asking call holds, and answers `state["decision"]`."""
     state = {"decision": policy.CallDecision.ALLOW, "raise": None, "asked": []}
 
     async def handler(ctx):
-        state["asked"].append((ctx, _engine.pool.checkedout()))
+        state["asked"].append((ctx, connections_held_here()))
         if state["raise"] is not None:
             raise state["raise"]
         return state["decision"]
@@ -245,3 +250,183 @@ async def test_a_routed_job_skipped_for_mixed_reasons_answers_the_refusal(client
     assert d["error"] == "funds_required" and d["endpoint_id"] == ROUTED
     assert {t["outcome"] for t in d["tried"]} == {"skipped"} and len(d["tried"]) > 1
 
+
+@pytest.fixture
+def facts_reads(monkeypatch):
+    """Every team whose facts were read from the database, in order."""
+    reads = []
+    real = admission_rules._read_team_facts
+
+    async def read(db, org_id):
+        reads.append(org_id)
+        return await real(db, org_id)
+    monkeypatch.setattr(admission_rules, "_read_team_facts", read)
+    return reads
+
+
+@pytest.fixture
+def pass_time(monkeypatch):
+    """`pass_time(s)` moves the facts' clock, and nothing else's, forward."""
+    ahead = [0.0]
+    monkeypatch.setattr(admission_rules, "_now", lambda: time.monotonic() + ahead[0])
+
+    def step(seconds):
+        ahead[0] += seconds
+    return step
+
+
+async def _pay(org_id: int, ref: str = "pi_facts"):
+    async with session_maker() as db:
+        block = await ledger.topup(db, org_id, 5_000_000, ref)
+        await db.commit()
+    return block.id
+
+
+async def _refund(org_id: int, block_id) -> None:
+    async with session_maker() as db:
+        await ledger.revoke_in_transaction(db, org_id, [ledger.RevokeTarget(block_id, 5_000_000)])
+        await db.commit()
+
+
+async def _facts(org_id: int):
+    async with session_maker() as db:
+        return await admission_rules._team_facts(db, org_id, None)
+
+
+async def test_a_paid_teams_facts_are_reused_and_the_decision_is_not(
+    clients, platform_on, admission, facts_reads,
+):
+    org_id = await _org_id(clients)
+    agent = (await clients.post(f"/orgs/{org_id}/agents", json={"name": "Worker"})).json()
+    await _pay(org_id)
+    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 200
+    admission["decision"] = policy.CallDecision.DENY
+    r = await clients.get(f"/call/{EP}?aweme_id=8", headers={"X-Treg-Token": agent["token"]})
+    assert r.status_code == 403 and r.json()["detail"]["error"] == "own_key_required", r.text
+    assert facts_reads == [org_id]
+    [(first, _), (second, checked_out)] = admission["asked"]
+    assert checked_out == 0, "no pooled connection may wait on the extension"
+    assert (second.owner_email, second.org_has_paid) == (SIGNUP_EMAIL, True)
+    assert first.caller_email == SIGNUP_EMAIL and second.caller_email.endswith("@agents.treg.local")
+    assert second.api_key_id != first.api_key_id
+
+
+async def test_reused_facts_still_end_the_callers_transaction(clients, admission):
+    org_id = await _org_id(clients)
+    await _pay(org_id)
+    await _facts(org_id)
+    mk = SimpleNamespace(endpoint_id=EP, provider="tikhub", billed_oauth=False, estimate_micro=17)
+    caller = SimpleNamespace(org_id=org_id, user=SimpleNamespace(id=1, email=SIGNUP_EMAIL),
+                             org=SimpleNamespace(created_at=None), api_key_id=None)
+    async with session_maker() as db:
+        for estimate in (17, 18):
+            await db.get(Membership, 1, populate_existing=True)
+            assert db.in_transaction()
+            mk.estimate_micro = estimate
+            await admission_rules.admit(db, mk, caller)
+            assert not db.in_transaction()
+    assert [(ctx.estimate_micro, held) for ctx, held in admission["asked"]] == [(17, 0), (18, 0)]
+
+
+async def test_a_purchase_counts_on_the_next_call(clients, platform_on, admission, facts_reads):
+    org_id = await _org_id(clients)
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await clients.get(f"/call/{EP}?aweme_id=8")
+    await _pay(org_id)
+    await clients.get(f"/call/{EP}?aweme_id=9")
+    assert [ctx.org_has_paid for ctx, _ in admission["asked"]] == [False, False, True]
+    assert facts_reads == [org_id] * 3, "an unpaid answer is never reused"
+
+
+async def test_a_refund_counts_once_the_facts_expire(clients, facts_reads, pass_time):
+    org_id = await _org_id(clients)
+    block_id = await _pay(org_id)
+    assert (await _facts(org_id)).has_paid
+    await _refund(org_id, block_id)
+    pass_time(admission_rules.FACTS_TTL_S - 5)
+    assert (await _facts(org_id)).has_paid and len(facts_reads) == 1
+    pass_time(5)
+    assert not (await _facts(org_id)).has_paid, "reuse must not extend the lifetime"
+    assert len(facts_reads) == 2
+
+
+async def test_a_new_first_owner_counts_once_the_facts_expire(clients, pass_time):
+    org_id = await _org_id(clients)
+    await _pay(org_id)
+    assert (await _facts(org_id)).owner_email == SIGNUP_EMAIL
+    async with session_maker() as db:
+        old = (await db.execute(select(Membership).where(
+            Membership.org_id == org_id, Membership.role == "owner"))).scalars().one()
+        old.role = "member"
+        user = User(email="next-owner@example.com")
+        db.add_all([old, user])
+        await db.flush()
+        db.add(Membership(org_id=org_id, user_id=user.id, role="owner", token_hash="next-owner"))
+        await db.commit()
+    assert (await _facts(org_id)).owner_email == SIGNUP_EMAIL
+    pass_time(admission_rules.FACTS_TTL_S)
+    assert (await _facts(org_id)).owner_email == "next-owner@example.com"
+
+
+async def test_each_team_has_its_own_facts(clients):
+    from conftest import seed_teams
+    org_id = await _org_id(clients)
+    await seed_teams(901)
+    await _pay(org_id)
+    assert (await _facts(org_id)).has_paid
+    other = await _facts(901)
+    assert (other.has_paid, other.owner_email) == (False, None)
+    assert list(admission_rules._paid_teams) == [(org_id, None)]
+
+
+async def test_a_new_team_on_a_deleted_teams_id_has_its_own_facts(clients, admission):
+    """SQLite gives out the highest deleted id again; here the id is named, so Postgres runs it too."""
+    from conftest import seed_teams
+    mk = SimpleNamespace(endpoint_id=EP, provider="tikhub", billed_oauth=False, estimate_micro=17)
+
+    async def ask():
+        async with session_maker() as db:
+            org = await db.get(Org, 901)
+            caller = SimpleNamespace(org_id=901, user=SimpleNamespace(id=1, email=SIGNUP_EMAIL),
+                                     org=SimpleNamespace(created_at=org.created_at), api_key_id=None)
+            await admission_rules.admit(db, mk, caller)
+
+    await seed_teams(901)
+    await _pay(901)
+    await ask()
+    async with session_maker() as db:
+        await teams.cascade_delete_org(await db.get(Org, 901), db)
+        await db.commit()
+    await seed_teams(901)
+    await ask()
+    assert [ctx.org_has_paid for ctx, _ in admission["asked"]] == [True, False]
+
+
+async def test_the_facts_kept_are_bounded(clients, monkeypatch):
+    async def read(_db, _org_id):
+        return admission_rules.TeamFacts(owner_email=None, has_paid=True)
+    monkeypatch.setattr(admission_rules, "_read_team_facts", read)
+    monkeypatch.setattr(admission_rules, "FACTS_MAX_TEAMS", 2)
+    for org_id in (1, 2, 3):
+        await admission_rules._team_facts(None, org_id, None)
+    assert list(admission_rules._paid_teams) == [(2, None), (3, None)]
+
+
+async def test_a_failed_read_fails_the_call_and_is_not_kept(clients, admission, monkeypatch, pass_time):
+    org_id = await _org_id(clients)
+    await _pay(org_id)
+    await _facts(org_id)
+    pass_time(admission_rules.FACTS_TTL_S)
+    real = admission_rules._read_team_facts
+
+    async def broken(_db, _org_id):
+        raise OperationalError("select", {}, Exception("down"))
+    monkeypatch.setattr(admission_rules, "_read_team_facts", broken)
+    caller = SimpleNamespace(org_id=org_id, org=SimpleNamespace(created_at=None))
+    async with session_maker() as db:
+        for _ in range(2):
+            with pytest.raises(OperationalError):
+                await admission_rules.admit(db, SimpleNamespace(), caller)
+    assert admission["asked"] == []
+    monkeypatch.setattr(admission_rules, "_read_team_facts", real)
+    assert (await _facts(org_id)).has_paid

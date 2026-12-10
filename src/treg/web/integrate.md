@@ -1,6 +1,6 @@
 ---
 name: treg-integration
-description: Integrate treg into your own product — give your users {ENDPOINTS} external API tools without owning the keys, and bill each of your customers for what they used. Covers MCP, CLI and HTTP, per-customer attribution, spend limits, and invoicing.
+description: Integrate treg into your own product — give your users {ENDPOINTS} external API tools without owning the keys, and bill each of your customers for what they used. Covers HTTP, the SDKs, MCP and CLI, per-customer attribution, spend limits, and invoicing.
 ---
 
 # Integrating treg into your product
@@ -22,11 +22,12 @@ customers of you. You pay treg; you bill them.
 
 ## 1. Pick an integration method
 
-Three doors, same token, same behaviour. Pick by where your code already lives.
+Four doors, same token, same behaviour. Pick by where your code already lives.
 
 | Method | Use when | Shape |
 |---|---|---|
 | **HTTP** `POST {BASE}/call/<endpoint-id>` | your backend already makes HTTP calls — **the default for a product** | you build the request, treg injects the credential and relays |
+| **SDK** TypeScript or Python | your backend is in TypeScript/JavaScript or Python and you want typed calls | `treg.call(<endpoint-id>)`, plus Managed Auth helpers |
 | **MCP** `{BASE}/mcp/` | your agent runtime speaks MCP and you want tool discovery for free | `catalog_search` → `catalog_get` → `call` |
 | **CLI** `treg` | scripts, CI, a devbox — not usually a product integration | thin client over the same API |
 
@@ -50,7 +51,9 @@ Two response headers matter on every call:
 
 - **`X-Treg-Cost-Micro`** — what this call cost, in integer micro-USD (1e-6 USD). Present only on a
   metered call; absent means it ran on the team's own key and was not billed. An idempotent replay
-  reports `0` and puts the first call's charge in `X-Treg-Original-Cost-Micro`.
+  reports `0` and puts the first call's charge in `X-Treg-Original-Cost-Micro`. On a call that starts a
+  slow job it is the amount treg reserved, and the final charge can be higher or lower: when the job is
+  done, read `charged_micro` from `GET {BASE}/calls/<id>`.
 - **`X-Treg-Call-Id`** — a stable id for this call. **Store it on your side.** It is how you join
   treg's records to yours later, and it resolves via `GET {BASE}/calls/<id>`.
   `GET {BASE}/calls/<id>/result` returns the stored response of a successful catalog call, so an
@@ -64,11 +67,51 @@ from the provider costs nothing. One request header matters when you resell with
   and nothing is charged. Where the provider accepts a ceiling parameter, treg forwards the
   remaining ceiling upstream so settlement cannot exceed it; a refusal from that parameter is a
   non-2xx and costs nothing. For every other provider the header is a pre-reservation guard.
+  The reservation is the price at the requested size rounded up to the provider's billing block (one billed per 25 results holds a whole block for 5 rows), plus treg's margin, so catalog price × limit can fall short; when a provider's hold does not fit, `_treg.tried` names the hold and the ceiling left.
   Direct calls have no default ceiling; only the header caps them.
 
 The catalog's `~$/call` figure is an estimate at the default page size: a `per_result` price with
 `unit: row` scales with your `limit`; with `unit: target` / `domain` / `keyword` it scales with how
 many of those the request names (one target is one unit). `X-Treg-Cost-Micro` is the settled truth.
+
+### SDK
+
+The SDKs wrap the same HTTP API. They call any catalog tool or one of your team's own tools, and
+they cover Managed Auth (section 6). Use them on your backend only, with an org-scoped token.
+
+- TypeScript and JavaScript: [`@superdesign/treg-sdk`](https://www.npmjs.com/package/@superdesign/treg-sdk)
+  (Node 18+, Deno, Bun, edge runtimes)
+- Python 3.9+: [`treg-sdk`](https://pypi.org/project/treg-sdk/), sync `Treg` and async `AsyncTreg`
+
+```bash
+npm install @superdesign/treg-sdk   # or: pip install treg-sdk
+```
+
+```ts
+import { Treg } from "@superdesign/treg-sdk";
+
+const treg = new Treg({ token: process.env.TREG_TOKEN });
+
+const r = await treg.call("google-search-console.sites", {
+  meta: { customer: "cust_8123" },
+});
+console.log(r.data, r.callId, r.costMicro);
+```
+
+```python
+from treg_sdk import Treg
+
+treg = Treg()  # reads TREG_TOKEN and TREG_URL from the environment
+r = treg.call("google-search-console.sites", meta={"customer": "cust_8123"})
+print(r.data, r.call_id, r.cost_micro)
+```
+
+The SDK sends the same headers as HTTP: `meta` becomes `X-Treg-Meta`, `maxCostUsd` / `max_cost_usd`
+becomes `X-Treg-Route-Max-Cost`, and `idempotencyKey` / `idempotency_key` becomes `Idempotency-Key`.
+So sections 2 to 5 (tags, limits, invoices, isolation) apply the same way. `callId` / `call_id` and
+`costMicro` / `cost_micro` are the `X-Treg-Call-Id` and `X-Treg-Cost-Micro` headers. A non-2xx answer
+throws `TregError` with `status`, `code` (`null` / `None` for the provider's own error), `body` and
+the call id.
 
 ### MCP
 
@@ -215,9 +258,104 @@ treg org agent-new cust-8123-bot --pin customer=cust_8123
 That token can only ever bill `cust_8123`; naming another customer is a `403`. **Tag for counting,
 token for control.** Start everyone on tags and upgrade the few who need real separation.
 
+A pinned key cannot use Managed Auth (section 6): treg refuses it there.
+
 ---
 
-## 6. Before you ship
+## 6. Managed Auth
+
+A team can let its **end users** connect their own accounts, such as Google Search Console, through
+treg's apps, and then call tools as one of them. treg must turn this on for the
+team first, and chooses which providers it covers.
+
+**Connect.** The team's server asks for a one-time link and sends the end user to its `consent_url`:
+
+```bash
+curl -X POST "{BASE}/end-users/cust_8123/connect" \
+  -H "X-Treg-Token: $TREG_TOKEN" -H 'content-type: application/json' \
+  -d '{"provider": "google-search-console"}'
+```
+
+The link asks only to read, where the provider has that level. Send `"capability": "post"` (or `write`,
+`manage`) to ask for more. `GET /end-users/cust_8123` shows the levels granted (`capabilities`) and the
+chosen account's id (`account_id`). On Facebook, `me` as the `page_id` also names the chosen Page.
+
+Facebook asks for `business_management` at every level: treg needs it to find Pages that belong to a
+business or an agency.
+
+**Call.** `X-Treg-End-User` runs the call on that end user's account, never on the team's:
+
+```bash
+curl "{BASE}/call/google-search-console.sites" \
+  -H "X-Treg-Token: $TREG_TOKEN" \
+  -H "X-Treg-End-User: cust_8123" \
+  -H "X-Treg-Meta: customer=cust_8123"
+```
+
+- **Call from the team's server, with an unpinned key.** Pinned keys are refused, and an unpinned key
+  reaches every end user, so it must never leave the server.
+- **Search and data tools work as usual**, on the team's own key first. Tools that work on the team's
+  own account, such as Slack, are refused for an end user (`end_user_own_account`, `403`).
+- **Start and read a job as the same end user.** One end user cannot read a job that another one, or the
+  team, started (`async_resource_not_owned`, `404`).
+- **Keep sending `X-Treg-Meta`.** `X-Treg-End-User` chooses the account; it does not tag the call. Without
+  the tag, spend is unattributed and the tag limits of section 3 do not apply.
+
+**With the SDK.** The same three steps. Connect, then read the return when treg sends the end user
+back, then call as that end user:
+
+```ts
+import { parseConnectReturn } from "@superdesign/treg-sdk";
+
+const link = await treg.endUsers.connect("cust_8123", {
+  provider: "google-search-console",
+  returnUrl: "https://app.example.com/integrations/done",
+});
+// redirect the end user to link.consent_url
+
+parseConnectReturn(request.url); // { status: "connected" | "failed", provider, reason }
+
+const cust = treg.forEndUser("cust_8123");
+const sites = await cust.call("google-search-console.sites", { meta: { customer: "cust_8123" } });
+```
+
+```python
+from treg_sdk import parse_connect_return
+
+link = treg.end_users.connect(
+    "cust_8123", "google-search-console",
+    return_url="https://app.example.com/integrations/done",
+)
+# redirect the end user to link["consent_url"]
+
+parse_connect_return(request_url)  # ConnectReturn(status="connected" | "failed", provider, reason)
+
+cust = treg.for_end_user("cust_8123")
+sites = cust.call("google-search-console.sites", meta={"customer": "cust_8123"})
+```
+
+`treg.endUsers` / `treg.end_users` also has `list`, `get`, `setLimits` / `set_limits`, `disconnect`
+and `remove`.
+
+**Limit.** A team admin sets what each end user may use per day (UTC) in Team > Managed Auth, or over the
+API: calls, and dollars from the team's balance (calls on treg's keys, and X calls on the end user's own
+account, which X charges for). Both are unlimited until set. One end user can have their own
+limits; `null` follows the team's, `-1` is no limit:
+
+```bash
+curl -X PATCH "{BASE}/orgs/1/settings" ... \
+  -d '{"end_user_calls_per_day": 500, "end_user_daily_cap_micro": 2000000}'
+curl -X PUT "{BASE}/end-users/cust_8123/limits" ... -d '{"calls_per_day": 5000, "daily_cap_micro": -1}'
+```
+
+Past a limit the call is refused with `429` (`end_user_call_cap_reached`, `end_user_spend_cap_reached`) and
+`Retry-After`, the seconds until midnight UTC. treg reserves the most a call can cost before it runs, so the
+dollar limit can refuse a call a little before the limit is used up. The same settings hold `end_user_providers`, the platforms
+end users may connect, and `connect_return_hosts`, the domains a connect link may send them back to.
+
+---
+
+## 7. Before you ship
 
 - [ ] One function wraps every treg call, and it sets `X-Treg-Meta` from request context.
 - [ ] `X-Treg-Call-Id` is stored on your usage rows.
@@ -229,5 +367,6 @@ token for control.** Start everyone on tags and upgrade the few who need real se
 
 **A provider's own error is relayed to you verbatim**, so a `4xx`/`5xx` may be theirs, not treg's.
 treg stamps **`X-Treg-Error: 1`** on its own refusals — branch on that header, not on the status code.
+`X-Treg-Error-Code` names the refusal in one word (`target_not_found`, `end_user_not_connected`).
 Failed upstream calls are not billed; a `per_call`-priced endpoint does bill a genuine `4xx` caused by
 your own bad input, but never one caused by a credential or quota problem.

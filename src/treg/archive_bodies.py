@@ -82,9 +82,10 @@ class StorageReport:
                       "archive_body_queue_wait_ms": 0.0, "archive_body_upload_attempts": 0,
                       "archive_body_upload_retry_reason": "none",
                       "archive_body_upload_retry_recovered": False}
-        self.timings = dict.fromkeys(("compare_sem_wait", "compare", "record_key_wait",
-                                     "record_sem_wait", "record_db", "observe_sem_wait", "observe"))
+        self.timings = dict.fromkeys(("record_key_wait", "record_sem_wait", "compare", "record_db",
+                                     "observe"))
         self.failure_phase = None
+        self.dropped = False
 
     @contextmanager
     def measure(self, phase):
@@ -112,6 +113,7 @@ class StorageReport:
         if self.finished:
             return
         self.finished = True
+        self.dropped = storage is None
         outcomes[reason or storage or "none"] += 1
         data = {"call_ref": self.call_ref, "storage": storage or "none",
                 "upload_status": self.props["archive_body_upload_status"],
@@ -443,17 +445,17 @@ async def _read_object(pointer, path, report):
             outcomes["read_retry_" + path + "_" + reason] += 1
             delay = min(random.uniform(0.05, 0.1), total_timeout * 0.05)
             await asyncio.sleep(min(delay, max(0, deadline - asyncio.get_running_loop().time())))
-        report["fallback_reason"] = reason
-        if reason in {"not_found", "hash_mismatch"}:
-            _uploaded.pop(pointer.content_hash, None)
-        outcomes["read_fallback_" + path] += 1
-        outcomes["read_fallback_" + path + "_" + reason] += 1
-        level = logging.ERROR if reason in {"permission_denied", "hash_mismatch", "too_large"} else logging.WARNING
-        # NULL markers include intentionally hash-only history; a miss is not proof of loss.
-        if reason == "not_found" and pointer.storage is None:
-            level = logging.INFO
-        _log.log(level, "archive R2 read fallback path=%s reason=%s elapsed_ms=%s exception_type=%s",
-                 path, reason, round((time.monotonic() - started) * 1000, 3), error_type)
-        return None
     finally:
         report["r2_read_ms"] = round((time.monotonic() - started) * 1000, 3)
+    report["fallback_reason"] = reason
+    if reason in {"not_found", "hash_mismatch"}:
+        _uploaded.pop(pointer.content_hash, None)
+    outcomes["read_fallback_" + path] += 1
+    outcomes["read_fallback_" + path + "_" + reason] += 1
+    level = logging.ERROR if reason in {"permission_denied", "hash_mismatch", "too_large"} else logging.WARNING
+    # NULL markers include intentionally hash-only history; a miss is not proof of loss.
+    if reason == "not_found" and pointer.storage is None:
+        level = logging.INFO
+    _log.log(level, "archive R2 read fallback path=%s reason=%s elapsed_ms=%s exception_type=%s",
+             path, reason, report["r2_read_ms"], error_type)
+    return None

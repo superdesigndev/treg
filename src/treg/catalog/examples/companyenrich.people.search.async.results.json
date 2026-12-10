@@ -1,0 +1,58 @@
+{
+  "batchId": "e6a5929b-f657-4288-909d-e9a17c569595",
+  "kind": "person-search",
+  "status": "completed",
+  "creditsCharged": 2,
+  "resultCount": 1,
+  "results": [
+    {
+      "index": 0,
+      "person": {
+        "id": 100000001,
+        "name": "Jane Doe",
+        "firstName": "Jane",
+        "lastName": "Doe",
+        "imageUrl": "https://api.companyenrich.com/people/image/100000001",
+        "position": "Chief Executive Officer",
+        "seniority": "c-suite",
+        "department": "c-suite/executive",
+        "location": {
+          "country": {
+            "code": "US",
+            "name": "United States"
+          },
+          "state": {
+            "id": 4845,
+            "name": "California",
+            "code": "CA"
+          },
+          "city": {
+            "id": 131186,
+            "name": "San Francisco"
+          },
+          "address": "San Francisco Bay Area, California, US"
+        },
+        "socials": {
+          "linkedinUrl": "https://www.linkedin.com/in/janedoe"
+        },
+        "experiences": [
+          {
+            "startDate": "2020-01-01",
+            "isCurrent": true,
+            "isMatched": true,
+            "position": "Chief Executive Officer",
+            "seniority": "c-suite",
+            "department": "c-suite/executive",
+            "company": {
+              "id": "01900000-0000-7000-8000-000000000001",
+              "name": "Example Inc",
+              "domain": "example.com",
+              "logoUrl": "https://api.companyenrich.com/companies/logo/01900000-0000-7000-8000-000000000001"
+            }
+          }
+        ],
+        "updatedAt": "2026-11-03T00:00:00Z"
+      }
+    }
+  ]
+}

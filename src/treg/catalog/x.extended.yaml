@@ -7,9 +7,10 @@
 # api.x.com host serves the same API). Its declared server is https://api.x.com, which is
 # exactly OAuthProvider.base_url, so every path here is already relative to it.
 # 
-# SCOPE GAPS ARE THE STORY. treg's X app requests only offline.access, tweet.read, tweet.write, users.read;
-# 91 of these routes need something else — likes, follows, lists, spaces, bookmarks, mutes,
-# blocks, DMs and media upload each have their own scope. They are listed with `scope_gap:`
+# SCOPE GAPS ARE THE STORY. treg's X app requests only media.write, offline.access, tweet.read, tweet.write,
+# users.read;
+# 79 of these routes need something else — likes, follows, lists, spaces, bookmarks, mutes,
+# blocks and DMs each have their own scope. They are listed with `scope_gap:`
 # rather than omitted, because that list IS the decision of which scopes to add to the app.
 # 
 # Beyond scopes, a route may still answer 403 on a project whose access the spec cannot
@@ -242,6 +243,7 @@ endpoints:
     queryParams:
       ids:
         type: array
+        items: {type: string}
         required: true
 - id: x.x.get-activity-subscriptions
   added: '2026-07-28'
@@ -1010,7 +1012,6 @@ endpoints:
     confidence: inferred
     note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     bodyType: json
     body:
@@ -1040,7 +1041,6 @@ endpoints:
     confidence: inferred
     note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     pathParams:
       id:
@@ -1074,7 +1074,6 @@ endpoints:
     confidence: inferred
     note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     pathParams:
       id:
@@ -1107,7 +1106,6 @@ endpoints:
     confidence: inferred
     note: X publishes no rate for this route's resource, so treg meters it at $0.005 per resource — the same figure the proxy falls back to
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     pathParams:
       id:
@@ -1323,6 +1321,7 @@ endpoints:
         required: false
       endpoints:
         type: array
+        items: {type: string}
         required: false
       max_results:
         type: integer
@@ -1480,6 +1479,7 @@ endpoints:
         note: A base32hex-encoded pagination token.
       event_types:
         type: array
+        items: {type: string}
         required: false
   capability: x.dm.events.list
 - id: x.x.create-direct-messages-by-participant-id
@@ -1587,6 +1587,7 @@ endpoints:
         note: A base32hex-encoded pagination token.
       event_types:
         type: array
+        items: {type: string}
         required: false
   capability: x.dm.events.list
 - id: x.x.get-direct-messages-events
@@ -1622,6 +1623,7 @@ endpoints:
         note: A base32hex-encoded pagination token.
       event_types:
         type: array
+        items: {type: string}
         required: false
   capability: x.dm.events.list
 - id: x.x.delete-direct-messages-events
@@ -1758,22 +1760,27 @@ endpoints:
         note: YYYY-MM-DDTHH:mm:ssZ. The latest UTC timestamp to which the Posts will be provided.
       like_with_tweet_author.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of LikeWithTweetAuthor fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
 - id: x.x.stream-likes-sample10
@@ -1817,22 +1824,27 @@ endpoints:
         note: YYYY-MM-DDTHH:mm:ssZ. The latest UTC timestamp to which the Posts will be provided.
       like_with_tweet_author.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of LikeWithTweetAuthor fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
 - id: x.x.create-lists
@@ -2155,6 +2167,7 @@ endpoints:
     queryParams:
       media_keys:
         type: array
+        items: {type: string}
         required: true
   capability: x.media.detail
 - id: x.x.get-media-analytics
@@ -2182,6 +2195,7 @@ endpoints:
     queryParams:
       media_keys:
         type: array
+        items: {type: string}
         required: true
       start_time:
         type: string
@@ -2215,7 +2229,6 @@ endpoints:
     confidence: documented
     note: 'X''s rate card, media meta: $0.005 per request'
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     bodyType: json
     body:
@@ -2245,7 +2258,6 @@ endpoints:
     confidence: documented
     note: 'X''s rate card, media meta: $0.005 per request'
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     bodyType: json
     body:
@@ -2275,7 +2287,6 @@ endpoints:
     confidence: documented
     note: 'X''s rate card, media meta: $0.005 per request'
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     bodyType: json
     body:
@@ -2305,7 +2316,6 @@ endpoints:
     confidence: inferred
     note: X publishes no rate for this route's resource, so treg meters it at $0.005 per resource — the same figure the proxy falls back to
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     queryParams:
       media_id:
@@ -2337,13 +2347,12 @@ endpoints:
     confidence: inferred
     note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     bodyType: json
     body:
-      type: object
-      required: true
-      note: JSON body; see the operation's reference for its fields
+      media: {type: string, required: true, note: "the picture, base64-encoded; up to 5 MB. For a video use x.x.initialize-media-upload"}
+      media_category: {type: string, required: true, example: tweet_image}
+    note: "data.id is the media id: pass it as media.media_ids on x.x.post.create within 24 hours. A connection made before treg asked for media.write answers 403; connect the account again"
   capability: x.media.upload
 - id: x.x.initialize-media-upload
   added: '2026-07-28'
@@ -2367,13 +2376,13 @@ endpoints:
     confidence: inferred
     note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     bodyType: json
     body:
-      type: object
-      required: true
-      note: JSON body; see the operation's reference for its fields
+      media_type: {type: string, required: true, example: video/mp4}
+      media_category: {type: string, required: true, example: tweet_video}
+      total_bytes: {type: integer, required: true, example: 1473}
+    note: "data.id is the media id. Then send the file with x.x.append-media-upload, close it with x.x.finalize-media-upload, and poll x.x.get-media-upload-status until processing_info.state is succeeded"
   capability: x.media.upload
 - id: x.x.append-media-upload
   added: '2026-07-28'
@@ -2397,7 +2406,6 @@ endpoints:
     confidence: inferred
     note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     pathParams:
       id:
@@ -2405,9 +2413,8 @@ endpoints:
         required: true
     bodyType: json
     body:
-      type: object
-      required: true
-      note: JSON body; see the operation's reference for its fields
+      media: {type: string, required: true, note: "one part of the file, base64-encoded"}
+      segment_index: {type: integer, required: true, note: "the part's position, from 0", example: 0}
   capability: x.media.upload
 - id: x.x.finalize-media-upload
   added: '2026-07-28'
@@ -2431,7 +2438,6 @@ endpoints:
     confidence: inferred
     note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
   docs_url: https://docs.x.com/x-api
-  scope_gap: 'treg''s OAuth app does not request this; needs: media.write'
   input:
     pathParams:
       id:
@@ -2728,6 +2734,7 @@ endpoints:
     queryParams:
       ids:
         type: array
+        items: {type: string}
         required: true
   capability: x.space.detail
 - id: x.x.get-spaces-by-creator-ids
@@ -2756,6 +2763,7 @@ endpoints:
     queryParams:
       user_ids:
         type: array
+        items: {type: string}
         required: true
   capability: x.space.by_creator
 - id: x.x.search-spaces
@@ -2948,6 +2956,7 @@ endpoints:
     queryParams:
       ids:
         type: array
+        items: {type: string}
         required: true
   capability: x.post.detail
 - id: x.x.get-posts-analytics
@@ -2975,6 +2984,7 @@ endpoints:
     queryParams:
       ids:
         type: array
+        items: {type: string}
         required: true
       start_time:
         type: string
@@ -3162,26 +3172,32 @@ endpoints:
         note: The number of minutes of backfill requested.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       poll.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Poll fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       place.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Place fields to display.
       partition:
@@ -3225,26 +3241,32 @@ endpoints:
         note: The number of minutes of backfill requested.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       poll.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Poll fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       place.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Place fields to display.
       partition:
@@ -3288,26 +3310,32 @@ endpoints:
         note: The number of minutes of backfill requested.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       poll.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Poll fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       place.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Place fields to display.
       partition:
@@ -3351,26 +3379,32 @@ endpoints:
         note: The number of minutes of backfill requested.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       poll.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Poll fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       place.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Place fields to display.
       partition:
@@ -3414,26 +3448,32 @@ endpoints:
         note: The number of minutes of backfill requested.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       poll.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Poll fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       place.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Place fields to display.
       partition:
@@ -3513,26 +3553,32 @@ endpoints:
         note: The number of minutes of backfill requested.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       poll.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Poll fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       place.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Place fields to display.
 - id: x.x.stream-posts-sample10
@@ -3564,26 +3610,32 @@ endpoints:
         note: The number of minutes of backfill requested.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       poll.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Poll fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       place.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Place fields to display.
       partition:
@@ -3742,26 +3794,32 @@ endpoints:
         note: YYYY-MM-DDTHH:mm:ssZ. The latest UTC timestamp to which the Posts will be provided.
       tweet.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Tweet fields to display.
       expansions:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of fields to expand.
       media.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Media fields to display.
       poll.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Poll fields to display.
       user.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of User fields to display.
       place.fields:
         type: array
+        items: {type: string}
         required: false
         note: A comma separated list of Place fields to display.
   capability: x.post.stream
@@ -3791,6 +3849,7 @@ endpoints:
     queryParams:
       ids:
         type: array
+        items: {type: string}
         required: false
       max_results:
         type: integer
@@ -4066,6 +4125,7 @@ endpoints:
         note: A base32hex-encoded pagination token.
       exclude:
         type: array
+        items: {type: string}
         required: false
   capability: x.post.quotes
 - id: x.x.get-posts-reposted-by
@@ -4224,6 +4284,7 @@ endpoints:
     queryParams:
       ids:
         type: array
+        items: {type: string}
         required: true
   capability: x.user.profile
 - id: x.x.get-users-by-usernames
@@ -4251,6 +4312,7 @@ endpoints:
     queryParams:
       usernames:
         type: array
+        items: {type: string}
         required: true
   capability: x.user.profile
 - id: x.x.stream-users-compliance
@@ -4342,6 +4404,7 @@ endpoints:
     queryParams:
       ids:
         type: array
+        items: {type: string}
         required: true
 - id: x.x.get-users-reposts-of-me
   added: '2026-07-28'
@@ -5542,6 +5605,7 @@ endpoints:
         required: false
       exclude:
         type: array
+        items: {type: string}
         required: false
   capability: x.user.timeline
 - id: x.x.unfollow-user

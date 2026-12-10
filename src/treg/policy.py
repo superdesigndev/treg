@@ -70,6 +70,9 @@ class CallAdmissionContext:
     with no transaction open, so no pooled connection waits on the handler. A call paid with the
     team's own credential never asks. An overflow attempt is covered by the same decision; the context
     names the provider the call asked for, not the aggregator that might serve it.
+
+    For a team that has paid, `owner_email` and `org_has_paid` may be up to a minute old. A team
+    that has not paid is read on every call, and every other field is this call's own.
     """
     org_id: int
     user_id: int | None

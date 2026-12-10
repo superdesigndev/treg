@@ -144,6 +144,8 @@ stays spent and the price is released. Runs per team are capped in-process
 `Idempotency-Key` covers the whole run through the parent's store. `HubRun` keeps one row per run
 and is deleted with the calling team.
 
+A step refused by the people opt-out list ([suppression](suppression.md)) stops a steps run as `stopped`: the price hold is released, the run keeps no inputs and no step `error` in its trace, and it does not count against the maker's health, run log, reliability or sales numbers. A step with `allow_fail` is the exception: its refusal is a failed step like any other, so the run goes on, can end `ok`, and keeps its inputs. A script gets the 451 as data.
+
 ## The sandbox (`application/hub/sandbox.py`, `treg/hub_sandbox.py`)
 
 `run.js` runs in a separate short-lived process per run, `python -m treg.hub_sandbox`: a scrubbed
@@ -180,7 +182,8 @@ hard-coded into a script; register it first, then name the tool.
 ## Health and the scheduled check (`application/hub/health.py`)
 
 Health is derived, never stored: `failing` when the last three runs (callers' and checks alike) all
-failed. A failing tool stays callable; a failing check never retires a tool. `treg-worker hub check`
+failed. Opt-out stops are left out in the query, before the last three are taken, so they can
+neither clear a failing tool nor make one; a tool with only such stops is `unknown`. A failing tool stays callable; a failing check never retires a tool. `treg-worker hub check`
 runs each live tool's newest `check.json` as its maker (identity rebuilt from the publisher's
 membership, else an owner's), recorded as a `HubRun` with `caller_email = "hub-check"`.
 
