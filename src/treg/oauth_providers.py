@@ -2507,6 +2507,40 @@ SERANKING = OAuthProvider(
     probe_path="/v1/account/subscription",  # free key check + plan
 )
 
+GSCDUMP = OAuthProvider(
+    service="gscdump",
+    display_name="gscdump",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="gsd_team_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://gscdump.com/app/settings/api-tokens",
+    setup_action_label="Create a gscdump API token",
+    setup_steps=(
+        "Sign in to gscdump.com with Google and connect Search Console.",
+        "Add at least one site to the Team and wait for its first sync.",
+        "Open Settings, then API tokens, and create a viewer token. Copy it before you close the dialog.",
+    ),
+    setup_note=(
+        "After the first sync, search data questions read the stored record and spend no Google quota. "
+        "A token reads only its Team's sites; a viewer token cannot run URL inspections. "
+        "Free beta, up to 10 sites."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "Ask your search data the hard questions. gscdump syncs each day's rows into your record. "
+        "Each answer then comes from that record, so it never waits on Google's quota."
+    ),
+    base_url="https://gscdump.com/api",
+    docs_url="https://gscdump.com/gscdump-sdk/api/hosted-http",
+    probe_path="/analytics/v1/fleet/summary", probe_method="POST",
+    probe_json={"period": "last-7d", "comparison": "none"},  # an invalid token gets 401 "Invalid Bearer credential"
+)
+
 MOZ = OAuthProvider(
     service="moz",
     display_name="Moz",
@@ -4894,7 +4928,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, GSCDUMP, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
