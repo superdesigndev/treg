@@ -146,7 +146,9 @@ encrypted in `Ephemeral` under a hashed opaque login id, and returns that id, th
 types and `https://github.com/login/device` (never GitHub's echo). Poll holds no session while
 GitHub answers; `authorization_pending` and `slow_down` read as pending (the latter with GitHub's
 new interval), a denial or expiry deletes the row, and an approval is consumed once with
-`DELETE RETURNING` before the user is provisioned and handed a bootstrap token. An optional `source`
+`DELETE RETURNING` before the user is provisioned and handed a bootstrap token plus a session cookie, as after
+`/auth/email/verify`: the cookie is what lets the CLI fetch an existing team's Default key, which a
+bootstrap token cannot. An optional `source`
 slug on start rides to the `signup_completed` event as `source`.
 
 `POST /auth/cli/start` mints a login id and a four-character code shown only in the terminal,

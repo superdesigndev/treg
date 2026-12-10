@@ -123,3 +123,22 @@ async def test_unknown_login_id_is_refused(device):
     c, _ = device
     assert (await c.post("/auth/github/device/poll", json={"login_id": "nope-nope-nope"})).status_code == 400
     assert (await c.post("/auth/github/device/poll", json={"login_id": "<x>"})).status_code == 400
+
+
+async def test_an_existing_team_member_gets_the_team_key_through_the_session(device):
+    """A bootstrap token cannot mint a team's key; the poll's session cookie can, as email verify's."""
+    c, state = device
+    state["answers"] = [{"access_token": "gho_test"}]
+    first = (await c.post("/auth/github/device/poll", json={"login_id": (await _start(c))["login_id"]})).json()
+    made = await c.post("/orgs", json={"name": "Acme"}, headers={"X-Treg-Token": first["token"]})
+    assert made.status_code == 200, made.text
+    slug = made.json()["org"]
+
+    c.cookies.clear()
+    state["answers"] = [{"access_token": "gho_test"}]
+    r = await c.post("/auth/github/device/poll", json={"login_id": (await _start(c))["login_id"]})
+    assert r.status_code == 200 and "session_cookie" not in r.json()
+    assert c.cookies.get(sess.COOKIE)
+    key = await c.get("/auth/cli-token", headers={"X-Treg-Org": slug})
+    assert key.status_code == 200, key.text
+    assert key.json()["org"] == slug and key.json()["token"]

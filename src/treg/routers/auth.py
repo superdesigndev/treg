@@ -556,14 +556,21 @@ async def auth_github_device_start(request: Request, response: Response,
 
 @app.post("/auth/github/device/poll")
 async def auth_github_device_poll(request: Request, response: Response, body: GitHubDevicePollIn) -> dict:
-    """Pending until the person approves on GitHub, then the identity token, exactly once."""
+    """Pending until the person approves on GitHub, then the identity token and a session cookie,
+    exactly once. The cookie is what lets the CLI fetch an existing team's key, as after
+    /auth/email/verify; a bootstrap token alone cannot."""
     response.headers["Cache-Control"] = "no-store"
     if not _LOGIN_ID_RE.fullmatch(body.login_id or ""):
         raise _device_http_error(auth_use_cases.SocialLoginError("device_expired"))
     try:
-        return await auth_use_cases.poll_github_device_login(lambda: request.app.state.http, body.login_id)
+        result = await auth_use_cases.poll_github_device_login(lambda: request.app.state.http, body.login_id)
     except (auth_use_cases.CliPairingError, auth_use_cases.SocialLoginError) as exc:
         raise _device_http_error(exc) from exc
+    session_cookie = result.pop("session_cookie", "")
+    if session_cookie:
+        response.set_cookie(sess.COOKIE, session_cookie, httponly=True, samesite="lax",
+                            secure=_is_https(request), max_age=sess.TTL_SECONDS)
+    return result
 
 
 # `treg login` mints the login_id with token_urlsafe(18) (24 chars); anything outside this shape is

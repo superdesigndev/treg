@@ -911,7 +911,8 @@ async def poll_github_device_login(client_factory: Callable[[], Any], login_id: 
         client="cli_github", source=source)
     user = proof.user
     return {"status": "ok", "email": user.email, "token": sess.make_identity(
-        user.id, user.token_version, ttl=sess.BOOTSTRAP_TTL_SECONDS, scope=sess.BOOTSTRAP_SCOPE)}
+        user.id, user.token_version, ttl=sess.BOOTSTRAP_TTL_SECONDS, scope=sess.BOOTSTRAP_SCOPE),
+        "session_cookie": sess.make_session(user.id, token_version=user.token_version)}
 
 
 def _account_older_than(created_at: str, days: int) -> bool:
