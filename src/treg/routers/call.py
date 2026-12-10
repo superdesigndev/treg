@@ -50,6 +50,7 @@ from ..application.call.types import (
 )
 from ..caller_metadata import _client_of
 from ..call_surface import split_call_path
+from ..client_identity import mcp_host
 from ..config import get_settings
 from ..ids import new_id
 from ..domain.catalog import store as catalog_store
@@ -192,12 +193,12 @@ async def _enforce_daily_cap(caller: Caller, db: AsyncSession) -> None:
 
 
 def _translate_call_failure(exc: CallFailure, *, routed: str | None = None) -> HTTPException:
-    headers = {}
+    headers = {"X-Treg-Error-Code": exc.kind}
     if exc.retry_after_s is not None:
         headers["Retry-After"] = str(exc.retry_after_s)
     if routed:
         headers["X-Treg-Routed-Tool"] = routed
-    return HTTPException(status_code=exc.status_code, detail=exc.detail, headers=headers or None)
+    return HTTPException(status_code=exc.status_code, detail=exc.detail, headers=headers)
 
 
 def _parse_call_meta(request: Request, caller: Caller | None = None) -> CallMeta:
@@ -373,8 +374,10 @@ def _capture_hint(request: Request, context, kind: str, variant: int | None = No
     """One event per invitation actually sent, on every surface: the response-rate denominator.
     Attachment is not display; the surface's `X-Treg-Client` says who was asked."""
     slug = context.input.caller.org.slug
+    client = _client_of(request)
     analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {
-        "kind": kind, "call_id": context.call_ref, "client": _client_of(request),
+        "kind": kind, "call_id": context.call_ref, "client": client,
+        **mcp_host(request.headers, client),
         "endpoint_id": catalog_endpoint(context),
         **({"variant": variant} if variant is not None else {}),
         **({"budget": context.review_budget, "credited_endpoint": review_endpoint(context)}
@@ -545,6 +548,7 @@ async def _relay_answer(request: Request, context, upstream: UpstreamResponse, r
         kind = None
         served_via = response.headers.get("X-Treg-Served-Via") or ""
         if (not response.headers.get("X-Treg-Upstream-Failed")
+                and not context.result_error
                 and not served_via.startswith("overflow:")):
             kind = await invitation(
                 context, response.status_code,

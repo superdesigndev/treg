@@ -6,6 +6,7 @@ path picks up a change within one refresh interval (`application/call/suppressio
 """
 from __future__ import annotations
 
+import secrets
 from datetime import datetime
 
 from sqlalchemy import func, select
@@ -18,6 +19,7 @@ from ..models import PeopleSuppression
 from .phone_keys import digit_keys
 
 NOTE_MAX = 500
+REQUEST_MAX = 50  # values in one opt-out request
 PHONE_ADVICE = "List only a phone that belongs to one person, never an office line."
 
 
@@ -166,40 +168,49 @@ def _public(row: PeopleSuppression) -> dict:
     return {"id": row.id, "ref": reference(row.id), "kind": row.kind, "note": row.note,
             "source": row.source, "added_by": row.added_by,
             "request_received_at": row.request_received_at.isoformat() if row.request_received_at else None,
-            "created_at": row.created_at.isoformat()}
+            "created_at": row.created_at.isoformat(), "request_id": row.request_id}
 
 
-async def add(kind: str, value: str, *, note: str, added_by: str,
-              request_received_at: datetime | None = None) -> dict:
-    """Put one identifier on the list, with every key it is stored under. Adding one already there
-    returns the existing entry. The add to an empty list writes the key-check row for the key in
-    use, replacing one another key wrote, in the same transaction. Adds run one at a time, from
-    reading the key state to the commit."""
+def _note(note: str) -> str:
     note = (note or "").strip()
     if rules.note_names_someone(note):
         raise SuppressionError("invalid", "the note must say why, not who: no email, phone or LinkedIn profile in it")
     if len(note) > NOTE_MAX:
         raise SuppressionError("invalid", f"the note is longer than {NOTE_MAX} characters")
+    return note
+
+
+def _value(kind: str, value: str) -> tuple[tuple[str, ...], dict]:
+    """The digests one value is stored under, and what to tell staff about it (codes only)."""
     if kind == "phone":
         number = _parse_phone(value)
-        found = _number_keys(number)
-        advice = {"warnings": _phone_warnings(number), "advice": PHONE_ADVICE}
-    else:
-        found = keys(kind, value)
-        advice = {"warnings": []}
-    digest, *extra = _digests(kind, found)
+        return _digests(kind, _number_keys(number)), {"warnings": _phone_warnings(number), "advice": PHONE_ADVICE}
+    return _digests(kind, keys(kind, value)), {"warnings": []}
+
+
+async def _write(values: list[tuple[str, tuple[str, ...]]], request_id: str, *, note: str, added_by: str,
+                 request_received_at: datetime | None) -> list[tuple[PeopleSuppression, bool]]:
+    """Put (kind, digests) on the list under `request_id`, in one transaction, each row with whether
+    it is new; one already there under that id is returned as it is. The add to an empty list writes
+    the key-check row for the key in use, replacing one another key wrote. Adds run one at a time,
+    from reading the key state to the commit."""
     key = _key()
     retried = False
     while True:
         async with admin_session_maker() as db:
             await _serialize_adds(db)
             state, check_row = await _key_state(db, key)
-            existing = (await db.execute(select(PeopleSuppression).where(
-                PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()
-            if existing is not None:
-                return {**_public(existing), **advice, "created": False}
-            row = PeopleSuppression(kind=kind, digest=digest, extra_digests=" ".join(extra), note=note,
-                                    added_by=added_by, request_received_at=request_received_at)
+            out: list[tuple[PeopleSuppression, bool]] = []
+            for kind, (digest, *extra) in values:
+                existing = (await db.execute(select(PeopleSuppression).where(
+                    PeopleSuppression.kind == kind, PeopleSuppression.digest == digest,
+                    PeopleSuppression.request_id == request_id))).scalar_one_or_none()
+                out.append((existing, False) if existing is not None else (PeopleSuppression(
+                    kind=kind, digest=digest, extra_digests=" ".join(extra), note=note, added_by=added_by,
+                    request_received_at=request_received_at, request_id=request_id), True))
+            new = [row for row, created in out if created]
+            if not new:
+                return out
             try:
                 if state != "ok":
                     if check_row is not None:
@@ -210,7 +221,7 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
                     if await _has_entries(db):  # an entry the new row would vouch for came in meanwhile
                         await db.rollback()
                         raise SuppressionError(*_REFUSALS[state])
-                db.add(row)
+                db.add_all(new)
                 await db.commit()
             except IntegrityError:  # the same identifier, or a first entry, added at the same moment
                 await db.rollback()
@@ -219,19 +230,53 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
                                            "try again") from None
                 retried = True
                 continue
-            await db.refresh(row)
-            return {**_public(row), **advice, "created": True}
+            for row in new:
+                await db.refresh(row)
+            return out
+
+
+async def add(kind: str, value: str, *, note: str, added_by: str,
+              request_received_at: datetime | None = None) -> dict:
+    """Put one identifier on the list alone (no request id), with every key it is stored under.
+    Adding one already there alone returns the existing entry."""
+    note = _note(note)
+    digests, advice = _value(kind, value)
+    [(row, created)] = await _write([(kind, digests)], "", note=note, added_by=added_by,
+                                    request_received_at=request_received_at)
+    return {**_public(row), **advice, "created": created}
+
+
+async def add_request(values: list[tuple[str, str]], *, note: str, added_by: str,
+                      request_received_at: datetime | None = None) -> dict:
+    """Put every value of one opt-out request on the list under one new random request id, in one
+    transaction: every value or none. The same value twice in a request is one entry. The id groups
+    the entries for staff; it never removes anything by itself."""
+    note = _note(note)
+    if not values:
+        raise SuppressionError("invalid", "a request needs at least one value")
+    if len(values) > REQUEST_MAX:
+        raise SuppressionError("invalid", f"a request holds at most {REQUEST_MAX} values")
+    read = [(kind, *_value(kind, value)) for kind, value in values]
+    unique = list({(kind, digests[0]): (kind, digests, advice) for kind, digests, advice in read}.values())
+    request_id = secrets.token_urlsafe(24)
+    written = await _write([(kind, digests) for kind, digests, _ in unique], request_id, note=note,
+                           added_by=added_by, request_received_at=request_received_at)
+    entries = [{**_public(row), **advice} for (row, _), (_, _, advice) in zip(written, unique)]
+    return {"request_id": request_id, "entries": entries}
 
 
 async def check(kind: str, value: str) -> dict:
-    """Whether one identifier is on the list, and the entry when it is. A phone is looked up as it
-    is added, by its full international number."""
+    """Whether one identifier is on the list, and its entries when it is: one per request that
+    listed it, the one added alone first, with each `request_id`. A phone is looked up as it is
+    added, by its full international number."""
     digest = _digests(kind, keys(kind, value))[0]
     async with admin_session_maker() as db:
         await _key_state(db, _key())
-        row = (await db.execute(select(PeopleSuppression).where(
-            PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()
-        return {"blocked": row is not None, **({"entry": _public(row)} if row else {})}
+        rows = (await db.execute(select(PeopleSuppression).where(
+            PeopleSuppression.kind == kind, PeopleSuppression.digest == digest)
+            .order_by(PeopleSuppression.request_id != "", PeopleSuppression.id))).scalars().all()
+        found = [_public(row) for row in rows]
+        return {"blocked": bool(found), **({"entry": found[0], "entries": found} if found else {})}
 
 
 async def entries(limit: int = 200, before_id: int | None = None) -> dict:
@@ -260,3 +305,22 @@ async def remove(entry_id: int) -> dict:
         await db.delete(row)
         await db.commit()
         return {**out, "removed": True}
+
+
+async def remove_request(request_id: str) -> dict:
+    """Take every entry of one opt-out request off the list (staff, after proof that the asker is the
+    person). A value another request or a staff add also listed stays blocked by that entry. The
+    empty id is no request, and the key-check row is never touched."""
+    if not request_id:
+        raise SuppressionError("invalid", "a request id is needed")
+    async with admin_session_maker() as db:
+        rows = (await db.execute(select(PeopleSuppression).where(
+            PeopleSuppression.request_id == request_id,
+            PeopleSuppression.kind.in_(rules.KINDS)))).scalars().all()
+        if not rows:
+            raise SuppressionError("not_found", "no such request")
+        out = [_public(row) for row in rows]
+        for row in rows:
+            await db.delete(row)
+        await db.commit()
+        return {"request_id": request_id, "entries": out, "removed": True}

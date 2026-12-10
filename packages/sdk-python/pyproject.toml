@@ -1,7 +1,7 @@
 [project]
 name = "treg-sdk"
 dynamic = ["version"]
-description = "treg SDK: call the tool catalog and your own tools, and let your customers connect their accounts and call tools as them."
+description = "treg SDK: call the tool catalog and your own tools, and let your end users connect their accounts and call tools as them."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"

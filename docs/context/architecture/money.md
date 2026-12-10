@@ -360,7 +360,7 @@ in-flight mark and queued charge where it would read a hold ("Idempotency and re
 `money_allowance_routed_all_orgs` turns it on for every team on the allowance. The routed call at the root
 decides once (`route._allow_children`) and hands the answer to every routed descendant on its
 `CallContext`; a hub step's routed call never does. A child whose reference is the root's plus
-routed segments only (`rN`, a check `v`, an upgrade `u`) is then judged by the direct-call rules
+routed segments only (`rN`, a check `v` or `vN`, an upgrade `u`) is then judged by the direct-call rules
 less the deferred settle (`reserve._allowance_skip`), so a tagged parent's children, an async
 child, a poll, an overflow rung keep their holds. An eligible child takes like a direct call; at
 its settle (`_platform_settle`) a child that bills nothing gives its take back at once, and a
@@ -2095,7 +2095,7 @@ still pay the provider twice.
   The ledger read is bounded to the owner's lifetime, except by exact id (the `call_id` index):
   the owner's own entries, its queued charges', its async tasks' and those of every id a routed
   child of it could carry (`_routed_child_ids`: `rN` below its plan's widest possible size, `v`,
-  `u`, and their attempts) are read past it, since a fold delayed by a backlog (which deletes the
+  `v2` to `v4`, `u`, and their attempts) are read past it, since a fold delayed by a backlog (which deletes the
   queued row it settles) or a task's worker can settle later.
 - An allowance call has no hold to show it is still running, so a stale claim also asks the shared
   store for the owner's in-flight mark (`kv.call_in_flight`, `IN_FLIGHT_MARK_MS`): a mark, or a
@@ -2176,8 +2176,14 @@ so nothing settled is written into a day that has ended, and an open hold's row 
 `tag_spent_since` reads the cursor, then in one statement: `TagSpend` before the rolled days, the
 rolled days from `TagSpendDay`, every **open hold's** row dated in the rolled days (correlated per
 hold of the team on `hold_id`, since an unsettled row lives exactly as long as its hold, and every
-close goes through `_claim_hold` with its tag rows; a join or `IN` lets a generic plan scan the
-rolled range instead), `TagSpend` from `next_day` on, and the queued charges. A run that rolls a day
+close goes through `_claim_hold` with its tag rows), `TagSpend` from `next_day` on, and the queued
+charges. The per-hold lookup filters only on `hold_id` and tests the tag, the open state and the
+rolled days in `SUM(...) FILTER (...)` on purpose, so PostgreSQL can only find a hold's rows through
+`ix_tagspend_hold_id`, a few rows each. With `org_id` in its `WHERE`, or as a join or `IN`, a large
+table's statistics make scanning the tag's rolled days look cheaper, and the planner did that once
+per open hold (the team's allowance hold included), so the read grew with the month and the team's
+concurrency until the spend pass's statement timeout cut it; with the date range there, it can AND
+the hold's rows with every team's rows of those days, once per hold. A run that rolls a day
 up between the cursor read and the statement leaves that day read from `TagSpend`, counted once. A
 window starting mid-day takes only whole days from the rollup. With no cursor, or a window the
 rollup does not reach (the daily cap: today is never rolled up), the read is the plain `TagSpend`

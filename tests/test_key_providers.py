@@ -47,6 +47,37 @@ async def test_octen_key_uses_unbilled_validation_probe(clients, monkeypatch):
     assert response.json()["health"] == "unknown"
 
 
+async def test_datalegion_key_uses_free_validate_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("POST", "/utility/validate")
+        assert json.loads(request.content) == {"full_name": "Jane Roe"}
+        if request.headers["api-key"] != "own-key":
+            return httpx.Response(401, json={"error": "unauthorized", "message": "Invalid API key."})
+        return httpx.Response(200, json={"valid": True, "errors": [], "warnings": []})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "datalegion", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "datalegion", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
+async def test_getxapi_key_uses_free_account_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("GET", "/account/me")
+        if request.headers["authorization"] != "Bearer own-key":
+            return httpx.Response(401, json={"error": "Invalid API key"})
+        return httpx.Response(200, json={"credits_remaining": 1, "balance_total": 1})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "getxapi", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "getxapi", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
 async def test_adyntel_connect_collects_both_credentials_before_provisioning(clients, monkeypatch):
     def probe(request):
         assert request.method == "POST"
@@ -568,6 +599,18 @@ async def test_an_allow_listed_public_provider_names_the_real_reason_a_tool_is_n
                                                 org=demo)["detail"]
 
 
+async def test_a_row_treg_cannot_serve_says_why_where_it_asks_for_a_key(clients):
+    """`platform_blocked` is the reason treg's key cannot serve a row; the caller reads it in the
+    access preview and in the refusal, beside the way to connect a key."""
+    from treg.domain.catalog import store as catalog_store
+    ep_id = "lusha.x.contacts-signals"
+    reason = catalog_store.load().by_id[ep_id]["platform_blocked"]
+    access = await clients.get(f"/catalog/endpoints/{ep_id}/access")
+    assert f"treg's own key cannot serve it: {reason}" in access.json()["detail"], access.json()
+    r = await clients.post(f"/call/{ep_id}", json={"ids": ["1"]})
+    assert r.status_code == 404 and reason in r.json()["detail"], r.text
+
+
 async def test_a_routed_tool_with_a_keyless_child_is_quoted_and_listed_as_needing_no_key(clients, monkeypatch, fd_public):
     """A routed child served on the anonymous tier is available, free and ranked as the router ranks
     it (ahead of treg's key); the routed tool reads `no_key_needed: true` because of it alone."""
@@ -794,9 +837,11 @@ async def test_the_access_preview_finds_a_team_tool_on_a_row_s_own_host(clients)
     assert out["tier"] == "tool", out
 
 
-async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients):
+async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients, monkeypatch):
     """A `host` on a provider that approves no second host does not move the call (resolve keeps it on
     the main host), so the preview must not move either: a tool on that host is not what serves it."""
+    monkeypatch.setitem(P.REGISTRY, "google-analytics",
+                        dataclasses.replace(P.REGISTRY["google-analytics"], catalog_targets=()))
     sid = (await clients.post("/secrets", json={"name": "ga-key", "value": "v"})).json()["id"]
     assert (await clients.post("/tools", json={"name": "my-ga-admin", "base_url": "https://analyticsadmin.googleapis.com",
                                                "secret_id": sid})).status_code == 200

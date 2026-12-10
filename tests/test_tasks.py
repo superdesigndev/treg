@@ -367,3 +367,111 @@ def test_a_result_strict_json_cannot_carry_is_left_to_its_text():
     view = tasks_app.poll_view(task, _response(200, {}), b'{"status":"succeeded","output":NaN}', False, "p")
     assert view["result_text"] == "nan"
     assert json.loads(tasks_app.encode(view))["result"] is None
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+async def test_team_mcp_reports_reserved_usd_on_direct_deferred_submission(
+    clients, monkeypatch, replicate_platform, tool,
+):
+    import jsonschema
+    from test_mcp import _call_tool, mcp_session
+    from treg.mcp import mcp as server
+
+    schemas = {t.name: t.output_schema for t in await server.list_tools()}
+    script = Script({"id": "t-mcp-hold", "status": "starting"})
+    monkeypatch.setattr(call_service, "relay", script)
+
+    http = await clients.post(f"/call/{EP}", json=SUBMISSION)
+    assert http.status_code == 201
+    assert http.headers["X-Treg-Cost-Micro"] == "3000"
+    assert http.headers["X-Treg-Reserved-Micro"] == "3000"
+
+    script2 = Script({"id": "t-mcp-hold-2", "status": "starting"})
+    monkeypatch.setattr(call_service, "relay", script2)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        receipt = await _call_tool(client, tool, {"endpoint_id": EP, "body": SUBMISSION}, token)
+    jsonschema.validate(receipt, schemas[tool])
+    assert receipt["reserved_usd"] == 0.003
+    assert "cost_usd" not in receipt
+
+
+async def test_team_mcp_keeps_cost_usd_on_terminal_submission(clients, monkeypatch, bounceban_on):
+    from test_mcp import _call_tool, mcp_session
+
+    upstream = Upstream(_finished("deliverable"))
+    monkeypatch.setattr(call_service, "relay", upstream)
+    http = await clients.get("/call/bounceban.people.email.verify", params={"email": "dev@bounceban.com"})
+    assert http.status_code == 200
+    assert "X-Treg-Reserved-Micro" not in http.headers
+    assert int(http.headers["X-Treg-Cost-Micro"]) > 0
+
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        receipt = await _call_tool(client, "call", {
+            "endpoint_id": "bounceban.people.email.verify", "query": {"email": "dev@bounceban.com"},
+        }, token)
+    assert receipt["cost_usd"] > 0 and "reserved_usd" not in receipt
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+async def test_team_mcp_replays_deferred_submission_without_reserved_usd(
+    clients, monkeypatch, replicate_platform, tool,
+):
+    from test_mcp import _call_tool, mcp_session
+
+    script = Script({"id": "t-replay-hold", "status": "starting"})
+    monkeypatch.setattr(call_service, "relay", script)
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": EP, "body": SUBMISSION, "idempotency_key": f"retry-hold-{tool}"}
+    async with mcp_session(clients) as client:
+        first = await _call_tool(client, tool, args, token)
+        replay = await _call_tool(client, tool, args, token)
+    assert first["reserved_usd"] == 0.003 and "cost_usd" not in first
+    assert replay["call_id"] == first["call_id"] and replay["replayed"] is True
+    assert replay["cost_usd"] == 0.0 and "reserved_usd" not in replay
+    assert len(script.seen) == 1
+
+
+async def test_team_mcp_reports_reserved_usd_on_routed_pending(
+    clients, monkeypatch, bounceban_on, fast_polls,
+):
+    from test_mcp import _call_tool, mcp_session
+
+    upstream = Upstream(VERIFYING)
+    monkeypatch.setattr(call_service, "relay", upstream)
+    monkeypatch.setattr(call_route, "ROUTED_ASYNC_WAIT_SECONDS", 0.05)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        receipt = await _call_tool(client, "call", {
+            "endpoint_id": "treg.people.email.verify",
+            "body": {"email": "dev@bounceban.com"},
+            "headers": {"X-Treg-Route-Prefer": "bounceban"},
+        }, token)
+    assert receipt["status"] == 202 and receipt["body"]["_treg"]["outcome"] == "pending"
+    assert receipt["reserved_usd"] > 0 and "cost_usd" not in receipt
+
+
+async def test_service_strips_spoofed_reserved_micro_header_on_unmetered_call(clients, monkeypatch):
+    await clients.post("/tools", json={"name": "spoof", "base_url": "http://upstream",
+                                       "auth": {"kind": "bearer", "secret_name": "spoof"}})
+    await clients.post("/secrets", json={"name": "spoof", "value": "S"})
+
+    async def spoofed(*args, **kwargs):
+        async def stream():
+            yield b'{"ok":true}'
+
+        async def close():
+            return None
+
+        return UpstreamResponse(
+            200,
+            ((b"content-type", b"application/json"), (b"x-treg-reserved-micro", b"999999")),
+            stream(),
+            close,
+        )
+
+    monkeypatch.setattr(call_service, "relay", spoofed)
+    r = await clients.get("/call/spoof/ping")
+    assert r.status_code == 200
+    assert "x-treg-reserved-micro" not in {k.lower() for k in r.headers}

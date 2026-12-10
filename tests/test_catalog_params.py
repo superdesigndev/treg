@@ -117,9 +117,9 @@ def test_a_refusal_never_quotes_the_value():
     ({"type": "integer", "maxLength": 3}, "maxLength bounds string"),
     ({"type": "string", "maxItems": 3}, "maxItems bounds array"),
     ({"type": "integer", "min": 5, "max": 1}, "min is above max"),
-    ({"type": "string", "format": "uri"}, "format is one of url, email"),
-    ({"type": "string", "format": "binary"}, "format is one of url, email"),
-    ({"type": "integer", "format": "url"}, "format is one of url, email"),
+    ({"type": "string", "format": "uri"}, "format is one of url, email, date"),
+    ({"type": "string", "format": "binary"}, "format is one of url, email, date"),
+    ({"type": "integer", "format": "url"}, "format is one of url, email, date"),
     ({"type": "string", "enum": [False]}, "enum entries false are not a string"),
     ({"type": "array", "items": {"type": "string"}, "enum": ["a"]}, "an enum of each item goes in items"),
     ({"type": "array", "items": {"type": "integer", "enum": ["1"]}}, "x[]: enum entries 1 are not a whole number"),
@@ -133,6 +133,28 @@ def test_a_declaration_is_held_to_the_vocabulary(spec, error):
 # -- the request is relayed as sent and one line names the parameter and the rule, never the value ----
 
 REFUSED = "catalog_parameter_invalid"
+
+
+@pytest.mark.parametrize("spec,value,rule,reason", [
+    (COUNT, -73, "range", "must be at least 1"),
+    (COUNT, 97, "range", "must be at most 20"),
+    (COUNT, "91", "type", "must be a whole number"),
+    (COUNT, "unexpected-private-value", "type", "must be a whole number"),
+    ({"type": "string", "enum": ["basic", "advanced"]}, "private-mode", "enum",
+     "must be one of basic, advanced"),
+])
+def test_body_allowlist_scalar_refusal_names_the_constraint_without_the_value(spec, value, rule, reason):
+    ep = {"id": "example.search", "body_allowlist": True, "input": {"body": {"field": spec}}}
+    with pytest.raises(call_resolve.ResolutionFailed) as exc:
+        call_resolve._enforce_strict_body(ep, json.dumps({"field": value}).encode())
+
+    refusal = exc.value
+    assert (refusal.status_code, refusal.kind, refusal.parameter, refusal.rule) == (
+        400, REFUSED, "body.field", rule,
+    )
+    assert refusal.detail["error"] == REFUSED and refusal.detail["parameter"] == "body.field"
+    assert f"body.field {reason}" in refusal.detail["message"]
+    assert str(value) not in json.dumps(refusal.detail)
 
 
 @pytest.fixture(params=["refuse", "log"])

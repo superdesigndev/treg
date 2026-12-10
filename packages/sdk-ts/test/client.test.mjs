@@ -64,7 +64,7 @@ test("a refusal inside detail shows its message, not JSON", async () => {
 test("a refusal throws TregError with treg's error kind and the call id", async () => {
   const { fetch } = fake({
     status: 404, body: { error: "end_user_not_connected", detail: "cust_9 has not connected" },
-    headers: { "x-treg-call-id": "c_2" },
+    headers: { "x-treg-call-id": "c_2", "x-treg-error": "1" },
   });
   const treg = new Treg({ token: "t", fetch });
   await assert.rejects(treg.forEndUser("cust_9").call("google-search-console.sites"), (err) => {
@@ -109,6 +109,10 @@ test("connect links, lists, reads and removes end users", async () => {
     ["DELETE", "/end-users/cust_42/connections/instagram"],
     ["DELETE", "/end-users/cust_42"],
   ]);
+
+  await treg.forEndUser("cust_42").setLimits({ daily_cap_micro: null });
+  assert.deepEqual([sent[5].method, sent[5].url.pathname], ["PUT", "/end-users/cust_42/limits"]);
+  assert.deepEqual(JSON.parse(sent[5].body), { daily_cap_micro: null });
 });
 
 test("mcpConfig carries the end user so the model cannot choose the account", () => {
@@ -203,4 +207,52 @@ test("an id of dots or no id is refused", () => {
       () => treg.endUsers.disconnect("cust_1", id), () => treg.catalog.get(id), () => treg.calls.get(id), () => treg.calls.result(id),
     ]) assert.throws(use, TypeError);
   }
+});
+
+test("a provider's error has no code, and a text refusal takes it from the header", async () => {
+  const cases = [
+    [{ "x-treg-call-id": "c" }, { error: "A sentence." }, null],
+    [{ "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": "unknown_endpoint" }, { detail: "no" }, "unknown_endpoint"],
+  ];
+  for (const [headers, body, code] of cases) {
+    const { fetch } = fake({ status: 400, body, headers });
+    await assert.rejects(new Treg({ token: "t", fetch }).call("a.b"), (err) => err.code === code);
+  }
+});
+
+test("a refusal gives a short code and a clear sentence", async () => {
+  const cases = [
+    ["target_not_found", { error: "no tool 'a.b' in this org", hint: "your org has tool 'a'" },
+      "no tool 'a.b' in this org (your org has tool 'a')"],
+    ["end_user_not_connected", { error: { error: "end_user_not_connected", message: "Ana has not connected A" }, hint: "h" },
+      "Ana has not connected A"],
+  ];
+  for (const [code, detail, text] of cases) {
+    const { fetch } = fake({
+      status: 404, body: { detail }, headers: { "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": code },
+    });
+    await assert.rejects(new Treg({ token: "t", fetch }).call("a.b"),
+      (err) => err.code === code && err.message === `treg 404 ${code}: ${text}`);
+  }
+});
+
+test("the code in the body wins over the header's broader one", async () => {
+  const { fetch } = fake({
+    status: 503, body: { detail: { error: "provider_capacity_unavailable", message: "busy" } },
+    headers: { "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": "provider_capacity" },
+  });
+  await assert.rejects(new Treg({ token: "t", fetch }).call("a.b"), (err) => err.code === "provider_capacity_unavailable");
+});
+
+test("a failure inside a success is shown", async () => {
+  const { fetch } = fake({ status: 200, body: {}, headers: { "x-treg-upstream-failed": "ok=false" } });
+  assert.equal((await new Treg({ token: "t", fetch }).call("a.b")).upstreamFailed, "ok=false");
+});
+
+test("an end user reads their own calls", async () => {
+  const { fetch, sent } = fake();
+  const treg = new Treg({ token: "t", fetch });
+  await treg.forEndUser("cust_42").calls.get("c_1");
+  await treg.calls.result("c_1");
+  assert.deepEqual(sent.map((r) => r.headers.get("X-Treg-End-User")), ["cust_42", null]);
 });

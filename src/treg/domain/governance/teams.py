@@ -336,7 +336,7 @@ ORG_SCOPED_MODELS = (
     HubListing,   # a tool's search listing goes with the team that asked for it
     HubTool,      # a maker's published tools go with the team that owned them
     CallReview,
-    CallComparison,  # pairwise comparisons: deleted with the team, not by the next worker run
+    CallComparison,  # historical comparisons
     CallMark,
     Media,        # hosted reference files expire on their own; a deleted team's go now
     AdConversion,  # pending Google Ads conversions belong to the team they'd be attributed to
@@ -352,7 +352,7 @@ ORG_SCOPED_MODELS = (
 # foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
 # more after the team row is gone, for the rows a call committed while the deletion waited.
 ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
-                                TrialUsage)
+                                CallComparison, TrialUsage)
 # Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
 # the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
 # would take the two locks in the opposite order and could deadlock with them.

@@ -211,6 +211,10 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   GitHub, the account age in days. `TREG_TURNSTILE_SOCIAL=false` skips the check on both social doors
   (a new address signs in at once with credit, its log line reads `captcha=-`) while the email door
   keeps its own.
+- **GitHub account age on the device flow.** `treg login --github` passes no browser, so no
+  Turnstile: a new address gets credit only when the GitHub account is at least
+  `TREG_GITHUB_DEVICE_MIN_ACCOUNT_AGE_DAYS` old (default 30, 0 = any); younger or undated accounts
+  sign in without it. Its log line reads `captcha=device`.
 
 ## Membership and team lifecycle
 

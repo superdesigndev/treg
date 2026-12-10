@@ -139,6 +139,18 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
 
 ### CLI pairing
 
+`POST /auth/github/device/start` and `POST /auth/github/device/poll` are `treg login --github`:
+GitHub's device flow, with no treg page. Start (per-IP window) asks GitHub for a device code under
+`github_device_client_id` (else `github_client_id`; that app needs Device Flow on), keeps it
+encrypted in `Ephemeral` under a hashed opaque login id, and returns that id, the code the person
+types and `https://github.com/login/device` (never GitHub's echo). Poll holds no session while
+GitHub answers; `authorization_pending` and `slow_down` read as pending (the latter with GitHub's
+new interval), a denial or expiry deletes the row, and an approval is consumed once with
+`DELETE RETURNING` before the user is provisioned and handed a bootstrap token plus a session cookie, as after
+`/auth/email/verify`: the cookie is what lets the CLI fetch an existing team's Default key, which a
+bootstrap token cannot. An optional `source`
+slug on start rides to the `signup_completed` event as `source`.
+
 `POST /auth/cli/start` mints a login id and a four-character code shown only in the terminal,
 never in a URL; the user types it on the `/login` page, which never reads a code from its link. `POST /auth/cli/approve` requires the session, the same-origin CSRF check, the
 matching code and membership in the chosen team; `GET /auth/cli/poll` hands over the Default key
@@ -192,8 +204,14 @@ one indexed row.
 - **Daily call cap**: `governance/usage.enforce_daily_cap` runs in `/call/`'s authorization gate and
   at the top of `grant_local_run`. It takes the slot with one conditional UPDATE
   (`take_daily_slot`): the WHERE is the check and the SET is the count, so the cap is exact under
-  concurrency and refused events are not counted. `-1` skips it; a database error fails open (a
-  courtesy limit, not a money gate). `used_today` (the members list and `/usage/me`) reads the
+  concurrency and refused events are not counted. On `/call/` that UPDATE runs alone on an
+  autocommit connection (`infra.db.autocommit_connection`), after the ACL and deny session has
+  closed: every call of a busy capped member waits on that one row, and inside a longer
+  transaction the lock lasted until the process got back to the connection to send `COMMIT`.
+  Unmetered members open no connection for it. Because the slot has committed by then, a
+  public-demo IP check behind it that fails to run gives the slot back (`return_daily_slot`).
+  `-1` skips it; a database error fails open (a courtesy limit, not a money gate), but a refusal
+  the UPDATE already decided stands even when the count for its message cannot be read. `used_today` (the members list and `/usage/me`) reads the
   usage rollup and the rows after its cursor; `set_member_cap` copies the journal count
   (`count_today`) onto the counter when a member goes from unlimited to capped. Never put the
   journal count in the gate or on a page: it scans the member's whole day.
@@ -287,7 +305,9 @@ the provider.
 |---|---|
 | `X-Treg-Call-Id` | On every relayed response and every refusal treg raises before the relay, including the saturation 503 (`_stamp_call_exit`); the audit row's join key. An unexpected fault is Starlette's bare 500 with no id, but the row and `tool_called` are still recorded. |
 | `X-Treg-Cost-Micro` | The metered charge; on an async submission the reservation; explicit `0` for a reserved call that failed before a provider answer (the balance can lag it if the release fails, [money](../architecture/money.md)) and for owned free polls. Absent on own-key and own-tool calls. |
+| `X-Treg-Reserved-Micro` | The deferred hold amount in micro-USD on a metered pending async submission (direct deferred `when: terminal` calls and routed `202` pending calls). Stripped from upstream responses when not pending. |
 | `X-Treg-Error: 1` | treg's own refusal on `/call/`, `/catalog/call/`, `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
+| `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`) or an `/end-users/*` error. The body is unchanged. |
 | `X-Treg-Async` | The effective async descriptor as compact JSON, attached before streaming; the router reads no provider bytes. |
 | `X-Treg-Served-Via` | `overflow:<aggregator>` when served through an overflow relay ([proxy-model](../architecture/proxy-model.md), Overflow); `own-key-fallback` when treg's key served a catalog call the team's own key failed ([proxy-model](../architecture/proxy-model.md), Own-key fallback), with `X-Treg-Own-Key-Status` naming what the own key answered and `X-Treg-Fallback-Call-Id` the child's call id. MCP results carry `served_via`. |
 | `X-Treg-Result-State: empty` | A metered direct response classified as no match, including a declared 4xx miss. The status, body, and charge still report the original result. |
@@ -319,10 +339,10 @@ the provider.
 | 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. Spooled answers are never stored for replay. |
 | 404/409 resolution | A named miss resembling a usable own tool returns `hint` and `did_you_mean`; a URL-passthrough tie is 409 naming the tools and the `/call/<name>/<path>` escape hatch; a vendor path matching several catalog rows is 409 `target_ambiguous` with `candidates`. |
 
-The MCP call result mirrors these as fields (`result_state` on the team `/mcp/` surface,
-`routed_tool`, `suggestion`, `upstream_failed`, `whose_error`, `hint`, `retry_after`). An empty
-provider 4xx still carries `whose_error: provider`. Only treg's own `insufficient_balance` is
-described as the team's balance.
+The MCP call result mirrors these as fields (`result_state` and `call_template` on the team
+`/mcp/` surface, `routed_tool`, `suggestion`, `upstream_failed`, `whose_error`, `hint`,
+`retry_after`). An empty provider 4xx still carries `whose_error: provider`. Only treg's own
+`insufficient_balance` is described as the team's balance.
 
 ### `Idempotency-Key` on `/call/`
 
@@ -521,9 +541,11 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 
 ## OAuth and MCP
 
-treg is the OAuth authorization server for its own MCP endpoint
-([mcp-oauth](../architecture/mcp-oauth.md)). `/mcp/v2/` and its protected-resource metadata exist
-only when `TREG_CLAUDE_CONNECTOR_ENABLED=true` (otherwise 404, and new V2 grants are refused).
+treg is the OAuth authorization server for its MCP endpoints
+([mcp-oauth](../architecture/mcp-oauth.md)). Claude.ai custom connectors use `/mcp/`. The deprecated
+`/mcp/v2/` endpoint is kept in maintenance-only compatibility mode during migration. Its mount
+and protected-resource metadata exist only when `TREG_CLAUDE_CONNECTOR_ENABLED=true` (otherwise 404,
+and new V2 grants are refused).
 Approval at `/oauth/authorize` is a POST, never a GET.
 
 ## Referrals

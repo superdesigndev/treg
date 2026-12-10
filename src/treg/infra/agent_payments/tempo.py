@@ -194,6 +194,9 @@ class MppTempoRail:
         return Settlement(reference=receipt.reference,
                           receipt_headers=(("Payment-Receipt", receipt.to_payment_receipt()),))
 
+    async def payout(self, reference: str, amount_micro: int) -> Lookup:
+        return Lookup("landed", reference=reference)
+
     async def find(self, payment: Unconfirmed) -> Lookup:
         tx_hash = payment.proof_id.rsplit(":", 1)[-1]
         # Tempo has no reorgs: a confirmed receipt is final.

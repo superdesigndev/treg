@@ -1,0 +1,292 @@
+{
+  "userName": "OpenAI",
+  "userId": "4398626122",
+  "tweet_count": 12,
+  "has_more": true,
+  "next_cursor": "DAABCgABHZHCxeX___0KAAIdfYtzb5twMwgAAwAAAAIAAA",
+  "media": [
+    {
+      "type": "tweet",
+      "id": "2128235894683648028",
+      "url": "https://x.com/OpenAI/status/2128235894683648028",
+      "twitterUrl": "https://twitter.com/OpenAI/status/2128235894683648028",
+      "text": "We’re expanding our partnership with @Salesforce. \n\nThe enhanced Salesforce plugin brings sales, marketing and revenue operations workflows to ChatGPT and dots, our proactive agents. \n\nTeams can delegate work to ChatGPT and dots, respond to customers faster and move deals forward—all within existing Salesforce permissions and approval processes.\n\nSalesforce will also make ChatGPT Enterprise and Codex available to all its developers and knowledge workers. Our GPT-Live models will power Slack Voic… [682 chars total]",
+      "source": null,
+      "retweetCount": 202,
+      "replyCount": 235,
+      "likeCount": 2380,
+      "quoteCount": 107,
+      "viewCount": 419296,
+      "createdAt": "Wed Dec 02 21:12:32 +0000 2026",
+      "lang": "en",
+      "bookmarkCount": 407,
+      "isReply": false,
+      "inReplyToId": null,
+      "conversationId": "2128235894683648028",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://pbs.twimg.com/amplify_video_thumb/2128235859032043520/img/vaBORdCHcsyY9-i8.jpg",
+          "expanded_url": "https://x.com/OpenAI/status/2128235894683648028/video/1",
+          "video_url": "https://video.twimg.com/amplify_video/2128235859032043520/vid/avc1/1920x1080/6MoDg5olSrVABNlm.mp4?tag=29",
+          "id": "2128235859032043520",
+          "media_key": "13_2128235859032043520",
+          "short_url": "https://t.co/fH8slgsWnZ",
+          "display_url": "pic.x.com/fH8slgsWnZ",
+          "width": 1920,
+          "height": 1080,
+          "sizes": {
+            "large": {
+              "w": 1920,
+              "h": 1080,
+              "resize": "fit"
+            },
+            "medium": {
+              "w": 1200,
+              "h": 675,
+              "resize": "fit"
+            },
+            "small": {
+              "w": 680,
+              "h": 383,
+              "resize": "fit"
+            },
+            "thumb": {
+              "w": 150,
+              "h": 150,
+              "resize": "crop"
+            }
+          },
+          "alt_text": null,
+          "video_info": {
+            "aspect_ratio": [
+              16,
+              9
+            ],
+            "duration_millis": 60437,
+            "variants": [
+              {
+                "content_type": "application/x-mpegURL",
+                "bitrate": null,
+                "url": "https://video.twimg.com/amplify_video/2128235859032043520/pl/bovin-gPYGOBiRpW.m3u8?tag=29&v=245"
+              },
+              {
+                "content_type": "video/mp4",
+                "bitrate": 256000,
+                "url": "https://video.twimg.com/amplify_video/2128235859032043520/vid/avc1/480x270/SyEoF2ZZdBnasHCP.mp4?tag=29"
+              },
+              "… 3 more item(s) truncated"
+            ]
+          },
+          "indices": []
+        }
+      ],
+      "entities": {
+        "hashtags": [],
+        "symbols": [],
+        "timestamps": [],
+        "urls": [
+          {
+            "display_url": "openai.com/index/expandin…",
+            "expanded_url": "https://openai.com/index/expanding-our-salesforce-partnership/",
+            "indices": [
+              620,
+              682
+            ],
+            "url": "https://t.co/bsAmKdB8sv"
+          }
+        ],
+        "user_mentions": [
+          {
+            "id_str": "33612317",
+            "indices": [
+              37,
+              48
+            ],
+            "name": "Salesforce",
+            "screen_name": "Salesforce"
+          }
+        ],
+        "media": [
+          {
+            "id_str": "2128235859032043520",
+            "media_key": "13_2128235859032043520",
+            "type": "video",
+            "url": "https://t.co/fH8slgsWnZ",
+            "display_url": "pic.x.com/fH8slgsWnZ",
+            "expanded_url": "https://x.com/OpenAI/status/2128235894683648028/video/1",
+            "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2128235859032043520/img/vaBORdCHcsyY9-i8.jpg",
+            "indices": []
+          }
+        ]
+      },
+      "card": null,
+      "poll": null,
+      "author": {
+        "type": "user",
+        "userName": "OpenAI",
+        "url": "https://x.com/OpenAI",
+        "id": "4398626122",
+        "name": "OpenAI",
+        "isVerified": false,
+        "isBlueVerified": true,
+        "profilePicture": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_normal.jpg",
+        "coverPicture": "https://pbs.twimg.com/profile_banners/4398626122/1777662919",
+        "description": "OpenAI’s mission is to ensure that artificial general intelligence benefits all of humanity. We’re hiring: http://openai.com/jobs",
+        "location": "",
+        "followers": 5608356,
+        "following": 4,
+        "tweets": 2295,
+        "listed": 34419,
+        "createdAt": "Sun Dec 06 22:51:08 +0000 2015",
+        "canDm": false,
+        "website": "https://openai.com",
+        "protected": false,
+        "favouritesCount": 2649
+      },
+      "quoted_tweet": null,
+      "retweeted_tweet": null,
+      "display_text_range": [
+        0,
+        682
+      ],
+      "inReplyToUserId": null,
+      "inReplyToUsername": null
+    },
+    {
+      "type": "tweet",
+      "id": "2128140116573241756",
+      "url": "https://x.com/OpenAI/status/2128140116573241756",
+      "twitterUrl": "https://twitter.com/OpenAI/status/2128140116573241756",
+      "text": "Can your dot help you find exactly what you’re looking for without having to endlessly scroll?\n\nYes, it can. https://t.co/weAsP3sNp7",
+      "source": null,
+      "retweetCount": 16,
+      "replyCount": 18,
+      "likeCount": 452,
+      "quoteCount": 2,
+      "viewCount": 117645,
+      "createdAt": "Wed Dec 02 14:51:57 +0000 2026",
+      "lang": "en",
+      "bookmarkCount": 53,
+      "isReply": true,
+      "inReplyToId": "2128137041762533531",
+      "conversationId": "2128136924430991456",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://pbs.twimg.com/media/HYisRTkakAAI8oZ.jpg",
+          "expanded_url": "https://x.com/OpenAI/status/2128140116573241756/video/1",
+          "video_url": "https://video.twimg.com/amplify_video/2128139173974708224/vid/avc1/3840x2160/P83NkBy99m-KmPwl.mp4?tag=29",
+          "id": "2128139173974708224",
+          "media_key": "13_2128139173974708224",
+          "short_url": "https://t.co/weAsP3sNp7",
+          "display_url": "pic.x.com/weAsP3sNp7",
+          "width": 1920,
+          "height": 1080,
+          "sizes": {
+            "large": {
+              "w": 1920,
+              "h": 1080,
+              "resize": "fit"
+            },
+            "medium": {
+              "w": 1200,
+              "h": 675,
+              "resize": "fit"
+            },
+            "small": {
+              "w": 680,
+              "h": 383,
+              "resize": "fit"
+            },
+            "thumb": {
+              "w": 150,
+              "h": 150,
+              "resize": "crop"
+            }
+          },
+          "alt_text": null,
+          "video_info": {
+            "aspect_ratio": [
+              16,
+              9
+            ],
+            "duration_millis": 31966,
+            "variants": [
+              {
+                "content_type": "application/x-mpegURL",
+                "bitrate": null,
+                "url": "https://video.twimg.com/amplify_video/2128139173974708224/pl/YHJ14gHorV5fg6zp.m3u8?tag=29&v=cfc"
+              },
+              {
+                "content_type": "video/mp4",
+                "bitrate": 256000,
+                "url": "https://video.twimg.com/amplify_video/2128139173974708224/vid/avc1/480x270/OA_zWohlSZErgYGt.mp4?tag=29"
+              },
+              "… 4 more item(s) truncated"
+            ]
+          },
+          "indices": [
+            109,
+            132
+          ]
+        }
+      ],
+      "entities": {
+        "hashtags": [],
+        "symbols": [],
+        "timestamps": [],
+        "urls": [],
+        "user_mentions": [],
+        "media": [
+          {
+            "id_str": "2128139173974708224",
+            "media_key": "13_2128139173974708224",
+            "type": "video",
+            "url": "https://t.co/weAsP3sNp7",
+            "display_url": "pic.x.com/weAsP3sNp7",
+            "expanded_url": "https://x.com/OpenAI/status/2128140116573241756/video/1",
+            "media_url_https": "https://pbs.twimg.com/media/HYisRTkakAAI8oZ.jpg",
+            "indices": [
+              109,
+              132
+            ]
+          }
+        ]
+      },
+      "card": null,
+      "poll": null,
+      "author": {
+        "type": "user",
+        "userName": "OpenAI",
+        "url": "https://x.com/OpenAI",
+        "id": "4398626122",
+        "name": "OpenAI",
+        "isVerified": false,
+        "isBlueVerified": true,
+        "profilePicture": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_normal.jpg",
+        "coverPicture": "https://pbs.twimg.com/profile_banners/4398626122/1777662919",
+        "description": "OpenAI’s mission is to ensure that artificial general intelligence benefits all of humanity. We’re hiring: http://openai.com/jobs",
+        "location": "",
+        "followers": 5608356,
+        "following": 4,
+        "tweets": 2295,
+        "listed": 34419,
+        "createdAt": "Sun Dec 06 22:51:08 +0000 2015",
+        "canDm": false,
+        "website": "https://openai.com",
+        "protected": false,
+        "favouritesCount": 2649
+      },
+      "quoted_tweet": null,
+      "retweeted_tweet": null,
+      "display_text_range": [
+        0,
+        108
+      ],
+      "inReplyToUserId": "4398626122",
+      "inReplyToUsername": "OpenAI"
+    },
+    "… 10 more item(s) truncated"
+  ]
+}

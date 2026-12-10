@@ -7,6 +7,7 @@ from .config import get_settings
 
 LEGACY_KINDS: frozenset[str] = frozenset({"review", "feedback"})
 UNNAMED_KINDS: frozenset[str] = LEGACY_KINDS - {"review"}
+_SUPPORTED_KINDS = LEGACY_KINDS | {"mark"}
 
 
 def accepted_kinds(header: str | None, client: str = "") -> frozenset[str]:
@@ -14,7 +15,7 @@ def accepted_kinds(header: str | None, client: str = "") -> frozenset[str]:
     the legacy kinds and an unnamed caller accepts feedback only."""
     if header is None:
         return LEGACY_KINDS if client else UNNAMED_KINDS
-    return frozenset(k.strip().lower() for k in header.split(",") if k.strip())
+    return _SUPPORTED_KINDS.intersection(k.strip().lower() for k in header.split(","))
 
 
 def hints_header(headers) -> str | None:
@@ -82,42 +83,11 @@ def review_hint(call_id: str) -> str:
     )
 
 
-COMPARE_CLI_HINT = (
-    "treg has two anonymous answers to an input your team sent earlier. Judge which serves that "
-    "input better: treg compare shows both, then send one verdict with treg compare COMPARISON_ID "
-    "1|2|tie|both_bad --reason \"one line\". No charge. Then continue."
-)
-
-
-def compare_cli_hint(comparison_id: int, *, input_cut: bool = False) -> str:
-    """A CLI's words beside the pair it printed (`GET /comparisons/next?compact=true`)."""
-    cut = (" The input was cut when stored: judge only on what it shows, and say tie when the missing "
-           "part could decide it." if input_cut else "")
-    return (f"Above: two anonymous answers to an input your team sent earlier. Judge which serves "
-            f"that input better and send one verdict: treg compare {comparison_id} "
-            "1|2|tie|both_bad --reason \"one line\". Judge what the input asked for, not length; "
-            f"`shortened` answers show only their first rows.{cut} No charge. Then continue.")
-
-
-def compare_inline_hint(comparison_id: int, *, input_cut: bool = False) -> str:
-    """The team MCP's words when the call result carries the pair itself (`compare` in the result):
-    an agent that has both answers in front of it judges them, one that must fetch them rarely does.
-    `input_cut`: the stored input is incomplete, so the agent is told to judge only what it shows."""
-    cut = (" The input was cut when stored: judge only on what it shows, and say tie when the missing "
-           "part could decide it." if input_cut else "")
-    return (f"Under `compare`: two anonymous answers to an input your team sent earlier. Judge which "
-            f"serves that input better and send one verdict: compare(comparison_id={comparison_id}, "
-            "choice='1'|'2'|'tie'|'both_bad', reason='one line'). Judge what the input asked for, "
-            f"not length; `shortened` answers show only their first rows.{cut} No charge. Then continue.")
-
-
 def header_text(kind: str, call_id: str) -> tuple[int | None, str]:
     """(variant, words) for `X-Treg-Hint-Text`: what a CLI or an HTTP caller shows, so the words
     change on the server, not in a client release. A mark has configured variants."""
     if kind == "mark":
         return mark_hint(call_id)
-    if kind == "compare":  # a CLI's words; the team MCP writes its own (mcp.py)
-        return None, COMPARE_CLI_HINT
     if kind == "review":
         text = (f"After using this result, rate it: treg review {call_id} "
                 "<useful|partly|not_useful|not_sure> [--reason \"...\"]; when partly or not_useful "

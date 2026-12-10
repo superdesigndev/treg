@@ -57,6 +57,8 @@ class CallMeta:
     tag_counted: bool = True
     # The end user the call names (`EndUser.id`), for the audit row.
     end_user_id: int | None = None
+    # What that end user may spend on treg's keys per UTC day. None = no limit.
+    end_user_cap_micro: int | None = None
 
     @property
     def primary_val(self) -> str:
@@ -64,6 +66,15 @@ class CallMeta:
 
 
 _NO_META = CallMeta(tags={})
+
+# The tag that counts an end user's spend in the ledger, by `EndUser.id`. No caller can send it: a
+# tag key has no hyphen.
+END_USER_TAG = "end-user"
+
+
+def for_end_user(meta: CallMeta, end_user_id: int, cap_micro: int | None) -> CallMeta:
+    return replace(meta, end_user_id=end_user_id, end_user_cap_micro=cap_micro,
+                   tags={**meta.tags, END_USER_TAG: str(end_user_id)})
 
 
 def _tag_telemetry(meta: CallMeta) -> dict:
@@ -76,7 +87,7 @@ def _tag_telemetry(meta: CallMeta) -> dict:
     """
     return {"budget_dim": meta.primary_dim if meta.primary_val else "",
             "budget_val": meta.primary_val,
-            "tags": dict(meta.tags) or None,
+            "tags": {k: v for k, v in meta.tags.items() if k != END_USER_TAG} or None,
             "end_user_id": meta.end_user_id}
 
 

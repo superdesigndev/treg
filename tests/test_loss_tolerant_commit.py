@@ -32,7 +32,7 @@ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "treg"
 LOSS_TOLERANT_TABLES = {
     "callrecord", "runrecord", "searchlog", "searchmiss", "endpointstatdirty",
     "archivekey", "archivesnapshot", "archiveendpointstat",
-    "arenaobservation", "arenainsightstate",
+    "arenaobservation", "arenaobservationday", "arenainsightstate",
 }
 
 # The modules allowed to call the helper.
@@ -132,7 +132,7 @@ async def test_a_metered_call_commits_money_durably_and_only_its_records_without
     assert {"callrecord", "archivekey", "archivesnapshot", "archiveendpointstat"} <= seen
 
 
-@pytest.mark.parametrize("origin", ["async_terminal", "refresh"])
+@pytest.mark.parametrize("origin", ["async_terminal"])
 async def test_a_recording_that_is_not_a_callers_answer_commits_durably(clients, written, origin):
     await archive._store(
         method="GET", endpoint_id=EP, provider="tikhub", url="treg://asynctasks/call-1",

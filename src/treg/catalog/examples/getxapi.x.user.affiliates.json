@@ -1,0 +1,45 @@
+{
+  "userName": "OpenAI",
+  "user_count": 7,
+  "has_more": true,
+  "next_cursor": "DAAHCgABHZHCypM___kLAAIAAAATMTk4MzE5MjI1NjEyODY1OTQ1NggAAwAAAAIAAA",
+  "affiliates": [
+    {
+      "type": "user",
+      "id": "1605",
+      "userName": "sama",
+      "name": "Sam Altman",
+      "url": "https://x.com/sama",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/2046764873200394240/r7BxVezs_400x400.jpg",
+      "coverPicture": null,
+      "description": "The mission of OpenAI is to ensure that AGI benefits all of humanity",
+      "location": "SF",
+      "followers": 6502149,
+      "following": 1034,
+      "tweets": 8041,
+      "createdAt": "Sun Jul 16 22:01:55 +0000 2006"
+    },
+    {
+      "type": "user",
+      "id": "6112332",
+      "userName": "fidjissimo",
+      "name": "Fidji Simo",
+      "url": "https://x.com/fidjissimo",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/1422212886487658496/oUzs06MX_400x400.jpg",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/6112332/1588311648",
+      "description": "CEO of Applications, OpenAI",
+      "location": "",
+      "followers": 693936,
+      "following": 960,
+      "tweets": 1770,
+      "createdAt": "Thu May 17 16:01:08 +0000 2007"
+    },
+    "… 5 more item(s) truncated"
+  ]
+}

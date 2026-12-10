@@ -180,6 +180,12 @@ class Org(SQLModel, table=True):
     # The providers those customers may connect. Null or empty: none. Only a super-admin sets it.
     end_user_providers: list | None = Field(
         default=None, sa_column=Column("end_user_providers", JSON, nullable=True))
+    # Of those, the ones the team turned off itself.
+    end_user_providers_off: list | None = Field(
+        default=None, sa_column=Column("end_user_providers_off", JSON, nullable=True))
+    # What every end user gets per UTC day, unless their own row says otherwise. NULL = no limit.
+    end_user_daily_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
+    end_user_calls_per_day: int | None = Field(default=None)
 
 
 class OrgFlowControlVersion(SQLModel, table=True):
@@ -312,8 +318,10 @@ class PeopleSuppression(SQLModel, table=True):
     """A person who asked treg never to return their contact details: one identifier per row, kept
     only as HMAC digests of its normalized forms (`domain.suppression`), never the address itself. A
     phone has more than one form: `digest` keys its full international number and `extra_digests`
-    the others. One `keycheck` row is no person: it proves which key wrote the list. Written only by
-    `application.suppression`; the call runtime reads every digest into memory."""
+    the others. The entries of one opt-out request share a random `request_id`; an entry added alone,
+    and the key-check row, have the empty one. One `keycheck` row is no person: it proves which key
+    wrote the list. Written only by `application.suppression`; the call runtime reads every digest
+    into memory."""
 
     id: int | None = Field(default=None, primary_key=True)
     kind: str                                     # email | phone | linkedin | keycheck (one row)
@@ -324,7 +332,10 @@ class PeopleSuppression(SQLModel, table=True):
     added_by: str = Field(default="")             # the staff member's email
     request_received_at: NaiveUTC | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
-    __table_args__ = (UniqueConstraint("kind", "digest", name="uq_peoplesuppression_kind_digest"),)
+    # The opt-out request this entry came with: random, holds nothing about the person. Appended last.
+    request_id: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    __table_args__ = (UniqueConstraint("kind", "digest", "request_id",
+                                       name="uq_peoplesuppression_kind_digest_request"),)
 
 
 class SignupPromoClaim(SQLModel, table=True):
@@ -939,6 +950,12 @@ class EndUser(SQLModel, table=True):
     # Who made the first connect link for them: the member's or agent key's email.
     created_by: str = Field(default="")
     created_at: NaiveUTC = Field(default_factory=_now)
+    # Their own limits. NULL = the team's (`Org.end_user_*`), -1 = no limit.
+    daily_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
+    calls_per_day: int | None = Field(default=None)
+    # Counted only while a call limit applies to them.
+    calls_today: int = Field(default=0, sa_column=Column("calls_today", Integer, nullable=False, server_default="0"))
+    calls_today_day: date | None = Field(default=None)
 
 
 class EndUserJob(SQLModel, table=True):
@@ -1244,7 +1261,8 @@ class AgentPayment(SQLModel, table=True):
     settlement started; `settled` = confirmed and topped up under `agentpay:<proof_id>`;
     `failed` = settlement refused or expired unsettled; `expired` = a `credit` proof that expired
     and was never settled. `treg-worker agentpay reconcile` resolves a `settling` row from the
-    chain and looks each expired `credit` row up once. Written only by `application/agent_payments.py`."""
+    chain, or by settling `retry_credential` again, and looks each expired `credit` row up once.
+    Written only by `application/agent_payments.py`."""
 
     id: int | None = Field(default=None, primary_key=True)
     proof_id: str = Field(sa_column_kwargs={"unique": True}, index=True)
@@ -1262,6 +1280,8 @@ class AgentPayment(SQLModel, table=True):
     reference: str | None = Field(default=None)  # the settlement transaction
     stripe_payment_intent: str | None = Field(default=None)  # settlement `stripe`: the record
     error: str | None = Field(default=None)
+    # While `settling`: the signed payment, for a rail that resolves a lost answer by settling again.
+    retry_credential: str | None = Field(default=None, sa_type=Text)
     created_at: NaiveUTC = Field(default_factory=_now)
     updated_at: NaiveUTC = Field(default_factory=_now)
 
@@ -2167,13 +2187,7 @@ class CallMark(SQLModel, table=True):
 
 
 class CallComparison(SQLModel, table=True):
-    """Two vendors' answers to one routed call's input, and the team's agent's blinded verdict.
-
-    A is the answer the team was served; B is another vendor of the capability, chosen per call and asked later by
-    `treg-worker compare collect` on treg's key (application/compare.py). `first` is which of the
-    two is shown as answer 1. Bodies are stored truncated; `input` is the capability input,
-    truncated. Written only by `domain/feedback/comparisons.py`.
-    """
+    """Historical vendor comparisons retained for existing rows and team or archive erasure."""
 
     __table_args__ = (
         Index("ix_callcomparison_org_id_status_created_at", "org_id", "status", "created_at"),
@@ -2182,8 +2196,7 @@ class CallComparison(SQLModel, table=True):
     )
 
     id: int | None = Field(default=None, primary_key=True)
-    # No foreign keys (AGENTS.md): team deletion clears these rows (ORG_SCOPED_MODELS), and every
-    # `treg-worker compare collect` run removes any it missed.
+    # No foreign keys: team deletion clears these rows through ORG_SCOPED_MODELS.
     org_id: int
     user_email: str
     call_ref: str = Field(unique=True, index=True)
@@ -2206,7 +2219,7 @@ class CallComparison(SQLModel, table=True):
     client: str = Field(default="")
     created_at: NaiveUTC = Field(default_factory=_now)
     decided_at: NaiveUTC | None = Field(default=None)
-    # Jev's blind verdict (`application.compare_judge`), apart from the agent's `choice`: a | b |
+    # Jev's stored verdict, apart from the agent's `choice`: a | b |
     # tie | both_bad, or split when its two orders disagreed. `jev_orders` is its verdict with A
     # shown first, then with B first; a pair not judged yet backs off with `jev_retry_at`.
     jev_choice: str | None = Field(default=None)
@@ -2218,9 +2231,7 @@ class CallComparison(SQLModel, table=True):
 
 
 class CompareAttemptDay(SQLModel, table=True):
-    """Second-vendor calls the comparison worker claimed on one UTC day (`YYYYMMDD`) and B's catalog
-    prices of those claims: the daily limits' counts. Not a team's row, so deleting a team gives no
-    quota and no spend back."""
+    """Historical daily comparison attempt and spend totals shared across teams."""
 
     day: str = Field(primary_key=True)
     attempts: int = Field(default=0)
@@ -2463,7 +2474,7 @@ class ArchiveKey(SQLModel, table=True):
 
     The key hash comes from `archive.cache_key`: method + endpoint + canonical URL/query/body,
     credentials and transport noise excluded. One row carries everything the timer learner and the
-    refresh worker need about this question: when it was last fetched, how it has changed across
+    pruner need about this question: when it was last fetched, how it has changed across
     refetches, how often callers ask (heat), and which JSON paths turned out to be noise.
 
     **Scoped by the key itself.** Every catalog answer the policy allows is recorded, whichever
@@ -2472,8 +2483,8 @@ class ArchiveKey(SQLModel, table=True):
     an own-credential answer lives under an org-scoped key (or a connection-scoped one on an
     `own_account` endpoint) that nobody else ever computes, and reaches the public key only where
     the endpoint declares `cache.sharing: public`. `scope` names that kind of key ("org", "conn",
-    NULL = public, including every key from before the column) so the refresh worker skips the
-    private ones. `ArchiveKeyOrg` remembers which teams have paid for which question so a repeat
+    NULL = public, including every key from before the column).
+    `ArchiveKeyOrg` remembers which teams have paid for which question so a repeat
     hit can be priced.
 
     Timer state is AIMD (grow slowly on stability, shrink fast on change): `ttl_s` is the current
@@ -2488,21 +2499,21 @@ class ArchiveKey(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     key_hash: str                                 # sha256 from archive.cache_key
     endpoint_id: str = Field(index=True)           # catalog endpoint id — policy + report joins
-    provider: str = Field(default="", index=True)  # denormalized for per-provider budgets/reports
+    provider: str = Field(default="")              # copied from the endpoint; grouped on, never searched by
     policy: str = Field(default="forbidden")       # effective policy when last written (see archive)
     # AIMD timer
     ttl_s: int = Field(default=0)                  # current per-key timer; 0 = no serving opinion yet
-    fetched_at: NaiveUTC = Field(default_factory=_now, index=True)  # newest snapshot's fetch time
+    fetched_at: NaiveUTC = Field(default_factory=_now)  # newest snapshot's fetch time
     # Change statistics (the learner's evidence)
     change_seen: int = Field(default=0)            # eligible observations classified changed
     stable_seen: int = Field(default=0)            # positive observations classified stable
     last_changed_at: NaiveUTC | None = Field(default=None)
     volatile_paths: list = Field(default_factory=list, sa_column=Column(JSON))
-    # Demand (what earns a refresh)
+    # Demand (what the pruner reads)
     heat: float = Field(default=0.0)               # decayed request rate, updated on each hit/miss
     last_requested_at: NaiveUTC | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
-    # The pre-injection request shape, stored so the refresh worker can re-ask the exact question.
+    # The pre-injection request shape of the question.
     # Credentials cannot appear here: injection happens inside the relay, after this shape is
     # fixed. Declared LAST to match the migration's ALTER TABLE append position. `req_body` is
     # read only through `archive.stored_request_body`: a large body is a marker, not the bytes.
@@ -2565,8 +2576,8 @@ class ArchiveSnapshot(SQLModel, table=True):
     # An archivesnapshot.id in the same key, deliberately not a foreign key (alembic 0094).
     body_of: int | None = Field(default=None)
     size_bytes: int = Field(default=0)             # of the raw body, even when deduplicated
-    fetched_at: NaiveUTC = Field(default_factory=_now, index=True)
-    # Who triggered the fetch: "caller" (a real request) | "refresh" (worker) | "sample" (learner).
+    fetched_at: NaiveUTC = Field(default_factory=_now)
+    # Who triggered the fetch: "caller" (a real request) | "async_terminal" (a task's answer).
     origin: str = Field(default="caller")
     # How `body` is stored on disk: NULL = raw bytes (all rows before 0014), "zlib" = compressed.
     # Readers unpack; size_bytes and content_hash always describe the RAW bytes. Declared LAST to
@@ -2669,7 +2680,7 @@ class WebArenaCallDayStat(SQLModel, table=True):
     decided: int = 0
     hits: int = 0
     timed: int = 0
-    duration_sum_ms: int = 0
+    duration_sum_ms: int = Field(default=0, sa_type=BigInteger)
     duration_sample: list[int] = Field(default_factory=list, sa_type=JSON)
 
 
@@ -2706,7 +2717,7 @@ class WebArenaSeedDayStat(SQLModel, table=True):
     decided: int = 0
     hits: int = 0
     timed: int = 0
-    duration_sum_ms: int = 0
+    duration_sum_ms: int = Field(default=0, sa_type=BigInteger)
     duration_sample: list[int] = Field(default_factory=list, sa_type=JSON)
 
 
@@ -2783,6 +2794,28 @@ class ArenaObservation(SQLModel, table=True):
     created_at: NaiveUTC
 
 
+class ArenaObservationDay(SQLModel, table=True):
+    """One UTC day of `ArenaObservation` for one endpoint, task and input; written only by
+    application.arena_insights, with the facts. The published aggregate sums these rows."""
+    version: str = Field(primary_key=True)
+    endpoint: str = Field(primary_key=True)
+    task: str = Field(primary_key=True)
+    input: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from ArenaObservation.created_at
+    hits: int = 0
+    misses: int = 0
+    excluded: int = 0
+    unresolved: int = 0
+    # Requests whose latest decided fact is on this day: each counts on one day, so days add up.
+    unique_requests: int = 0
+    unique_hits: int = 0
+    timed_hits: int = 0
+    # Hit durations, {domain.arena_insights.duration_bucket: count}.
+    durations: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    first_at: NaiveUTC
+    last_at: NaiveUTC
+
+
 class ArenaInsightState(SQLModel, table=True):
     """Persistent collection cursor and public aggregate, never raw request/response content."""
     id: str = Field(primary_key=True)
@@ -2792,6 +2825,9 @@ class ArenaInsightState(SQLModel, table=True):
     resume_cursor: int | None = None
     scan_until: NaiveUTC
     updated_at: NaiveUTC | None = None
+    # Facts up to here (`created_at`) are in `ArenaObservationDay`. None: none is yet;
+    # `arena_insights.ALL_ROLLED`: every one.
+    rolled_until: NaiveUTC | None = None
     payload: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
 
 

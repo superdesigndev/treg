@@ -282,7 +282,7 @@ async def test_concurrency_places_are_per_account_and_a_full_one_is_avoided(
     on, or being refused by, a full account."""
     from treg.domain.capacity.fair_share import fair_share
     from treg.domain.capacity.view import view as capacity_view
-    monkeypatch.setattr(capacity_view, "concurrency", lambda provider: 1 if provider == "tikhub" else 0)
+    monkeypatch.setattr(capacity_view, "concurrency", lambda provider, slot=None: 1 if provider == "tikhub" else 0)
     monkeypatch.setenv("TREG_FAIR_SHARE_WAIT_S", "0.2")
     get_settings.cache_clear()
     fair_share.reset()

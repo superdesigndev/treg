@@ -421,12 +421,21 @@ async def _end_user(org_id: int, external_id: str, owner: str, label: str | None
     return found
 
 
+def _end_user_capability(provider: oauth_providers.OAuthProvider) -> str:
+    """The least an end user is asked for: `read`, where the provider's default sign-in method has it."""
+    default = provider.connect_default_capability
+    if "read" not in provider.scopes:
+        return default
+    same_method = provider.authorization_for_capability("read") == provider.authorization_for_capability(default)
+    return "read" if same_method else default
+
+
 async def start_oauth_connection(
     *, org_id: int, owner: str, name: str, provider_name: str | None,
     capability: str | None, connection_id: int | None, client_id: str,
     client_secret: str, auth_uri: str, token_uri: str, scopes: list[str],
     redirect_uri: str | None, end_user_external_id: str = "", return_url: str = "",
-    end_user_label: str | None = None,
+    end_user_label: str | None = None, host: str = "",
 ) -> dict:
     if end_user_external_id:
         async with session_maker() as db:
@@ -478,12 +487,13 @@ async def start_oauth_connection(
                     "invalid_provider",
                     _public_nothing_to_connect(provider),
                 )
-            chosen_capability = capability or provider.connect_default_capability
+            chosen_capability = capability or (
+                _end_user_capability(provider) if end_user_external_id else provider.connect_default_capability)
             try:
                 scopes = provider.scopes_for(chosen_capability)
                 authorization = provider.authorization_for_capability(chosen_capability)
                 profile = provider.profile_for_authorization(authorization.name if authorization else "")
-                client_id, client_secret = oauth_providers.credentials(profile)
+                client_id, client_secret = oauth_providers.credentials(profile, host)
             except ValueError as exc:
                 raise ConnectError("invalid_provider", str(exc)) from None
             authorization_method = authorization.name if authorization else ""
@@ -560,7 +570,7 @@ async def start_oauth_connection(
             org = await db.get(Org, org_id)
             if off := end_user_rules.provider_off(
                     provider_name or "", org.end_user_providers if org else None,
-                    get_settings().end_user_paused_set):
+                    get_settings().end_user_paused_set, org.end_user_providers_off if org else None):
                 raise ConnectError("end_user_provider_off", off)
             try:
                 return_url = end_user_rules.valid_return_url(
@@ -609,12 +619,13 @@ async def _end_user_off(pending: PendingOAuth, db: AsyncSession) -> str:
     """Why this link may not connect its end user now, or "". A team's own link always may."""
     if pending.end_user_id is None:
         return ""
-    enabled, allowed = (await db.execute(
-        select(Org.end_users_enabled, Org.end_user_providers).where(Org.id == pending.org_id))).one()
+    enabled, allowed, team_off = (await db.execute(
+        select(Org.end_users_enabled, Org.end_user_providers, Org.end_user_providers_off)
+        .where(Org.id == pending.org_id))).one()
     if not enabled:
         return end_user_rules.DISABLED
     return end_user_rules.provider_off(
-        pending.provider or "", allowed, get_settings().end_user_paused_set)
+        pending.provider or "", allowed, get_settings().end_user_paused_set, team_off)
 
 
 async def complete_oauth_connection(

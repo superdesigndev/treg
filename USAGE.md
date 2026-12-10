@@ -50,6 +50,7 @@ present a per-org token directly.
 | `treg config` | `--base-url URL` | show or set the endpoint (prints base URL, email, active org, logged-in) — use `treg org ls` for the full org list |
 | `treg login` | _(none)_ | GitHub browser sign-in (register-or-login), stores one identity token |
 | `treg login` | `--email EMAIL` | email one-time-code sign-in (register-or-login); prompts for the code. A server that requires a browser check finishes the sign-in in the browser instead |
+| `treg login` | `--github` · `--source NAME` | binary CLI only. GitHub sign-in from the terminal: type the printed code at github.com/login/device, no treg page. `--source` names the tool that started it |
 | `treg login` | `--token TOKEN` | agents/CI: use a per-org token directly |
 | `treg login` | `--ref CODE` | binary CLI only. An affiliate partner's code: kept for the first team you create, and spent once you are in a team. Also read from `TREG_REF`, or left by `install.sh --ref CODE` |
 | `treg logout` | — | clear your stored credentials |
@@ -303,6 +304,22 @@ find plus check. The answer adds `_treg.verification: {verdict, checked, served_
 (`valid` / `invalid` / `catch_all` / `risky` / `unknown`). `checked: false` and a `reason`
 (`no_hit`, `over_cost_limit`, `checker_failed`, `no_checker`, `not_allowed`, `spend_limit`) mean
 no check ran and it cost nothing. A miss is never checked: its reason is `no_hit`. Other routed tools refuse the header (422, unbilled).
+
+`X-Treg-Route-Verify: strict` checks each hit before it counts. One the check calls `invalid` (on a
+phone find, `dead`) is not returned: its attempt is a `miss` with its own `verification`, and the
+next provider is asked, for at most two more such hits. When none passes, the call is a miss. Every
+find and every check is billed at its own price inside `X-Treg-Route-Max-Cost`, rejected ones
+included, so this costs more and takes longer. `catch_all`, `risky`, `unknown`, a check still running
+or one that could not run never rejects a hit. With `X-Treg-Route-Waterfall: 0` it is refused (422, unbilled).
+
+`X-Treg-Route-Verify: name` on `treg.people.phone.find` is strict with a different check: whether
+this person's name is on record for a +1 number (`trestleiq.people.contact.verify`, verdict `match` or
+`mismatch`). A `mismatch` is not returned and the next provider is asked. Send `full_name` with the
+LinkedIn URL or email when you have it; otherwise `treg.people.enrich` looks it up once, and its price
+is part of the first check's `cost_micro`. A `match` can also be a relative on the same plan or a shared first name, so it is not
+proof of ownership. A number outside +1 (`not_us_number`), a person whose first and last name
+were not found (`no_name`) or a check that could not run keeps the hit, unchecked. It does not check
+that the line is live.
 
 `X-Treg-Route-Confirm: true` on `treg.people.email.find` counts a hit only once a second provider
 returns the same address. The waterfall goes on after the first hit, each attempt at its own price

@@ -1,11 +1,11 @@
 """Credential connection HTTP routes and presentation translation."""
 
 from html import escape
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .. import oauth_providers
 from ..application import connect as connect_use_cases
@@ -13,6 +13,8 @@ from ..application import end_users as end_user_use_cases
 from ..domain.governance import access as access_policy
 from ..domain.identity.access import Caller, _require_can_register, require_member
 from .auth import _AUTH_HEAD, _BRAND, _auth_page
+from .auth_helpers import trusted_public_base
+from .orgs import _require_admin_of
 from .resources import _visible_secret_ids
 
 
@@ -40,7 +42,7 @@ class EndUserConnectIn(BaseModel):
     # https URL on one of the team's `connect_return_hosts`; the end user lands there afterwards
     # with `treg_connect=connected|failed` and `provider` in the query. Omit for treg's own page.
     return_url: str = ""
-    # Your own readable name for this customer ("Acme Corp"), shown on the dashboard; optional.
+    # Your own readable name for this end user ("Acme Corp"), shown on the dashboard; optional.
     label: str | None = None
 
 
@@ -100,6 +102,10 @@ def _connect_http_error(exc: connect_use_cases.ConnectError) -> HTTPException:
 oauth_router = APIRouter()
 
 
+def _request_host(request: Request) -> str:
+    return urlsplit(trusted_public_base(request)).hostname or ""
+
+
 @oauth_router.get("/oauth/providers")
 async def oauth_providers_list() -> list[dict]:
     """Providers treg holds its own approved app for. `configured` is false when this deployment
@@ -109,7 +115,7 @@ async def oauth_providers_list() -> list[dict]:
 
 @oauth_router.post("/oauth/start")
 async def oauth_start(
-    body: OAuthStartIn, caller: Caller = Depends(require_member),
+    body: OAuthStartIn, request: Request, caller: Caller = Depends(require_member),
 ) -> dict:
     _require_can_register(caller)
     try:
@@ -126,6 +132,7 @@ async def oauth_start(
             redirect_uri=body.redirect_uri,
             org_id=caller.org_id,
             owner=caller.email,
+            host=_request_host(request),
         )
     except connect_use_cases.ConnectError as exc:
         raise _connect_http_error(exc) from exc
@@ -142,7 +149,7 @@ def _require_end_user(caller: Caller, provider: str = "") -> None:
 
 @oauth_router.post("/end-users/{external_id}/connect")
 async def end_user_connect(
-    external_id: str, body: EndUserConnectIn, caller: Caller = Depends(require_member),
+    external_id: str, body: EndUserConnectIn, request: Request, caller: Caller = Depends(require_member),
 ) -> dict:
     """A consent link for one of the team's end users to connect their own account through treg's
     app. Give `consent_url` to that end user; it works once, for a limited time."""
@@ -154,6 +161,7 @@ async def end_user_connect(
             connection_id=None, client_id="", client_secret="", auth_uri="", token_uri="",
             scopes=[], redirect_uri=None, org_id=caller.org_id, owner=caller.email,
             end_user_external_id=external_id, return_url=body.return_url, end_user_label=body.label,
+            host=_request_host(request),
         )
     except connect_use_cases.ConnectError as exc:
         raise HTTPException(status_code=_CONNECT_HTTP_ERRORS[exc.kind], detail={
@@ -164,7 +172,8 @@ _END_USER_HTTP_ERRORS = {"invalid_end_user": 422, "unknown_end_user": 404, "unkn
 
 
 def _end_user_http_error(exc: end_user_use_cases.EndUserError) -> HTTPException:
-    return HTTPException(status_code=_END_USER_HTTP_ERRORS[exc.kind], detail=exc.detail)
+    return HTTPException(status_code=_END_USER_HTTP_ERRORS[exc.kind], detail=exc.detail,
+                         headers={"X-Treg-Error-Code": exc.kind})
 
 
 @oauth_router.get("/end-users")
@@ -186,6 +195,25 @@ async def end_user_detail(external_id: str, caller: Caller = Depends(require_mem
     _require_end_user(caller)
     try:
         return await end_user_use_cases.get_end_user(org_id=caller.org_id, external_id=external_id)
+    except end_user_use_cases.EndUserError as exc:
+        raise _end_user_http_error(exc) from exc
+
+
+class EndUserLimitsIn(BaseModel):
+    # Per UTC day. null = the team's limit for every end user, -1 = no limit. Leave one out to keep it.
+    daily_cap_micro: int | None = Field(default=None, ge=-1)
+    calls_per_day: int | None = Field(default=None, ge=-1, le=2**31 - 1)
+
+
+@oauth_router.put("/end-users/{external_id}/limits")
+async def end_user_limits(
+    external_id: str, body: EndUserLimitsIn, caller: Caller = Depends(require_member),
+) -> dict:
+    """Set what one end user may spend from the team's balance, and how many calls they may make, per day. Admin+."""
+    _require_admin_of(caller.org_id, caller)
+    try:
+        return await end_user_use_cases.set_end_user_limits(
+            org_id=caller.org_id, external_id=external_id, limits=body.model_dump(exclude_unset=True))
     except end_user_use_cases.EndUserError as exc:
         raise _end_user_http_error(exc) from exc
 
@@ -309,7 +337,7 @@ async def oauth_callback(
     if outcome.kind == "choice_unfinished":
         return _auth_page("Not connected yet", "You have not chosen an account. Start the connect again.", ok=False, status=400)
     if outcome.kind == "already_failed":
-        return _auth_page("Connect failed", "This authorization already failed. Start the connect again.", ok=False, status=400)
+        return _auth_page("Connect failed", "This link is no longer valid. Start the connect again.", ok=False, status=400)
     if outcome.kind == "expired":
         return _auth_page("Connect failed", "This authorization link expired. Start the connect again.", ok=False, status=400)
     if outcome.kind == "authorization_failed":

@@ -14,7 +14,7 @@ import unicodedata
 from functools import lru_cache
 from urllib.parse import parse_qsl, unquote
 
-from .jsonvalues import APART, JSON_DEPTH, json_leaves, loads, unescape
+from .jsonvalues import APART, JSON_DEPTH, KEY, json_leaves, loads, unescape
 
 KINDS = ("email", "phone", "linkedin")
 KEYCHECK_KIND = "keycheck"
@@ -100,6 +100,29 @@ def key_check_state(stored: str | None, key: bytes | None, has_entries: bool) ->
     if hmac.compare_digest(stored, keycheck_digest(key)):
         return "ok", False
     return "mismatch", has_entries
+
+
+def key_may_name(key: str) -> bool:
+    """Whether an object key could hold an identifier, decided before any pattern runs: it holds an
+    `@`, a LinkedIn profile path, a JSON escape, enough digits for a phone, or is itself JSON. A key
+    is never read as a bare LinkedIn name, so no other key can hold one."""
+    sign = _KEY_SIGN.search(key)
+    if sign is None:
+        return False
+    if not sign.group().isdigit():
+        return True
+    return sum(map(str.isdigit, key)) >= PHONE_MIN or _KEY_TEXT_SIGN.search(key, sign.end()) is not None
+
+
+def naming_keys(keys: list[str]) -> list[int]:
+    """The positions of the keys that `key_may_name` takes; one search first, over them all."""
+    if _KEY_SIGN.search("\n".join(keys)) is None:
+        return []
+    return [at for at, key in enumerate(keys) if key_may_name(key)]
+
+
+_KEY_TEXT_SIGN = re.compile(r"[@\\{\[]|/in/", re.IGNORECASE)
+_KEY_SIGN = re.compile(r"[@\\{\[]|/in/|\d", re.IGNORECASE)
 
 
 def _add_forms(out: set[str], digits: str) -> None:
@@ -210,7 +233,9 @@ def field_key(name: str) -> str:
 
 def _slug_field(path: tuple[str, ...], slug_fields: frozenset[str] | None) -> bool:
     """Whether a value at this key path is read as a bare LinkedIn slug. `slug_fields` is None off a
-    checked endpoint: only a name holding `linkedin` then counts."""
+    checked endpoint: only a name holding `linkedin` then counts. An object's key is never one."""
+    if path[-1:] == (KEY,):
+        return False
     keys = [field_key(p) for p in path]
     if any("linkedin" in k for k in keys):
         return True
@@ -287,7 +312,7 @@ def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0) -> set[tup
             except (ValueError, RecursionError):
                 pass
             else:
-                out |= _scan(json_leaves(root, path), slug_fields, depth + 1)
+                out |= _scan(json_leaves(root, path, keys=naming_keys), slug_fields, depth + 1)
                 continue
         by_path.setdefault(path, {})[value] = None
     texts: tuple[list[str], list[str]] = ([], [])
@@ -378,7 +403,7 @@ def _body_identifiers(body: bytes, content_type: str,
             root = loads(text)
         except (ValueError, RecursionError):
             return identifiers(unescape(text))
-        return _scan(json_leaves(root), slug_fields, 1)
+        return _scan(json_leaves(root, keys=naming_keys), slug_fields, 1)
     return identifiers(unescape(text))
 
 

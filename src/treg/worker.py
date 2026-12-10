@@ -15,6 +15,7 @@
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
     treg-worker tagspend rollup [--max-days 40]      # roll closed days of settled tag spend into per-tag daily sums
+    treg-worker db long-queries [--min-seconds 120]  # statements still running on the database (every minute)
     treg-worker showcase activity                    # add new calls to the /showcase activity rows (hourly)
     treg-worker rankings refresh                     # rebuild the public /rankings boards from the day stats (hourly)
     treg-worker media sweep                          # delete public pictures nothing uses any more (daily)
@@ -373,7 +374,7 @@ async def _arena_insights(args) -> int:
             result = await drain(max_seconds=args.max_seconds)
         finally:
             await analytics.drain()
-    if web_arena.enabled() or await web_arena_calls.seeded():
+    if not result["failed"] and (web_arena.enabled() or await web_arena_calls.seeded()):
         result["web_arena_calls"] = await web_arena_calls.collect()
         result["web_arena"] = await web_arena_publications.refresh_live_if_due()
     print(json.dumps(result, sort_keys=True))
@@ -440,15 +441,9 @@ async def _reviews_body_audit(args) -> int:
     return 0
 
 
-async def _compare_collect(args) -> int:
-    from .infra.db import verify_db
-    from .application import compare
-    from .bootstrap import archive_object_store
-
-    async with archive_object_store():
-        await verify_db()
-        result = await compare.collect(max_seconds=args.max_seconds)
-    print(compare.dumps(result))
+def _compare_collect() -> int:
+    # Keep this command as a no-op until scheduled compare-collect jobs are retired.
+    print(json.dumps({"status": "removed"}))
     return 0
 
 
@@ -534,6 +529,14 @@ async def _tagspend_rollup(args) -> int:
 
     await verify_db()
     print(json.dumps(await refresh(max_days=args.max_days), sort_keys=True))
+    return 0
+
+
+async def _db_long_queries(args) -> int:
+    from .application.db_watch import long_queries
+
+    found = await long_queries(args.min_seconds)
+    print(json.dumps({"longest_s": found[0]["seconds"] if found else 0, "long_queries": found}))
     return 0
 
 
@@ -1041,12 +1044,10 @@ def main(argv: list[str] | None = None) -> int:
     shr = shsub.add_parser("report", help="print the comparison report as JSON")
     shr.add_argument("--days", type=int, default=1)
     shr.set_defaults(fn=_shadow_report)
-    cmp = sub.add_parser("compare", help="pairwise comparisons (off unless compare_capabilities, "
-                         "compare_max_per_day and compare_daily_usd are set)")
+    cmp = sub.add_parser("compare", help="compatibility command for retired comparisons")
     cmpsub = cmp.add_subparsers(dest="cmd", required=True)
-    cmpc = cmpsub.add_parser("collect", help="ask a second vendor the input of sampled recent "
-                             "routed calls")
-    cmpc.add_argument("--max-seconds", type=float, default=600.0)
+    cmpc = cmpsub.add_parser("collect", help="compatibility no-op")
+    cmpc.add_argument("--max-seconds", type=float)
     cmpc.set_defaults(fn=_compare_collect)
     reviews = sub.add_parser("reviews", help="agent reviews of call results")
     revsub = reviews.add_subparsers(dest="cmd", required=True)
@@ -1118,6 +1119,11 @@ def main(argv: list[str] | None = None) -> int:
     trollup.add_argument("--max-days", type=_positive_int, default=40,
                          help="days to roll up in one run; the next run resumes from the cursor")
     trollup.set_defaults(fn=_tagspend_rollup)
+    dbp = sub.add_parser("db", help="database health")
+    dbsub = dbp.add_subparsers(dest="cmd", required=True)
+    longq = dbsub.add_parser("long-queries", help="print the client statements still running after --min-seconds")
+    longq.add_argument("--min-seconds", type=float, default=120.0)
+    longq.set_defaults(fn=_db_long_queries)
     bill = sub.add_parser("billing", help="prepaid balance top-ups")
     billsub = bill.add_subparsers(dest="cmd", required=True)
     breconcile = billsub.add_parser("reconcile", help="check every top-up Stripe collected against the ledger")
@@ -1231,6 +1237,8 @@ def main(argv: list[str] | None = None) -> int:
                        help="start the trim after this id instead of the saved cursor")
     prune.set_defaults(fn=_idempotency_prune)
     args = ap.parse_args(argv)
+    if args.fn is _compare_collect:
+        return _compare_collect()
     _need_server()
     return asyncio.run(_run_command(args))
 

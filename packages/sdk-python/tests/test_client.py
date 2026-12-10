@@ -54,7 +54,7 @@ def test_a_refusal_raises_with_tregs_error_kind_and_call_id():
     def handler(request):
         return httpx.Response(404, json={"error": "end_user_not_connected",
                                          "detail": "cust_9 has not connected"},
-                              headers={"x-treg-call-id": "c_2"})
+                              headers={"x-treg-call-id": "c_2", "x-treg-error": "1"})
 
     with pytest.raises(TregError) as info:
         _client(handler).for_end_user("cust_9").call("google-search-console.sites")
@@ -97,6 +97,9 @@ def test_end_users_connect_list_read_and_remove():
     treg.end_users.remove("cust_42")
     assert [(r.method, r.url.path) for r in seen[3:]] == [
         ("DELETE", "/end-users/cust_42/connections/instagram"), ("DELETE", "/end-users/cust_42")]
+    treg.for_end_user("cust_42").set_limits(daily_cap_micro=None)
+    assert (seen[5].method, seen[5].url.path) == ("PUT", "/end-users/cust_42/limits")
+    assert json.loads(seen[5].content) == {"daily_cap_micro": None}
 
 
 async def test_the_async_client_does_the_same():
@@ -225,3 +228,52 @@ def test_an_id_of_dots_or_no_id_is_refused(bad):
                 lambda i: treg.end_users.disconnect("cust_1", i), treg.catalog.get, treg.calls.get, treg.calls.result):
         with pytest.raises(ValueError):
             use(bad)
+
+
+def test_a_providers_error_has_no_code_and_a_text_refusal_takes_it_from_the_header():
+    for headers, code in (({"x-treg-call-id": "c"}, None),
+                          ({"x-treg-call-id": "c", "x-treg-error": "1", "x-treg-idempotent-replay": "true"}, None)):
+        response = httpx.Response(400, json={"error": "A sentence."}, headers=headers)
+        with pytest.raises(TregError) as info:
+            _client(lambda request, response=response: response).call("a.b")
+        assert info.value.code is code and str(info.value) == "treg 400: A sentence."
+    with pytest.raises(TregError) as info:
+        _client(lambda request: httpx.Response(404, json={"detail": "no such tool"}, headers={
+            "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": "unknown_endpoint"})).call("a.b")
+    assert info.value.code == "unknown_endpoint"
+
+
+@pytest.mark.parametrize("header, detail, code, text", [
+    ("target_not_found", {"error": "no tool 'a.b' in this org", "hint": "your org has tool 'a'"},
+     "target_not_found", "no tool 'a.b' in this org (your org has tool 'a')"),
+    ("end_user_not_connected",
+     {"error": {"error": "end_user_not_connected", "message": "Ana has not connected A"}, "hint": "h"},
+     "end_user_not_connected", "Ana has not connected A"),
+    ("provider_capacity", {"error": "provider_capacity_unavailable", "message": "busy"},
+     "provider_capacity_unavailable", "busy"),
+])
+def test_a_refusal_gives_a_short_code_and_a_clear_sentence(header, detail, code, text):
+    response = httpx.Response(404, json={"detail": detail}, headers={
+        "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": header})
+    with pytest.raises(TregError) as info:
+        _client(lambda request: response).call("a.b")
+    assert info.value.code == code and str(info.value) == f"treg 404 {code}: {text}"
+
+
+def test_a_failure_inside_a_success_is_shown():
+    r = _client(lambda request: httpx.Response(200, json={}, headers={"x-treg-upstream-failed": "ok=false"})).call("a.b")
+    assert r.upstream_failed == "ok=false"
+
+
+def test_an_end_user_reads_their_own_calls():
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers.get("x-treg-end-user"))
+        return httpx.Response(200, json={"stored": False})
+
+    client = _client(handler)
+    client.for_end_user("cust_42").calls.get("c_1")
+    client.for_end_user("cust_42").calls.result("c_1")
+    client.calls.result("c_1")
+    assert seen == ["cust_42", "cust_42", None]

@@ -25,7 +25,7 @@
 # connect (treg's app; see oauth_providers.X.platform_billed). A BYO-app connection pays X
 # directly and is never metered.
 #
-# Scopes granted: tweet.read, users.read, offline.access (+ tweet.write on the `write` capability).
+# Scopes granted: tweet.read, users.read, offline.access (+ tweet.write and media.write on the `write` capability).
 provider: x
 source:
   docs: https://docs.x.com/x-api
@@ -109,15 +109,6 @@ endpoints:
     docs_url: https://docs.x.com/x-api/posts/user-posts-timeline-by-user-id
 
   # --- write actions (the `write` capability, scope tweet.write) ------------------------------
-  #
-  # ATTACHING MEDIA IS NOT POSSIBLE UNDER TREG'S CURRENT GRANT. A post carries images or video by
-  # passing media.media_ids, and those ids come from POST /2/media/upload (the chunked
-  # INIT / APPEND / FINALIZE flow), which requires the `media.write` scope. treg's X app requests
-  # tweet.read, tweet.write, users.read and offline.access only — cataloguing the upload route here
-  # would promise access the app does not have. Adding it means putting `media.write` into
-  # oauth_providers.X.scopes["write"] and re-consenting every existing connection.
-  # (Postiz sidesteps this by holding OAuth 1.0a user tokens and signing the legacy v1.1 upload
-  # endpoint — a different credential shape treg does not store.)
   - id: x.x.post.create
     added: '2026-07-28'
     kind: action
@@ -131,12 +122,13 @@ endpoints:
     input:
       body:
         text: {type: string, required: true, note: "the post text — 280 characters on a standard account, 25,000 on X Premium. Every link counts as 23 characters whatever its length", example: "Shipping something new today."}
+        media: {type: object, required: false, note: "{\"media_ids\": [\"…\"]}: up to 4 pictures, or 1 video; upload them first with x.x.media-upload (pictures) or x.x.initialize-media-upload (video)"}
         reply_settings: {type: string, required: false, note: "who may reply: following | mentionedUsers | subscribers | verified. OMIT the field for the default (everyone) — sending the literal 'everyone' is rejected", example: "following"}
         poll: {type: object, required: false, note: "{\"options\": [\"a\",\"b\"], \"duration_minutes\": 1440} — 2 to 4 options, 5 to 10080 minutes. A poll cannot be combined with media"}
         for_super_followers_only: {type: boolean, required: false}
         geo: {type: object, required: false, note: "{\"place_id\": \"…\"}"}
       bodyType: json
-      note: "needs the `write` capability (tweet.write); a connection made with `read` answers 403. Success is HTTP 201 with {data: {id, text}} — the public URL is https://x.com/<handle>/status/<data.id>, which the API does not return. Images/video are out of reach, see the block comment above"
+      note: "needs the `write` capability (tweet.write); a connection made with `read` answers 403. Success is HTTP 201 with {data: {id, text}} — the public URL is https://x.com/<handle>/status/<data.id>, which the API does not return"
     cost: {type: per_call, value: 0.015, currency: USD, per: 1, unit: call, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'X bills the app owner $0.015 per post created — $0.20 when the text carries a URL (the proxy prices the call at the higher rate when it sees one)'}
     unverified: "write action — this publishes to a real account; requires a deliberate manual test, never an automated verify run"
     docs_url: https://docs.x.com/x-api/posts/creation-of-a-post

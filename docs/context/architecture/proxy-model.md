@@ -66,7 +66,8 @@ related:
 `application.call.service` orchestrates resolution, authorization, reservation, relay and
 finalization. `application.call.resolve` selects the target and credential;
 `infra.upstream.relay.relay` only injects credentials and forwards bytes; treg never models an
-upstream API. The contract itself is AGENTS.md non-negotiable 4; this fragment maps it to code.
+upstream API. AGENTS.md non-negotiable 4 states the contract and names each change treg may make;
+this fragment holds each one's exact rules, bounds and switches, and maps them to code.
 
 Two operator admissions sit on this road and are specified elsewhere:
 [published Org flow control](org-flow-control.md) runs in `run_call_surface` after identity and
@@ -146,7 +147,14 @@ Before `relay()`, on the platform tier only (`service`):
    HMAC-SHA256(`TREG_CLIENT_ID_SECRET`, provider + team id), replacing a caller value under that
    name. The provider can split usage per customer on treg's account without learning the team, and
    two providers' codes for one team differ. Unset secret or no declaration: nothing changes.
-9. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
+9. `relay.tag_partner` sets the header the provider file names in `partner_header` to the
+   deployment's partner name for the account the call uses, replacing a caller value under that
+   name: the provider's entry in `TREG_PLATFORM_PARTNERS` on the primary account, the account's own
+   `platform_partner` in `TREG_PLATFORM_ACCOUNTS` on an extra one, and never the
+   primary's name on another account. The provider attributes that account's traffic to the
+   deployment. The name is configuration, not catalog data, so a deployment without it sends
+   nothing. No name or no declaration: nothing changes.
+10. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
    `relay()` forwards it like any other pair.
 
 A team's own key relays `Idempotency-Key`, `User-Agent` and the client header verbatim.
@@ -257,8 +265,7 @@ idempotent replay, a task record or the archive sees it:
 What the archive keeps from treg's key is masked with treg's own credentials for the provider,
 every account's (`platform_answer_mask`): on a marked row the call path records the masked answer
 and terminal task evidence is stored masked (`asynctasks._finish_terminal`, whose settlement
-still reads the provider's bytes; any other row's is stored as received); off the call path the
-refresh worker masks every row's refreshed answer before it records (`archive._refresh_call`).
+still reads the provider's bytes; any other row's is stored as received).
 Every reader that shows stored bytes masks them on the way out as well, on every row, which
 covers copies kept before this: `GET /calls/{id}/result` (`service.stored_answer_for_caller`,
 then the reported-charge strip for a metered row), the activity feed's task view
@@ -298,6 +305,12 @@ be rendered. A marked row's free answer on treg's key never streams unread
 (`MarketplaceCall.streamable_free_result` is false there): it is read whole and masked like a
 metered one. Meta's Graph read rows are own-key catalog rows, so their pages are held and masked
 on every archive setting.
+
+**An end user's connection** has one rule more. A provider that declares `issued_token` (the shape of
+the access tokens it issues) has each of them, and every `access_token` value, replaced with `***` in
+every answer of any status (`service._without_issued_tokens`, before anything else reads the answer).
+The answer is asked for as identity and read whole, up to 8 MiB; one that cannot be read fails the
+call (`response_buffer_limit`, 502) and is never relayed.
 
 A keyless agent-payments call is the one case where treg removes a non-`x-treg-` header the caller
 sent: its payment credential or wallet proof (`Authorization: Payment …`, `PAYMENT-SIGNATURE`,
@@ -477,7 +490,8 @@ inputs and values outside a declared enum; declared path placeholders pass and a
 `strict_body` and `body_allowlist` rows (`_enforce_strict_body`) require one JSON object body and
 hold its arrays to their item enum and count; `body_allowlist` rows also reject undeclared top-level
 fields and missing required ones, hold each declared scalar to its type, enum and numeric bounds, and
-may require all or any named item fields of an array of objects. Their refusal of an undeclared or
+may require all or any named item fields of an array of objects. Scalar refusals name the declared
+type, allowed values or bound without echoing the submitted value. A refusal of an undeclared or
 missing field names the keys, lists the fields the row takes with their notes (`accepted`), and, for
 a refused key a nested property names in its `formerly`, where to send it (`move`), so a caller still
 on a provider's older flat body learns the nested shape from the 400. A missing object field's
@@ -698,7 +712,8 @@ run), outright refusal of options whose charge or result arrives later at a
 caller's webhook, outside settlement's reads, and refusal of a credential the caller could send
 in a second place the provider reads (Apify's run rows take only their run options, through their
 `platform_check`, and its run polls only their declared query options, `platform_query: declared`;
-elsewhere a `headers.*` null pin). Own keys are
+elsewhere a `headers.*` null pin). A Sixtyfour next page is its cursor alone, so
+the first page's required fields and pins do not bind it (`_next_page_only`). Own keys are
 unaffected: the provider, not treg, bears that account's exposure. A routed child refused for a
 header is skipped for that provider only ([catalog](catalog.md), routed endpoints).
 
@@ -832,8 +847,8 @@ refusal (the shared rate window in [capacity](../ops/capacity.md) is the refusin
    exactly what a sliding-window provider 429s. A call waits at most `DEFAULT_MAX_WAIT_MS`, then
    proceeds; the hold is placed, so the org pays latency, never money. The limit comes from
    `view.rate_limit` (`CapacityPolicy.rate_limit`); an endpoint with its own upstream allowance
-   (`policy._ENDPOINT_RATE_LIMITS`, `view.rate_bucket`) is its own bucket, as is each non-primary
-   account. In-process because its wait needs no round trip, so each replica adds its own
+   (`policy._ENDPOINT_RATE_LIMITS`, `view.rate_bucket`) is its own bucket, as is a family of
+   endpoints that share one (`policy._ENDPOINT_RATE_FAMILIES`) and each non-primary account. In-process because its wait needs no round trip, so each replica adds its own
    allowance; the shared window holds the declared rate across replicas and refuses, with the typed
    `provider_rate_limited` 429, only on buckets listed in `TREG_PROVIDER_RATE_ENFORCE`.
 2. **One `retry-after` re-send** on a tier-4 429 classified `burst` with `retry-after <=

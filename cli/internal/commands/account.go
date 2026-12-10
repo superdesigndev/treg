@@ -149,12 +149,14 @@ func (e *Env) kv(k, v string) {
 }
 
 func loginCmd(env *Env) *cobra.Command {
-	var token, email, ref string
+	var token, email, ref, source string
+	var github bool
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in. Opens the browser sign-in page; --email for a terminal-only code; --token for agents/CI.",
 		Example: "  treg login                                     # browser (reuses a dashboard session, or GitHub/Google/email)\n" +
 			"  treg login --email you@company.com             # emailed 6-digit code\n" +
+			"  treg login --github                            # GitHub sign-in from the terminal, no treg page\n" +
 			"  treg login --token <per-org-token>             # non-interactive (agents/CI)\n" +
 			"  treg login --ref jane                          # an affiliate partner's code for your new team",
 		Args: cobra.NoArgs,
@@ -171,6 +173,9 @@ func loginCmd(env *Env) *cobra.Command {
 			if token != "" {
 				return env.loginWithToken(token)
 			}
+			if github {
+				return env.loginWithGitHub(source)
+			}
 			if email != "" {
 				done, err := env.loginWithEmail(email)
 				if done || err != nil {
@@ -182,6 +187,8 @@ func loginCmd(env *Env) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&token, "token", "", "a per-org token (agents/CI) instead of the browser/email flow")
 	cmd.Flags().StringVar(&email, "email", "", "sign in with a one-time code emailed to this address")
+	cmd.Flags().BoolVar(&github, "github", false, "sign in with GitHub: type a code at github.com/login/device")
+	cmd.Flags().StringVar(&source, "source", "", "the tool that started this sign-in (e.g. last30days)")
 	cmd.Flags().StringVar(&ref, "ref", "", "an affiliate partner's code for the team you create next; "+
 		"also read from TREG_REF")
 	return cmd
@@ -266,6 +273,62 @@ func (e *Env) loginWithEmail(email string) (bool, error) {
 	settleRef(cfg)
 	outln(loggedIn(cfg.Email, cfg.ActiveOrg))
 	return true, nil
+}
+
+// loginWithGitHub runs GitHub's device flow: the person types a short code on github.com and the
+// terminal is signed in, with no treg page in between.
+func (e *Env) loginWithGitHub(source string) error {
+	c := e.AnonymousClient()
+	start, err := e.do(c, api.Request{Method: "POST", Path: "/auth/github/device/start",
+		Body: ojson.Compact(map[string]string{"source": source}), Header: jsonHeader})
+	if err != nil {
+		return err
+	}
+	if start.Status >= 400 {
+		return e.Out.Show(start)
+	}
+	var d map[string]any
+	_ = json.Unmarshal(start.Body, &d)
+	lid, uri := str(d["login_id"]), str(d["verification_uri"])
+	interval, _ := d["interval"].(float64)
+	expires, _ := d["expires_in"].(float64)
+	p := e.Colors()
+	outf("Open %s and enter this code:  %s%s%s%s\n\n", uri, p.Bold, p.Teal, str(d["user_code"]), p.Reset)
+	outln("Waiting for GitHub…")
+	browser.Stdout, browser.Stderr = nil, nil
+	_ = browser.OpenURL(uri)
+	wait := time.Duration(max(interval, 5)) * time.Second
+	for deadline := time.Now().Add(time.Duration(max(expires, 60)) * time.Second); time.Now().Before(deadline); {
+		time.Sleep(wait)
+		poll, err := c.Do(api.Request{Method: "POST", Path: "/auth/github/device/poll",
+			Body: ojson.Compact(map[string]string{"login_id": lid}), Header: jsonHeader})
+		if err != nil || poll.Status >= 500 {
+			continue
+		}
+		if poll.Status >= 400 {
+			return e.Out.Show(poll)
+		}
+		var r map[string]any
+		_ = json.Unmarshal(poll.Body, &r)
+		if next, ok := r["interval"].(float64); ok && next > 0 {
+			wait = time.Duration(next) * time.Second
+		}
+		if str(r["token"]) == "" {
+			continue
+		}
+		cfg := e.Cfg
+		cfg.Token, cfg.Email, cfg.Identity = str(r["token"]), str(r["email"]), true
+		// The login is single-use: persist before anything else can fail.
+		if err := e.Save(); err != nil {
+			return err
+		}
+		e.pickActiveOrg(false)
+		e.pinTokenToActiveOrg(poll.Cookies)
+		settleRef(cfg)
+		outln(loggedIn(cfg.Email, cfg.ActiveOrg))
+		return nil
+	}
+	return output.Fail("Login timed out - run `treg login --github` again.")
 }
 
 // loggedIn is the line a sign-in ends with; without a team it says how to get one, as a token

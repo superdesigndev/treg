@@ -7,11 +7,18 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
+import httpx
+
 from . import Lookup, Offer, PaymentRejected, Settlement, Unconfirmed, Verified
 from .evm import AUTHORIZATION_USED_TOPIC, Chain, ChainUnavailable, moved, topic_address
 
 PUBLIC_RPC = {"eip155:8453": "https://mainnet.base.org", "eip155:84532": "https://sepolia.base.org"}
 STRIPE_NETWORK = {"eip155:8453": "base", "eip155:84532": "base"}
+# Tempo's facilitator: a payment that asks for this binding lets the buyer commit its EIP-3009
+# nonce to `tempoSettlement`, which the signature does not cover; the facilitator then refuses to
+# pay that authorization out anywhere else. Buyers that do not bind still pay.
+TEMPO_SETTLEMENT = "tempoSettlement"
+TEMPO_BINDING = {"tempoSettlementBinding": "nonce-v1"}
 # Block timestamps and our clock disagree a little; this is the margin around the window.
 EXPIRY_GRACE = timedelta(seconds=60)
 
@@ -31,8 +38,9 @@ class X402Rail:
     def __init__(self, *, pay_to: str, network: str, asset: str, asset_name: str,
                  asset_version: str, facilitator_url: str, max_timeout_s: int,
                  rpc_url: str = "", cdp_api_key_id: str = "", cdp_api_key_secret: str = "",
+                 tempo_settlement: str = "", tempo_api_key: str = "",
                  facilitator=None, chain: Chain | None = None, block_tag: str = "finalized",
-                 origin: str = "") -> None:
+                 origin: str = "", http: httpx.AsyncClient | None = None) -> None:
         self.network = network
         self._chain_id = int(network.split(":", 1)[1])
         # SIWX proofs name the public origin, never the request's Host, which a caller controls.
@@ -40,12 +48,23 @@ class X402Rail:
         self._domain = (urlsplit(self._origin).hostname or "") if self._origin else ""
         self._block_tag = block_tag
         self.pay_to = pay_to.lower()
-        self.stripe_network = STRIPE_NETWORK.get(network)
-        url = rpc_url or PUBLIC_RPC.get(network, "")
+        # Through Tempo's facilitator the money lands on Tempo, and Stripe records the payout there.
+        self._tempo_settlement = tempo_settlement
+        # Tempo's facilitator settles the same payment again with the same answer, so every payment
+        # is settled, a wallet proves itself with SIWX, and a lost answer is resolved by settling
+        # the kept payment again: no chain reader.
+        self.deferrable_payments = not tempo_settlement
+        self._facilitator_url = facilitator_url.rstrip("/")
+        self._tempo_headers = {"tempo-api-key": tempo_api_key} if tempo_settlement else {}
+        self._http = http
+        self.stripe_network = "tempo" if tempo_settlement else STRIPE_NETWORK.get(network)
+        url = rpc_url or ("" if tempo_settlement else PUBLIC_RPC.get(network, ""))
         self._chain = chain or (Chain(url) if url else None)
         self._pay_to = pay_to
         self._asset = asset
         self._extra = {"name": asset_name, "version": asset_version}
+        if tempo_settlement:
+            self._extra |= {TEMPO_SETTLEMENT: tempo_settlement, **TEMPO_BINDING}
         self._max_timeout_s = max_timeout_s
         if facilitator is None:
             from mpp.x402 import HttpFacilitator
@@ -55,7 +74,8 @@ class X402Rail:
                 from mpp.x402.cdp import create_cdp_auth_headers
 
                 auth = create_cdp_auth_headers(cdp_api_key_id, cdp_api_key_secret)
-            facilitator = HttpFacilitator(facilitator_url, create_auth_headers=auth)
+            facilitator = HttpFacilitator(facilitator_url, headers=self._tempo_headers,
+                                          create_auth_headers=auth)
         self._facilitator = facilitator
 
     def presented(self, headers: Mapping[str, str]) -> str | None:
@@ -71,9 +91,16 @@ class X402Rail:
         return bool(self._domain) and offer.host == self._domain
 
     def _requirements(self, offer: Offer) -> dict:
+        return self._requirements_for(offer.amount_micro)
+
+    def _requirements_for(self, amount_micro: int, *, pay_to: str = "",
+                          settlement: str = "") -> dict:
+        extra = dict(self._extra)
+        if settlement:
+            extra[TEMPO_SETTLEMENT] = settlement
         return {"scheme": "exact", "network": self.network, "asset": self._asset,
-                "amount": str(offer.amount_micro), "payTo": self._pay_to,
-                "maxTimeoutSeconds": self._max_timeout_s, "extra": dict(self._extra)}
+                "amount": str(amount_micro), "payTo": pay_to or self._pay_to,
+                "maxTimeoutSeconds": self._max_timeout_s, "extra": extra}
 
     async def challenge(self, offer: Offer, *, pay: bool = True,
                         prove: bool = False) -> list[tuple[str, str]]:
@@ -142,6 +169,11 @@ class X402Rail:
         if offered != (requirements["scheme"], requirements["network"], requirements["asset"].lower(),
                        requirements["amount"], requirements["payTo"].lower()):
             raise PaymentRejected("invalid_challenge", "this payment does not match the offer")
+        # The kept payment then names the payout address of its own time, which the reconciler
+        # settles it again to, should the setting change meanwhile.
+        if self._tempo_settlement and str((accepted.get("extra") or {}).get(TEMPO_SETTLEMENT) or
+                                          "").lower() != self._tempo_settlement.lower():
+            raise PaymentRejected("invalid_challenge", "this payment does not name the offer's tempoSettlement")
         if resource_url != offer.resource_url:
             raise PaymentRejected("invalid_challenge", "this payment was not issued for this request")
         sender, nonce = str(authorization.get("from") or ""), str(authorization.get("nonce") or "")
@@ -166,7 +198,8 @@ class X402Rail:
         return Verified(protocol=self.protocol, network=self.network, proof_id=proof, payer=payer,
                         amount_micro=offer.amount_micro, asset=self._asset.lower(),
                         pay_to=self._pay_to.lower(), expires_at=valid_before.replace(tzinfo=None),
-                        credential=(payload, requirements))
+                        deferrable=self.deferrable_payments, credential=(payload, requirements),
+                        retry=None if self.deferrable_payments else credential)
 
     async def settle(self, verified: Verified, offer: Offer) -> Settlement:
         from mpp.x402 import encode_payment_response
@@ -178,6 +211,14 @@ class X402Rail:
             # The facilitator may have submitted the transfer before the error reached us.
             raise PaymentRejected("settlement_unknown", "the facilitator did not answer") from exc
         transaction = result.get("transaction") or ""
+        if self._tempo_settlement and transaction:
+            if not result.get("success"):
+                # A failure that names a transaction, `payment_conflict` included (an earlier
+                # settle with other terms): the reconciler waits for the confirmed payout.
+                raise PaymentRejected("settlement_unknown", result.get("errorReason") or "settlement unclear")
+            await self._paid_to_us(transaction, verified.amount_micro)
+            return Settlement(reference=transaction, receipt_headers=(
+                ("PAYMENT-RESPONSE", encode_payment_response({**result, "success": True})),))
         if result.get("errorReason") == "settlement_pending" or (result["success"] and not transaction):
             raise PaymentRejected("settlement_unknown", "the settlement is still pending")
         if not result["success"] and transaction:
@@ -191,7 +232,10 @@ class X402Rail:
     async def find(self, payment: Unconfirmed) -> Lookup:
         """EIP-3009 marks a used nonce with `AuthorizationUsed(authorizer, nonce)`; its transaction
         must then carry our transfer. The search covers only the window the authorization could
-        settle in: from shortly before the payment was claimed to shortly after `validBefore`."""
+        settle in: from shortly before the payment was claimed to shortly after `validBefore`.
+        Through Tempo's facilitator the kept payment is settled again instead."""
+        if payment.retry is not None and self._tempo_settlement:
+            return await self._settle_again(payment)
         if self._chain is None:
             return Lookup("pending", reason="no_rpc_url")
         nonce = payment.proof_id.rsplit(":", 1)[-1]
@@ -217,3 +261,106 @@ class X402Rail:
             return Lookup("absent", reason="expired_unsettled")
         return Lookup("pending", reason="not_yet_settled")
 
+    async def _settle_again(self, payment: Unconfirmed) -> Lookup:
+        """Tempo's facilitator answers a payment it already settled with the same transaction, even
+        past `validBefore`, and never moves the money twice. A refusal is final only once the
+        authorization has expired: until then the payer may still fund it."""
+        from mpp.x402 import X402FormatError, decode_payment_signature
+
+        try:
+            payload = decode_payment_signature(payment.retry)
+        except X402FormatError:
+            return Lookup("absent", reason="retry_unreadable")
+        try:
+            # `verify` admitted it only with treg's payout terms of that time.
+            accepted = payload["accepted"]
+            pay_to, settlement = str(accepted["payTo"]), str(accepted["extra"][TEMPO_SETTLEMENT])
+        except (KeyError, TypeError):
+            return Lookup("absent", reason="retry_unreadable")
+        requirements = self._requirements_for(payment.amount_micro, pay_to=pay_to, settlement=settlement)
+        try:
+            result = await self._facilitator.settle(payload, requirements)
+        except Exception as exc:  # noqa: BLE001 - any facilitator error leaves the row for the next run
+            return Lookup("pending", reason=f"facilitator unavailable: {type(exc).__name__}")
+        transaction = result.get("transaction") or ""
+        if transaction:
+            try:
+                await self._paid_to_us(transaction, payment.amount_micro, settlement,
+                                       confirmed=not result.get("success"))
+            except PaymentRejected as exc:
+                if exc.code == "settlement_unknown":
+                    return Lookup("pending", reason=exc.message)
+                return Lookup("absent", reference=transaction, reason="payout_mismatch")
+            return Lookup("landed", reference=transaction)
+        reason = result.get("errorReason") or "settlement_pending"
+        expired = datetime.now(UTC).replace(tzinfo=None) > payment.expires_at + EXPIRY_GRACE
+        if result.get("success") or transaction or reason == "settlement_pending" or not expired:
+            return Lookup("pending", reason=reason)
+        return Lookup("absent", reason=reason)
+
+    async def _record(self, reference: str) -> tuple[str, dict | None]:
+        """Tempo's stored record of the payout for the Base settlement `reference`, fixed by the
+        first settle of that payment: `found`, `missing` (404), or `unavailable`."""
+        url = f"{self._facilitator_url}/settlements/{reference}"
+        try:
+            if self._http is not None:
+                response = await self._http.get(url, headers=self._tempo_headers)
+            else:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    response = await client.get(url, headers=self._tempo_headers)
+        except httpx.HTTPError as exc:
+            return f"facilitator unavailable: {type(exc).__name__}", None
+        if response.status_code == 404:
+            return "missing", None
+        if response.status_code != 200:
+            return f"facilitator answered {response.status_code}", None
+        try:
+            body = response.json()
+            body["amount"], body["to"] = int(body["amount"]), str(body["to"]).lower()
+            body["fee"] = int(body.get("fee") or 0)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return "unreadable", None
+        return "found", body
+
+    async def _paid_to_us(self, reference: str, amount_micro: int, settlement: str = "", *,
+                          confirmed: bool = False) -> None:
+        """A Base settlement credits the payer only when Tempo's record pays the whole amount out to
+        treg's settlement address with no fee (and, with `confirmed`, has paid it). The signature
+        does not cover that address, so whoever settled the payment first chose it; Tempo refuses
+        to change it later (`payment_conflict`). A record that may still pay treg, or that a person
+        must settle with Tempo, leaves the row `settling` (counted in `stuck`)."""
+        state, record = await self._record(reference)
+        if record is None:
+            raise PaymentRejected("settlement_unknown", f"the payout record is not readable ({state})")
+        ours = (settlement or self._tempo_settlement).lower()
+        if record["to"] != ours or record["amount"] != amount_micro:
+            raise PaymentRejected("settlement_failed", "this payment was paid out to another address")
+        if record.get("status") == "failed":
+            # The payer paid Tempo, and Tempo did not pay treg: no credit, and the row stays
+            # `settling` (counted in `stuck`) for treg and Tempo to settle by hand.
+            raise PaymentRejected("settlement_unknown", "payout_failed")
+        if record["fee"]:
+            raise PaymentRejected("settlement_unknown", "payout_fee")
+        if confirmed and record.get("status") != "confirmed":
+            raise PaymentRejected("settlement_unknown", f"payout_{record.get('status')}")
+
+    async def payout(self, reference: str, amount_micro: int) -> Lookup:
+        """The transaction Stripe records for a settled payment. Through Tempo's facilitator that is
+        the Tempo payout of the Base settlement `reference`, once confirmed, for the whole amount
+        with no fee withheld; otherwise the settlement itself."""
+        if not self._tempo_settlement:
+            return Lookup("landed", reference=reference)
+        state, record = await self._record(reference)
+        if state == "missing":
+            return Lookup("pending", reason="payout_unknown")
+        if record is None:
+            return Lookup("pending", reason=state if state != "unreadable" else "payout_unreadable")
+        status, transaction = record.get("status"), record.get("transaction")
+        if status == "failed":
+            return Lookup("absent", reason="payout_failed")
+        if status != "confirmed" or not transaction:
+            return Lookup("pending", reason=f"payout_{status}")
+        if (record["to"] != self._tempo_settlement.lower() or record["amount"] != amount_micro
+                or record["fee"]):
+            return Lookup("absent", reference=transaction, reason="payout_mismatch")
+        return Lookup("landed", reference=transaction)

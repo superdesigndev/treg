@@ -194,9 +194,9 @@ async def _litescrape(c, key):
     if type(raw) is not int or raw < 0:
         raise ValueError("Litescrape status returned an invalid remaining_calls")
     limit = d.get("concurrency_limit")
-    note = (f"concurrency limit {limit}" if type(limit) is int and limit > 0
-            else "concurrency limit unavailable")
-    return {"value": raw, "unit": "calls", "note": note}
+    if type(limit) is not int or limit <= 0:
+        return {"value": raw, "unit": "calls", "note": "concurrency limit unavailable"}
+    return {"value": raw, "unit": "calls", "note": f"concurrency limit {limit}", "concurrency": limit}
 
 
 async def _olostep(c, key):
@@ -907,6 +907,17 @@ async def _descovo(c, key):
     return {"value": credits, "unit": "credits", "note": f"resets {data.get('resetsOn') or '?'}"}
 
 
+async def _getxapi(c, key):
+    # Free: GET /account/me never charges. Calls spend the plan credits first, then the PAYG ones.
+    d = await _get(c, "https://api.getxapi.com/account/me", headers={"Authorization": f"Bearer {key}"})
+    total = _finite(d.get("balance_total")) if isinstance(d, dict) else None
+    if total is None:
+        raise ValueError("GetXAPI returned no credit balance")
+    return {"value": total, "unit": "credits",
+            "note": f"plan {d.get('plan_credits_remaining')} (expires {d.get('plan_credits_expires_at') or '?'}), "
+                    f"pay-as-you-go {d.get('credits_remaining')}"}
+
+
 async def _surfe(c, key):
     # Free. Mobile, email and search credits are separate pools; the phone finder spends mobile.
     d = await _get(c, "https://api.surfe.com/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1020,6 +1031,13 @@ async def _influencersclub(c, key):
                    headers={"Authorization": f"Bearer {key}"})
     return {"value": d.get("credits_available"), "unit": "credits",
             "note": f"{d.get('credits_used')} used to date"}
+
+
+async def _leewou(c, key):
+    # Free. A postpaid account reads its credit limit less unpaid usage; a paid invoice frees it.
+    d = await _get(c, "https://api.leewou.com/v1/account/credits", headers={"Authorization": f"Bearer {key}"})
+    return {"value": _balance(d.get("balance"), "Leewou"), "unit": "credits",
+            "note": f"{d.get('reserved')} reserved for running jobs"}
 
 
 async def _spyfu(c, key):
@@ -1233,6 +1251,7 @@ BALANCE_ROUTES = {
     "coingecko": _coingecko,
     "twelvedata": _twelvedata,
     "influencersclub": _influencersclub,
+    "leewou": _leewou,
     "apollo": _apollo,
     "branddev": _branddev,
     "companyenrich": _companyenrich,
@@ -1249,6 +1268,7 @@ BALANCE_ROUTES = {
     "forager": _forager,
     "millionphones": _millionphones,
     "descovo": _descovo,
+    "getxapi": _getxapi,
     "upcell": _upcell,
     "surfe": _surfe,
     "dataforseo": _dataforseo,
@@ -1321,6 +1341,9 @@ NO_BALANCE_API = {
              "the subscription balance is visible in Valyu's dashboard",
     "perplexity": "no API credit-balance endpoint in the published API reference; "
                   "the prepaid USD balance is visible in the Perplexity API console",
+    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-05); the "
+                  "credits-remaining header rides on paid routes only and counts the current "
+                  "product's credits; dashboard only",
     "adyntel": "no public balance or usage endpoint in the official API reference "
                 "(checked docs.adyntel.com 2026-09-22) — PAYG credits are visible in the "
                 "provider dashboard only",
@@ -1342,6 +1365,9 @@ NO_BALANCE_API = {
     "google_ai": "no balance endpoint: the Gemini API bills the key's Google Cloud project "
                  "postpaid, and Cloud Billing reads need OAuth, not the API key (checked "
                  "ai.google.dev 2026-09-29) — spend and budgets live in the Cloud console",
+    "upspring": "no balance endpoint (checked public-api.upspring.ai/v1/docs 2026-12-06); "
+                "x-credits-remaining rides only on charged answers, and treg's plan bills overage "
+                "at month end",
     "keenable": "no public REST balance or usage endpoint in the official OpenAPI document "
                 "(checked docs.keenable.ai 2026-09-23) — the console shows remaining credits and "
                 "authenticated MCP calls report only per-call usage",

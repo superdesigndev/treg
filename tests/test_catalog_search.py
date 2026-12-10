@@ -259,7 +259,7 @@ async def test_a_caller_past_the_judge_cap_gets_the_lexical_page(clients, monkey
         return await _fake_v2({JOB: 0.92})(query, cands, **kw)
     monkeypatch.setattr(judge_infra, "judge", judge)
 
-    async def identity(ctx):
+    async def identity(ctx, meta=None):
         return "caller-1", 7, "agent@example.com"
     monkeypatch.setattr(_mcp, "_search_identity", identity)
     first = await _search("work email", limit=3)
@@ -282,7 +282,7 @@ async def test_the_cap_guards_every_arm_before_any_judge(clients, monkeypatch):
         return await _fake_v2({JOB: 0.92})(query, cands, **kw)
     monkeypatch.setattr(judge_infra, "judge", judge)
 
-    async def identity(ctx):
+    async def identity(ctx, meta=None):
         return "caller-2", 8, "holdout@example.com"
     monkeypatch.setattr(_mcp, "_search_identity", identity)
     monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_BASELINE)
@@ -341,7 +341,7 @@ async def test_unresolved_callers_share_one_cap_bucket(clients, monkeypatch):
     monkeypatch.setattr(judge_infra, "judge", judge)
     tokens = iter(["made-up-1", "made-up-2"])
 
-    async def identity(ctx):
+    async def identity(ctx, meta=None):
         return se.caller_key(next(tokens)), None, None                 # a key per token, no identity
     monkeypatch.setattr(_mcp, "_search_identity", identity)
     monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_V2)

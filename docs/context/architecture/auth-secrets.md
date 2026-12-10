@@ -161,14 +161,17 @@ passes in, and ends its read transaction before either.
 - The adapter updates both `access_token` and `token` so either `secret_field` stays fresh, stamps a
   fallback `expires_at` when the provider omits `expires_in` (else every call refreshes), and treats
   a naive ISO `expiry` as UTC.
+- **Early renewal.** Instagram renews only a token that still works, so an `ig_refresh_token` grant is
+  renewed 30 days before it expires. A failed early try keeps the stored token and waits an hour.
 - **Dialect snapshots.** The blob records the grant's `client_id_param` (TikTok reads `client_key`)
   and `token_endpoint_auth_method` (X and Pinterest demand HTTP Basic) at mint time, so a refresh
   months later speaks the dialect the grant was minted with. A legacy blob without the method tries
   body auth, then one Basic retry on a 4xx, and stamps whichever worked.
 - **treg's own apps.** The blob also snapshots `client_secret` and `token_uri`, and a team member can
   rewrite the blob, so neither is trusted for treg's apps: when the `Secret` row's provider is a
-  registry provider and the blob's `client_id` is the one this deployment configures for that
-  profile, `oauth_providers.platform_refresh_blob` substitutes the current env secret and the
+  registry provider and the blob's `client_id` is one this deployment configures for that
+  profile (its own pair or a `TREG_OAUTH_HOST_APPS` app), `oauth_providers.platform_refresh_blob`
+  substitutes that app's current env secret and the
   profile's own `token_uri`, without writing them back. Any other blob, including one that merely
   names treg's `client_id`, refreshes with only what it stores. Rotating a treg app secret is an env
   change plus a deploy on every service that refreshes.
@@ -177,14 +180,18 @@ passes in, and ends its read transaction before either.
 call whose user or Page token is not paired with `appsecret_proof` = HMAC-SHA256(app secret, token)
 (400, code 100). Profiles on that app declare `appsecret_proof=True` (`facebook`, `meta-ads`,
 Instagram's `facebook-page`), and `oauth_providers.appsecret_proof` computes one only when the
-token's blob names the `client_id` this deployment configures for that profile and the request goes
+token's blob names a `client_id` this deployment configures for that profile (including a
+`TREG_OAUTH_HOST_APPS` app, proved with that app's secret) and the request goes
 to the profile's own API or discovery host. Every request sending such a token carries it: the relay
 and health probe (`connection_appsecret_proof`, over the token the binding injects, so a Page call
 is proved with the Page token) and the picker, Page-token lookup and resource setup in
 `application/connect.py`. Token exchange and refresh send the app secret itself and need no proof. A
 team's own Meta app never gets one computed with treg's secret.
 
-**Connect flow.** `consent_url` defaults to `access_type=offline` + `prompt=consent` so a refresh
+**Connect flow.** A registry connect started on a `public_host_aliases` host that `TREG_OAUTH_HOST_APPS`
+maps uses that host's app (`oauth_providers.credentials(profile, host)`, host from
+`trusted_public_base`); the pending row keeps the chosen client, so the shared callback exchanges
+with it. `consent_url` defaults to `access_type=offline` + `prompt=consent` so a refresh
 token comes back; a provider's `auth_params` replaces those defaults entirely (LinkedIn, X, TikTok and
 Meta reject `access_type`). PKCE where required; TikTok's hex challenge (`pkce_loopback_hex`) applies
 only when `public_url` is localhost, because TikTok treats a localhost redirect as a desktop app.

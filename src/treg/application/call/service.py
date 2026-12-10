@@ -13,7 +13,6 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 import httpx
 
 from ... import analytics, archive, audit, jsontext, oauth, oauth_providers
-from ...application import compare as compare_app
 from ...application import hub as hub_app
 from ...application.hub import runner as hub_runner
 from ...application.hub import limits as hub_limits
@@ -39,14 +38,14 @@ from ...infra.upstream.inflight import RETRY_AFTER_S as RETRY_AFTER_INFLIGHT_S
 from ...infra.upstream.inflight import UpstreamBusy, inflight as upstream_inflight
 from ...infra.upstream.limiter import limiter as provider_limiter
 from ...infra.upstream.relay import (
-    identify_as_treg, readable_encodings_only, relay, scope_shared_idempotency_key, tag_shared_client)
+    identify_as_treg, readable_encodings_only, relay, scope_shared_idempotency_key, tag_partner, tag_shared_client)
 from ...infra.upstream import relay as relay_module
 from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
 from . import admission, call_errors, keyslots, suppression, suppression_rehearse, trial
-from .authorize import authorize_call, return_daily_slot
+from .authorize import authorize_call, return_daily_slot, take_end_user_slot
 from .evidence import (
     _ERROR_BODY_SLICE,
     _ERROR_CALLER_BODY_MAX,
@@ -62,11 +61,12 @@ from .evidence import (
     AnswerMask,
     READABLE_ENCODINGS,
     answer_mask,
+    hide_issued_tokens,
     platform_answer_mask,
     redact_error_response,
 )
 from .idempotency import IDEMPOTENCY_HEADER, _hold_claim_lease, _store_idempotent
-from .intake import META_HEADER, _parse_call_meta, _tag_telemetry, prepare_call_intake
+from .intake import META_HEADER, _parse_call_meta, _tag_telemetry, for_end_user, prepare_call_intake
 from .reserve import (
     LIMIT_CHECK_UNAVAILABLE,
     _enforce_tag_budgets,
@@ -109,6 +109,7 @@ from .settle import (
     _read_evidence,
 )
 from .types import (
+    CALL_OUTCOME_SINK,
     FAILURE_KINDS,
     SUPPRESSION_REFUSALS,
     AuthorizationFailed,
@@ -201,6 +202,14 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
         with credential_cipher.call_scope():
             response = await _execute_call(request, upstream_client)
         suppression_rehearse.sample(request.answered, response)
+        if (sink := CALL_OUTCOME_SINK.get()) is not None and ":" not in context.call_ref:
+            sink.update(
+                resolved_endpoint_id=context.endpoint_id if context.target is None else None,
+                capability_pinned=bool(context.marketplace and context.marketplace.capability_pinned),
+                public_demo=bool(context.input.caller.org.public_demo),
+                reached_provider=bool(context.reached_provider),
+                finalized=context.finalization is FinalizationState.FINALIZED,
+            )
         return response
     except CallFailure as exc:
         _log_unaudited_child(request, exc.status_code, failure=exc)
@@ -782,6 +791,7 @@ async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, c
         await response.close()
         return None
     request.state.call_cost_micro = charged
+    parent.result_error = child.result_error
     if idem_key:
         # A free answer the child streamed (a large utility list) is not buffered here either:
         # the replay keeps a body-free receipt, as on the direct path.
@@ -842,6 +852,20 @@ def _mask_answer(
     if masked is body:
         return response, body
     return _with_body(response, masked), masked
+
+
+async def _without_issued_tokens(response: UpstreamResponse, shape: str) -> UpstreamResponse:
+    """`response` without the access tokens the platform wrote into it. One that cannot be read
+    whole fails the call: never relayed unread."""
+    response, whole = await _read_whole_if_small(response, _ERROR_SCAN_MAX)
+    hidden = None if whole is None else hide_issued_tokens(
+        whole, shape, content_encoding=_response_header(response, "content-encoding") or "")
+    if hidden is None:
+        await response.close()
+        raise GatewayFailed(
+            "response_buffer_limit", status_code=502,
+            detail="the provider's answer is too large or cannot be read; ask for fewer fields or rows")
+    return response if hidden is whole else _with_body(response, hidden)
 
 
 async def _verify_public_managed_resources(
@@ -1147,7 +1171,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     end_user = None
     if end_user_ref is not None:
         end_user = await resolve_end_user(end_user_ref.strip(), caller)
-        meta = request.context.meta = dataclasses.replace(meta, end_user_id=end_user[0])
+        meta = request.context.meta = for_end_user(meta, end_user.id, end_user.daily_cap_micro)
     read_body = request.body
     if (suppression.enabled() and request.has_body and request.headers.get(IDEMPOTENCY_HEADER)
             and suppression.watches(_intake_endpoint(rest, request))):
@@ -1201,6 +1225,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.claim:
         # Keeps the claim's lease fresh while this call runs; `execute_call` cancels it on exit.
         request.lease = asyncio.create_task(_hold_claim_lease(request.state))
+    if end_user is not None and end_user.calls_per_day is not None and ":" not in call_ref:
+        await take_end_user_slot(end_user)
 
     drop_params: set[str] = set()
     streaming_free_result = False
@@ -1400,11 +1426,6 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             request.state.idem_claim = None
         if not routed_pending:
             _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
-            if 200 <= response.status < 300:
-                await compare_app.mark_eligible(
-                    call_ref, ep.get("capability"), request.context.input.raw_headers,
-                    request.context.route_summary,
-                    archive_opted_out=request.context.input.caller.org.archive_opt_out_at is not None)
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
         return response
     if ep is not None:
@@ -1833,6 +1854,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 raise
             request.state.idem_claim = None
         _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
+        _set_response_header(response, "X-Treg-Reserved-Micro", None)
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
         _set_response_header(response, "X-Treg-Served-Via", f"overflow:{outcome.aggregator}")
         return response
@@ -1955,6 +1977,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 # when resolution left it open, is picked here and its token taken below with no await
                 # between: a burst arriving together spreads over the accounts.
                 keyslots.assign(mk)
+                upstream_request = dataclasses.replace(upstream_request, raw_headers=tag_partner(
+                    upstream_request.raw_headers, catalog_store.load().partner_headers.get(mk.provider),
+                    mk.provider, mk.tool))
                 rl = keyslots.rate_bucket(mk.provider, mk.endpoint_id, mk.key_slot)
                 if rl is not None:
                     waited = await provider_limiter.acquire(*rl)
@@ -1993,6 +2018,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             echoes = mk is not None and bool(
                 (catalog_store.load().by_id.get(mk.endpoint_id) or {}).get("echoes_credential"))
             answer_masks = answer_mask(tool, secrets) if echoes else AnswerMask(())
+            issued_token = (getattr(oauth_providers.get(mk.provider), "issued_token", "")
+                            if on_end_user and mk is not None else "")
             own_key_masked = (
                 mk is not None and not mk.metered and mk.tier in ("tool", "credential")
                 and not mk.free_owned_poll and bool(answer_masks))
@@ -2022,6 +2049,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         caller_body=caller_body, request_headers=request.headers,
                         cohort=str(audit_org_id), diagnostics=cache_diagnostics,
                         org_id=caller.org_id, price_repeat=mk.metered, scopes=cache_scopes)
+                    if served is not None and _hands_over_job(mk, served["body"]):
+                        served = None  # another caller's job id, which this one could not read
+                        cache_diagnostics["cache_outcome"] = "unfinished_job"
                 except Exception:  # noqa: BLE001 — lookup swallows internally; this catches even a
                     served = None  # fault in its own plumbing. Cache trouble must cost a vendor
                     #              call, never a 500.
@@ -2056,7 +2086,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         detail=own_key_credit.refusal(
                             held, provider=mk.provider, endpoint_id=mk.endpoint_id),
                         retry_after_s=held.retry_after_s())
-                share_pool, cap = (capacity_view.concurrency_pool(mk.provider, mk.endpoint_id)
+                share_pool, cap = (capacity_view.concurrency_pool(
+                    mk.provider, mk.endpoint_id, keyslots.capacity_slot(mk.key_slot))
                                    if platform_tier else ("", 0))
                 if cap and (wait_s := get_settings().fair_share_wait_s) > 0:
                     # Fair share (domain/capacity/fair_share.py): every team shares this account's
@@ -2135,13 +2166,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         # Identity encoding wherever the body will be READ: the settle's cost
                         # evidence, and the archive's recording of an own-key answer.
                         force_identity=mk is not None and (
-                            mk.metered or mk.free_owned_poll or own_key_archivable or gives_end_user_job),
+                            mk.metered or mk.free_owned_poll or own_key_archivable or gives_end_user_job
+                            or bool(issued_token)),
                         **relay_options,
                     )
                 finally:
                     relay_module.ON_SEND.reset(reached)
                     relay_module.ON_WRITE.reset(wrote)
                     rate_observe.record(rate_seen, response.status if response is not None else None)
+                if issued_token:
+                    response = await _without_issued_tokens(response, issued_token)
                 upstream_ms = _now_ms() - upstream_started
             streaming_free_result = (mk is not None and mk.streamable_free_result
                                      and request.method == "GET" and 200 <= response.status < 300)
@@ -2614,10 +2648,18 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # it). Set only on a METERED call: a team's own key is never charged, and a `0` there would
         # read as "free" rather than "not applicable".
         _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
+        # Direct deferred async calls keep X-Treg-Cost-Micro for CLI/HTTP callers and also emit
+        # X-Treg-Reserved-Micro (matching routed pending) so clients can distinguish a hold from a charge.
+        _set_response_header(response, "X-Treg-Reserved-Micro", str(charged) if (deferred and not served_via) else None)
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
         empty = (not served_via and not deferred and not partial and spooled_bytes is None
                  and result is not None and result.hit is False)
         _set_response_header(response, "X-Treg-Result-State", "empty" if empty else None)
+        request.context.result_error = (
+            not served_via and not deferred and not partial
+            and 200 <= response.status < 300
+            and result is not None and result.state == "error"
+        )
         if not served_via and spooled_bytes is None:
             _note_review_refusal(response, secrets, body, charged, mk.endpoint_id)
         if served_via:
@@ -2689,6 +2731,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 raise
     _set_response_header(response, "X-Treg-Call-Id", call_ref)
     _set_response_header(response, "X-Treg-Result-State", None)
+    _set_response_header(response, "X-Treg-Reserved-Micro", None)
     _note_review_refusal(response, secrets, body, 0, mk.endpoint_id if mk else None)
     if free_poll:
         _set_response_header(response, "X-Treg-Cost-Micro", "0")
@@ -2760,7 +2803,19 @@ def _finished_on_submission(mk, body: bytes) -> bool:
 def _submits(mk) -> bool:
     """A row whose answer may be a job or task id rather than an answer: it creates something the
     caller owns (`resource_ownership.produces`: a job, a snapshot, a crawl) or it is async."""
-    return bool((mk.resource_ownership or {}).get("produces") or mk.async_descriptor)
+    produces = (mk.resource_ownership or {}).get("produces") or []
+    return bool(mk.async_descriptor or any(not item.get("optional") for item in produces))
+
+
+def _hands_over_job(mk, body: bytes) -> bool:
+    """Whether this answer of a row that only sometimes starts a job (`optional`) names one."""
+    produces = (mk.resource_ownership or {}).get("produces") or []
+    if not any(item.get("optional") for item in produces):
+        return False
+    try:
+        return bool(async_task_app.jobs_named(mk, json.loads(body)))
+    except ValueError:
+        return False
 
 
 def _names_task(mk, call_ref: str) -> bool:
@@ -2795,7 +2850,7 @@ def _unfinished_submission(mk, body: bytes) -> bool:
     """A submitting row's answer that is not a finished answer: the archive keeps nothing a later
     identical question could replay, or it would be sold another team's job or task id instead of
     one of its own. A `terminal_on_submission` row's finished answer is an answer, so it may stay."""
-    return _submits(mk) and not _finished_on_submission(mk, body)
+    return (_submits(mk) and not _finished_on_submission(mk, body)) or _hands_over_job(mk, body)
 
 
 def _only_submits(mk) -> bool:

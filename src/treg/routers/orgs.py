@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -345,6 +345,12 @@ class OrgSettingsIn(BaseModel):
     primary_dim: str | None = None
     # Hosts an end user's connect link may send them back to (exact host names, https only).
     connect_return_hosts: list[str] | None = None
+    # What every end user gets per UTC day, unless their own limits say otherwise. null = no limit.
+    end_user_daily_cap_micro: int | None = Field(default=None, ge=0)
+    end_user_calls_per_day: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    # The platforms end users may connect, from the ones treg allows the team
+    # (`end_user_providers_allowed`).
+    end_user_providers: list[str] | None = None
 
 
 class TagBudgetIn(BaseModel):
@@ -1507,7 +1513,7 @@ async def list_tag_keys(
     friends from the dashboard even though the API served them fine.
     """
     _require_admin_of(org_id, caller)
-    seen = await ledger.tag_dims(db, org_id)
+    seen = [d for d in await ledger.tag_dims(db, org_id) if _META_KEY_RE.match(d)]
     declared = _budget_dims_of(caller.org)
     return {"seen": sorted(set(seen)), "budgetable": declared,
             "primary": _primary_dim_of(caller)}
@@ -1592,6 +1598,7 @@ async def get_org_settings(
     if caller.org_id != org_id:
         raise HTTPException(status_code=403, detail="not your org")
     org = caller.org
+    allowed = [p for p in org.end_user_providers or [] if p not in get_settings().end_user_paused_set]
     return {"daily_cap_micro": _effective_daily_cap(org),  # 0 = no limit
             "daily_cap_set_by_team": int(org.daily_cap_micro or 0) or None,
             "platform_default_micro": get_settings().platform_daily_cap_micro,  # 0 = none
@@ -1602,7 +1609,11 @@ async def get_org_settings(
             "archive": org.archive_opt_out_at is None,
             "archive_opt_out_at": org.archive_opt_out_at.isoformat() if org.archive_opt_out_at else None,
             "budget_dims": _budget_dims_of(org), "primary_dim": _primary_dim_of(caller),
-            "connect_return_hosts": list(org.connect_return_hosts or [])}
+            "connect_return_hosts": list(org.connect_return_hosts or []),
+            "end_user_daily_cap_micro": org.end_user_daily_cap_micro,  # None = no limit
+            "end_user_calls_per_day": org.end_user_calls_per_day,
+            "end_user_providers_allowed": allowed,
+            "end_user_providers": [p for p in allowed if p not in (org.end_user_providers_off or [])]}
 
 
 @app.patch("/orgs/{org_id}/settings")
@@ -1657,6 +1668,19 @@ async def set_org_settings(
         except end_user_rules.EndUserRuleError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         org.connect_return_hosts = hosts or None
+    if "end_user_daily_cap_micro" in sent:
+        org.end_user_daily_cap_micro = body.end_user_daily_cap_micro
+    if "end_user_calls_per_day" in sent:
+        org.end_user_calls_per_day = body.end_user_calls_per_day
+    if "end_user_providers" in sent and body.end_user_providers is not None:
+        chosen, allowed = set(body.end_user_providers), set(org.end_user_providers or [])
+        if unknown := sorted(chosen - allowed):
+            raise HTTPException(status_code=422, detail=(
+                f"not available for this team's end users: {', '.join(unknown)}; {end_user_rules.ASK}"))
+        # A platform treg paused is not on the form, so a save keeps the team's earlier choice for it.
+        unseen = get_settings().end_user_paused_set & set(org.end_user_providers_off or [])
+        org.end_user_providers_off = sorted(
+            (allowed - chosen - get_settings().end_user_paused_set) | unseen) or None
     await db.commit()
     return await get_org_settings(org_id, caller, db)
 

@@ -12,6 +12,7 @@ The transport is exercised as a real MCP client would: JSON-RPC over the mounted
 from __future__ import annotations
 
 from conftest import verified_signup, funded_user, mcp_text_result
+from test_archive import platform_on as platform_on, shadow as shadow
 
 import json
 from contextlib import asynccontextmanager
@@ -125,12 +126,12 @@ async def test_openai_clients_get_no_review_tool_or_review_instruction(clients):
 
     for ua in ("openai-mcp/1.0.0", "codex-mcp-client/0.160.1"):
         instructions, names = await surface(ua)
-        assert not {"review", "mark", "compare"} & names and "catalog_search" in names, ua
+        assert not {"review", "mark"} & names and "catalog_search" in names, ua
         assert "review(" not in instructions and "mark(" not in instructions, ua
         assert "catalog_search" in instructions, ua
     instructions, names = await surface("claude-code/2.1.291 (cli)")
-    assert {"review", "mark", "compare"} <= names and "review(" in instructions and "mark(" in instructions
-    assert "compare(" in instructions
+    assert {"review", "mark"} <= names and "review(" in instructions and "mark(" in instructions
+    assert "compare" not in names and "compare(" not in instructions
 
 
 async def _tool_names(clients, token):
@@ -477,7 +478,7 @@ async def test_every_tool_declares_what_it_can_do(clients):
 
     ann = {t.name: t.annotations for t in await server.list_tools()}
     assert set(ann) == {"catalog_search", "catalog_get", "call", "call_media", "resources_list", "balance", "my_tools",
-                        "catalog_request", "feedback", "review", "mark", "compare", "hub_create", "hub_update",
+                        "catalog_request", "feedback", "review", "mark", "hub_create", "hub_update",
                         "hub_mine", "call_result"}
     assert all(a.title is None for a in ann.values())
     for name in ("catalog_search", "catalog_get", "resources_list", "balance", "my_tools", "call_result"):
@@ -490,7 +491,7 @@ async def test_every_tool_declares_what_it_can_do(clients):
         assert a.destructive_hint is True and a.open_world_hint is True
     # These write nothing upstream and spend nothing, but their text reaches the treg team (and a
     # review's reason may be quoted on a public catalog page), so they are open world.
-    for name in ("catalog_request", "feedback", "review", "mark", "compare"):
+    for name in ("catalog_request", "feedback", "review", "mark"):
         a = ann[name]
         assert a.read_only_hint is False, name
         assert a.destructive_hint is False and a.open_world_hint is True, name
@@ -834,6 +835,21 @@ async def test_discover_disables_unused_change_capabilities(clients) -> None:
     assert capabilities["prompts"]["listChanged"] is False
     assert capabilities["resources"]["listChanged"] is False
     assert capabilities["resources"]["subscribe"] is False
+
+
+@pytest.mark.parametrize("user_agent,review_visible", [
+    ("openai-mcp/1.0", False), ("codex-mcp-client/1.0", False), ("claude-code/2.0", True),
+])
+async def test_discover_shows_review_instructions_only_to_eligible_clients(clients, user_agent, review_visible):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = user_agent
+        r = await _modern_rpc(c, "server/discover", token=token)
+
+    assert r.status_code == 200, r.text
+    instructions = r.json()["result"]["instructions"]
+    assert "catalog_search" in instructions
+    assert all((f"{tool}(" in instructions) is review_visible for tool in ("review", "mark"))
 
 
 async def test_subscription_listen_is_not_served(clients) -> None:
@@ -1484,12 +1500,35 @@ async def test_a_near_miss_never_suggests_a_DIFFERENT_provider(clients):
     # POSITIVE cases for the two id shapes the same-provider rule silently killed. Without these the
     # assertion above is vacuous for them — "suggests nothing" trivially satisfies "suggests nothing
     # cross-provider", which is how a fix that helped no hyphenated provider kept a green test.
-    hyphenated = next(e for e in cat.by_id if e.startswith("google-ads.x."))
+    hyphenated = next(e["id"] for e in cat.endpoints if e["id"].startswith("google-ads.x."))
     assert cs.near_ids(hyphenated.replace(".x.", ".", 1), cat) == [hyphenated], \
         "a provider whose name contains a hyphen must still resolve"
-    x_owned = next(e for e in cat.by_id if e.split(".")[0] == "x")
+    x_owned = next(e["id"] for e in cat.endpoints if e["provider"] == "x")
     assert x_owned in cs.near_ids(x_owned, cat), \
         "the provider literally named 'x' must not be erased by stripping the 'x' tier marker"
+
+
+def test_near_ids_skip_unavailable_rows_before_ranking(monkeypatch):
+    from treg.config import get_settings
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    assert store.near_ids("treg.email.find", cat, limit=1) == ["treg.people.email.find"]
+    retired = next(ep for ep in cat.by_id.values() if ep.get("status") == "retired")
+    assert retired["id"] not in store.near_ids(retired["id"], cat)
+    assert store.near_ids("lusha.companies-signals", cat, keep=lambda ep: ep["provider"] != "lusha") == []
+
+    monkeypatch.setattr(get_settings(), "paused_providers", "lusha")
+    assert store.near_ids("lusha.companies-signals", cat) == []
+
+    monkeypatch.setattr(get_settings(), "routed_discovery", "off")
+    assert store.near_ids("treg.email.find", cat) == []
+    monkeypatch.setattr(get_settings(), "routed_discovery", "on")
+
+    routed = cat.by_id["treg.people.email.find"]
+    child_providers = sorted({cat.by_id[cid]["provider"] for cid in routed["routed_children"]})
+    monkeypatch.setattr(get_settings(), "paused_providers", ",".join(child_providers))
+    assert "treg.people.email.find" not in store.near_ids("treg.email.find", cat)
 
 
 async def test_the_SEARCH_TOOL_itself_ranks_on_evidence_not_just_the_helper(clients):
@@ -1612,37 +1651,17 @@ async def test_overflow_call_on_mcp_keeps_overflow_hint_and_preserves_invitation
     from unittest.mock import AsyncMock, MagicMock
 
     from test_marketplace_call import _fake_relay
-    from treg import analytics, hints
-    from treg.application import compare, review_targets
+    from treg import analytics
+    from treg.application import review_targets
     from treg.application.call import service as call_service
     from treg.config import get_settings
-    from treg.domain.feedback import comparisons
     from treg.infra import kv
-    from treg.infra.db import session_maker
-    from treg.models import CallComparison
 
     token = clients.headers["X-Treg-Token"]
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     await _overflow_rescued(monkeypatch)
-    monkeypatch.setattr(get_settings(), "compare_capabilities", ["web.search"])
-    monkeypatch.setattr(get_settings(), "compare_max_per_day", 5)
-    monkeypatch.setattr(get_settings(), "compare_daily_usd", 1.0)
-    monkeypatch.setattr(get_settings(), "compare_budget_per_hour", 1)
-    monkeypatch.setattr(get_settings(), "mark_hint_per_hour", 1)
     monkeypatch.setattr(get_settings(), "review_budget_per_hour", 1)
     monkeypatch.setattr(review_targets, "sampled", lambda *_: True)
-    monkeypatch.setattr(hints, "sampled", lambda *_: True)
-    async with session_maker() as db:
-        db.add(CallComparison(
-            org_id=org_id, user_email="tim@superdesign.dev", call_ref="overflow-wait",
-            capability="web.search", a_endpoint="tavily.web.search", a_provider="tavily",
-            b_endpoint="exa.web.search", b_provider="exa", status=comparisons.READY,
-            first="a", input='{"q":"espresso"}', a_body='{"results":[{"title":"A"}]}',
-            b_body='{"results":[{"title":"B"}]}',
-        ))
-        await db.commit()
     store = kv.store()
-    await store.set_flag(compare.ready_key(org_id), 60)
     take = AsyncMock(wraps=store.take)
     monkeypatch.setattr(store, "take", take)
     capture = MagicMock()
@@ -1654,17 +1673,17 @@ async def test_overflow_call_on_mcp_keeps_overflow_hint_and_preserves_invitation
         assert overflow_out.get("status") == 200, overflow_out
         assert overflow_out["served_via"] == "overflow:orthogonal"
         assert "overflow relay (orthogonal)" in (overflow_out.get("hint") or "")
-        assert "compare" not in overflow_out
+        assert "review(" not in overflow_out["hint"]
         take.assert_not_awaited()
         assert "hint_attached" not in [entry.args[1] for entry in capture.call_args_list]
 
-        # The team's single hourly compare budget is intact for the next direct 200 call.
+        # The team's single hourly review budget is intact for the next direct 200 call.
         monkeypatch.setattr(call_service, "relay", _fake_relay(200, json.dumps(VENDOR_BODY).encode()))
         direct_out = await _call_tool(c, "call", {"endpoint_id": "tikhub.tiktok.video.comments",
                                                   "params": {"aweme_id": "8"}}, token=token)
     assert direct_out.get("status") == 200, direct_out
     assert "served_via" not in direct_out
-    assert direct_out["compare"]["capability"] == "web.search"
+    assert "review(" in direct_out["hint"]
     assert "hint_attached" in [entry.args[1] for entry in capture.call_args_list]
 
 
@@ -2086,9 +2105,13 @@ async def test_call_rejects_invalid_max_cost_usd_before_relay(clients, platform_
 
 
 @pytest.mark.parametrize(("status", "detail", "headers", "hint"), [
-    (200, {}, {"X-Treg-Upstream-Failed": "status=error", "X-Treg-Cost-Micro": "1250"},
+    (200, {}, {"X-Treg-Upstream-Failed": "status=error", "X-Treg-Cost-Micro": "1250",
+               "X-Treg-Hint": "review"},
      "The provider returned no match. cost_usd shows what was billed."),
-    (200, {}, {"X-Treg-Idempotent-Replay": "true"}, "this is the stored answer"),
+    (200, {}, {"X-Treg-Idempotent-Replay": "true", "X-Treg-Hint": "review"},
+     "this is the stored answer"),
+    (200, {}, {"X-Treg-Served-Via": "overflow:relay", "X-Treg-Hint": "review"},
+     "served through the overflow relay"),
     (404, {}, {"X-Treg-Review-Pending-Text": "Pending provider review."}, "Pending provider review."),
     (402, {"error": "insufficient_balance"}, {"X-Treg-Error": "1"}, "the team's prepaid balance"),
     (403, {"error": "funds_required"}, {"X-Treg-Error": "1"}, "treg won't pay for this call"),
@@ -2099,7 +2122,7 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
     from treg import mcp
 
     response = httpx.Response(status, json={"detail": detail}, headers={
-        "X-Treg-Result-State": "empty", **headers,
+        "X-Treg-Result-State": "empty", "X-Treg-Call-Id": "call_empty_priority", **headers,
     })
 
     class Client:
@@ -2121,9 +2144,727 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
     result = await mcp.call("tomba.people.email.find", ctx=ctx)
     assert result["result_state"] == "empty"
     assert result["hint"].startswith(hint)
+    assert "review(" not in result["hint"]
     if "X-Treg-Upstream-Failed" in headers:
         assert result["upstream_failed"] == "status=error"
         assert result["cost_usd"] == 0.00125
+        assert result["hint"] == hint
+
+
+@pytest.fixture
+def provider_failure_call(monkeypatch):
+    from types import SimpleNamespace
+
+    import httpx
+
+    from treg import analytics, mcp
+    from treg.application.call.types import CALL_OUTCOME_SINK
+    from treg.config import get_settings
+    from treg.domain.catalog.store import Catalog
+    from treg.infra.catalog_observations import CachedEndpointObservationReader
+
+    capability = "example.lookup"
+
+    def endpoint(provider, variant, usd, **fields):
+        return {
+            "id": f"{provider}.lookup.{variant}", "provider": provider,
+            "capability": capability, "method": "GET",
+            "cost": {"type": "per_call" if usd else "free", "value": usd, "confidence": "documented"},
+            **fields,
+        }
+
+    endpoints = [
+        endpoint("tomba", "direct", 0.01),
+        endpoint("tomba", "same-provider", 0),
+        endpoint("hunter", "cheap", 0.015),
+        endpoint("hunter", "fast", 0.025),
+        endpoint("hunter", "utility", 0, kind="utility"),
+        endpoint("hunter", "poll", 0, resource_ownership={"requires": {"group": "job", "param": "id"}}),
+        endpoint("lusha", "direct", 0.03),
+        endpoint("apollo", "direct", 0.005),
+        endpoint("ashby", "public", 0, platform_auth="anonymous"),
+        endpoint("workable", "unsupported-public", 0),
+        endpoint("google-search-console", "oauth", 0),
+        endpoint("wiza", "paused", 0),
+        endpoint("snov", "unkeyed", 0),
+        endpoint("snov", "retired", 0, status="retired"),
+        endpoint("treg", "routed", 0, kind="routed", routed_children=["hunter.lookup.fast"]),
+    ]
+    cat = Catalog(fx={"USD": 1}, endpoints=endpoints, by_id={ep["id"]: ep for ep in endpoints})
+    monkeypatch.setattr(mcp.catalog_store, "load", lambda: cat)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "tomba,hunter,lusha,apollo,ashby,workable,wiza,snov,treg")
+    monkeypatch.setattr(settings, "paused_providers", "wiza")
+    for provider in ("tomba", "hunter", "lusha", "apollo", "wiza"):
+        monkeypatch.setattr(settings, f"platform_key_{provider}", "test-key")
+    platform_key_for = type(settings).platform_key_for
+
+    def platform_key_with_unsupported_providers(settings, provider):
+        if provider in ("workable", "google-search-console", "treg"):
+            return "test-key"
+        return platform_key_for(settings, provider)
+
+    monkeypatch.setattr(type(settings), "platform_key_for", platform_key_with_unsupported_providers)
+
+    observed = {
+        "hunter.lookup.cheap": {"ok_rate": 0.98, "p50_ms": 25, "samples": 1000},
+        "hunter.lookup.fast": {"ok_rate": 0.97, "p50_ms": 20, "samples": 1000},
+        "lusha.lookup.direct": {"ok_rate": 0.96, "p50_ms": 30, "samples": 1000},
+        "apollo.lookup.direct": {"ok_rate": 0.5, "p50_ms": 1, "samples": 1000},
+    }
+
+    class Observations:
+        calls = 0
+
+        async def get_many(self, ids):
+            self.calls += 1
+            return {eid: observed[eid] for eid in ids if eid in observed}
+
+    source = Observations()
+    now = [0.0]
+    reader = CachedEndpointObservationReader(source, clock=lambda: now[0], fresh_ttl_s=10, stale_ttl_s=30)
+    monkeypatch.setattr(mcp, "_endpoint_observation_reader", reader)
+
+    events = []
+
+    def capture(_distinct_id, event, props, *, groups):
+        if event == "mcp_alternatives_suggested":
+            events.append((props, groups))
+
+    monkeypatch.setattr(analytics, "enabled", lambda: True)
+    monkeypatch.setattr(analytics, "capture", capture)
+
+    async def resolve_org(_client):
+        return 1, "example-team", None
+
+    monkeypatch.setattr(mcp, "_resolve_org", resolve_org)
+    ctx = SimpleNamespace(headers={"authorization": "Bearer test"})
+
+    async def run(status, *, body=None, headers=None, directory=False, endpoint_id="tomba.lookup.direct",
+                  with_call_id=True, record_outcome=True, **outcome_overrides):
+        response_headers = {"X-Treg-Call-Id": "provider-call"} if with_call_id else {}
+        response_headers.update(headers or {})
+        response = httpx.Response(status, json=body if body is not None else {"error": "provider failure"},
+                                  headers=response_headers)
+        route = "/catalog/call" if directory else "/call"
+
+        def respond(request):
+            assert request.url.path == f"{route}/{endpoint_id}"
+            if record_outcome:
+                CALL_OUTCOME_SINK.get().update({
+                    "resolved_endpoint_id": endpoint_id,
+                    "capability_pinned": False,
+                    "public_demo": False,
+                    "reached_provider": True,
+                    "finalized": True,
+                    "own_tool_names": frozenset(),
+                    **outcome_overrides,
+                })
+            return response
+
+        @asynccontextmanager
+        async def api(_token, **_kwargs):
+            async with AsyncClient(transport=httpx.MockTransport(respond), base_url=mcp._INTERNAL_BASE) as client:
+                yield client
+
+        monkeypatch.setattr(mcp, "_api", api)
+        tool = mcp.directory_catalog_call_read if directory else mcp.call
+        return await tool(endpoint_id, ctx=ctx)
+
+    return SimpleNamespace(run=run, cat=cat, reader=reader, source=source, events=events, settings=settings,
+                           now=now, observed=observed)
+
+
+@pytest.mark.parametrize("status", [424, 429, 502, 503])
+async def test_provider_failure_suggests_two_distinct_providers_in_observation_order(provider_failure_call, status):
+    case = provider_failure_call
+    await case.reader.get_many(case.cat.by_id.keys())
+    await case.reader.wait_for_idle()
+    case.now[0] = 20
+
+    result = await case.run(status, headers={"X-Treg-Cost-Micro": "0"})
+    await case.reader.wait_for_idle()
+
+    assert result["whose_error"] == "provider"
+    assert result["body"] == {"error": "provider failure"}
+    assert result["call_id"] == "provider-call"
+    suggestion = result["suggestion"]
+    reason = "rate-limited the request" if status == 429 else "failed"
+    assert suggestion.startswith(f"This provider {reason} (HTTP {status})")
+    assert "nothing was charged" in suggestion
+    assert "hunter.lookup.fast (~$0.025/call, works 97%), lusha.lookup.direct (~$0.03/call, works 96%)" in suggestion
+    assert "catalog_get" in suggestion
+    (props, groups), = case.events
+    assert props["source"] == "mcp"
+    assert groups == {"team": "example-team"}
+    assert {key: props[key] for key in ("endpoint_id", "capability", "status_code", "suggested_count", "suggested_ids")} == {
+        "endpoint_id": "tomba.lookup.direct", "capability": "example.lookup", "status_code": status,
+        "suggested_count": 2, "suggested_ids": ["hunter.lookup.fast", "lusha.lookup.direct"],
+    }
+    assert case.source.calls == 1
+
+
+@pytest.mark.parametrize("expired", [False, True], ids=["cold", "expired"])
+async def test_provider_failure_uses_price_without_observations_and_preserves_charge(provider_failure_call, expired):
+    case = provider_failure_call
+    if expired:
+        await case.reader.get_many(case.cat.by_id.keys())
+        await case.reader.wait_for_idle()
+        case.now[0] = 31
+
+    result = await case.run(503, headers={"X-Treg-Cost-Micro": "1250"})
+    await case.reader.wait_for_idle()
+    assert case.source.calls == int(expired)
+    assert case.reader.counts.refresh == int(expired)
+    assert result["cost_usd"] == 0.00125
+    assert "nothing was charged" not in result["suggestion"]
+    assert "ashby.lookup.public (free), apollo.lookup.direct (~$0.005/call)" in result["suggestion"]
+
+
+@pytest.mark.parametrize("has_alternative", [True, False])
+async def test_provider_failure_only_suggests_servable_alternatives(provider_failure_call, monkeypatch, has_alternative):
+    case = provider_failure_call
+    platform_providers = "tomba,workable,wiza,snov,treg" + (",ashby" if has_alternative else "")
+    monkeypatch.setattr(case.settings, "platform_providers", platform_providers)
+    result = await case.run(503, headers={"X-Treg-Cost-Micro": "0"})
+    if has_alternative:
+        assert "nothing was charged" in result["suggestion"]
+        assert "example.lookup: ashby.lookup.public (free)." in result["suggestion"]
+        (props, _), = case.events
+        assert props["suggested_count"] == 1
+        assert props["suggested_ids"] == ["ashby.lookup.public"]
+    else:
+        assert "suggestion" not in result
+        assert case.events == []
+
+
+@pytest.mark.parametrize(("status", "headers", "body", "directory", "endpoint_id"), [
+    (429, {"X-Treg-Error": "1"}, {"detail": {"error": "team_backpressure"}}, False, "tomba.lookup.direct"),
+    (503, {"X-Treg-Routed-Tool": "treg.lookup.routed"}, None, False, "tomba.lookup.direct"),
+    (503, {"X-Treg-Idempotent-Replay": "true"}, None, False, "tomba.lookup.direct"),
+    (503, {"X-Treg-Idempotent-Replay": "1"}, None, False, "tomba.lookup.direct"),
+    (503, {"X-Treg-Result-State": "empty"}, None, False, "tomba.lookup.direct"),
+    (403, {}, None, False, "tomba.lookup.direct"),
+    (503, {}, None, False, "treg.lookup.routed"),
+    (503, {}, None, True, "tomba.lookup.direct"),
+])
+async def test_provider_failure_skips_other_guidance_and_directory(
+    provider_failure_call, status, headers, body, directory, endpoint_id,
+):
+    case = provider_failure_call
+    result = await case.run(status, headers=headers, body=body, directory=directory, endpoint_id=endpoint_id)
+    assert result["whose_error"] == ("treg" if "X-Treg-Error" in headers else "provider")
+    if "X-Treg-Routed-Tool" in headers:
+        assert "then call treg.lookup.routed for automatic fallback." in result["suggestion"]
+        assert "Other providers" not in result["suggestion"]
+    else:
+        assert "suggestion" not in result
+    assert case.events == []
+
+
+@pytest.mark.parametrize(("status", "headers", "charge_sentence"), [
+    (503, {"X-Treg-Cost-Micro": "0"}, True),
+    (503, {}, False),
+    (424, {"X-Treg-Cost-Micro": "1250"}, False),
+    (503, {"X-Treg-Cost-Micro": "0", "X-Treg-Reserved-Micro": "1250"}, False),
+], ids=["settled-free", "own-key", "billed-dependency-failure", "async-hold"])
+async def test_provider_failure_charge_wording_follows_receipt(provider_failure_call, status, headers, charge_sentence):
+    result = await provider_failure_call.run(status, headers=headers)
+    assert ("nothing was charged" in result["suggestion"]) is charge_sentence
+    if status == 424:
+        assert result["cost_usd"] == 0.00125
+    if "X-Treg-Reserved-Micro" in headers:
+        assert result["reserved_usd"] == 0.00125
+
+
+async def test_provider_failure_without_call_id_has_no_alternatives(provider_failure_call):
+    result = await provider_failure_call.run(500, body="Internal Server Error", with_call_id=False)
+    assert "call_id" not in result
+    assert "suggestion" not in result
+    assert provider_failure_call.events == []
+
+
+async def test_provider_failure_body_does_not_override_catalog_suggestions(provider_failure_call):
+    body = {"alternatives": ["upstream-option"]}
+    result = await provider_failure_call.run(503, body=body)
+    assert result["body"] == body
+    assert "catalog_get" in result["suggestion"]
+    assert len(provider_failure_call.events) == 1
+
+
+async def test_provider_failure_without_outcome_has_no_alternatives(provider_failure_call):
+    result = await provider_failure_call.run(503, record_outcome=False)
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert provider_failure_call.events == []
+
+
+async def test_treg_saturation_preserves_retry_after(provider_failure_call):
+    result = await provider_failure_call.run(
+        503, body={"treg_saturated": True}, headers={"Retry-After": "2"}, local_saturated=True,
+    )
+    assert result["whose_error"] == "treg"
+    assert result["retry_after"] == "2"
+    assert "suggestion" not in result
+    assert provider_failure_call.events == []
+
+
+async def test_provider_failure_excludes_utility_tools_and_polls(provider_failure_call, monkeypatch):
+    case = provider_failure_call
+    monkeypatch.setattr(case.settings, "platform_providers", "tomba,hunter")
+    result = await case.run(503)
+    assert "hunter.lookup.cheap" in result["suggestion"]
+    assert "hunter.lookup.utility" not in result["suggestion"]
+    assert "hunter.lookup.poll" not in result["suggestion"]
+
+
+@pytest.mark.parametrize("samples", [{"samples": 4}, {"decided": 4, "samples": 1000}])
+async def test_provider_failure_uses_only_supported_reliability_labels(provider_failure_call, monkeypatch, samples):
+    case = provider_failure_call
+    monkeypatch.setattr(case.settings, "platform_providers", "tomba,hunter,lusha")
+    case.observed["hunter.lookup.cheap"]["ok_rate"] = 0
+    case.observed["hunter.lookup.fast"]["ok_rate"] = 0
+    case.observed["lusha.lookup.direct"].update(samples)
+    await case.reader.get_many(case.cat.by_id)
+    await case.reader.wait_for_idle()
+
+    result = await case.run(503)
+    assert "lusha.lookup.direct" in result["suggestion"]
+    assert "hunter.lookup" not in result["suggestion"]
+    assert "works" not in result["suggestion"]
+    assert case.events[0][0]["suggested_ids"] == ["lusha.lookup.direct"]
+
+
+async def test_provider_failure_can_suggest_without_observation_reader_or_analytics(provider_failure_call, monkeypatch):
+    from treg import analytics, mcp
+
+    case = provider_failure_call
+    monkeypatch.setattr(mcp, "_endpoint_observation_reader", None)
+    monkeypatch.setattr(analytics, "enabled", lambda: False)
+    result = await case.run(503)
+    assert "ashby.lookup.public (free), apollo.lookup.direct (~$0.005/call)" in result["suggestion"]
+    assert case.source.calls == 0
+    assert case.events == []
+
+
+async def test_alternatives_failure_preserves_call_receipt(provider_failure_call, monkeypatch):
+    case = provider_failure_call
+
+    def unavailable(_ids):
+        raise RuntimeError("observation cache unavailable")
+
+    monkeypatch.setattr(case.reader, "peek_many", unavailable)
+    result = await case.run(424, headers={"X-Treg-Cost-Micro": "1250"})
+    assert result["call_id"] == "provider-call"
+    assert result["cost_usd"] == 0.00125
+    assert result["body"] == {"error": "provider failure"}
+    assert "suggestion" not in result
+    assert case.events == []
+
+
+@pytest.mark.parametrize(("cost", "label"), [
+    (None, None),
+    ({"usd": 0.1, "varies": True}, None),
+    ({"usd": None}, None),
+    ({"usd": 0}, "free"),
+    ({"usd": 0, "trial_calls_per_team_day": 3}, "free trial (3/day)"),
+    ({"usd": 2.5, "display_usd": 0.005, "display_unit": "page"}, "$0.005/page"),
+    ({"display_usd": 0.005, "display_unit": "page", "display_prefix": "up to ", "display_suffix": "+"},
+     "up to $0.005+/page"),
+    ({"usd": 0.000016, "type": "per_result"}, "~<$0.0001/result"),
+    ({"usd": 0.12, "usd_min": 0.03, "type": "per_success"}, "$0.03-$0.12/success"),
+    ({"usd": 1, "rate_usd": 0.02, "rate_usd_min": 0.006, "rate_unit": "second"}, "$0.006-$0.02/second"),
+    ({"usd": 1, "rate_usd": 0.02, "rate_usd_min": 0.02, "rate_unit": "second"}, "$0.02/second"),
+])
+def test_format_alternative_price(cost, label):
+    from treg.mcp import _format_alternative_price
+
+    assert _format_alternative_price(cost) == label
+
+
+_FAILING_CATALOG_ENDPOINT = "tomba.people.email.find"
+_PROVIDER_FAILURE_BODY = {"error": "provider unavailable"}
+
+
+@pytest.fixture
+async def catalog_provider_failure(clients, monkeypatch):
+    from types import SimpleNamespace
+
+    import httpx
+
+    from treg import analytics
+    from treg.config import get_settings
+    from treg.domain import money
+    from treg.infra.db import session_maker
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "routed_discovery", "off")
+    monkeypatch.setattr(settings, "platform_providers", "tomba,hunter,anymailfinder")
+    for provider in ("tomba", "tomba_secret", "hunter", "anymailfinder"):
+        monkeypatch.setattr(settings, f"platform_key_{provider}", "test-key")
+    token = clients.headers["X-Treg-Token"]
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        await money.grant(db, org_id, amount_micro=1_000_000, kind="promotional")
+        await db.commit()
+
+    events = []
+    seen = []
+
+    def capture(_distinct_id, event, props, *, groups=None):
+        if event == "mcp_alternatives_suggested":
+            events.append(props)
+
+    monkeypatch.setattr(analytics, "enabled", lambda: True)
+    monkeypatch.setattr(analytics, "capture", capture)
+
+    async def call(headers=None, *, endpoint_id=_FAILING_CATALOG_ENDPOINT, query=None, directory=False,
+                   status=503, body=None, response_headers=None):
+        def upstream(request):
+            seen.append(request)
+            payload = _PROVIDER_FAILURE_BODY if body is None else body
+            return httpx.Response(
+                status, headers={"Content-Type": "application/json", **(response_headers or {})},
+                stream=httpx.ByteStream(json.dumps(payload).encode()),
+            )
+
+        args = {
+            "endpoint_id": endpoint_id,
+            "query": {"domain": "example.com", "full_name": "Example Person"} if query is None else query,
+        }
+        async with AsyncClient(transport=httpx.MockTransport(upstream)) as upstream_client:
+            with monkeypatch.context() as patch:
+                patch.setattr(app.state, "http", upstream_client)
+                if directory:
+                    from test_mcp_directory import _call_tool as directory_call_tool, paired_mcp_session
+
+                    async with paired_mcp_session() as client:
+                        return await directory_call_tool(client, "catalog_call_read", args, token)
+                async with mcp_session(clients) as client:
+                    client.headers.update(headers or {})
+                    return await _call_tool(client, "call", args, token)
+
+    return SimpleNamespace(call=call, org_id=org_id, seen=seen, events=events, settings=settings)
+
+
+@pytest.mark.parametrize("exhausted", [False, True], ids=["available", "exhausted"])
+async def test_mcp_catalog_provider_failure_suggests_only_available_providers(catalog_provider_failure, exhausted):
+    from datetime import timedelta
+
+    from treg import ratestore
+    from treg.domain.capacity.policy import LatestState
+    from treg.domain.capacity.sweep import STATE_NS, state_key
+    from treg.domain.capacity.view import view as capacity_view
+    from treg.infra.db import session_maker
+    from treg.timeutil import utcnow_naive
+
+    case = catalog_provider_failure
+    if exhausted:
+        now = utcnow_naive()
+        state = LatestState(provider="hunter", remaining=0, unit="credit", observed_at=now,
+                            confidence="observed", exhausted_until=now + timedelta(minutes=5), health="exhausted")
+        async with session_maker() as db:
+            await ratestore.kv_put(db, STATE_NS, state_key("hunter"), state.to_json(), ttl_s=300)
+            await db.commit()
+        await capacity_view.load(force=True)
+        assert capacity_view.is_exhausted("hunter", "hunter.people.email.find")
+
+    result = await case.call()
+    assert len(case.seen) == 1
+    assert result["status"] == 503
+    assert result["whose_error"] == "provider"
+    assert result["body"] == _PROVIDER_FAILURE_BODY
+    assert result["call_id"]
+    assert result["cost_usd"] == 0
+    assert "nothing was charged" in result["suggestion"]
+    assert "anymailfinder.people.email.find" in result["suggestion"]
+    assert ("hunter.people.email.find" in result["suggestion"]) is not exhausted
+    [event] = case.events
+    assert event["endpoint_id"] == _FAILING_CATALOG_ENDPOINT
+    assert event["capability"] == "people.email.find"
+    assert event["status_code"] == 503
+    expected = {"anymailfinder.people.email.find"}
+    if not exhausted:
+        expected.add("hunter.people.email.find")
+    assert set(event["suggested_ids"]) == expected
+    assert event["suggested_count"] == len(expected)
+
+
+@pytest.mark.parametrize("session", ["own-tool", "capability-pin", "public-demo", "end-user"])
+async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clients, catalog_provider_failure, session):
+    from treg.infra.db import session_maker
+    from treg.models import CapabilityPin, EndUser, Org
+
+    case = catalog_provider_failure
+    headers = {}
+    if session == "own-tool":
+        response = await clients.post("/tools", json={"name": _FAILING_CATALOG_ENDPOINT, "base_url": "http://upstream"})
+        assert response.status_code == 200, response.text
+    elif session == "public-demo":
+        response = await clients.post("/secrets", json={"name": "tomba", "value": "test-team-key"})
+        assert response.status_code == 200, response.text
+
+    async with session_maker() as db:
+        org = await db.get(Org, case.org_id)
+        if session == "capability-pin":
+            db.add(CapabilityPin(org_id=org.id, capability="people.email.find", provider="tomba"))
+        elif session == "public-demo":
+            org.public_demo = True
+        elif session == "end-user":
+            org.end_users_enabled = True
+            db.add(EndUser(org_id=org.id, external_id="example-user"))
+            headers["X-Treg-End-User"] = "example-user"
+        await db.commit()
+
+    result = await case.call(headers)
+    [request] = case.seen
+    assert (request.url.host == "upstream") is (session == "own-tool")
+    assert result["status"] == 503
+    assert result["whose_error"] == "provider"
+    assert result["body"] == _PROVIDER_FAILURE_BODY
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert case.events == []
+
+
+@pytest.mark.parametrize("lost_receipt", [False, True], ids=["confirmed", "commit-receipt-lost"])
+async def test_mcp_provider_424_charge_wording_follows_settlement(catalog_provider_failure, monkeypatch, lost_receipt):
+    from treg.domain import money
+    from treg.infra.db import session_maker
+
+    case = catalog_provider_failure
+    monkeypatch.setattr(case.settings, "platform_providers", "harvestapi,scrapecreators")
+    monkeypatch.setattr(case.settings, "platform_key_harvestapi", "test-key")
+    monkeypatch.setattr(case.settings, "platform_key_scrapecreators", "test-key")
+
+    if lost_receipt:
+        settle = money.settle_in_transaction
+
+        async def lose_receipt(db, *args, **kwargs):
+            charged = await settle(db, *args, **kwargs)
+            commit = db.commit
+
+            async def commit_without_receipt():
+                await commit()
+                raise ConnectionError("settlement commit receipt lost")
+
+            monkeypatch.setattr(db, "commit", commit_without_receipt)
+            return charged
+
+        monkeypatch.setattr(money, "settle_in_transaction", lose_receipt)
+
+    async with session_maker() as db:
+        before = await money.balance_of(db, case.org_id)
+
+    body = {"error": "dependency failed", "cost": 0.00125}
+    result = await case.call(endpoint_id="harvestapi.linkedin.user.profile",
+                             query={"publicIdentifier": "example"}, status=424, body=body)
+
+    async with session_maker() as db:
+        charged = before - await money.balance_of(db, case.org_id)
+    assert charged == money.with_margin(1250)
+    assert len(case.seen) == 1
+    assert result["status"] == 424
+    assert result["whose_error"] == "provider"
+    assert result["body"] == body
+    assert result["cost_usd"] == (0 if lost_receipt else charged / 1_000_000)
+    assert "scrapecreators.linkedin.user.profile" in result["suggestion"]
+    assert "nothing was charged" not in result["suggestion"]
+
+
+async def test_mcp_provider_failure_does_not_call_a_zero_reservation_uncharged(catalog_provider_failure, monkeypatch):
+    from treg.application.call import service
+
+    set_header = service._set_response_header
+
+    def with_zero_reservation(response, name, value=None):
+        return set_header(response, name, "0" if name == "X-Treg-Reserved-Micro" else value)
+
+    monkeypatch.setattr(service, "_set_response_header", with_zero_reservation)
+    result = await catalog_provider_failure.call()
+    assert result["status"] == 503
+    assert result["reserved_usd"] == 0
+    assert "cost_usd" not in result
+    assert "nothing was charged" not in result["suggestion"]
+
+
+async def test_mcp_provider_failure_excludes_alternatives_indexed_under_a_secondary_capability(
+    catalog_provider_failure, monkeypatch,
+):
+    from treg.infra.db import session_maker
+    from treg.models import CapabilityPin
+
+    case = catalog_provider_failure
+    monkeypatch.setattr(case.settings, "platform_providers", "apollo,harvestapi,hunter")
+    monkeypatch.setattr(case.settings, "platform_key_apollo", "test-key")
+    monkeypatch.setattr(case.settings, "platform_key_harvestapi", "test-key")
+    async with session_maker() as db:
+        db.add(CapabilityPin(org_id=case.org_id, capability="linkedin.user.profile", provider="scrapecreators"))
+        await db.commit()
+
+    result = await case.call(endpoint_id="apollo.people.enrich", query={"email": "person@example.com"})
+    assert len(case.seen) == 1
+    assert result["status"] == 503
+    assert "hunter." in result["suggestion"]
+    assert "harvestapi.linkedin.user.profile" not in result["suggestion"]
+    [event] = case.events
+    assert event["suggested_count"] == 1
+    assert event["suggested_ids"][0].startswith("hunter.")
+
+
+async def test_mcp_failed_poll_does_not_suggest_a_new_search(catalog_provider_failure, monkeypatch):
+    from treg.infra.db import session_maker
+    from treg.models import AsyncResourceRecord
+
+    case = catalog_provider_failure
+    endpoint_id = "enrow.people.email.find.get"
+    monkeypatch.setattr(case.settings, "platform_providers", "enrow,hunter")
+    monkeypatch.setattr(case.settings, "platform_key_enrow", "test-key")
+    async with session_maker() as db:
+        db.add(AsyncResourceRecord(org_id=case.org_id, provider="enrow", resource_kind=f"poll:{endpoint_id}",
+                                   resource_id="test-search", source_call_id="test-submission"))
+        await db.commit()
+
+    result = await case.call(endpoint_id=endpoint_id, query={"id": "test-search"})
+    [request] = case.seen
+    assert request.method == "GET"
+    assert request.url.params["id"] == "test-search"
+    assert result["status"] == 503
+    assert result["whose_error"] == "provider"
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert case.events == []
+
+
+async def test_mcp_provider_failure_excludes_alternatives_shadowed_by_team_tools(clients, catalog_provider_failure):
+    case = catalog_provider_failure
+    shadowed = "hunter.people.email.find"
+    response = await clients.post("/tools", json={"name": shadowed, "base_url": "http://upstream"})
+    assert response.status_code == 200, response.text
+
+    result = await case.call()
+    assert result["status"] == 503
+    assert shadowed not in result["suggestion"]
+    assert "anymailfinder.people.email.find" in result["suggestion"]
+    [event] = case.events
+    assert event["suggested_ids"] == ["anymailfinder.people.email.find"]
+
+
+@pytest.mark.parametrize(("account", "available"), [
+    ("missing-pair", False), ("primary-pair", True), ("backup-missing-pair", False), ("backup-pair", True),
+])
+async def test_mcp_provider_failure_requires_a_complete_paired_account(
+    catalog_provider_failure, monkeypatch, account, available,
+):
+    case = catalog_provider_failure
+    monkeypatch.setattr(case.settings, "platform_providers", "hunter,tomba")
+    monkeypatch.setattr(case.settings, "platform_key_tomba_secret", "test-pair" if account == "primary-pair" else "")
+    backup = {"platform_key_tomba": "test-backup-key"}
+    if account == "backup-pair":
+        backup["platform_key_tomba_secret"] = "test-backup-pair"
+    accounts = {"tomba": {"backup": backup}} if account.startswith("backup") else {}
+    monkeypatch.setattr(case.settings, "platform_accounts", json.dumps(accounts))
+
+    result = await case.call(endpoint_id="hunter.people.email.find")
+    assert len(case.seen) == 1
+    assert result["status"] == 503
+    if available:
+        assert "tomba." in result["suggestion"]
+        [event] = case.events
+        assert event["suggested_ids"][0].startswith("tomba.")
+    else:
+        assert "suggestion" not in result
+        assert case.events == []
+
+
+@pytest.mark.parametrize("directory", [False, True], ids=["team", "directory"])
+async def test_mcp_call_distinguishes_pool_saturation_from_provider_failure(
+    catalog_provider_failure, monkeypatch, directory,
+):
+    from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+    from treg.application.call import service
+
+    async def no_pool_slot(*args, **kwargs):
+        raise PoolTimeoutError("database pool timed out")
+
+    case = catalog_provider_failure
+    monkeypatch.setattr(service, "resolve_marketplace_target", no_pool_slot)
+    result = await case.call(directory=directory)
+    assert result["status"] == 503
+    assert result["whose_error"] == ("provider" if directory else "treg")
+    assert result["body"]["treg_saturated"] is True
+    assert result["retry_after"] == "2"
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert case.seen == case.events == []
+
+
+async def test_mcp_team_tool_preserves_downstream_treg_saturation(clients, catalog_provider_failure):
+    case = catalog_provider_failure
+    response = await clients.post("/tools", json={"name": _FAILING_CATALOG_ENDPOINT, "base_url": "http://upstream"})
+    assert response.status_code == 200, response.text
+
+    body = {"treg_saturated": True}
+    result = await case.call(body=body, response_headers={"Retry-After": "2"})
+    [request] = case.seen
+    assert request.url.host == "upstream"
+    assert result["status"] == 503
+    assert result["whose_error"] == "provider"
+    assert result["body"] == body
+    assert result["retry_after"] == "2"
+    assert result["call_id"]
+    assert "suggestion" not in result
+    assert case.events == []
+
+
+@pytest.mark.parametrize("kind", ["review", "mark", "feedback"])
+async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch, kind):
+    from treg import analytics, hints
+    from treg.application.call import service as call_service
+    from treg.config import get_settings
+
+    from test_marketplace_call import _fake_relay
+    from test_mcp_directory import _call_tool, paired_mcp_session
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "SYNTHETIC-TOMBA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA_SECRET", "SYNTHETIC-TOMBA-SECRET")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tomba")
+    get_settings.cache_clear()
+    events = []
+    monkeypatch.setattr(analytics, "capture", lambda *args, **kw: events.append((args, kw)))
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data":{"email":null}}'))
+    try:
+        monkeypatch.setattr(hints, "sampled", lambda candidate, _ref: candidate == kind)
+
+        args = {
+            "endpoint_id": "tomba.people.email.find",
+            "params": {"full_name": "Example Person", "domain": "example.com"},
+            "idempotency_key": f"empty-invite-{kind}",
+        }
+        async with paired_mcp_session() as client:
+            result = await _call_tool(client, "call", args, clients.headers["X-Treg-Token"], path="/mcp/")
+
+        empty_prefix = "The provider returned no match. cost_usd shows what was billed."
+        assert result["status"] == 200, result
+        assert result["result_state"] == "empty"
+        assert result["routed_tool"] == "treg.people.email.find"
+        assert "try other providers automatically" in result["suggestion"]
+        assert result["hint"].startswith(empty_prefix)
+
+        if kind == "review":
+            assert result["hint"] == f"{empty_prefix} {hints.review_hint(result['call_id'])}"
+        elif kind == "mark":
+            assert result["hint"] == f"{empty_prefix} {hints.mark_hint(result['call_id'])[1]}"
+        elif kind == "feedback":
+            assert result["hint"] == f"{empty_prefix} {hints.HINT}"
+
+        attached = [a[2] for a, _ in events if a[1] == "hint_attached"]
+        assert len(attached) == 1
+        assert attached[0]["kind"] == kind
+        assert attached[0]["call_id"] == result["call_id"]
+    finally:
+        get_settings.cache_clear()
 
 
 async def test_team_call_tools_expose_result_state_in_output_schema():
@@ -2132,3 +2873,468 @@ async def test_team_call_tools_expose_result_state_in_output_schema():
     tools = {t.name: t for t in await mcp.mcp.list_tools()}
     for name in ("call", "call_media"):
         assert tools[name].output_schema["properties"]["result_state"]["anyOf"][0]["const"] == "empty"
+        assert "reserved_usd" in tools[name].output_schema["properties"]
+    assert tools["call"].output_schema["properties"]["call_template"]["anyOf"] == [
+        {"type": "string"}, {"type": "null"},
+    ]
+    assert "call_template" not in tools["call_media"].output_schema["properties"]
+    directory_tools = {t.name: t for t in await mcp.directory_mcp.list_tools()}
+    for name in ("catalog_call_read", "catalog_call_write"):
+        assert "reserved_usd" not in directory_tools[name].output_schema["properties"]
+
+
+def test_body_falls_back_to_text_on_deeply_nested_json_recursion_error():
+    import httpx
+
+    from treg import mcp
+
+    deep = ("[" * 10_000) + "1" + ("]" * 10_000)
+    response = httpx.Response(200, text=deep, headers={"content-type": "application/json"})
+    assert mcp._body(response) == deep
+
+
+async def _record_mcp_result(clients, monkeypatch, source: str | bytes, *, status: int = 200,
+                             media_type: bytes | None = None) -> str:
+    from test_archive import EP
+    from tests.test_marketplace_call import _fake_relay
+    from treg import archive, audit
+    from treg.api import call_service
+
+    relay = _fake_relay(status, source.encode() if isinstance(source, str) else source)
+
+    async def reply(*args, **kwargs):
+        response = await relay(*args, **kwargs)
+        if media_type is not None:
+            response.raw_headers = ((b"content-type", media_type),)
+        return response
+
+    monkeypatch.setattr(call_service, "relay", reply)
+    response = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert response.status_code == status
+    await archive.drain()
+    await audit.drain()
+    return response.headers["X-Treg-Call-Id"]
+
+
+@pytest.fixture
+def archive_page_reads(monkeypatch):
+    pages = []
+    get = AsyncClient.get
+
+    async def record(client, url, **kwargs):
+        if str(url).startswith("/calls/") and str(url).endswith("/result"):
+            pages.append(kwargs.get("params"))
+        return await get(client, url, **kwargs)
+
+    monkeypatch.setattr(AsyncClient, "get", record)
+    return pages
+
+
+async def test_call_result_outlines_only_the_first_raw_page_and_tracks_aggregate_use(
+        clients, shadow, monkeypatch, posthog_events, archive_page_reads):
+    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.mcp import _SMALL_CLIENT_OUTLINE_MIN_CHARS
+
+    rows = [{"name": "Lin", "markdown": "漢" * 300, "private_field": "private_value"} for _ in range(1_000)]
+    source = json.dumps({"items": rows}, ensure_ascii=False)
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        first = await _call_tool(client, "call_result", {
+            "call_id": call_id, "max_chars": _SMALL_CLIENT_OUTLINE_MIN_CHARS,
+        }, token)
+        start = first["page"]["next_offset"]
+        later = await _call_tool(client, "call_result", {"call_id": call_id, "offset": start, "max_chars": 20}, token)
+        narrow = await _call_tool(client, "call_result", {
+            "call_id": call_id, "fields": ["items[].private_field"], "max_items": 1,
+        }, token)
+    assert list(first)[:4] == ["team", "page", "outline", "result"]
+    assert first["result"]["response"]["body_text"] == source[:start]
+    assert start == _SMALL_CLIENT_OUTLINE_MIN_CHARS and "fields and max_items" in first["page"]["note"]
+    assert first["outline"]["root_keys"] == 1
+    markdown = next(item for item in first["outline"]["entries"] if item["path"] == "items[].markdown")
+    assert markdown["bytes"] == 1_000 * (300 * 3 + 2)
+    assert not later.get("outline") and later["result"]["request"] is None
+    assert later["result"]["response"]["body_text"] == source[start:start + 20]
+    assert json.loads(narrow["result"]["response"]["body_text"]) == {
+        "items": [{"private_field": "private_value"}],
+    }
+    assert archive_page_reads == [
+        {"offset": 0, "limit": _SMALL_CLIENT_OUTLINE_MIN_CHARS},
+        {"offset": 0, "limit": RESULT_PAGE_MAX_CHARS},
+        {"offset": start, "limit": 20},
+        {"offset": 0, "limit": RESULT_PAGE_MAX_CHARS},
+    ]
+    events = [e["properties"] for e in await posthog_events("mcp_call_result_called")]
+    keys = ("projected", "has_outline", "fields_count", "max_items")
+    assert [tuple(event[key] for key in keys) for event in events] == [
+        (False, True, 0, None), (False, False, 0, None), (True, False, 1, 1),
+    ]
+    encoded = json.dumps(events)
+    assert all(word not in encoded for word in (call_id, "call_id", "private_field", "private_value"))
+
+
+async def test_call_result_projects_fields_limits_arrays_and_pages_the_same_projection(clients, shadow, monkeypatch):
+    value = {"title": None, "items": [
+        {"name": "林", "tags": ["a", "b", "c"], "large": "extra"},
+        {"name": "Ada", "tags": ["d", "e", "f"]},
+        {"late": 3},
+    ]}
+    source = json.dumps(value, ensure_ascii=False)
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        async def read(**args):
+            return await _call_tool(client, "call_result", {"call_id": call_id, **args}, token)
+
+        whole = await read(fields=[])
+        assert whole["result"]["response"]["body_text"] == source
+        assert not whole.get("outline")
+        selected = await read(fields=["title", "items[].late"])
+        assert json.loads(selected["result"]["response"]["body_text"]) == {"title": None, "items": [{"late": 3}]}
+        limited = await read(max_items=1)
+        assert json.loads(limited["result"]["response"]["body_text"]) == {
+            "title": None, "items": [{"name": "林", "tags": ["a"], "large": "extra"}],
+        }
+
+        args = {"fields": ["items[].tags[]", "title", "items[].name", "items[].late"], "max_items": 2.0}
+        projected = {"title": None, "items": [{"name": "林", "tags": ["a", "b"]}, {"name": "Ada", "tags": ["d", "e"]}]}
+        expected = json.dumps(projected, separators=(",", ":"), ensure_ascii=False)
+        for offset in range(0, len(expected), 15):
+            out = await read(**args, offset=offset, max_chars=15)
+            page, response = out["page"], out["result"]["response"]
+            assert response["body_text"] == expected[offset:offset + 15]
+            assert (out["result"]["request"] is None) is (offset > 0)
+            assert page["offset"] == response["offset"] == offset
+            assert page["total_chars"] == response["total_chars"] == len(expected)
+            assert page["next_offset"] == response["next_offset"] == (
+                offset + 15 if offset + 15 < len(expected) else None)
+            assert page["missing_fields"] == ["items[].late"]
+            assert page["truncated_arrays"] == [
+                {"path": "items", "shown": 2, "total": 3},
+                {"path": "items[].tags", "shown": 4, "total": 6},
+            ]
+            if page["next_offset"] is not None:
+                assert "same fields and max_items" in page["note"]
+        skipped = await read(fields=["items[].late"], max_items=2)
+        assert skipped["page"]["missing_fields"] == ["items[].late"]
+        assert skipped["page"]["truncated_arrays"] == [{"path": "items", "shown": 0, "total": 3}]
+    http = (await clients.get(f"/calls/{call_id}/result", headers={"X-Treg-Token": token})).json()
+    assert http["response"]["body_text"] == source and "next_offset" not in http["response"]
+
+
+async def test_call_result_projects_quoted_paths_and_exact_numbers(clients, shadow, monkeypatch):
+    source = '{"market_caps":[[123456789012345.6789,1.00e-8]],"@graph":[{"og:title":"展览","extra":true}],'
+    source += '"data.v1":-0,"名称":"示例","unused":0}'
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {
+            "call_id": call_id, "fields": ['["名称"]', '["data.v1"]', '["@graph"][]["og:title"]', "market_caps[][]"],
+        }, token)
+    assert out["result"]["response"]["body_text"] == (
+        '{"market_caps":[[123456789012345.6789,1.00e-8]],"@graph":[{"og:title":"展览"}],"data.v1":-0,"名称":"示例"}')
+
+
+@pytest.mark.parametrize(("source", "reason"), [
+    ("<html>answer</html>", "Stored response is not JSON"),
+    ("{malformed", "Stored response is not JSON"),
+    ("[" * 1_000 + "]" * 1_000, "JSON nesting is too deep"),
+    ('{"value":1e400}', "JSON number is not finite"),
+    ('{"value":NaN}', "JSON number is not finite"),
+    ('{"value":Infinity}', "JSON number is not finite"),
+])
+async def test_call_result_projection_requires_bounded_json(clients, shadow, monkeypatch, source, reason):
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {"call_id": call_id, "max_items": 1}, token)
+        raw = await _call_tool(client, "call_result", {"call_id": call_id, "max_chars": 10}, token)
+    assert out == {"error": "fields_need_json",
+                   "detail": f"{reason}; omit fields and max_items and read with offset and max_chars."}
+    assert raw["result"]["response"]["body_text"] == source[:10] and not raw.get("outline")
+
+
+async def test_call_result_does_not_project_a_partial_archive_read(clients, shadow, monkeypatch, archive_page_reads):
+    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.mcp import MCP_RESULT_PAGE_CHARS
+    from treg.config import get_settings
+
+    source = json.dumps({"text": "x" * RESULT_PAGE_MAX_CHARS})
+    monkeypatch.setattr(get_settings(), "archive_max_body_bytes", len(source))
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        projected = await _call_tool(client, "call_result", {"call_id": call_id, "fields": ["text"]}, token)
+        raw = await _call_tool(client, "call_result", {"call_id": call_id}, token)
+    assert projected["error"] == "fields_need_json" and "size limit" in projected["detail"]
+    assert raw["page"]["total_chars"] == len(source) and raw["page"]["next_offset"] == MCP_RESULT_PAGE_CHARS
+    assert raw["result"]["response"]["body_text"] == source[:MCP_RESULT_PAGE_CHARS] and not raw.get("outline")
+    assert archive_page_reads == [
+        {"offset": 0, "limit": RESULT_PAGE_MAX_CHARS}, {"offset": 0, "limit": MCP_RESULT_PAGE_CHARS},
+    ]
+
+
+@pytest.mark.parametrize(("source", "media_type", "limit"), [
+    ("a: value\n" * 5_000, b"application/yaml", 1),
+    ("a: value\n" * 5_000, b"application/yaml", 40_000),
+    ('{"name":"single page"}', b"application/json", 40_000),
+])
+async def test_call_result_only_reads_the_requested_page(clients, shadow, monkeypatch, archive_page_reads,
+                                                         source, media_type, limit):
+    call_id = await _record_mcp_result(clients, monkeypatch, source, media_type=media_type)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {"call_id": call_id, "max_chars": limit}, token)
+    assert out["result"]["response"]["body_text"] == source[:limit]
+    assert "outline" not in out
+    assert archive_page_reads == [{"offset": 0, "limit": limit}]
+
+
+async def test_call_result_still_pages_high_cardinality_json(clients, shadow, monkeypatch):
+    from treg.mcp import MCP_RESULT_PAGE_CHARS
+
+    source = json.dumps({f"key{i}": i for i in range(4_097)})
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {"call_id": call_id}, token)
+    assert out["result"]["response"]["body_text"] == source[:MCP_RESULT_PAGE_CHARS]
+    assert out["page"]["next_offset"] == MCP_RESULT_PAGE_CHARS and "outline" not in out
+
+
+async def test_call_result_offloads_medium_json_projection_and_outline(clients, shadow, monkeypatch):
+    from threading import get_ident
+
+    from treg import mcp
+
+    source = json.dumps({"text": "x" * 70_000})
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    main_thread = get_ident()
+    threads = {}
+    outline, project = mcp._outline_result_text, mcp._project_result_text
+
+    def track_outline(text):
+        threads["outline"] = get_ident()
+        return outline(text)
+
+    def track_project(text, fields, max_items):
+        threads["project"] = get_ident()
+        return project(text, fields, max_items)
+
+    monkeypatch.setattr(mcp, "_outline_result_text", track_outline)
+    monkeypatch.setattr(mcp, "_project_result_text", track_project)
+    async with mcp_session(clients) as client:
+        assert (await _call_tool(client, "call_result", {"call_id": call_id}, token))["outline"]["entries"]
+        assert (await _call_tool(client, "call_result", {
+            "call_id": call_id, "fields": ["text"],
+        }, token))["result"]["response"]["body_text"]
+    assert threads.keys() == {"outline", "project"} and main_thread not in threads.values()
+
+
+async def test_call_result_does_not_assume_the_receipt_is_a_dict(clients, monkeypatch):
+    from httpx import Response
+
+    get = AsyncClient.get
+
+    async def read(client, url, **kwargs):
+        if str(url).startswith("/calls/") and str(url).endswith("/result"):
+            return Response(200, json=["receipt"])
+        return await get(client, url, **kwargs)
+
+    monkeypatch.setattr(AsyncClient, "get", read)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {"call_id": "receipt", "max_items": 1}, token)
+    assert out == {"error": "could not read the call", "detail": ["receipt"]}
+
+
+@pytest.mark.parametrize("mode", ["failed", "expired", "hash-only"])
+async def test_call_result_projecting_unavailable_body_keeps_archive_receipt(clients, shadow, monkeypatch, mode):
+    from treg import archive
+    from treg.config import get_settings
+
+    if mode == "hash-only":
+        monkeypatch.setattr(get_settings(), "archive_max_body_bytes", 4)
+    call_id = await _record_mcp_result(clients, monkeypatch, '{"title": "stored"}',
+                                       status=500 if mode == "failed" else 200)
+    if mode == "expired":
+        async def expired(*args, **kwargs):
+            return None
+
+        monkeypatch.setattr(archive, "resolve_result", expired)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        plain = await _call_tool(client, "call_result", {"call_id": call_id}, token)
+        projected = await _call_tool(client, "call_result", {
+            "call_id": call_id, "fields": ["title"], "max_items": 2, "offset": 3,
+        }, token)
+    assert plain == projected
+    assert not plain["result"]["stored"] and plain["page"] is None
+    assert (mode if mode != "failed" else "not stored") in plain["result"]["note"]
+
+
+async def test_call_result_validates_projection_before_fetching(clients, posthog_events):
+    token = clients.headers["X-Treg-Token"]
+    cases = [
+        ({"fields": []}, "fields and max_items require call_id"),
+        ({"max_items": 1}, "fields and max_items require call_id"),
+        ({"call_id": "missing-call", "fields": ["items..name"]}, "dot-separated"),
+        ({"call_id": "missing-call", "fields": ["name"] * 21}, "up to 20"),
+        ({"call_id": "missing-call", "max_items": 0}, "1 to 500"),
+        ({"call_id": "missing-call", "max_items": 501}, "1 to 500"),
+    ]
+    async with mcp_session(clients) as client:
+        for args, error in cases:
+            out = await _call_tool(client, "call_result", args, token)
+            assert error in out["error"]
+        for wrong_type in (True, 2.5, "2"):
+            invalid_type = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": "missing-call", "max_items": wrong_type,
+            }}, token)
+            assert invalid_type.json()["result"]["isError"] is True
+    events = await posthog_events("mcp_call_result_called")
+    assert [event["properties"]["outcome"] for event in events] == ["invalid_params"] * len(cases)
+    assert events[-2]["properties"]["max_items"] is None
+    assert events[-1]["properties"]["max_items"] is None
+
+
+async def test_call_result_wire_budget_keeps_outline_and_projection_metadata(clients, shadow, monkeypatch):
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES, MCP_RESULT_PAGE_CHARS
+
+    source = json.dumps({"rows": [{"text": '\\"' * 35_000}, {"other": 1}]}, separators=(",", ":"))
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        client.headers["User-Agent"] = "Claude-User"
+        for args in ({}, {"fields": ["rows[].text", "absent"], "max_items": 1}):
+            raw = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": call_id, **args,
+            }}, token)
+            rpc = raw.json()
+            out = mcp_text_result("call_result", rpc)
+            assert len(json.dumps(rpc["result"], ensure_ascii=False, separators=(",", ":")).encode()) <= (
+                _CHAT_RESULT_ENVELOPE_BYTES)
+            size = len(out["result"]["response"]["body_text"])
+            assert 0 < size < MCP_RESULT_PAGE_CHARS
+            assert out["page"]["next_offset"] == size == out["result"]["response"]["next_offset"]
+            if args:
+                assert out["page"]["missing_fields"] == ["absent"]
+                assert out["page"]["truncated_arrays"] == [{"path": "rows", "shown": 1, "total": 2}]
+                assert "same fields and max_items" in out["page"]["note"]
+            else:
+                assert out["outline"]["root_type"] == "object"
+                assert "Use the outline" in out["page"]["note"]
+
+
+def test_call_result_fit_drops_outline_when_empty_body_still_exceeds_budget():
+    from treg import mcp
+
+    response = {"body_text": "x" * 300, "offset": 0, "total_chars": 500, "next_offset": 300}
+    result = {"response": response, "request": None}
+    out = {"page": mcp._result_page(result, "call-id", has_outline=True),
+           "outline": {"entries": [{"path": "x" * 650}]}, "result": result}
+    mcp._fit_result_page(out, "call-id", 1_200)
+    assert mcp._call_result_wire_bytes(out) <= 1_200
+    assert "outline" not in out and "Use the outline" not in out["page"]["note"]
+    assert 0 < len(response["body_text"]) == out["page"]["next_offset"]
+
+
+async def test_call_result_projection_schema_is_team_only():
+    from treg import mcp
+
+    team = {t.name: t for t in await mcp.mcp.list_tools()}
+    directory = {t.name: t for t in await mcp.directory_mcp.list_tools()}
+    assert {"fields", "max_items"} <= team["call_result"].input_schema["properties"].keys()
+    assert team["call_result"].input_schema["properties"]["max_items"]["anyOf"] == [
+        {"type": "integer"}, {"type": "null"},
+    ]
+    assert "outline" in team["call_result"].output_schema["properties"]
+    assert "call_result" not in directory
+
+
+@pytest.mark.parametrize(("headers", "client_name", "expected"), [
+    ({"User-Agent": "Claude-User"}, "", True),
+    ({"User-Agent": "Claude-User/1.0"}, "", True),
+    ({"User-Agent": "openai-mcp/1.0.0"}, "", True),
+    ({"Origin": "https://claude.ai"}, "", True),
+    ({}, "claude-ai", True),
+    ({"User-Agent": "claude-code/2.1.330"}, "claude-code", False),
+    ({"User-Agent": "Cursor"}, "cursor", False),
+    ({"User-Agent": "codex-mcp-client/0.160.1"}, "", False),
+    ({}, "", False),
+])
+def test_is_hosted_chat_client_matches_bare_claude_user_and_chat_connectors(headers, client_name, expected):
+    from treg import mcp
+
+    assert mcp._is_hosted_chat_client(headers, client_name) is expected
+
+
+def test_fit_recent_calls_trims_oldest_entries_to_fit_envelope_budget():
+    from treg import mcp
+
+    out = {
+        "team": "example",
+        "calls": [
+            {"call_id": f"c{i}", "endpoint_id": "crawl4ai.web.scrape", "async_task": {"note": "x" * 25_000}}
+            for i in range(10)
+        ],
+    }
+    assert mcp._call_result_wire_bytes(out) > mcp._CHAT_RESULT_ENVELOPE_BYTES
+    mcp._fit_recent_calls(out, mcp._CHAT_RESULT_ENVELOPE_BYTES)
+    assert mcp._call_result_wire_bytes(out) <= mcp._CHAT_RESULT_ENVELOPE_BYTES
+    assert 0 < len(out["calls"]) < 10
+    assert out["calls"][0]["call_id"] == "c0"
+    assert "pass a smaller limit" in out["detail"]
+
+
+def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scopes_to_team_surface():
+    import httpx
+
+    from treg import mcp
+
+    routed_with_incurred = httpx.Response(202, headers={
+        "X-Treg-Route-Outcome": "pending",
+        "X-Treg-Cost-Micro": "500",
+        "X-Treg-Reserved-Micro": "2500",
+    })
+    out: dict = {}
+    mcp._apply_charge_receipt(out, routed_with_incurred, surface=mcp._TEAM_SURFACE)
+    assert out == {"cost_usd": 0.0005, "reserved_usd": 0.0025}
+
+    v2_out: dict = {}
+    mcp._apply_charge_receipt(v2_out, routed_with_incurred, surface=mcp._DIRECTORY_SURFACE)
+    assert v2_out == {"cost_usd": 0.0005}
+
+
+async def test_call_idempotency_key_does_not_mutate_client_headers(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    import httpx
+
+    from treg import mcp
+
+    seen_headers: list[dict] = []
+    client_headers: dict[str, str] = {}
+
+    class Client:
+        headers = client_headers
+
+        async def request(self, _method, _url, **kwargs):
+            seen_headers.append(dict(kwargs.get("headers") or {}))
+            return httpx.Response(200, json={"ok": True})
+
+    @asynccontextmanager
+    async def api(_token, **_kwargs):
+        yield Client()
+
+    async def org(_client):
+        return 1, "example", None
+
+    monkeypatch.setattr(mcp, "_api", api)
+    monkeypatch.setattr(mcp, "_resolve_org", org)
+    ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
+    await mcp.call("tomba.people.email.find", params={"domain": "example.com"}, idempotency_key="k1", ctx=ctx)
+    assert "Idempotency-Key" not in client_headers
+    assert seen_headers[0]["Idempotency-Key"] == "k1"
