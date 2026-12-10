@@ -4821,13 +4821,13 @@ SELTZ = OAuthProvider(
     ),
     setup_note=(
         "Connecting reads the monitor list. The pricing page does not charge that read. "
-        "Search, Answer, Fetch and Agent spend the published USD rates."
+        "Search and Fetch spend the published USD rates."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="SEO",
-    summary="Search the web, news, people, companies and filings, fetch pages, and get cited answers.",
+    summary="Search the web, news, people, companies and filings, and fetch pages.",
     base_url="https://api.seltz.ai",
     docs_url="https://docs.seltz.ai?utm_source=treg&utm_medium=integration&utm_campaign=marketplace",
     # No priced account route. A garbage key on this list is 401 UNAUTHENTICATED.

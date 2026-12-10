@@ -23,10 +23,7 @@ def test_seltz_endpoints_are_platform_priced():
         "seltz.companies.search",
         "seltz.wikipedia.search",
         "seltz.stocks.filings.search",
-        "seltz.web.answer",
         "seltz.web.fetch",
-        "seltz.web.research",
-        "seltz.web.research.status",
     }
     for endpoint in rows:
         assert catalog.platform_eligible(endpoint), endpoint["id"]
