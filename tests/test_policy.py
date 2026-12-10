@@ -347,11 +347,18 @@ async def test_an_extension_can_defer_credit_past_a_shared_count(clients, monkey
     assert funded == [1, 1, 0]
 
 
-SPONSORED = policy.SponsorContext(
+SPONSORED = policy.CallAdmissionContext(
     org_id=2, user_id=1, caller_email="w@agents.treg.local", owner_email="a@gmail.com",
     org_has_paid=False, org_created_at=None, api_key_id=None, endpoint_id="p.search",
-    provider="p", platform="search", estimate_micro=1_000, client_ip="203.0.113.7", client_asn="64500",
+    provider="p", platform="search", funding="sponsored", estimate_micro=1_000,
+    client_ip="203.0.113.7", client_asn="64500",
 )
+TEAM = policy.SponsorBalanceContext(
+    org_id=2, user_id=1, caller_email="w@agents.treg.local", owner_email="a@gmail.com",
+    org_has_paid=False, org_created_at=None, api_key_id=None,
+)
+HOUSE = policy.SponsorPool(id="house", endpoints=["p.search", "p.lookup"])
+BRAND = policy.SponsorPool(id="brand", endpoints=("q.find",), label="Example Co")
 
 
 async def _grant(ctx):
@@ -362,27 +369,47 @@ async def _done(ctx, grant, outcome):
     return None
 
 
-def _sponsor_registry(*, admission=_grant, finish=_done) -> policy.PolicyRegistry:
+async def _balance(ctx):
+    return {"house": policy.PoolBalance(left=221, limit=300)}
+
+
+def _sponsor_registry(*, admission=_grant, finish=_done, balance=_balance) -> policy.PolicyRegistry:
     registry = policy.PolicyRegistry()
-    registry.on_sponsor(endpoints=["p.search"], admission=admission, finish=finish)
+    registry.on_sponsor(pools=[HOUSE, BRAND], admission=admission, finish=finish, balance=balance)
     return registry
+
+
+def test_the_paid_path_context_leaves_the_client_fields_empty():
+    paid = policy.CallAdmissionContext(
+        org_id=2, user_id=1, caller_email="a@gmail.com", owner_email=None, org_has_paid=True,
+        org_created_at=None, api_key_id=None, endpoint_id="p.search", provider="p", platform="",
+        funding="platform", estimate_micro=1_000)
+    assert (paid.client_ip, paid.client_asn) == ("", "")
 
 
 async def test_without_a_sponsor_nothing_is_sponsored_and_admission_refuses():
     registry = policy.PolicyRegistry()
     assert registry.offers_sponsored_calls is False
     assert registry.is_sponsored_endpoint("p.search") is False
+    assert registry.sponsor_pool("p.search") is None
+    assert registry.sponsor_pools == ()
     assert await registry.sponsor_admission(SPONSORED) == policy.SPONSOR_NOT_OFFERED
     assert policy.SPONSOR_NOT_OFFERED.status == 400
+    assert await registry.sponsor_balance(TEAM) == {}
     await registry.sponsor_finish(SPONSORED, policy.SponsorGrant(), policy.SponsorOutcome.FAILED)
 
 
-async def test_the_handle_a_grant_carries_reaches_finish_unchanged():
+async def test_the_sponsor_points_get_the_call_context_and_the_handle_comes_back_unchanged():
     finished = []
+
+    async def admission(ctx):
+        assert ctx is SPONSORED
+        assert isinstance(ctx, policy.CallAdmissionContext) and ctx.funding == "sponsored"
+        return await _grant(ctx)
 
     async def finish(ctx, grant, outcome):
         finished.append((ctx, grant, outcome))
-    registry = _sponsor_registry(finish=finish)
+    registry = _sponsor_registry(admission=admission, finish=finish)
     assert registry.offers_sponsored_calls is True
     grant = await registry.sponsor_admission(SPONSORED)
     assert grant == policy.SponsorGrant(handle=("held", "p.search"))
@@ -405,7 +432,7 @@ async def test_a_valid_refusal_reaches_the_caller_as_written(refusal):
 def test_one_sponsor_per_registry():
     registry = _sponsor_registry()
     with pytest.raises(RuntimeError, match="already registered"):
-        registry.on_sponsor(endpoints=[], admission=_raises, finish=_raises)
+        registry.on_sponsor(pools=[], admission=_raises, finish=_raises, balance=_raises)
 
 
 async def _slow_grant(ctx):
@@ -439,23 +466,102 @@ async def test_a_failing_admission_refuses_with_503_never_grants(monkeypatch, ca
     assert "rule-name-123" not in caplog.text + repr(faults)
 
 
-def test_sponsored_endpoints_are_the_listed_ids_exactly():
+def test_each_sponsored_endpoint_is_in_exactly_the_pool_that_lists_it():
     listed = ["p.search", "p.lookup", "p.search"]
-    registry = policy.PolicyRegistry()
-    registry.on_sponsor(endpoints=listed, admission=_grant, finish=_done)
+    house = policy.SponsorPool(id="house", endpoints=listed)
     listed.append("p.other")
-    assert registry.sponsored_endpoints == {"p.search", "p.lookup"}
-    assert registry.is_sponsored_endpoint("p.search") is True
+    assert house.endpoints == {"p.search", "p.lookup"}
+    registry = policy.PolicyRegistry()
+    registry.on_sponsor(pools=iter([house, BRAND]), admission=_grant, finish=_done, balance=_balance)
+    assert registry.sponsor_pools == (house, BRAND)
+    assert registry.sponsor_pool("p.search") is house
+    assert registry.sponsor_pool("q.find") is BRAND
+    assert registry.is_sponsored_endpoint("q.find") is True
     for near in ("p.other", "p.search:free", "P.search", "p.search ", "p", ""):
         assert registry.is_sponsored_endpoint(near) is False
+        assert registry.sponsor_pool(near) is None
 
 
 @pytest.mark.parametrize("endpoints", ["p.search", ["p.search", 7], [None]])
-def test_sponsored_endpoints_must_be_listed_as_id_strings(endpoints):
+def test_a_pool_lists_its_endpoints_as_id_strings(endpoints):
+    with pytest.raises(TypeError):
+        policy.SponsorPool(id="house", endpoints=endpoints)
+
+
+@pytest.mark.parametrize("pools", ["house", [HOUSE, {"id": "brand"}]])
+def test_pools_must_be_sponsor_pools(pools):
     registry = policy.PolicyRegistry()
     with pytest.raises(TypeError):
-        registry.on_sponsor(endpoints=endpoints, admission=_grant, finish=_done)
+        registry.on_sponsor(pools=pools, admission=_grant, finish=_done, balance=_balance)
     assert registry.offers_sponsored_calls is False
+
+
+def test_pools_that_contradict_themselves_are_refused_naming_every_problem():
+    registry = policy.PolicyRegistry()
+    with pytest.raises(ValueError) as refused:
+        registry.on_sponsor(pools=[
+            HOUSE,
+            policy.SponsorPool(id="house", endpoints=[]),
+            policy.SponsorPool(id=" ", endpoints=[]),
+            policy.SponsorPool(id="brand", endpoints=["p.lookup", "q.find"], label=""),
+            policy.SponsorPool(id="other", endpoints=[], label=7),
+        ], admission=_grant, finish=_done, balance=_balance)
+    assert str(refused.value) == (
+        "sponsor pools are invalid: pool id 'house' is used twice, pool id ' ' is empty or not a string, "
+        "pool 'brand' has a label that is neither None nor a non-empty string, "
+        "p.lookup is in pools 'house' and 'brand', "
+        "pool 'other' has a label that is neither None nor a non-empty string")
+    assert registry.offers_sponsored_calls is False
+
+
+@pytest.mark.parametrize("pools", [[], [policy.SponsorPool(id="house", endpoints=[])]])
+def test_no_pools_or_empty_pools_open_nothing(pools):
+    registry = policy.PolicyRegistry()
+    registry.on_sponsor(pools=pools, admission=_grant, finish=_done, balance=_balance)
+    assert registry.offers_sponsored_calls is True
+    assert registry.is_sponsored_endpoint("p.search") is False
+
+
+async def test_the_balance_reaches_treg_per_pool_and_read_only():
+    async def balance(ctx):
+        assert ctx is TEAM
+        return {"house": policy.PoolBalance(0, 300), "brand": policy.PoolBalance(100, 100)}
+    answer = await _sponsor_registry(balance=balance).sponsor_balance(TEAM)
+    assert answer == {"house": policy.PoolBalance(0, 300), "brand": policy.PoolBalance(100, 100)}
+    with pytest.raises(TypeError):
+        answer["house"] = policy.PoolBalance(1, 1)
+    assert await _sponsor_registry().sponsor_balance(TEAM) == {"house": policy.PoolBalance(221, 300)}
+
+
+async def _slow_balance(ctx):
+    await asyncio.sleep(1)
+    return {}
+
+
+def _balances(answer):
+    async def balance(ctx):
+        return answer
+    return balance
+
+
+@pytest.mark.parametrize(("handler", "error"), [
+    (_slow_balance, "TimeoutError"), (_raises, "ValueError"),
+    (_balances([("house", policy.PoolBalance(1, 2))]), "BadOutcome"),
+    (_balances({"gone": policy.PoolBalance(1, 2)}), "BadOutcome"),
+    (_balances({"house": (1, 2)}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(3, 2)}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(-1, 2)}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(0, 0)}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(True, 2)}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(1, 2.0)}), "BadOutcome"),
+    (_balances({"brand": policy.PoolBalance(1, 2), "house": policy.PoolBalance(5, 2)}), "BadOutcome"),
+])
+async def test_a_failing_balance_shows_no_numbers(monkeypatch, caplog, faults, handler, error):
+    monkeypatch.setattr(policy, "SPONSOR_BALANCE_BUDGET_S", 0.01)
+    with caplog.at_level(logging.WARNING, logger="treg"):
+        assert await _sponsor_registry(balance=handler).sponsor_balance(TEAM) == {}
+    assert f"event=policy_failed point=sponsor_balance error={error} outcome=empty" in caplog.text
+    assert "rule-name-123" not in caplog.text + repr(faults)
 
 
 async def test_a_failing_finish_is_reported_and_swallowed(monkeypatch, caplog, faults):
@@ -492,7 +598,7 @@ class _Sponsoring:
     def install(self, app, registry):
         if not hasattr(registry, "on_sponsor"):
             raise RuntimeError("this treg has no sponsor points")
-        registry.on_sponsor(endpoints=["p.search"], admission=_grant, finish=_done)
+        registry.on_sponsor(pools=[HOUSE], admission=_grant, finish=_done, balance=_balance)
 
 
 def test_an_extension_finds_the_sponsor_points_by_feature_on_api_version_1(monkeypatch):

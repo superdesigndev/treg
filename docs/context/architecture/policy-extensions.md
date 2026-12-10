@@ -75,7 +75,8 @@ credential never asks, and a deployment without a handler reads nothing extra
 (`PolicyRegistry.asks_call_admission`).
 
 The context carries what treg already knows about the call (team, caller, key, endpoint, provider, the
-catalog row's `platform`, `funding`, the raw estimate) plus two facts read only for this point on the
+catalog row's `platform`, `funding`, the raw estimate; `client_ip` and `client_asn` stay empty on this
+path for now) plus two facts read only for this point on the
 session the call already holds: the team's first owner (the person behind every agent identity) and
 whether the team bought credit it was not refunded for (a purchased block with no `revoke`). That
 session is committed before asking, so no pooled connection waits on the extension, and the reserve's
@@ -117,15 +118,25 @@ colon is reserved for it, so neither a catalog endpoint id nor a team's tool nam
 catalog refuses to load one, `scripts/catalog_validate.py` fails on it, and `POST /tools` and skill
 registration answer 422); otherwise `x:free` could name an endpoint or a tool as well as a variant. Never say *free endpoint* or *free call* for these: `free` in the catalog is a price of zero.
 
-An extension registers all three with one `on_sponsor` call, so nothing is granted that cannot be
-finished:
+An extension registers its pools and three handlers with one `on_sponsor` call, so nothing is granted
+that cannot be finished:
 
-- `endpoints`: the open set, endpoint ids listed one by one (no provider-wide or "all eligible" form).
-  `on_sponsor` freezes it and refuses a bare string or a non-string id, so the extension fails to
-  install. `registry.is_sponsored_endpoint(endpoint_id)` is exact membership in it: treg's own data, so
-  a catalog listing asks it for every row at no cost and the extension is never called for it. An empty
-  set opens nothing.
-- `sponsor_admission(SponsorContext) -> SponsorGrant | SponsorRefusal`, budget 250 ms (it may count in
+- `pools`: `SponsorPool(id, endpoints, label)`, one per payer: the deployment's own (`label` None) or a
+  sponsor's (`label` shown as "sponsored by <label>"; `id` is never shown). Endpoint ids are listed one
+  by one (no provider-wide or "all eligible" form), and each sponsored endpoint is in exactly one pool.
+  A pool carries no daily limit, since that can differ per team; the balance brings it. A bare string
+  or a non-string id is a `TypeError`. An empty or duplicate pool id, a blank label, or an endpoint in
+  two pools is a `ValueError` naming every problem. Either way the extension fails to install.
+  `registry.is_sponsored_endpoint(id)` and `registry.sponsor_pool(id)` answer from treg's own frozen
+  copy, so a catalog listing asks them for every row at no cost and the extension is never called. No
+  pools, or pools with no endpoints, open nothing.
+- `sponsor_balance(SponsorBalanceContext) -> Mapping[pool id, PoolBalance(left, limit)]`, budget
+  100 ms: how many sponsored calls this team has left today in each pool, for the catalog to show next
+  to the price. The context is the team facts alone (there is no endpoint yet). Asked at most once per
+  request, never per row. A raise, a timeout, or anything but a mapping from registered pool ids to
+  integer balances with `0 <= left <= limit` and `limit > 0` gives an empty mapping: no numbers, never
+  a refusal. A pool missing from a valid answer just shows none.
+- `sponsor_admission(CallAdmissionContext) -> SponsorGrant | SponsorRefusal`, budget 250 ms (it may count in
   a store of its own several times). With no handler, the 400 `SPONSOR_NOT_OFFERED`. A raise, a timeout
   or anything but a grant or a well-formed refusal (status 400, 403, 429 or 503, a non-empty message, a
   non-negative integer `retry_after_s`) is the 503 `SPONSOR_UNAVAILABLE`: unlike the restricting points
@@ -133,25 +144,29 @@ finished:
   the extension exists to apply. A refusal's message reaches the caller as written. 403 is for a team
   that cannot get a sponsored call at all until it changes something (a payment, say): not a limit
   that resets (429) and not an outage (503), so it carries no `retry_after_s`.
-- `sponsor_finish(SponsorContext, SponsorGrant, SponsorOutcome)`, budget 250 ms: exactly once for every
+- `sponsor_finish(CallAdmissionContext, SponsorGrant, SponsorOutcome)`, budget 250 ms: exactly once for every
   grant, on every path, with `served` when a paid call with that result would have been charged and
   `failed` otherwise. The grant's `handle` comes back unchanged, so an extension gives back what it took.
   It runs to its budget even when the caller is cancelled; a failure is reported and dropped. A refusal,
   or an admission cut off by its budget, is never finished: the extension undoes what it took itself.
 
-The context carries the call's team, caller, key, endpoint, provider, catalog `platform` and public
-price, the client's IP address and ASN, and the team facts `call_admission` reads (`owner_email`,
-`org_has_paid`, `org_created_at`), with the same names and meaning, so a rule written for one runs on
-the other. A sponsored call is never asked `call_admission`: a rule that must hold on both runs in
-`sponsor_admission` too.
+Both sponsor points get the same `CallAdmissionContext` as `call_admission`, with `funding` set to
+`sponsored` and the client's IP address and ASN filled in, so a rule written for one runs on the other.
+When one rule serves several points, `funding` says which path it is on: `platform` and `billed_oauth`
+are paid by the team, `sponsored` by the deployment or a sponsor. A rule meant for every call the
+deployment's credentials make must not test `funding == "platform"`. Freshness differs by path. On the
+paid path, a team that has not paid is read on every call, so a top-up counts on the next call. On the
+sponsored path the team facts may be up to a minute old, so for up to a minute after a top-up a
+sponsored call still sees `org_has_paid` false. A sponsored call is never asked `call_admission`: a
+rule that must hold on both runs in `sponsor_admission` too.
 
 **Scope** (`domain/catalog/sponsored.py`). An endpoint can be opened only when treg's own rule admits
 it: synchronous, not routed, a provider without a trial pool, and a price fixed before the call is
 made: `cost.type` `per_call` or `per_success`, a positive `value` per one call, and no cost key beyond
 `_FIXED_PRICE_KEYS` (so no table, reserve, reported or settled charge, usage meter or modifier) and no
 `display.variable`. The rule keeps the deployment's spend per call known in advance, so a sponsor can
-budget by the public price. `create_app` checks the open set right after loading extensions
+budget by the public price. `create_app` checks every pool's endpoints right after loading extensions
 (`bootstrap.check_sponsored_endpoints`) and refuses to start when any listed id is unknown, out of
 scope or on a trial pool, naming each with its reason: a wrong list stops a deploy instead of leaving
 an endpoint silently closed. The catalog is parsed once per process from the files shipped with treg,
-so a set that passed at startup cannot go stale before the next start.
+so pools that passed at startup cannot go stale before the next start.

@@ -155,9 +155,9 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
 - **Policy extensions restrict, except the sponsor points** (`src/treg/policy.py`): `signup_credit`
   may defer that grant and `call_admission` may refuse a call treg's own money would pay for; a slow
   or failing one allows, and a call on the team's own credential is never asked. The sponsor points
-  let a deployment's extension grant a sponsored call the deployment pays for, only on endpoints it
-  lists one by one, which must pass treg's public scope rule or treg does not start; they fail
-  closed. See
+  let a deployment's extension grant a sponsored call the deployment or a sponsor pays for, only on
+  endpoints it lists one by one in pools, which must pass treg's public scope rule or treg does not
+  start; they fail closed and get the same `CallAdmissionContext` (`funding="sponsored"`). See
   `docs/context/architecture/policy-extensions.md`.
 - **Money.** Everything is **integer micro-USD** - never floats, never cents. The Stripe SDK lives
   only in `infra/stripe.py`, orchestration in `application/billing.py`, and `reconcile.py` is

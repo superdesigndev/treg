@@ -20,8 +20,9 @@ under, like any other abuse threshold.
 ## Decision
 
 The deployment's private extension may grant a sponsored call, through three points in `treg.policy`
-registered together (`on_sponsor`): the endpoints it opens, listed one by one, admission of one call,
-and its finish. treg keeps the parts every deployment shares public: the points and their failure
+registered together (`on_sponsor`): the endpoints it opens, listed one by one in a pool per payer
+(the deployment's own, or a sponsor's), how many calls a team has left in each pool today, admission of
+one call, and its finish. treg keeps the parts every deployment shares public: the points and their failure
 behavior, and a scope rule that bounds what any extension may open (synchronous endpoints with a fixed
 price per call). treg checks the list against the catalog and that rule at startup and does not start
 when an id is unknown or out of scope, so a wrong list fails the deploy instead of leaving an endpoint
@@ -37,7 +38,9 @@ failing open. The policy API version stays 1; extensions detect the points by fe
 - An extension can now cost the deployment money, bounded per call by the public scope rule: the price
   of one call is known before it is made, and the extension counts it against its own budget.
 - A sponsored call skips `call_admission`, so a team rule that must hold on both is the extension's to
-  run in `sponsor_admission` as well.
+  run in `sponsor_admission` as well. Both get the same `CallAdmissionContext`, with `funding`
+  `sponsored` on this path, so one rule runs on both.
+- A pool holds no limit: the limit can differ per team, so the extension answers it with each balance.
 - `:` is reserved for call variants (`<endpoint_id>:free`), so catalog ids and team tool names cannot
   contain it.
 

@@ -68,7 +68,8 @@ def test_the_startup_check_names_every_listed_endpoint_that_cannot_be_opened():
                                   "p.rows (out of scope), p.search:free (unknown), t.quote (trial pool)")
 
 
-def _listing(*endpoint_ids):
+def _listing(*pools):
+    """An extension whose pools list these endpoint ids, one pool per argument."""
     class Sponsoring:
         api_version = policy.POLICY_API_VERSION
 
@@ -78,7 +79,11 @@ def _listing(*endpoint_ids):
 
             async def done(ctx, grant, outcome):
                 return None
-            registry.on_sponsor(endpoints=endpoint_ids, admission=grant, finish=done)
+
+            async def balance(ctx):
+                return {}
+            registry.on_sponsor(pools=[policy.SponsorPool(id=f"pool{i}", endpoints=ids) for i, ids in enumerate(pools)],
+                                admission=grant, finish=done, balance=balance)
     return Sponsoring()
 
 
@@ -98,22 +103,30 @@ def test_treg_does_not_start_when_a_listed_endpoint_cannot_be_opened(installs):
     open_id = next(i for i, ep in sorted(cat.by_id.items())
                    if sponsored.fixed_price_per_call(ep) and ep["provider"] not in cat.trial_pools)
     closed_id = next(i for i, ep in sorted(cat.by_id.items()) if not sponsored.fixed_price_per_call(ep))
-    installs(_listing(open_id, closed_id, "nobody.nothing"))
+    installs(_listing([open_id], [closed_id, "nobody.nothing"]))
     with pytest.raises(RuntimeError, match="sponsored endpoints that cannot be opened") as refused:
         create_app("all")
     assert f"{closed_id} (out of scope)" in str(refused.value)
     assert "nobody.nothing (unknown)" in str(refused.value)
     assert str(refused.value).count(" (") == 2, "the open endpoint is not named"
-    installs(_listing(open_id))
+    installs(_listing([open_id], []))
     create_app("all")
-    assert policy.registry.sponsored_endpoints == {open_id}
+    assert policy.registry.is_sponsored_endpoint(open_id) is True
+    assert policy.registry.sponsor_pool(open_id).id == "pool0"
 
 
-def test_an_empty_list_starts_and_opens_nothing(installs):
-    installs(_listing())
+@pytest.mark.parametrize("pools", [(), ([],)])
+def test_no_pools_or_empty_pools_start_and_open_nothing(installs, pools):
+    installs(_listing(*pools))
     assert create_app("all").state.extensions == ["daily"]
     assert policy.registry.offers_sponsored_calls is True
-    assert policy.registry.sponsored_endpoints == frozenset()
+    assert not any(pool.endpoints for pool in policy.registry.sponsor_pools)
+
+
+def test_treg_does_not_start_when_pools_contradict_themselves(installs):
+    installs(_listing(["a.b"], ["a.b"]))
+    with pytest.raises(ValueError, match="a.b is in pools 'pool0' and 'pool1'"):
+        create_app("all")
 
 
 def test_the_shipped_catalog_has_endpoints_in_scope_and_none_routed_or_async():
