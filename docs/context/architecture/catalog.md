@@ -680,6 +680,11 @@ the caller ([tasks](tasks.md)).
 - `terminal_on_submission: true`: a submission whose own status is already a success word settles
   like a synchronous call (read through `domain.asynctasks.finished_on_submission` by the direct
   path, routed bridge, Enrich Arena, `/tasks/` and `treg call --await`).
+- `answered_on_submission: {path, in}`: the provider started no job when the submission's value at
+  `path` is one of `in`, whatever id stands beside it (Apollo's phone lookup: `not_attempted`,
+  `skipped`). The submission is the terminal answer, through the same `finished_on_submission`: it
+  settles now at the row's `non_deferred_charge`, names no task, and nothing polls the id. Pair it
+  with `expect.misses` so the adapter judges the answer (a miss) instead of `expect_failed`.
 - `max_age` (seconds, at most a day) is the provider's polling window: the worker times the task out
   there and no waiter waits past it. `interval` also paces the CLI awaiter; treg does not count
   polls across pollers.

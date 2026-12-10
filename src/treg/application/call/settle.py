@@ -24,7 +24,7 @@ from ...domain.capacity import overflow_spend as overflow_spend_ledger
 from ...domain.capacity import signatures as capacity_signatures
 from ...domain.capacity.view import view as capacity_view
 from ...domain import money as ledger
-from ...domain.asynctasks import json_path
+from ...domain.asynctasks import answered_on_submission, json_path
 from ...domain.money import settlement as settlement_basis
 from ...domain.catalog import store as catalog_store
 from ...infra.db import DB_BUSY_ERRORS, is_db_busy, session_maker
@@ -593,6 +593,22 @@ def rejected_submission_charge_micro(mk: MarketplaceCall, body: bytes, headers) 
         return settlement_basis.non_deferred_charge_micro(
             mk.settlement_basis, call_cost.document(body))
     return _observed_cost_micro(mk, body, headers) or 0
+
+
+def answered_submission_charge_micro(mk: MarketplaceCall, status: int, body: bytes,
+                                     headers) -> int | None:
+    """The amount a 2xx whose provider started no job (`answered_on_submission`) settles at: what
+    the row declares for a non-deferred answer (Apollo's demographic credit when the answer carries
+    an email), never the job's price. None for any other answer, which settles as usual."""
+    if not (mk.async_descriptor and 200 <= status < 300):
+        return None
+    try:
+        document = json.loads(body)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if answered_on_submission(mk.async_descriptor, document) is None:
+        return None
+    return rejected_submission_charge_micro(mk, body, headers)
 
 
 def _dig(doc, dotted: str):

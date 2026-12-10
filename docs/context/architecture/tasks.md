@@ -48,7 +48,7 @@ after the answer is read whole, so no connection is held while the provider is t
 
 A row keeps the team, the caller's tags (the pin snapshot), the endpoint, the descriptor frozen as
 it was, the task id and poll URL as `extract_submission` reads them (none when the answer names no
-task or fails the row's `expect`), the SHA-256 of the bytes relayed, and the time. A failed write is logged; the answer goes
+task, fails the row's `expect`, or is `answered_on_submission`), the SHA-256 of the bytes relayed, and the time. A failed write is logged; the answer goes
 out either way and `/tasks/` will not find it. Team deletion deletes the rows; nothing else does.
 
 ## Reading it
@@ -60,7 +60,8 @@ request with `X-Treg-End-User` finds only a task that an answer gave to that end
 - **`POST /tasks/{call_id}`**, body the call's answer as received: no provider call. The body must
   hash to the recorded digest (409 `submission_mismatch`), so what is read is what treg relayed. It
   says what the submission is: not JSON, naming no task, already finished
-  (`terminal_on_submission`, read as the terminal answer) or a pending task.
+  (`terminal_on_submission`, or `answered_on_submission` with no job started, read as the
+  terminal answer) or a pending task.
 - **`GET /tasks/{call_id}`** makes one poll: 409 `task_not_pollable` when the answer named no task,
   and `state: error` `expired` with no poll once the descriptor's `max_age` has passed since the
   call. Otherwise `routers.call.run_call_input` runs the `CallInput` `treg call` would send
@@ -91,8 +92,8 @@ Every key is always present (`null` when it does not apply), so the shape is sta
 | `error` | `kind`, `message`, `http_status`, `retryable`, `by` (`provider` or `treg`) |
 
 Error kinds: `submission_not_json`, `submission_rejected` (no task id, a poll URL off the
-allow-list, or an id beside an answer that fails the row's `expect`: Apollo's `skipped` phone
-lookup names a `request_id_str` but starts no job, and treg recorded no ownership to poll it by), `result_not_retrievable` (a fetch-mode success without the value to fetch by),
+allow-list, or an id beside an answer that fails the row's `expect`, for which treg recorded no
+ownership to poll by), `result_not_retrievable` (a fetch-mode success without the value to fetch by),
 `poll_failed`, `poll_not_json`, `poll_too_large`, `expired`. `Retry-After` (whole seconds) is set
 on `pending` and on a `retryable` poll failure (a 5xx); answers are `Cache-Control: no-store`.
 

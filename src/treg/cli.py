@@ -2565,9 +2565,10 @@ from .domain.asynctasks import poll_command as _async_poll_command  # noqa: E402
 from .domain.asynctasks import poll_inputs as _async_poll_inputs  # noqa: E402
 from .domain.asynctasks import shown as _shown  # noqa: E402
 from .domain.asynctasks import classify_terminal as _classify_terminal  # noqa: E402
+from .domain.asynctasks import terminal_status as _terminal_status  # noqa: E402
+from .domain.asynctasks import answered_on_submission as _answered_on_submission  # noqa: E402
 from .domain.asynctasks import finished_on_submission as _finished_on_submission  # noqa: E402
 from .domain.asynctasks import max_age as _async_max_age  # noqa: E402
-from .domain.asynctasks import json_path as _json_path  # noqa: E402
 from .domain.asynctasks import is_pending_response as _is_pending_response  # noqa: E402
 
 
@@ -2595,6 +2596,10 @@ def await_async_task(descriptor: dict, submission: httpx.Response, call_fn, cloc
         submitted = submission.json()
     except ValueError:
         return {"code": 1, "error": "the async submission response is not JSON"}
+    if (answered := _answered_on_submission(descriptor, submitted)) is not None:
+        # The provider started no job (Apollo's `not_attempted` or `skipped` phone lookup): its
+        # answer is the terminal one, and the id beside it names nothing to poll.
+        return {"code": 0, "response": submission, "status": answered}
     try:
         # The server's own reading of the submission: task id, and for dynamic polling an https
         # URL on the descriptor's allow-list - the same rule the settlement worker applies.
@@ -2668,7 +2673,7 @@ def await_async_task(descriptor: dict, submission: httpx.Response, call_fn, cloc
             except ValueError:
                 return {"code": 3, "task_id": str(task_id), "recovery": recovery,
                         "error": "a polling response was not JSON"}
-        status = str(_json_path(terminal, descriptor["status"]["path"]))
+        status = _terminal_status(descriptor, terminal)
         outcome = _classify_terminal(descriptor, terminal)
         if outcome == "success":
             result = {"code": 0, "task_id": str(task_id), "recovery": recovery,
@@ -2938,7 +2943,9 @@ def cmd_call(args, cfg) -> None:
             submitted = None
         task_id, recovery = None, ""
         try:
-            extracted = _extract_submission(descriptor, submitted) if submitted is not None else None
+            extracted = (_extract_submission(descriptor, submitted)
+                         if submitted is not None
+                         and _answered_on_submission(descriptor, submitted) is None else None)
         except _AsyncExtractionError:
             extracted = None
         if extracted is not None:

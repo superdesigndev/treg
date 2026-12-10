@@ -134,7 +134,7 @@ def _terminal(task: CallTask, document: object, response: dict) -> dict:
     """One answer read with the descriptor: finished (with what to retrieve), failed, or pending."""
     descriptor = task.descriptor or {}
     rule = descriptor.get("status") or {}
-    status = str(asynctasks.json_path(document, str(rule.get("path") or "")))
+    status = asynctasks.terminal_status(descriptor, document)
     view = _base(task) | {"status": status, "status_shown": asynctasks.shown(status),
                           "response": response}
     outcome = asynctasks.classify_terminal(descriptor, document)
@@ -187,6 +187,9 @@ def submission_view(task: CallTask, body: bytes) -> dict:
         document = json.loads(body)
     except ValueError:
         return _error(view, "submission_not_json", "the async submission response is not JSON")
+    if asynctasks.answered_on_submission(task.descriptor, document) is not None:
+        # The provider started no job: its answer is the terminal one, whatever id it carries.
+        return _terminal(task, document, response)
     try:
         asynctasks.extract_submission(task.descriptor or {}, document)
     except asynctasks.ExtractionError as exc:

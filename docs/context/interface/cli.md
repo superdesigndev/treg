@@ -155,7 +155,8 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
 - **`--await [--timeout]`** reads `X-Treg-Async` (a no-op without it), using descriptor semantics from
   `treg.domain.asynctasks`, never a CLI-side copy. It prints the task id and a resumable command to
   stderr, polls every descriptor `interval` and never past `max_age`, skips polling on
-  `terminal_on_submission`, retries network/5xx failures with backoff, and keeps waiting through
+  `terminal_on_submission` and `answered_on_submission` (no job started: no task id is printed and
+  the submission is the answer, exit 0), retries network/5xx failures with backoff, and keeps waiting through
   unknown statuses after one warning. A descriptor's exact `pending_response` HTTP envelope also
   keeps the wait open at its normal interval. Stdout holds only the terminal response bytes; a fetch-mode
   result prints a retrieval command instead of downloading, and running it writes non-text bytes

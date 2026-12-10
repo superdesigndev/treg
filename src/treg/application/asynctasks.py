@@ -107,11 +107,13 @@ async def remember_relayed_task(call_id: str, org_id: int, endpoint_id: str, des
                                 *, accepted: bool = True) -> None:
     """Write the `CallTask` for an async answer treg relayed: the task it names, read with the
     descriptor (none when it names none, or when the answer is not an `accepted` submission: an
-    id beside a failed `expect` names no job treg recorded ownership of), and the answer's digest."""
+    id beside a failed `expect` names no job treg recorded ownership of, and an
+    `answered_on_submission` answer started no job), and the answer's digest."""
     task_id = poll_url = None
     try:
-        if accepted:
-            found = asynctasks.extract_submission(descriptor or {}, json.loads(submission))
+        document = json.loads(submission)
+        if accepted and asynctasks.answered_on_submission(descriptor, document) is None:
+            found = asynctasks.extract_submission(descriptor or {}, document)
             task_id, poll_url = found.task_id, found.poll_url
     except (ValueError, asynctasks.ExtractionError):
         task_id = poll_url = None
