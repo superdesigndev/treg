@@ -1289,3 +1289,64 @@ async def test_routed_child_with_non_string_query_const_passes_suppression_check
     r, seen = await _send(clients, monkeypatch, "POST", f"/call/{routed_id}", json=payload, answer=answer)
     assert r.status_code == 200, r.text
     assert len(seen) == 1 and expected_param in seen[0][0]
+
+PROFILE = "https://www.linkedin.com/in/jane-example-1"
+DECLARED = {"id": "x.verify", "people_data": True, "path": "/verify/{who}", "input": {
+    "queryParams": {"social_url": {"type": "string", "linkedin": True}, "comment": {"type": "string"}},
+    "pathParams": {"who": {"type": "string", "linkedin": True}},
+    "body": {"person": {"type": "object", "properties": {"social_url": {"type": "string", "linkedin": True}}}}}}
+
+
+@pytest.fixture
+def declared(monkeypatch):
+    from treg.domain.catalog import store as catalog_store
+    monkeypatch.setitem(catalog_store.load().by_id, DECLARED["id"], DECLARED)
+    call_suppression.reset()
+
+
+async def _refused(query=(), path="", body=b"") -> bool:
+    try:
+        await call_suppression.check_request(DECLARED, list(query), path, body, "application/json")
+    except CallFailure as exc:
+        assert exc.status_code == 451
+        return True
+    return False
+
+
+async def test_a_bare_handle_in_a_field_the_row_declares_linkedin_is_refused(clients, suppression_on, declared):
+    await _block("linkedin", PROFILE)
+    for handle in ("jane-example-1", "Jane-Example-1", PROFILE, "linkedin.com/in/jane-example-1/"):
+        assert await _refused([("social_url", handle)])
+    assert await _refused(path="/verify/Jane-Example-1")
+    assert await _refused(body=json.dumps({"person": {"social_url": "jane-example-1"}}).encode())
+
+
+async def test_a_bare_word_elsewhere_or_free_text_is_not_a_handle(clients, suppression_on, declared):
+    await _block("linkedin", PROFILE)
+    assert not await _refused([("comment", "jane-example-1")])
+    assert not await _refused([("social_url", "jane example 1")])
+    assert not await _refused(body=json.dumps({"person": {"comment": "jane-example-1"}}).encode())
+    assert not await _refused([("social_url", "omar-example-2")])
+
+
+def test_slug_fields_are_the_adapter_ones_and_the_declared_ones(declared, monkeypatch):
+    from treg.domain.catalog import store as catalog_store
+    assert call_suppression.slug_fields(DECLARED) == {"socialurl", "who", "person.socialurl"}
+    adapted = "millionphones.people.email.find"
+    spec = catalog_store.load().by_id[adapted]["input"]["queryParams"]
+    monkeypatch.setitem(spec, "made_up", {"type": "string", "linkedin": True})
+    call_suppression.reset()
+    assert call_suppression.slug_fields({"id": adapted}) == {"socialurl", "madeup"}
+
+
+async def test_agents_never_see_the_linkedin_key(clients, platform_on, monkeypatch):
+    from treg.domain.catalog import store as catalog_store
+    eid = "millionphones.people.contact.verify"
+    spec = catalog_store.load().by_id[eid]["input"]["queryParams"]
+    monkeypatch.setitem(spec["social_url"], "linkedin", True)
+    monkeypatch.setitem(spec, "linkedin", {"type": "string", "linkedin": True, "note": "a param so named"})
+    for url in (f"/catalog/endpoints/{eid}", "/catalog/search?q=verify+phone+linkedin+profile"):
+        r = await clients.get(url)
+        assert r.status_code == 200 and '"linkedin": true' not in r.text and '"linkedin":true' not in r.text
+    shown = (await clients.get(f"/catalog/endpoints/{eid}")).json()["endpoint"]["input"]["queryParams"]
+    assert shown["social_url"]["note"] and shown["linkedin"] == {"type": "string", "note": "a param so named"}

@@ -510,3 +510,17 @@ async def test_a_sampled_answer_is_checked_against_the_live_list(rehearse, event
     assert {key: event[key] for key in ("prefilter_state", "prefilter_hit")} == {"prefilter_state": "ok",
                                                                                   "prefilter_hit": True}
     assert isinstance(event["prefilter_values"], int) and isinstance(event["prefilter_ms"], float)
+
+
+def test_the_prefilter_reads_a_bare_handle_under_a_field_the_row_declares_linkedin(monkeypatch):
+    row = {"id": "x.verify", "people_data": True, "input": {"queryParams": {
+        "social_url": {"type": "string", "linkedin": True}}}}
+    monkeypatch.setitem(catalog_store.load().by_id, row["id"], row)
+    suppression.reset()
+    fields = suppression.slug_fields(row)
+    answer = [{"full_name": "Jane Example", "social_url": "jane-example-1"},
+              {"full_name": "Omar Example", "social_url": "omar-example-2"}]
+    found = _prefilter(answer, ("linkedin", "https://www.linkedin.com/in/jane-example-1"), slug_fields=fields)
+    assert found["prefilter_hit"] is True
+    assert _prefilter(answer, ("linkedin", "https://www.linkedin.com/in/jane-example-1"))["prefilter_hit"] is False
+    suppression.reset()

@@ -1011,6 +1011,30 @@ def sibling_view(ep: dict, provider_display: str, cat: Catalog) -> dict:
     }
 
 
+_PARAM_SLOTS = ("queryParams", "pathParams", "body", "headers")
+
+
+def public_input(inp: dict | None) -> dict | None:
+    """A row's input as agents read it: each parameter spec without `linkedin`, which only the
+    people opt-out check reads."""
+    if not inp:
+        return None
+    return {where: ({name: _public_spec(spec) for name, spec in value.items()}
+                    if where in _PARAM_SLOTS and isinstance(value, dict) else value)
+            for where, value in inp.items()}
+
+
+def _public_spec(spec: object) -> object:
+    if not isinstance(spec, dict):
+        return spec
+    out = {key: value for key, value in spec.items() if key != "linkedin"}
+    if isinstance(props := spec.get("properties"), dict):
+        out["properties"] = {name: _public_spec(child) for name, child in props.items()}
+    if isinstance(spec.get("items"), dict):
+        out["items"] = _public_spec(spec["items"])
+    return out
+
+
 def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *,
                   detail: bool = False) -> dict:
     """The public JSON shape of one endpoint (the dashboard + CLI render this). `detail` is the
@@ -1053,7 +1077,7 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *
         "added": ep.get("added") or None,
         "docs_url": ep["docs_url"],
         "has_example": bool(ep["example_file"]),
-        "input": ep.get("input") or None,
+        "input": public_input(ep.get("input")),
         **({"strict_query": True} if ep.get("strict_query") else {}),
         **({"strict_body": True} if ep.get("strict_body") else {}),
         **({"body_allowlist": True} if ep.get("body_allowlist") else {}),
