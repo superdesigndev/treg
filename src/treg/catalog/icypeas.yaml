@@ -686,7 +686,8 @@ endpoints:
     docs_url: https://api-doc.icypeas.com/scrape/scrape-profile-scraper
 
   - id: icypeas.people.phone.find
-    added: '2026-12-04'
+    added: '2026-12-10'
+    verified: '2026-12-10'
     domain: contacts
     capability: people.phone.find
     platform: people
@@ -716,12 +717,12 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: "20 credits when a phone number is found. A miss is free."
+      note: "20 credits when a phone number is found, however many numbers come back. A miss is free."
     provenance:
-      source: docs
+      source: observed
       source_url: https://api-doc.icypeas.com/credits
-      checked: '2026-12-04'
-      confidence: documented
+      checked: '2026-12-10'
+      confidence: verified
     error:
       when: {path: response.success, op: equals, value: false}
       means: "The search did not run, or the input was refused. Nothing is charged."
@@ -731,10 +732,12 @@ endpoints:
           - {path: response.status, op: equals, value: NOT_FOUND}
           - {path: response.phones, op: empty}
       means: "No phone number for this person. Nothing is charged."
+    example_response: examples/icypeas.people.phone.find.json
     docs_url: https://api-doc.icypeas.com/reference/phone-search
 
   - id: icypeas.people.phone.find.bulk
-    added: '2026-12-04'
+    added: '2026-12-10'
+    verified: '2026-12-10'
     domain: contacts
     capability: people.phone.find
     platform: people
@@ -768,12 +771,12 @@ endpoints:
       currency: credit
       per: 1
       unit: result
-      note: "20 credits per person with status FOUND. A row that misses is free. One invalid item rejects the call before any search."
+      note: "20 credits per person with status FOUND, however many numbers that person has. A row that misses is free. One invalid item rejects the call before any search."
     provenance:
-      source: docs
+      source: observed
       source_url: https://api-doc.icypeas.com/credits
-      checked: '2026-12-04'
-      confidence: documented
+      checked: '2026-12-10'
+      confidence: verified
     reserve: {entities: {from: body.data, max: 50}}
     settle: {count: {path: "response.data[status=FOUND]"}}
     error:
@@ -782,4 +785,5 @@ endpoints:
     miss:
       when: {path: "response.data[status=FOUND]", op: absent}
       means: "No phone number for anyone in the call. Nothing is charged."
+    example_response: examples/icypeas.people.phone.find.bulk.json
     docs_url: https://api-doc.icypeas.com/reference/phone-search

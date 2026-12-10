@@ -497,6 +497,10 @@ adapters:
     in:  {first_name: body.firstName, last_name: body.lastName, domain: body.companyDomain, linkedin_url: body.linkedinURL}
     out: {phone: phoneNumber}
     miss: "phoneNumber == null"
+  icypeas.people.phone.find:
+    accepts: [[linkedin_url], [email]]
+    in: {linkedin_url: body.profileUrl, email: body.email}
+    out: {phone: "phones[0]"}
   leadmagic.people.phone.find:
     accepts: [[linkedin_url], [email]]
     in:  {linkedin_url: body.profile_url, email: body.work_email}
