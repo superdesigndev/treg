@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from ... import jsonspans
 from . import PHONE_MIN, SLUG_WORDS, field_key, names, naming_keys
+from . import decoded, encoded
 from . import identifiers as _identifiers
 from .jsonvalues import APART, JSON_DEPTH, JsonObject, json_leaves, loads, unescape
 from .jsonvalues import KEY as _KEY
@@ -120,8 +121,12 @@ class _Reader:
         identity, phone = self._path(keys)
         value = unescape(value)
         slug = identity and len(value.split(None, 1)) == 1 and not value.strip().isdigit()
-        phone = _DIGIT.search(value) is not None if phone else not self.sure and _written_phone(value)
-        if slug or phone or "@" in value or "/in/" in value.lower():
+        coded = ("%" in value or "&" in value) and encoded(value)
+        if phone:
+            phone = _DIGIT.search(value) is not None
+        elif not self.sure:
+            phone = _written_phone(value) or coded and _written_phone(decoded(value))
+        if slug or phone or coded or "@" in value or "/in/" in value.lower():
             return slug, phone
         return None
 
