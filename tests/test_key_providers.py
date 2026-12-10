@@ -78,6 +78,21 @@ async def test_getxapi_key_uses_free_account_probe(clients, monkeypatch):
         assert good.status_code == 200, good.text
 
 
+async def test_typesafe_key_uses_free_models_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("GET", "/v1/models")
+        if request.headers["authorization"] != "Bearer own-key":
+            return httpx.Response(401, json={"detail": {"error_type": "authentication_error"}})
+        return httpx.Response(200, json={"models": [{"name": "jev-latest"}]})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "typesafe", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "typesafe", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
 async def test_adyntel_connect_collects_both_credentials_before_provisioning(clients, monkeypatch):
     def probe(request):
         assert request.method == "POST"

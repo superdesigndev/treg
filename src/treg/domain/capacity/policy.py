@@ -70,6 +70,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "search1api": ("credits", "auto_recharge", "api"),
     "bravesearch": ("cash", "auto_recharge", "manual"),
     "octen": ("cash", "manual", "manual"),
+    "typesafe": ("cash", "manual", "manual"),
     "linkup": ("cash", "manual", "api"),
     # The balance route needs an Account API OAuth token, not the API key treg holds.
     "parallel": ("cash", "manual", "manual"),
@@ -167,6 +168,9 @@ _RATE_LIMITS: dict[str, dict] = {
     # The allowance is independent per endpoint; this is the fallback for uncatalogued calls.
     "blitzapi": {"limit": 10, "window_s": 1, "source": "policy"},
     "adyntel": {"limit": 5, "window_s": 1, "source": "docs"},
+    # The account default is 80 requests/s and 100k input tokens/s; one long-context request can
+    # use most of a second's tokens, so the shared key keeps headroom. BYOK bypasses this pace.
+    "typesafe": {"limit": 40, "window_s": 1, "source": "policy"},
     # HLR Lookup caps each customer at 210 concurrent requests and throttles per telephone
     # network, answering 429 (unbilled) above about 200 requests/s. It publishes no per-second
     # quota, so the shared key keeps a conservative pace; BYOK calls bypass this limiter.
