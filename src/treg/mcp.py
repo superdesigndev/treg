@@ -74,6 +74,8 @@ from .application import catalog_find as find_app
 from .application import catalog_search as search_app
 from .application import search_experiment
 from .application.call.types import CALL_OUTCOME_SINK
+from .domain import asynctasks
+from .domain.catalog import results as catalog_results
 from .domain.catalog import store as catalog_store
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import printable_ascii
@@ -811,6 +813,7 @@ class TeamCallOut(CallOut, total=False):
     result_state: Literal["empty"] | None
     call_template: str | None
     reserved_usd: float | None
+    async_task: dict[str, Any] | None
 
 
 class ResourcesOut(TypedDict, total=False):
@@ -839,6 +842,7 @@ class MediaOut(CallOut, total=False):
 
     result_state: Literal["empty"] | None
     reserved_usd: float | None
+    async_task: dict[str, Any] | None
 
 
 class BalanceOut(TypedDict, total=False):
@@ -2795,6 +2799,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     # Set by /call/ on a METERED call only — a team's own key is never charged, and its absence
     # therefore means "not applicable" rather than "free".
     _apply_charge_receipt(out, r, surface=surface)
+    if surface is _TEAM_SURFACE:
+        _apply_async_receipt(out, r, out["body"], cat, ep)
     # The relay disclosure. `/call/` says it in a header; an MCP client never sees headers, and an
     # agent reading `cost_usd` on a "free" endpoint needs it to explain the charge to the human.
     served_via = r.headers.get("X-Treg-Served-Via")
@@ -2888,6 +2894,78 @@ def _apply_charge_receipt(out: dict[str, Any], r: httpx.Response, *, surface: _S
             out.pop("cost_usd", None)
     else:
         out.pop("cost_usd", None)
+
+
+def _apply_async_receipt(out: dict[str, Any], r: httpx.Response, document: Any,
+                         cat: catalog_store.Catalog, ep: dict | None) -> None:
+    header = r.headers.get("X-Treg-Async")
+    if not header or not 200 <= r.status_code < 300 or ep is None or r.headers.get("X-Treg-Upstream-Failed"):
+        return
+    routed = (ep.get("kind") == "routed" and r.status_code == 202
+              and r.headers.get("X-Treg-Route-Outcome") == "pending")
+    if not routed and not ep.get("async"):
+        return  # A provider on a synchronous endpoint can supply its own header.
+    try:
+        descriptor = json.loads(header)
+        if not isinstance(descriptor, dict):
+            return
+        if routed:
+            # The route already extracted the id and wrapped the submission in an envelope.
+            task_id = descriptor.get("task_id")
+            if not isinstance(task_id, str) or not task_id:
+                return
+            child = cat.by_id.get(r.headers.get("X-Treg-Served-By", "")) or {}
+            descriptor = (child.get("async") or {}) | descriptor
+            poll_url = None
+        else:
+            if (catalog_results.fails_expect(ep["id"], r.content)
+                    or asynctasks.finished_on_submission(descriptor, document)
+                    or asynctasks.classify_terminal(descriptor, document) in ("failure", "billed_failure")):
+                return
+            submission = asynctasks.extract_submission(descriptor, document)
+            task_id, poll_url = submission.task_id, submission.poll_url
+    except (ValueError, TypeError, AttributeError, RecursionError):
+        return
+
+    poll = descriptor.get("poll")
+    if not isinstance(poll, dict):
+        return
+    result = descriptor.get("result")
+    task: dict[str, Any] = {"state": "pending", "task_id": task_id}
+    for key, value in (("retry_after_s", poll.get("interval", descriptor.get("interval"))),
+                       ("max_wait_s", descriptor.get("max_age"))):
+        if type(value) is int or (isinstance(value, float) and math.isfinite(value)):
+            task[key] = value
+    if isinstance(result, dict) and isinstance(ttl_note := result.get("ttl_note"), str):
+        task["ttl_note"] = ttl_note
+
+    poll_id, param = poll.get("endpoint"), poll.get("param")
+    poll_ep = cat.by_id.get(poll_id) if isinstance(poll_id, str) and not poll.get("url_from") else None
+    if poll_ep and isinstance(param, dict) and isinstance(name := param.get("name"), str) and name:
+        method = poll_ep["method"]
+        query, body = asynctasks.poll_inputs(param, task_id)
+        reads_query = method in ("GET", "HEAD", "DELETE")
+        args: dict[str, Any] = {"endpoint_id": poll_id, "method": method}
+        if query:
+            args["params" if reads_query else "query"] = dict(query)
+        if body is not None:
+            args["body" if reads_query or query else "params"] = body
+        task["poll_call"] = json.dumps(args, separators=(",", ":"))
+
+    hint = "The provider is still processing the task."
+    if "poll_call" in task:
+        delay = task.get("retry_after_s")
+        hint = "Pass the decoded poll_call JSON as arguments to call."
+        if delay is not None:
+            hint = f"Wait {delay} seconds before polling. {hint}"
+    elif poll_url or poll.get("url_from"):
+        hint += " The provider uses a dynamic poll URL."
+    if "reserved_usd" in out:
+        hint += " treg tracks settlement in the background."
+        if not routed and out.get("call_id"):
+            hint += " Use call_result with this call_id to read the stored answer once settled."
+    task["hint"] = hint
+    out["async_task"] = task
 
 
 def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
@@ -3299,7 +3377,9 @@ async def _call_media_impl(
     if response.headers.get("X-Treg-Idempotent-Replay") == "true":
         metadata["replayed"] = True
     _apply_charge_receipt(metadata, response, surface=surface)
-    _call_result_guidance(metadata, response, catalog_store.load().by_id.get(endpoint_id), surface)
+    cat = catalog_store.load()
+    ep = cat.by_id.get(endpoint_id)
+    _call_result_guidance(metadata, response, ep, surface)
     mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if 200 <= response.status_code < 300 and mime.startswith("audio/"):
         return CallToolResult(
@@ -3307,7 +3387,10 @@ async def _call_media_impl(
                                   mimeType=mime)],
             structuredContent=metadata,
         )
-    metadata["body"] = _body(response)
+    document = _body(response)
+    if surface is _TEAM_SURFACE:
+        _apply_async_receipt(metadata, response, document, cat, ep)
+    metadata["body"] = document
     _call_refusal_guidance(metadata, response, surface)
     metadata["body"] = metadata.pop("body")
     return CallToolResult(

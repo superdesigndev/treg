@@ -194,6 +194,12 @@ shadowed by a same-named team tool.
   `X-Treg-Reserved-Micro` from `/call/` and surface that hold as `reserved_usd` on `call` and
   `call_media` (instead of reporting the hold as `cost_usd`; nonzero already-incurred routed charges
   stay in `cost_usd`). Direct deferred calls still send `X-Treg-Cost-Micro` for HTTP/CLI callers.
+- Team `call` and the JSON branch of `call_media` expose a pending `async_task` from the async
+  descriptor and submission. Native audio and submissions that already finished omit it.
+  `poll_call` is a JSON string of arguments for MCP `call` on a catalog poll endpoint. The
+  receipt indicates when the provider uses a dynamic poll URL and gives the poll interval, wait
+  limit and result TTL note when available. A direct deferred call can read its stored terminal
+  answer through `call_result(call_id=...)` after settlement, with the same paging and projection.
 - `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`. V2 and
   `call_media` send an empty `X-Treg-Hints` to opt out of invitations. Team MCP `call` declares
   only the invitation kinds the caller's scopes allow (`review`, `mark` and `feedback` need

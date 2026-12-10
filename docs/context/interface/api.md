@@ -377,7 +377,9 @@ calls, streamed free fetches and spooled answers are relayed as before. The bill
 An idempotent replay hands back what the first call received, whatever the retry sends. A routed
 child is an ordinary call (it inherits the header), so `raw` carries its answer as received.
 `GET /calls/{id}/result` returns a metered answer by the same rule, read from the request's own
-header, and every stored answer with treg's own credentials for its provider masked. The answer
+header, and every stored answer with treg's own credentials for its provider masked. For a
+direct metered async submission it can return the stored terminal JSON after settlement, or
+a pending note while the task is still running. The answer
 is whole; `offset` and `limit` read a page of it in characters (`total_chars`, `next_offset`), cut
 after masking, and the MCP `call_result` always reads pages (`max_chars`, default
 `MCP_RESULT_PAGE_CHARS`) and names the next one first in its reply. Mechanism:
@@ -421,6 +423,10 @@ road. Both answer one stable JSON shape (`state` pending, succeeded, failed or e
 terminal response, result or fetch command, resume line) with `Retry-After` from the
 descriptor's interval. Unknown and other teams' ids are 404 `task_not_found` with
 `X-Treg-Error: 1`. Mechanism and fields: [tasks](../architecture/tasks.md).
+
+Team MCP `call` and `call_media` expose pending submissions as `async_task`. Use its
+`poll_call` as JSON arguments for a catalog poll, or read a settled direct task's stored answer
+with `call_result`. See [MCP](../architecture/mcp-oauth.md).
 
 ## `402 payment_required` - a keyless call that can pay (off by default)
 

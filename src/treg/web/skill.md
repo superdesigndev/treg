@@ -470,9 +470,10 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
   task and the money are not lost, and the CLI prints the command that resumes it.
 - **CLI agents: raise your shell tool's timeout or run the call in the background.** A video takes
   1-5 minutes, and a default 2-minute command limit cuts the wait off.
-- **MCP and raw HTTP:** the response header `X-Treg-Async` is the descriptor: where to poll, which
-  statuses are final, where the result is. Wait about 60 s before the first check, then every
-  30-60 s; three to six checks per video is normal. Do other work in between.
+- **MCP:** Follow the `async_task` hint from `call` or `call_media`. When given `poll_call`, wait
+  `retry_after_s` if set, then pass the decoded JSON to `call`. For a direct task that treg
+  settles in the background, `call_result(call_id=...)` reads the stored terminal answer.
+- **Raw HTTP:** `X-Treg-Async` describes where to poll, when to stop, and where the result is.
 - A first answer that is already final (an email verification often is) is charged as one call.
 - **Result URLs expire** (the descriptor's `ttl_note` says when). Download
   promptly: treg never stores generated media. On some routes the file needs one more call, and

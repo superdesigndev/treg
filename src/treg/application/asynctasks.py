@@ -301,6 +301,7 @@ async def observe_owned_poll(call_id: str, status_code: int, body: bytes, *,
 
 async def views_for(
     org_id: int, call_ids: list[str], *, pinned_tags: dict | None = None, answers: bool = True,
+    stored_ids: set[str] | None = None,
 ) -> dict[str, dict]:
     """The task's own account of each metered async call, keyed by call id, for activity displays.
 
@@ -323,6 +324,8 @@ async def views_for(
     documents = await archive.load_terminal_responses(
         [(row.call_id, row.endpoint_id) for row in rows
          if row.status == asynctasks.SETTLED]) if answers else {}
+    if stored_ids is not None:
+        stored_ids.update(documents)
     views: dict[str, dict] = {}
     masks: dict[str, AnswerMask] = {}
     for row in rows:
