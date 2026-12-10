@@ -1440,6 +1440,32 @@ HUNTER = OAuthProvider(
     probe_path="/account",  # free — consumes no search/verification/enrichment credits
 )
 
+CAPYTOOLKIT = OAuthProvider(
+    service="capytoolkit",
+    display_name="CapyToolkit",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your CapyToolkit API key",
+    # A custom header keeps the key out of the URL the proxy records.
+    token_header="x-proxy-key",
+    token_format="{secret}",
+    setup_url="https://api-market.capytoolkit.com/pricing",
+    setup_action_label="Get your CapyToolkit API key",
+    setup_steps=(
+        "Open the pricing page and request a key.",
+        "Copy the key you receive.",
+    ),
+    setup_note="Calls are billed per returned row; the GET /health check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Look up company registry records, audit sites for AI readiness, and measure writing-style drift.",
+    base_url="https://api-market.capytoolkit.com",
+    docs_url="https://api-market.capytoolkit.com/openapi.json",
+    probe_path="/health",  # free; an invalid key gets a 401 here
+)
+
 DANSUGC = OAuthProvider(
     service="dansugc",
     display_name="DansUGC",
@@ -4869,7 +4895,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, CAPYTOOLKIT,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
