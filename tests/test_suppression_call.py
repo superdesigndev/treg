@@ -1273,3 +1273,19 @@ async def test_the_key_check_row_never_refuses_a_request(clients, suppression_on
     check = rules.keycheck_digest(KEY.encode())
     assert not any(d in (check, rules.KEYCHECK_KIND) for _, d in call_suppression._list.digests)
     await call_suppression.check_request(PEOPLE, [("q", rules.KEYCHECK_VALUE), ("q", check)], "", b"", "")
+
+
+@pytest.mark.parametrize(("provider", "routed_id", "payload", "expected_param", "answer"), [
+    ("contactout", "treg.people.email.find", {"linkedin_url": "https://www.linkedin.com/in/alex-smith"},
+     "include_phone=false", b'{"profile": {"work_email": ["alex@acme.example"]}}'),
+    ("orbisearch", "treg.people.email.verify", {"email": "alex@acme.example"},
+     "timeout=20", b'{"email": "alex@acme.example", "status": "valid"}'),
+], ids=["bool-query-const", "int-query-const"])
+async def test_routed_child_with_non_string_query_const_passes_suppression_check(
+    clients, monkeypatch, suppression_on, provider, routed_id, payload, expected_param, answer,
+):
+    await clients.post("/secrets", json={"name": provider, "value": f"OWN-{provider.upper()}"})
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{routed_id}", json=payload, answer=answer)
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and expected_param in seen[0][0]
