@@ -53,8 +53,7 @@ endpoints:
             tlds: {type: array, items: {type: string}, required: false, note: "1 to 4 endings, best first, from com, io, ai, co, app, dev, net, org; default [com]. A name is kept on the first ending with no registration record.", example: ["com"]}
             max_words: {type: integer, required: false, min: 1, max: 3, default: 2, note: "most words in a name, counted the way a reader sees them", example: 2}
             words: {type: string, required: false, enum: [very_easy, easy, common, any], default: easy, note: "how common every word must be", example: "easy"}
-            min_score: {type: number, required: false, min: 7.0, max: 9.0, default: 8.5, note: "lowest score a delivered name has, on a 1 to 10 scale", example: 8.5}
-            target: {type: integer, required: false, min: 1, max: 20, default: 10, note: "names wanted; 1 credit is held per name and only names delivered are kept", example: 1}
+            target: {type: integer, required: false, min: 1, max: 10, default: 10, note: "names wanted; 1 credit is held per name and only names delivered are kept", example: 1}
       bodyType: json
     test_request:
       body:
@@ -62,7 +61,7 @@ endpoints:
         rules: {target: 1}
       bodyType: json
     price: {value: '1.90', currency: USD, per: 1, unit: result, note: "per name delivered; a search that finds fewer names than asked returns the rest of the hold, and one that finds none costs nothing"}
-    reserve: {rows: {param: body.rules.target, default: {value: 10, source: docs}, max: 20}}
+    reserve: {rows: {param: body.rules.target, default: {value: 10, source: docs}, max: 10}}
     docs_url: https://namingfox.com/docs
 
   - id: namingfox.web.domain_names.search.status
