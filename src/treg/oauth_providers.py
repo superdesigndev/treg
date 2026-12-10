@@ -3391,6 +3391,42 @@ CLORO = OAuthProvider(
     probe_path="/v1/credits",
 )
 
+RANKWISE = OAuthProvider(
+    service="rankwise",
+    display_name="Rankwise",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="rw_live_…",
+    # Rankwise reads the key from Authorization as "Bearer rw_live_…", so it never lands in a
+    # logged URL. A key belongs to one workspace and reads only that workspace's data.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://tryrankwise.com/dashboard/settings/api",
+    setup_action_label="Get your Rankwise API key",
+    setup_steps=(
+        "Sign in to Rankwise and open Settings, then Developers.",
+        "Click Create API key, keep Read only, and copy the key. It is shown only once.",
+    ),
+    setup_note=(
+        "Every Rankwise plan and the trial include the API, and a read spends no credits. "
+        "Connecting spends nothing: the probe is the free key check."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "See which ChatGPT and Perplexity answers cite you, with share of voice and AI visibility "
+        "scores for the domains you track."
+    ),
+    base_url="https://tryrankwise.com/api/v1",
+    docs_url="https://tryrankwise.com/api-docs",
+    # The key check: free, never spends, and answers 200 with the key's scopes. No header answers
+    # 401 missing_key; an unknown or revoked key 401 invalid_key; a valid key on a paused account
+    # 402 upgrade_required.
+    probe_path="/key",
+)
+
 
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
@@ -4895,7 +4931,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, RANKWISE, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
