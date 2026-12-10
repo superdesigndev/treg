@@ -8,7 +8,7 @@ source:
   docs: https://docs.genviral.io/api-reference/introduction
   openapi: https://docs.genviral.io/api-reference/openapi.json
   curated: '2026-12-09'
-limits: "Operation-scoped per-account limits: viral library search 20/min (200/day, 2,000 rows/day), viral post detail 60/min (300/day), transcript 30/min (100/day), TikTok account posts 30/min, hook analyzer 120/min (500/day). Recommended concurrency: 3-10."
+limits: "Operation-scoped per-account limits: viral library search 20/min (200/day, 2,000 rows/day), viral post detail 60/min (300/day), transcript 30/min (100/day), TikTok account posts 30/min (300/day), trend brief 10/min (60/day), hook analyzer 120/min (500/day). Recommended concurrency: 3-10."
 pricing_url: https://www.genviral.io/pricing
 proposed_capabilities:
   tiktok.trends.brief: "Get a TikTok keyword trend brief with top hashtags, sounds, creators, and hook angles"
