@@ -864,6 +864,15 @@ def contactout_platform(monkeypatch):
     get_settings.cache_clear()
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    """Every test starts from settings read from the environment as it is now. `get_settings` is
+    cached for the process, and `monkeypatch` restores a test's environment only after its other
+    fixtures tore down, so settings a test cached under its own variables (`TREG_HUB_ENABLED=1`)
+    would otherwise serve the next test in the same worker."""
+    get_settings.cache_clear()
+
+
 _SESSION_CWD = os.getcwd()
 
 
