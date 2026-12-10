@@ -26,21 +26,24 @@ endpoints:
     method: POST
     path: /profiles/enrich
     name: "Enrich a LinkedIn profile"
-    summary: "Scrape a LinkedIn profile live from its URL: name, headline, location, about, positions, education and skills"
+    summary: "Scrape a LinkedIn profile live from its URL: name, headline, location, about, positions, education, skills, publications, awards, patents and volunteering"
     input:
       body:
         url: {type: string, required: false, note: "Public profile URL or public identifier. Send url or urn, not both", example: "https://www.linkedin.com/in/satyanadella"}
         urn: {type: string, required: false, note: "LinkedIn member URN, if already known"}
         fields: {type: array, items: {type: string}, required: false, note: "Top-level response fields to keep. Same cost; an unknown field name is a free 400"}
-        with_followers_and_connections: {type: boolean, required: false, default: false, note: "Adds followers_count, connections_count and is_verified; raises the rate to 2 credits"}
-        with_verification_details: {type: boolean, required: false, default: false, note: "Adds the About this profile panel; raises the rate to 2 credits"}
+        with_followers_and_connections: {type: boolean, required: false, default: false, note: "Adds followers_count, connections_count and is_verified; +1 credit"}
+        with_verification_details: {type: boolean, required: false, default: false, note: "Adds the About this profile panel as verification_details; +1 credit"}
+        with_creator_details: {type: boolean, required: false, default: false, note: "Adds is_top_voice, pronoun, hashtags and creator_website; +1 credit"}
+        with_contact_info: {type: boolean, required: false, default: false, note: "Adds websites from the member's contact info; +1 credit"}
         with_latest_company_details: {type: boolean, required: false, default: false, note: "Nests the company page of up to 3 current companies; +1 credit per company"}
-        with_recommendations: {type: boolean, required: false, default: false, note: "+1 credit when the profile is found"}
+        with_recommendations: {type: boolean, required: false, default: false, note: "Adds up to 50 recommendations the person received; +1 credit when the profile is found"}
+        with_given_recommendations: {type: boolean, required: false, default: false, note: "Adds up to 50 recommendations the person wrote; +1 credit when the profile is found"}
         with_interests: {type: boolean, required: false, default: false, note: "+5 credits when the profile is found"}
     test_request:
       body: {url: "https://www.linkedin.com/in/satyanadella"}
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "2 credits with any scrape flag; company details, recommendations and interests add on top. A not-found profile is billed"}
-    settle: {reported: {path: response.meta.creditsUsed, unit: credit}, worst_case: '14'}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Each with_ flag adds its own credits on top, up to 18 with every flag. A not-found profile is billed"}
+    settle: {reported: {path: response.meta.creditsUsed, unit: credit}, worst_case: '18'}
     miss: {status: [422], means: "the profile is missing, private, deleted or unreachable"}
     docs_url: https://docs.up2data.ai/v1/api/profiles-enrich/
 
