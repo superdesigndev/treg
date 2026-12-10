@@ -39,7 +39,8 @@ A person who asked not to be looked up is refused on the people tools. The switc
 ## What is stored
 
 One `PeopleSuppression` row per identifier: an email, a phone or a LinkedIn slug. The row holds only
-HMAC digests of the normalized identifier (an email lowercase without its `+tag`, and on Gmail
+HMAC digests of the normalized identifier (an email in NFC and lowercase, its domain in punycode
+(`exämple.com` and `xn--exmple-cua.com` are one), without its `+tag`, and on Gmail
 without dots and with `googlemail.com` read as `gmail.com`; a LinkedIn slug lowercase without a
 leading `@`; a phone's keys, below), keyed by `TREG_SUPPRESSION_KEY`, never the identifier. An
 email or a slug has one digest, in `digest`; `(kind, digest, request_id)` is unique. The key is
@@ -162,14 +163,21 @@ tool's base URL may hold part of the row's path or a query of its own), and the 
 form decoded, otherwise text). A query or form pair whose raw text holds a `+` is read twice, as a
 space and as a literal `+` (`jane+work@acme.com`). Because a `+` before an address may be a space,
 an email whose local part holds a `+` is also read from after each `+` (`find+jane.doe+work@acme.com`
-is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key that may hold an identifier is read as a value under its object's path, never as a bare LinkedIn name (`key_may_name`: an `@`, a `/in/` path, a JSON escape, seven or more digits, or JSON text; one search over an object's keys first, so most objects cost one pattern run; a reader that learns a new
+is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key that may hold an identifier is read as a value under its object's path, never as a bare LinkedIn name (`key_may_name`: an `@`, a `/in/` path, a JSON escape, a `%` or a `&`, seven or more digits, or JSON text; one search over an object's keys first, so most objects cost one pattern run; a reader that learns a new
 spelling, such as `%40`, `&#64;` or a %-coded LinkedIn URL, must widen `key_may_name` with it, and
 `test_a_skipped_key_never_holds_an_identifier` fails until it does). Any value that is
 itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
 the same way, its keys added to the field path, up to three levels deep; text that is not JSON has
 its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,
 UTF-16 or UTF-32), else as UTF-8. Emails, phones and LinkedIn profile paths (`linkedin.com/in/`,
-`linkedin.com/mwlite/in/`, or `/in/<slug>` starting a value or a word) are found in any value. A
+`linkedin.com/mwlite/in/`, or `/in/<slug>` starting a value or a word) are found in any value, as
+written and, where the value holds an encoded `@`, `/in/`, `+` before a digit or letter outside ASCII
+(`ENCODED_SIGN`: `%40`, `%2540`, `&#64;`, `&#x40;`, `&commat;`, `%2F`, `&#47;`, `&sol;`, `%2B`,
+`%C3%A9`), once more with its %-encoding (up to three times) and HTML character references undone
+(`decoded`). Only those values are read again, so a page of plain URLs costs no second read. An
+address with letters outside ASCII (`jané@exämple.com`, `王小明@example.com`) is read by a second
+pattern that runs only on text that is not ASCII, after NFC, so a letter written in two parts is one
+letter. The answer check reads the same way. A
 bare value is read as a LinkedIn slug only on a checked row, and only under a LinkedIn identity
 field; there `@handle`, a profile path without its leading `/` (`in/jane-doe`), a slug followed by
 a query or fragment (`jane-doe?trk=x`), and a list split on `,`, `;`, `|` or whitespace are read too. The identity fields are: a name with `linkedin` in it, a
@@ -323,7 +331,8 @@ every field.
 - Values not on the list: a person's row that holds only values not on the list stays, even when it
   names them (two rows of Jane, one listed email; or a nameless row with the listed email cut beside
   Jane's named row with another email). Only listing all of a person's values closes it.
-- An identifier written encoded (`jane%40example.com`, `&#64;`, `[at]`).
+- An identifier written in words (`jane [at] example [dot] com`), or in an encoding other than %-codes
+  and HTML character references (base64, a fullwidth `＠`).
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
 - An identifier in an object key in another spelling than a value would have (a bare LinkedIn name as a
   key) is not read.

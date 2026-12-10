@@ -9,6 +9,7 @@ from __future__ import annotations
 import codecs
 import hashlib
 import hmac
+import html
 import re
 import unicodedata
 from functools import lru_cache
@@ -27,6 +28,15 @@ _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}"
 _EMAIL_WIDE = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}"
                          r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
 _WIDE_ONLY = re.compile(r"[!#$&*/=?^`{|}~]")
+# An address with a letter outside ASCII (`jané@exämple.com`); read only in text that is not ASCII.
+_EMAIL_UNICODE = re.compile(r"(?<![\w.%+'-])[\w.%+'-]{1,64}@(?:[^\W_]|-){1,63}(?:\.(?:[^\W_]|-){1,63}){1,8}")
+# An `@`, a `/in/`, a `+` before a digit or a letter outside ASCII written %-encoded (once or more)
+# or as an HTML character reference: what makes a value worth decoding (`decoded`).
+_SLASH = r"(?:%(?:25)*2f|&#0*47;|&#x0*2f;|&sol;)"
+ENCODED_SIGN = re.compile(rf"%(?:25)*40|&#0*64;|&#x0*40;|&commat;|{_SLASH}in{_SLASH}|%(?:25)*2b\d"
+                          r"|%(?:25)*[c-f][0-9a-f]%(?:25)*[89ab][0-9a-f]", re.IGNORECASE)
+_DECODE_ROUNDS = 3
+_PERCENT_CODE = re.compile(r"%[0-9A-Fa-f]{2}")
 _ISO_DATE = (r"(?:19|20)[0-9]{2}(?P<sep>[-/])(?:0[1-9]|1[0-2])(?P=sep)(?:0[1-9]|[12][0-9]|3[01])"
              r"(?:[T ](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{1,9})?)?"
              r"(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?"
@@ -47,16 +57,21 @@ _INTL_PREFIXES = ("00", "011")  # dialled before a country code instead of `+`
 def normalize(kind: str, raw: str) -> str | None:
     """The one form an identifier is keyed by, or None when `raw` is not one.
 
-    Email: lowercase, no `+tag`, and on Gmail no dots in the local part and `gmail.com` for
+    Email: NFC, lowercase, the domain in punycode, no `+tag`, and on Gmail no dots in the local part and `gmail.com` for
     `googlemail.com` (Gmail ignores the dots and serves both domains). LinkedIn: the `/in/` profile
     slug (from a URL, or a path with or without its leading `/`) or `@handle`, lowercase, without a
     query or fragment. A phone has several keys, made when staff add it; a request is read for each
     form a phone may take there (`_run_phones`)."""
     if kind == "email":
-        e = (raw or "").strip().lower()
+        e = unicodedata.normalize("NFC", (raw or "").strip()).lower()
         local, _, domain = e.rpartition("@")
         if not local or not domain or "." not in domain:
             return None
+        if not domain.isascii():
+            try:
+                domain = domain.encode("idna").decode("ascii")
+            except UnicodeError:
+                return None
         local = local.split("+", 1)[0]
         if domain in _GMAIL:
             local, domain = local.replace(".", ""), _GMAIL[0]
@@ -104,7 +119,8 @@ def key_check_state(stored: str | None, key: bytes | None, has_entries: bool) ->
 
 def key_may_name(key: str) -> bool:
     """Whether an object key could hold an identifier, decided before any pattern runs: it holds an
-    `@`, a LinkedIn profile path, a JSON escape, enough digits for a phone, or is itself JSON. A key
+    `@`, a LinkedIn profile path, a JSON escape, a `%` or a `&` (an encoded `@` or `/`), enough
+    digits for a phone, or is itself JSON. A key
     is never read as a bare LinkedIn name, so no other key can hold one."""
     sign = _KEY_SIGN.search(key)
     if sign is None:
@@ -121,8 +137,8 @@ def naming_keys(keys: list[str]) -> list[int]:
     return [at for at, key in enumerate(keys) if key_may_name(key)]
 
 
-_KEY_TEXT_SIGN = re.compile(r"[@\\{\[]|/in/", re.IGNORECASE)
-_KEY_SIGN = re.compile(r"[@\\{\[]|/in/|\d", re.IGNORECASE)
+_KEY_TEXT_SIGN = re.compile(r"[@\\{\[%&]|/in/", re.IGNORECASE)
+_KEY_SIGN = re.compile(r"[@\\{\[%&]|/in/|\d", re.IGNORECASE)
 
 
 def _add_forms(out: set[str], digits: str) -> None:
@@ -264,16 +280,44 @@ def _last_joiner(match: str) -> int:
     return max(local.rfind(c) for c in _JOINERS)
 
 
+def decoded(value: str) -> str:
+    """`value` with its %-encoding (up to `_DECODE_ROUNDS` times) and HTML character references
+    undone, so `jane%40example.com`, `jane&#64;example.com` and a %-coded profile URL read as written
+    plainly. `value` itself when there is nothing to undo."""
+    if "%" not in value and "&" not in value:
+        return value
+    out = value
+    for _ in range(_DECODE_ROUNDS):
+        if _PERCENT_CODE.search(out) is None or (plain := unquote(out)) == out:
+            break
+        out = plain
+    return html.unescape(out) if "&" in out else out
+
+
 def identifiers(value: str, field: str = "", *, slug: bool | None = None,
                 phones: bool = True) -> set[tuple[str, str]]:
-    """Every (kind, normalized identifier) written in one value. The value is also read as a bare
-    LinkedIn profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn.
-    Phones are left out when `phones` is False."""
+    """Every (kind, normalized identifier) written in one value, as written and with its %-encoding
+    and HTML character references undone (`decoded`; only the values joined by `APART` that hold an
+    `ENCODED_SIGN` are read again). The value is also read as a bare LinkedIn
+    profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn. Phones are
+    left out when `phones` is False."""
     if not value:
         return set()
+    out = _read(value, field, slug=slug, phones=phones)
+    if "%" in value or "&" in value:
+        changed = [plain for piece in value.split(APART)
+                   if ENCODED_SIGN.search(piece) and (plain := decoded(piece)) != piece]
+        if changed:
+            out |= _read(APART.join(changed), field, slug=slug, phones=phones)
+    return out
+
+
+def _read(value: str, field: str, *, slug: bool | None, phones: bool) -> set[tuple[str, str]]:
     out: set[tuple[str, str]] = set()
     if "@" in value:
         found = set(_EMAIL.findall(value))
+        if not value.isascii():
+            found.update(_EMAIL_UNICODE.findall(unicodedata.normalize("NFC", value)))
         if _WIDE_ONLY.search(value):
             wide = _EMAIL_WIDE.findall(value)
             found.update(wide)

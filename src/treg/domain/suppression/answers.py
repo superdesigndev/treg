@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 
 from ... import jsonspans
-from . import PHONE_MIN, SLUG_WORDS, field_key, names, naming_keys
+from . import ENCODED_SIGN, PHONE_MIN, SLUG_WORDS, field_key, names, naming_keys
 from . import identifiers as _identifiers
 from .jsonvalues import APART, JSON_DEPTH, JsonObject, json_leaves, loads, unescape
 from .jsonvalues import KEY as _KEY
@@ -121,7 +121,8 @@ class _Reader:
         value = unescape(value)
         slug = identity and len(value.split(None, 1)) == 1 and not value.strip().isdigit()
         phone = _DIGIT.search(value) is not None if phone else not self.sure and _written_phone(value)
-        if slug or phone or "@" in value or "/in/" in value.lower():
+        if slug or phone or "@" in value or "/in/" in value.lower() or (
+                ("%" in value or "&" in value) and ENCODED_SIGN.search(value)):
             return slug, phone
         return None
 

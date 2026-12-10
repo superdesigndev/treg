@@ -908,7 +908,8 @@ def test_skipped_phones_counts_values_not_keys():
 
 
 _KEY_PARTS = ["jane", "example", ".com", "@", "＠", "/in/", "/IN/", "in/", "linkedin", "4155550100", "415 555 0100",
-              "+1", "٤١٥", "４１５", "12", "-", " ", "\\u0040", "\\/", "%40", "&#64;", "{", "[", "\"", ":", "_", "x"]
+              "+1", "٤١٥", "４１５", "12", "-", " ", "\\u0040", "\\/", "%40", "&#64;", "{", "[", "\"", ":", "_", "x",
+              "%2540", "%2F", "%2f", "&#x40;", "&commat;", "&#47;", "&sol;", "é", "e\u0301", "xn--", "%C3%A9"]
 
 
 def test_a_skipped_key_never_holds_an_identifier():
@@ -927,3 +928,30 @@ def test_a_skipped_key_never_holds_an_identifier():
         for keys_above in ((), ("phone",)):
             reader = answers._Reader(frozenset(), True)
             assert not reader.read([((*keys_above, answers._KEY), key)]), key
+
+
+
+@pytest.mark.parametrize("written", ["jane.doe%40example.com", "jane.doe&#64;example.com", "jane.doe%2540example.com"])
+def test_an_encoded_email_in_an_answer_is_cut(written):
+    answer = [{"full_name": "Jane Example", "email": written}, {"full_name": "Omar Example", "email": "omar@example.com"}]
+    assert _left(answer, _email("jane.doe@example.com")) == answer[1:]
+    assert _email("jane.doe@example.com") in answers.sure_identifiers(_text(answer), own_only=True)
+
+
+def test_an_encoded_profile_url_in_an_answer_is_cut():
+    answer = [{"full_name": "Jane Example", "url": "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example"},
+              {"full_name": "Omar Example", "url": "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fomar-example"}]
+    assert _left(answer, ("linkedin", "jane-example")) == answer[1:]
+
+
+def test_an_encoded_key_is_read():
+    answer = {"jane.doe%40example.com": {"full_name": "Jane Example"}, "omar%40example.com": {"full_name": "Omar Example"}}
+    assert _email("jane.doe@example.com") in answers.identifiers(_text(answer))
+    assert _remove(answer, _email("jane.doe@example.com")).text is None
+
+
+@pytest.mark.parametrize("written", ["jané@exämple.com", "jane@xn--exmple-cua.com"])
+def test_an_email_outside_ascii_in_an_answer_is_cut(written):
+    answer = [{"full_name": "Jane Example", "email": written}, {"full_name": "Omar Example", "email": "omar@example.com"}]
+    listed = ("email", "jané@xn--exmple-cua.com") if "é" in written else ("email", "jane@xn--exmple-cua.com")
+    assert _left(answer, listed) == answer[1:]

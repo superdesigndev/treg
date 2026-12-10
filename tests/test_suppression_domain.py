@@ -173,6 +173,10 @@ HOSTILE = {
     "brackets": "(1" * (MB // 2),
     "separator run": "1" + " " * MB,
     "escapes": "\\u0040" * (MB // 6),
+    "percent codes": "a%40" * (MB // 4),
+    "double percent codes": "%2540b." * (MB // 7),
+    "html references": "a&#64;b." * (MB // 8),
+    "encoded profile urls": "linkedin.com%2Fin%2F" * (MB // 20),
     "iso dates": "2026-12-03T10:15:00.123+02:00 " * (MB // 30),
     "almost dates": "2026-12-0" * (MB // 9),
     "slashes": "0612345678/" * (MB // 11),
@@ -567,3 +571,66 @@ def test_a_key_under_a_linkedin_field_is_no_bare_slug():
     nested = json.dumps({"linkedin": json.dumps({"url": "jane-example"})}).encode()
     got = request_identifiers([], "", nested, "application/json")
     assert ("linkedin", "jane-example") in got and ("linkedin", "url") not in got
+
+
+JANE = ("email", "jane.doe@example.com")
+JANE_IN = ("linkedin", "jane-example")
+ENCODED_EMAILS = [
+    "jane.doe%40example.com", "jane.doe%2540example.com", "jane%2Edoe%40example%2Ecom",
+    "jane.doe&#64;example.com", "jane.doe&#x40;example.com", "jane.doe&commat;example.com",
+    "JANE.DOE%40EXAMPLE.COM",
+]
+ENCODED_PROFILES = [
+    "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example", "https%253A%252F%252Fwww.linkedin.com%252Fin%252Fjane-example%252F",
+    "linkedin.com&#47;in&#47;jane-example", "linkedin.com&sol;in&sol;jane-example", "www.linkedin.com%2fin%2fJane-Example",
+]
+
+
+@pytest.mark.parametrize("written", ENCODED_EMAILS)
+def test_an_encoded_email_is_read(written):
+    assert JANE in identifiers(written)
+    assert JANE in request_identifiers([], f"people/{written}", b"", "")
+    assert JANE in request_identifiers([("q", written)], "", b"", "")
+    assert JANE in request_identifiers([], "", json.dumps({"filter": {"email": written}}).encode(), "application/json")
+    assert JANE in request_identifiers([], "", json.dumps({written: 1}).encode(), "application/json")
+
+
+@pytest.mark.parametrize("written", ENCODED_PROFILES)
+def test_an_encoded_profile_url_is_read(written):
+    assert JANE_IN in identifiers(written)
+    assert JANE_IN in request_identifiers([("url", written)], "", b"", "")
+    assert JANE_IN in request_identifiers([], "", json.dumps({"profile_url": written}).encode(), "application/json")
+    assert JANE_IN in request_identifiers([], "", json.dumps({written: {}}).encode(), "application/json")
+
+
+@pytest.mark.parametrize("written, listed", [
+    ("jané@example.com", "jané@example.com"),
+    ("jane@exämple.com", "jane@xn--exmple-cua.com"),
+    ("jane@xn--exmple-cua.com", "jane@xn--exmple-cua.com"),
+    ("josé.garcia@example.com", "josé.garcia@example.com"),
+    ("josé.garcia@example.com", "josé.garcia@example.com"),
+    ("JOSÉ.GARCIA@EXAMPLE.COM", "josé.garcia@example.com"),
+    ("王小明@example.com", "王小明@example.com"),
+    ("jané%40example.com", "jané@example.com"),
+    ("jan%C3%A9%40example.com", "jané@example.com"),
+    ("jan%C3%A9@example.com", "jané@example.com"),
+])
+def test_an_email_with_letters_outside_ascii_is_read_as_one_address(written, listed):
+    assert sup.normalize("email", listed) == listed
+    assert ("email", listed) in identifiers(f"contact {written} today")
+    assert ("email", listed) in request_identifiers([], "", json.dumps({"email": written}).encode(), "application/json")
+
+
+@pytest.mark.parametrize("raw", ["Jane.Doe+news@Example.com", "jane.doe@gmail.com", "J.a.n.e@googlemail.com",
+                                 "o'brien@example.co.uk", "x_y-z@sub.example.org"])
+def test_an_ascii_email_keeps_its_normal_form(raw):
+    local, _, domain = raw.lower().rpartition("@")
+    local = local.split("+", 1)[0]
+    if domain in ("gmail.com", "googlemail.com"):
+        local, domain = local.replace(".", ""), "gmail.com"
+    assert sup.normalize("email", raw) == f"{local}@{domain}"
+
+
+def test_text_that_only_looks_encoded_reads_nothing_new():
+    assert identifiers("50% off, 100%40 sure & more &#64; nothing") == set()
+    assert identifiers("%" * 100 + "@") == set()

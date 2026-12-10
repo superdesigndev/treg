@@ -643,3 +643,22 @@ async def test_a_request_id_never_reaches_entries_added_alone_or_the_key_check_r
     with pytest.raises(listing.SuppressionError):
         await listing.remove_request("")
     assert await _blocked("email", "jane@example.com") and len(await _keycheck_rows()) == 1
+
+
+@pytest.mark.parametrize("listed, written", [
+    ("jane.doe@example.com", "jane.doe%40example.com"),
+    ("jane.doe@example.com", "jane.doe&#64;example.com"),
+    ("jané@exämple.com", "jané@xn--exmple-cua.com"),
+    ("jané@exämple.com", "JANÉ@EXÄMPLE.COM"),
+])
+async def test_a_listed_email_is_refused_in_every_spelling(clients, staff, listed, written):
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": listed})
+    assert r.status_code == 200, r.text
+    assert await _blocked("email", written)
+
+
+async def test_a_listed_profile_is_refused_when_its_url_is_percent_encoded(clients, staff):
+    r = await clients.post("/admin/suppression", headers=staff,
+                           json={"kind": "linkedin", "value": "https://www.linkedin.com/in/jane-example"})
+    assert r.status_code == 200, r.text
+    assert await _blocked("linkedin_url", "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example%2F")
