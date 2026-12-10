@@ -683,6 +683,10 @@ async def test_an_email_outside_ascii_stored_in_its_old_form_is_blocked_again_af
     assert found["blocked"] and found["entry"]["id"] == row.id
     assert await _blocked("email", "jo@exämple.test")
     assert await _blocked("email", "jo@xn--exmple-cua.test")
+    found = await listing.check("email", "jo@xn--exmple-cua.test")
+    assert found["blocked"] and [e["id"] for e in found["entries"]] == [row.id]
+    again = await listing.add("email", "jo@xn--exmple-cua.test", note="", added_by="staff@example.com")
+    assert again["id"] == row.id and again["created"] is False
     assert len(listing.keys("email", "jane.doe@example.com")) == 1
 
 

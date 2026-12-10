@@ -48,7 +48,8 @@ email or a slug has one digest, in `digest`; an email outside ASCII also keeps i
 that older form, which the call path never reads, so it blocks nobody and `check` reports it as not
 blocked: after this release staff add each such email once more (alone or in a request). The add
 puts the current digest into `extra_digests` of every row stored under the older form, in any
-request, and a single add returns that row instead of making a second one. `(kind, digest, request_id)`
+request; `check` and a single add then find that row by any spelling of the email (punycode too),
+and the add returns it instead of making a second one. `(kind, digest, request_id)`
 is unique. The key is
 used for nothing else. Only `application/suppression.py` writes the table, through the staff routes
 `/admin/suppression*` (add, add a request, check, list, remove an entry, remove a request). The pure rules (normalize, digest, find

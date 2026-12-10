@@ -9,7 +9,7 @@ from __future__ import annotations
 import secrets
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from ..config import get_settings
@@ -216,9 +216,8 @@ async def _write(values: list[tuple[str, tuple[str, ...]]], request_id: str, *, 
             upgraded = await _upgrade_old_emails(db, values)
             out: list[tuple[PeopleSuppression, bool]] = []
             for kind, (digest, *extra) in values:
-                found = (digest, *extra) if kind == "email" else (digest,)  # an email's other key is its old form
                 existing = (await db.execute(select(PeopleSuppression).where(
-                    PeopleSuppression.kind == kind, PeopleSuppression.digest.in_(found),
+                    PeopleSuppression.kind == kind, _holds(kind, (digest, *extra)),
                     PeopleSuppression.request_id == request_id).order_by(PeopleSuppression.id))).scalars().first()
                 out.append((existing, False) if existing is not None else (PeopleSuppression(
                     kind=kind, digest=digest, extra_digests=" ".join(extra), note=note, added_by=added_by,
@@ -250,6 +249,14 @@ async def _write(values: list[tuple[str, tuple[str, ...]]], request_id: str, *, 
             for row in new:
                 await db.refresh(row)
             return out
+
+
+def _holds(kind: str, digests: tuple[str, ...]):
+    """Rows of `kind` stored under `digests[0]`; for an email also rows under its old form, and rows
+    that an upgrade gave `digests[0]` in `extra_digests`."""
+    if kind != "email":
+        return PeopleSuppression.digest == digests[0]
+    return or_(PeopleSuppression.digest.in_(digests), PeopleSuppression.extra_digests.contains(digests[0]))
 
 
 async def _upgrade_old_emails(db, values: list[tuple[str, tuple[str, ...]]]) -> bool:
@@ -304,12 +311,10 @@ async def check(kind: str, value: str) -> dict:
     added, by its full international number. An email outside ASCII stored only under its old form
     is not blocked (the call path reads only the current form) until staff add it again."""
     digests = _digests(kind, keys(kind, value))
-    if kind != "email":
-        digests = digests[:1]
     async with admin_session_maker() as db:
         await _key_state(db, _key())
         rows = (await db.execute(select(PeopleSuppression).where(
-            PeopleSuppression.kind == kind, PeopleSuppression.digest.in_(digests))
+            PeopleSuppression.kind == kind, _holds(kind, digests))
             .order_by(PeopleSuppression.request_id != "", PeopleSuppression.id))).scalars().all()
         found = [_public(row) for row in rows
                  if row.digest == digests[0] or digests[0] in row.extra_digests.split()]
