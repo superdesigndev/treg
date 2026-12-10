@@ -21,8 +21,10 @@ strict when its own state is missing (a counter store down, say) decides that it
 normally.
 
 The sponsor points (`on_sponsor`) are the one granting category: the deployment pays for a call the
-team does not. They fail closed instead: a failing admission refuses the call, and an endpoint the
-extension cannot answer for is not sponsored. Extensions find them by feature detection
+team does not. They fail closed instead: a failing admission refuses the call. The endpoints they
+open are listed one by one and checked against the catalog when treg starts (`bootstrap`), so a list
+naming an endpoint that cannot be opened stops treg instead of leaving it silently closed. Extensions
+find them by feature detection
 (`hasattr(registry, "on_sponsor")`); the API version stays the same.
 """
 from __future__ import annotations
@@ -30,7 +32,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -168,14 +170,13 @@ def _valid_refusal(refusal: SponsorRefusal) -> bool:
 
 SignupCreditHandler = Callable[[SignupCreditContext], Awaitable[CreditDecision]]
 CallAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[CallDecision]]
-SponsoredEndpointPredicate = Callable[[str], bool]
 SponsorAdmissionHandler = Callable[[SponsorContext], Awaitable[SponsorGrant | SponsorRefusal]]
 SponsorFinishHandler = Callable[[SponsorContext, SponsorGrant, SponsorOutcome], Awaitable[None]]
 
 
 @dataclass(frozen=True)
 class _Sponsor:
-    is_sponsored_endpoint: SponsoredEndpointPredicate
+    endpoints: frozenset[str]
     admission: SponsorAdmissionHandler
     finish: SponsorFinishHandler
 
@@ -203,14 +204,18 @@ class PolicyRegistry:
             raise RuntimeError("a call_admission handler is already registered")
         self._call_admission = handler
 
-    def on_sponsor(self, *, is_sponsored_endpoint: SponsoredEndpointPredicate,
-                   admission: SponsorAdmissionHandler, finish: SponsorFinishHandler) -> None:
-        """Offer sponsored calls. The three come together, so nothing is granted that cannot be
-        finished. `is_sponsored_endpoint` is called for every row of a catalog listing: it must
-        answer from memory."""
+    def on_sponsor(self, *, endpoints: Iterable[str], admission: SponsorAdmissionHandler,
+                   finish: SponsorFinishHandler) -> None:
+        """Offer sponsored calls on `endpoints`, ids listed one by one and frozen here. The three
+        come together, so nothing is granted that cannot be finished."""
         if self._sponsor is not None:
             raise RuntimeError("sponsor handlers are already registered")
-        self._sponsor = _Sponsor(is_sponsored_endpoint, admission, finish)
+        if isinstance(endpoints, str):
+            raise TypeError("endpoints must be a collection of endpoint ids, not one string")
+        frozen = frozenset(endpoints)
+        if not all(isinstance(e, str) for e in frozen):
+            raise TypeError("every sponsored endpoint must be an endpoint id string")
+        self._sponsor = _Sponsor(frozen, admission, finish)
 
     @property
     def asks_call_admission(self) -> bool:
@@ -231,18 +236,13 @@ class PolicyRegistry:
     def offers_sponsored_calls(self) -> bool:
         return self._sponsor is not None
 
+    @property
+    def sponsored_endpoints(self) -> frozenset[str]:
+        """The ids the extension opened; `bootstrap` checks them against the catalog at startup."""
+        return self._sponsor.endpoints if self._sponsor is not None else frozenset()
+
     def is_sponsored_endpoint(self, endpoint_id: str) -> bool:
-        """The extension's own answer; default and failure False. treg's public scope rule
-        (`domain/catalog/sponsored.py`) narrows it further."""
-        if self._sponsor is None:
-            return False
-        try:
-            answer = self._sponsor.is_sponsored_endpoint(endpoint_id)
-        except Exception as exc:  # noqa: BLE001 - any extension failure takes the default
-            return _failed("is_sponsored_endpoint", type(exc).__name__, False)
-        if type(answer) is not bool:
-            return _failed("is_sponsored_endpoint", "BadOutcome", False)
-        return answer
+        return endpoint_id in self.sponsored_endpoints
 
     async def sponsor_admission(self, ctx: SponsorContext) -> SponsorGrant | SponsorRefusal:
         """Default `SPONSOR_NOT_OFFERED`; failure `SPONSOR_UNAVAILABLE`, never a grant."""

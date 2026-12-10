@@ -20,12 +20,15 @@ under, like any other abuse threshold.
 ## Decision
 
 The deployment's private extension may grant a sponsored call, through three points in `treg.policy`
-registered together (`on_sponsor`): which endpoints are open, admission of one call, and its finish.
-treg keeps the parts every deployment shares public: the points and their failure behavior, and a scope
-rule that bounds what any extension may open (synchronous endpoints with a fixed price per call).
+registered together (`on_sponsor`): the endpoints it opens, listed one by one, admission of one call,
+and its finish. treg keeps the parts every deployment shares public: the points and their failure
+behavior, and a scope rule that bounds what any extension may open (synchronous endpoints with a fixed
+price per call). treg checks the list against the catalog and that rule at startup and does not start
+when an id is unknown or out of scope, so a wrong list fails the deploy instead of leaving an endpoint
+silently closed.
 
 Because these points spend the deployment's money, they fail closed: a failing admission refuses with a
-503, and an endpoint the extension cannot answer for is not sponsored. The restricting points keep
+503. The restricting points keep
 failing open. The policy API version stays 1; extensions detect the points by feature.
 
 ## Consequences
@@ -45,3 +48,6 @@ failing open. The policy API version stays 1; extensions detect the points by fe
 - A fork of treg for the deployment: it would fall behind a repository that changes daily.
 - Granting through `call_admission`: a restricting point fails open, which for a grant means spending
   money without limits whenever the extension breaks.
+- An extension predicate per endpoint, narrowed by the scope rule at run time: an out-of-scope or
+  misspelled id deployed fine and stayed closed without anyone noticing, and opening a whole provider
+  logged one warning per out-of-scope endpoint. Provider-wide opening and "all eligible" go with it.

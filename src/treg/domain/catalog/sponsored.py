@@ -1,19 +1,15 @@
-"""Which endpoints a sponsored call may reach: the deployment's extension opens them, and treg's
-public scope rule bounds them to synchronous endpoints with a fixed price per call."""
+"""Which endpoints a sponsored call may reach: the deployment's extension lists them one by one, and
+treg's public scope rule bounds them to synchronous endpoints with a fixed price per call."""
 from __future__ import annotations
 
-import logging
+from collections.abc import Iterable
 
-from ... import policy
 from .store import Catalog
-
-_log = logging.getLogger("treg")
 
 _FIXED_PRICE_KEYS = frozenset({
     "type", "value", "currency", "per", "unit", "display", "bills_miss",
     "note", "source", "source_url", "checked", "confidence",
 })
-_warned: set[str] = set()
 
 
 def fixed_price_per_call(ep: dict) -> bool:
@@ -32,15 +28,18 @@ def fixed_price_per_call(ep: dict) -> bool:
             and not (cost.get("display") or {}).get("variable"))
 
 
-def is_sponsored(ep: dict, cat: Catalog) -> bool:
-    """The extension opens the endpoint and it is in scope. A trial-pool provider is out of scope:
-    it already serves a capped number of calls per team and day at no charge. An endpoint the
-    extension opens out of scope is logged once per process and is not sponsored."""
-    if not policy.registry.is_sponsored_endpoint(ep["id"]):
-        return False
-    if ep["provider"] not in cat.trial_pools and fixed_price_per_call(ep):
-        return True
-    if ep["id"] not in _warned:
-        _warned.add(ep["id"])
-        _log.warning("event=sponsored_out_of_scope endpoint=%s", ep["id"])
-    return False
+def check_sponsored_endpoints(endpoint_ids: Iterable[str], cat: Catalog) -> None:
+    """Refuse to start when a listed endpoint cannot be opened, naming every one and why: it is not
+    in the catalog, it is out of scope, or its provider is a trial pool, which already serves a capped
+    number of calls per team and day at no charge."""
+    bad = []
+    for endpoint_id in sorted(endpoint_ids):
+        ep = cat.by_id.get(endpoint_id)
+        if ep is None:
+            bad.append(f"{endpoint_id} (unknown)")
+        elif not fixed_price_per_call(ep):
+            bad.append(f"{endpoint_id} (out of scope)")
+        elif ep["provider"] in cat.trial_pools:
+            bad.append(f"{endpoint_id} (trial pool)")
+    if bad:
+        raise RuntimeError(f"sponsored endpoints that cannot be opened: {', '.join(bad)}")

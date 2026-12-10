@@ -785,6 +785,16 @@ def configure_provider_labels() -> None:
     catalog_store.configure_provider_labels(label)
 
 
+def check_sponsored_endpoints() -> None:
+    """Startup check: a sponsored endpoint the extensions listed that the catalog cannot open stops
+    treg here, instead of deploying as an endpoint that silently stays closed. The catalog is parsed
+    from the files shipped with treg once per process, so the set cannot go stale before a restart."""
+    if endpoints := policy.registry.sponsored_endpoints:
+        from .domain.catalog import sponsored
+        from .domain.catalog import store as catalog_store
+        sponsored.check_sponsored_endpoints(endpoints, catalog_store.load())
+
+
 def configure_table_price() -> None:
     """Composition seam: the catalog quotes a price table at what the call runtime's pricer holds
     for its default request, so the domain never imports the call runtime."""
@@ -1082,4 +1092,5 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     app.state.archive_object_store = archive_object_store
     # Last, so an extension's install sees the finished app. A missing required one refuses to start.
     app.state.extensions = policy.load_extensions(app, get_settings().required_extensions)
+    check_sponsored_endpoints()
     return app

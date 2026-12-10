@@ -1,10 +1,11 @@
 """treg's public scope rule for sponsored calls, and the colon a call variant needs kept out of ids."""
-import logging
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from treg import policy
+from treg.bootstrap import create_app
 from treg.domain.catalog import sponsored
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.schema import CatalogSchemaError
@@ -53,40 +54,66 @@ def test_async_and_routed_rows_are_out_of_scope(row):
     assert sponsored.fixed_price_per_call(_ep(**row)) is False
 
 
+def test_the_startup_check_names_every_listed_endpoint_that_cannot_be_opened():
+    cat = catalog_store.Catalog(by_id={
+        "p.search": _ep(),
+        "p.rows": _ep({**FIXED, "type": "per_result"}, id="p.rows"),
+        "t.quote": _ep(id="t.quote", provider="t"),
+    }, trial_pools={"t": 20})
+    sponsored.check_sponsored_endpoints([], cat)
+    sponsored.check_sponsored_endpoints(["p.search"], cat)
+    with pytest.raises(RuntimeError) as refused:
+        sponsored.check_sponsored_endpoints(["t.quote", "p.search", "p.rows", "p.gone", "p.search:free"], cat)
+    assert str(refused.value) == ("sponsored endpoints that cannot be opened: p.gone (unknown), "
+                                  "p.rows (out of scope), p.search:free (unknown), t.quote (trial pool)")
+
+
+def _listing(*endpoint_ids):
+    class Sponsoring:
+        api_version = policy.POLICY_API_VERSION
+
+        def install(self, app, registry):
+            async def grant(ctx):
+                return policy.SponsorGrant()
+
+            async def done(ctx, grant, outcome):
+                return None
+            registry.on_sponsor(endpoints=endpoint_ids, admission=grant, finish=done)
+    return Sponsoring()
+
+
 @pytest.fixture
-def opened(monkeypatch):
-    """A registry whose extension opens every endpoint it is asked about."""
-    asked = []
+def installs(monkeypatch):
+    """Install one extension, as `create_app` finds it through its entry point."""
+    monkeypatch.setattr(policy, "registry", policy.registry)
 
-    def opens(endpoint_id):
-        asked.append(endpoint_id)
-        return True
-
-    async def grant(ctx):
-        return policy.SponsorGrant()
-
-    async def done(ctx, grant, outcome):
-        return None
-    registry = policy.PolicyRegistry()
-    registry.on_sponsor(is_sponsored_endpoint=opens, admission=grant, finish=done)
-    monkeypatch.setattr(policy, "registry", registry)
-    monkeypatch.setattr(sponsored, "_warned", set())
-    return asked
+    def install(extension):
+        point = SimpleNamespace(name="daily", load=lambda: extension)
+        monkeypatch.setattr(policy, "entry_points", lambda group: [point] if group == policy.ENTRY_POINT_GROUP else [])
+    return install
 
 
-def test_sponsored_needs_both_the_extension_and_the_scope_rule(opened, monkeypatch, caplog):
-    cat = catalog_store.Catalog()
-    assert sponsored.is_sponsored(_ep(), cat) is True
-    with caplog.at_level(logging.WARNING, logger="treg"):
-        for _ in range(2):
-            assert sponsored.is_sponsored(_ep({**FIXED, "type": "per_result"}, id="p.rows"), cat) is False
-    assert caplog.text.count("event=sponsored_out_of_scope endpoint=p.rows") == 1
-    monkeypatch.setattr(policy, "registry", policy.PolicyRegistry())
-    assert sponsored.is_sponsored(_ep(), cat) is False
+def test_treg_does_not_start_when_a_listed_endpoint_cannot_be_opened(installs):
+    cat = catalog_store.load()
+    open_id = next(i for i, ep in sorted(cat.by_id.items())
+                   if sponsored.fixed_price_per_call(ep) and ep["provider"] not in cat.trial_pools)
+    closed_id = next(i for i, ep in sorted(cat.by_id.items()) if not sponsored.fixed_price_per_call(ep))
+    installs(_listing(open_id, closed_id, "nobody.nothing"))
+    with pytest.raises(RuntimeError, match="sponsored endpoints that cannot be opened") as refused:
+        create_app("all")
+    assert f"{closed_id} (out of scope)" in str(refused.value)
+    assert "nobody.nothing (unknown)" in str(refused.value)
+    assert str(refused.value).count(" (") == 2, "the open endpoint is not named"
+    installs(_listing(open_id))
+    create_app("all")
+    assert policy.registry.sponsored_endpoints == {open_id}
 
 
-def test_a_trial_pool_provider_is_out_of_scope(opened):
-    assert sponsored.is_sponsored(_ep(), catalog_store.Catalog(trial_pools={"p": 50})) is False
+def test_an_empty_list_starts_and_opens_nothing(installs):
+    installs(_listing())
+    assert create_app("all").state.extensions == ["daily"]
+    assert policy.registry.offers_sponsored_calls is True
+    assert policy.registry.sponsored_endpoints == frozenset()
 
 
 def test_the_shipped_catalog_has_endpoints_in_scope_and_none_routed_or_async():

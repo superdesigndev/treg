@@ -23,7 +23,7 @@ is a target a farm script can pace under. A deployment may therefore keep its ab
 An extension sees only what a point hands it and answers only with that point's outcomes. The
 restricting points can refuse but never grant what treg would refuse, move money or change a public
 limit. The sponsor points are the one granting category: the deployment pays for a call the team does
-not, on an endpoint treg's public scope rule admits
+not, on endpoints it lists one by one and treg checks against its public scope rule at startup
 ([ADR 0001](../reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md)). Without an
 extension every point takes its public default, which is the behavior the rest of these docs describe.
 
@@ -120,8 +120,11 @@ registration answer 422); otherwise `x:free` could name an endpoint or a tool as
 An extension registers all three with one `on_sponsor` call, so nothing is granted that cannot be
 finished:
 
-- `is_sponsored_endpoint(endpoint_id) -> bool`: synchronous and from memory, since a catalog listing asks
-  it for every row. A raise or a non-bool answer is `False`.
+- `endpoints`: the open set, endpoint ids listed one by one (no provider-wide or "all eligible" form).
+  `on_sponsor` freezes it and refuses a bare string or a non-string id, so the extension fails to
+  install. `registry.is_sponsored_endpoint(endpoint_id)` is exact membership in it: treg's own data, so
+  a catalog listing asks it for every row at no cost and the extension is never called for it. An empty
+  set opens nothing.
 - `sponsor_admission(SponsorContext) -> SponsorGrant | SponsorRefusal`, budget 250 ms (it may count in
   a store of its own several times). With no handler, the 400 `SPONSOR_NOT_OFFERED`. A raise, a timeout
   or anything but a grant or a well-formed refusal (status 400, 403, 429 or 503, a non-empty message, a
@@ -142,11 +145,13 @@ price, the client's IP address and ASN, and the team facts `call_admission` read
 the other. A sponsored call is never asked `call_admission`: a rule that must hold on both runs in
 `sponsor_admission` too.
 
-**Scope** (`domain/catalog/sponsored.py`). treg sponsors an endpoint only when the extension opens it
-and treg's own rule admits it: synchronous, not routed, a provider without a trial pool, and a price
-fixed before the call is made: `cost.type` `per_call` or `per_success`, a positive `value` per one call,
-and no cost key beyond `_FIXED_PRICE_KEYS` (so no table, reserve, reported or settled charge, usage
-meter or modifier) and no `display.variable`. The rule keeps the deployment's spend per call known in
-advance, so a sponsor can budget by the public price, and lets its configuration say "all eligible".
-An endpoint the extension opens outside it is logged once per process (`event=sponsored_out_of_scope`)
-and is not sponsored.
+**Scope** (`domain/catalog/sponsored.py`). An endpoint can be opened only when treg's own rule admits
+it: synchronous, not routed, a provider without a trial pool, and a price fixed before the call is
+made: `cost.type` `per_call` or `per_success`, a positive `value` per one call, and no cost key beyond
+`_FIXED_PRICE_KEYS` (so no table, reserve, reported or settled charge, usage meter or modifier) and no
+`display.variable`. The rule keeps the deployment's spend per call known in advance, so a sponsor can
+budget by the public price. `create_app` checks the open set right after loading extensions
+(`bootstrap.check_sponsored_endpoints`) and refuses to start when any listed id is unknown, out of
+scope or on a trial pool, naming each with its reason: a wrong list stops a deploy instead of leaving
+an endpoint silently closed. The catalog is parsed once per process from the files shipped with treg,
+so a set that passed at startup cannot go stale before the next start.

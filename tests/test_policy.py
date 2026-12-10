@@ -362,9 +362,9 @@ async def _done(ctx, grant, outcome):
     return None
 
 
-def _sponsor_registry(*, opens=lambda endpoint_id: True, admission=_grant, finish=_done) -> policy.PolicyRegistry:
+def _sponsor_registry(*, admission=_grant, finish=_done) -> policy.PolicyRegistry:
     registry = policy.PolicyRegistry()
-    registry.on_sponsor(is_sponsored_endpoint=opens, admission=admission, finish=finish)
+    registry.on_sponsor(endpoints=["p.search"], admission=admission, finish=finish)
     return registry
 
 
@@ -405,7 +405,7 @@ async def test_a_valid_refusal_reaches_the_caller_as_written(refusal):
 def test_one_sponsor_per_registry():
     registry = _sponsor_registry()
     with pytest.raises(RuntimeError, match="already registered"):
-        registry.on_sponsor(is_sponsored_endpoint=lambda e: True, admission=_raises, finish=_raises)
+        registry.on_sponsor(endpoints=[], admission=_raises, finish=_raises)
 
 
 async def _slow_grant(ctx):
@@ -439,17 +439,23 @@ async def test_a_failing_admission_refuses_with_503_never_grants(monkeypatch, ca
     assert "rule-name-123" not in caplog.text + repr(faults)
 
 
-def _opens_raises(endpoint_id):
-    raise KeyError("rule-name-123")
+def test_sponsored_endpoints_are_the_listed_ids_exactly():
+    listed = ["p.search", "p.lookup", "p.search"]
+    registry = policy.PolicyRegistry()
+    registry.on_sponsor(endpoints=listed, admission=_grant, finish=_done)
+    listed.append("p.other")
+    assert registry.sponsored_endpoints == {"p.search", "p.lookup"}
+    assert registry.is_sponsored_endpoint("p.search") is True
+    for near in ("p.other", "p.search:free", "P.search", "p.search ", "p", ""):
+        assert registry.is_sponsored_endpoint(near) is False
 
 
-@pytest.mark.parametrize(("opens", "error"), [(_opens_raises, "KeyError"), (lambda e: 1, "BadOutcome"),
-                                              (lambda e: "yes", "BadOutcome")])
-def test_a_failing_endpoint_predicate_is_not_sponsored(caplog, faults, opens, error):
-    with caplog.at_level(logging.WARNING, logger="treg"):
-        assert _sponsor_registry(opens=opens).is_sponsored_endpoint("p.search") is False
-    assert f"event=policy_failed point=is_sponsored_endpoint error={error}" in caplog.text
-    assert "rule-name-123" not in caplog.text + repr(faults)
+@pytest.mark.parametrize("endpoints", ["p.search", ["p.search", 7], [None]])
+def test_sponsored_endpoints_must_be_listed_as_id_strings(endpoints):
+    registry = policy.PolicyRegistry()
+    with pytest.raises(TypeError):
+        registry.on_sponsor(endpoints=endpoints, admission=_grant, finish=_done)
+    assert registry.offers_sponsored_calls is False
 
 
 async def test_a_failing_finish_is_reported_and_swallowed(monkeypatch, caplog, faults):
@@ -486,7 +492,7 @@ class _Sponsoring:
     def install(self, app, registry):
         if not hasattr(registry, "on_sponsor"):
             raise RuntimeError("this treg has no sponsor points")
-        registry.on_sponsor(is_sponsored_endpoint=lambda e: e == "p.search", admission=_grant, finish=_done)
+        registry.on_sponsor(endpoints=["p.search"], admission=_grant, finish=_done)
 
 
 def test_an_extension_finds_the_sponsor_points_by_feature_on_api_version_1(monkeypatch):
