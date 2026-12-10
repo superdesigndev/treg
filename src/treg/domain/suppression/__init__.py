@@ -30,12 +30,30 @@ _EMAIL_WIDE = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'
 _WIDE_ONLY = re.compile(r"[!#$&*/=?^`{|}~]")
 # An address with a letter outside ASCII (`jané@exämple.com`); read only in text that is not ASCII.
 _EMAIL_UNICODE = re.compile(r"(?<![\w.%+'-])[\w.%+'-]{1,64}@(?:[^\W_]|-){1,63}(?:\.(?:[^\W_]|-){1,63}){1,8}")
-# An `@`, a `/in/`, a `+` before a digit or a letter outside ASCII written %-encoded (once or more)
-# or as an HTML character reference: what makes a value worth decoding (`decoded`).
-_SLASH = r"(?:%(?:25)*2f|&#0*47;|&#x0*2f;|&sol;)"
-ENCODED_SIGN = re.compile(rf"%(?:25)*40|&#0*64;|&#x0*40;|&commat;|{_SLASH}in{_SLASH}|%(?:25)*2b\d"
-                          r"|%(?:25)*[c-f][0-9a-f]%(?:25)*[89ab][0-9a-f]", re.IGNORECASE)
-_DECODE_ROUNDS = 3
+# What makes a value worth decoding (`encoded`): an `@`, a `+` before a digit, a slash of a LinkedIn
+# URL, a letter of `/in/` or a letter outside ASCII written %-encoded (any depth) or as an HTML
+# character reference (with or without its `;`); a %-code or reference beside a plain `@` in an
+# address; or a second layer (`&amp;#64;`, `%26%2364%3B`, `&#37;40`).
+_SLASH = r"(?:%(?:25)*2f|&#0*47;?|&#x0*2f;?|&sol;?)"
+_ENCODED_SIGN = re.compile(  # by first character, so the search tries one short branch per position
+    rf"%(?:25)*(?:40|2b\d|2fin{_SLASH}|[c-f][0-9a-f]%(?:25)*[89ab][0-9a-f]|26(?:%(?:25)*23|[a-z]+%(?:25)*3b))"
+    rf"|&(?:#0*(?:64|43;?\d|47;?in{_SLASH}|37)|#x0*(?:40|2b;?\d|2f;?in{_SLASH}|25)|commat|plus;?\d"
+    rf"|sol;?in{_SLASH}|amp;(?:#|[a-z]+;))"
+    r"|linkedin\.com\S{0,6}?[%&]",
+    re.IGNORECASE)
+# Every sign starts with one of these; a value without one (`%%%%`, `& `) needs no longer search.
+_SIGN_START = re.compile(r"%[0-9a-f]{2}|&[#a-z]|linkedin\.com", re.IGNORECASE)
+# The local part before and the domain after a plain `@`, with %-codes and references in them.
+_LOCAL_BEFORE = re.compile(r"[\w.+'%&#;-]{1,80}$")
+_DOMAIN_AFTER = re.compile(r"[\w.%&#;-]{1,255}")
+_CODE = re.compile(r"%[0-9a-f]{2}|&#?\w{1,8};?", re.IGNORECASE)
+# The references for `@`, `/` and `+`, also without their `;`: `html.unescape` reads `&#x40example`
+# as one hex number and knows `&commat;` only in lower case.
+_SIGN_REFERENCE = re.compile(r"&#x0*(40|2f|2b)(?![0-9a-f]*;)|&#0*(64|47|43)(?![0-9;])"
+                             r"|&(commat|sol|plus);?", re.IGNORECASE)
+_SIGN_CHARACTER = {"40": "@", "2f": "/", "2b": "+", "64": "@", "47": "/", "43": "+",
+                   "commat": "@", "sol": "/", "plus": "+"}
+_DECODE_ROUNDS = 6
 _PERCENT_CODE = re.compile(r"%[0-9A-Fa-f]{2}")
 _ISO_DATE = (r"(?:19|20)[0-9]{2}(?P<sep>[-/])(?:0[1-9]|1[0-2])(?P=sep)(?:0[1-9]|[12][0-9]|3[01])"
              r"(?:[T ](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{1,9})?)?"
@@ -280,25 +298,49 @@ def _last_joiner(match: str) -> int:
     return max(local.rfind(c) for c in _JOINERS)
 
 
+def encoded(value: str) -> bool:
+    """Whether `value` holds an identifier sign written %-encoded or as an HTML reference."""
+    if "%" not in value and "&" not in value or _SIGN_START.search(value) is None:
+        return False
+    return _ENCODED_SIGN.search(value) is not None or "@" in value and _code_beside_at(value)
+
+
+def _code_beside_at(value: str) -> bool:
+    at = value.find("@")
+    while at >= 0:
+        local = _LOCAL_BEFORE.search(value, max(0, at - 80), at)
+        domain = _DOMAIN_AFTER.match(value, at + 1)
+        if any(m and _CODE.search(m.group()) for m in (local, domain)):
+            return True
+        at = value.find("@", at + 1)
+    return False
+
+
+def _reference(match: re.Match) -> str:
+    return _SIGN_CHARACTER[next(g for g in match.groups() if g).lower()]
+
+
 def decoded(value: str) -> str:
-    """`value` with its %-encoding (up to `_DECODE_ROUNDS` times) and HTML character references
-    undone, so `jane%40example.com`, `jane&#64;example.com` and a %-coded profile URL read as written
-    plainly. `value` itself when there is nothing to undo."""
-    if "%" not in value and "&" not in value:
-        return value
+    """`value` with its %-encoding and HTML character references undone, layer by layer, up to
+    `_DECODE_ROUNDS` rounds, so `jane%40example.com`, `jane&#64;example.com`, `jane&amp;#64;example.com`
+    and a %-coded profile URL read as written plainly. `value` itself when there is nothing to undo."""
     out = value
     for _ in range(_DECODE_ROUNDS):
-        if _PERCENT_CODE.search(out) is None or (plain := unquote(out)) == out:
+        before = out
+        if _PERCENT_CODE.search(out) is not None:
+            out = unquote(out)
+        if "&" in out:
+            out = html.unescape(_SIGN_REFERENCE.sub(_reference, out))
+        if out == before:
             break
-        out = plain
-    return html.unescape(out) if "&" in out else out
+    return out
 
 
 def identifiers(value: str, field: str = "", *, slug: bool | None = None,
                 phones: bool = True) -> set[tuple[str, str]]:
     """Every (kind, normalized identifier) written in one value, as written and with its %-encoding
-    and HTML character references undone (`decoded`; only the values joined by `APART` that hold an
-    `ENCODED_SIGN` are read again). The value is also read as a bare LinkedIn
+    and HTML character references undone (`decoded`; only the values joined by `APART` that are
+    `encoded` are read again). The value is also read as a bare LinkedIn
     profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn. Phones are
     left out when `phones` is False."""
     if not value:
@@ -306,7 +348,7 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None,
     out = _read(value, field, slug=slug, phones=phones)
     if "%" in value or "&" in value:
         changed = [plain for piece in value.split(APART)
-                   if ENCODED_SIGN.search(piece) and (plain := decoded(piece)) != piece]
+                   if encoded(piece) and (plain := decoded(piece)) != piece]
         if changed:
             out |= _read(APART.join(changed), field, slug=slug, phones=phones)
     return out

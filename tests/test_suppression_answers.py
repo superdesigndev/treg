@@ -931,7 +931,9 @@ def test_a_skipped_key_never_holds_an_identifier():
 
 
 
-@pytest.mark.parametrize("written", ["jane.doe%40example.com", "jane.doe&#64;example.com", "jane.doe%2540example.com"])
+@pytest.mark.parametrize("written", ["jane.doe%40example.com", "jane.doe&#64;example.com", "jane.doe%2540example.com",
+                                     "jane.doe&#x40example.com", "jane.doe%2Bwork@example.com", "jane.doe@example%2Ecom",
+                                     "jane.doe&amp;#64;example.com", "jane.doe%25252540example.com"])
 def test_an_encoded_email_in_an_answer_is_cut(written):
     answer = [{"full_name": "Jane Example", "email": written}, {"full_name": "Omar Example", "email": "omar@example.com"}]
     assert _left(answer, _email("jane.doe@example.com")) == answer[1:]
@@ -942,6 +944,18 @@ def test_an_encoded_profile_url_in_an_answer_is_cut():
     answer = [{"full_name": "Jane Example", "url": "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example"},
               {"full_name": "Omar Example", "url": "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fomar-example"}]
     assert _left(answer, ("linkedin", "jane-example")) == answer[1:]
+
+
+@pytest.mark.parametrize("written", ["linkedin.com%2Fin/jane-example", "linkedin.com/%69n/jane-example"])
+def test_a_profile_url_with_one_encoded_part_in_an_answer_is_cut(written):
+    answer = [{"full_name": "Jane Example", "url": written}, {"full_name": "Omar Example", "url": "linkedin.com/in/omar-example"}]
+    assert _left(answer, ("linkedin", "jane-example")) == answer[1:]
+
+
+@pytest.mark.parametrize("written", ["%2B14155550100", "&#43;14155550100"])
+def test_an_encoded_plus_phone_under_a_plain_key_is_cut(written):
+    answer = [{"full_name": "Jane Example", "note": written}, {"full_name": "Omar Example", "note": "met at a fair"}]
+    assert _left(answer, ("phone", "14155550100")) == answer[1:]
 
 
 def test_an_encoded_key_is_read():

@@ -648,6 +648,8 @@ async def test_a_request_id_never_reaches_entries_added_alone_or_the_key_check_r
 @pytest.mark.parametrize("listed, written", [
     ("jane.doe@example.com", "jane.doe%40example.com"),
     ("jane.doe@example.com", "jane.doe&#64;example.com"),
+    ("jane.doe@example.com", "jane.doe%2Bwork@example.com"),
+    ("jane.doe@example.com", "jane.doe&amp;#64;example.com"),
     ("jané@exämple.com", "jané@xn--exmple-cua.com"),
     ("jané@exämple.com", "JANÉ@EXÄMPLE.COM"),
 ])

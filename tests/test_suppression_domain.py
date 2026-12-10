@@ -578,11 +578,16 @@ JANE_IN = ("linkedin", "jane-example")
 ENCODED_EMAILS = [
     "jane.doe%40example.com", "jane.doe%2540example.com", "jane%2Edoe%40example%2Ecom",
     "jane.doe&#64;example.com", "jane.doe&#x40;example.com", "jane.doe&commat;example.com",
-    "JANE.DOE%40EXAMPLE.COM",
+    "JANE.DOE%40EXAMPLE.COM", "jane.doe&#64example.com", "jane.doe&#x40example.com", "jane.doe&COMMAT;example.com",
+    "jane.doe%2Bwork@example.com", "jane%2Edoe@example.com", "jane.doe@example%2Ecom",
+    "jane.doe&amp;#64;example.com", "jane.doe%26%2364%3Bexample.com", "jane.doe&#37;40example.com",
+    "jane.doe%25252540example.com",
 ]
 ENCODED_PROFILES = [
     "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example", "https%253A%252F%252Fwww.linkedin.com%252Fin%252Fjane-example%252F",
     "linkedin.com&#47;in&#47;jane-example", "linkedin.com&sol;in&sol;jane-example", "www.linkedin.com%2fin%2fJane-Example",
+    "linkedin.com%2Fin/jane-example", "linkedin.com%2fin/jane-example", "linkedin.com/in%2Fjane-example",
+    "linkedin.com/%69n/jane-example", "linkedin.com&#47in&#47jane-example",
 ]
 
 
@@ -634,3 +639,8 @@ def test_an_ascii_email_keeps_its_normal_form(raw):
 def test_text_that_only_looks_encoded_reads_nothing_new():
     assert identifiers("50% off, 100%40 sure & more &#64; nothing") == set()
     assert identifiers("%" * 100 + "@") == set()
+
+
+@pytest.mark.parametrize("written", ["%2B14155550100", "&#43;14155550100", "&plus;14155550100"])
+def test_an_encoded_plus_phone_is_read(written):
+    assert ("phone", "14155550100") in identifiers(written)

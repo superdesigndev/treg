@@ -171,10 +171,16 @@ the same way, its keys added to the field path, up to three levels deep; text th
 its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,
 UTF-16 or UTF-32), else as UTF-8. Emails, phones and LinkedIn profile paths (`linkedin.com/in/`,
 `linkedin.com/mwlite/in/`, or `/in/<slug>` starting a value or a word) are found in any value, as
-written and, where the value holds an encoded `@`, `/in/`, `+` before a digit or letter outside ASCII
-(`ENCODED_SIGN`: `%40`, `%2540`, `&#64;`, `&#x40;`, `&commat;`, `%2F`, `&#47;`, `&sol;`, `%2B`,
-`%C3%A9`), once more with its %-encoding (up to three times) and HTML character references undone
-(`decoded`). Only those values are read again, so a page of plain URLs costs no second read. An
+written and, where the value is `encoded`, once more with its %-encoding and HTML character
+references undone together, layer by layer, up to six rounds (`decoded`). A value is `encoded` when
+it holds an `@`, a `+` before a digit, a slash of `/in/` or a letter outside ASCII written as a
+%-code (any depth) or a reference (`%40`, `%2540`, `&#64;` or `&#64` without `;`, `&#x40;`,
+`&commat;` in any case, `%2F`, `&#47;`, `&sol;`, `%2B`, `&#43;`, `%C3%A9`); a `linkedin.com`
+followed closely by a `%` or `&` (one slash or the `in` encoded, `linkedin.com/%69n/`); a %-code or
+reference in the local part or domain beside a plain `@` (`jane%2Bwork@`, `jane@example%2Ecom`); or
+a second layer (`&amp;#64;`, `%26%2364%3B`, `&#37;40`). The references for `@`, `/` and `+` are
+read also without their `;`, where `html.unescape` would read `&#x40example` as one hex number. Only
+those values are read again, so a page of plain URLs costs no second read. An
 address with letters outside ASCII (`jané@exämple.com`, `王小明@example.com`) is read by a second
 pattern that runs only on text that is not ASCII, after NFC, so a letter written in two parts is one
 letter. The answer check reads the same way. A
