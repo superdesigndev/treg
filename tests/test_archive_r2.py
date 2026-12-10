@@ -413,11 +413,21 @@ async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monke
 async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_work(
         clients, r2, monkeypatch):
     monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', 1.2)
-    sem = archive._get_sem()
-    loop = asyncio.get_running_loop()
-    for _ in range(archive._MAX_CONCURRENT_WRITES):
-        await sem.acquire()
-        loop.call_later(1.0, sem.release)
+    full, freed = asyncio.Semaphore(0), asyncio.Event()       # every write slot is taken
+    monkeypatch.setattr(archive, '_get_sem', lambda: full)
+    admitted_write = archive._admitted_write
+
+    def free_a_slot():
+        full.release()
+        freed.set()
+
+    def frees_a_slot_late(budget_s, *gates):
+        # After the wait's share (two thirds) of the recording's own budget, before its end.
+        loop = asyncio.get_running_loop()
+        loop.call_at(loop.time() + budget_s * 5 / 6, free_a_slot)
+        return admitted_write(budget_s, *gates)
+
+    monkeypatch.setattr(archive, '_admitted_write', frees_a_slot_late)
     started = []
     real_ignored_matches, real_store_locked = archive._ignored_matches, archive._store_locked
     async def ignored_matches(*args, **kwargs):
@@ -434,6 +444,7 @@ async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_
                         if name == 'archive_body_stored' else None)
     response = await clients.get(URL)
     assert response.status_code == 200 and response.content == RAW
+    await freed.wait()
     await archive.drain()
     assert started == []
     assert await snapshots() == []
