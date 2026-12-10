@@ -107,7 +107,7 @@ def _shell(*, title: str, description: str, path: str, here: str, body: str, ld:
 <nav class="nav" id="nav">
   <span class="wordmark{' has-deep' if here else ''}"><a href="/" aria-label="treg home">{_LOGO} treg</a><span class="mid"> <span class="sl">/</span> <a class="here" href="/compare">Compare</a></span><span class="deep">{here}</span></span>
   <span class="nav-r">
-    <span class="nav-links">{nav}<a href="/catalog">Catalog</a><a href="/pricing">Pricing</a><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></span>
+    <span class="nav-links">{nav}<a href="/catalog">Catalog</a>{'<a href="/rankings">Rankings</a>' if _hosted() else ""}<a href="/pricing">Pricing</a><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></span>
     <a class="pill dark" href="/app?ref={_e(ref)}">Start free</a>
   </span>
 </nav>
