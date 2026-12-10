@@ -1417,6 +1417,9 @@ class Settings(BaseSettings):
     # use the socket peer). The first X-Forwarded-For entry is client-written and never trusted.
     client_ip_header: str = ""
     trusted_proxy_hops: int = Field(default=1, ge=0, le=5)
+    # A header only the edge can set that carries the client's autonomous system number (digits).
+    # Empty = unknown. Read only to pass it on with a forwarded sponsored call.
+    client_asn_header: str = ""
     # Comma-separated addresses or CIDR blocks that skip every per-IP rate window (an authorized
     # security test, a monitoring probe); per-email, per-user and deployment-wide windows still apply.
     rate_limit_exempt_ips: str = ""
@@ -1427,6 +1430,23 @@ class Settings(BaseSettings):
     # The secret the main service sends with each request it forwards to the sponsored service
     # (`bootstrap_sponsored`). That service refuses to start without it.
     sponsored_forward_token: str = Field(default="", repr=False)
+    # The sponsored service's base URL. The main service forwards `/call/<id>:free` there; empty =
+    # this deployment offers no sponsored calls.
+    sponsored_forward_url: str = ""
+
+    @model_validator(mode="after")
+    def _sponsored_forward_configuration(self):
+        if self.sponsored_forward_url:
+            try:
+                url = urlsplit(self.sponsored_forward_url)
+                valid = url.scheme in {"http", "https"} and bool(url.hostname) and not url.query
+            except ValueError:
+                valid = False
+            if not valid:
+                raise ValueError("TREG_SPONSORED_FORWARD_URL must be an http(s) base URL")
+            if not self.sponsored_forward_token:
+                raise ValueError("TREG_SPONSORED_FORWARD_URL needs TREG_SPONSORED_FORWARD_TOKEN")
+        return self
     # Cloudflare Turnstile on the email sign-in form. Both keys empty = OFF, so self-hosted
     # instances load no widget and call no Cloudflare. The site key is public (sent to the
     # browser through /captcha.js); the secret only ever reaches siteverify. `observe` records each

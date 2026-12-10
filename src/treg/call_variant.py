@@ -1,0 +1,32 @@
+"""Call variants: `<endpoint_id>:<variant>`, read where a call enters (`/call/`, the MCP `call` tool)
+and stripped there, so nothing past the entry sees anything but the endpoint id
+(docs/context/architecture/policy-extensions.md, "Forwarding")."""
+from __future__ import annotations
+
+import re
+
+SPONSORED = "free"
+VARIANTS = (SPONSORED,)
+_SEPARATOR = re.compile(r":|%3[Aa]")
+
+
+class UnknownVariant(ValueError):
+    def __init__(self, rest: str) -> None:
+        super().__init__(
+            f"{rest} names a call variant this deployment does not know. A call takes at most one, "
+            f"written <endpoint_id>:<variant>, where <variant> is one of: {', '.join(VARIANTS)}.")
+
+
+def split(rest: str) -> tuple[str, str | None]:
+    """`rest` without its variant, and the variant; `(rest, None)` when it names none. Only the
+    endpoint-id form (one path segment, so never a URL) takes one: a colon anywhere else is the
+    upstream's (`models/x:generateContent`, `https://`). `:` and `%3A`/`%3a` both separate; the
+    variant itself is matched exactly. `UnknownVariant` for any other variant, or more than one."""
+    if not _SEPARATOR.search(rest) or "/" in rest or "%2f" in rest.lower():
+        return rest, None
+    endpoint_id, *variants = _SEPARATOR.split(rest)
+    if endpoint_id in ("", ".", ".."):
+        return rest, None
+    if len(variants) != 1 or variants[0] not in VARIANTS:
+        raise UnknownVariant(rest)
+    return endpoint_id, variants[0]

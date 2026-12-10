@@ -96,7 +96,9 @@ Every app-wide middleware in `bootstrap_http.py` is pure ASGI. Do not reintroduc
 without a response, which must stay a normal end of a dead connection rather than a 500. Uvicorn
 still sends a 500 when an app returns without starting a response on a live connection, so pure ASGI
 does not hide a genuine missing-response bug. `_DevTitleMiddleware` is registered only when
-`Settings.local_dev` is true; the surface snapshot omits it.
+`Settings.local_dev` is true; the surface snapshot omits it. `SponsoredForwardMiddleware`
+(`routers/sponsored_forward.py`) is registered first, so it runs innermost, on the roles that serve
+`/call/` ([policy extensions](policy-extensions.md), "Forwarding").
 
 `call_surface.split_call_path` lets the pool-saturation and HTTP-exception handlers in
 `bootstrap_handlers.py` treat `/call/`, `/catalog/call/` and `/table/` alike (call id, audit,

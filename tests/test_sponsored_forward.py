@@ -1,0 +1,280 @@
+"""The main service's half of a sponsored call: `/call/<endpoint_id>:free` (or `%3Afree`) goes to
+the sponsored service before any authentication, team or money read, with the variant stripped and
+the client's address and ASN as the main service resolves them. The answer comes back as sent.
+Every other `/call/` request takes the path it always took.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+
+import httpx
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlmodel import select
+
+from treg import audit, policy
+from treg.api import app as registry_app
+from treg.bootstrap_sponsored import create_sponsored_app
+from treg.config import Settings, get_settings
+from treg.infra.db import session_maker
+from treg.models import CallRecord
+from treg.routers.sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER
+
+from test_sponsored_call import (  # noqa: F401 - fixture reuse
+    EP, EP_MICRO, FORWARD_TOKEN, QUERY, SPONSORED_ID, _org_id, _statements, forwarding, platform_on, sponsor,
+)
+
+FORWARD_URL = "http://sponsored.internal"
+EDGE_ASN = "x-edge-asn"
+NOT_OFFERED = ("This deployment does not offer sponsored calls. Call the endpoint without :free to pay "
+               "its normal price.")
+UNAVAILABLE = "Sponsored calls are unavailable right now. Call the endpoint without :free to pay its normal price."
+
+
+class _Target:
+    """A stand-in for the sponsored service: records each request as it arrived, answers `answer`."""
+
+    def __init__(self) -> None:
+        self.seen: list[dict] = []
+        self.answer: tuple[int, list[tuple[bytes, bytes]], bytes] = (200, [(b"content-type", b"application/json")], b"{}")
+
+    async def __call__(self, scope, receive, send) -> None:
+        body = b""
+        while True:
+            message = await receive()
+            body += message.get("body", b"")
+            if not message.get("more_body"):
+                break
+        self.seen.append({"method": scope["method"], "path": scope["raw_path"], "query": scope["query_string"],
+                          "headers": scope["headers"], "body": body})
+        status, headers, content = self.answer
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": content})
+
+    def header(self, request: dict, name: str) -> list[str]:
+        return [v.decode() for k, v in request["headers"] if k.decode().lower() == name.lower()]
+
+
+def _forward_to(monkeypatch, transport: httpx.AsyncBaseTransport) -> None:
+    monkeypatch.setenv("TREG_SPONSORED_FORWARD_URL", FORWARD_URL)
+    monkeypatch.setenv("TREG_CLIENT_ASN_HEADER", EDGE_ASN)
+    get_settings.cache_clear()
+    monkeypatch.setattr(registry_app.state, "sponsored_forward",
+                        AsyncClient(transport=transport, timeout=httpx.Timeout(5.0)), raising=False)
+
+
+@pytest.fixture
+def target(clients, forwarding, monkeypatch):
+    t = _Target()
+    _forward_to(monkeypatch, ASGITransport(app=t))
+    yield t
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def sponsored_service(clients, forwarding, monkeypatch):
+    """The real sponsored service behind the main one. Created before `sponsor`, whose registry
+    replaces the one it loads."""
+    app = create_sponsored_app()
+    app.state.http = registry_app.state.http
+    _forward_to(monkeypatch, ASGITransport(app=app))
+    yield app
+    get_settings.cache_clear()
+
+
+async def _no_call_record() -> None:
+    await audit.drain()
+    async with session_maker() as db:
+        assert (await db.execute(select(CallRecord))).first() is None
+
+
+# ---- through to the sponsored service ------------------------------------------------------------
+
+@pytest.mark.parametrize("variant", [":free", "%3Afree", "%3afree"])
+async def test_a_variant_call_is_served_by_the_sponsored_service(
+        clients, sponsored_service, platform_on, sponsor, variant):
+    r = await clients.get(f"/call/{EP}{variant}", params=QUERY,
+                          headers={"X-Forwarded-For": "203.0.113.50", EDGE_ASN: "64501"})
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == "0" and SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    [ctx] = sponsor["asked"]
+    assert (ctx.endpoint_id, ctx.funding, ctx.client_ip, ctx.client_asn) == (EP, "sponsored", "203.0.113.50", "64501")
+    await _no_call_record()
+
+
+async def test_a_refusal_of_the_sponsored_service_comes_back_as_it_sent_it(
+        clients, sponsored_service, platform_on, sponsor):
+    sponsor["answer"] = policy.SponsorRefusal(429, "used up for this hour", retry_after_s=120)
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 429
+    assert r.json()["detail"] == {"error": "sponsored_refused", "endpoint_id": EP, "message": "used up for this hour"}
+    assert (r.headers["Retry-After"], r.headers["X-Treg-Error-Code"], r.headers["X-Treg-Error"]) == (
+        "120", "sponsored_refused", "1")
+    assert SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    await _no_call_record()
+
+
+# ---- what is forwarded ---------------------------------------------------------------------------
+
+async def test_the_forward_carries_the_request_and_the_main_services_view_of_the_client(clients, target):
+    body = json.dumps({"q": "a:b", "n": [1, 2]}).encode()
+    r = await clients.post(
+        f"/call/{EP}%3Afree?tag=a&tag=b&q=a%3Ab%20c", content=body,
+        headers={"Content-Type": "application/json", "X-Custom": "kept", "X-Forwarded-For": "203.0.113.50",
+                 EDGE_ASN: "64501", FORWARD_HEADER: "client-chosen", CLIENT_IP_HEADER: "198.51.100.7",
+                 CLIENT_ASN_HEADER: "13335"})
+    assert r.status_code == 200, r.text
+    [seen] = target.seen
+    assert (seen["method"], seen["path"], seen["query"], seen["body"]) == (
+        "POST", f"/call/{EP}".encode(), b"tag=a&tag=b&q=a%3Ab%20c", body)
+    assert target.header(seen, FORWARD_HEADER) == [FORWARD_TOKEN]
+    assert target.header(seen, CLIENT_IP_HEADER) == ["203.0.113.50"]
+    assert target.header(seen, CLIENT_ASN_HEADER) == ["64501"]
+    assert target.header(seen, "X-Treg-Token") == [clients.headers["X-Treg-Token"]]
+    assert target.header(seen, "X-Custom") == ["kept"]
+    assert target.header(seen, "Content-Type") == ["application/json"]
+
+
+@pytest.mark.parametrize("asn", ["", "AS64501", "64501, 1"])
+async def test_an_asn_the_edge_did_not_give_as_digits_is_sent_as_unknown(clients, target, asn):
+    r = await clients.get(f"/call/{EP}:free", headers={EDGE_ASN: asn})
+    assert r.status_code == 200, r.text
+    assert target.header(target.seen[0], CLIENT_ASN_HEADER) == [""]
+
+
+async def test_the_answer_comes_back_unchanged(clients, target):
+    content = gzip.compress(b'{"detail": "refused by the sponsor"}')
+    target.answer = (429, [(b"content-type", b"application/json"), (b"content-encoding", b"gzip"),
+                           (b"content-length", str(len(content)).encode()), (b"x-treg-call-id", b"sf1_" + b"a" * 32),
+                           (b"x-treg-cost-micro", b"0"), (b"x-treg-error", b"1"),
+                           (b"x-treg-error-code", b"sponsored_refused"), (b"retry-after", b"77"),
+                           (b"x-vendor", b"one"), (b"x-vendor", b"two")], content)
+    async with clients.stream("GET", f"/call/{EP}:free") as r:
+        raw = b"".join([chunk async for chunk in r.aiter_raw()])
+    assert r.status_code == 429 and raw == content
+    for name, value in target.answer[1]:
+        assert value.decode() in r.headers.get_list(name.decode()), name
+    assert r.headers.get_list("x-vendor") == ["one", "two"]
+
+
+async def test_a_forwarded_call_reads_nothing_on_the_main_service(clients, target):
+    with _statements() as reads:
+        r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 200, r.text
+    assert reads == []
+
+
+# ---- refusals the main service gives itself ------------------------------------------------------
+
+@pytest.mark.parametrize("rest", [f"{EP}:fast", f"{EP}:FREE", f"{EP}:free:free", f"{EP}%3Afree%3afree",
+                                  f"{EP}:", f"{EP}:%66ree"])
+async def test_an_unknown_or_second_variant_is_a_400_that_names_the_supported_ones(clients, target, rest):
+    with _statements() as reads:
+        r = await clients.get(f"/call/{rest}")
+    assert r.status_code == 400, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "unknown_call_variant" and detail["endpoint_id"] == rest
+    assert detail["message"].endswith("written <endpoint_id>:<variant>, where <variant> is one of: free.")
+    assert (r.headers["X-Treg-Error"], r.headers["X-Treg-Error-Code"]) == ("1", "unknown_call_variant")
+    assert target.seen == [] and reads == []
+
+
+async def test_without_a_forward_url_the_deployment_offers_no_sponsored_calls(clients, forwarding, monkeypatch):
+    monkeypatch.delenv("TREG_SPONSORED_FORWARD_URL", raising=False)
+    get_settings.cache_clear()
+    with _statements() as reads:
+        r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"] == {"error": "sponsored_not_offered", "endpoint_id": EP, "message": NOT_OFFERED}
+    assert r.headers["X-Treg-Error-Code"] == "sponsored_not_offered" and reads == []
+    await _no_call_record()
+
+
+@pytest.mark.parametrize("failure", [httpx.ConnectError("refused"), httpx.ConnectTimeout("slow"),
+                                     httpx.ReadTimeout("slow"), httpx.RemoteProtocolError("closed")])
+async def test_a_sponsored_service_that_cannot_answer_is_a_503(clients, forwarding, monkeypatch, failure):
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise failure
+    _forward_to(monkeypatch, httpx.MockTransport(fail))
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"] == {"error": "sponsored_unavailable", "endpoint_id": EP, "message": UNAVAILABLE}
+    assert (r.headers["X-Treg-Error"], r.headers["X-Treg-Error-Code"]) == ("1", "sponsored_unavailable")
+    await _no_call_record()
+
+
+def test_the_forward_client_waits_past_the_longest_call_but_not_for_a_connection():
+    from treg.routers import sponsored_forward
+    timeout = sponsored_forward.client().timeout
+    assert timeout.read > get_settings().call_timeout_s and timeout.connect <= 5 and timeout.pool <= 5
+
+
+def test_a_forward_url_needs_the_forward_secret():
+    with pytest.raises(ValueError, match="needs TREG_SPONSORED_FORWARD_TOKEN"):
+        Settings(sponsored_forward_url=FORWARD_URL, sponsored_forward_token="")
+    with pytest.raises(ValueError, match="http"):
+        Settings(sponsored_forward_url="sponsored.internal", sponsored_forward_token="x")
+
+
+# ---- everything else takes the paid path -----------------------------------------------------------
+
+@pytest.mark.parametrize("rest", [
+    "gemini/v1beta/models/gemini-2.5-flash:generateContent",
+    "https://api.example.com/v1/a:free",
+    "https:/api.example.com/v1:free",
+    "https%3A%2F%2Fapi.example.com%2Fv1%3Afree",
+    "mytool%2Fitems:free",
+    ":free",
+    "..:free",
+])
+async def test_a_colon_outside_an_endpoint_id_is_left_to_the_paid_path(clients, target, rest):
+    r = await clients.get(f"/call/{rest}")
+    assert target.seen == []
+    assert r.status_code == 404 and r.json()["detail"].startswith("no ")
+    assert len(r.headers["X-Treg-Call-Id"]) == 32
+
+
+async def test_a_paid_call_is_unchanged_whatever_internal_headers_it_carries(
+        clients, target, forwarding, platform_on, sponsor):
+    r = await clients.get(f"/call/{EP}", params=QUERY, headers={**forwarding, "X-Treg-Free": "1"})
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == str(EP_MICRO) and not SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    assert target.seen == [] and sponsor["asked"] == []
+    await audit.drain()
+    async with session_maker() as db:
+        assert (await db.execute(select(CallRecord))).first() is not None
+
+
+# ---- MCP ---------------------------------------------------------------------------------------------
+
+async def _mcp_call(clients, args: dict, headers: dict | None = None) -> dict:
+    from test_mcp import _call_tool, mcp_session
+
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        c.headers.update(headers or {})
+        return await _call_tool(c, "call", args, token=token)
+
+
+async def test_mcp_call_takes_the_variant_through_the_same_forward(clients, sponsored_service, platform_on, sponsor):
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY},
+                          headers={"X-Forwarded-For": "203.0.113.51", EDGE_ASN: "64502"})
+    assert out["status"] == 200, out
+    assert SPONSORED_ID.match(out["call_id"]) and out["endpoint_id"] == EP
+    [ctx] = sponsor["asked"]
+    assert (ctx.endpoint_id, ctx.client_ip, ctx.client_asn) == (EP, "203.0.113.51", "64502")
+    await _no_call_record()
+
+
+async def test_mcp_call_refuses_an_unknown_variant_with_the_http_message(clients, target):
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:fast", "params": QUERY})
+    r = await clients.get(f"/call/{EP}:fast")
+    assert out["error"] == r.json()["detail"]["message"]
+    assert target.seen == []
+
+
+async def test_mcp_call_without_a_variant_is_the_paid_call(clients, target, platform_on, sponsor):
+    out = await _mcp_call(clients, {"endpoint_id": EP, "params": QUERY})
+    assert out["status"] == 200 and not SPONSORED_ID.match(out["call_id"])
+    assert target.seen == [] and sponsor["asked"] == []

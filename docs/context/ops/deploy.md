@@ -98,6 +98,12 @@ lifespan's `verify_db()` refuses a database behind its build. Give it the main s
 `TREG_DATABASE_APPLICATION_NAME`. Keep it off the public internet: only the main service should
 reach it. `GET /healthz` answers without the secret and reads nothing.
 
+On the main service, `TREG_SPONSORED_FORWARD_URL` is the sponsored service's base URL (private
+network address); it refuses to start without `TREG_SPONSORED_FORWARD_TOKEN` beside it. Unset, every
+`:free` call is a 400, which is also how to stop forwarding. `TREG_CLIENT_ASN_HEADER` names a header
+only the edge sets with the client's ASN (behind Cloudflare, one a request header transform rule
+sets from `ip.src.asnum`); unset, the ASN is unknown.
+
 `TREG_DATABASE_APPLICATION_NAME` sets `application_name` on every PostgreSQL connection, also
 through PgBouncer, so `pg_stat_activity` and a server log whose `log_line_prefix` has `%a` tell the
 two services' queries apart. `pg_stat_statements` keys by database role, not by application name: it

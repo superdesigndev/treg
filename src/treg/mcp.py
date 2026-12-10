@@ -69,7 +69,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-from . import analytics, client_ip, hints, jsonshape, jsontext, mcp_skills, oauth_providers
+from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_skills, oauth_providers
 from .application import catalog_find as find_app
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
@@ -884,6 +884,7 @@ class MyToolsOut(TypedDict, total=False):
 # request would come from the ASGI transport's loopback peer, and every MCP caller would share one
 # per-IP bucket. Task-scoped, so concurrent tool calls never see each other's address.
 _caller_ip: ContextVar[str] = ContextVar("treg_mcp_caller_ip", default="")
+_caller_asn: ContextVar[str] = ContextVar("treg_mcp_caller_asn", default="")
 # The MCP host behind that tool call (`clientInfo.name`, inbound User-Agent), forwarded the same way.
 _caller_host: ContextVar[tuple[str, str]] = ContextVar("treg_mcp_caller_host", default=("", ""))
 # The end user the session acts for, off the transport, so the model can neither pick nor switch it.
@@ -907,6 +908,7 @@ def _bearer(ctx: Context) -> str:
     """
     headers = ctx.headers or {}
     _caller_ip.set(client_ip.from_headers(headers, None) if headers else "")
+    _caller_asn.set(client_ip.asn_of(headers))
     _caller_host.set(_host_of(ctx, headers))
     _caller_end_user.set(_inbound_end_user(ctx))
     raw = headers.get("authorization") or headers.get("Authorization") or ""
@@ -1191,11 +1193,11 @@ async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
         if invites and not _is_openai_client({"user-agent": host_user_agent}, host_name)
         else ""
     )
-    caller_ip = _caller_ip.get()
+    caller_ip, caller_asn = _caller_ip.get(), _caller_asn.get()
 
     async def pin_caller_ip(request: httpx.Request) -> None:
         # httpx lets a request's own headers replace the client's, and tools pass caller headers.
-        client_ip.pin_forwarding(request.headers, caller_ip)
+        client_ip.pin_forwarding(request.headers, caller_ip, caller_asn)
 
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
@@ -2576,6 +2578,15 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if _leaves_route(endpoint_id):
         refused("unsafe_endpoint_id")
         return _UNSAFE_ID_ERROR | {"endpoint_id": endpoint_id}
+    variant = None
+    if not catalog_only:
+        path, mark, inline = endpoint_id.partition("?")
+        try:
+            path, variant = call_variant.split(path)
+        except call_variant.UnknownVariant as exc:
+            refused("unknown_call_variant")
+            return {"error": str(exc), "endpoint_id": endpoint_id}
+        endpoint_id = path + mark + inline
 
     # BOTH halves answer here, exactly as `treg call` does: `/call/{rest}` resolves a team's own tool
     # first and falls back to a catalog id, so an org tool always wins over the catalog. Refusing
@@ -2788,7 +2799,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             kw["files"] = parts
         route = "/catalog/call" if catalog_only else "/call"
         try:
-            url = _call_url(route, endpoint_id)
+            url = _call_url(route, f"{endpoint_id}:{variant}" if variant else endpoint_id)
         except httpx.InvalidURL:
             refused("invalid_url", team_slug=slug)
             raise

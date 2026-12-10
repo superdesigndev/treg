@@ -11,11 +11,14 @@ sources:
   - src/treg/application/call/sponsored.py
   - src/treg/bootstrap_sponsored.py
   - src/treg/routers/sponsored.py
+  - src/treg/routers/sponsored_forward.py
+  - src/treg/call_variant.py
   - tests/test_policy.py
   - tests/test_call_admission.py
   - tests/test_sponsored_scope.py
   - tests/test_sponsored_call.py
   - tests/test_sponsored_service.py
+  - tests/test_sponsored_forward.py
 related:
   - reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md
 ---
@@ -210,7 +213,7 @@ differences, and the paid path is untouched:
 Sponsored calls are served by a separate process built from the same code, so they never take a paid
 call's workers or connections. It serves `/call/{rest}` (GET and POST) and `/healthz`, nothing else,
 loads the same extensions and runs the same startup check. The main service forwards a sponsored
-call to it with the variant already stripped from the endpoint id. Running it:
+call to it with the variant already stripped from the endpoint id ("Forwarding", below). Running it:
 [deploy](../ops/deploy.md) ("The sponsored service").
 
 - **Trust.** A request must carry `X-Treg-Sponsored-Forward` equal to `TREG_SPONSORED_FORWARD_TOKEN`,
@@ -232,3 +235,36 @@ call to it with the variant already stripped from the endpoint id. Running it:
 - **Shared state.** Of the shared key-value store a sponsored call reads only the published route
   rules. The operator's org/endpoint allowance and the account capacity state and lock apply as on
   a paid call.
+
+**Forwarding** (`routers/sponsored_forward.py`, `call_variant.py`). The main service reads the call
+variant on the raw `/call/` path in a middleware that runs before routing, so a sponsored call costs
+it no authentication, team, money or archive read and holds none of its database connections. A path
+with no colon or `%3` takes the paid path with no other work.
+
+- **Where a variant is.** Only the endpoint-id form takes one: a single path segment, with no `/`
+  or `%2F`. `:`, `%3A` and `%3a` all separate it, and the variant itself is matched exactly against
+  `call_variant.VARIANTS` (only `free`), so `:FREE` or `%3A%66ree` is refused rather than served. An
+  edge rule that matches `:free` and `%3Afree` on a normalized URL therefore sees every sponsored
+  call. A colon in a vendor path (`models/x:generateContent`) or a URL is the upstream's and is never
+  read. Another variant, more than one, or an empty one is the 400 `unknown_call_variant`, naming the
+  supported variants, before any lookup. A team tool cannot shadow `<id>:free`: a tool name cannot
+  contain `:`, and the forward runs before tool resolution.
+- **Where it goes.** With `TREG_SPONSORED_FORWARD_URL` empty, `:free` is the 400
+  `sponsored_not_offered` (the `SPONSOR_NOT_OFFERED` message). Otherwise the request goes to
+  `<url>/call/<endpoint_id>` with its method, query string, body and headers as received. Dropped:
+  hop-by-hop headers and any client-sent `X-Treg-Sponsored-Forward`, `X-Treg-Client-Ip` or
+  `X-Treg-Client-Asn`. Added: the forward secret, the client address as `client_ip.of` resolves it,
+  and the ASN from the header `TREG_CLIENT_ASN_HEADER` names (digits only, else empty, and empty when
+  the setting is). Neither service honors an `X-Treg-Free` header, and a paid call never carries the
+  three forward headers past the relay.
+- **The answer** is streamed back as sent: status, headers (less hop-by-hop, `date` and `server`)
+  and the raw body bytes, so `X-Treg-Call-Id`, `X-Treg-Cost-Micro`, `X-Treg-Error*` and
+  `Retry-After` reach the caller unchanged. Each process has one forward client; it waits
+  `TREG_CALL_TIMEOUT_S` plus 15 s for an answer and 3 s to connect. A service that cannot be reached
+  or does not answer in time is the 503 `sponsored_unavailable` (the `SPONSOR_UNAVAILABLE` message).
+  None of the main service's own refusals here writes a record or carries a call id.
+- **MCP.** The `/mcp/` `call` tool splits the variant off `endpoint_id` before the catalog lookup and
+  method inference (an unknown one gets the same message), and calls `/call/<id>:free` in process, so
+  this one forward serves both; it passes on the caller's address and ASN as it does for per-IP
+  limits. Its team lookup (`_resolve_org`) still reads on the main service. `/mcp/v2/` and
+  `/catalog/call/` take no variant.

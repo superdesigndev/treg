@@ -47,7 +47,9 @@ anything speaking the Model Context Protocol). One deployment, database and enfo
 
 ## The legacy V2 surface
 
-The team `/mcp/` exposes a general `call` tool for catalog endpoints, team tools and skills. V2
+The team `/mcp/` exposes a general `call` tool for catalog endpoints, team tools and skills; its
+`endpoint_id` may carry a call variant (`<id>:free`, [policy extensions](policy-extensions.md),
+"Forwarding"). V2
 accepts only curated catalog ids and splits calls by the catalog's HTTP method, so Claude can treat
 GET, HEAD and OPTIONS as reads and ask approval for POST, PUT, PATCH and DELETE.
 
