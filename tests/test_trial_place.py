@@ -54,13 +54,14 @@ async def test_a_take_cancelled_after_its_commit_landed_returns_the_place(monkey
     """The commit reached the database but the caller was cancelled before hearing so."""
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    committed = asyncio.Event()
+    committed, answer = asyncio.Event(), asyncio.Event()
     real_commit = AsyncSession.commit
 
     async def commit_then_stall(self):
         await real_commit(self)
-        committed.set()
-        await asyncio.sleep(0.05)
+        if not committed.is_set():                        # the take's commit: its answer waits
+            committed.set()
+            await answer.wait()
 
     monkeypatch.setattr(AsyncSession, "commit", commit_then_stall)
     mk, caller = _call()
@@ -68,6 +69,7 @@ async def test_a_take_cancelled_after_its_commit_landed_returns_the_place(monkey
     await committed.wait()
     assert await _used() == 1
     caller_task.cancel()
+    answer.set()
     with pytest.raises(asyncio.CancelledError):
         await caller_task
     await _drain()
