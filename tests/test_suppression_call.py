@@ -144,7 +144,7 @@ async def test_seen_elsewhere_reads_query_and_path_only(clients, suppression_on)
     assert call_suppression.seen_elsewhere([("email", "x@y.com")], "") is False
 
 
-async def test_stale_list_fails_closed_after_three_intervals(clients, suppression_on, monkeypatch):
+async def test_a_stale_list_serves_until_max_age_then_fails_closed(clients, suppression_on, monkeypatch):
     await _block("email", EMAIL)
     now = [call_suppression._clock()]
     monkeypatch.setattr(call_suppression, "_clock", lambda: now[0])
@@ -154,11 +154,18 @@ async def test_stale_list_fails_closed_after_three_intervals(clients, suppressio
         return None
 
     monkeypatch.setattr(call_suppression._list, "refresh", broken_refresh)
+    max_age = get_settings().suppression_max_age_s
+    assert max_age >= 10 * get_settings().suppression_refresh_s
+    now[0] += max_age - 1  # many failed reloads later, the last list still answers
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(PEOPLE, [("email", EMAIL)], "", b"", "")
+    assert exc.value.status_code == 451
     await call_suppression.check_request(PEOPLE, [], "", b"", "")
-    now[0] += 3 * get_settings().suppression_refresh_s + 10
+    now[0] += 2
     with pytest.raises(CallFailure) as exc:
         await call_suppression.check_request(PEOPLE, [], "", b"", "")
     assert exc.value.status_code == 503
+    assert exc.value.kind == "suppression_unavailable"
     assert call_suppression.seen_elsewhere([("email", EMAIL)], "") is False
 
 
@@ -168,12 +175,121 @@ async def test_failed_reload_keeps_the_last_list(clients, suppression_on, monkey
     def boom():
         raise RuntimeError("db down")
 
-    monkeypatch.setattr(call_suppression, "session_maker", boom)
+    monkeypatch.setattr(call_suppression, "own_connection_session", boom)
     await call_suppression._list.refresh()
     assert call_suppression._list.loaded
     with pytest.raises(CallFailure) as exc:
         await call_suppression.check_request(PEOPLE, [("email", EMAIL)], "", b"", "")
     assert exc.value.status_code == 451
+
+
+async def test_a_reload_reads_on_its_own_connection_not_the_api_pool(clients, suppression_on, monkeypatch):
+    await _block("email", EMAIL)
+    opened = []
+    real = call_suppression.own_connection_session
+
+    def spy(connect_s, statement_s):
+        opened.append((connect_s, statement_s))
+        return real(connect_s, statement_s)
+
+    monkeypatch.setattr(call_suppression, "own_connection_session", spy)
+    call_suppression._list.loaded_at = 0.0
+    await call_suppression._list.refresh()
+    assert opened == [(5.0, 5.0)] and call_suppression._list.loaded_at > 0.0
+
+
+async def _meta_status(clients) -> int:
+    return (await clients.get("/meta")).status_code
+
+
+async def test_meta_is_ready_with_the_switch_off(clients):
+    assert not call_suppression.enabled()
+    assert await _meta_status(clients) == 200
+
+
+async def test_meta_is_not_ready_until_the_list_is_loaded(clients, suppression_on):
+    call_suppression._list.next_refresh = call_suppression._clock() + 1000  # no lazy reload here
+    assert await _meta_status(clients) == 503
+    await call_suppression.warm()
+    assert await _meta_status(clients) == 200
+
+
+async def test_meta_is_not_ready_without_a_key(clients, suppression_on, monkeypatch):
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "")
+    get_settings.cache_clear()
+    await call_suppression.warm()
+    assert call_suppression._list.loaded
+    assert await _meta_status(clients) == 503
+
+
+async def test_meta_is_not_ready_when_the_key_check_row_refuses_the_key(clients, suppression_on, monkeypatch):
+    await _block("email", EMAIL)
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "another-key")
+    get_settings.cache_clear()
+    call_suppression.reset()
+    await call_suppression.warm()
+    assert call_suppression._list.loaded and not call_suppression._list.key_ok
+    assert await _meta_status(clients) == 503
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(PEOPLE, [], "", b"", "")
+    assert exc.value.status_code == 503
+
+
+async def test_meta_is_not_ready_when_the_first_load_fails(clients, suppression_on, monkeypatch):
+    def boom(*_):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(call_suppression, "own_connection_session", boom)
+    await call_suppression.warm()
+    assert not call_suppression._list.loaded
+    assert await _meta_status(clients) == 503
+
+
+async def test_a_ready_worker_stays_ready_when_the_list_later_fails(clients, suppression_on, monkeypatch):
+    """Once trusted, a worker stays in service: a stale list or a key-check row that stops vouching
+    refuses people tools 503, and the health check does not take the whole site down with it."""
+    await _block("email", EMAIL)
+    assert await _meta_status(clients) == 200
+    async with session_maker() as db:
+        row = (await db.execute(select(PeopleSuppression).where(
+            PeopleSuppression.kind == rules.KEYCHECK_KIND))).scalar_one()
+        row.extra_digests = rules.keycheck_digest(b"another-key")
+        await db.commit()
+    await call_suppression._list.refresh()
+    assert not call_suppression._list.key_ok
+    assert await _meta_status(clients) == 200
+    call_suppression._list.next_refresh = call_suppression._clock() + 1000
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(PEOPLE, [], "", b"", "")
+    assert exc.value.status_code == 503
+    call_suppression._list.loaded_at = call_suppression._clock() - get_settings().suppression_max_age_s - 1
+    assert await _meta_status(clients) == 200
+
+
+async def test_a_503_refusal_logs_one_line_a_minute_with_its_reason(clients, suppression_on, monkeypatch, caplog):
+    now = [1000.0]
+    monkeypatch.setattr(call_suppression, "_clock", lambda: now[0])
+    call_suppression._list.next_refresh = now[0] + 10_000  # no lazy reload here
+    caplog.set_level("ERROR", logger="treg.suppression")
+
+    async def refuse() -> None:
+        with pytest.raises(CallFailure):
+            await call_suppression.check_request(PEOPLE, [], "", b"", "")
+
+    def lines() -> list[str]:
+        return [r.getMessage() for r in caplog.records if "event=suppression_unavailable" in r.getMessage()]
+
+    for _ in range(3):
+        await refuse()
+    assert lines() == ["event=suppression_unavailable reason=not_loaded refused=1"]
+    now[0] += 61
+    await refuse()
+    assert lines()[-1] == "event=suppression_unavailable reason=not_loaded refused=3"
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "")
+    get_settings.cache_clear()
+    now[0] += 61
+    await refuse()
+    assert lines()[-1] == "event=suppression_unavailable reason=no_key refused=1"
 
 
 async def test_the_list_reloads_on_a_timer_without_people_calls(monkeypatch, suppression_on):

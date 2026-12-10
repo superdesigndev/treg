@@ -292,6 +292,7 @@ class Settings(BaseSettings):
     suppression_enabled: bool = False
     suppression_key: str = ""
     suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+    suppression_max_age_s: float = Field(default=2700.0, ge=600, le=3600)
     suppression_request_max_bytes: int = Field(default=8_388_608, ge=1_048_576, le=33_554_432)
     suppression_answer_mode: Literal["off", "rehearse"] = "off"
     suppression_rehearse_percent: int = Field(default=1, ge=0, le=100)

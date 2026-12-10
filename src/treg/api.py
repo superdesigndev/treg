@@ -19,7 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import cast
 
-from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -32,6 +32,7 @@ from .application import asynctasks as async_task_app
 from .application import catalog_search as search_app
 from .application import end_users as end_user_app
 from .application.call import service as call_service
+from .application.call import suppression as call_suppression
 from .application.call.resolve import END_USER_HEADER
 from .caller_metadata import _client_of
 from .config import get_settings
@@ -215,7 +216,7 @@ def _app_version() -> str:
 
 
 @app.get("/meta")
-async def meta() -> dict:
+async def meta(response: Response) -> dict:
     """Open: what the dashboard needs to render correct, shareable snippets — the public proxy URL
     (so copy/paste snippets use the real domain, not whatever origin the browser happens to be on)
     — plus the bundle version, so an open tab can detect a new deploy and offer a refresh.
@@ -227,6 +228,10 @@ async def meta() -> dict:
     live path which version was actually serving, only the commit id.
     """
     s = get_settings()
+    # The hosting health check reads this path: 503 keeps a worker that cannot check people
+    # requests out of service (docs/context/architecture/suppression.md).
+    if not call_suppression.ready():
+        response.status_code = 503
     return {"public_url": s.public_url.rstrip("/"), "github": bool(s.github_client_id),
             "google": bool(s.google_client_id), "app_version": _app_version(),
             "treg_version": _treg_version(),

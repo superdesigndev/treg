@@ -529,6 +529,10 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
   transactions, SQLite `PRAGMA query_only`); these guard accidents, not deliberate SQL. Failures
   never fall back to the primary. Authorization always stays on the primary. Replication and lag
   are the operator's job ([deploy](../ops/deploy.md), Optional read replica).
+- `own_connection_session()` is a session on a connection of its own to the primary, outside every
+  pool, closed after use, with a connect timeout and a server statement timeout: for a reader that
+  must still work while the pools are exhausted (the opt-out list reload, [suppression](suppression.md)).
+  It costs one extra connection per process while it runs. SQLite: an API session.
 
 ### Statements that commit on their own
 
