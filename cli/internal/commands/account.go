@@ -322,7 +322,8 @@ func (e *Env) loginWithGitHub(source string) error {
 		if err := e.Save(); err != nil {
 			return err
 		}
-		e.pickActiveOrg(true)
+		e.pickActiveOrg(false)
+		e.pinTokenToActiveOrg(poll.Cookies)
 		settleRef(cfg)
 		outln(loggedIn(cfg.Email, cfg.ActiveOrg))
 		return nil
