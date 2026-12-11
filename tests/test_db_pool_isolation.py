@@ -31,7 +31,9 @@ API, ADMIN, BACKGROUND = "session_maker", "admin_session_maker", "background_ses
 # entries genuinely serve two classes of work and each is justified where it is imported.
 EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request path.
-    "api.py": {API}, "mcp.py": {API}, "routers/resources.py": {API},
+    "api.py": {API}, "routers/resources.py": {API},
+    # Who a token is, read on a miss of the caller cache.
+    "application/callers.py": {API},
     # The CLI's judged search: the caller and the hub's reader in short sessions, closed before the judge.
     "routers/catalog.py": {API},
     "application/agent_payments.py": {API},

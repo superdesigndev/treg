@@ -163,7 +163,7 @@ from treg import archive  # noqa: E402
 from treg.config import get_settings  # noqa: E402
 from treg.infra.db import reset_db  # noqa: E402
 from treg.domain.identity import api_keys as managed_keys  # noqa: E402
-from treg.application import media as media_app  # noqa: E402
+from treg.application import callers, media as media_app  # noqa: E402
 
 
 # The OTP-start and other throttles (and the OTP codes) now live in the DB's `ephemeral` table, not in
@@ -673,6 +673,8 @@ async def drain_background_writes():
     managed_keys._last_used_claims.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
+    # And the caller cache's reads, which go on when the request that asked is cancelled.
+    await callers.drain()
 
 
 @pytest.fixture
@@ -787,6 +789,8 @@ def _reset_call_path_caches():
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
+        # Who a token is, kept a minute: ids and tokens repeat across resets.
+        callers.clear()
         # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()

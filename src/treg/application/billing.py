@@ -54,6 +54,7 @@ from ..infra import db as _db
 from .. import email as email_mod
 from ..domain import money as ledger
 from ..domain import referrals
+from ..domain.identity import changes as identity_changes
 from ..config import get_settings
 from ..infra import stripe as stripe_adapter
 from ..models import CreditBlock, EnterpriseSSO, EnterpriseSSOIdentity, EnterpriseDirectoryUser, LedgerEntry, Membership, Org, User
@@ -2012,6 +2013,8 @@ async def revoke_refunded(db: AsyncSession, pi_id: str, refunded_micro: int, *, 
             update(Org).where(Org.id == org_id, Org.autotopup_enabled.is_(True))
             .values(autotopup_enabled=False, autotopup_disabled_reason="payment_refunded",
                     autotopup_recovery_pi=None))).rowcount == 1
+        if autotopup_stopped:
+            identity_changes.note(db, "org", org_id)   # the call road's remembered team
     await db.commit()
     revoked = sum(r.revoked_micro for r in results)
     shortfall = sum(r.shortfall_micro for r in results)

@@ -1136,25 +1136,18 @@ async def _internal_auth(token: str) -> dict[str, str]:
         return {"X-Treg-Token": token, "X-Treg-Org": pinned} if pinned else {"X-Treg-Token": token}
 
 
+    from .application import callers
     from .domain.identity import session
-    from .infra.db import session_maker
-    from .models import Org, User
 
-    async with session_maker() as db:
-        user = await db.get(User, claims["sub"])
-        if user is None or user.suspended or user.token_version != claims["tv"]:
-            # tv mismatch = the user revoked their tokens after this grant was made.
-            return {"X-Treg-Token": token}
-        org = await db.get(Org, claims["org"])
-        if org is None or org.suspended:
-            return {"X-Treg-Token": token}
-        slug = org.slug
+    grant = await callers.granted_team(claims)
+    if grant is None:
+        return {"X-Treg-Token": token}
     return {
         "X-Treg-Token": session.make_identity(
-            user.id, token_version=user.token_version, ttl=120,
+            grant.user_id, token_version=grant.token_version, ttl=120,
             sso_org_id=claims.get("sso_org_id"),
         ),
-        "X-Treg-Org": slug,
+        "X-Treg-Org": grant.team,
     }
 
 
@@ -1315,6 +1308,23 @@ def _dead_mcp_key_problem() -> dict:
     }
 
 
+async def _known_team(client: httpx.AsyncClient) -> tuple[int, str] | None:
+    """`(org_id, slug)` of the team `/call/` answers as for this client's credential, when it does;
+    None sends `_resolve_org` the long way, where each refusal gets its own explanation."""
+    from fastapi import HTTPException
+
+    from .application import callers
+
+    token = client.headers.get("X-Treg-Token", "")
+    if not token:
+        return None
+    try:
+        caller = await callers.member(token, client.headers.get("X-Treg-Org", ""))
+    except HTTPException:
+        return None
+    return caller.org_id, caller.org.slug
+
+
 async def _resolve_org(client: httpx.AsyncClient) -> tuple[int | None, str | None, dict | None]:
     """Which team is this caller acting for? Returns `(org_id, slug, problem)`.
 
@@ -1329,6 +1339,8 @@ async def _resolve_org(client: httpx.AsyncClient) -> tuple[int | None, str | Non
     and NAME them rather than silently picking one: reading the wrong team's balance is a confusing
     answer, and spending from it would be worse.
     """
+    if (known := await _known_team(client)) is not None:
+        return *known, None
     # An OAuth grant already names its team — the human chose it at the consent screen. Re-deriving
     # it here would ignore that decision and, for a person in several teams, ask a question that has
     # already been answered.

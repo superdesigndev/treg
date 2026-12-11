@@ -37,7 +37,7 @@ from sqlmodel import select
 from conftest import make_upstream, verified_signup, accept_with_code
 
 from treg import adsconv
-from treg.application import billing
+from treg.application import billing, callers
 from treg.domain import money as ledger
 from treg.api import app
 from treg.config import get_settings
@@ -2656,10 +2656,12 @@ async def test_a_refund_revokes_only_that_payments_credit_and_stops_auto_topup(c
                    stripe_default_pm="pm_card_visa")
     async with session_maker() as db:
         before = await ledger.balance_of(db, org_id)
+    assert (await callers.member(owner, "")).org.autotopup_enabled is True
 
     r = await _deliver(c, _refund_event("pi_extra", 2_000))
     assert r.status_code == 200, r.text
     assert r.json()["revoked_micro"] == 20_000_000 and r.json()["shortfall_micro"] == 0
+    assert (await callers.member(owner, "")).org.autotopup_enabled is False, "the call road forgot it"
     async with session_maker() as db:
         assert await ledger.balance_of(db, org_id) == before - 20_000_000
         org = await db.get(Org, org_id)

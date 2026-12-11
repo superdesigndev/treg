@@ -292,6 +292,12 @@ async def require_member(
     - **token** (agents/CLI): the token IS a membership, so the org is baked in.
     - **session** (dashboard): the cookie identifies the user; the org is chosen via `X-Treg-Org`.
     """
+    return await resolve_member(db, x_treg_token, x_treg_org, treg_session)
+
+
+async def resolve_member(db: AsyncSession, x_treg_token: str, x_treg_org: str,
+                         treg_session: str) -> Caller:
+    """`require_member` outside a request."""
     oauth_bridge = False
     identity_claims = None
     membership, api_key = (
