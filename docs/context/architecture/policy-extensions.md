@@ -36,6 +36,10 @@ extension every point takes its public default, which is the behavior the rest o
 - The budget cancels a handler at its next `await`; a handler that blocks the event loop is not
   interrupted, so handlers must not block.
 - Refusals show and log only the point's public outcome, never which rule fired.
+- `count_use(key, window_s)` is the one shared state an extension gets: a counter per key across every
+  process, in the key-value store under its own `policy:` namespace, with a window that starts at the
+  key's first use. It answers `None` when the store cannot, and the extension decides what that means;
+  treg's own budgets read an unanswered count as spent. It is no decision point, so it has no default.
 
 ## `signup_credit`
 

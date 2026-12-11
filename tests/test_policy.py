@@ -1,6 +1,7 @@
 """Policy extension contract: loading, failure handling, and the signup_credit point end to end."""
 import asyncio
 import logging
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,7 @@ from conftest import verified_identity, unproven_member
 from treg import policy
 from treg.bootstrap import create_app
 from treg.config import get_settings
+from treg.infra import kv
 from treg.infra.db import session_maker
 from treg.models import LedgerEntry, SignupPromoClaim, User
 
@@ -282,3 +284,64 @@ async def test_a_failing_point_logs_at_most_once_per_window(monkeypatch, caplog,
     ]
     assert len(faults) == 4, "every failure still reaches the fault rollup"
 
+
+
+@pytest.fixture
+def local_store(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(kv.time, "monotonic", lambda: clock[0])
+    store = kv.LocalStore()
+    monkeypatch.setattr(kv, "store", lambda: store)
+    return store, clock
+
+
+async def test_count_use_counts_one_window_from_the_first_use(local_store):
+    store, clock = local_store
+    assert [await policy.count_use("origin-a", 60) for _ in range(3)] == [1, 2, 3]
+    assert await policy.count_use("origin-b", 60) == 1
+    clock[0] += 60
+    assert await policy.count_use("origin-a", 60) == 1
+
+
+async def test_count_use_keys_never_meet_treg_keys(local_store):
+    store, _ = local_store
+    assert await store.take("origin-a", 1, 60)
+    assert await policy.count_use("origin-a", 60) == 1
+    assert await store.take("origin-a", 1, 60) is False
+
+
+async def test_count_use_is_none_when_the_store_cannot_answer(monkeypatch):
+    monkeypatch.setattr(kv, "_note_fault", lambda exc: None)
+    store = kv.RedisStore("redis://127.0.0.1:1/0")
+    monkeypatch.setattr(kv, "store", lambda: store)
+    try:
+        assert await policy.count_use("origin-a", 60) is None
+        assert await store.take("origin-a", 5, 60) is False, "a budget nobody can read is spent"
+    finally:
+        await store.aclose()
+
+
+@pytest.mark.skipif(not os.environ.get("TREG_TEST_KV_URL"), reason="set TREG_TEST_KV_URL to a scratch Redis")
+async def test_count_use_on_a_real_store(monkeypatch):
+    store = kv.RedisStore(os.environ["TREG_TEST_KV_URL"])
+    monkeypatch.setattr(kv, "store", lambda: store)
+    key = f"test-{os.urandom(6).hex()}"
+    try:
+        assert sorted(await asyncio.gather(*(policy.count_use(key, 60) for _ in range(5)))) == [1, 2, 3, 4, 5]
+        assert await policy.count_use(key, 60) == 6
+        assert 0 < await store._client.ttl(f"policy:{key}") <= 60
+    finally:
+        await store._client.delete(f"policy:{key}")
+        await store.aclose()
+
+
+async def test_an_extension_can_defer_credit_past_a_shared_count(clients, monkeypatch, local_store):
+    async def handler(ctx):
+        uses = await policy.count_use("one-origin", 86_400)
+        return policy.CreditDecision.DEFER if uses is not None and uses > 2 else policy.CreditDecision.GRANT
+    monkeypatch.setattr(policy, "registry", _registry(handler))
+    funded = []
+    for name in ("first", "second", "third"):
+        token = await verified_identity(clients, f"{name}@example.org")
+        funded.append(len(await _grants(await _team(clients, token, name))))
+    assert funded == [1, 1, 0]
