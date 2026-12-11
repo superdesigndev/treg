@@ -61,7 +61,7 @@ adapters:
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {email: "matches[0].person.work_email", first_name: "matches[0].person.first_name",
           last_name: "matches[0].person.last_name",
-          verified: "choose(matches[0].person.emails[0].address == matches[0].person.work_email, matches[0].person.emails[0].validation_status == 'valid', null)"}
+          verified: "choose(matches[0].person.emails[0].address == matches[0].person.work_email, choose(matches[0].person.emails[0].validation_status, matches[0].person.emails[0].validation_status == 'valid', null), null)"}
   millionphones.people.email.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.social_url}
