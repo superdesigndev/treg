@@ -2718,17 +2718,19 @@ async def _check_hold(parent: CallContext, check, person: dict | None) -> int:
     ep = cat.by_id.get(check.endpoint)
     if ep is None:
         return 0
+    excluded = {p.strip().lower() for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode()
+                for p in v.decode("latin-1").split(",")}
+    if ep["provider"].lower() in excluded:
+        return 0   # the caller ruled this checker out, so the check will not run or charge
     access = await _check_access(ep, parent.input.caller)
     if access.get("own_key") or access.get("tier") in ("credential", "tool"):
         return 0
     hold = 0
     if ep.get("kind") == "routed":
-        excluded = [p.strip() for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode()
-                    for p in v.decode("latin-1").split(",") if p.strip()]
         try:
             plan = await build_plan(ep, {check.field: "verify@example.com"}, parent.input.caller,
-                                    RouteOptions(exclude=excluded), probe=False)
-        except Exception:
+                                    RouteOptions(exclude=sorted(excluded)), probe=False)
+        except ResolutionFailed:
             plan = None
         prices = [c.price_micro or 0 for c in (plan.candidates if plan else []) if not c.exhausted]
         hold = min(prices) if prices else _check_price(cat, ep)

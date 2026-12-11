@@ -209,6 +209,17 @@ async def test_an_excluded_checker_is_not_asked(clients: AsyncClient, name_on, m
     assert v["reason"] == "excluded" and v["cost_micro"] == 0
 
 
+@pytest.mark.parametrize("body", [NAMED, URL])
+async def test_an_excluded_checker_is_not_held_back_from_the_cost_ceiling(
+    clients: AsyncClient, name_on, monkeypatch, body,
+):
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
+                         body=body, **{"X-Treg-Route-Exclude": "trestleiq", "X-Treg-Route-Max-Cost": "0.02"})
+    v = r.json()["_treg"]["verification"]
+    assert seen == ["quickenrich"] and r.json()["output"]["phone"] == "+14155550142"
+    assert v["reason"] == "excluded" and v["cost_micro"] == 0
+
+
 async def test_without_a_name_the_hit_stands_unchecked(clients: AsyncClient, name_on, monkeypatch):
     down = (503, {"message": "down"})
     r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")],
