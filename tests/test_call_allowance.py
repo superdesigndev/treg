@@ -272,6 +272,15 @@ async def org_id(monkeypatch):
         return org.id
 
 
+@pytest.fixture
+def uncovered(monkeypatch):
+    """Every overrun counts as one the balance may not cover, for a test of what follows."""
+    async def no(db, org_id):
+        return False
+
+    monkeypatch.setattr(runtime, "_balance_covers", no)
+
+
 async def _state(org_id: int) -> tuple[int, int]:
     """(balance, allowance hold amount), with the invariant checked."""
     async with session_maker() as db:
@@ -365,16 +374,57 @@ async def test_an_overrun_is_owed_by_the_balance_and_stops_the_counter_until_a_r
     assert await _state(org_id) == (-500, 0), "what was left went back; the exact path decides"
 
 
-async def test_an_overrun_on_a_team_with_money_reopens_at_the_next_refill(org_id, store):
+async def test_an_overrun_the_balance_covers_leaves_the_counter_open_and_folds_nothing(
+        org_id, store):
     epoch = await runtime.take(org_id, 600)
-    assert await _finish(org_id, "call-1", epoch, 600, billable=True) == 600
-    epoch = await runtime.take(org_id, 600)
-    assert await _finish(org_id, "call-2", epoch, 600, billable=True, actual_micro=900) == 900
-    assert store.counters[org_id]["avail"] == CHUNK - 1_200
-    assert await _state(org_id) == (GRANT - CHUNK - 300, CHUNK - 1_200)
+    assert await _finish(org_id, "call-1", epoch, 600, billable=True, actual_micro=900) == 900
+    assert await _queued(org_id) == 1, "the call answered without folding the team's queue"
+    assert store.counters[org_id].get("frozen", 0) == 0
     assert await runtime.take(org_id, 600) == epoch
-    assert store.counters[org_id]["avail"] == CHUNK - 600
-    assert await _state(org_id) == (GRANT - CHUNK - 300 - 1_200, CHUNK)
+    assert runtime.refills(org_id) == 1, "no refill was needed to go on"
+    await _fold(org_id)
+    assert await _state(org_id) == (GRANT - CHUNK - 300, CHUNK - 600), "the balance paid the overrun"
+
+
+async def test_every_call_overrunning_spends_the_balance_to_the_cushion_and_no_further(
+        org_id, store):
+    """Each call costs three times what it set aside. The counter stays open while the balance
+    has a chunk beyond all it owes, and stops at the first overrun that leaves it less."""
+    admitted = 0
+    while store.counters.get(org_id, {}).get("frozen", 0) == 0:
+        epoch = await runtime.take(org_id, 100_000)
+        assert epoch is not None
+        assert await _finish(org_id, f"call-{admitted}", epoch, 100_000, billable=True,
+                             actual_micro=300_000) == 300_000
+        admitted += 1
+    async with session_maker() as db:
+        free = await allowance.unheld_free(db, org_id)
+    assert admitted > 3 and 0 <= free < CHUNK
+
+
+@pytest.mark.parametrize("cap, frozen", [(GRANT, 0), (CHUNK, 1)])
+async def test_an_overrun_past_the_daily_cap_stops_the_counter(org_id, store, cap, frozen):
+    epoch = await runtime.take(org_id, 600)
+    async with session_maker() as db:
+        await db.execute(update(Org).where(Org.id == org_id).values(daily_cap_micro=cap))
+        await db.commit()
+    assert await _finish(org_id, "over", epoch, 600, billable=True, actual_micro=900) == 900
+    assert store.counters[org_id].get("frozen", 0) == frozen
+
+
+async def test_settlements_outside_the_allowance_stop_the_counter_only_when_uncovered(
+        org_id, store):
+    caller = await _caller(org_id)
+    await runtime.take(org_id, 100)
+    mk = _call(org_id)
+    await call_reserve._platform_reserve(mk, caller, CallMeta(tags={"user": "u"}), "covered")
+    assert await call_settle._platform_settle(mk, 200, observed_override=900) == (900, 900)
+    assert store.counters[org_id].get("frozen", 0) == 0
+    mk = _call(org_id)
+    await call_reserve._platform_reserve(mk, caller, CallMeta(tags={"user": "u"}), "uncovered")
+    await _occupy_the_rest_of_the_balance(org_id)
+    assert await call_settle._platform_settle(mk, 200, observed_override=900) == (900, 900)
+    assert store.counters[org_id]["frozen"] == 1
 
 
 async def test_a_call_is_told_what_its_teams_credit_really_paid(org_id, store, monkeypatch):
@@ -930,6 +980,7 @@ async def test_the_writer_drops_a_charge_and_its_paid_mark_when_the_team_is_gone
             select(ArchiveKeyOrg).where(ArchiveKeyOrg.org_id == gone))).first() is None
 
 
+@pytest.mark.usefixtures("uncovered")
 async def test_a_teams_freeze_does_not_wait_for_another_teams_write(org_id, store, monkeypatch):
     """One team's overrun is committed; the next team's write then fails. The first team's
     counter is still admitting calls, so its freeze cannot wait for the batch."""
@@ -1068,7 +1119,7 @@ async def test_one_teams_failed_write_leaves_another_teams_calls_confirmed(
     theirs = writer.submit(
         allowance.Charge("theirs", later_team, "e.metered", 100, None, 100, None), None)
     assert ((await ours).confirmed, (await theirs).confirmed) == (True, False)
-    assert ours.done() and not (await ours).took_from_balance
+    assert ours.done() and not (await ours).uncovered
     assert attempts == [(org_id, False), (later_team, False), (later_team, True)], (
         "only the team that failed is written again")
     assert [charge.call_id for charge, _ in writer._unconfirmed] == ["theirs"]
@@ -2831,6 +2882,7 @@ async def test_a_call_folds_no_more_batches_than_its_budget_across_retries(
     assert await _queued(org_id) == 20 - 3 * 2
 
 
+@pytest.mark.usefixtures("uncovered")
 async def test_an_overrun_written_late_freezes_the_counter_when_it_lands(org_id, store, monkeypatch):
     """The charge was not in the database when its call ended, so a refill since then could not
     have applied it. Landing must freeze again."""
@@ -2857,6 +2909,7 @@ async def test_an_overrun_written_late_freezes_the_counter_when_it_lands(org_id,
     assert counter["frozen"] == 1 and await _queued(org_id) == 1
 
 
+@pytest.mark.usefixtures("uncovered")
 async def test_a_call_cancelled_while_its_charge_is_written_still_freezes_for_its_overrun(
         org_id, store, monkeypatch):
     """The request goes away after its charge is queued. The writer commits the charge, and the
@@ -2875,6 +2928,7 @@ async def test_a_call_cancelled_while_its_charge_is_written_still_freezes_for_it
     assert await _queued(org_id) == 0 and counter["thawed"] == 1
 
 
+@pytest.mark.usefixtures("uncovered")
 async def test_a_refill_between_an_overruns_end_and_its_commit_does_not_leave_it_ungated(
         org_id, store, monkeypatch):
     """The call has ended; its charge is not in the database yet. A refill now cannot see the
@@ -2893,6 +2947,7 @@ async def test_a_refill_between_an_overruns_end_and_its_commit_does_not_leave_it
     assert counter["thawed"] == 1 and await _queued(org_id) == 0
 
 
+@pytest.mark.usefixtures("uncovered")
 async def test_a_committed_overrun_whose_freeze_does_not_reach_the_store_is_gone_through_again(
         org_id, store, monkeypatch):
     freeze, calls = store.allowance_freeze, []
@@ -2911,6 +2966,7 @@ async def test_a_committed_overrun_whose_freeze_does_not_reach_the_store_is_gone
     assert runtime._charges.owed == 0 and len(calls) == 3
 
 
+@pytest.mark.usefixtures("uncovered")
 async def test_a_settlement_outside_the_allowance_that_overran_freezes_the_counter(
         org_id, store, monkeypatch):
     """A tagged call keeps its own hold. It costs more than the hold and may have used the
@@ -2939,6 +2995,7 @@ async def test_a_settlement_outside_the_allowance_that_overran_freezes_the_count
     assert store.counters[org_id]["frozen"] == 2, "a team with no allowance hold has nothing to freeze"
 
 
+@pytest.mark.usefixtures("uncovered")
 async def test_a_freeze_the_store_did_not_take_is_sent_until_it_has(org_id, store, monkeypatch):
     """The settlement is committed and cannot be undone for a store that is away. The freeze is
     owed: this process stops taking for the team, and keeps sending."""
@@ -3037,6 +3094,7 @@ async def test_a_process_about_to_exit_waits_for_the_freezes_it_owes(org_id, sto
     assert store.counters[org_id]["frozen"] == 1
 
 
+@pytest.mark.usefixtures("uncovered")
 async def test_an_overrun_outside_the_allowance_before_the_first_publish_holds_the_new_counter(
         org_id, store, monkeypatch):
     """The first refill has committed its hold and not published. A tagged call overruns now:

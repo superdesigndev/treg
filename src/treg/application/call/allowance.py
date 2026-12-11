@@ -987,23 +987,22 @@ async def _give_back(org_id: int, epoch: int) -> int:
 
 class _Written(NamedTuple):
     """What the writer tells a call about its charge. `confirmed`: the charge is known
-    committed. `took_from_balance`: a charge of the call's team in the same batch took from the
-    balance, so the team's credit may not cover every charge and the call answers with what
-    the ledger took for it. The counter's freeze says the same, but a refill can lift it
-    before the call is told."""
+    committed. `uncovered`: the balance may not cover a charge of the call's team in the same
+    batch, so the call answers with what the ledger took for it. The counter's freeze says the
+    same, but a refill can lift it before the call is told."""
 
     confirmed: bool
-    took_from_balance: bool = False
+    uncovered: bool = False
 
 
 class _Unwritten(Exception):
     """A batch left some teams' rows unconfirmed; `orgs` names those teams. Every other team's
-    rows are committed and its freeze is with the store; `took_from_balance` names the ones of
-    them with a charge that took from the balance."""
+    rows are committed and its freeze is with the store; `uncovered` names the ones of
+    them with a charge the balance may not cover."""
 
-    def __init__(self, orgs, took_from_balance=()) -> None:
+    def __init__(self, orgs, uncovered=()) -> None:
         self.orgs = frozenset(orgs)
-        self.took_from_balance = frozenset(took_from_balance)
+        self.uncovered = frozenset(uncovered)
         super().__init__(f"call charges of {len(self.orgs)} team(s) are unconfirmed")
 
 
@@ -1109,12 +1108,12 @@ class _ChargeWriter:
     async def _attempt(self, rows: list, *, again: bool = False
                        ) -> tuple[frozenset[int], frozenset[int], BaseException | None]:
         """Write the rows. Returns the teams whose rows are not confirmed written, the teams
-        written with a charge that took from the balance, and the fault: none when every
+        written with a charge the balance may not cover, and the fault: none when every
         team's rows were written. A fault that names no team leaves them all unconfirmed."""
         try:
             drew = await self._write(rows, again=again)
         except _Unwritten as exc:
-            return exc.orgs, exc.took_from_balance, exc.__cause__ or exc
+            return exc.orgs, exc.uncovered, exc.__cause__ or exc
         except Exception as exc:  # noqa: BLE001 - whatever the fault, the rows are tried again
             return frozenset(charge.org_id for charge, _ in rows), frozenset(), exc
         return frozenset(), frozenset(drew or ()), None
@@ -1201,7 +1200,7 @@ class _ChargeWriter:
         of several teams has chosen its order. And a team's freeze must not wait for another
         team's write: its rows are committed, and its counter is still admitting calls.
 
-        Returns the teams with a charge that took from the balance. Raises `_Unwritten`, after
+        Returns the teams with a charge the balance may not cover. Raises `_Unwritten`, after
         every team was tried, naming the teams whose write failed or whose freeze did not reach
         the store. Their rows are then gone through again, which writes nothing twice and sends
         the freeze again."""
@@ -1228,9 +1227,10 @@ class _ChargeWriter:
 
     @staticmethod
     async def _write_team(org_id: int, rows: list, again: bool) -> bool:
-        """Write one team's rows. True when one of them takes from the balance: it overran what
-        its call set aside, or its own hold no longer stands behind it (closed since, with or
-        without another in its place)."""
+        """Write one team's rows. True when the team's counter must stop until a refill has read
+        the balance: a call cost more than it set aside and the balance may not cover it, or its
+        own hold no longer stands behind it (closed since, with or without another in its
+        place)."""
         # Bounded like every money transaction: this one holds the team's hold guard, and a
         # process that stalled here would keep its closes, sweeps and deletion waiting.
         async with money_session(session_maker()) as db:
@@ -1255,18 +1255,30 @@ class _ChargeWriter:
             # the row just written is taken out again.
             if again and new:
                 new -= await allowance.drop_settled_charges(db, sorted(new))
+            stops = any(charge.epoch is not None and holds.get(org_id) != charge.epoch
+                        for charge, _ in rows)
+            if not stops and any(_overran(charge) for charge, _ in rows):
+                stops = not await _balance_covers(db, org_id)
             uses = [use for charge, use in rows if use is not None and charge.call_id in new]
             if uses:
                 await archive.note_org_uses_in_transaction(db, uses)
             await db.commit()
-        return any(_overran(charge)
-                   or (charge.epoch is not None and holds.get(org_id) != charge.epoch)
-                   for charge, _ in rows)
+        return stops
 
 
 def _overran(charge: allowance.Charge) -> bool:
     return (charge.reserved_micro is not None
             and allowance.charged_micro(charge) > charge.reserved_micro)
+
+
+async def _balance_covers(db, org_id: int) -> bool:
+    """Whether an overrun just written leaves the team enough that calls may go on spending its
+    allowance: a refill chunk beyond all it owes (`allowance.balance_covers_queue`)."""
+    cap = (await db.execute(
+        select(Org.daily_cap_micro).where(Org.id == org_id))).one_or_none()
+    return await allowance.balance_covers_queue(
+        db, org_id, cushion_micro=get_settings().money_allowance_chunk_micro,
+        daily_cap_micro=budget_policy._effective_daily_cap(cap))
 
 
 _charges = _ChargeWriter()
@@ -1282,18 +1294,19 @@ _FREEZE_RETRY_S = 0.5
 
 async def overran(db, org_id: int | None, charged_micro: int, reserved_micro: int | None) -> bool:
     """Whether a settlement outside the allowance owes the team's counter a freeze: it took more
-    than its hold, and the team has an allowance hold. Asked in the settlement's transaction,
-    after its ledger write and before its commit; the hold row decides, not this process's list
-    of teams, which another process may read differently."""
+    than its hold, the team has an allowance hold, and the balance may not cover it. Asked in
+    the settlement's transaction, after its ledger write and before its commit; the hold row
+    decides, not this process's list of teams, which another process may read differently."""
     if (org_id is None or reserved_micro is None or charged_micro <= reserved_micro
             or not kv.configured()):
         return False
-    return await allowance.has_allowance(db, org_id)
+    return (await allowance.has_allowance(db, org_id)
+            and not await _balance_covers(db, org_id))
 
 
 def freeze(org_id: int) -> asyncio.Future | None:
     """Stop admitting a team's calls from its counter until a refill has read the balance again.
-    For a settlement outside the allowance that took more than its hold, called right after its
+    For a settlement outside the allowance that `overran`, called right after its
     commit: the team's credit may be gone, and the counter does not know.
 
     Not a coroutine: the freeze is owed from this line on, to a task of its own, so a request
@@ -1408,19 +1421,19 @@ async def finish(org_id: int, call_id: str, epoch: int, reserved_micro: int, *,
         if amount < reserved_micro:
             await store.allowance_give_back(org_id, epoch, reserved_micro - amount)
         # Unconfirmed is not "not charged": the charge may have committed, and the writer keeps
-        # trying until it has. Its money stays out of the counter either way. An overrun freezes
-        # the counter, and the writer does that once the charge is committed.
-        confirmed, took_from_balance = await written
+        # trying until it has. Its money stays out of the counter either way. An overrun the
+        # balance may not cover freezes the counter, and the writer does that once the charge
+        # is committed.
+        confirmed, uncovered = await written
         if not confirmed:
             return amount
-        if amount <= reserved_micro and not took_from_balance:
+        if not uncovered:
             state = await store.allowance_state(org_id)
             if state is None or state[1] == state[2]:
                 return amount
-        # Frozen, or a charge written with this one took from the balance: some settlement of
-        # the team took more than was set aside for it, and the team's credit may not cover
-        # every charge. Apply the queue now and answer with what the
-        # ledger took from the team for this call, less than the charge when the credit ran out.
+        # Frozen, or the balance may not cover a charge written with this one. Apply the
+        # queue now and answer with what the ledger took from the team for this call, less than
+        # the charge when the credit ran out.
         return await _settled(org_id, call_id, amount)
     except Exception:
         log.error("finishing allowance take %s failed", call_id, exc_info=True)

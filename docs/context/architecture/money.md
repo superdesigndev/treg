@@ -621,7 +621,21 @@ past the bound do not make every new team scan them.
 - **A call that cost more than it set aside.** The charge row keeps that part apart
   (`callcharge.overrun_micro`, revision 0111). A fold takes from the hold only what calls set
   aside; an overrun comes out of the balance, as at `settle`, so the hold keeps what other calls
-  in flight set aside and a later give-back is still backed. The balance may not have it, so the
+  in flight set aside and a later give-back is still backed. While the balance covers it, nothing
+  else happens: the counter stays open and the call answers with its charge. "Covers" is
+  `allowance.balance_covers_queue`, read in the transaction that writes the charge, after the
+  insert: the balance less all the queue owes it is at least one refill chunk, and the day's
+  worst case (`committed_today`) is inside the team's daily cap when it has one. The chunk is
+  the margin for a debit or an overrun another transaction has not committed. The read takes no
+  lock, because one writer serves every team and must not wait for a busy team's balance row;
+  what it cannot see is met by the next refill, at most a lifetime of the counter away, which
+  adds nothing when the balance is below zero. Freezing for every overrun instead shut a busy
+  team out of its own money: every frozen call goes to the one-at-a-time exact path, the frozen
+  refill waits in the same queue, and a tool that often costs more than its estimate freezes
+  the counter again before that refill can thaw it, until admission times out and the team's
+  calls are refused.
+
+  When the balance may not cover it, the
   counter is frozen, and only a refill that has applied that charge and read the balance
   afterwards may let calls spend again. Three things make that hold. The charge writer, not the
   call, freezes the counter, after the charge is committed and before the call is told: a refill
@@ -663,10 +677,11 @@ past the bound do not make every new team scan them.
   path's balance gate decides: the stop the next reserve is after an overrun there. Each refill
   also compares the counter with the hold it just committed and takes back anything above it.
 - **A settlement outside the allowance that took more than its hold** (a tagged call, a routed
-  child on its own hold, an async task) freezes the counter the same way, after its commit: it may have used
+  child on its own hold, an async task) freezes the counter the same way, on the same condition, after its commit: it may have used
   the team's last credit, and calls admitted from the counter would not meet the balance gate
   its own next reserve does. Whether to freeze is read in the settlement's own transaction,
-  after its ledger write: the team has an allowance hold (`allowance.has_allowance`). The hold
+  after its ledger write: the team has an allowance hold (`allowance.has_allowance`) and the
+  balance may not cover the overrun. The hold
   row decides, not the process's list of teams, which two processes can read differently
   while a setting rolls out; and a refill that has not committed yet waits for the same
   balance row, so it reads the balance after the overrun. The freeze is owed from the line
@@ -684,8 +699,8 @@ past the bound do not make every new team scan them.
   that money aside again while the fold is pending.
 - **What a call is told it was charged.** Normally the charge: its money was set aside, so the
   ledger will take exactly that. While the counter is frozen that may not be true, because the
-  team's credit may not cover every queued charge. A call that ends then (the one that overran,
-  and any other that reads the counter frozen once its charge is written) folds the team's queue
+  team's credit may not cover every queued charge. A call that ends then (the one that overran
+  past what the balance covers, and any other that reads the counter frozen once its charge is written) folds the team's queue
   at once and answers with what its `settle` entry took, which is less than the charge when the
   blocks ran out (`block_shortfall_micro`). When another process holds the team's lease it is
   folding too, and the call waits a bounded time for its entry; past that, or when the entry
