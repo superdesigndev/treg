@@ -1204,13 +1204,16 @@ adapters:
     miss: "data.profiles == []"
     row: {name: full_name, title: job_title, company: job_company_name, company_domain: "host(job_company_website)", location: location_name, profile_url: "linkedin_url(linkedin_url)"}
   aiark.people.search:
-    accepts: [[company_domain]]
-    in: {company_domain: body.account.domain.any.include}
-    in_expr: {body.account.domain.any.include: "list(company_domain)"}
-    const: {body.page: 0, body.size: 1}
+    accepts: [[title, company_domain], [company_domain], [title]]
+    in: {company_domain: body.account.domain.any.include, title: body.contact.experience.latest.title.any.include}
+    in_expr: {body.account.domain.any.include: "list(company_domain)",
+              body.contact.experience.latest.title.any.include: "choose(title, obj('mode', 'SMART', 'content', list(title)), null)",
+              body.contact.location.any.include: "list(coalesce(location, country_name(country_code(country))))",
+              body.size: limit}
+    max: {limit: 100}
+    const: {body.page: 0}
     test_identity: {company_domain: example.com}
     out: {people: content, count: totalElements}
-    miss: "content == []"
     # The employer sits under company.summary and company.link.
     row: {name: profile.full_name, title: profile.title, company: company.summary.name,
           company_domain: company.link.domain,

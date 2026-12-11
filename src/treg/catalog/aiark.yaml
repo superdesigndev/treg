@@ -34,20 +34,17 @@ endpoints:
         lists: {type: object, required: false, note: Exclude temporary people_id lists created with aiark.lists.upsert.}
         page: {type: integer, required: true, min: 0, example: 0}
         size: {type: integer, required: true, min: 1, max: 100, example: 1}
-      note: page is zero-based. treg calls are fixed at one result; use the upstream API directly with your own key for larger pages. A successful response includes a single-use trackId that expires after six hours.
-    platform_request: {body.size: 1}
+      note: page is zero-based. A successful response includes a single-use trackId that expires after six hours.
     test_request: {body: {account: {domain: {any: {include: [example.com]}}}, page: 0, size: 1}}
-    cost: &half_credit_hit
-      type: per_success
-      value: 0.5
-      currency: credit
-      per: 1
-      unit: call
-      source: observed
+    price: {value: '0.5', currency: credit, per: 1, unit: result, note: "0.5 credit per person returned, not per person asked for in size; an empty page is free."}
+    provenance:
+      source: docs
       source_url: https://docs.ai-ark.com/reference/people-search-1
-      checked: '2026-09-17'
-      confidence: verified
-      note: Platform fixes size to one. A returned person costs 0.5 credit; an empty page is free. Live one-row pages reported X-Credit -0.5 and reduced the balance by 0.5.
+      checked: '2026-12-11'
+      confidence: documented
+    reserve: {rows: {param: body.size, max: 100}}
+    settle: {count: {path: response.content}}
+    miss: {when: {path: response.content, op: empty}}
     docs_url: https://docs.ai-ark.com/reference/people-search-1
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -62,7 +59,9 @@ endpoints:
     path: /v1/people/preview
     name: Preview a people search
     summary: Preview one masked people-search result before a full search or export.
-    input: *people_search_input
+    input:
+      <<: *people_search_input
+      note: page is zero-based. treg calls are fixed at one result; use the upstream API directly with your own key for larger pages.
     platform_request: {body.size: 1}
     test_request: {body: {account: {domain: {any: {include: [example.com]}}}, page: 0, size: 1}}
     cost:
