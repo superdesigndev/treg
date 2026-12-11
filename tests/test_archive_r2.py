@@ -317,9 +317,13 @@ async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkey
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
     from treg import analytics, worker
-    from treg.application import arena_insights
+    from treg.application import arena_insights, web_arena, web_arena_calls
     from treg.infra import object_store
     steps = []
+    async def not_seeded():
+        return False
+    monkeypatch.setattr(web_arena, 'enabled', lambda: False)
+    monkeypatch.setattr(web_arena_calls, 'seeded', not_seeded)
     @asynccontextmanager
     async def opened(settings):
         steps.append('open')
