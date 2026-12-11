@@ -23,6 +23,7 @@ from ..application.call.sponsored import read_sponsored_call
 from ..application.call.types import CallerSnapshot, SponsoredCall
 from ..client_ip import FORWARDED_ASN_HEADER, FORWARDED_IP_HEADER, SPONSORED_FORWARD_HEADER
 from ..config import get_settings
+from ..domain.identity import session as identity_session
 from ..domain.identity.access import require_member
 from ..infra.db import session_maker
 from .call import run_sponsored_call
@@ -102,7 +103,16 @@ class _Credential:
                    request.cookies.get("treg_session", ""))
 
     def key(self) -> bytes:
-        return hashlib.sha256(json.dumps([self.token, self.org, self.session]).encode()).digest()
+        """What the credential proves, so each call of one MCP OAuth connection, which mints a new
+        identity token with its own `exp` (`mcp._internal_auth`), is the same caller. A token only
+        verifies here while it is live, so an expired one never reaches a cached caller, and every
+        claim `require_member` decides on (user, token version, team, scope, SSO team) is in the
+        key. Any other credential is keyed on its bytes."""
+        claims = identity_session.read_identity_claims(self.token)
+        proves: Any = self.token
+        if claims is not None and claims.get("aud") == identity_session.IDENTITY_AUDIENCE and "exp" in claims:
+            proves = {name: value for name, value in claims.items() if name != "exp"}
+        return hashlib.sha256(json.dumps([proves, self.org, self.session], sort_keys=True).encode()).digest()
 
 
 class SponsoredCallers:

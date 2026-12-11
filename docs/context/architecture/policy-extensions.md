@@ -236,7 +236,9 @@ call to it with the variant already stripped from the endpoint id ("Forwarding",
   so none of them reaches the upstream.
 - **Callers.** On a miss the service runs `require_member` unchanged, then `read_sponsored_call`, and
   keeps both 60 s from that read, keyed by a hash of the credential (token, team header and session
-  cookie). The read has 1 s, waiting for a turn included; a slow one is the 503
+  cookie). A live identity token with an expiry is keyed on its claims without the expiry, so each
+  call of one MCP OAuth connection, which mints a new short-lived token per tool call, is one caller;
+  an expired one never verifies, so it never reaches the store. The read has 1 s, waiting for a turn included; a slow one is the 503
   `sponsored_unavailable`. A refusal is kept 5 s: a key created just after a refused attempt works
   within seconds, and the same bad key in a loop costs one read per 5 s. Misses for one credential
   share one read, and at most 4 reads run at once per process, so a flood of distinct bad keys holds

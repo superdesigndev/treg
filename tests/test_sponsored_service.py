@@ -388,3 +388,51 @@ async def test_without_the_setting_no_application_name_is_sent():
     finally:
         await engine.dispose()
     assert name == ""
+
+
+# ---- the caller cache and the MCP OAuth bridge -----------------------------------------------------
+
+async def _bridge(clients, ttl: int, *, team: str | None = None) -> dict:
+    """The headers of a call as the team MCP makes it for an OAuth connection: a short-lived identity
+    token minted for this one call (`mcp._internal_auth`) at the user's current token version, and
+    the team the consent chose."""
+    from treg.domain.identity import session as identity_session
+    async with session_maker() as db:
+        user = (await db.execute(select(User).order_by(User.id).limit(1))).scalar_one()
+        slug = team or (await db.execute(select(Org.slug).order_by(Org.id).limit(1))).scalar_one()
+    return {"X-Treg-Token": identity_session.make_identity(user.id, token_version=user.token_version, ttl=ttl),
+            "X-Treg-Org": slug}
+
+
+async def test_each_call_of_one_oauth_connection_is_the_same_cached_caller(clients, free, platform_on, sponsor):
+    first, second = await _bridge(clients, 120), await _bridge(clients, 121)
+    assert first["X-Treg-Token"] != second["X-Treg-Token"]
+    with _statements() as miss:
+        assert (await free.get(f"/call/{EP}", params=QUERY, headers=first)).status_code == 200
+    assert _auth_reads(miss)
+    with _statements() as hit:
+        assert (await free.get(f"/call/{EP}", params=QUERY, headers=second)).status_code == 200
+    assert hit == []
+
+
+async def test_a_bridge_token_of_a_new_token_version_or_another_team_is_read_again(clients, free, platform_on, sponsor):
+    assert (await free.get(f"/call/{EP}", params=QUERY, headers=await _bridge(clients, 120))).status_code == 200
+    created = await clients.post("/orgs", json={"name": "Other team"})
+    assert created.status_code == 200, created.text
+    other = next(o for o in (await clients.get("/orgs")).json() if o["name"] == "Other team")
+    with _statements() as team:
+        r = await free.get(f"/call/{EP}", params=QUERY, headers=await _bridge(clients, 121, team=other["slug"]))
+    assert r.status_code == 200 and _auth_reads(team)
+    assert sponsor["asked"][-1].org_id == other["org_id"]
+    async with session_maker() as db:
+        await db.execute(update(User).values(token_version=User.token_version + 1))
+        await db.commit()
+    with _statements() as revoked:
+        assert (await free.get(f"/call/{EP}", params=QUERY, headers=await _bridge(clients, 122))).status_code == 200
+    assert _auth_reads(revoked)
+
+
+async def test_an_expired_bridge_token_never_gets_the_cached_caller(clients, free, platform_on, sponsor):
+    assert (await free.get(f"/call/{EP}", params=QUERY, headers=await _bridge(clients, 120))).status_code == 200
+    r = await free.get(f"/call/{EP}", params=QUERY, headers=await _bridge(clients, -1))
+    assert r.status_code == 401, r.text
