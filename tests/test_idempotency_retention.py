@@ -492,6 +492,32 @@ async def test_a_dead_pending_claim_does_not_hold_the_trim_place(clients, platfo
         assert (await db.get(IdempotentCall, claim)).status == "pending"   # passed over, not removed
 
 
+@pytest.mark.parametrize("room, reads", [(1, 5), (40, 3), (10_000, 1)])
+async def test_the_trim_reads_a_pages_bodies_in_groups_bounded_by_size(
+        clients, platform_on, monkeypatch, room, reads):
+    ids = []
+    for n, size in enumerate((20, 20, 20, 15, 100)):       # at 40: [20, 20], [20, 15], [100]
+        body = bytes([65 + n]) * size
+        ids.append(await _seed_answer(clients, f"sized-{n}", body=body))
+        await _link(ids[-1], call_ref=f"call-sized-{n}", archived=body)
+    monkeypatch.setattr(idempotency, "_TRIM_READ_BYTES", room)
+    seen = []
+
+    def before(conn, cursor, statement, params, context, executemany):
+        head = statement.upper().split("FROM", 1)[0]
+        if head.split() == ["SELECT", "IDEMPOTENTCALL.ID,", "IDEMPOTENTCALL.RESPONSE_BODY"]:
+            seen.append(statement)
+
+    engine = session_maker.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        result = await idempotency.trim_archived_answers(pause_s=0)
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    assert len(seen) == reads
+    assert (result.trimmed, result.bytes_freed, result.resume_after) == (5, 175, ids[-1])
+
+
 async def _linked_answers(clients, prefix: str, count: int) -> list[int]:
     ids = []
     for n in range(count):
