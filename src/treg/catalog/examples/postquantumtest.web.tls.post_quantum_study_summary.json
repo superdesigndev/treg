@@ -1,0 +1,67 @@
+{
+  "license": "CC BY 4.0",
+  "zenodo_doi": "10.5281/zenodo.25065465",
+  "cli_repo": "https://github.com/justmaaarco/postquantumtestio",
+  "global_benchmark": {
+    "tested_on": "2026-12-09",
+    "tranco_list": "GQ5JK",
+    "tranco_date": "2026-12-08",
+    "url": "https://postquantumtest.io/study",
+    "dataset_url": "https://postquantumtest.io/study/data.json",
+    "sectors": [
+      {
+        "slug": "top-1000",
+        "name": "Top 1,000 websites",
+        "reachable": 762,
+        "pq_default": 579,
+        "pq_forced": 0,
+        "classical": 103,
+        "old_tls": 80,
+        "unreachable": 238,
+        "pq_percent": 76,
+        "url": "https://postquantumtest.io/study/top-1000"
+      },
+      {
+        "slug": "uk-banks",
+        "name": "UK banks and building societies",
+        "reachable": 28,
+        "pq_default": 28,
+        "pq_forced": 0,
+        "classical": 0,
+        "old_tls": 0,
+        "unreachable": 0,
+        "pq_percent": 100,
+        "url": "https://postquantumtest.io/study/uk-banks"
+      },
+      "… 5 more item(s) truncated"
+    ]
+  },
+  "us_benchmark": {
+    "tested_on": "2026-12-10",
+    "url": "https://postquantumtest.io/study/us",
+    "archive_url": "https://github.com/justmaaarco/postquantumtestio/tree/ae07bbb1efac2e8edd124d342036584a80ea1e7e/benchmarks/us/snapshots/2026-12-10",
+    "sectors": [
+      {
+        "slug": "us-states",
+        "name": "State government portals",
+        "attempted": 50,
+        "reachable": 49,
+        "pq_default": 32,
+        "pq_share": "65.3%",
+        "json_url": "https://raw.githubusercontent.com/justmaaarco/postquantumtestio/ae07bbb1efac2e8edd124d342036584a80ea1e7e/benchmarks/us/snapshots/2026-12-10/us-states.json",
+        "cbom_url": "https://raw.githubusercontent.com/justmaaarco/postquantumtestio/ae07bbb1efac2e8edd124d342036584a80ea1e7e/benchmarks/us/snapshots/2026-12-10/us-states.cbom.json"
+      },
+      {
+        "slug": "us-federal",
+        "name": "Federal government portals",
+        "attempted": 35,
+        "reachable": 35,
+        "pq_default": 31,
+        "pq_share": "88.6%",
+        "json_url": "https://raw.githubusercontent.com/justmaaarco/postquantumtestio/ae07bbb1efac2e8edd124d342036584a80ea1e7e/benchmarks/us/snapshots/2026-12-10/us-federal.json",
+        "cbom_url": "https://raw.githubusercontent.com/justmaaarco/postquantumtestio/ae07bbb1efac2e8edd124d342036584a80ea1e7e/benchmarks/us/snapshots/2026-12-10/us-federal.cbom.json"
+      },
+      "… 2 more item(s) truncated"
+    ]
+  }
+}
