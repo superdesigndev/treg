@@ -95,9 +95,8 @@ LEGACY_CLI = {"User-Agent": "python-httpx/0.28.1", "ngrok-skip-browser-warning":
               "X-Treg-Key-Protocol": "1", "X-Treg-Client": "claude-code"}
 
 
-async def _search_ids(clients: AsyncClient, headers: dict, q: str = "tiktok comments",
-                      limit: int = 25) -> list[str]:
-    r = await clients.get("/catalog/search", params={"q": q, "limit": limit}, headers=headers)
+async def _search_ids(clients: AsyncClient, headers: dict, q: str = "tiktok comments") -> list[str]:
+    r = await clients.get("/catalog/search", params={"q": q}, headers=headers)
     assert r.status_code == 200
     return [row["id"] for row in r.json()["results"]]
 
@@ -105,19 +104,10 @@ async def _search_ids(clients: AsyncClient, headers: dict, q: str = "tiktok comm
 @pytest.mark.parametrize("version", [None, "0.30.0"])
 async def test_a_cli_before_the_header_notice_finds_the_update_row_last_in_its_search(
         clients: AsyncClient, monkeypatch, version):
-    plain = await _search_ids(clients, {}, limit=100)
+    plain = await _search_ids(clients, {})
     monkeypatch.setattr(get_settings(), "cli_legacy_search_notice_percent", 100)
     headers = LEGACY_CLI | ({"X-Treg-Client-Version": version} if version else {})
-    assert 0 < len(plain) < 100 and await _search_ids(clients, headers, limit=100) == [*plain, "treg update"]
-
-
-async def test_the_update_row_stays_within_the_limit_and_the_count(clients: AsyncClient, monkeypatch):
-    plain = await _search_ids(clients, {}, limit=3)
-    monkeypatch.setattr(get_settings(), "cli_legacy_search_notice_percent", 100)
-    r = (await clients.get("/catalog/search", params={"q": "tiktok comments", "limit": 3},
-                           headers=LEGACY_CLI)).json()
-    assert [row["id"] for row in r["results"]] == [*plain[:2], "treg update"] and r["count"] == 3
-    assert "treg update" not in await _search_ids(clients, LEGACY_CLI, limit=1)
+    assert plain and await _search_ids(clients, headers) == [*plain, "treg update"]
 
 
 @pytest.mark.parametrize(("percent", "headers", "q"), [

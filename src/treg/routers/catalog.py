@@ -363,10 +363,7 @@ async def catalog_search(request: Request, q: str = "", limit: int = 25,
     if out["results"] and (row := client_notice.legacy_search_row(
             request.headers, token or client_ip.of(request),
             get_settings().cli_legacy_search_notice_percent)):
-        kept = out["results"][:max(1, min(limit, 100)) - 1]
-        if kept:
-            out["results"] = [*kept, row]
-            out["count"] = len(out["results"])
+        out["results"].append(row)
     return out
 
 
