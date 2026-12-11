@@ -48,11 +48,20 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
-    soft = set(getattr(adapter, "soft", None) or ()) if soft else set()
-    keys = (*(contract.filters or ()), *(k for k in contract.scoping if k in soft))
-    return tuple(k for k in dict.fromkeys(keys) if k != "limit"
-                 and identity.get(k) not in (None, "") and (given is None or k in given)
-                 and (k not in used or k in soft or _unmappable(adapter, k, identity)))
+    soft_keys = set(getattr(adapter, "soft", None) or ())
+    declared_soft = soft_keys if soft else set()
+    keys = (*(contract.filters or ()), *(k for k in contract.scoping if k in declared_soft))
+    ignored = tuple(k for k in dict.fromkeys(keys) if k != "limit"
+                    and identity.get(k) not in (None, "") and (given is None or k in given)
+                    and (k not in used or k in declared_soft or _unmappable(adapter, k, identity)))
+    if not soft:
+        return ignored
+    scope_used = _scope_used(adapter, contract, identity)
+    extra = [k for k in contract.scoping
+             if k not in ignored and identity.get(k) not in (None, "")
+             and (given is None or k in given)
+             and _forgiven_stand_in(k, adapter, contract, identity, scope_used)]
+    return ignored + tuple(extra)
 
 
 def _unmappable(adapter: Adapter, key: str, identity: dict[str, Any]) -> bool:
@@ -110,11 +119,7 @@ def _stand_in_sent(adapter: Adapter, identity: dict[str, Any]) -> set[str]:
     return {k for k in stand_in if k in variant and identity.get(k) in (None, "")}
 
 
-def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> tuple[str, ...]:
-    """The contract's `scoping` keys the caller supplied that this adapter never sends. Unlike an
-    ignored filter this is not a looser answer but a different question, so the candidate is
-    dropped, not ranked down: a `{title}`-only people search asked for `{company_domain, title}`
-    returns the same title-matched strangers for every company, and each one bills as a hit."""
+def _scope_used(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> set[str]:
     stand_in = getattr(adapter, "_stand_in", None) or {}
     standing = {k for k in stand_in if identity.get(k) in (None, "")}
     # A key folded into a stand-in's text (`join(q, company_domain)`) scopes only a `q` the caller
@@ -151,7 +156,30 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
     for k, by in contract.carried_by.items():
         if k not in stand_in and variant & set(by):
             used.add(k)
-    return tuple(k for k in contract.scoping if identity.get(k) not in (None, "") and k not in used)
+    return used
+
+
+def _forgiven_stand_in(key: str, adapter: Adapter, contract: Contract, identity: dict[str, Any],
+                       used: set[str]) -> bool:
+    stand_in = getattr(adapter, "_stand_in", None) or {}
+    if key in used or key not in stand_in or identity.get(key) in (None, ""):
+        return False
+    soft = set(getattr(adapter, "soft", None) or ())
+    return any(
+        k in used and k not in soft and isinstance(identity.get(k), str) and identity[k]
+        for k in contract.scoping if k != key
+    )
+
+
+def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> tuple[str, ...]:
+    """The contract's `scoping` keys the caller supplied that this adapter never sends. Unlike an
+    ignored filter this is not a looser answer but a different question, so the candidate is
+    dropped, not ranked down: a `{title}`-only people search asked for `{company_domain, title}`
+    returns the same title-matched strangers for every company, and each one bills as a hit."""
+    used = _scope_used(adapter, contract, identity)
+    return tuple(k for k in contract.scoping
+                 if identity.get(k) not in (None, "") and k not in used
+                 and not _forgiven_stand_in(k, adapter, contract, identity, used))
 
 
 def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapter | None = None) -> int | None:
