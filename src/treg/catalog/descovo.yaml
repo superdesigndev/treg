@@ -294,7 +294,7 @@ endpoints:
         companyDomain: {type: object, required: false, note: "{value: 'microsoft.com'}", example: {value: microsoft.com}}
         companyName: {type: object, required: false, note: "{value: ...}"}
         emailAddress: {type: string, required: false}
-        profileIdentifier: {type: object, required: false, note: "a LinkedIn URL or slug"}
+        profileIdentifier: {type: object, required: false, note: "a LinkedIn URL or slug", properties: {value: {type: string, linkedin: true}}}
         jobTitle: {type: object, required: false, note: "{value: ...}"}
         numProfiles: {type: integer, required: false, default: 1, min: 1, max: 10}
         forceCompanyMatch: {type: boolean, required: false, note: "accept only people at that company"}

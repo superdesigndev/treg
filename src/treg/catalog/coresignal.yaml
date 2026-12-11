@@ -119,7 +119,7 @@ endpoints:
     summary: "One person's full record — role, employer, work history, education — by LinkedIn URL or id"
     input:
       pathParams:
-        identifier: {type: string, required: true, note: "a numeric Coresignal employee id from coresignal.people.search, OR the person's LinkedIn shorthand name (the profile slug, NOT a full URL) — the same route serves both, which is why there is no separate employee enrich endpoint on the docs site", example: "12345678"}
+        identifier: {type: string, linkedin: true, required: true, note: "a numeric Coresignal employee id from coresignal.people.search, OR the person's LinkedIn shorthand name (the profile slug, NOT a full URL) — the same route serves both, which is why there is no separate employee enrich endpoint on the docs site", example: "12345678"}
       note: "the employee side has NO /enrich route (unlike companies): collect IS the enrichment call when you hand it a profile URL rather than an id. Coresignal's depth here is the full employment history, not just the current role"
     cost:
       type: per_call

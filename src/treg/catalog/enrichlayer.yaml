@@ -634,6 +634,7 @@ endpoints:
     queryParams:
       profile_url:
         type: string
+        linkedin: true
         required: true
       callback_url:
         type: string
@@ -1121,6 +1122,7 @@ endpoints:
     queryParams:
       profile_url:
         type: string
+        linkedin: true
         required: false
       twitter_profile_url:
         type: string
@@ -1167,6 +1169,7 @@ endpoints:
     queryParams:
       profile_url:
         type: string
+        linkedin: true
         required: false
       twitter_profile_url:
         type: string
