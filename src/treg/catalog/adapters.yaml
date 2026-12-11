@@ -892,7 +892,7 @@ adapters:
     in: {linkedin_handle: body.linkedin_public_identifier}
     out: &forager-person {full_name: full_name, first_name: first_name, last_name: last_name,
           title: "get(flagged(roles, 'is_current'), 'role_title')",
-          company: "get(flagged(roles, 'is_current'), 'organization.name')",
+          company: "coalesce(get(flagged(roles, 'is_current'), 'organization.name'), get(flagged(roles, 'is_current'), 'organization_name'))",
           company_domain: "get(flagged(roles, 'is_current'), 'organization.domain')",
           linkedin_url: linkedin_info.public_profile_url, location: location.name}
   # Not a router candidate: almost no email it is sent matches a person, so it only adds a wait.
