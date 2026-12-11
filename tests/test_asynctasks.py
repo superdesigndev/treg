@@ -876,8 +876,8 @@ async def test_apollo_platform_phone_validation_reserves_plan_ceiling_and_settle
 async def test_apollo_phone_without_a_job_is_a_terminal_miss(
     clients: AsyncClient, monkeypatch, status: str,
 ):
-    """Apollo answers `not_attempted` (no person matched) or `skipped` (this person's lookup is
-    already running) beside a `request_id_str`, but starts no job and records nothing to poll: the
+    """Apollo answers `not_attempted` or `skipped` beside a `request_id_str`, but creates no phone
+    lookup, so there is nothing to poll: the
     submission is the terminal answer, a miss, with no phone credits and no task to follow.
     Before, `--await` polled the id into a 403 `async_resource_not_owned`."""
     monkeypatch.setenv("TREG_PLATFORM_KEY_APOLLO", "PLATFORM-APOLLO-KEY")

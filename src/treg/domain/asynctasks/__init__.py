@@ -59,9 +59,8 @@ def extract_submission(descriptor: dict, response: object) -> Submission:
 
 def answered_on_submission(descriptor: dict | None, document: object) -> str | None:
     """The submission's own status word when it is the whole answer and the provider started no
-    job (`answered_on_submission: {path, in}`): Apollo's phone lookup answers `not_attempted` (no
-    person matched) or `skipped` (one is already running) beside a `request_id_str` that names
-    nothing to poll. None for any other answer."""
+    job (`answered_on_submission: {path, in}`): Apollo's phone lookup answers `not_attempted` or
+    `skipped` beside a `request_id_str` that names nothing to poll. None for any other answer."""
     rule = (descriptor or {}).get("answered_on_submission") or {}
     if not rule:
         return None
