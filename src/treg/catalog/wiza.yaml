@@ -247,17 +247,76 @@ endpoints:
       currency: credit
       unit: call
       settle: usage
-      usage: {path: data.credits.api_credits.total, unit: credit}
+      usage: {path: data.credits.api_credits.total, unit: credit, missing: 0}
       source: observed
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-09-16'
       confidence: verified
-      note: Reserves three credits and settles the exact terminal credit total; a miss is free.
+      note: Reserves three credits and settles the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     verified: '2026-09-16'
     added: '2026-09-24'
     example_response: examples/wiza.people.email.find.json
     terminal_example_response: examples/wiza.people.email.find.terminal.json
+    cache: forbidden
+
+  - id: wiza.people.email.find.personal
+    added: '2026-12-11'
+    capability: people.email.find.personal
+    platform: people
+    scope: any_account
+    domain: contacts
+    method: POST
+    path: /api/individual_reveals
+    name: Find a personal email
+    summary: Find a person's personal email through a bounded asynchronous Wiza reveal.
+    async: *individual_reveal_async
+    input:
+      bodyType: json
+      body:
+        individual_reveal:
+          type: object
+          required: true
+          properties:
+            profile_url: {type: string, required: false}
+            email: {type: string, required: false}
+            full_name: {type: string, required: false}
+            company: {type: string, required: false}
+            domain: {type: string, required: false}
+        enrichment_level: {type: string, required: true, enum: [partial], example: partial}
+        email_options:
+          type: object
+          required: true
+          properties:
+            accept_work: {type: boolean, required: true, enum: [false]}
+            accept_personal: {type: boolean, required: true, enum: [true]}
+            accept_generic: {type: boolean, required: true, enum: [false]}
+    body_allowlist: true
+    platform_request:
+      body.enrichment_level: partial
+      body.email_options.accept_work: false
+      body.email_options.accept_personal: true
+      body.email_options.accept_generic: false
+    test_request:
+      body:
+        individual_reveal: {profile_url: https://www.linkedin.com/in/example}
+        enrichment_level: partial
+        email_options: {accept_work: false, accept_personal: true, accept_generic: false}
+    cost:
+      type: per_success
+      table:
+        - {when: {body.enrichment_level: partial}, value: 3}
+      fallback: {value: 3, note: A matched profile plus a valid email is at most three Wiza credits.}
+      currency: credit
+      unit: call
+      settle: usage
+      usage: {path: data.credits.api_credits.total, unit: credit, missing: 0}
+      source: docs
+      source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
+      checked: '2026-12-11'
+      confidence: documented
+      note: Reserves three credits and settles the exact terminal credit total; Wiza prices a valid email the same whatever its type, and a miss, reported with null credits, is free.
+    docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     cache: forbidden
 
   - id: wiza.people.phone.find
@@ -297,12 +356,12 @@ endpoints:
       currency: credit
       unit: call
       settle: usage
-      usage: {path: data.credits.api_credits.total, unit: credit}
+      usage: {path: data.credits.api_credits.total, unit: credit, missing: 0}
       source: observed
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-09-16'
       confidence: verified
-      note: Reserves six credits and settles the exact terminal credit total; a miss is free.
+      note: Reserves six credits and settles the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     verified: '2026-09-16'
     added: '2026-09-24'
