@@ -58,6 +58,7 @@ platforms:
   apple-music: {label: "Apple Music", category: "Social", summary: "Public artists, albums, tracks and search from Apple Music."}
   soundcloud: {label: "SoundCloud", category: "Social", summary: "Artists, tracks and uploads from SoundCloud."}
   linkinbio: {label: "Link-in-bio pages (Linktree, Komi, Link.me, Pillar…)", category: "Social", summary: "The links a creator lists on their link-in-bio page, across Linktree-style services."}
+  invited: {label: "Invited", category: "Social", summary: "Your own Invited AI profile: the facts about you that you chose to share, as context for your agent."}
   postiz: {label: "Postiz", category: "Social", summary: "Schedule and publish posts to your own social channels from one Postiz workspace, and read their analytics."}
 
   # --- Developer: code hosting & developer platforms -------------------------------------------
