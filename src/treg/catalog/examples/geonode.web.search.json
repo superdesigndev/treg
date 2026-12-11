@@ -1,0 +1,34 @@
+{
+  "job_id": "01a26498-75a1-766c-95b4-ac34f3d47886",
+  "engine": "yahoo",
+  "query": "IANA reserved domains",
+  "page": 1,
+  "attempts": 1,
+  "results": [
+    {
+      "position": 1,
+      "title": "IANA-managed Reserved Domains",
+      "url": "https://www.iana.org/domains/reserved",
+      "snippet": "IANA-managed Reserved Domains Certain domains are set aside, and nominally registered to “IANA”, for specific policy or technical purposes. Example domains As described in RFC 2606 and RFC 6761, a number of domains such as example.com and example.org are maintained for documentation purposes. These domains may be used as illustrative examples in documents without prior coordination with us ...",
+      "thumbnail": null,
+      "displayed_url": "www.iana.org",
+      "source_host": "www.iana.org"
+    },
+    {
+      "position": 2,
+      "title": "Special-use domain name - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Special-Use_Domain_Name",
+      "snippet": "A special-use domain name is a domain name that is defined and reserved in the hierarchy of the Domain Name System of the Internet for special purposes. The designation of a reserved special-use domain is authorized by the Internet Engineering Task Force (IETF) and executed, maintained, and published by the Internet Assigned Numbers Authority (IANA). [1]",
+      "thumbnail": null,
+      "displayed_url": "en.wikipedia.org",
+      "source_host": "en.wikipedia.org"
+    },
+    "… 5 more item(s) truncated"
+  ],
+  "suggestions": [
+    "iana reserved domains for sale",
+    "iana reserved domains llc",
+    "… 6 more item(s) truncated"
+  ],
+  "spelling_correction": null
+}

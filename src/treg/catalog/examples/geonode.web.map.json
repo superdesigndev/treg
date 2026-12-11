@@ -1,0 +1,16 @@
+{
+  "success": true,
+  "job_id": "01a26497-cebf-7264-be78-f593d7e4f834",
+  "links": [
+    {
+      "url": "https://example.com",
+      "source": "html"
+    }
+  ],
+  "metadata": {
+    "url": "https://example.com/",
+    "duration_ms": 2869,
+    "links_count": 1
+  },
+  "warning": "No links were discovered. Map reads sitemaps and the HTML the server returns; it does not run JavaScript, so links a page renders in the browser are invisible to it. For those, use /v1/extract with render_js=true and extract_links=true."
+}
