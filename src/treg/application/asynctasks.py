@@ -240,7 +240,8 @@ def jobs_named(mk, document: object) -> set[tuple[str, str]]:
             jobs |= {(item["kind"], str(v)) for v in found
                      if isinstance(v, (str, int)) and not isinstance(v, bool) and v != ""}
     descriptor = mk.async_descriptor or {}
-    if descriptor:
+    # A submission that started no job names none, whatever id stands beside its answer.
+    if descriptor and asynctasks.answered_on_submission(descriptor, document) is None:
         try:
             task_id = asynctasks.extract_submission(descriptor, document).task_id
         except asynctasks.ExtractionError:
