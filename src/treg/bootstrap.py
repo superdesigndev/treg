@@ -789,13 +789,20 @@ def configure_provider_labels() -> None:
 def check_sponsored_endpoints() -> None:
     """Startup check: a sponsored endpoint the extensions listed that the catalog cannot open stops
     treg here, instead of deploying as an endpoint that silently stays closed. The catalog is parsed
-    from the files shipped with treg once per process, so the set cannot go stale before a restart."""
+    from the files shipped with treg once per process, so the set cannot go stale before a restart.
+    One whose provider has no platform key here is a deployment fact, not a wrong list: it is logged
+    once at error level and closed in the pools for the life of the process, and treg starts."""
     if endpoints := {e for pool in policy.registry.sponsor_pools for e in pool.endpoints}:
         from .application.call import sponsored as sponsored_call
         from .domain.catalog import sponsored
         from .domain.catalog import store as catalog_store
         cat = catalog_store.load()
         sponsored.check_sponsored_endpoints(endpoints, cat, lambda ep: sponsored_call.unservable(ep, cat))
+        if closed := sponsored_call.without_platform_key(endpoints, cat):
+            logging.getLogger("treg").error(
+                "event=sponsored_endpoints_closed reason=no_platform_key endpoints=%s",
+                ", ".join(f"{e} ({provider})" for e, provider in closed.items()))
+            policy.registry.close_sponsored_endpoints(closed)
 
 
 def configure_table_price() -> None:

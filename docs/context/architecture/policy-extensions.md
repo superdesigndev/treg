@@ -188,17 +188,22 @@ deployment's spend per call known in advance, so a sponsor can budget by the pub
 the listed `per_success` price does not bill (the generic miss rule) still settles at nothing.
 A sponsored call must also be able to reach it (`call.sponsored.unservable`, asking each rule where
 the call path decides it): its method is one the sponsored service routes (`METHODS`, GET and
-POST), and the call path can serve it on treg's own key (`call.resolve.sponsored_refusal`): no
-authorization method of the team's own (OAuth), a provider with a pasted key rather than a user's
-account, `platform_eligible` (priced, not the team's own account, not blocked on treg's plan) and a
-platform key configured here (`platform_key_for`, a setting read without a network call). An
-account of treg's that runs out later is a call-time 503, not a startup refusal.
+POST), and the catalog lets the call path serve it on treg's own key
+(`call.resolve.sponsored_refusal`): no authorization method of the team's own (OAuth), a provider
+with a pasted key rather than a user's account, and `platform_eligible` (priced, not the team's own
+account, not blocked on treg's plan).
 `create_app` checks every pool's endpoints right after loading extensions
 (`bootstrap.check_sponsored_endpoints`) and refuses to start when any listed id is unknown, out of
 scope, unservable or on a trial pool, naming each with its reason: a wrong list stops a deploy
-instead of leaving an endpoint silently closed. So does a missing platform key for a listed
-endpoint's provider, on both services: removing a provider's key means removing its endpoints from
-the pools first. The catalog is parsed once per process from the files shipped with treg,
+instead of leaving an endpoint silently closed. A listed endpoint whose provider has no platform key
+here (`platform_key_for`, a setting) is a deployment fact rather than a wrong list, so it does not
+stop either service: each logs one error line at startup, `event=sponsored_endpoints_closed
+reason=no_platform_key`, naming every such endpoint and its provider, and closes them in the
+registry's pools (`PolicyRegistry.close_sponsored_endpoints`) for the life of the process. Every
+reader of the pools then sees them as not sponsored: no mark, `:free` line or `daily_free_routed`
+in discovery, and `:free` is the sponsored service's 400 `sponsored_not_offered` with an `sf1_` call
+id. Settings change only with a restart, so deciding this once is enough; with every listed
+endpoint closed, both still start. An account of treg's that runs out later is a call-time 503. The catalog is parsed once per process from the files shipped with treg,
 so pools that passed at startup cannot go stale before the next start.
 
 **The call path** (`application/call/sponsored.py`). A sponsored call is a `CallInput` with

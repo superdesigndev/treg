@@ -33,7 +33,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 from importlib.metadata import entry_points
@@ -214,6 +214,10 @@ class _Sponsor:
     balance: SponsorBalanceHandler
 
 
+def _pool_of(pools: tuple[SponsorPool, ...]) -> Mapping[str, SponsorPool]:
+    return MappingProxyType({e: pool for pool in pools for e in pool.endpoints})
+
+
 def _pool_problems(pools: tuple[SponsorPool, ...]) -> list[str]:
     problems: list[str] = []
     ids: set[str] = set()
@@ -287,8 +291,17 @@ class PolicyRegistry:
             raise TypeError("every pool must be a SponsorPool")
         if problems := _pool_problems(pools):
             raise ValueError(f"sponsor pools are invalid: {', '.join(problems)}")
-        pool_of = MappingProxyType({e: pool for pool in pools for e in pool.endpoints})
-        self._sponsor = _Sponsor(pools, pool_of, admission, finish, balance)
+        self._sponsor = _Sponsor(pools, _pool_of(pools), admission, finish, balance)
+
+    def close_sponsored_endpoints(self, endpoint_ids: Iterable[str]) -> None:
+        """Take `endpoint_ids` out of their pools for the life of the process, so nothing reads them
+        as sponsored: `bootstrap` closes the ones this deployment has no platform key to serve. Each
+        pool keeps its id and label."""
+        if self._sponsor is None:
+            return
+        closed = frozenset(endpoint_ids)
+        pools = tuple(replace(pool, endpoints=pool.endpoints - closed) for pool in self._sponsor.pools)
+        self._sponsor = replace(self._sponsor, pools=pools, pool_of=_pool_of(pools))
 
     @property
     def asks_call_admission(self) -> bool:
@@ -311,7 +324,8 @@ class PolicyRegistry:
 
     @property
     def sponsor_pools(self) -> tuple[SponsorPool, ...]:
-        """As registered; `bootstrap` checks their endpoints against the catalog at startup."""
+        """As registered, less the endpoints `close_sponsored_endpoints` took out; `bootstrap` checks
+        their endpoints against the catalog at startup."""
         return self._sponsor.pools if self._sponsor is not None else ()
 
     def sponsor_pool(self, endpoint_id: str) -> SponsorPool | None:

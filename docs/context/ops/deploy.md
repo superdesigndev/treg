@@ -105,6 +105,10 @@ network address); it refuses to start without `TREG_SPONSORED_FORWARD_TOKEN` bes
 only the edge sets with the client's ASN (behind Cloudflare, one a request header transform rule
 sets from `ip.src.asnum`); unset, the ASN is unknown.
 
+A pooled endpoint whose provider has no platform key on a service is not offered there: each
+service logs `event=sponsored_endpoints_closed reason=no_platform_key` at error level at startup,
+naming the endpoints and providers, and starts. Give both services the same platform keys.
+
 To prove the forward before any endpoint is sponsored, deploy both services with an extension that
 opens no pool and make one `:free` call through the main service with a member's key:
 

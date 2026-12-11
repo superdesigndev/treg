@@ -327,6 +327,16 @@ async def test_with_no_pool_yet_free_is_answered_by_the_sponsored_service_with_i
     await _no_call_record()
 
 
+async def test_an_endpoint_closed_at_startup_is_answered_by_the_sponsored_service_as_not_offered(
+        clients, sponsored_service, platform_on, sponsor):
+    policy.registry.close_sponsored_endpoints([EP])
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"]["error"] == r.headers["X-Treg-Error-Code"] == "sponsored_not_offered"
+    assert SPONSORED_ID.match(r.headers["X-Treg-Call-Id"]) and sponsor["asked"] == []
+    await _no_call_record()
+
+
 async def test_a_forward_the_sponsored_service_refuses_is_a_503_naming_a_misconfigured_forward(
         clients, sponsored_service, platform_on, sponsor, monkeypatch, caplog):
     _forward_to(monkeypatch, ASGITransport(app=_with_secret(sponsored_service, "not-the-secret")))

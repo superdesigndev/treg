@@ -4,6 +4,7 @@ recorded but its call event (docs/context/architecture/policy-extensions.md, "Sp
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 
 from ... import policy
 from ...config import get_settings
@@ -24,8 +25,8 @@ RETRY_AFTER_S = 5
 
 
 def unservable(ep: dict, cat: Catalog) -> str | None:
-    """Why no sponsored call can be served `ep` at its listed price on this deployment, or None,
-    from the catalog and settings alone: the call path's own rules, each asked where it decides.
+    """Why no sponsored call can ever be served `ep` at its listed price, or None, from the catalog
+    alone: the call path's own rules, each asked where it decides.
     A method the sponsored service does not route (`METHODS`), a row only a team's authorization
     or account serves or one treg's key cannot (`resolve.sponsored_refusal`), or a charge the
     settle reads off the answer (`settle.settles_from_answer`)."""
@@ -35,6 +36,15 @@ def unservable(ep: dict, cat: Catalog) -> str | None:
     if why := sponsored_refusal(ep):
         return why
     return "settled from the answer" if settle.settles_from_answer(ep, cat) else None
+
+
+def without_platform_key(endpoint_ids: Iterable[str], cat: Catalog) -> dict[str, str]:
+    """The endpoints among `endpoint_ids` whose provider has no platform key on this deployment,
+    each with its provider: a sponsored call runs on treg's key, so none of them can be served.
+    Settings change only with a restart, so this holds for the life of the process."""
+    settings = get_settings()
+    return {e: cat.by_id[e]["provider"] for e in sorted(endpoint_ids)
+            if not settings.platform_key_for(cat.by_id[e]["provider"])}
 
 
 def deadline_s() -> float:

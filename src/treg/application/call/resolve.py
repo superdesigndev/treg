@@ -1224,27 +1224,25 @@ def _params_hash(endpoint_id: str, query_items: list[tuple[str, str]], body: byt
 
 
 def platform_refusal(ep: dict, provider) -> str | None:
-    """Why tier 4 cannot serve `ep` on this deployment, or None when it can.
+    """Why the catalog keeps tier 4 from ever serving `ep`, or None when a platform key would.
 
     Every clause is a refusal we WANT to be boring: an OAuth provider (a platform key is
-    meaningless for one: the credential is a user's own account), an unpriced/unknown-confidence
-    price or the team's own account (`platform_eligible`), or a provider nobody enabled
-    (`platform_key_for` - key AND allow-list)."""
+    meaningless for one: the credential is a user's own account), or an unpriced/unknown-confidence
+    price or the team's own account (`platform_eligible`)."""
     if ep.get("platform_auth") == "anonymous":
         return "keyless"
     if not provider.uses_pasted_secret:
         return "served on the caller's own account"
     if not catalog_store.load().platform_eligible(ep):
         return "not served on treg's key"
-    if not get_settings().platform_key_for(ep["provider"]):
-        return f"no platform key for {ep['provider']}"
     return None
 
 
 def _platform_offer(ep: dict, provider, org: Org) -> dict | None:
-    """May tier 4 serve `ep` for this org, and at what price? The cost view when yes, None when no
-    (`platform_refusal`)."""
-    if platform_refusal(ep, provider) is not None:
+    """May tier 4 serve `ep` for this org, and at what price? The cost view when yes, None when no:
+    the catalog refuses it (`platform_refusal`), or nobody enabled the provider here
+    (`platform_key_for` - key AND allow-list)."""
+    if platform_refusal(ep, provider) is not None or not get_settings().platform_key_for(ep["provider"]):
         return None
     return catalog_store.load().cost_view(ep.get("cost"), ep["provider"]) or None
 
@@ -1252,8 +1250,9 @@ def _platform_offer(ep: dict, provider, org: Org) -> dict | None:
 def sponsored_refusal(ep: dict) -> str | None:
     """Why `resolve_marketplace` can never serve `ep` as a sponsored call on this deployment, or
     None: a sponsored call runs on treg's key or not at all, so a row a team's own authorization
-    serves, or one tier 4 cannot (`platform_refusal`), is refused. From the catalog and settings
-    alone, so the startup check asks the same."""
+    serves, or one the catalog keeps from tier 4 (`platform_refusal`), is refused. From the catalog
+    alone, so the startup check asks the same; a provider with no platform key here is closed at
+    startup instead (`bootstrap.check_sponsored_endpoints`)."""
     provider = oauth_providers.get(ep["provider"])
     if provider is None or not provider.base_url:
         return "no provider"

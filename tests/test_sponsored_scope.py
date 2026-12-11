@@ -206,8 +206,8 @@ _UNSERVABLE = {
     "x.x.add-lists-member": "served on the caller's own account",
     "coingecko.coins.get": "not served on treg's key",
     "village.people.email.find": "not served on treg's key",
-    "airscale.people.email.find": "no platform key for airscale",
 }
+NO_KEY = "airscale.people.email.find"
 
 
 @pytest.mark.parametrize("endpoint_id", sorted(_UNSERVABLE))
@@ -219,13 +219,26 @@ def test_a_shipped_row_no_sponsored_call_can_serve_is_named_with_why(endpoint_id
     assert sponsored_call.unservable(cat.by_id["serpapi.google.serp.organic"], cat) is None
 
 
-def test_a_row_with_treg_s_key_is_served_once_the_key_is_set(platform_keys):
+def test_a_missing_platform_key_is_not_a_catalog_reason(platform_keys):
+    """A deployment fact, not the catalog's: it closes the endpoint at startup instead."""
     cat = catalog_store.load()
-    ep = cat.by_id["airscale.people.email.find"]
     platform_keys("serpapi")
-    assert sponsored_call.unservable(ep, cat) == "no platform key for airscale"
-    platform_keys("airscale")
-    assert sponsored_call.unservable(ep, cat) is None
+    assert sponsored_call.unservable(cat.by_id[NO_KEY], cat) is None
+
+
+def test_closing_endpoints_takes_them_out_of_their_pools_and_keeps_the_rest():
+    registry = policy.PolicyRegistry()
+
+    async def handler(*args):
+        return None
+    registry.on_sponsor(pools=[policy.SponsorPool(id="house", endpoints=["a.x", "a.y"]),
+                               policy.SponsorPool(id="acme", label="Acme", endpoints=["b.z"])],
+                        admission=handler, finish=handler, balance=handler)
+    registry.close_sponsored_endpoints(["a.y", "b.z"])
+    assert [(p.id, p.label, p.endpoints) for p in registry.sponsor_pools] == [
+        ("house", None, frozenset({"a.x"})), ("acme", "Acme", frozenset())]
+    assert registry.is_sponsored_endpoint("a.x") and registry.sponsor_pool("a.x").id == "house"
+    assert not registry.is_sponsored_endpoint("a.y") and not registry.is_sponsored_endpoint("b.z")
 
 
 def test_the_sponsored_service_routes_exactly_the_methods_the_check_allows(forwarding_secret):
@@ -245,11 +258,38 @@ def forwarding_secret(monkeypatch):
 
 def test_treg_does_not_start_with_a_listed_endpoint_no_sponsored_call_can_serve(installs, platform_keys):
     platform_keys("serpapi", "x", "coingecko", "village")
-    installs(_listing(["serpapi.google.serp.organic", *_UNSERVABLE]))
+    installs(_listing(["serpapi.google.serp.organic", NO_KEY, *_UNSERVABLE]))
     with pytest.raises(RuntimeError) as refused:
         create_app("all")
     assert str(refused.value) == "sponsored endpoints that cannot be opened: " + ", ".join(
         f"{i} ({why})" for i, why in sorted(_UNSERVABLE.items()))
+
+
+@pytest.mark.parametrize("factory", ["main", "sponsored"])
+def test_a_listed_endpoint_without_a_platform_key_is_closed_with_one_error_and_treg_starts(
+        installs, platform_keys, forwarding_secret, caplog, factory):
+    platform_keys("serpapi")
+    installs(_listing(["serpapi.google.serp.organic", NO_KEY]))
+    _start(factory)
+    assert policy.registry.is_sponsored_endpoint("serpapi.google.serp.organic") is True
+    assert policy.registry.is_sponsored_endpoint(NO_KEY) is False
+    [line] = [r for r in caplog.records if "sponsored_endpoints_closed" in r.getMessage()]
+    assert line.levelname == "ERROR" and f"{NO_KEY} (airscale)" in line.getMessage()
+
+
+@pytest.mark.parametrize("factory", ["main", "sponsored"])
+def test_treg_starts_when_every_listed_endpoint_lacks_its_platform_key(
+        installs, platform_keys, forwarding_secret, factory):
+    platform_keys("fetchinio")
+    installs(_listing(["serpapi.google.serp.organic", NO_KEY]))
+    _start(factory)
+    assert policy.registry.offers_sponsored_calls is True
+    assert not any(pool.endpoints for pool in policy.registry.sponsor_pools)
+
+
+def _start(factory: str):
+    from treg.bootstrap_sponsored import create_sponsored_app
+    return create_app("all") if factory == "main" else create_sponsored_app()
 
 
 @pytest.fixture
