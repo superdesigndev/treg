@@ -224,7 +224,7 @@ endpoints:
         fresh: {type: boolean, required: false, note: "Skip the cache; cached answers cost $0.02."}
         max_cost_usd: {type: number, required: false}
     test_request: {body: {keywords: [deli near me], location_name: United States, language_name: English}}
-    price: {value: '0.05', currency: USD, unit: call, note: "$0.05 per batch of up to 25 keywords, $0.02 when served from cache. A batch with no demand data answers 422 keyword_demand_no_data and is billed $0."}
+    price: {value: '0.05', currency: USD, unit: call, note: "$0.05 per batch of up to 25 keywords, $0.02 when served from another account's cached answer, $0 when the same account repeats the batch within 24 hours. A batch with no demand data answers 422 keyword_demand_no_data and is billed $0."}
     verified: '2026-12-11'
     example_response: examples/legendsgambit.google.keywords.volume.json
     docs_url: https://gambit.cto-legends.com/docs
