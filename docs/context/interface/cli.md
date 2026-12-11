@@ -142,6 +142,10 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
   supported" below the minimum). The CLI prints the header as-is on stderr, once a day per notice
   (`client-notice` beside the config) and never under `--json`; it holds no release logic itself.
   `test_cli_key_compatibility` checks that refusal leaves credentials and the team unchanged.
+  A Python CLI before 0.31 prints no such header (before 0.28 it sends no version), but prints every
+  search row. For `cli_legacy_search_notice_percent` of those callers (by token, else address), a
+  non-empty `/catalog/search` answer ends with a `treg update` row (`kind: notice`); last, because
+  those CLIs build their "next" line from the first row (`client_notice.legacy_search_row`).
 
 ## Calls
 
