@@ -1499,7 +1499,7 @@ adapters:
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)",
           phone: "data.phones[0]",
           website: "fmt('https://{}', data.domain)",
-          country: "country_alpha2(data.country)"}
+          country: "country_alpha2(data.country)", founded: data.founded}
     miss: "data == null"
   hunter.companies.enrich:
     accepts: [[domain]]
@@ -4499,7 +4499,7 @@ adapters:
     test_identity: {linkedin_handle: williamhgates}
     out: {full_name: "rows[0].name", headline: "rows[0].headline", location: "rows[0].location",
           followers: "rows[0].followers", about: "rows[0].about", linkedin_url: "rows[0].url",
-          company: "rows[0].current_company"}
+          company: "rows[0].current_company", title: "rows[0].current_title"}
     miss: "rows[0].name == null"
   crawl4ai.linkedin.user.posts:
     accepts: [[linkedin_url], [linkedin_handle]]
