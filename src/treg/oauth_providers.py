@@ -3097,6 +3097,35 @@ SERPER = OAuthProvider(
     probe_path="/account",
 )
 
+SEARCHAPI = OAuthProvider(
+    service="searchapi",
+    display_name="SearchApi",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your SearchApi API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.searchapi.io/api_tokens",
+    setup_action_label="Get your SearchApi API key",
+    setup_steps=(
+        "Sign up or sign in at SearchApi and open API Keys.",
+        "Copy your API key and paste it here.",
+    ),
+    setup_note=(
+        "Every engine bills one search per call, including a search that finds no results; "
+        "requests that fail are free. treg checks the free account endpoint when you connect "
+        "the key."
+    ),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Search Google, Bing, YouTube, Amazon and other engines and marketplaces in real "
+            "time, as structured JSON.",
+    base_url="https://www.searchapi.io/api/v1",
+    docs_url="https://www.searchapi.io/docs/google",
+    probe_path="/me",  # free account usage; 401 on a bad key
+)
+
 BRAVESEARCH = OAuthProvider(
     service="bravesearch", display_name="Brave Search", auth_kind="key",
     token_label="Search API key", token_placeholder="your Brave Search API key",
@@ -4895,7 +4924,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
