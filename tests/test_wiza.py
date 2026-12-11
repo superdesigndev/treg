@@ -399,12 +399,12 @@ async def test_wiza_routed_timeout_is_pending_keeps_hold_and_does_not_resubmit(
     assert submissions == 1
     meta = first.json()["_treg"]
     assert meta["outcome"] == "pending" and meta["charged_micro"] is None
-    assert meta["reserved_micro"] == 150_000 and meta["call_ref"]
+    assert meta["reserved_micro"] == 125_000 and meta["call_ref"]
     assert "x-treg-cost-micro" not in first.headers
-    assert first.headers["x-treg-reserved-micro"] == "150000"
+    assert first.headers["x-treg-reserved-micro"] == "125000"
     async with session_maker() as db:
         task = (await db.execute(select(AsyncTaskRecord))).scalars().first()
-        assert task.status == "pending" and task.reserved_micro == 150_000
+        assert task.status == "pending" and task.reserved_micro == 125_000
         assert await db.get(Hold, task.call_id) is not None
 
 
@@ -448,7 +448,7 @@ async def test_wiza_routed_poll_404_stays_pending_without_paid_fallback(
     assert result.json()["_treg"]["outcome"] == "pending"
     assert result.json()["_treg"]["charged_micro"] is None
     assert calls == [("wiza", "POST"), ("wiza", "GET")]
-    assert await _balance(clients) == before - 75_000
+    assert await _balance(clients) == before - 50_000
 
     async with session_maker() as db:
         task = (await db.execute(select(AsyncTaskRecord))).scalars().one()
