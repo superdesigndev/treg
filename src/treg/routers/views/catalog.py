@@ -94,6 +94,16 @@ def cost_usd(cost: dict | None) -> str:
     return f"${usd:.3g}/{unit}"
 
 
+def listed_price(e: dict) -> str:
+    """The price a search row leads with, including overflow when this deployment can relay it."""
+    price = cost_usd(e.get("cost"))
+    usd = e.get("overflow_price_usd")
+    if usd is None:
+        return price
+    unit = e.get("overflow_price_unit") or "call"
+    return "%s (overflow $%g/%s)" % (price, usd, unit)
+
+
 def clip(text: str, width: int) -> str:
     text = " ".join((text or "").split())
     return text if len(text) <= width else text[: width - 1] + "…"
@@ -193,7 +203,7 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
             name = f"hub tool by {e.get('provider', '')}: {name}"
         if e.get("kind") == "routed" and e.get("children_hidden"):
             help_lines.append(f"treg catalog get {e['id']}   # all providers of {e.get('capability')}")
-        out_rows.append({"id": e["id"], "job": e.get("capability"), "price": cost_usd(e.get("cost")),
+        out_rows.append({"id": e["id"], "job": e.get("capability"), "price": listed_price(e),
                          "added": e.get("added"), "own_key": e["provider"] in held, "name": clip(name, 120)})
     view |= {"total": body.get("total", len(rows)), "results": toon.table(out_rows, fields)}
     if body.get("verdict") == "closest":
