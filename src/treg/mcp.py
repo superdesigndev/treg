@@ -1189,6 +1189,12 @@ async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
         if invites and not _is_openai_client({"user-agent": host_user_agent}, host_name)
         else ""
     )
+    caller_ip = _caller_ip.get()
+
+    async def pin_caller_ip(request: httpx.Request) -> None:
+        # httpx lets a request's own headers replace the client's, and tools pass caller headers.
+        client_ip.pin_forwarding(request.headers, caller_ip)
+
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url=_INTERNAL_BASE,
@@ -1196,8 +1202,8 @@ async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
         # X-Treg-Client is attribution, not auth: without it every MCP-originated call lands
         # in the audit trail as client="", indistinguishable from unreported CLI traffic.
         headers={**await _internal_auth(token), "X-Treg-Client": client_name,
-                 "X-Treg-Hints": accepted, **host,
-                 **client_ip.forwarding_headers(_caller_ip.get())},
+                 "X-Treg-Hints": accepted, **host},
+        event_hooks={"request": [pin_caller_ip]},
     ) as client:
         yield client
 

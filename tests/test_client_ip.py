@@ -121,7 +121,25 @@ async def test_every_mcp_internal_call_carries_the_callers_address(clients, ip_c
     assert set(seen) == {"203.0.113.9"}
 
 
-async def test_bearer_records_the_address_every_internal_call_forwards(ip_config):
+@pytest.fixture
+def internal_app(monkeypatch):
+    """Stands in for treg's API behind `_api`; returns the headers of each request it receives."""
+    from starlette.datastructures import Headers
+    from starlette.responses import Response
+
+    from treg import api
+
+    received = []
+
+    async def app(scope, receive, send):
+        received.append(Headers(scope=scope))
+        await Response()(scope, receive, send)
+
+    monkeypatch.setattr(api, "app", app)
+    return received
+
+
+async def test_bearer_records_the_address_every_internal_call_forwards(ip_config, internal_app):
     """Every tool calls `_bearer(ctx)` first; `_api` then forwards that caller's address on every
     in-process request, not just the one tool that used to forward it by hand."""
     from types import SimpleNamespace
@@ -132,14 +150,16 @@ async def test_bearer_records_the_address_every_internal_call_forwards(ip_config
     ctx = SimpleNamespace(headers={"authorization": "Bearer tok", "cf-connecting-ip": "203.0.113.9"})
     token = mcp._bearer(ctx)
     async with mcp._api(token) as client:
-        assert client.headers["cf-connecting-ip"] == "203.0.113.9"
-        assert client.headers["x-forwarded-for"] == "203.0.113.9"
+        await client.get("/x")
+    assert internal_app[-1]["cf-connecting-ip"] == "203.0.113.9"
+    assert internal_app[-1]["x-forwarded-for"] == "203.0.113.9"
     mcp._bearer(SimpleNamespace(headers=None))  # stdio: no address to forward
     async with mcp._api(token) as client:
-        assert "cf-connecting-ip" not in client.headers and "x-forwarded-for" not in client.headers
+        await client.get("/x")
+    assert "cf-connecting-ip" not in internal_app[-1] and "x-forwarded-for" not in internal_app[-1]
 
 
-async def test_concurrent_tool_calls_keep_their_own_address(ip_config):
+async def test_concurrent_tool_calls_keep_their_own_address(ip_config, internal_app):
     import asyncio
     from types import SimpleNamespace
 
@@ -151,13 +171,15 @@ async def test_concurrent_tool_calls_keep_their_own_address(ip_config):
         token = mcp._bearer(SimpleNamespace(headers={"authorization": "Bearer t", "cf-connecting-ip": ip}))
         await gate.wait()  # both calls have recorded an address before either forwards one
         async with mcp._api(token) as client:
-            return client.headers["cf-connecting-ip"]
+            await client.get("/x", headers={"X-Probe": ip})
 
     gate = asyncio.Event()
     calls = [asyncio.create_task(tool(ip, gate)) for ip in ("203.0.113.1", "203.0.113.2")]
     await asyncio.sleep(0)
     gate.set()
-    assert await asyncio.gather(*calls) == ["203.0.113.1", "203.0.113.2"]
+    await asyncio.gather(*calls)
+    assert sorted((h["x-probe"], h["cf-connecting-ip"]) for h in internal_app) == [
+        ("203.0.113.1", "203.0.113.1"), ("203.0.113.2", "203.0.113.2")]
 
 
 @pytest.mark.parametrize("header", ["cf-connecting-ip", "fly-client-ip"])
@@ -179,6 +201,42 @@ async def test_mcp_call_never_relays_the_edge_address_upstream(clients, ip_confi
     seen = out["body"]["headers"]
     assert header not in seen and "x-forwarded-for" not in seen
     assert "203.0.113.9" not in str(seen)
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+@pytest.mark.parametrize("header", ["", "fly-client-ip"])
+@pytest.mark.parametrize("spell", [str, str.lower, str.upper])
+@pytest.mark.parametrize(("caller", "expected"), [("203.0.113.9", "203.0.113.9"), (None, "127.0.0.1")])
+async def test_a_tool_argument_cannot_choose_the_callers_address(
+        clients, ip_config, monkeypatch, tool, header, spell, caller, expected):
+    """`headers` is the model's to fill; the address every per-IP rule on `/call` keys on is not."""
+    from test_mcp_directory import _call_tool, paired_mcp_session
+
+    ip_config(header=header)
+    seen = []
+    original = client_ip.of
+
+    def recording(request):
+        resolved = original(request)
+        if request.url.path.startswith("/call/"):
+            seen.append(resolved)
+        return resolved
+
+    monkeypatch.setattr(client_ip, "of", recording)
+    sid = (await clients.post("/secrets", json={"name": "ip-k", "value": "SEK"})).json()["id"]
+    r = await clients.post("/tools", json={"name": "ipt", "base_url": "https://api.ipt.example",
+                                           "secret_id": sid})
+    assert r.status_code == 200, r.text
+    forged = {spell(name): "6.6.6.6" for name in ("X-Forwarded-For", header) if name}
+    caller_headers = {name: caller for name in ("X-Forwarded-For", header) if name and caller}
+    async with paired_mcp_session() as session:
+        out = await _call_tool(session, tool, {
+            "endpoint_id": "ipt/echo", "body": {},
+            "headers": {**forged, "login-customer-id": "1234567890"},
+        }, clients.headers["X-Treg-Token"], caller_headers, path="/mcp/")
+    assert out["status"] == 200, out
+    assert seen == [expected]
+    assert out["body"]["headers"]["login-customer-id"] == "1234567890"
 
 
 @pytest.mark.parametrize(("spec", "ip", "expected"), [

@@ -15,7 +15,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from functools import lru_cache
 
 from .config import get_settings
@@ -112,3 +112,12 @@ def forwarding_headers(ip: str) -> dict[str, str]:
     if name:
         headers[name] = ip
     return headers
+
+
+def pin_forwarding(headers: MutableMapping[str, str], ip: str) -> None:
+    """Make an in-process relay's `headers` resolve to `ip`, or to the peer when `ip` is no address,
+    whatever address headers (any casing) they already carry."""
+    names = {"x-forwarded-for", get_settings().client_ip_header.strip().lower()} - {""}
+    for key in [k for k in headers if k.lower() in names]:
+        headers.pop(key, None)
+    headers.update(forwarding_headers(ip))
