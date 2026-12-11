@@ -247,7 +247,7 @@ adapters:
     miss: "email[0].[0] == null"
 
   # ---- people.email.find.personal ------------------------------------------------------------
-  # Routed cheapest per hit: fiber, aviato, limadata, contactout, sixtyfour. A same-people bench
+  # Routed cheapest per hit: fiber, forager, aviato, limadata, contactout, sixtyfour. A same-people bench
   # (30 people, 2026-10-17) kept LeadMagic and Enrichlayer out: fewer of their hits looked like the
   # person's own address, and the cheaper children above already found the people they found.
   leadmagic.x.personal-email-finder:
@@ -293,6 +293,11 @@ adapters:
     in:  {linkedin_url: body.linkedin_url, email: body.work_email}
     out: {email: "emails[0]"}
     miss: "coalesce(emails, []) == []"
+  forager.people.email.find.personal:
+    accepts: [[linkedin_handle]]
+    in: {linkedin_handle: body.linkedin_public_identifier}
+    test_identity: {linkedin_handle: routing-fixture}
+    out: {email: "[0].email", verified: "[0].validation_status == 'valid'"}
   contactout.people.contact.personal:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.profile}
