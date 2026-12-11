@@ -1370,3 +1370,53 @@ async def test_agents_never_see_the_linkedin_key(clients, platform_on, monkeypat
         assert r.status_code == 200 and '"linkedin": true' not in r.text and '"linkedin":true' not in r.text
     shown = (await clients.get(f"/catalog/endpoints/{eid}")).json()["endpoint"]["input"]["queryParams"]
     assert shown["social_url"]["note"] and shown["linkedin"] == {"type": "string", "note": "a param so named"}
+
+
+# --- a generic name (`username`, `handle`, ...) is a LinkedIn handle only on a LinkedIn tool ---
+
+HANDLE = "jane-example-1"
+
+
+async def _refuses(endpoint: dict, query=(), body=b"") -> bool:
+    try:
+        await call_suppression.check_request(endpoint, list(query), "", body, "application/json")
+    except CallFailure as exc:
+        assert exc.status_code == 451
+        return True
+    return False
+
+
+async def test_a_generic_name_is_a_handle_only_on_a_linkedin_tool(clients, suppression_on):
+    await _block("linkedin", HANDLE)
+    other = {"id": "x.photos.user", "people_data": True, "platform": "instagram"}
+    assert not await _refuses(other, [("username", HANDLE)])
+    assert not await _refuses(other, body=json.dumps({"user": {"handle": HANDLE}}).encode())
+    assert await _refuses(other, [("username", f"https://www.linkedin.com/in/{HANDLE}/")])
+    assert await _refuses({**other, "platform": "linkedin"}, [("username", HANDLE)])
+
+
+async def test_a_declared_linkedin_field_is_a_handle_on_any_tool(clients, suppression_on, monkeypatch):
+    from treg.domain.catalog import store as catalog_store
+    row = {"id": "x.photos.contacts", "people_data": True, "platform": "instagram",
+           "input": {"queryParams": {"profile": {"type": "string", "linkedin": True}}}}
+    monkeypatch.setitem(catalog_store.load().by_id, row["id"], row)
+    call_suppression.reset()
+    await _block("linkedin", HANDLE)
+    assert await _refuses(row, [("profile", HANDLE)])
+    assert not await _refuses(row, [("username", HANDLE)])
+
+
+async def test_a_routed_linkedin_row_is_a_linkedin_tool(clients, suppression_on):
+    from treg.domain.catalog import store as catalog_store
+    routed = catalog_store.load().by_id["treg.linkedin.user.posts"]
+    assert rules.linkedin_tool(routed)
+    await _block("linkedin", HANDLE)
+    assert await _refuses(routed, [("username", HANDLE)])
+
+
+def test_an_own_tool_marker_is_a_linkedin_tool_by_its_host_or_path(suppression_on):
+    fetchin = call_suppression.endpoint_for_upstream("https://api.fetchin.io/unknown/x", "GET", [])
+    mixed = call_suppression.endpoint_for_upstream("https://api.harvestapi.io/unknown/x", "GET", [])
+    named = call_suppression.endpoint_for_upstream("https://api.harvestapi.io/linkedin/unknown", "GET", [])
+    assert rules.linkedin_tool(fetchin) and rules.linkedin_tool(named)
+    assert mixed == {"people_data": True}

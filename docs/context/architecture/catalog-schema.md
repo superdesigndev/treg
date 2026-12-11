@@ -64,7 +64,9 @@ filter, output and row fields alike, uses one vocabulary (`catalog/params.py`):
   field of `format: url` is read as a URL (`invalid_identity`), and a row field of it is never cut;
   a routed filter of `format: date` that is not such a day is refused the same way.
 - **`linkedin: true`** marks a string parameter that takes a LinkedIn profile, as a URL or a bare
-  slug, so the people opt-out check reads a bare value there as a slug (`suppression.md`). Agents
+  slug, so the people opt-out check reads a bare value there as a slug (`suppression.md`). A row
+  whose platform is not `linkedin` needs it on such a parameter even under a generic name
+  (`username`, `profile`), which the check reads as LinkedIn only on a LinkedIn tool. Agents
   never see it: `endpoint_view` drops it from every parameter spec (`store.public_input`).
 - **Range keys match the type**: `min`/`max` bound a number or an integer, `minLength`/`maxLength` a
   string, `minItems`/`maxItems` an array.
@@ -229,7 +231,10 @@ both spellings and `defaults:` take it the same way. A row's own value wins over
 which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
 `proposed_people_data:`; two provider files proposing opposite values for one capability fail
 the load). Every loaded row carries `people_data` (false when nobody decided) and
-`people_data_set` (whether anyone did). Neither key is served by any public view.
+`people_data_set` (whether anyone did). A routed `treg.*` row is `true` when its capability says
+so or when any child it can route to (`routed_children`) resolves `true`; a child's `true` also
+sets its `people_data_set`, and a capability's `false` never overrides it. Neither key is served
+by any public view.
 
 The validator reads each row's decision from the loaded catalog (`people_data_set` and the
 resolved `platform`, which falls back to the capability's prefix). It fails a row (retired ones

@@ -686,8 +686,7 @@ def _parse(directory: Path) -> Catalog:
             continue
         row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view)
         if row is not None and row["id"] not in by_id:
-            row["people_data"] = None
-            _resolve_people_data(row, capability_people_data)
+            _resolve_routed_people_data(row, by_id, capability_people_data)
             by_id[row["id"]] = row
             endpoints.append(row)
     return cat
@@ -707,6 +706,13 @@ def _resolve_people_data(ep: dict, by_capability: dict[str, bool]) -> None:
         decided = by_capability.get(ep["capability"])
     ep["people_data_set"] = decided is not None
     ep["people_data"] = decided is True
+
+
+def _resolve_routed_people_data(row: dict, by_id: dict[str, dict], by_capability: dict[str, bool]) -> None:
+    row["people_data"] = None
+    _resolve_people_data(row, by_capability)
+    if not row["people_data"] and any(by_id[c]["people_data"] for c in row["routed_children"]):
+        row["people_data"] = row["people_data_set"] = True
 
 
 def _load_routing(directory: Path, by_id: dict[str, dict]):

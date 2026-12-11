@@ -307,3 +307,30 @@ def test_a_catalog_that_fails_to_load_reports_the_skipped_checks(tmp_path, monke
     monkeypatch.setattr(validator.store, "load", broken)
     assert validator.main([]) != 0
     assert "people_data checks skipped, the catalog does not load: boom" in capsys.readouterr().out
+
+
+def _routed(capability: str = "people.plain") -> dict:
+    return {"id": f"treg.{capability}", "capability": capability, "routed_children": ["demo.a", "demo.b"]}
+
+
+@pytest.mark.parametrize(("decided", "children", "expected"), [
+    (None, (False, False), (False, False)),
+    (False, (False, False), (False, True)),
+    (False, (False, True), (True, True)),
+    (None, (True, False), (True, True)),
+    (True, (False, False), (True, True)),
+])
+def test_a_routed_row_holds_people_data_when_its_capability_or_a_child_does(decided, children, expected):
+    by_id = {"demo.a": {"people_data": children[0]}, "demo.b": {"people_data": children[1]}}
+    row = _routed()
+    cs._resolve_routed_people_data(row, by_id, {} if decided is None else {"people.plain": decided})
+    assert (row["people_data"], row["people_data_set"]) == expected
+    assert [by_id[c]["people_data"] for c in ("demo.a", "demo.b")] == list(children)
+
+
+def test_every_shipped_routed_row_follows_its_capability_or_children():
+    cat = cs.load()
+    for row in (e for e in cat.endpoints if e["provider"] == "treg"):
+        expected = (cat.capability_people_data.get(row["capability"]) is True
+                    or any(cat.by_id[c]["people_data"] for c in row["routed_children"]))
+        assert row["people_data"] is expected, row["id"]

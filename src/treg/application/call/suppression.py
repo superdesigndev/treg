@@ -102,7 +102,7 @@ class _List:
 
 
 _list = _List()
-_HOSTS: tuple[object, frozenset[str]] = (None, frozenset())
+_HOSTS: tuple[object, dict[str, bool]] = (None, {})
 _SLUG_FIELDS: tuple[object, dict[str, frozenset[str]]] = (None, {})
 _IDENTITY_FIELDS = ("linkedin_url", "linkedin_handle")  # routing contract fields naming a profile
 
@@ -151,7 +151,7 @@ def ready() -> bool:
 
 def reset() -> None:
     global _list, _HOSTS, _SLUG_FIELDS
-    _HOSTS = (None, frozenset())
+    _HOSTS = (None, {})
     _SLUG_FIELDS = (None, {})
     if _list.task is not None and not _list.task.done():
         try:
@@ -282,7 +282,8 @@ async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str,
     fields, template = slug_fields(endpoint), str(endpoint.get("path") or "")
 
     def names_someone() -> bool:
-        found = rules.request_identifiers(query, path, body, content_type, fields, template)
+        found = rules.request_identifiers(query, path, body, content_type, fields, template,
+                                          linkedin_tool=rules.linkedin_tool(endpoint))
         return any(is_listed(k, digests, kind, norm) for kind, norm in found)
 
     if await asyncio.to_thread(names_someone) if scans_off_loop(query, path, body) else names_someone():
@@ -321,35 +322,39 @@ def seen_elsewhere(query: list[tuple[str, str]], path: str) -> bool:
         return False
 
 
-def _people_hosts() -> frozenset[str]:
-    """Every host that serves at least one people_data catalog row, built once per catalog load."""
+def _people_hosts() -> dict[str, bool]:
+    """Every host that serves at least one people_data catalog row, with whether every such row on
+    it is a LinkedIn tool, built once per catalog load."""
     global _HOSTS
     catalog = catalog_store.load()
     if _HOSTS[0] is not catalog:
-        hosts: set[str] = set()
+        hosts: dict[str, bool] = {}
         for ep in catalog.by_id.values():
             if not rules.applies(ep):
                 continue
             provider = oauth_providers.get(ep.get("provider") or "")
             base = provider.base_url if provider and provider.base_url else ""
             host = (str(ep.get("host") or "") or (urlsplit(base).hostname or "")).strip().lower()
-            if host:
-                hosts.add(host)
+            named = {host} if host else set()
             if provider:
-                hosts.update(h for old in provider.legacy_base_urls if (h := (urlsplit(old).hostname or "").lower()))
-        _HOSTS = (catalog, frozenset(hosts))
+                named.update(h for old in provider.legacy_base_urls if (h := (urlsplit(old).hostname or "").lower()))
+            for h in named:
+                hosts[h] = hosts.get(h, True) and rules.linkedin_tool(ep)
+        _HOSTS = (catalog, hosts)
     return _HOSTS[1]
 
 
 def endpoint_for_upstream(url: str, method: str, query: QueryValues) -> dict | None:
     """What a call to a team's own tool or a full URL is checked as: the catalog row on that URL when
     there is one (its own label decides, so a removal row is never checked); else a bare people_data
-    marker when the host serves any people_data row; else None."""
+    marker when the host serves any people_data row (a LinkedIn one when every such row there is a
+    LinkedIn tool or the URL path names `linkedin`); else None."""
     if not isinstance(query, QueryValues):
         query = QueryValues(tuple(query or ()))
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
-    if host not in _people_hosts():
+    hosts = _people_hosts()
+    if host not in hosts:
         return None
     for name, provider in oauth_providers.REGISTRY.items():
         for root in (provider.base_url or "", *provider.legacy_base_urls):
@@ -363,4 +368,5 @@ def endpoint_for_upstream(url: str, method: str, query: QueryValues) -> dict | N
                 found = None
             if found is not None:
                 return found[0] if rules.applies(found[0]) else None
-    return {"people_data": True}
+    linkedin = hosts[host] or "linkedin" in parts.path.lower()
+    return {"people_data": True, "platform": "linkedin"} if linkedin else {"people_data": True}
