@@ -208,7 +208,8 @@ conflict on. It is not `verified` and not `source.curated`.
   priced row's `price` (a freshly generated `price.note` replaces the carried one only for an
   ingester that opts in, AnyAPI) together with its `provenance` (an absent one stays absent and
   inherits the provider's default), and a `null` that opts the row out of a default, but not
-  `platform_blocked` once the fresh row declares `resource_ownership.requires`.
+  `platform_blocked` once the fresh row declares `resource_ownership.requires`; a row's
+  `platform_account` (the treg account that alone serves it) is carried too.
 - `scripts/catalog_backfill_added.py` dated existing rows once from main's first-parent history;
   reviewed renames are applied with `--same-tool OLD=NEW`.
 

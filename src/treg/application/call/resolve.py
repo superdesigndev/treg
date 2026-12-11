@@ -2916,7 +2916,7 @@ async def _resolve_catalog_tier(
     key_slot = None
     if cost is not None:
         # None: any of treg's accounts may serve it; the call path picks one before the relay.
-        key_slot = keyslots.pinned(service, owners=async_owners + resource_owners)
+        key_slot = keyslots.pinned(service, owners=async_owners + resource_owners, endpoint_id=ep["id"])
     metered = cost is not None and capacity_marks.spends_balance(str(cost.get("type") or "per_call"))
     if cost is not None and (keyslots.exhausted(service, ep["id"], key_slot, metered=metered)
                              if key_slot is not None
@@ -2925,8 +2925,8 @@ async def _resolve_catalog_tier(
         # Either admits one probe a minute so a recovered account is noticed. Otherwise never
         # relay a call we know will 402: with an enabled overflow route the ladder skips straight
         # to the child cycle; else refuse BEFORE reserve with a typed 503 naming when and what
-        # else. With every account out, the probe goes to the primary.
-        key_slot = key_slot or keyslots.PRIMARY_SLOT
+        # else. With every account out, the probe goes to the first account serving the endpoint.
+        key_slot = key_slot or keyslots.probe_slot(service, ep["id"])
         cap_slot = keyslots.capacity_slot(key_slot)
         lock = capacity_view.active_lock(service, ep["id"], cap_slot, metered=metered)
         state = capacity_view.get(service, cap_slot) if lock is None and metered else None

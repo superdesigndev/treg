@@ -47,7 +47,7 @@ Everything else in this file is guidance; these are the contract, and they win o
    [proxy-model](docs/context/architecture/proxy-model.md), and a new case goes there and is named
    here.
    - To the request: the injected credential (on treg's shared key, one of treg's accounts for the
-     provider, fixed for anything that account created; with companions such as Meta's
+     provider, among those serving the endpoint and fixed for anything that account created; with companions such as Meta's
      `appsecret_proof` or a credential path segment); the transport headers listed in
      `src/treg/infra/upstream/relay.py`; on treg's shared key only, the re-scoped
      `Idempotency-Key`, treg's own `User-Agent` and the `client_header` and `partner_header` values

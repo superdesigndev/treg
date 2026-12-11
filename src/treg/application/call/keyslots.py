@@ -7,7 +7,9 @@ A provider can sit behind several treg-owned accounts (`TREG_PLATFORM_ACCOUNTS`,
    account: the object exists nowhere else. An owner row without a slot predates pools and lives on
    the primary account.
 2. Otherwise an account not out of capacity whose rate bucket would make the call wait least; ties
-   rotate per provider. An account the sweep read below its drain mark is passed over while another
+   rotate per provider. Only the accounts that serve the endpoint count (`serving`): an account
+   that lists its endpoints serves those alone, and an endpoint no account lists is served by the
+   accounts without a list. A provider that issues one key per product is configured this way. An account the sweep read below its drain mark is passed over while another
    is not. This one is chosen right before the relay, not during resolution, so the choice and the
    token it takes happen in one step.
 
@@ -20,6 +22,7 @@ Capacity is per account: each further account has its own locks and sweep readin
 from __future__ import annotations
 
 import itertools
+import logging
 import random
 
 from ... import oauth_providers
@@ -29,6 +32,8 @@ from ...domain.capacity.marks import spends_balance
 from ...domain.capacity.view import view as capacity_view
 from ...infra.upstream.limiter import limiter
 from .types import ResolutionFailed
+
+log = logging.getLogger("treg.call")
 
 # Per provider, so one provider's calls never skew another's. Each process starts at a random
 # point, so at low traffic across several workers the calls do not all land on the primary.
@@ -53,16 +58,86 @@ def check_accounts() -> None:
         for slot in accounts:
             if paired and not slot.value(paired):
                 raise RuntimeError(f"TREG_PLATFORM_ACCOUNTS {service}/{slot.slot} must name {paired}")
+    _warn_on_named_accounts(settings)
 
 
-def _labels(service: str) -> list[str]:
-    """The provider's account labels, the primary first. A provider with no key at all answers
-    `primary`, and the relay refuses the injection."""
-    return [s.slot for s in get_settings().platform_slots(service)] or [PRIMARY_SLOT]
+def _warn_on_named_accounts(settings) -> None:
+    """Warn, without refusing to start, where the catalog's `platform_account` names and the
+    configured accounts disagree: the catalog is public and the accounts are private, so neither
+    may block a deploy. Both sides fail closed: a row whose account is not configured is refused,
+    and an account no row names serves nothing."""
+    for service, named in _named_accounts().items():
+        slots = settings.platform_slots(service)
+        if not slots:
+            continue
+        configured = {s.slot for s in slots}
+        missing = sorted(named - configured)
+        if missing:
+            log.warning("catalog rows of %s name treg accounts that TREG_PLATFORM_ACCOUNTS does not "
+                        "configure; their calls are refused: %s", service, ", ".join(missing))
+        unused = sorted(configured - named - {PRIMARY_SLOT})
+        if unused:
+            log.warning("TREG_PLATFORM_ACCOUNTS %s accounts that no catalog row names serve nothing: %s",
+                        service, ", ".join(unused))
 
 
-def pinned(service: str, *, owners: tuple[str | None, ...] = ()) -> str | None:
-    """The account this call must use, or None when any account may serve it (`assign` picks one
+def _named_accounts() -> dict[str, frozenset[str]]:
+    from ...domain.catalog import store as catalog_store
+
+    return catalog_store.load().platform_accounts()
+
+
+def account_of(endpoint_id: str | None) -> str | None:
+    """The treg account the catalog row names (`platform_account`), or None."""
+    if endpoint_id is None:
+        return None
+    from ...domain.catalog import store as catalog_store
+
+    return (catalog_store.load().by_id.get(endpoint_id) or {}).get("platform_account")
+
+
+def serving(service: str, endpoint_id: str | None) -> tuple:
+    """The provider's configured accounts that may serve `endpoint_id`, the primary first. A row
+    naming its account is served by that account alone. A provider whose rows name accounts never
+    pools: its other rows are served by the primary alone. Any other provider pools every account.
+    Empty without a primary key, or when the named account is not configured. No endpoint (`None`)
+    means every account."""
+    slots = get_settings().platform_slots(service)
+    if endpoint_id is None or not slots:
+        return slots
+    named = account_of(endpoint_id)
+    if named is None and service in _named_accounts():
+        named = PRIMARY_SLOT
+    if named is None:
+        return slots
+    return tuple(s for s in slots if s.slot == named)
+
+
+def unconfigured(service: str, endpoint_id: str) -> str | None:
+    """The account the row names when the provider is on but that account is not configured: the
+    call is refused, never sent on another account's key."""
+    named = account_of(endpoint_id)
+    if named and get_settings().platform_slots(service) and not serving(service, endpoint_id):
+        return named
+    return None
+
+
+def _labels(service: str, endpoint_id: str | None = None) -> list[str]:
+    """The labels of the accounts serving `endpoint_id`, the primary first. A provider with no key
+    at all answers `primary`, and a row naming an account that is not configured answers that
+    account: either way the binding finds no credential and the relay refuses the injection."""
+    labels = [s.slot for s in serving(service, endpoint_id)]
+    return labels or [account_of(endpoint_id) or PRIMARY_SLOT]
+
+
+def probe_slot(service: str, endpoint_id: str) -> str:
+    """The account a capacity probe goes to when every account serving the endpoint is out: the
+    first of them, so the probe never asks an account that cannot serve the endpoint."""
+    return _labels(service, endpoint_id)[0]
+
+
+def pinned(service: str, *, owners: tuple[str | None, ...] = (), endpoint_id: str | None = None) -> str | None:
+    """The account this call must use, or None when more than one may serve it (`assign` picks one
     right before the relay). `owners` are the key slots of the rows the call acts on."""
     slots = _labels(service)
     if owners:
@@ -90,6 +165,14 @@ def pinned(service: str, *, owners: tuple[str | None, ...] = ()) -> str | None:
                             "here right now; nothing was charged, retry later"),
             })
         return wanted.pop()
+    missing = unconfigured(service, endpoint_id) if endpoint_id else None
+    if missing:
+        raise ResolutionFailed("platform_account_unavailable", status_code=503, detail={
+            "error": "platform_account_unavailable",
+            "message": (f"the treg {service} account that serves {endpoint_id} is not configured "
+                        "here right now; nothing was charged, retry later"),
+        })
+    slots = _labels(service, endpoint_id)
     return slots[0] if len(slots) == 1 else None
 
 
@@ -110,8 +193,8 @@ def exhausted(service: str, endpoint_id: str, slot: str | None, *, metered: bool
 
 
 def all_exhausted(service: str, endpoint_id: str, *, metered: bool = True) -> bool:
-    """No account of the provider can serve this endpoint now."""
-    return all(exhausted(service, endpoint_id, slot, metered=metered) for slot in _labels(service))
+    """No account serving this endpoint can serve it now."""
+    return all(exhausted(service, endpoint_id, slot, metered=metered) for slot in _labels(service, endpoint_id))
 
 
 def assign(mk) -> None:
@@ -123,11 +206,11 @@ def assign(mk) -> None:
     if mk.key_slot is not None:
         return
     metered = spends_balance(mk.cost_type)
-    serving = [slot for slot in _labels(mk.provider)
-               if not exhausted(mk.provider, mk.endpoint_id, slot, metered=metered)]
-    full = [slot for slot in serving
+    labels = _labels(mk.provider, mk.endpoint_id)
+    able = [slot for slot in labels if not exhausted(mk.provider, mk.endpoint_id, slot, metered=metered)]
+    full = [slot for slot in able
             if not capacity_view.is_low(mk.provider, capacity_slot(slot), metered=metered)]
-    slots = full or serving or _labels(mk.provider)
+    slots = full or able or labels
     pool, _ = capacity_view.concurrency_pool(mk.provider, mk.endpoint_id)
     start = next(_rotation.setdefault(mk.provider, itertools.count(random.randrange(1 << 16)))) % len(slots)
     mk.key_slot = min(slots[start:] + slots[:start],

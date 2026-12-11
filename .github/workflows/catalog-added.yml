@@ -6,7 +6,8 @@ name: Catalog added dates
 # `added-date-change` label; adding or removing the label re-runs this check alone, not CI.
 # It also fails when the catalog schema's shrink-only violation list gains an entry the base lacks,
 # and when a row changes between today's `cost` spelling and v2 without the `catalog-migration`
-# label; the summary and note warnings of the rows added or changed are printed with it.
+# label; the summary and note warnings of the rows added or changed are printed with it. A change to
+# a provider's set of `platform_account` names passes only with the `platform-account-change` label.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -33,7 +34,7 @@ jobs:
       - name: Fetch the base branch
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-      - name: Find the added-date-change and catalog-migration labels
+      - name: Find the added-date-change, catalog-migration and platform-account-change labels
         id: label
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,7 +48,7 @@ jobs:
               labels="$labels $(gh pr view "$number" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' 2>/dev/null | tr '\n' ' ') "
             done
           fi
-          for label in added-date-change catalog-migration; do
+          for label in added-date-change catalog-migration platform-account-change; do
             case "$labels" in *" $label "*) on=true ;; *) on=false ;; esac
             echo "$(echo "$label" | tr - _)=$on"
           done >> "$GITHUB_OUTPUT"
@@ -59,6 +60,10 @@ jobs:
           ALLOW: ${{ steps.label.outputs.added_date_change == 'true' && '--allow-change' || '' }}
         # The helper needs only PyYAML; no project install.
         run: uv run --no-project --with pyyaml python scripts/catalog_added.py --base "$BASE" ${ALLOW:+"$ALLOW"}
+      - name: Every provider names the same treg accounts
+        env:
+          ALLOW: ${{ steps.label.outputs.platform_account_change == 'true' && '--allow-change' || '' }}
+        run: uv run --no-project --with pyyaml python scripts/catalog_platform_account.py --base "$BASE" ${ALLOW:+"$ALLOW"}
       - name: The shrink-only violation list did not grow
         run: uv run --locked python scripts/catalog_shrink_only.py --base "$BASE"
       - name: Every row keeps its spelling, and the text of added or changed rows is judged
