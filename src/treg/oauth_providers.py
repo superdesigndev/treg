@@ -2224,6 +2224,33 @@ PIAPI = OAuthProvider(
     probe_path="/account/info",  # free; a bad key answers 401 {"message":"Failed to verify api key"}
 )
 
+WONDERCRAFT = OAuthProvider(
+    service="wondercraft",
+    display_name="Wondercraft",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Wondercraft API key",
+    token_header="X-API-KEY",
+    token_format="{secret}",
+    setup_url="https://app.wondercraft.ai",
+    setup_action_label="Get your Wondercraft API key",
+    setup_steps=(
+        "Sign in to Wondercraft on a Creator plan or above (Free and Starter plans have no API access).",
+        "Open the workspace selector (top left), then Workspace Settings, then API keys, and create a key.",
+    ),
+    setup_note=(
+        "Generations bill the workspace's Wondercraft credits once a job succeeds; a failed job "
+        "costs nothing. The key check on GET /verify is free."
+    ),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Generate images, videos, music and sound effects across models (Nano Banana, GPT Image, Seedance, Wan, Lyria, Stable Audio) through one job API.",
+    base_url="https://api.wondercraft.ai/v1",
+    docs_url="https://docs.wondercraft.ai/api-reference/introduction",
+    probe_path="/verify",  # free; a bad key answers 403 {"detail":"Could not validate credentials"}
+)
+
 TINYFISH = OAuthProvider(
     service="tinyfish",
     display_name="TinyFish",
@@ -4890,7 +4917,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         OPENROUTER,
         TYPESAFE,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, GOOGLE_AI, WONDERCRAFT, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
