@@ -77,7 +77,7 @@ adapters:
     const: {body.resolve_catchall: true}
     # On a catch-all domain the address is resolved against the mail server instead of returned as
     # a guess; one the resolution could not settle still comes back with catchall_unverified: true.
-    out: {email: found_email, confidence: "confidence / 100", verified: "catchall_unverified != true"}
+    out: {email: found_email, confidence: "confidence / 100"}
     miss: "found_email == null"
   filtrat-finder.companies.enrich:
     accepts: [[linkedin_url]]
