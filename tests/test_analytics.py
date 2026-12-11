@@ -108,18 +108,61 @@ async def test_grouped_and_lifecycle_events_keep_person_processing_while_system_
     assert by_event[0][:2] == ("tool_called", "a@b.c")
     assert by_event[0][2]["$process_person_profile"] is True
     assert by_event[0][2]["$geoip_disable"] is True
+    assert by_event[0][2]["$set"] == {"email": "a@b.c"}
 
     assert by_event[1][:2] == ("tool_called", "anonymous")
     assert by_event[1][2]["$process_person_profile"] is False
     assert by_event[1][2]["$geoip_disable"] is True
+    assert "$set" not in by_event[1][2]
 
     assert by_event[2][:2] == ("topup_completed", "org:11")
     assert by_event[2][2]["$process_person_profile"] is True
     assert by_event[2][2]["$geoip_disable"] is True
+    assert "$set" not in by_event[2][2]
 
     assert by_event[3][:2] == ("signup_completed", "new@b.c")
     assert by_event[3][2]["$process_person_profile"] is True
     assert by_event[3][2]["$geoip_disable"] is True
+    assert by_event[3][2]["$set"] == {"email": "new@b.c"}
+
+
+async def test_person_email_set_rules_normalize_and_exclude_non_human_or_personless(enabled, posts):
+    caller_set = {"plan": "pro"}
+    analytics.capture("Alice@Example.COM.", "signup_completed", {"$set": caller_set})
+    analytics.capture("bob@example.com", "topup_started", {"$set": {"email": "override@example.com"}})
+    analytics.capture("carol@example.com", "org_renamed", {"org_id": 1})
+    analytics.capture("dan@example.com", "tool_called", {"provider": "tikhub"})  # ungrouped -> personless
+    analytics.capture(
+        "eve@example.com", "tool_called",
+        {"provider": "tikhub", "$process_person_profile": False}, groups={"team": "acme"},
+    )
+    for non_human in (
+        "agent@agents.treg.local",
+        "0xabc.tempo@payers.treg.local",
+        "alex@demo.treg.local",
+        "demo@public-demo.treg.local",
+        "v1@sandbox.treg.local",
+        "local@localhost",
+        "org:42",
+        "anonymous",
+        "treg-server",
+        "https://user@example.com/path",
+    ):
+        analytics.capture(non_human, "tool_called", {"provider": "tikhub"}, groups={"team": "acme"})
+    await analytics.drain()
+
+    batch = posts[0]
+    assert caller_set == {"plan": "pro"}  # never mutate caller's $set dict
+    assert batch[0]["properties"]["$set"] == {"plan": "pro", "email": "alice@example.com"}
+    assert batch[1]["properties"]["$set"] == {"email": "override@example.com"}
+    assert batch[2]["properties"]["$set"] == {"email": "carol@example.com"}
+    assert batch[3]["properties"]["$process_person_profile"] is False
+    assert "$set" not in batch[3]["properties"]
+    assert batch[4]["properties"]["$process_person_profile"] is False
+    assert "$set" not in batch[4]["properties"]
+    for event in batch[5:]:
+        assert event["properties"]["$process_person_profile"] is True
+        assert "$set" not in event["properties"], event["distinct_id"]
 
 
 async def test_flusher_reuses_one_tcp_connection_across_batches(enabled, monkeypatch):
