@@ -36,15 +36,19 @@ endpoints:
         size: {type: integer, required: true, min: 1, max: 100, example: 1}
       note: page is zero-based. A successful response includes a single-use trackId that expires after six hours.
     test_request: {body: {account: {domain: {any: {include: [example.com]}}}, page: 0, size: 1}}
-    price: {value: '0.5', currency: credit, per: 1, unit: result, note: "0.5 credit per person returned, not per person asked for in size; an empty page is free."}
-    provenance:
+    cost:
+      type: per_result
+      value: 0.5
+      currency: credit
+      per: 1
+      unit: result
       source: docs
       source_url: https://docs.ai-ark.com/reference/people-search-1
       checked: '2026-12-11'
       confidence: documented
-    reserve: {rows: {param: body.size, max: 100}}
-    settle: {count: {path: response.content}}
-    miss: {when: {path: response.content, op: empty}}
+      reserve: {rows: {param: body.size, default: {value: 1, source: docs}, max: 100}}
+      settle: {count: {path: content}}
+      note: 0.5 credit per person returned, not per person asked for in size; an empty page is free.
     docs_url: https://docs.ai-ark.com/reference/people-search-1
     verified: '2026-09-17'
     added: '2026-09-17'

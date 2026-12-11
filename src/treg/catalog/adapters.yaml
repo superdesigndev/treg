@@ -1213,6 +1213,7 @@ adapters:
     const: {body.page: 0}
     test_identity: {company_domain: example.com}
     out: {people: content, count: totalElements}
+    miss: "content == []"
     # The employer sits under company.summary and company.link.
     row: {name: profile.full_name, title: profile.title, company: company.summary.name,
           company_domain: "host(company.link.domain)", title_since: statistics.experience.tenure.title,
