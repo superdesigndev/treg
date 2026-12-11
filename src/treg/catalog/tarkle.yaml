@@ -1,6 +1,6 @@
 # Tarkle Public API (v1): file sharing, transfers, file requests, brand pages, and AI document Q&A
 # for Tarkle workspaces. Account-level Bearer tokens (tk_...) work across every workspace the creator
-# can access. Call tarkle.account.workspaces.list (GET /workspaces) first to retrieve each workspace's
+# can access. Call tarkle.tarkle.workspaces.list (GET /workspaces) first to retrieve each workspace's
 # 8-character workspace_key, then pass workspace_key as a query parameter (or X-Workspace-Key header)
 # on workspace endpoints.
 #
@@ -21,27 +21,26 @@ defaults:
 
 proposed_capabilities:
   companies.brand.assets: "Logos, brand colors and imagery for a company domain"
-  account.tarkle.workspaces.list: "List the Tarkle workspaces your API token can access and their 8-character workspace keys"
-  account.tarkle.usage.detail: "Get a Tarkle workspace's storage usage, limit, and free space"
-  account.tarkle.files.list: "List files and folders inside a Tarkle workspace folder or recursively across a tree"
-  account.tarkle.files.search: "Search text inside PDFs, Word docs, Markdown, and subtitles in a Tarkle workspace"
-  account.tarkle.file.detail: "Get metadata, checksum, and full path for one file or folder in a Tarkle workspace"
-  account.tarkle.file.download: "Get a short-lived signed download URL for a file in a Tarkle workspace"
-  account.tarkle.file.text: "Read extracted text from a document in a Tarkle workspace by page range"
-  account.tarkle.folder.create: "Create a new folder in a Tarkle workspace"
-  account.tarkle.upload.start: "Start a single or multipart file upload into a Tarkle workspace and get signed PUT URLs"
-  account.tarkle.transfer.create: "Create a shareable transfer link from existing files or folders in a Tarkle workspace"
-  account.tarkle.file_requests.list: "List public file request upload links in a Tarkle workspace"
-  account.tarkle.brands.list: "List brand pages and brand kits in a Tarkle workspace"
-  account.tarkle.brand.markdown: "Fetch a Tarkle brand page as structured brand.md for AI agents"
-  account.tarkle.files.ask: "Ask a natural-language question about files in a Tarkle workspace and get a cited answer"
+  tarkle.workspaces.list: "List the Tarkle workspaces your API token can access and their 8-character workspace keys"
+  tarkle.usage.detail: "Get a Tarkle workspace's storage usage, limit, and free space"
+  tarkle.files.list: "List files and folders inside a Tarkle workspace folder or recursively across a tree"
+  tarkle.files.search: "Search text inside PDFs, Word docs, Markdown, and subtitles in a Tarkle workspace"
+  tarkle.file.detail: "Get metadata, checksum, and full path for one file or folder in a Tarkle workspace"
+  tarkle.file.download: "Get a short-lived signed download URL for a file in a Tarkle workspace"
+  tarkle.file.text: "Read extracted text from a document in a Tarkle workspace by page range"
+  tarkle.folder.create: "Create a new folder in a Tarkle workspace"
+  tarkle.upload.start: "Start a single or multipart file upload into a Tarkle workspace and get signed PUT URLs"
+  tarkle.transfer.create: "Create a shareable transfer link from existing files or folders in a Tarkle workspace"
+  tarkle.file_requests.list: "List public file request upload links in a Tarkle workspace"
+  tarkle.brands.list: "List brand pages and brand kits in a Tarkle workspace"
+  tarkle.brand.markdown: "Fetch a Tarkle brand page as structured brand.md for AI agents"
+  tarkle.files.ask: "Ask a natural-language question about files in a Tarkle workspace and get a cited answer"
 
 endpoints:
-  - id: tarkle.account.workspaces.list
+  - id: tarkle.tarkle.workspaces.list
     added: '2026-12-11'
-    kind: account
-    capability: account.tarkle.workspaces.list
-    platform: account
+    capability: tarkle.workspaces.list
+    platform: tarkle
     scope: own_account
     method: GET
     path: /workspaces
@@ -69,11 +68,10 @@ endpoints:
     miss: {when: {path: response.brand.summary, op: absent}}
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.usage.detail
+  - id: tarkle.tarkle.usage.detail
     added: '2026-12-11'
-    kind: account
-    capability: account.tarkle.usage.detail
-    platform: account
+    capability: tarkle.usage.detail
+    platform: tarkle
     scope: own_account
     method: GET
     path: /usage
@@ -85,10 +83,10 @@ endpoints:
     unverified: "requires a workspace_key from the connected Tarkle account"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.files.list
+  - id: tarkle.tarkle.files.list
     added: '2026-12-11'
-    capability: account.tarkle.files.list
-    platform: account
+    capability: tarkle.files.list
+    platform: tarkle
     scope: own_account
     method: GET
     path: /files
@@ -106,10 +104,10 @@ endpoints:
     unverified: "requires a workspace_key from the connected Tarkle account"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.files.search
+  - id: tarkle.tarkle.files.search
     added: '2026-12-11'
-    capability: account.tarkle.files.search
-    platform: account
+    capability: tarkle.files.search
+    platform: tarkle
     scope: own_account
     method: GET
     path: /files/search
@@ -124,10 +122,10 @@ endpoints:
     unverified: "requires a workspace_key from the connected Tarkle account"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.file.detail
+  - id: tarkle.tarkle.file.detail
     added: '2026-12-11'
-    capability: account.tarkle.file.detail
-    platform: account
+    capability: tarkle.file.detail
+    platform: tarkle
     scope: own_account
     method: GET
     path: /files/{id}
@@ -141,10 +139,10 @@ endpoints:
     unverified: "takes a workspace_key and file or folder id from the connected workspace"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.file.download
+  - id: tarkle.tarkle.file.download
     added: '2026-12-11'
-    capability: account.tarkle.file.download
-    platform: account
+    capability: tarkle.file.download
+    platform: tarkle
     scope: own_account
     method: GET
     path: /files/{id}/download
@@ -158,10 +156,10 @@ endpoints:
     unverified: "takes a workspace_key and file id from the connected workspace"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.file.text
+  - id: tarkle.tarkle.file.text
     added: '2026-12-11'
-    capability: account.tarkle.file.text
-    platform: account
+    capability: tarkle.file.text
+    platform: tarkle
     scope: own_account
     method: GET
     path: /files/{id}/text
@@ -177,11 +175,11 @@ endpoints:
     unverified: "takes a workspace_key and file id from the connected workspace"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.folder.create
+  - id: tarkle.tarkle.folder.create
     added: '2026-12-11'
     kind: action
-    capability: account.tarkle.folder.create
-    platform: account
+    capability: tarkle.folder.create
+    platform: tarkle
     scope: own_account
     method: POST
     path: /folders
@@ -197,11 +195,11 @@ endpoints:
     unverified: "write action: creates a folder in the connected workspace"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.upload.start
+  - id: tarkle.tarkle.upload.start
     added: '2026-12-11'
     kind: action
-    capability: account.tarkle.upload.start
-    platform: account
+    capability: tarkle.upload.start
+    platform: tarkle
     scope: own_account
     method: POST
     path: /uploads
@@ -220,11 +218,11 @@ endpoints:
     unverified: "write action: starts a file upload in the connected workspace"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.transfer.create
+  - id: tarkle.tarkle.transfer.create
     added: '2026-12-11'
     kind: action
-    capability: account.tarkle.transfer.create
-    platform: account
+    capability: tarkle.transfer.create
+    platform: tarkle
     scope: own_account
     method: POST
     path: /transfers
@@ -245,10 +243,10 @@ endpoints:
     unverified: "write action: creates a shareable transfer link in the connected workspace"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.file_requests.list
+  - id: tarkle.tarkle.file_requests.list
     added: '2026-12-11'
-    capability: account.tarkle.file_requests.list
-    platform: account
+    capability: tarkle.file_requests.list
+    platform: tarkle
     scope: own_account
     method: GET
     path: /file-requests
@@ -262,10 +260,10 @@ endpoints:
     unverified: "requires a workspace_key from the connected Tarkle account"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.brands.list
+  - id: tarkle.tarkle.brands.list
     added: '2026-12-11'
-    capability: account.tarkle.brands.list
-    platform: account
+    capability: tarkle.brands.list
+    platform: tarkle
     scope: own_account
     method: GET
     path: /brands
@@ -279,10 +277,10 @@ endpoints:
     unverified: "requires a workspace_key from the connected Tarkle account"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.brand.markdown
+  - id: tarkle.tarkle.brand.markdown
     added: '2026-12-11'
-    capability: account.tarkle.brand.markdown
-    platform: account
+    capability: tarkle.brand.markdown
+    platform: tarkle
     scope: own_account
     method: GET
     path: /brands/{brand}/markdown
@@ -296,10 +294,10 @@ endpoints:
     unverified: "takes a workspace_key and brand slug or id from the connected workspace"
     docs_url: https://tarkle.tech/docs/api
 
-  - id: tarkle.account.files.ask
+  - id: tarkle.tarkle.files.ask
     added: '2026-12-11'
-    capability: account.tarkle.files.ask
-    platform: account
+    capability: tarkle.files.ask
+    platform: tarkle
     scope: own_account
     method: POST
     path: /ai/ask
