@@ -56,6 +56,7 @@ class Plan:
     mark_ids: list[int]
     call_refs: list[str] = field(default_factory=list)
     parent_call_refs: list[str] = field(default_factory=list)
+    parent_answer_refs: list[str] = field(default_factory=list)
     child_call_refs: list[str] = field(default_factory=list)
     calls_with_error_evidence: int = 0
     reviews: list[int] = field(default_factory=list)
@@ -65,6 +66,8 @@ class Plan:
     async_requests: list[str] = field(default_factory=list)
     archive_key_ids: list[int] = field(default_factory=list)
     archive_keys_shared: int = 0
+    archive_keys_kept_for_other_calls: int = 0
+    other_calls_on_archive_keys: list[str] = field(default_factory=list)
     archive_snapshots: int = 0
     archive_marks: list[str] = field(default_factory=list)
     archive_objects: list[str] = field(default_factory=list)
@@ -160,6 +163,22 @@ async def _parents(db, org_id: int, refs: list[str]) -> list[str]:
     return sorted(set(audited) | set(replayed))
 
 
+async def _answering_parents(db, org_id: int, parents: list[str], answered: set[str]) -> list[str]:
+    """The `parents` whose stored answer is one of the `answered` calls' answer: a routed parent
+    names the child whose body its caller received (`served_call_ref`)."""
+    if not parents:
+        return []
+    served = dict((await db.execute(select(CallRecord.call_ref, CallRecord.served_call_ref).where(
+        CallRecord.org_id == org_id, CallRecord.call_ref.in_(parents),
+        CallRecord.served_call_ref.is_not(None)))).all())
+    found: set[str] = set()
+    while True:
+        more = {p for p, child in served.items() if child in answered | found} - found
+        if not more:
+            return sorted(found)
+        found |= more
+
+
 async def _children(db, org_id: int, refs: list[str]) -> list[str]:
     """The team's calls made on behalf of `refs` (routed attempts `:r{n}`, hub steps `:s{n}`,
     polls): each holds its own archive answer and evidence."""
@@ -178,6 +197,22 @@ async def _children(db, org_id: int, refs: list[str]) -> list[str]:
             CallRecord.call_ref.startswith(f"{ref}:", autoescape=True)))
         found.extend(r[0] for r in rows if r[0] not in refs and r[0] not in found)
     return sorted(found)
+
+
+async def _other_users_of_keys(db, org_id: int, key_hashes: set[str], rows_kept: list[str],
+                               replays_kept: list[str]) -> list[tuple[str, str]]:
+    """(call ref, key hash) for each call left in place whose row or replay still points at one
+    of `key_hashes`."""
+    if not key_hashes or not rows_kept:
+        return []
+    on_rows = (await db.execute(select(CallRecord.call_ref, CallRecord.archive_key_hash).where(
+        CallRecord.org_id == org_id, CallRecord.call_ref.in_(rows_kept),
+        CallRecord.archive_key_hash.in_(sorted(key_hashes))))).all()
+    on_replays = (await db.execute(select(IdempotentCall.call_ref, IdempotentCall.archive_key_hash).where(
+        IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(replays_kept),
+        IdempotentCall.status == "done",
+        IdempotentCall.archive_key_hash.in_(sorted(key_hashes))))).all() if replays_kept else []
+    return sorted({(ref, h) for ref, h in [*on_rows, *on_replays]})
 
 
 async def _owned(db, org_id: int, kind: str, ids: list[int], org_of) -> list[str]:
@@ -202,43 +237,57 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
         plan.errors += await _owned(db, org_id, "mark", plan.mark_ids, marks.org_of)
         if plan.errors:
             return plan
-        plan.parent_call_refs = await _parents(db, org_id, refs)
-        named = sorted(set(refs) | set(plan.parent_call_refs))
-        plan.child_call_refs = [r for r in await _children(db, org_id, named) if r not in refs]
-        all_refs = sorted(set(named) | set(plan.child_call_refs))
         plan.call_refs = sorted(refs)
-        if all_refs:
+        # Only the named calls bring their descendants: a parent's other children are other
+        # questions, with their own answers.
+        plan.child_call_refs = await _children(db, org_id, refs)
+        full = sorted(set(refs) | set(plan.child_call_refs))
+        plan.parent_call_refs = [r for r in await _parents(db, org_id, refs) if r not in full]
+        plan.parent_answer_refs = await _answering_parents(db, org_id, plan.parent_call_refs, set(full))
+        answered = set(full) | set(plan.parent_answer_refs)
+        touched = sorted(set(full) | set(plan.parent_call_refs))
+        siblings = [r for r in await _children(db, org_id, plan.parent_call_refs) if r not in touched]
+        if full:
             rows = (await db.execute(select(
                 CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.error_request,
                 CallRecord.error_response, CallRecord.archive_key_hash,
-            ).where(CallRecord.org_id == org_id, CallRecord.call_ref.in_(all_refs)))).all()
+            ).where(CallRecord.org_id == org_id, CallRecord.call_ref.in_(touched)))).all()
             plan.calls_with_error_evidence = sum(
                 1 for _, _, req, resp, _ in rows
                 if (req or resp) and evidence_retention.ERROR_EVIDENCE_ERASED not in (req, resp))
             tasks = (await db.execute(select(AsyncTaskRecord.call_id, AsyncTaskRecord.endpoint_id).where(
-                AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(all_refs)))).all()
+                AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(sorted(answered))))).all()
             # An async call's terminal answer is kept under its own question, named by the call.
-            asked = {(ref, endpoint_id) for ref, endpoint_id, *_ in rows} | set(tasks)
+            asked = {(ref, endpoint_id) for ref, endpoint_id, *_ in rows if ref in answered} | set(tasks)
             terminal = {archive.cache_key("GET", endpoint_id, f"treg://asynctasks/{ref}", b"", {})
                         for ref, endpoint_id in asked if endpoint_id}
-            replay_hashes = (await db.execute(select(IdempotentCall.archive_key_hash).where(
-                IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(all_refs),
-                IdempotentCall.status == "done"))).scalars().all()
-            plan.replays = len(replay_hashes)
-            key_hashes = sorted({h for *_, h in rows if h} | {h for h in replay_hashes if h} | terminal)
+            replays = (await db.execute(select(IdempotentCall.call_ref, IdempotentCall.archive_key_hash).where(
+                IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(touched),
+                IdempotentCall.status == "done"))).all()
+            plan.replays = len(replays)
+            key_hashes = ({h for ref, *_, h in rows if h and ref in answered}
+                          | {h for ref, h in replays if h and ref in answered} | terminal)
+            # A question that a call left in place also points at stays, with that call's answer.
+            users = await _other_users_of_keys(
+                db, org_id, key_hashes, siblings + [p for p in plan.parent_call_refs if p not in answered],
+                siblings)
+            kept = {h for _, h in users}
+            plan.archive_keys_kept_for_other_calls = len(kept)
+            plan.other_calls_on_archive_keys = sorted({ref for ref, _ in users})
+            key_hashes = sorted(key_hashes - kept)
             plan.archive_key_ids, shared = await archive_keys_of_questions(db, org_id, key_hashes)
             plan.archive_keys_shared = len(shared)
             plan.archive_marks = key_hashes
             plan.archive_snapshots = sum((await archive_snapshots_under(db, plan.archive_key_ids)).values())
             if archive_bodies.uses_r2():
                 plan.archive_objects = sorted(await archive_bodies_only_under(db, plan.archive_key_ids))
-            plan.comparisons = await comparisons.count_for_calls(db, org_id, all_refs)
+            plan.comparisons = await comparisons.count_for_calls(db, org_id, full)
             # A task that has not finished still settles from the request it froze.
-            plan.async_requests, running = await asynctasks.requests_kept_for(db, org_id, all_refs)
+            plan.async_requests, running = await asynctasks.requests_kept_for(db, org_id, full)
             plan.errors += [f"call {ref}: its async task has not finished; erase it once it has"
                             for ref in running]
-        plan.reviews = sorted(set(plan.review_ids) | set(await reviews.ids_for_calls(db, org_id, all_refs)))
-        plan.marks = sorted(set(plan.mark_ids) | set(await marks.ids_for_calls(db, org_id, all_refs)))
+        plan.reviews = sorted(set(plan.review_ids) | set(await reviews.ids_for_calls(db, org_id, full)))
+        plan.marks = sorted(set(plan.mark_ids) | set(await marks.ids_for_calls(db, org_id, full)))
     plan.fingerprint = _fingerprint(plan)
     return plan
 
@@ -287,7 +336,8 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
                              "no row was changed, run again to retry"]
             return result
 
-    refs = sorted(set(plan.call_refs) | set(plan.parent_call_refs) | set(plan.child_call_refs))
+    full = sorted(set(plan.call_refs) | set(plan.child_call_refs))
+    touched = sorted(set(full) | set(plan.parent_call_refs))
     async with session_factory() as db:
         await _bounded(db)
         # Another team may have paid for a question since the plan: its key then stays. Its body
@@ -296,11 +346,15 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.archive_keys_shared_kept = plan.archive_keys_shared + len(plan.archive_key_ids) - len(key_ids)
         result.archive_marks_deleted = await erase_org_archive_marks_on(db, org_id, plan.archive_marks)
         result.archive_keys_deleted = await erase_archive_keys(db, key_ids)
-        result.replays_erased = await idempotency.erase_replays(db, org_id, refs)
+        # A parent's replay and error answer wrap or quote the named call's answer; its archive
+        # link goes only when its answer is a named call's answer.
+        result.replays_erased = await idempotency.erase_replays(db, org_id, touched)
         (result.calls_scrubbed, result.calls_unlinked,
-         result.calls_trimmed) = await evidence_retention.erase_for_calls(db, org_id, refs)
-        result.async_requests_erased = await asynctasks.erase_requests(db, org_id, refs)
-        result.comparisons_deleted = await comparisons.delete_for_calls(db, org_id, refs)
+         result.calls_trimmed) = await evidence_retention.erase_for_calls(
+            db, org_id, evidence=touched, unlink=sorted(set(full) | set(plan.parent_answer_refs)),
+            trim=full)
+        result.async_requests_erased = await asynctasks.erase_requests(db, org_id, full)
+        result.comparisons_deleted = await comparisons.delete_for_calls(db, org_id, full)
         result.reviews_deleted = await reviews.delete_ids(db, org_id, plan.reviews)
         result.marks_deleted = await marks.delete_ids(db, org_id, plan.marks)
         await db.commit()
