@@ -7,6 +7,8 @@ import io
 import json
 from datetime import timedelta
 
+import pytest
+
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -464,3 +466,63 @@ async def test_an_async_calls_terminal_answer_goes_too(clients, serve, monkeypat
     await _erase(org_id, [ref])
     async with session_maker() as s:
         assert (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash == terminal))).first() is None
+
+
+async def _archived_body(clients, monkeypatch, body: bytes) -> str:
+    ref = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey).where(
+            ArchiveKey.key_hash == await _key_hash(ref)))).scalar_one()
+        key.req_body = body
+        await s.commit()
+    return ref
+
+
+def _escaped(text: str) -> bytes:
+    """A stored request body, `~` standing for one backslash."""
+    return text.replace("~", chr(92)).encode()
+
+
+@pytest.mark.parametrize(("body", "value"), [
+    ('{"name": "~u5f20~u4f1f"}', "张伟"),
+    ('{"name": "~u5F20~u4F1F"}', "张伟"),
+    ('{"name": "Ren~u00C9e"}', "renée"),
+    ('{"name": "ana ~ud83d~ude00"}', "ana 😀"),
+    ('{"name": "ana ~uD83D~uDE00"}', "ana 😀"),
+    ('{"url": "https:~/~/example.com~/in~/someone"}', "https://example.com/in/someone"),
+    ('{"q": "say ~"hi~" to me"}', 'say "hi" to me'),
+    ('{"user": "corp~~someone"}', "corp~someone".replace("~", chr(92))),
+    ('{"note": "line one~nline two"}', "line one" + chr(10) + "line two"),
+    ('{"name": "张伟"}', "张伟"),
+])
+async def test_find_reads_json_escapes_in_an_archived_request(clients, serve, monkeypatch, body, value):
+    org_id = await _org_id(clients)
+    ref = await _archived_body(clients, monkeypatch, _escaped(body))
+    found = await call_data_erasure.find_calls(org_id, [value])
+    assert found["matched_in"] == {ref: ["archive_request"]}
+
+
+@pytest.mark.parametrize(("body", "value"), [
+    ('{"name": "~u5f20~u4f1f"}', "李四"),
+    ('{"name": "~~u5f20~~u4f1f"}', "张伟"),
+    ('{"name": "~u5f2"}', "張"),
+    ('{"name": "ana ~ud83d"}', "ana 😀"),
+    ('{"name": "ana ~ude00~ud83d"}', "ana 😀"),
+    ("not json at all ~", "someone"),
+])
+async def test_find_does_not_match_other_or_broken_escapes(clients, serve, monkeypatch, body, value):
+    org_id = await _org_id(clients)
+    await _archived_body(clients, monkeypatch, _escaped(body))
+    assert (await call_data_erasure.find_calls(org_id, [value]))["call_refs"] == []
+
+
+async def test_find_reads_json_escapes_in_a_comparison_input(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    async with session_maker() as s:
+        s.add(CallComparison(org_id=org_id, user_email="t@example.com", call_ref="cmp-escaped",
+                             capability="people.email.find", a_endpoint=EP, a_provider="x",
+                             b_provider="y", b_call_ref="cmp-b",
+                             input=json.dumps({"name": "张伟"})[:-1] + ', "url": ' + _escaped('"https:~/~/example.com~/in~/x"}').decode()))
+        await s.commit()
+    assert (await call_data_erasure.find_calls(org_id, ["张伟"]))["call_refs"] == ["cmp-escaped"]
+    assert (await call_data_erasure.find_calls(org_id, ["https://example.com/in/x"]))["call_refs"] == ["cmp-escaped"]

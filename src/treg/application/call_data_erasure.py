@@ -310,6 +310,32 @@ def _needles(values: list[str]) -> list[str]:
     return sorted(out)
 
 
+# RFC 8259 string escapes: a UTF-16 surrogate pair, one `\uXXXX` unit, or a one-letter escape.
+_JSON_ESCAPE = re.compile(
+    r"\\(?:u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|([\"\\/bfnrt]))")
+_JSON_SHORT = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def _json_unescaped(text: str) -> str:
+    """`text` with each JSON string escape replaced by the character it stands for, left to right
+    in one pass. A lone surrogate and anything that is not a complete escape stay as written."""
+    def one(m: re.Match) -> str:
+        high, low, unit, short = m.groups()
+        if high:
+            return chr(0x10000 + ((int(high, 16) - 0xD800) << 10) + (int(low, 16) - 0xDC00))
+        if unit:
+            code = int(unit, 16)
+            return m.group(0) if 0xD800 <= code <= 0xDFFF else chr(code)
+        return _JSON_SHORT[short]
+    return _JSON_ESCAPE.sub(one, text)
+
+
+def _json_escaped(value: str) -> set[str]:
+    """`value` as an ASCII-only JSON encoder writes it inside a string, solidus bare or escaped."""
+    out = json.dumps(value, ensure_ascii=True)[1:-1].lower()
+    return {out, out.replace("/", "\\/")}
+
+
 async def find_calls(org_id: int, values: list[str], *, days: int = 30,
                      session_factory=session_maker) -> dict:
     """The team's calls in the last `days` whose upstream URL, stored request (the archive's
@@ -336,8 +362,14 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
 
     def hit(*parts) -> bool:
         blob = " ".join(p.decode("utf-8", "replace") if isinstance(p, bytes) else p
-                        for p in parts if p).lower()
-        return any(n in blob for n in needles)
+                        for p in parts if p)
+        lowered = blob.lower()
+        if any(n in lowered for n in needles):
+            return True
+        if "\\" not in blob:
+            return False
+        decoded = _json_unescaped(blob).lower()
+        return any(n in decoded for n in needles)
 
     while first is not None:
         async with session_factory() as db:
@@ -371,7 +403,8 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
         rows = (await db.execute(
             select(CallComparison.call_ref, CallComparison.input)
             .where(CallComparison.org_id == org_id, CallComparison.created_at >= since,
-                   or_(*(CallComparison.input.icontains(n, autoescape=True) for n in needles))))).all()
+                   or_(*(CallComparison.input.icontains(n, autoescape=True)
+                         for n in sorted(set(needles).union(*(_json_escaped(n) for n in needles)))))))).all()
     for call_ref, _ in rows:
         matched.setdefault(call_ref, set()).add("comparison_input")
 

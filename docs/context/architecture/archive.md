@@ -291,7 +291,10 @@ and every call not named. `application/call_data_erasure.py` runs it in two step
 phone, a profile URL) from stdin, one per line, and lists the team's calls in that window whose
 upstream URL (`callrecord.path`, which holds a value an endpoint puts in its path), archived request
 shape (`ArchiveKey.req_url`, `req_body`), error evidence, comparison input or async task request
-(`AsyncTaskRecord.settlement_basis`) carries one of them, lower-cased or URL-encoded. Read-only: it
+(`AsyncTaskRecord.settlement_basis`) carries one of them, lower-cased or URL-encoded; a stored
+text that holds a backslash is also read with its JSON string escapes decoded (`\uXXXX`, surrogate
+pairs, `\/`), so a name an ASCII-only encoder wrote is found, and a comparison input is also
+searched for the values as such an encoder writes them. Read-only: it
 starts at the window's first call, reads pages of capped statements with a pause between them, and
 the values never reach the command line or the output: only call refs and where each matched.
 
