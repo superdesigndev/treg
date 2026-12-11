@@ -1023,6 +1023,30 @@ def wall_page(page: Any) -> bool:
     return _wall_page_one(page, [0, 0])
 
 
+def _field_empty(v: Any, budget: list[int]) -> bool:
+    if v in (None, "", [], {}):
+        return True
+    if isinstance(v, str):
+        if not v[0].isspace():
+            return False
+        budget[1] += len(v) + 1
+        return budget[1] <= _WALL_SCAN_MAX and v.isspace()
+    if isinstance(v, list):
+        for x in v:
+            budget[0] += 1
+            if budget[0] > _WALL_NODES_MAX:
+                return False
+            if x is None or x == "":
+                continue
+            if not isinstance(x, str) or not x[0].isspace():
+                return False
+            budget[1] += len(x) + 1
+            if budget[1] > _WALL_SCAN_MAX or not x.isspace():
+                return False
+        return True
+    return False
+
+
 def pages_miss(pages: Any, *fields: str) -> bool:
     """True when `pages` has no usable page: not a non-empty list, or every item is empty across
     `fields`, a wall page, or (when an arg is written `requested->final`) a `lost_path` redirect.
@@ -1047,7 +1071,7 @@ def pages_miss(pages: Any, *fields: str) -> bool:
         if redirect and lost_path(item.get(redirect[0]), item.get(redirect[1])):
             budget[0] += 1
             continue
-        if text_fields and all(item.get(k) in (None, "", []) for k in text_fields):
+        if text_fields and all(_field_empty(item.get(k), budget) for k in text_fields):
             budget[0] += 1
             continue
         if not _wall_page_one(item, budget):

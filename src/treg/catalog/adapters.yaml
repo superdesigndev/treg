@@ -3856,7 +3856,7 @@ adapters:
     test_identity: {url: "https://en.wikipedia.org/wiki/Hierarchical_navigable_small_world"}
     const: {body.text: true}
     out: {pages: results, count: "len(results)"}
-    miss: "pages_miss(results, 'text')"
+    miss: "pages_miss(results, 'text', 'highlights', 'summary')"
   parallel.web.extract:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
