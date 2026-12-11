@@ -544,6 +544,54 @@ def _balances(answer):
     return balance
 
 
+@pytest.mark.parametrize("handler", [_slow_balance, _raises])
+async def test_a_balance_that_raised_or_timed_out_rests_before_it_is_asked_again(monkeypatch, faults, handler):
+    monkeypatch.setattr(policy, "SPONSOR_BALANCE_BUDGET_S", 0.01)
+    now = [1000.0]
+    monkeypatch.setattr(policy, "_clock", lambda: now[0])
+    asked = []
+
+    async def balance(ctx):
+        asked.append(ctx)
+        return await handler(ctx)
+    registry = _sponsor_registry(balance=balance)
+    assert await registry.sponsor_balance(TEAM) == {} and await registry.sponsor_balance(TEAM) == {}
+    assert len(asked) == 1
+    now[0] += policy.SPONSOR_BALANCE_REST_S
+    await registry.sponsor_balance(TEAM)
+    assert len(asked) == 2
+
+
+async def test_a_slow_balance_keeps_its_answer_then_rests(monkeypatch, caplog, faults):
+    now = [1000.0]
+    monkeypatch.setattr(policy, "_clock", lambda: now[0])
+    asked = []
+
+    async def balance(ctx):
+        asked.append(ctx)
+        now[0] += 2 * policy.SPONSOR_BALANCE_SLOW_S
+        return {"house": policy.PoolBalance(221, 300)}
+    registry = _sponsor_registry(balance=balance)
+    with caplog.at_level(logging.WARNING, logger="treg"):
+        assert await registry.sponsor_balance(TEAM) == {"house": policy.PoolBalance(221, 300)}
+    assert "event=policy_failed point=sponsor_balance error=Slow outcome=rest" in caplog.text
+    assert await registry.sponsor_balance(TEAM) == {} and len(asked) == 1
+    now[0] += policy.SPONSOR_BALANCE_REST_S
+    assert await registry.sponsor_balance(TEAM) == {"house": policy.PoolBalance(221, 300)}
+
+
+async def test_an_invalid_balance_does_not_rest(faults):
+    asked = []
+
+    async def balance(ctx):
+        asked.append(ctx)
+        return {"house": policy.PoolBalance(3, 2)}
+    registry = _sponsor_registry(balance=balance)
+    await registry.sponsor_balance(TEAM)
+    await registry.sponsor_balance(TEAM)
+    assert len(asked) == 2
+
+
 @pytest.mark.parametrize(("handler", "error"), [
     (_slow_balance, "TimeoutError"), (_raises, "ValueError"),
     (_balances([("house", policy.PoolBalance(1, 2))]), "BadOutcome"),

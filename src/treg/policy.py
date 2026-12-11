@@ -53,6 +53,9 @@ CALL_ADMISSION_BUDGET_S = 0.02
 SPONSOR_ADMISSION_BUDGET_S = 0.25
 SPONSOR_FINISH_BUDGET_S = 0.25
 SPONSOR_BALANCE_BUDGET_S = 0.1
+SPONSOR_BALANCE_SLOW_S = 0.05
+SPONSOR_BALANCE_REST_S = 5.0
+_clock = time.monotonic
 SPONSOR_REFUSAL_STATUSES = frozenset({400, 403, 429, 503})
 _FAILED_LOG_EVERY_S = 10.0
 
@@ -258,6 +261,7 @@ class PolicyRegistry:
         self._signup_credit: SignupCreditHandler | None = None
         self._call_admission: CallAdmissionHandler | None = None
         self._sponsor: _Sponsor | None = None
+        self._balance_rests_until = 0.0
 
     def on_signup_credit(self, handler: SignupCreditHandler) -> None:
         if self._signup_credit is not None:
@@ -319,14 +323,22 @@ class PolicyRegistry:
 
     async def sponsor_balance(self, ctx: SponsorBalanceContext) -> Mapping[str, PoolBalance]:
         """This team's calls left today per pool id, read-only. Default and failure empty: no numbers.
-        Ask it at most once per request, never per catalog row."""
-        if self._sponsor is None:
+        Ask it at most once per request, never per catalog row. After a raise, a timeout, or an answer
+        that took `SPONSOR_BALANCE_SLOW_S` or more, it rests `SPONSOR_BALANCE_REST_S`, answering empty,
+        so a store that hangs costs one request its wait, not every request, even when the extension
+        hides its own timeout behind an empty answer."""
+        if self._sponsor is None or _clock() < self._balance_rests_until:
             return _NO_BALANCE
+        started = _clock()
         try:
             async with asyncio.timeout(SPONSOR_BALANCE_BUDGET_S):
                 answer = await self._sponsor.balance(ctx)
         except Exception as exc:  # noqa: BLE001 - any extension failure shows no numbers
+            self._balance_rests_until = _clock() + SPONSOR_BALANCE_REST_S
             return _failed("sponsor_balance", type(exc).__name__, _NO_BALANCE, "empty")
+        if _clock() - started >= SPONSOR_BALANCE_SLOW_S:
+            self._balance_rests_until = _clock() + SPONSOR_BALANCE_REST_S
+            _failed("sponsor_balance", "Slow", None, "rest")
         balances = _valid_balances(answer, {pool.id for pool in self._sponsor.pools})
         if balances is None:
             return _failed("sponsor_balance", "BadOutcome", _NO_BALANCE, "empty")

@@ -143,7 +143,10 @@ that cannot be finished:
   to the price. The context is the team facts alone (there is no endpoint yet). Asked at most once per
   request, never per row. A raise, a timeout, or anything but a mapping from registered pool ids to
   integer balances with `0 <= left <= limit` and `limit > 0` gives an empty mapping: no numbers, never
-  a refusal. A pool missing from a valid answer just shows none.
+  a refusal. A pool missing from a valid answer just shows none. After a raise, a timeout, or an answer
+  that took 50 ms or more (`SPONSOR_BALANCE_SLOW_S`, so also an extension that turns its own timeout
+  into an empty answer), the point rests 5 s (`SPONSOR_BALANCE_REST_S`) and answers empty without
+  asking: a store that hangs slows one request per process in that time, not every search.
 - `sponsor_admission(CallAdmissionContext) -> SponsorGrant | SponsorRefusal`, budget 250 ms (it may count in
   a store of its own several times). With no handler, the 400 `SPONSOR_NOT_OFFERED`. A raise, a timeout
   or anything but a grant or a well-formed refusal (status 400, 403, 429 or 503, a non-empty message, a
