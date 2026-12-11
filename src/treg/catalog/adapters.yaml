@@ -244,9 +244,9 @@ adapters:
           verified: "choose(data[0].email[0].qualification == 'nominatif@pro', true, data[0].email[0].qualification == 'nominative@pro')"}
     miss: "coalesce(data[0].email[0].email, null) == null"
   sixtyfour.people.email.find.work:
-    accepts: [[full_name, domain, linkedin_url], [full_name, domain], [first_name, last_name, domain], [linkedin_url]]
+    accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
     in: {full_name: body.lead.name, domain: body.lead.domain, linkedin_url: body.lead.linkedin_url}
-    in_expr: {body.lead.name: "coalesce(full_name, join(first_name, last_name))"}
+    in_expr: {body.lead.name: "coalesce(full_name, join(first_name, last_name))", body.lead.linkedin_url: linkedin_url}
     const: {body.mode: PROFESSIONAL}
     out: {email: "email[0].[0]", verified: "email[0].[1] == 'OK'"}
     miss: "email[0].[0] == null"
