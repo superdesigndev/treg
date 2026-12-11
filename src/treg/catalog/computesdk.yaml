@@ -1,0 +1,322 @@
+provider: computesdk
+source:
+  docs: https://docs.computesdk.com
+  openapi: https://platform.computesdk.com/api/v1/openapi.json
+  curated: 2026-12-09
+pricing_url: https://www.computesdk.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.computesdk.com/pricing', checked: '2026-12-09', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "No per-call fee; running sandboxes bill per-second at the underlying provider's hourly rate (see computesdk.com/pricing)."}
+
+proposed_capabilities:
+  sandboxes.pricing.list: "List public hourly rates for managed cloud sandboxes across providers and sizes"
+  sandboxes.options.list: "List available sandbox providers, sizes, and hourly rates for your organization"
+  sandboxes.quote.get: "Quote placement and hourly rate for a cloud sandbox before creating it"
+  sandboxes.list: "List cloud sandboxes in your organization"
+  sandboxes.create: "Create an isolated cloud sandbox across 26+ providers, or dry-run placement"
+  sandboxes.detail: "Get a cloud sandbox's status, placement, and current runtime cost"
+  sandboxes.delete: "Destroy a cloud sandbox and settle its runtime cost"
+  sandboxes.command.run: "Run a shell command inside a cloud sandbox and return stdout, stderr, and exit code"
+  sandboxes.files.read: "Read a file or list a directory inside a cloud sandbox"
+  sandboxes.files.write: "Write a file or create a directory inside a cloud sandbox"
+  sandboxes.files.delete: "Delete a file or directory inside a cloud sandbox"
+  sandboxes.process.start: "Start a background process inside a cloud sandbox"
+  sandboxes.process.kill: "Signal or terminate a background process inside a cloud sandbox"
+  sandboxes.url.get: "Get a public preview URL for a port exposed by a cloud sandbox"
+  sandboxes.cost.get: "Get a cloud sandbox's runtime cost, reserved credit, and settled charge"
+
+endpoints:
+  - id: computesdk.sandboxes.pricing.list
+    added: '2026-12-09'
+    capability: sandboxes.pricing.list
+    platform: sandboxes
+    scope: any_account
+    method: GET
+    path: /sandboxes/pricing
+    name: "List sandbox pricing"
+    summary: "List public managed cloud sandbox hourly rates across enabled providers and standard sizes."
+    test_request:
+      queryParams: {}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: rate_card_api, source_url: 'https://platform.computesdk.com/api/v1/sandboxes/pricing', checked: '2026-12-09', confidence: documented}
+    docs_url: https://www.computesdk.com/pricing
+
+  - id: computesdk.sandboxes.options.list
+    added: '2026-12-09'
+    capability: sandboxes.options.list
+    platform: sandboxes
+    scope: own_account
+    method: GET
+    path: /sandboxes/options
+    name: "List sandbox options"
+    summary: "List sandbox providers, sizes, and hourly rates available to your organization in router order."
+    test_request:
+      queryParams: {}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.computesdk.com/platform/platform
+
+  - id: computesdk.sandboxes.quote.get
+    added: '2026-12-09'
+    capability: sandboxes.quote.get
+    platform: sandboxes
+    scope: own_account
+    method: GET
+    path: /sandboxes/quote
+    name: "Quote sandbox placement"
+    summary: "Quote which provider and size a new sandbox would be placed on and its per-second, per-minute, and hourly rate."
+    input:
+      queryParams:
+        size: {type: string, required: false, enum: [xsmall, small, medium, large, xlarge, 2xlarge, 3xlarge], note: "standard platform size tier; default medium", example: "medium"}
+        provider: {type: string, required: false, note: "pin one exact provider slug (e.g. e2b, daytona, modal, agent37)", example: "agent37"}
+        strategy: {type: string, required: false, enum: [auto, cheapest, custom], note: "router ordering strategy for managed providers", example: "auto"}
+        byok: {type: string, required: false, enum: ["off", first, fallback, only], note: "BYOK routing mode for this quote; not valid with provider", example: "off"}
+        only: {type: string, required: false, note: "comma-separated provider slugs to restrict routing to", example: "e2b,modal"}
+        ignore: {type: string, required: false, note: "comma-separated provider slugs to exclude from routing", example: "daytona"}
+        credentialSource: {type: string, required: false, enum: [auto, byok, house], note: "only valid with provider", example: "house"}
+        region: {type: string, required: false, note: "comma-separated region areas (us, us-east, us-central, us-south, us-west) or a provider-specific region when provider is set", example: "us"}
+        regionMode: {type: string, required: false, enum: [only, prefer], note: "only fails if no listed region fits; prefer falls back to any region", example: "only"}
+        cpus: {type: integer, required: false, min: 1, note: "requested vCPU count when not using size", example: 2}
+        memoryMb: {type: integer, required: false, min: 256, note: "requested memory in MB when not using size", example: 4096}
+        ephemeralDiskMb: {type: integer, required: false, min: 256, note: "requested ephemeral disk in MB", example: 8192}
+        minDiskGib: {type: integer, required: false, min: 1, note: "minimum disk size in GiB", example: 10}
+        timeoutMs: {type: integer, required: false, min: 1000, note: "sandbox idle timeout in milliseconds", example: 300000}
+    test_request:
+      queryParams: {size: "medium"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.computesdk.com/platform/platform
+
+  - id: computesdk.sandboxes.list
+    added: '2026-12-09'
+    capability: sandboxes.list
+    platform: sandboxes
+    scope: own_account
+    method: GET
+    path: /sandboxes
+    name: "List sandboxes"
+    summary: "List cloud sandboxes in your organization with status, provider placement, runtime, and cost."
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [active, creating, running, destroyed], note: "filter by lifecycle status; active returns every non-destroyed status", example: "active"}
+        q: {type: string, required: false, note: "case-insensitive search across label, slug, id, and provider", example: "dev"}
+        sort: {type: string, required: false, enum: [created, name, cost, runtime], note: "sort column; default created", example: "created"}
+        direction: {type: string, required: false, enum: [asc, desc], note: "sort direction; default desc for created", example: "desc"}
+        limit: {type: integer, required: false, min: 1, max: 200, note: "page size, up to 200", example: 10}
+        cursor: {type: string, required: false, note: "nextCursor from a previous page with the same sort and direction", example: "cursor_abc"}
+    test_request:
+      queryParams: {limit: 1}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+
+  - id: computesdk.sandboxes.create
+    added: '2026-12-09'
+    capability: sandboxes.create
+    platform: sandboxes
+    scope: own_account
+    method: POST
+    path: /sandboxes
+    name: "Create sandbox"
+    summary: "Create an isolated cloud sandbox routed across 26+ providers, or preview placement with dryRun: true."
+    input:
+      body:
+        size: {type: string, required: false, enum: [xsmall, small, medium, large, xlarge, 2xlarge, 3xlarge], note: "standard platform size tier; default medium", example: "medium"}
+        label: {type: string, required: false, note: "human-readable label for the sandbox", example: "agent-task"}
+        provider: {type: string, required: false, note: "pin one exact provider slug with no fallback", example: "agent37"}
+        strategy: {type: string, required: false, enum: [auto, cheapest, custom], note: "override router ordering strategy for this sandbox", example: "auto"}
+        byok: {type: string, required: false, enum: ["off", first, fallback, only], note: "override BYOK routing mode for this sandbox", example: "off"}
+        only: {type: array, items: {type: string}, required: false, note: "restrict routing to these provider slugs", example: ["e2b", "modal"]}
+        ignore: {type: array, items: {type: string}, required: false, note: "exclude these provider slugs from routing", example: ["daytona"]}
+        credentialSource: {type: string, required: false, enum: [auto, byok, house], note: "only valid with provider", example: "house"}
+        region: {type: [string, array], required: false, note: "preferred region area(s) such as us or us-east, or a provider region when provider is set", example: "us"}
+        regionMode: {type: string, required: false, enum: [only, prefer], note: "only fails if no listed area fits; prefer falls back to any region", example: "only"}
+        resources: {type: object, required: false, note: "explicit resource request {cpus, memoryMb, ephemeralDiskMb}", example: {cpus: 2, memoryMb: 4096}}
+        minDiskGib: {type: integer, required: false, min: 1, note: "minimum disk size in GiB", example: 10}
+        timeoutMs: {type: integer, required: false, min: 1000, note: "sandbox idle timeout in milliseconds", example: 300000}
+        image: {type: string, required: false, note: "optional container or template image reference", example: "ubuntu:24.04"}
+        ports: {type: array, items: {type: integer}, required: false, note: "ports to expose at create for providers that require upfront port declarations", example: [3000]}
+        snapshotId: {type: string, required: false, note: "restore the sandbox from an existing snapshot id", example: "snap_123"}
+        idempotencyKey: {type: string, required: false, note: "retries with the same key return the same sandbox", example: "req-123"}
+        dryRun: {type: boolean, required: false, note: "true runs all placement checks and returns the plan without creating a sandbox or billing", example: true}
+    test_request:
+      body: {size: "medium", dryRun: true}
+    price: {value: '0', currency: USD, unit: call, note: "No per-call fee; a created sandbox accrues per-second runtime charges at the placed provider's hourly rate until destroyed. dryRun: true is free."}
+    docs_url: https://docs.computesdk.com/sandboxes/sandboxes
+
+  - id: computesdk.sandboxes.detail
+    added: '2026-12-09'
+    capability: sandboxes.detail
+    platform: sandboxes
+    scope: own_account
+    method: GET
+    path: /sandboxes/{sandboxId}
+    name: "Get sandbox"
+    summary: "Get one cloud sandbox's status, provider placement, resources, and current runtime cost."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+    unverified: "path takes a sandboxId created in the caller's organization"
+    miss: {status: [404], means: "no sandbox with this id exists in the organization"}
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+
+  - id: computesdk.sandboxes.delete
+    added: '2026-12-09'
+    capability: sandboxes.delete
+    platform: sandboxes
+    scope: own_account
+    method: DELETE
+    path: /sandboxes/{sandboxId}
+    name: "Destroy sandbox"
+    summary: "Destroy a running cloud sandbox and settle its final runtime charge."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+      queryParams:
+        confirm: {type: string, required: false, note: "required only when destroying a named sandbox with a slug", example: "my-box"}
+    unverified: "path takes a sandboxId created in the caller's organization"
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+
+  - id: computesdk.sandboxes.command.run
+    added: '2026-12-09'
+    capability: sandboxes.command.run
+    platform: sandboxes
+    scope: own_account
+    method: POST
+    path: /sandboxes/{sandboxId}/commands
+    name: "Run command in sandbox"
+    summary: "Run a shell command inside a sandbox and return stdout, stderr, exit code, and duration."
+    note: "Streams stdout, stderr, and exit events as Server-Sent Events (text/event-stream)."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+      body:
+        command: {type: string, required: true, note: "shell command to execute", example: "echo hello"}
+        cwd: {type: string, required: false, note: "working directory inside the sandbox", example: "/tmp"}
+        timeoutMs: {type: integer, required: false, min: 1000, note: "command timeout in milliseconds", example: 30000}
+        env: {type: object, required: false, note: "environment variables as key-value string pairs", example: {NODE_ENV: "test"}}
+    unverified: "path takes a running sandboxId from computesdk.sandboxes.create"
+    docs_url: https://docs.computesdk.com/sandboxes/commands
+
+  - id: computesdk.sandboxes.files.read
+    added: '2026-12-09'
+    capability: sandboxes.files.read
+    platform: sandboxes
+    scope: own_account
+    method: GET
+    path: /sandboxes/{sandboxId}/files
+    name: "Read sandbox file or directory"
+    summary: "Read a file's contents or list directory entries at an absolute path inside a sandbox."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+      queryParams:
+        path: {type: string, required: true, note: "absolute file or directory path inside the sandbox", example: "/tmp/hello.txt"}
+    unverified: "path takes a running sandboxId from computesdk.sandboxes.create"
+    miss: {status: [404], means: "no file or directory exists at that path in the sandbox"}
+    docs_url: https://docs.computesdk.com/sandboxes/files
+
+  - id: computesdk.sandboxes.files.write
+    added: '2026-12-09'
+    capability: sandboxes.files.write
+    platform: sandboxes
+    scope: own_account
+    method: POST
+    path: /sandboxes/{sandboxId}/files
+    name: "Write sandbox file or directory"
+    summary: "Write text content to a file or create a directory (mkdir: true) at an absolute path inside a sandbox."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+      body:
+        path: {type: string, required: true, note: "absolute file or directory path inside the sandbox", example: "/tmp/hello.txt"}
+        content: {type: string, required: false, note: "file content to write when mkdir is false or omitted", example: "hello world\n"}
+        mkdir: {type: boolean, required: false, note: "true creates a directory instead of writing a file", example: false}
+    unverified: "path takes a running sandboxId from computesdk.sandboxes.create"
+    docs_url: https://docs.computesdk.com/sandboxes/files
+
+  - id: computesdk.sandboxes.files.delete
+    added: '2026-12-09'
+    capability: sandboxes.files.delete
+    platform: sandboxes
+    scope: own_account
+    method: DELETE
+    path: /sandboxes/{sandboxId}/files
+    name: "Delete sandbox file or directory"
+    summary: "Delete a file or directory at an absolute path inside a sandbox."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+      queryParams:
+        path: {type: string, required: true, note: "absolute file or directory path inside the sandbox", example: "/tmp/hello.txt"}
+    unverified: "path takes a running sandboxId from computesdk.sandboxes.create"
+    docs_url: https://docs.computesdk.com/sandboxes/files
+
+  - id: computesdk.sandboxes.process.start
+    added: '2026-12-09'
+    capability: sandboxes.process.start
+    platform: sandboxes
+    scope: own_account
+    method: POST
+    path: /sandboxes/{sandboxId}/processes
+    name: "Start sandbox background process"
+    summary: "Start a tracked background process inside a sandbox and return its jobId."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+      body:
+        command: {type: string, required: true, note: "command to run in the background", example: "python3 -m http.server 8000"}
+        cwd: {type: string, required: false, note: "working directory inside the sandbox", example: "/tmp"}
+        timeoutMs: {type: integer, required: false, min: 1000, note: "optional process timeout in milliseconds", example: 60000}
+        env: {type: object, required: false, note: "environment variables as key-value string pairs", example: {PORT: "8000"}}
+        stdin: {type: boolean, required: false, note: "true opens a writable stdin pipe for the process", example: false}
+    unverified: "path takes a running sandboxId from computesdk.sandboxes.create"
+    docs_url: https://docs.computesdk.com/sandboxes/commands
+
+  - id: computesdk.sandboxes.process.kill
+    added: '2026-12-09'
+    capability: sandboxes.process.kill
+    platform: sandboxes
+    scope: own_account
+    method: POST
+    path: /sandboxes/{sandboxId}/processes/{jobId}/kill
+    name: "Kill sandbox background process"
+    summary: "Send a signal to terminate a running background process in a sandbox."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+        jobId: {type: string, required: true, note: "job id returned by computesdk.sandboxes.process.start", example: "job_123"}
+      body:
+        signal: {type: string, required: false, note: "POSIX signal name such as SIGTERM or SIGKILL", example: "SIGTERM"}
+    unverified: "path takes a running sandboxId and jobId from computesdk.sandboxes.process.start"
+    docs_url: https://docs.computesdk.com/sandboxes/commands
+
+  - id: computesdk.sandboxes.url.get
+    added: '2026-12-09'
+    capability: sandboxes.url.get
+    platform: sandboxes
+    scope: own_account
+    method: GET
+    path: /sandboxes/{sandboxId}/urls
+    name: "Get sandbox preview URL"
+    summary: "Get a public preview URL for a port exposed by a running sandbox."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+      queryParams:
+        port: {type: integer, required: false, min: 1, max: 65535, note: "port number listening inside the sandbox", example: 8000}
+        protocol: {type: string, required: false, enum: [http, tcp], note: "preview protocol; default http", example: "http"}
+    unverified: "path takes a running sandboxId from computesdk.sandboxes.create"
+    docs_url: https://docs.computesdk.com/sandboxes/previews
+
+  - id: computesdk.sandboxes.cost.get
+    added: '2026-12-09'
+    capability: sandboxes.cost.get
+    platform: sandboxes
+    scope: own_account
+    method: GET
+    path: /sandboxes/{sandboxId}/cost
+    name: "Get sandbox cost"
+    summary: "Get a sandbox's runtime cost, reserved credit, and settled platform charge."
+    input:
+      pathParams:
+        sandboxId: {type: string, required: true, note: "UUID sandbox id returned by computesdk.sandboxes.create", example: "00000000-0000-4000-8000-000000000000"}
+    unverified: "path takes a sandboxId from computesdk.sandboxes.create"
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
