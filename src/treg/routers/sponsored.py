@@ -26,7 +26,7 @@ from ..client_ip import FORWARDED_ASN_HEADER, FORWARDED_IP_HEADER, SPONSORED_FOR
 from ..config import get_settings
 from ..domain.identity import session as identity_session
 from ..domain.identity.access import require_member
-from ..infra.db import session_maker
+from ..infra.db import answers_db_busy, session_maker
 from .call import run_sponsored_call
 
 FORWARD_HEADER = SPONSORED_FORWARD_HEADER
@@ -56,7 +56,13 @@ async def sponsored_call(rest: str, request: Request):
     client_ip, client_asn = _forwarded_client(request)
     try:
         caller, sponsored = await request.app.state.sponsored_callers.get(request)
-    except TimeoutError:
+    except HTTPException:
+        raise
+    except Exception as exc:
+        if answers_db_busy(exc):
+            raise
+        if not isinstance(exc, TimeoutError):
+            _log.warning("event=sponsored_caller_unread error=%s", type(exc).__name__)
         raise HTTPException(status_code=503, headers={"Retry-After": "2"}, detail={
             "error": "sponsored_unavailable", "message": policy.SPONSOR_UNAVAILABLE.message}) from None
     return await run_sponsored_call(rest, request, caller, sponsored,

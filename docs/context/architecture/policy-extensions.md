@@ -249,15 +249,19 @@ call to it with the variant already stripped from the endpoint id ("Forwarding",
   keeps both 60 s from that read, keyed by a hash of the credential (token, team header and session
   cookie). A live identity token with an expiry is keyed on its claims without the expiry, so each
   call of one MCP OAuth connection, which mints a new short-lived token per tool call, is one caller;
-  an expired one never verifies, so it never reaches the store. The read has 1 s, waiting for a turn included; a slow one is the 503
-  `sponsored_unavailable`. A refusal is kept 5 s: a key created just after a refused attempt works
+  an expired one never verifies, so it never reaches the store. The read has 1 s, waiting for a turn included; a slow or failed one (a database that refuses
+  connections, logged once with its type) is the 503 `sponsored_unavailable`. A refusal is kept 5 s: a key created just after a refused attempt works
   within seconds, and the same bad key in a loop costs one read per 5 s. Misses for one credential
   share one read, and at most 4 reads run at once per process, so a flood of distinct bad keys holds
   at most 4 connections. Both stores are bounded, and refusals never push a caller out.
 - **What the minute costs.** A suspension, a revoked key, a new deny rule or pin, or a change to a
   member's tool access reaches sponsored calls up to 60 s late, and `org_has_paid` lags a top-up as much.
-- **No record.** No exit writes a call record. A refusal before the call (no forward, a bad key, an
-  unknown route) still carries `X-Treg-Error` and an `sf1_` call id.
+- **No record.** No exit writes a call record, but every failed exit logs one `call_error` line with
+  its `sf1_` call id, as a paid call does, so a failing sponsored service alerts like the main one
+  (`request.state.call_unrecorded` skips only the record). A refusal before the call (no forward, a
+  bad key, an unknown route) still carries `X-Treg-Error` and an `sf1_` call id. An exception treg
+  did not expect is logged with its traceback and answers the 500 `unexpected_exception` in treg's
+  error shape, with its call id, rather than a bare 500.
 - **Shared state.** Of the shared key-value store a sponsored call reads only the published route
   rules and the team's published flow-control snapshot, both from per-process copies refreshed in the
   background or every few seconds, never from the database. Of that snapshot only an operator's pause

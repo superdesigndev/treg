@@ -35,6 +35,13 @@ def past_deadline(endpoint_id: str | None) -> GatewayFailed:
                     f"does not count as one. Try again in {RETRY_AFTER_S} s.")})
 
 
+def internal_error(endpoint_id: str | None) -> GatewayFailed:
+    """An exception treg did not expect while serving a sponsored call."""
+    return GatewayFailed("unexpected_exception", status_code=500, detail={
+        "error": "unexpected_exception", "endpoint_id": endpoint_id,
+        "message": f"treg failed while serving this sponsored call. Try again in {RETRY_AFTER_S} s."})
+
+
 async def read_sponsored_call(caller: CallerSnapshot) -> SponsoredCall:
     """The caller's `SponsoredCall`, read now: the entry point that serves sponsored calls keeps it
     with the caller for up to a minute."""

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -186,6 +187,8 @@ async def _enforce_daily_cap(caller: Caller, db: AsyncSession) -> None:
     await db.commit()
 
 
+_log = logging.getLogger("treg")
+
 def _translate_call_failure(exc: CallFailure, *, routed: str | None = None) -> HTTPException:
     headers = {"X-Treg-Error-Code": exc.kind}
     if exc.retry_after_s is not None:
@@ -302,13 +305,14 @@ async def _stamp_call_exit(
         path = request.url.path
         if getattr(failure, "kind", None) in SUPPRESSION_REFUSALS:
             path = "/call/" + rest.split("/", 1)[0]
-        audit.record_call(
-            org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—",
-            method=request.method, path=path, status_code=status_code,
-            client=_client_of(request), refused_by=refused_by,
-            api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
-            telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None),
-                       "end_user_id": getattr(getattr(context, "meta", None), "end_user_id", None)})
+        if not getattr(request.state, "call_unrecorded", False):
+            audit.record_call(
+                org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—",
+                method=request.method, path=path, status_code=status_code,
+                client=_client_of(request), refused_by=refused_by,
+                api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
+                telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None),
+                           "end_user_id": getattr(getattr(context, "meta", None), "end_user_id", None)})
         marketplace = getattr(context, "marketplace", None)
         call_errors.emit(
             status_code, org_id=org_id, call_ref=call_ref,
@@ -640,12 +644,14 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
                              *, client_ip: str, client_asn: str = "") -> Response:
     """One sponsored call (`CallInput.sponsored`), for the entry point that serves them: it reads
     `caller` and `sponsored` (`application.call.sponsored.read_sponsored_call`) and may keep both a
-    minute, and it alone knows the caller's address. No exit writes a call record, so the refusal
-    fallback stands down. The team's flow control applies as `controls.TABLE` has it, and the
+    minute, and it alone knows the caller's address. No exit writes a call record, and every failed
+    exit logs one call error, an unexpected exception included, which answers in treg's error shape
+    rather than as a bare 500. The team's flow control applies as `controls.TABLE` has it, and the
     review invitation does not. The call is stopped at
     `sponsored.deadline_s`, a 504, so it never outlasts the forward that brought it."""
     org_traffic.identify(request.scope, caller.org_id, enter=True, api_key_id=caller.api_key_id)
-    request.state.call_audited = True
+    request.state.call_unrecorded = True
+    request.state.call_identity = (caller.org_id, caller.user.email)
     raw_path = request.scope.get("raw_path")
     if raw_path:
         _, sep, raw_rest = raw_path.decode("ascii", "replace").partition("/call/")
@@ -668,6 +674,7 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
     except CallFailure as exc:
         raise _translate_call_failure(exc) from exc
     request.state.call_ref = context.call_ref
+    request.state.call_context = context
     deadline = asyncio.timeout(sponsored_call.deadline_s())
     slot = upstream = None
     streaming = False
@@ -688,6 +695,7 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
         call_errors.emit(exc.status_code, org_id=caller.org_id, call_ref=context.call_ref, road="catalog",
                          endpoint_id=context.endpoint_id, refused_by=_refusal_kind(exc.status_code),
                          failure=exc, answered=False)
+        context.audited = True
         raise HTTPException(status_code=exc.status_code, detail=exc.detail,
                             headers={"Retry-After": str(exc.retry_after_s)}) from exc
     except TimeoutError as exc:
@@ -697,14 +705,25 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
         call_errors.emit(failure.status_code, org_id=caller.org_id, call_ref=context.call_ref, road="catalog",
                          endpoint_id=context.endpoint_id, provider=context.provider,
                          refused_by=None, failure=failure, answered=False)
+        context.audited = True
         raise _translate_call_failure(failure) from exc
     except CallFailure as exc:
         if not context.audited:
             call_errors.emit(exc.status_code, org_id=caller.org_id, call_ref=context.call_ref,
                              road="catalog", endpoint_id=context.endpoint_id, provider=context.provider,
                              refused_by=_refusal_kind(exc.status_code), failure=exc, answered=False)
+            context.audited = True
         raise _translate_call_failure(exc) from exc
+    except Exception as exc:
+        if answers_db_busy(exc):
+            # The service's handler owns the typed 503, and the fallback its call error.
+            raise
+        _log.exception("event=sponsored_call_failed call_ref=%s", context.call_ref)
+        await _stamp_call_exit(request, Response(status_code=500), 500, failure_kind="unexpected_exception")
+        context.audited = True
+        raise _translate_call_failure(sponsored_call.internal_error(context.endpoint_id)) from exc
     finally:
+        request.state.call_audited = context.audited
         org_traffic.describe(request.scope, tool_name=context.tool_name,
                              endpoint_id=context.endpoint_id, replay_of=None,
                              provider=context.provider, credential_tier=context.credential_tier,

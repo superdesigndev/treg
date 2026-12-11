@@ -247,8 +247,8 @@ async def test_a_crash_finishes_failed(clients, free, platform_on, sponsor, monk
     async def crash(*args, **kwargs):
         raise RuntimeError("bug in the relay")
     monkeypatch.setattr(call_service, "relay", crash)
-    with pytest.raises(RuntimeError):
-        await free.get(f"/call/{EP}", params=QUERY)
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 500, r.text
     assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.FAILED]
 
 
@@ -288,6 +288,69 @@ async def test_a_call_past_its_deadline_is_stopped_with_a_504_and_finishes_faile
     assert sent == [1]
     await asyncio.sleep(0.1)
     assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.FAILED]
+    await _nothing_recorded(await _org_id(clients))
+
+
+# ---- call errors -----------------------------------------------------------------------------------
+
+async def _hang(*args, **kwargs):
+    await asyncio.Event().wait()
+
+
+async def _boom(*args, **kwargs):
+    raise RuntimeError("an unexpected bug")
+
+
+@pytest.mark.parametrize("failure", ["provider", "deadline", "unexpected"])
+async def test_a_failing_sponsored_call_logs_one_call_error_with_its_id_and_writes_no_record(
+        clients, free, platform_on, sponsor, monkeypatch, call_error_lines, failure):
+    if failure == "provider":
+        monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(500, {"error": "down"})] * 3}, []))
+    elif failure == "deadline":
+        monkeypatch.setattr(call_service, "relay", _hang)
+        monkeypatch.setattr(sponsored_call, "deadline_s", lambda: 0.3, raising=False)
+    else:
+        monkeypatch.setattr(call_service, "relay", _boom)
+    r = await asyncio.wait_for(free.get(f"/call/{EP}", params=QUERY), 5)
+    assert r.status_code >= 500, r.text
+    assert SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    [line] = call_error_lines()
+    assert (line["call_ref"], line["status"]) == (r.headers["X-Treg-Call-Id"], r.status_code)
+    await _nothing_recorded(await _org_id(clients))
+
+
+async def test_an_unexpected_exception_answers_in_treg_s_error_shape(
+        clients, free, platform_on, sponsor, monkeypatch, call_error_lines):
+    monkeypatch.setattr(call_service, "relay", _boom)
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 500, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == r.headers["X-Treg-Error-Code"] == "unexpected_exception" and detail["endpoint_id"] == EP
+    [line] = call_error_lines()
+    assert (line["kind"], line["org_id"]) == ("unexpected_exception", await _org_id(clients))
+
+
+async def test_a_refusal_before_the_call_logs_one_call_error_with_its_id(
+        clients, free, platform_on, sponsor, call_error_lines):
+    r = await free.get(f"/call/{EP}", params=QUERY, headers={FORWARD_HEADER: "not-the-secret"})
+    assert r.status_code == 403, r.text
+    [line] = call_error_lines()
+    assert (line["call_ref"], line["status"]) == (r.headers["X-Treg-Call-Id"], 403)
+    assert SPONSORED_ID.match(line["call_ref"])
+    await _nothing_recorded(await _org_id(clients))
+
+
+async def test_a_caller_read_that_fails_is_a_503_with_one_call_error(
+        clients, free, platform_on, sponsor, monkeypatch, call_error_lines):
+    async def refused(caller):
+        raise ConnectionRefusedError("the database refused the connection")
+    monkeypatch.setattr("treg.routers.sponsored.read_sponsored_call", refused)
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "2"
+    [line] = call_error_lines()
+    assert (line["call_ref"], line["status"]) == (r.headers["X-Treg-Call-Id"], 503)
+    assert SPONSORED_ID.match(line["call_ref"]) and sponsor["asked"] == []
     await _nothing_recorded(await _org_id(clients))
 
 

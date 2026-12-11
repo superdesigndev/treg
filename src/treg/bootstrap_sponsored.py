@@ -35,9 +35,10 @@ Handler = Callable[[Request, Exception], Awaitable[Response]]
 
 
 def _unrecorded(handler: Handler) -> Handler:
-    """`handler`, for an exit that keeps no call record: it still carries a call id, a sponsored one."""
+    """`handler`, for an exit that keeps no call record: it still carries a call id, a sponsored one,
+    and logs its call error."""
     async def answer(request: Request, exc: Exception) -> Response:
-        request.state.call_audited = True
+        request.state.call_unrecorded = True
         if not getattr(request.state, "call_ref", ""):
             request.state.call_ref = new_sponsored_call_id()
         return await handler(request, exc)
