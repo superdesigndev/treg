@@ -538,7 +538,7 @@ adapters:
     const: {body.mode: standard, body.enrichmentType.getWorkEmails: false,
             body.enrichmentType.getPersonalEmails: false, body.enrichmentType.getPhoneNumbers: true}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {phone: "data.profile.phoneNumbers[0].number"}
+    out: {phone: "data.profile.phoneNumbers[0].number", line_type: "null_if(data.profile.phoneNumbers[0].type, 'unknown')"}
   fiber-ai.people.phone.find:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedinUrl}
