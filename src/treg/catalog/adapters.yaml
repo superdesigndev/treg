@@ -1207,7 +1207,7 @@ adapters:
     in: {company_domain: body.account.domain.any.include, title: body.contact.experience.latest.title.any.include}
     in_expr: {body.account.domain.any.include: "list(company_domain)",
               body.contact.experience.latest.title.any.include: "choose(title, obj('mode', 'SMART', 'content', list(title)), null)",
-              body.contact.location.any.include: "list(coalesce(location, country_name(country_code(country))))",
+              body.contact.location.any.include: "list(address_country(location, country_name(country_code(country))))",
               body.size: limit}
     max: {limit: 100}
     const: {body.page: 0}
