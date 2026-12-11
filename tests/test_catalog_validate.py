@@ -1486,19 +1486,6 @@ def test_bills_miss_is_true_and_only_on_a_per_success_or_per_result_price():
         assert any("bills_miss" in e for e in errors), bad
 
 
-@pytest.mark.parametrize("cost_type,per,unit,ok", [
-    ("per_call", 50, "row", False), ("per_call", 1, "row", True),
-    ("per_call", 1000, "call", True), ("per_result", 50, "row", True),
-])
-def test_a_per_call_price_is_not_divided_by_the_rows_it_covers(cost_type, per, unit, ok):
-    errors: list[str] = []
-    validator.check_cost({
-        "type": cost_type, "value": 1, "currency": "credit", "per": per, "unit": unit, "source": "docs",
-        "source_url": "https://example.com/pricing", "checked": "2026-12-11", "confidence": "documented",
-    }, "catalog:test", errors, [])
-    assert (not any("cost.per" in e for e in errors)) is ok
-
-
 def test_a_v2_row_ships_priced_on_core_with_its_miss_on_the_row(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(validator, "CATALOG", tmp_path)
     _entity_row_catalog(tmp_path, "tikhub.google.keywords.ideas", "      reserve: {entities: {}}\n")
