@@ -119,15 +119,20 @@ async def _bounded(db) -> None:
 
 async def _resolve(db, org_id: int, call_ids: list[str]) -> tuple[list[str], list[str]]:
     """Call identifiers (hex `call_ref`, with or without a `:r1` suffix, or a numeric
-    `callrecord.id`) -> (call refs of this team, errors). Another team's call is an error."""
+    `callrecord.id`) -> (call refs of this team, errors). Another team's call is an error. An
+    async call whose audit row was shed is found by its durable task."""
     refs: list[str] = []
     errors: list[str] = []
     for call_id in call_ids:
-        if re.fullmatch(r"\d+", call_id):
+        numeric = re.fullmatch(r"\d+", call_id)
+        if numeric:
             where = CallRecord.id == int(call_id)
         else:
             where = CallRecord.call_ref == call_id
         rows = (await db.execute(select(CallRecord.call_ref, CallRecord.org_id).where(where))).all()
+        if not rows and not numeric:
+            rows = (await db.execute(select(AsyncTaskRecord.call_id, AsyncTaskRecord.org_id)
+                                     .where(AsyncTaskRecord.call_id == call_id))).all()
         if not rows:
             errors.append(f"call {call_id}: not found")
         elif any(org != org_id for _, org in rows):
@@ -210,9 +215,12 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             plan.calls_with_error_evidence = sum(
                 1 for _, _, req, resp, _ in rows
                 if (req or resp) and evidence_retention.ERROR_EVIDENCE_ERASED not in (req, resp))
+            tasks = (await db.execute(select(AsyncTaskRecord.call_id, AsyncTaskRecord.endpoint_id).where(
+                AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(all_refs)))).all()
             # An async call's terminal answer is kept under its own question, named by the call.
+            asked = {(ref, endpoint_id) for ref, endpoint_id, *_ in rows} | set(tasks)
             terminal = {archive.cache_key("GET", endpoint_id, f"treg://asynctasks/{ref}", b"", {})
-                        for ref, endpoint_id, *_ in rows if endpoint_id}
+                        for ref, endpoint_id in asked if endpoint_id}
             replay_hashes = (await db.execute(select(IdempotentCall.archive_key_hash).where(
                 IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(all_refs),
                 IdempotentCall.status == "done"))).scalars().all()

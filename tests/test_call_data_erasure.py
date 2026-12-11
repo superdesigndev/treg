@@ -468,6 +468,52 @@ async def test_an_async_calls_terminal_answer_goes_too(clients, serve, monkeypat
         assert (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash == terminal))).first() is None
 
 
+async def _key_exists(key_hash: str) -> bool:
+    async with session_maker() as s:
+        return (await s.execute(select(ArchiveKey.id).where(ArchiveKey.key_hash == key_hash))).first() is not None
+
+
+_SHED = "feedfacecafe0001"
+
+
+async def _shed_task(org_id: int, status: str = "settled") -> str:
+    """An async call whose audit row was dropped: only its durable task is on file."""
+    await _task(org_id, _SHED, status)
+    terminal = archive.cache_key("GET", EP, f"treg://asynctasks/{_SHED}", b"", {})
+    async with session_maker() as s:
+        s.add(ArchiveKey(key_hash=terminal, endpoint_id=EP, provider="tikhub", policy="cache"))
+        await s.commit()
+    return terminal
+
+
+async def test_an_async_call_without_its_audit_row_is_erased_from_its_task(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    terminal = await _shed_task(org_id)
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"])
+    assert found["matched_in"] == {_SHED: ["async_request"]}
+    plan = await call_data_erasure.dry_run(org_id, [_SHED])
+    assert plan.errors == [] and plan.call_refs == [_SHED]
+    assert plan.async_requests == [_SHED] and len(plan.archive_key_ids) == 1
+    result = await _erase(org_id, [_SHED])
+    assert result.async_requests_erased == 1 and result.archive_keys_deleted == 1
+    assert not await _key_exists(terminal)
+    async with session_maker() as s:
+        task = await s.get(AsyncTaskRecord, _SHED)
+    assert "person@example.com" not in json.dumps(task.settlement_basis)
+
+
+async def test_an_async_call_without_its_audit_row_keeps_the_usual_refusals(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    await _shed_task(org_id, status="pending")
+    plan = await call_data_erasure.dry_run(org_id, [_SHED])
+    assert plan.errors and "has not finished" in plan.errors[0]
+    other = (await verified_signup(clients, json={"email": "other@example.com"})).json()["org_id"]
+    theirs = await call_data_erasure.dry_run(other, [_SHED])
+    assert theirs.errors == [f"call {_SHED}: belongs to another team"]
+    nothing = await call_data_erasure.dry_run(org_id, ["feedfacecafe0002"])
+    assert nothing.errors == ["call feedfacecafe0002: not found"]
+
+
 async def _archived_body(clients, monkeypatch, body: bytes) -> str:
     ref = await _call(clients, monkeypatch, "8")
     async with session_maker() as s:

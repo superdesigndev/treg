@@ -302,7 +302,9 @@ the values never reach the command line or the output: only call refs and where 
 is a dry run that prints what would go and a fingerprint; the same command with
 `--execute <fingerprint>` plans again, refuses a changed plan, then erases. A call is named by its
 `call_ref` or numeric `callrecord.id`; a call, review or mark of another team is refused, and so
-is a row with no `call_ref` (a local run), which the empty ref cannot single out. A named child
+is a row with no `call_ref` (a local run), which the empty ref cannot single out. An async call
+whose audit row was shed under back-pressure is named by its `AsyncTaskRecord`, which then gives
+the team and the endpoint. A named child
 call brings the calls it was made for (`a` for `a:r0`), since a routed parent keeps its own replay
 of the child's answer. A named
 call brings its child calls (`<ref>:…`: routed attempts, hub steps, polls), read within the time
