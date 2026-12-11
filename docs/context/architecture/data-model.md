@@ -466,7 +466,7 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   before its update; a dead claim is passed over and kept. The walk stops at the first page whose
   rows were all claimed less than `min_age_s` ago (the claim time is `expires_at` less the window:
   a lease renewal rewrites `created_at`, never `expires_at`), and at the budget, checked before
-  every update. A row passed over before its archive link existed keeps its own copy until it
+  every group of bodies and every update. A row passed over before its archive link existed keeps its own copy until it
   expires.
 
 ## Caller tags (`X-Treg-Meta`)

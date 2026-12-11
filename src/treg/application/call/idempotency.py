@@ -780,8 +780,10 @@ class IdempotencyTrimResult:
 _TRIM_READ_BYTES = 16 * 1024 * 1024
 
 
-async def _rows_matching_archive(db: AsyncSession, wanted: dict[int, str]) -> list[tuple[int, int]]:
-    """`(id, size)` of each row in `wanted` (id -> archived sha256) whose own bytes have that hash.
+async def _rows_matching_archive(db: AsyncSession, wanted: dict[int, str], left,
+                                 ) -> tuple[list[tuple[int, int]], set[int]]:
+    """`(id, size)` of each row in `wanted` (id -> archived sha256) whose own bytes have that hash,
+    and the ids not read because `left()`, the seconds still allowed, ran out between groups.
 
     Sizes are read first (`length` of a stored value reads no body), then the bodies at most
     `_TRIM_READ_BYTES` at a time, or one at a time when a single answer is larger. Each group is
@@ -798,13 +800,15 @@ async def _rows_matching_archive(db: AsyncSession, wanted: dict[int, str]) -> li
         groups[-1].append(row_id)
         room -= size
     same: list[tuple[int, int]] = []
-    for ids in groups:
+    for n, ids in enumerate(groups):
+        if left() <= 0:
+            return same, {i for group in groups[n:] for i in group}
         bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
                                    .where(IdempotentCall.id.in_(ids)))).all()
-        same += [(b.id, len(b.response_body)) for b in bodies
-                 if b.response_body is not None and archive.content_hash(b.response_body) == wanted[b.id]]
+        same += sorted((b.id, len(b.response_body)) for b in bodies
+                       if b.response_body is not None and archive.content_hash(b.response_body) == wanted[b.id])
         del bodies
-    return sorted(same)
+    return same, set()
 
 
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
@@ -925,7 +929,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                     on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
             if wanted:
-                same = await _rows_matching_archive(db, {i: pair[1] for i, pair in wanted.items()})
+                same, unread = await _rows_matching_archive(
+                    db, {i: pair[1] for i, pair in wanted.items()}, left)
+                if unread:
+                    undecided |= unread
+                    out_of_time = True
                 if same and not dry_run:
                     # Hold the keys only for the updates below, after the bodies are read and
                     # hashed, so row retention cannot delete an answer between the check above and

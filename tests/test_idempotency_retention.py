@@ -588,6 +588,34 @@ async def test_the_time_budget_stops_inside_a_slow_page_and_resumes_at_the_first
     assert (rest.trimmed, rest.resume_after) == (1, ids[2])
 
 
+@pytest.mark.parametrize("spent_on_read", [1, 2])
+async def test_the_time_budget_stops_between_body_reads_and_resumes_at_the_first_row_undecided(
+        clients, platform_on, monkeypatch, spent_on_read):
+    seeded = await _sized_answers(clients, (20, 20, 20))
+    different = min(seeded)                        # its bytes differ from the archive's: decided once read
+    async with session_maker() as db:
+        (await db.get(IdempotentCall, different)).response_body = b"changed"
+        await db.commit()
+    monkeypatch.setattr(idempotency, "_TRIM_READ_BYTES", 1)
+    clock, reads = _Clock(), []
+
+    def on_read(ids):
+        reads.append(ids)
+        if len(reads) == spent_on_read:
+            clock.now += 11
+
+    stop = _watch_body_reads(on_read)
+    try:
+        result = await idempotency.trim_archived_answers(pause_s=0, max_seconds=10, clock=clock)
+    finally:
+        stop()
+    assert len(reads) == spent_on_read
+    assert (result.stopped, result.complete, result.trimmed) == ("budget", False, 0)
+    assert result.resume_after == different
+    rest = await idempotency.trim_archived_answers(pause_s=0, after=result.resume_after)
+    assert (rest.trimmed, rest.resume_after) == (2, max(seeded))
+
+
 async def test_a_renewed_pending_claim_neither_ends_the_trim_nor_is_passed_over(clients, platform_on):
     pending = await _seed_answer(clients, "renewed-claim", status="pending")   # its lease just renewed created_at
     old = await _linked_answers(clients, "after-claim", 1)
