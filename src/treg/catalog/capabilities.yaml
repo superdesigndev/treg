@@ -1481,8 +1481,8 @@ capability_people_data:
   douyin.user.series: true
   douyin.user.videos: true
   douyin.video.comments: true
-  facebook.comment.delete: true
-  facebook.comment.hide: true
+  facebook.comment.delete: false
+  facebook.comment.hide: false
   facebook.comment.replies: true
   facebook.comment.reply.create: true
   facebook.page.tagged: true
