@@ -33,9 +33,10 @@ adapters:
     miss: "email == null"
   anymailfinder.people.email.find:
     # With both, it tries the name and company first and falls back to the profile.
-    accepts: [[full_name, domain, linkedin_url], [full_name, domain], [first_name, last_name, domain], [linkedin_url]]
+    accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
     in: {full_name: body.full_name, first_name: body.first_name, last_name: body.last_name,
          domain: body.domain, linkedin_url: body.linkedin_url}
+    in_expr: {body.linkedin_url: linkedin_url}
     out: {email: valid_email, verified: "email_status == 'valid'"}
   enrow.people.email.find:
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
