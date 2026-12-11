@@ -483,6 +483,7 @@ _UNRECORDED_SIGNATURE = {
     "search1api",  # funded credits remain; documented generic 402 was not deliberately forced
     "bravesearch",  # prepaid credits remain; no empty-credit response was deliberately forced
     "localfalcon",  # invoiced per request, no prepaid balance to exhaust; no empty-credit response exists to record
+    "legendsgambit",  # unverified at curation (no funded key); the empty-wallet answer was not forced
     "linkup",  # 429 means either exhausted credit or excess concurrency; balance was not exhausted
     "scrapegraphai",  # trial credits remain; no provider-specific empty-balance body was forced
     "millionverifier",  # funded-account exhaustion not observed; trial still has credits
