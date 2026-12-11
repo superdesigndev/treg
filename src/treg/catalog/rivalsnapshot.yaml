@@ -1,0 +1,68 @@
+# RivalSnapshot maps US local service markets: for a trade (roofing, pest control, tree service)
+# in a town, every competing business on Google Maps with rating, review count, phone, website and
+# address, the top-3 map pack by review count, market size, and whether Google shows an AI Overview
+# for the search and which sites it cites. Thousands of markets are pre-mapped; an unmapped one is
+# built live (10-30 s) and kept. A key is free and self-serve (emailed); calls draw on prepaid
+# credit, and only a returned market is charged.
+provider: rivalsnapshot
+source:
+  docs: https://rivalsnapshot.com/developers
+  openapi: https://rivalsnapshot.com/openapi.json
+  curated: '2026-12-02'
+limits: "600 calls a minute per key; 50 unmapped lookups a day that return nothing, then 429 miss_limit (mapped markets still served)."
+pricing_url: https://rivalsnapshot.com/developers#pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://rivalsnapshot.com/developers#pricing', checked: '2026-12-02', confidence: documented}
+proposed_capabilities:
+  # google.serp.maps returns one Maps results page for a keyword; nothing returns the whole local
+  # market for a trade in a town (every competitor plus the map pack and the AI Overview read).
+  places.market.detail: "Get the local market for a trade in a US town: every competitor on Google Maps with rating, reviews, phone and website, the top-3 map pack and the AI Overview read"
+  places.market.list: "List the local markets (trade, town, state) already mapped, with freshness"
+endpoints:
+  - id: rivalsnapshot.places.market.detail
+    added: '2026-12-06'
+    capability: places.market.detail
+    platform: places
+    domain: places
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /market
+    name: "Local market for a trade in a US town"
+    summary: "Every competitor on Google Maps for a trade in a US town (rating, reviews, phone, website, address), the top-3 map pack and the AI Overview read"
+    input:
+      queryParams:
+        trade: {type: string, required: true, note: "the service in plain words: roofing, tree service, pest control, hvac", example: "roofing"}
+        town: {type: string, required: true, note: "a US city or town", example: "Austin"}
+        state: {type: string, required: true, note: "two-letter US state code", example: "TX"}
+      note: "Answers from the pre-mapped market when there is one (served_from: cache), else builds it live from Google Maps and Google search in 10-30 s and stores it (served_from: live). Each answer carries market.last_refreshed_at, charged_usd and balance_usd."
+    test_request:
+      queryParams: {trade: "pool service", town: "Los Angeles", state: "CA"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    # Charged only when a market comes back. A market with fewer than three reviewed businesses
+    # answers 404 market_not_found and is not charged; neither are 400, 402, 429, 502 and 503.
+    miss: {status: [404], means: "No credible market: fewer than three reviewed businesses for that trade in that town. Not charged."}
+    bill: {miss: free, error: free}
+    docs_url: https://rivalsnapshot.com/developers
+
+  - id: rivalsnapshot.places.market.list
+    added: '2026-12-06'
+    capability: places.market.list
+    platform: places
+    domain: places
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /market
+    name: "List mapped local markets"
+    summary: "List the local markets already mapped (trade, town, state, last refresh), optionally for one trade or state; free"
+    input:
+      queryParams:
+        list: {type: string, required: true, enum: ['1'], note: "always 1", example: "1"}
+        trade: {type: string, required: false, note: "only markets for this trade", example: "roofing"}
+        state: {type: string, required: false, note: "only markets in this two-letter state", example: "TX"}
+      note: "Up to 100 markets, newest first. Free."
+    test_request:
+      queryParams: {list: "1", state: "NJ"}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    docs_url: https://rivalsnapshot.com/developers
