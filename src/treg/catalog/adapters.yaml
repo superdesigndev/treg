@@ -959,8 +959,8 @@ adapters:
     in: {full_name: body.name, first_name: body.first_name, last_name: body.last_name,
          domain: body.company_domain}
     out: {full_name: results.full_name, first_name: results.first_name, last_name: results.last_name,
-          title: results.title, company: results.company, company_domain: results.company_domain,
-          linkedin_url: results.linkedin_url}
+          title: results.title, company: results.company.name, company_domain: "host(results.company.website_url)",
+          linkedin_url: results.linkedin_url, location: "place(results.city, results.state, results.country)"}
     miss: "status != 'ok'"
   moltsets.people.enrich.email:
     accepts: [[email]]
@@ -975,7 +975,7 @@ adapters:
     in: {linkedin_url: body.linkedin_url}
     out: {full_name: results.full_name, first_name: results.first_name, last_name: results.last_name,
           title: results.title, company: results.company.name, company_domain: results.company.website_url,
-          linkedin_url: results.linkedin_url, location: results.country}
+          linkedin_url: results.linkedin_url, location: "place(results.city, results.state, results.country)"}
     miss: "status != 'ok'"
   sixtyfour.people.email.reverse:
     accepts: [[email]]
