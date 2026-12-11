@@ -1,8 +1,9 @@
 """Which endpoints a sponsored call may reach: the deployment's extension lists them one by one, and
-treg's public scope rule bounds them to synchronous endpoints with a fixed price per call."""
+treg's public scope rule bounds them to synchronous endpoints with a fixed price per call that the
+settle charges as listed."""
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from .store import Catalog
 
@@ -28,9 +29,12 @@ def fixed_price_per_call(ep: dict) -> bool:
             and not (cost.get("display") or {}).get("variable"))
 
 
-def check_sponsored_endpoints(endpoint_ids: Iterable[str], cat: Catalog) -> None:
+def check_sponsored_endpoints(endpoint_ids: Iterable[str], cat: Catalog,
+                              settles_from_answer: Callable[[dict], bool]) -> None:
     """Refuse to start when a listed endpoint cannot be opened, naming every one and why: it is not
-    in the catalog, it is out of scope, or its provider is a trial pool, which already serves a capped
+    in the catalog, it is out of scope, the settle can charge it something other than its listed
+    price (`settles_from_answer`, the call runtime's own rule: a figure, a count or a verdict read
+    off the provider's answer), or its provider is a trial pool, which already serves a capped
     number of calls per team and day at no charge."""
     bad = []
     for endpoint_id in sorted(endpoint_ids):
@@ -39,6 +43,8 @@ def check_sponsored_endpoints(endpoint_ids: Iterable[str], cat: Catalog) -> None
             bad.append(f"{endpoint_id} (unknown)")
         elif not fixed_price_per_call(ep):
             bad.append(f"{endpoint_id} (out of scope)")
+        elif settles_from_answer(ep):
+            bad.append(f"{endpoint_id} (settled from the answer)")
         elif ep["provider"] in cat.trial_pools:
             bad.append(f"{endpoint_id} (trial pool)")
     if bad:

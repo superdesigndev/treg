@@ -180,11 +180,16 @@ rule that must hold on both runs in `sponsor_admission` too.
 it: synchronous, not routed, a provider without a trial pool, and a price fixed before the call is
 made: `cost.type` `per_call` or `per_success`, a positive `value` per one call, and no cost key beyond
 `_FIXED_PRICE_KEYS` (so no table, reserve, reported or settled charge, usage meter or modifier) and no
-`display.variable`. The rule keeps the deployment's spend per call known in advance, so a sponsor can
-budget by the public price. `create_app` checks every pool's endpoints right after loading extensions
+`display.variable`. And the settle must charge it that price or nothing: an endpoint the settle can
+charge from the provider's answer is refused (`call.settle.settles_from_answer`, the settle's own
+rules: any v2 `settle` form, a `reported_charge` or `settle` in today's `cost`, a credit header or a
+provider reader in `_CREDIT_HEADERS`, `_READ_FIRST` or `_READ_LATER`). The rule keeps the
+deployment's spend per call known in advance, so a sponsor can budget by the public price; a miss
+the listed `per_success` price does not bill (the generic miss rule) still settles at nothing.
+`create_app` checks every pool's endpoints right after loading extensions
 (`bootstrap.check_sponsored_endpoints`) and refuses to start when any listed id is unknown, out of
-scope or on a trial pool, naming each with its reason: a wrong list stops a deploy instead of leaving
-an endpoint silently closed. The catalog is parsed once per process from the files shipped with treg,
+scope, settled from the answer or on a trial pool, naming each with its reason: a wrong list stops a
+deploy instead of leaving an endpoint silently closed. The catalog is parsed once per process from the files shipped with treg,
 so pools that passed at startup cannot go stale before the next start.
 
 **The call path** (`application/call/sponsored.py`). A sponsored call is a `CallInput` with

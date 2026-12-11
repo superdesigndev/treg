@@ -1,10 +1,12 @@
 """treg's public scope rule for sponsored calls, and the colon a call variant needs kept out of ids."""
+import json
 from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from treg import policy
+from treg.application.call import resolve, settle
 from treg.bootstrap import create_app
 from treg.domain.catalog import sponsored
 from treg.domain.catalog import store as catalog_store
@@ -54,18 +56,114 @@ def test_async_and_routed_rows_are_out_of_scope(row):
     assert sponsored.fixed_price_per_call(_ep(**row)) is False
 
 
+def _NOTHING_READ(ep):
+    return False
+
+
 def test_the_startup_check_names_every_listed_endpoint_that_cannot_be_opened():
     cat = catalog_store.Catalog(by_id={
         "p.search": _ep(),
         "p.rows": _ep({**FIXED, "type": "per_result"}, id="p.rows"),
         "t.quote": _ep(id="t.quote", provider="t"),
     }, trial_pools={"t": 20})
-    sponsored.check_sponsored_endpoints([], cat)
-    sponsored.check_sponsored_endpoints(["p.search"], cat)
+    sponsored.check_sponsored_endpoints([], cat, _NOTHING_READ)
+    sponsored.check_sponsored_endpoints(["p.search"], cat, _NOTHING_READ)
     with pytest.raises(RuntimeError) as refused:
-        sponsored.check_sponsored_endpoints(["t.quote", "p.search", "p.rows", "p.gone", "p.search:free"], cat)
+        sponsored.check_sponsored_endpoints(["t.quote", "p.search", "p.rows", "p.gone", "p.search:free"], cat,
+                                            _NOTHING_READ)
     assert str(refused.value) == ("sponsored endpoints that cannot be opened: p.gone (unknown), "
                                   "p.rows (out of scope), p.search:free (unknown), t.quote (trial pool)")
+
+
+def test_the_startup_check_refuses_an_endpoint_the_settle_charges_from_the_answer():
+    cat = catalog_store.Catalog(by_id={"p.search": _ep(), "p.billed": _ep(id="p.billed")})
+    with pytest.raises(RuntimeError) as refused:
+        sponsored.check_sponsored_endpoints(["p.search", "p.billed"], cat, lambda ep: ep["id"] == "p.billed")
+    assert str(refused.value) == "sponsored endpoints that cannot be opened: p.billed (settled from the answer)"
+
+
+@pytest.mark.parametrize("endpoint_id", [
+    "akta.companies.news",
+    "companyenrich.companies.workforce",
+    "cloro.google.serp.organic",
+    "exa.web.search",
+    "leadmagic.people.email.find",
+])
+def test_a_row_the_settle_charges_from_the_answer_is_named_so(endpoint_id):
+    cat = catalog_store.load()
+    assert settle.settles_from_answer(cat.by_id[endpoint_id], cat) is True
+
+
+@pytest.mark.parametrize("endpoint_id", ["serpapi.google.serp.organic", "fetchinio.linkedin.user.profile"])
+def test_a_row_the_settle_charges_at_its_listed_price_is_not(endpoint_id):
+    cat = catalog_store.load()
+    assert settle.settles_from_answer(cat.by_id[endpoint_id], cat) is False
+
+
+@pytest.mark.parametrize("row,reads", [
+    ({"settle": None}, False),
+    ({"settle": {"reported": {"header": "x-credit-cost", "unit": "credit"}}}, True),
+    ({"settle": {"count": {"path": "response.rows"}}}, True),
+    ({"settle": {"usage": {"path": "response.usage.total", "unit": "token"}}}, True),
+    ({"settle": {"plugin": "pages"}}, True),
+])
+def test_every_v2_settle_form_reads_the_answer(row, reads):
+    v2 = {**_ep(), "price": {"value": "1", "currency": "USD"}, "bill": {"miss": "free", "error": "free"}, **row}
+    assert settle.settles_from_answer(v2, catalog_store.load()) is reads
+
+
+@pytest.mark.parametrize("key", sorted({*settle._CREDIT_HEADERS, *settle._READ_FIRST, *settle._READ_LATER}))
+def test_every_provider_rule_of_the_settle_names_the_rows_it_reads(key):
+    provider, _, rest = key.partition(".")
+    endpoint_id = key if rest else f"{provider}.anything"
+    assert settle.reads_provider_answer(provider, endpoint_id) is True
+    assert settle.settles_from_answer(_ep(id=endpoint_id, provider=provider), catalog_store.load()) is True
+
+
+def test_a_rule_for_one_endpoint_leaves_its_providers_other_rows_alone():
+    assert settle.reads_provider_answer("tomba", "tomba.companies.emails.list") is True
+    assert settle.reads_provider_answer("tomba", "tomba.people.email.find") is False
+
+
+@pytest.mark.parametrize("cost", [
+    {**FIXED, "reported_charge": {"path": "cost", "unit": "usd"}},
+    {**FIXED, "settle": {"count": {"path": "rows"}}},
+    {**FIXED, "settle": "usage"},
+])
+def test_a_row_whose_cost_names_a_settle_reading_reads_the_answer(cost):
+    assert settle.settles_from_answer(_ep(cost), catalog_store.load()) is True
+
+
+_LISTS = ("domains", "companyNames", "names", "lookups", "professional_network_profile_urls", "business_emails",
+          "targets", "keywords", "urls", "emails", "ids", "queries")
+_COUNTS = ("limit", "perPage", "per_page", "num", "count", "size", "page_size", "pageSize", "max_results", "results")
+
+
+def test_every_shipped_row_in_scope_holds_its_listed_price_whatever_the_request():
+    cat = catalog_store.load()
+    large_body = json.dumps({**{key: [f"v{i}" for i in range(40)] for key in _LISTS},
+                             **{key: 100 for key in _COUNTS}, "pagination": {"limit": 50}}).encode()
+    large_query = resolve.QueryValues(tuple((key, "100") for key in _COUNTS) + (("title", "cto"),))
+    in_scope = [ep for ep in cat.by_id.values() if sponsored.fixed_price_per_call(ep)
+                and not settle.settles_from_answer(ep, cat)]
+    assert len(in_scope) > 1000
+    varies = []
+    for ep in in_scope:
+        cost = cat.cost_view(ep.get("cost"), ep["provider"])
+        small = resolve._marketplace_pricing(ep["provider"], ep["id"], cost, resolve.QueryValues(()), b"")[0]
+        large = resolve._marketplace_pricing(ep["provider"], ep["id"], cost, large_query, large_body)[0]
+        if small != large:
+            varies.append((ep["id"], small, large))
+    assert varies == []
+
+
+def test_treg_does_not_start_with_a_shipped_endpoint_the_settle_charges_from_the_answer(installs):
+    listed = ["akta.companies.news", "companyenrich.companies.workforce", "cloro.google.serp.organic"]
+    installs(_listing(["serpapi.google.serp.organic", *listed]))
+    with pytest.raises(RuntimeError) as refused:
+        create_app("all")
+    assert str(refused.value) == "sponsored endpoints that cannot be opened: " + ", ".join(
+        f"{i} (settled from the answer)" for i in sorted(listed))
 
 
 def _listing(*pools):
