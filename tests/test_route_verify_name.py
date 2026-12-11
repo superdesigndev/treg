@@ -152,19 +152,20 @@ async def test_an_excluded_provider_is_not_asked_for_the_name(clients: AsyncClie
 
 
 async def test_no_name_is_bought_when_the_check_does_not_fit(clients: AsyncClient, name_on, monkeypatch):
-    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
-                         body=URL, **{"X-Treg-Route-Max-Cost": "0.02"})
-    assert seen == ["quickenrich"] and r.json()["output"]["phone"] == "+14155550142"
-    assert r.json()["_treg"]["verification"] == {
-        "verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": "over_cost_limit"}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"quickenrich": [_quickenrich("4155550142", "US")]}, seen))
+    r = await clients.post(f"/call/{FIND}", json=URL, headers={**NAME, "X-Treg-Route-Max-Cost": "0.02"})
+    assert seen == [] and r.status_code == 402, r.text
+    assert r.json()["detail"]["error"] == "route_max_cost"
 
 
 async def test_the_budget_kept_for_the_check_includes_the_margin(clients: AsyncClient, name_on, monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_MARGIN", "0.5")
     get_settings.cache_clear()
-    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
-                         body=URL, **{"X-Treg-Route-Max-Cost": "0.05"})
-    assert seen == ["quickenrich"] and r.json()["_treg"]["verification"]["reason"] == "over_cost_limit"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"quickenrich": [_quickenrich("4155550142", "US")]}, seen))
+    r = await clients.post(f"/call/{FIND}", json=URL, headers={**NAME, "X-Treg-Route-Max-Cost": "0.05"})
+    assert seen == [] and r.status_code == 402, r.text
 
 
 async def _own(row):
@@ -184,9 +185,10 @@ async def test_a_teams_own_checker_key_needs_no_budget(clients: AsyncClient, nam
 async def test_a_team_tool_for_another_trestle_path_is_not_the_checkers_key(clients: AsyncClient, name_on, monkeypatch):
     await _own(Tool(org_id=1, owner="tim@superdesign.dev", name="trestle-address", host="api.trestleiq.com",
                     base_url="https://api.trestleiq.com/3.1/location", bindings=[]))
-    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
-                         body=URL, **{"X-Treg-Route-Max-Cost": "0.02"})
-    assert seen == ["quickenrich"] and r.json()["_treg"]["verification"]["reason"] == "over_cost_limit"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"quickenrich": [_quickenrich("4155550142", "US")]}, seen))
+    r = await clients.post(f"/call/{FIND}", json=URL, headers={**NAME, "X-Treg-Route-Max-Cost": "0.02"})
+    assert seen == [] and r.status_code == 402, r.text
 
 
 async def test_no_name_is_bought_when_no_key_can_check(clients: AsyncClient, name_on, monkeypatch):

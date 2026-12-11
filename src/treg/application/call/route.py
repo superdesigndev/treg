@@ -1748,6 +1748,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     # X-Treg-Route-Verify: name: who was asked about; the check looks `full_name` up once when it was not sent.
     # The identity's own `full_name` may be derived from a first or last name alone.
     person = {**plan.identity, "full_name": _full_name(given)}
+    verify_hold = 0
+    if options.verify and check is not None and options.max_cost_micro is not None:
+        verify_hold = await _check_hold(parent, check, person)
     checks: dict[str, dict] = {}   # X-Treg-Route-Verify: strict: value found -> its check, each value checked once
     failed_checks: list[dict] = []   # X-Treg-Route-Verify: strict: the check of every hit it rejected, in order
     strict_emptied: list[tuple] = []   # answers whose every row broke a sent filter
@@ -1786,7 +1789,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     quality = None
                 ordered_on = on
         n, cand = queue.pop(0)
-        if options.max_cost_micro is not None and spent + checks_held + (cand.price_micro or 0) > options.max_cost_micro:
+        # Route-Verify is its own charge inside the same ceiling. Keep that charge back before
+        # asking a finder, so a hit is not billed when the check the caller asked for cannot fit.
+        check_hold = verify_hold if options.verify and check is not None else 0
+        if options.max_cost_micro is not None and spent + checks_held + (cand.price_micro or 0) + check_hold > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
             not_sent.add(id(tried[-1]))
             cost_capped = True
@@ -1811,6 +1817,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # on the attempt. Computed at planning time, where it also ranks the candidate down.
         ignored = cand.ignored
         remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
+        if remaining is not None and options.verify and check is not None:
+            remaining = max(0, remaining - verify_hold)
         child = CallContext(input=_child_input(parent, cand.endpoint, query, body, remaining), call_ref=f"{parent.call_ref}:r{n}",
                             meta=parent.meta, deferred_settles=pending,
                             routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
@@ -2696,6 +2704,41 @@ def _whole_name(name) -> bool:
     alone (`Jon`), or with an initial (`Jon S.`), would reject the person's own number."""
     words = name.split() if isinstance(name, str) else []
     return len(words) >= 2 and len(words[-1].strip(".")) > 1
+
+
+
+async def _check_hold(parent: CallContext, check, person: dict | None) -> int:
+    """Least the requested check can still cost, held back before a finder is asked.
+
+    A check the team's own key runs is not metered, so nothing is held back. For a routed check
+    the hold is the cheapest candidate that can still run, because a dearer preferred verifier
+    that does not fit is skipped and a cheaper one can answer.
+    """
+    cat = catalog_store.load()
+    ep = cat.by_id.get(check.endpoint)
+    if ep is None:
+        return 0
+    access = await _check_access(ep, parent.input.caller)
+    if access.get("own_key") or access.get("tier") in ("credential", "tool"):
+        return 0
+    hold = 0
+    if ep.get("kind") == "routed":
+        excluded = [p.strip() for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode()
+                    for p in v.decode("latin-1").split(",") if p.strip()]
+        try:
+            plan = await build_plan(ep, {check.field: "verify@example.com"}, parent.input.caller,
+                                    RouteOptions(exclude=excluded), probe=False)
+        except Exception:
+            plan = None
+        prices = [c.price_micro or 0 for c in (plan.candidates if plan else []) if not c.exhausted]
+        hold = min(prices) if prices else _check_price(cat, ep)
+    else:
+        hold = _check_price(cat, ep)
+    if check.name_from and not _whole_name((person or {}).get("full_name")):
+        name_ep = cat.by_id.get(check.name_from)
+        if name_ep is not None:
+            hold += min(NAME_MAX_COST_MICRO, _check_price(cat, name_ep))
+    return hold
 
 
 def _check_price(cat, ep: dict) -> int:

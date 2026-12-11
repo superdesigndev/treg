@@ -1061,7 +1061,7 @@ hands back the nested call's own), so the archived answer can be read later by e
   attaches to every hit. treg never chains a verify call by default.
 - `check` (opt-in via `X-Treg-Route-Verify`): after a hit `_run_check` runs the check endpoint as an
   ordinary linked child `:v` through `execute_call`, with its own hold and charge, the cost ceiling
-  the find left, and `prefer` applying to that call only (below the team's own key). A check that
+  the find left, and `prefer` applying to that call only (below the team's own key). Before a finder is asked, the walk keeps back the cheapest price the requested check can still reserve, so a finder whose hit would leave too little of X-Treg-Route-Max-Cost for that check is skipped. If every finder is skipped that way, the call is 402 route_max_cost and nothing is charged. A check that
   does not fit, is refused or fails never fails the find (`checked: false` with a `reason`, cost 0;
   `no_hit` when the find missed). The check, routed or direct, leaves its holds in the find's
   `pending`, closed once with the find's own, so cancellation releases both. The exception is

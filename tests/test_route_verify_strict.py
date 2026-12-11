@@ -108,9 +108,13 @@ async def test_a_failed_or_unaffordable_check_keeps_the_hit(clients: AsyncClient
                                              "hunter-verify": [down]})
     assert r.json()["output"]["email"] == "patrick@stripe.com"
     assert r.json()["_treg"]["verification"]["reason"] == "checker_failed"
-    r, seen = await _ask(clients, monkeypatch, {"tomba": [TOMBA_HIT]}, **{"X-Treg-Route-Max-Cost": "0.0095"})
-    assert seen == ["tomba"] and r.json()["output"]["email"] == "patrick@stripe.com"
-    assert r.json()["_treg"]["verification"]["reason"] == "over_cost_limit", "no second check is tried"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba": [TOMBA_HIT]}, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers={**STRICT, "X-Treg-Route-Max-Cost": "0.0095"})
+    assert seen == [] and r.status_code == 402, r.text
+    assert r.json()["detail"]["error"] == "route_max_cost"
+    assert await _balance(clients) == before
 
 
 async def test_the_cost_ceiling_stops_the_walk_after_a_rejected_hit(clients: AsyncClient, verifiers_on, monkeypatch):
