@@ -25,6 +25,8 @@ RETRY_AFTER_S = 5
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 INTERRUPTED = ("The sponsored service stopped answering after the call reached it, so the call may still "
                f"have run. Try again in {RETRY_AFTER_S} s.")
+UNRECOGNIZED = (f"This path spells its {PREFIX} prefix with an encoded character, and a call variant is "
+                f"read only after a literal {PREFIX}. Write the prefix as {PREFIX}.")
 _HOP_BY_HOP = frozenset({b"connection", b"keep-alive", b"proxy-connection", b"proxy-authenticate",
                          b"proxy-authorization", b"te", b"trailer", b"transfer-encoding", b"upgrade"})
 _NOT_SENT_ON = _HOP_BY_HOP | {b"host", FORWARD_HEADER.lower().encode(),
@@ -60,8 +62,15 @@ class SponsoredForwardMiddleware:
         if scope["type"] != "http" or not scope["path"].startswith(PREFIX):
             return await self.app(scope, receive, send)
         raw_path = scope.get("raw_path") or scope["path"].encode()
-        _, sep, raw_rest = raw_path.partition(_PREFIX_BYTES)
-        if not sep or (b":" not in raw_rest and b"%3" not in raw_rest):
+        if not raw_path.startswith(_PREFIX_BYTES):
+            # `/%63all/x:free` or `/call%2Fx:free`: routed as `/call/`, but a variant written after
+            # a prefix spelled that way is not read here, so it would reach the paid route.
+            if call_variant.could_name_one(raw_path.decode("ascii", "replace")):
+                return await _refuse(scope, receive, send, 400, "unrecognized_call_path", UNRECOGNIZED,
+                                     scope["path"][len(PREFIX):])
+            return await self.app(scope, receive, send)
+        raw_rest = raw_path[len(_PREFIX_BYTES):]
+        if b":" not in raw_rest and b"%3" not in raw_rest:
             return await self.app(scope, receive, send)
         rest = raw_rest.decode("ascii", "replace")
         try:

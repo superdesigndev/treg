@@ -269,6 +269,37 @@ async def test_a_colon_outside_an_endpoint_id_is_left_to_the_paid_path(clients, 
     assert len(r.headers["X-Treg-Call-Id"]) == 32
 
 
+@pytest.mark.parametrize("path", [
+    f"/%63all/{EP}:free",
+    f"/%63all/{EP}%3afree",
+    f"/call%2F{EP}:free",
+    f"/call%2f{EP}%3Afree",
+    f"/%63all/x/call/{EP}:free",
+    f"/c%61ll/{EP}:fast",
+])
+async def test_an_encoded_call_prefix_that_could_carry_a_variant_is_a_400(clients, target, path):
+    """The variant is read on the raw path, after a literal `/call/`; one spelled any other way
+    would otherwise reach the paid route as `<endpoint_id>:free`."""
+    with _statements() as reads:
+        r = await clients.get(path, params=QUERY)
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"]["error"] == r.headers["X-Treg-Error-Code"] == "unrecognized_call_path"
+    assert "/call/" in r.json()["detail"]["message"]
+    assert target.seen == [] and reads == []
+    await _no_call_record()
+
+
+@pytest.mark.parametrize("path", [
+    f"/%63all/{EP}",
+    f"/call/{EP}?q=a%3Ab",
+    f"/call%2F{EP}",
+])
+async def test_an_encoded_character_with_no_variant_is_the_paid_call(clients, target, platform_on, sponsor, path):
+    r = await clients.get(path, params=QUERY)
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == str(EP_MICRO) and target.seen == []
+
+
 async def test_a_paid_call_is_unchanged_whatever_internal_headers_it_carries(
         clients, target, forwarding, platform_on, sponsor):
     r = await clients.get(f"/call/{EP}", params=QUERY, headers={**forwarding, "X-Treg-Free": "1"})

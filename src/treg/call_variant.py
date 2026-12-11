@@ -17,12 +17,17 @@ class UnknownVariant(ValueError):
             f"written <endpoint_id>:<variant>, where <variant> is one of: {', '.join(VARIANTS)}.")
 
 
+def could_name_one(raw: str) -> bool:
+    """Whether `raw` holds a separator, and so could name a variant wherever it ends up."""
+    return _SEPARATOR.search(raw) is not None
+
+
 def split(rest: str) -> tuple[str, str | None]:
     """`rest` without its variant, and the variant; `(rest, None)` when it names none. Only the
     endpoint-id form (one path segment, so never a URL) takes one: a colon anywhere else is the
     upstream's (`models/x:generateContent`, `https://`). `:` and `%3A`/`%3a` both separate; the
     variant itself is matched exactly. `UnknownVariant` for any other variant, or more than one."""
-    if not _SEPARATOR.search(rest) or "/" in rest or "%2f" in rest.lower():
+    if not could_name_one(rest) or "/" in rest or "%2f" in rest.lower():
         return rest, None
     endpoint_id, *variants = _SEPARATOR.split(rest)
     if endpoint_id in ("", ".", ".."):

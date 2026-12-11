@@ -265,6 +265,11 @@ with no colon or `%3` takes the paid path with no other work.
   read. Another variant, more than one, or an empty one is the 400 `unknown_call_variant`, naming the
   supported variants, before any lookup. A team tool cannot shadow `<id>:free`: a tool name cannot
   contain `:`, and the forward runs before tool resolution.
+- **The prefix is literal.** The variant is read only after a raw path that starts with `/call/`.
+  The router decodes the path, so `/%63all/x:free` or `/call%2Fx:free` would reach the paid route
+  with `x:free` as its endpoint id. Such a path, with a `:` or `%3A` anywhere, is the 400
+  `unrecognized_call_path`. Without one it is the paid call it always was, and an encoded character
+  after a literal `/call/` (a `%2F` in a vendor path) changes nothing.
 - **Where it goes.** With `TREG_SPONSORED_FORWARD_URL` empty, `:free` is the 400
   `sponsored_not_offered` (the `SPONSOR_NOT_OFFERED` message). Otherwise the request goes to
   `<url>/call/<endpoint_id>` with its method, query string, body and headers as received. Dropped:
