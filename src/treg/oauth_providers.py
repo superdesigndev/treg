@@ -2286,6 +2286,40 @@ TIKHUB = OAuthProvider(
     probe_path="/api/v1/tikhub/user/get_user_info",  # account info — the natural key check
 )
 
+SOCIAHIVE = OAuthProvider(
+    service="sociahive",
+    display_name="SociaHive",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sk_...",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://www.sociahive.com/settings?tab=api-keys",
+    setup_action_label="Get your SociaHive API key",
+    setup_steps=(
+        "Sign in to SociaHive and open Settings, then API Keys.",
+        "Create a key with the scopes accounts:read, posts:read, posts:write, uploads:write, "
+        "analytics:read and flows:read.",
+        "Copy the key (it starts with sk_); it is shown once.",
+    ),
+    setup_note=(
+        "API access is part of the 7-day trial and every paid plan, and calls are not billed "
+        "per request."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Schedule posts to your social accounts, read how they performed, and see what your "
+        "comment and DM automations collected."
+    ),
+    base_url="https://www.sociahive.com/api/v1",
+    docs_url="https://www.sociahive.com/api/v1/docs",
+    resource_label="account",
+    probe_path="/connected-accounts",  # free; an invalid key gets a 401 here
+)
+
 GETXAPI = OAuthProvider(
     service="getxapi",
     display_name="GetXAPI",
@@ -4891,7 +4925,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        TIKHUB, GETXAPI, SOCIAHIVE, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
