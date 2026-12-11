@@ -1,0 +1,181 @@
+{
+  "object": "job",
+  "id": "54ba5f18-1ae2-41a7-bdf7-5b06c3f498e8",
+  "tool": "geogrid_scan",
+  "status": "done",
+  "execution_mode": "async",
+  "replayed": false,
+  "deduplicated": false,
+  "created_at": "2026-12-11T20:40:37.186619Z",
+  "finished_at": "2026-12-11T20:40:53.016911Z",
+  "result": {
+    "kpis": {
+      "arp": 9.0,
+      "atrp": 18.33,
+      "solv_pct": 0.0,
+      "found_pct": 22.2,
+      "top10_pct": 11.1,
+      "center_rank": 6,
+      "center_rank_status": "ranked"
+    },
+    "speed": "fast",
+    "points": [
+      {
+        "lat": 40.722233,
+        "lng": -73.987429,
+        "ring": 0,
+        "index": 0,
+        "status": "ok",
+        "rank_label": "6",
+        "rank_status": "ranked",
+        "target_rank": 6
+      },
+      {
+        "lat": 40.731216,
+        "lng": -73.987429,
+        "ring": 1,
+        "index": 1,
+        "status": "ok",
+        "rank_label": "20+",
+        "rank_status": "beyond_20",
+        "target_rank": null
+      },
+      "… 7 more item(s) truncated"
+    ],
+    "schema": "gambit/geogrid-rank-grid/v1",
+    "keyword": "deli",
+    "scan_id": "grg_ab386429da2448cf",
+    "degraded": false,
+    "geometry": {
+      "zoom": 14,
+      "rings": null,
+      "shape": "square",
+      "center": {
+        "lat": 40.722233,
+        "lng": -73.987429
+      },
+      "step_km": 1.0,
+      "grid_size": 3,
+      "radius_km": 1.0
+    },
+    "provenance": {
+      "computed_at_utc": "2026-12-11T20:40:53.015840Z",
+      "evidence_bundle_sha256": "bb9e80864440c49751ad3ce84c26f472534d1f5d0826d39c89669ff7936a1e6a"
+    },
+    "weak_zones": [
+      {
+        "key": "NE",
+        "atrp": 21.0,
+        "label": "Northeast",
+        "reason": "not_found_majority",
+        "found_pct": 0.0,
+        "zone_type": "quadrant"
+      },
+      {
+        "key": "NW",
+        "atrp": 21.0,
+        "label": "Northwest",
+        "reason": "not_found_majority",
+        "found_pct": 0.0,
+        "zone_type": "quadrant"
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "business_name": "Katz's Delicatessen",
+    "points_failed": 0,
+    "ring_averages": [
+      {
+        "arp": 6.0,
+        "atrp": 6.0,
+        "ring": 0,
+        "nodes": 1,
+        "solv_pct": 0.0,
+        "delivered": 1,
+        "found_pct": 100.0,
+        "top10_pct": 100.0
+      },
+      {
+        "arp": 12.0,
+        "atrp": 19.88,
+        "ring": 1,
+        "nodes": 8,
+        "solv_pct": 0.0,
+        "delivered": 8,
+        "found_pct": 12.5,
+        "top10_pct": 0.0
+      }
+    ],
+    "points_planned": 9,
+    "degraded_banner": null,
+    "top_competitors": [
+      {
+        "name": "MOCA wholesome foods & deli",
+        "avg_rank": 7.33,
+        "position": 1,
+        "top3_pct": 11.1,
+        "outrank_pct": 33.3,
+        "presence_pct": 33.3
+      },
+      {
+        "name": "Nobel Deli",
+        "avg_rank": 5.5,
+        "position": 2,
+        "top3_pct": 11.1,
+        "outrank_pct": 22.2,
+        "presence_pct": 22.2
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "points_delivered": 9,
+    "quadrant_averages": [
+      {
+        "arp": 6.0,
+        "key": "center",
+        "atrp": 6.0,
+        "label": "Center",
+        "nodes": 1,
+        "solv_pct": 0.0,
+        "delivered": 1,
+        "found_pct": 100.0,
+        "top10_pct": 100.0
+      },
+      {
+        "arp": null,
+        "key": "NE",
+        "atrp": 21.0,
+        "label": "Northeast",
+        "nodes": 2,
+        "solv_pct": 0.0,
+        "delivered": 2,
+        "found_pct": 0.0,
+        "top10_pct": 0.0
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "target_resolution": {
+      "method": "proximity_exact",
+      "matched": true,
+      "distance_from_center_km": 0.0
+    }
+  },
+  "billing": {
+    "currency": "USD",
+    "charged_micros": 40500,
+    "charged_usd": 0.0405,
+    "charged_display": "$0.0405",
+    "unit_price_micros": 4500,
+    "units_planned": 9,
+    "units_delivered": 9,
+    "units_failed_refunded": 0,
+    "max_cost_micros": 40500,
+    "held_micros": 0,
+    "released_micros": 0,
+    "cache_hit": false,
+    "settled": true,
+    "balance_after_micros": 4711500,
+    "balance_after_usd": 4.7115
+  },
+  "links": {
+    "self": "/v1/jobs/54ba5f18-1ae2-41a7-bdf7-5b06c3f498e8"
+  }
+}
