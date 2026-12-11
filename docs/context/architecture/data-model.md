@@ -614,6 +614,10 @@ never raises (call sites sit inside the Stripe webhook, where an exception would
 already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-batches. An empty
 `posthog_key` turns the module off. Server events disable GeoIP and keep person-profile processing
 on for lifecycle and grouped events, because PostHog drops group associations on personless events.
+When person-profile processing is on and `distinct_id` is a real user email (excluding internal
+`*.treg.local` and non-email identifiers), `capture()` also attaches `$set.email` so PostHog
+populates `person.properties.email` without requiring a browser `identify` call or extra database
+lookups.
 Every event carries `build` and `archive_config` (a digest of the archive settings that change what
 a call does) so an analysis can be bounded to one version or configuration. It drains last in the
 lifespan, after `audit.drain()` and `archive.drain()`, because those report their losses into it.

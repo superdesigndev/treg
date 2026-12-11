@@ -199,3 +199,48 @@ async def test_an_exempt_address_keeps_the_per_email_cap(client, monkeypatch):
     for _ in range(OTP_START_MAX_PER_EMAIL):
         assert (await client.post("/auth/email/start", json={"email": "one@matrix.io"})).status_code == 200
     assert (await client.post("/auth/email/start", json={"email": "one@matrix.io"})).status_code == 429
+
+
+async def test_email_cli_and_invite_signups_stamp_person_email_in_posthog(client, posthog_events):
+    owner_tok = await _otp_login(client, "owner-ph@example.test")
+    org_resp = await client.post("/orgs", json={"name": "ph-team"}, headers={"X-Treg-Token": owner_tok})
+    assert org_resp.status_code == 200, org_resp.text
+    org = org_resp.json()
+    invite_resp = await client.post(
+        f"/orgs/{org['org_id']}/invites",
+        json={"email": "invitee-ph@example.test", "role": "member"},
+        headers={"X-Treg-Token": org["token"]},
+    )
+    assert invite_resp.status_code == 200, invite_resp.text
+    invite = invite_resp.json()
+
+    for email, headers, body in (
+        ("browser-ph@example.test", {"X-Treg-Key-Protocol": "0", "User-Agent": "Mozilla/5.0"}, {}),
+        ("cli-ph@example.test", {"X-Treg-Key-Protocol": "1"}, {}),
+        ("cli-browser-ph@example.test", {"X-Treg-Key-Protocol": "0", "User-Agent": "Mozilla/5.0"}, {"cli_pairing": True}),
+        ("invitee-ph@example.test", {"X-Treg-Key-Protocol": "1"}, {}),
+    ):
+        code = await email_code(client, email)
+        verify = await client.post("/auth/email/verify", json={"email": email, "code": code, **body}, headers=headers)
+        assert verify.status_code == 200
+        if email == "invitee-ph@example.test":
+            joined = await client.post(
+                "/invites/accept",
+                json={"code": invite["code"]},
+                headers={"X-Treg-Token": verify.json()["token"]},
+            )
+            assert joined.status_code == 200
+
+    signups = await posthog_events("signup_completed")
+    by_email = {e["distinct_id"]: e["properties"] for e in signups}
+    for email in (
+        "owner-ph@example.test",
+        "browser-ph@example.test",
+        "cli-ph@example.test",
+        "cli-browser-ph@example.test",
+        "invitee-ph@example.test",
+    ):
+        props = by_email[email]
+        assert props["$process_person_profile"] is True
+        assert props["$geoip_disable"] is True
+        assert props["$set"] == {"email": email}

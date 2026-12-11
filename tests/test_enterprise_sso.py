@@ -71,6 +71,20 @@ async def test_sso_profile_must_match_team_and_jit_is_member(clients):
         assert all(row.subject_user_id == result.user_id for row in audit)
 
 
+async def test_sso_new_user_emits_signup_completed_with_person_email_once(clients, posthog_events):
+    org_id = await team(clients)
+    await signin(org_id, profile(email="new-sso@example.com"))
+    await signin(org_id, profile(email="new-sso@example.com"))
+    signups = await posthog_events("signup_completed")
+    assert len(signups) == 1
+    assert signups[0]["distinct_id"] == "new-sso@example.com"
+    props = signups[0]["properties"]
+    assert props["signup_method"] == "enterprise_sso"
+    assert props["$process_person_profile"] is True
+    assert props["$geoip_disable"] is True
+    assert props["$set"] == {"email": "new-sso@example.com"}
+
+
 async def test_owner_can_restore_manually_removed_sso_member(clients):
     org_id = await team(clients)
     result = await signin(org_id, profile())
