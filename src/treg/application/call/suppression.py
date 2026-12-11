@@ -188,14 +188,27 @@ def too_large_detail() -> dict:
     }
 
 
-def check_body(body: bytes, *, too_large: bool, is_compressed: bool) -> None:
-    """Refuse a request body on a checked endpoint that cannot be scanned: over the size limit
-    (declared or read), compressed, or not text treg can decode. Runs before the list, so the
-    answer does not depend on it."""
-    if too_large or len(body) > get_settings().suppression_request_max_bytes:
+def host_only(endpoint: dict | None) -> bool:
+    """Whether a checked call matched no catalog row and is checked only for its host."""
+    return bool(endpoint and endpoint.get("host_only"))
+
+
+def check_body(body: bytes, *, too_large: bool, is_compressed: bool, host_only: bool = False,
+               cut: bool = False) -> bytes:
+    """The request body to scan. Refuse one on a checked endpoint that cannot be scanned: over the
+    size limit (declared or read), compressed, or not text treg can decode. A call checked only for
+    its host (no catalog row) sends such a body on unscanned instead, unless reading it stopped
+    part way (`cut`), so the rest cannot be sent. Runs before the list, so the answer does not
+    depend on it."""
+    over = too_large or len(body) > get_settings().suppression_request_max_bytes
+    unreadable = is_compressed or (bool(body) and rules.body_text(body) is None)
+    if host_only and (over or unreadable) and not cut:
+        return b""
+    if over:
         raise CallFailure("suppression_body_too_large", status_code=413, detail=too_large_detail())
-    if is_compressed or (body and rules.body_text(body) is None):
+    if unreadable:
         raise CallFailure("suppression_body_compressed", status_code=415, detail=COMPRESSED)
+    return body
 
 
 def query_pairs(parsed: list[tuple[str, str]], raw_query: str) -> list[tuple[str, str]]:
@@ -369,4 +382,5 @@ def endpoint_for_upstream(url: str, method: str, query: QueryValues) -> dict | N
             if found is not None:
                 return found[0] if rules.applies(found[0]) else None
     linkedin = hosts[host] or "linkedin" in parts.path.lower()
-    return {"people_data": True, "platform": "linkedin"} if linkedin else {"people_data": True}
+    marker = {"people_data": True, "host_only": True}
+    return {**marker, "platform": "linkedin"} if linkedin else marker
