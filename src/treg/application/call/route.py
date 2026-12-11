@@ -2723,6 +2723,8 @@ async def _check_hold(parent: CallContext, check, person: dict | None) -> int:
     if ep["provider"].lower() in excluded:
         return 0   # the caller ruled this checker out, so the check will not run or charge
     access = await _check_access(ep, parent.input.caller)
+    if access.get("tier") in ("none", "restricted"):
+        return 0   # no usable checker credential, so the check will not run or charge
     if access.get("own_key") or access.get("tier") in ("credential", "tool"):
         return 0
     hold = 0

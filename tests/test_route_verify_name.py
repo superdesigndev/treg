@@ -254,3 +254,17 @@ async def test_name_is_refused_unbilled_where_it_cannot_work(clients: AsyncClien
     r = await clients.post(f"/call/{endpoint}", json=body, headers={**NAME, **extra})
     assert r.status_code == 422 and r.json()["detail"]["error"] == "route_verify_unsupported"
     assert seen == [] and await _balance(clients) == before
+
+
+@pytest.mark.parametrize("body, reason", [(NAMED, "checker_failed"), (URL, "no_checker")])
+async def test_a_checker_with_no_key_is_not_held_back_from_the_cost_ceiling(
+    clients: AsyncClient, name_on, monkeypatch, body, reason,
+):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "quickenrich,tomba,dropleads")
+    get_settings.cache_clear()
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
+                         body=body, **{"X-Treg-Route-Max-Cost": "0.02"})
+    v = r.json()["_treg"]["verification"]
+    assert seen == ["quickenrich"] and r.json()["output"]["phone"] == "+14155550142"
+    assert v["reason"] == reason and v["checked"] is False and v["cost_micro"] == 0
+
