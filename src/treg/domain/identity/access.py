@@ -471,6 +471,15 @@ def _norm_email(email: str) -> str:
     return f"{local}@{domain.rstrip('.')}" if at and domain.rstrip(".") else email
 
 
+_ATOM = r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
+_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_PLAIN_ADDRESS = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@{_LABEL}(?:\.{_LABEL})*")
+
+
+def is_plain_address(email: str) -> bool:
+    return _PLAIN_ADDRESS.fullmatch(email) is not None
+
+
 # Both are Users on an UNROUTABLE domain, which is what makes them machines rather than people: no
 # login door can ever resolve one (guarded in `_find_or_create_user`) and neither may act as a USER
 # (guarded in `require_identity`). Everything else they inherit from Membership for free.
