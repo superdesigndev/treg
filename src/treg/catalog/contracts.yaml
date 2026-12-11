@@ -448,7 +448,7 @@ contracts:
     scoping: [company_domain, title, full_name, q]
     carried_by: {q: [title]}
     # exa and parallel take only {q}: a sentence from the caller's fields lets them answer the rest.
-    stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country))"}
+    stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country_code(country)))"}
     stand_in_carries: {q: [full_name, title, company_domain, location, country]}
     output:
       people: {type: array, items: {type: object}, required: true, note: "one row per person, in the row shape below; the provider's own rows are in raw"}
