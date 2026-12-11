@@ -340,6 +340,11 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
             charged_credits = -1
         if math.isfinite(charged_credits) and charged_credits >= 0 and rate:
             return _usd_to_micro(charged_credits * rate)
+    if mk.endpoint_id == "aiark.people.search":
+        # With no charge header, the people returned are the bill: a 200 without the list is not one.
+        page = _usage_document(body)
+        if not (isinstance(page, dict) and isinstance(page.get("content"), list)):
+            return 0
     if not body:
         return 0 if provider == "contactout" else None
     try:

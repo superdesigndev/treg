@@ -51,6 +51,11 @@ def takes_list(spec: Mapping | None) -> bool:
     return "array" in types_of(spec)
 
 
+def list_only(spec: Mapping | None) -> bool:
+    """A field that is always a list: one that also takes a single value reads `[x]` as `x`."""
+    return types_of(spec) == ("array",)
+
+
 def sent(value: object) -> bool:
     """A null or an empty string is a parameter not sent."""
     return value is not None and value != ""

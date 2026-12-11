@@ -1131,9 +1131,8 @@ adapters:
   # ---- people.search ------------------------------------------------------------------------
   datalegion.people.search:
     accepts: [[company_domain, title], [company_domain], [title]]
-    in: {company_domain: body.filters.company_domain, title: body.filters.job_title,
-         country: body.filters.country_code}
-    in_expr: {body.limit: limit}
+    in: {company_domain: body.filters.company_domain, title: body.filters.job_title}
+    in_expr: {body.limit: limit, body.filters.country_code: "upper(country_code(country))"}
     max: {limit: 100}
     out: {people: matches, count: total, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
@@ -1148,7 +1147,7 @@ adapters:
     in_expr:
       body.filters.companyDomains: "list(company_domain)"
       body.filters.jobTitles: "list(title)"
-      body.filters.countries: "list(country_name(country))"
+      body.filters.countries: "list(country_name(country_code(country)))"
       body.filters.cities: "list(location)"
       body.filters.keywords: "list(keywords)"
       body.pagination.limit: limit
@@ -1165,7 +1164,7 @@ adapters:
     in_expr:
       body.filters.domains: "list(company_domain)"
       body.filters.job_titles: "list(title)"
-      body.filters.countries: "list(country_name(country))"
+      body.filters.countries: "list(country_name(country_code(country)))"
       body.limit: limit
     # Only contacts with a checked email: a search row an agent cannot reach is not a lead.
     const: {body.offset: 0, body.filters.email_status: [VALID]}
@@ -1186,7 +1185,7 @@ adapters:
       body.filters.company.websites.include: "list(company_domain)"
       body.filters.person_job_title.include: "list(title)"
       body.filters.person_job_title.match_mode: "choose(title, 'CONTAINS', null)"
-      body.filters.person_location_search.include: "list(country_name(country))"
+      body.filters.person_location_search.include: "list(country_name(country_code(country)))"
     const: {body.page: 1}
     # Prospeo fixes pages at 25, so there is no honest `limit` input to forward. Return its total.
     out: {people: results, count: pagination.total_count}
@@ -1204,16 +1203,20 @@ adapters:
     miss: "data.profiles == []"
     row: {name: full_name, title: job_title, company: job_company_name, company_domain: "host(job_company_website)", location: location_name, profile_url: "linkedin_url(linkedin_url)"}
   aiark.people.search:
-    accepts: [[company_domain]]
-    in: {company_domain: body.account.domain.any.include}
-    in_expr: {body.account.domain.any.include: "list(company_domain)"}
-    const: {body.page: 0, body.size: 1}
+    accepts: [[title, company_domain], [company_domain], [title]]
+    in: {company_domain: body.account.domain.any.include, title: body.contact.experience.latest.title.any.include}
+    in_expr: {body.account.domain.any.include: "list(company_domain)",
+              body.contact.experience.latest.title.any.include: "choose(title, obj('mode', 'SMART', 'content', list(title)), null)",
+              body.contact.location.any.include: "list(address_country(location, country_name(country_code(country))))",
+              body.size: limit}
+    max: {limit: 100}
+    const: {body.page: 0}
     test_identity: {company_domain: example.com}
     out: {people: content, count: totalElements}
     miss: "content == []"
     # The employer sits under company.summary and company.link.
     row: {name: profile.full_name, title: profile.title, company: company.summary.name,
-          company_domain: company.link.domain,
+          company_domain: "host(company.link.domain)", title_since: statistics.experience.tenure.title,
           location: "coalesce(location.default, place(location.city, location.state, location.country))",
           profile_url: link.linkedin, summary: profile.headline}
   exa.people.search:
@@ -1255,7 +1258,7 @@ adapters:
     accepts: [[company_domain, title], [company_domain], [title]]
     in:  {company_domain: body.query.currentCompanyWebsite.include, title: body.query.currentJobTitle.include}
     in_expr: {body.query.currentCompanyWebsite.include: "list(company_domain)", body.query.currentJobTitle.include: "list(title)",
-              body.query.location.include: "list(coalesce(location, country_name(country)))", body.pagination.size: limit,
+              body.query.location.include: "list(coalesce(location, country_name(country_code(country))))", body.pagination.size: limit,
               body.query.keyword.include: "list(keywords)"}
     out: {people: leads, count: total, next_cursor: pagination.token}
     paging: {cursor: body.pagination.token}
@@ -1290,22 +1293,28 @@ adapters:
     miss: "data == []"
     row: {name: full_name, title: title, company: company_name, company_domain: "host(website)", location: country_code, profile_url: profile_url, summary: headline}
   lusha.people.search:
-    accepts: [[title]]
-    in:  {title: body.filters.contacts.include.jobTitles}
-    in_expr: {body.filters.contacts.include.jobTitles: "list(title)", body.pagination.size: "at_least(limit, 10)", body.pagination.page: "0"}
+    accepts: [[title, company_domain], [company_domain], [title]]
+    in:  {title: body.filters.contacts.include.jobTitles, company_domain: body.filters.companies.include.domains}
+    in_expr: {body.filters.contacts.include.jobTitles: "list(title)", body.filters.companies.include.domains: "list(company_domain)",
+              body.filters.contacts.include.locations: "list(obj('country', country_name(country_code(country))))",
+              body.pagination.size: "at_least(limit, 10)", body.pagination.page: "0"}
     out: {people: results, count: pagination.total}
     position: {page0: body.pagination.page}
     max: {limit: 100}
     row: {name: "join(firstName, lastName)", title: jobTitle.title, company: company.name, company_domain: company.domain, location: "place(location.city, location.state, location.country)", profile_url: socialLinks.linkedin}
   oceanio.people.search:
-    accepts: [[company_domain]]
-    in: {company_domain: body.companiesFilters.includeDomains}
+    accepts: [[title, company_domain], [company_domain], [title]]
+    in: {company_domain: body.companiesFilters.includeDomains, title: body.peopleFilters.jobTitleKeywords.anyOf}
     in_expr: {body.companiesFilters.includeDomains: "list(company_domain)",
+              body.peopleFilters.jobTitleKeywords.anyOf: "list(title)",
+              body.peopleFilters.countries: "list(country_code(country))",
               body.size: "at_most(limit, 100)"}
+    max: {limit: 10000}
+    test_identity: {company_domain: stripe.com, title: Chief}
     cost_units: "at_most(limit, 100)"
     out: {people: people, count: total, next_cursor: searchAfter}
     paging: {cursor: body.searchAfter}
-    row: {name: name, title: jobTitle, company_domain: domain, location: location, profile_url: linkedinUrl, summary: headline}
+    row: {name: name, title: jobTitle, company: company.name, company_domain: domain, location: location, profile_url: linkedinUrl, summary: headline}
 
   apollo.people.enrich:
     accepts: [[email], [linkedin_url], [full_name, domain]]
@@ -3116,7 +3125,7 @@ adapters:
     # `country` takes NAMES: live 2026-09-04, `country=Guatemala` → 84,145 rows, `country=GT` → 0
     # rows (a silent empty, not an error). The only full_name candidate that can honour the filter
     # — before this it was ignored and a GT search answered New York (voice-ai-outbound).
-    in_expr: {queryParams.perPage: limit, queryParams.country: "country_name(country)"}
+    in_expr: {queryParams.perPage: limit, queryParams.country: "country_name(country_code(country))"}
     const: {queryParams.page: "1", queryParams.enrich: "false"}
     out: {people: items, count: totalResults}
     miss: "items == []"
@@ -3130,29 +3139,43 @@ adapters:
     miss: "profiles == []"
     row: {name: basic_profile.name, title: basic_profile.current_title, company: "experience.employment_details.current[0].name", company_domain: "host(experience.employment_details.current[0].company_website)", location: basic_profile.location.full_location, profile_url: social_handles.professional_network_identifier.profile_url, summary: basic_profile.headline}
   descovo.people.search:
-    accepts: [[company_domain]]
+    accepts: [[title, company_domain], [company_domain], [title]]
     in:  {}
-    in_expr: {body.currentCompanies: "list(obj('domain', company_domain))", body.pageSize: limit}
+    # One `jobs` entry holds the company and the title, so both are of the same current job.
+    in_expr: {body.currentCompanies: "choose(title, null, list(obj('domain', company_domain)))",
+              body.searchParams.jobs.anyOf: "choose(title, list(obj('company', choose(company_domain, obj('identifier', 'domain', 'value', company_domain), null), 'jobTitle', obj('anyOf', list(title)), 'status', 'current')), null)",
+              body.searchParams.country3LetterCode.anyOf: "list(country_alpha3(country))", body.pageSize: limit}
+    in_read: {company_domain: "coalesce(body.searchParams.jobs.anyOf[0].company.value, body.currentCompanies[0].domain)",
+              title: "scalar(body.searchParams.jobs.anyOf[0].jobTitle.anyOf)",
+              country: "country_alpha2(body.searchParams.country3LetterCode.anyOf[0])"}
+    max: {limit: 1000}
     test_identity: {company_domain: stripe.com}
     out: {people: data.data, next_cursor: data.nextCursor}
     paging: {cursor: body.cursor}
-    row: {name: name, title: current_job.title, company: current_job.company_name, location: locality,
+    row: {name: name, title: current_job.title, title_since: current_job.start_date, company: current_job.company_name, location: locality,
           profile_url: url, summary: headline}
   fiber-ai.people.search:
-    accepts: [[company_domain]]
+    accepts: [[title, company_domain], [company_domain], [title]]
     in:  {}
-    in_expr: {body.currentCompanies: "list(obj('domain', company_domain))", body.pageSize: limit}
+    # One `jobs` entry holds the company and the title, so both are of the same current job.
+    in_expr: {body.searchParams.jobs.anyOf: "list(obj('company', choose(company_domain, obj('identifier', 'domain', 'value', company_domain), null), 'jobTitle', obj('anyOf', list(title)), 'status', 'current'))",
+              body.searchParams.country3LetterCode.anyOf: "list(country_alpha3(country))", body.pageSize: limit}
+    in_read: {company_domain: "coalesce(body.searchParams.jobs.anyOf[0].company.value, body.currentCompanies[0].domain)",
+              title: "scalar(body.searchParams.jobs.anyOf[0].jobTitle.anyOf)",
+              country: "country_alpha2(body.searchParams.country3LetterCode.anyOf[0])"}
     test_identity: {company_domain: stripe.com}
     out: {people: output.data, next_cursor: output.nextCursor}
     paging: {cursor: body.cursor}
     miss: "output.data == []"
-    row: {name: name, title: current_job.title, company: current_job.company_name, location: locality,
+    row: {name: name, title: current_job.title, title_since: current_job.start_date, company: current_job.company_name, location: "coalesce(locality, inferred_location.full_address)",
           profile_url: url, summary: headline}
   # hunter.x.multi-domain-search: not routed — free, but answers MASKED rows without names (a reveal teaser)
   # and ignores `limit` (live 2026-08-29: 100 unnamed rows for a 2-row ask); callable by id.
   leadmagic.x.role-finder:
     accepts: [[company_domain, title]]
     in:  {title: body.job_title, company_domain: body.company_domain}
+    in_expr: {body.job_title: "scalar(title)"}
+    single: [title]
     out: {people: "list(obj('name', name, 'profile_url', profile_url, 'first_name', first_name, 'last_name', last_name, 'company_name', company_name))", count: "len(list(name))"}
     miss: "name == null"
     row: {name: name, company: company_name, profile_url: profile_url}
@@ -3167,7 +3190,8 @@ adapters:
   findymail.search.employees:
     accepts: [[company_domain, title]]
     in:  {company_domain: body.website, title: body.job_titles}
-    in_expr: {body.job_titles: "list(title)", body.count: limit}
+    in_expr: {body.job_titles: "list(title)", body.count: "at_most(limit, 3)"}
+    cost_units: "at_most(limit, 3)"
     out: {people: ".", count: "len(.)"}
     miss: ". == []"
     row: {name: name, title: jobTitle, company: companyName, company_domain: "host(companyWebsite)", profile_url: linkedinUrl}
@@ -3182,6 +3206,8 @@ adapters:
           location: "place(contact_city, contact_state_code, contact_country_code)", profile_url: contact_linkedin_url,
           summary: contact_linkedin_headline}
   findymail.search.domain:
+    # Needs `roles`, which a company alone does not name; search.employees serves a title.
+    route: false
     accepts: [[company_domain]]
     in:  {company_domain: body.domain}
     out: {people: contacts, count: "len(contacts)"}
@@ -3260,6 +3286,7 @@ adapters:
   quickenrich.people.search.domain:
     accepts: [[title, company_domain], [company_domain]]
     in: {company_domain: queryParams.company_url, title: queryParams.title}
+    in_expr: {queryParams.title: "csv(title)"}
     # Fixed 20-row pages: title costs up to 20 credits; no title costs one credit per page.
     cost_units: "choose(title, 20, 1)"
     out: {people: data, count: "len(data)"}
@@ -3296,7 +3323,7 @@ adapters:
     in_expr:
       body.company_url: "obj('include', list(company_domain), 'exclude', choose(company_domain, [], null))"
       body.title: "obj('include', list(title), 'exclude', choose(title, [], null))"
-      body.country_code: "obj('include', list(upper(country)), 'exclude', choose(country, [], null))"
+      body.country_code: "obj('include', list(upper(country_code(country))), 'exclude', choose(country, [], null))"
       body.locality: "obj('include', list(location), 'exclude', choose(location, [], null))"
       body.per_page: limit
     out: {people: data, count: "len(data)", next_cursor: meta.next_cursor}
@@ -3448,7 +3475,7 @@ adapters:
   harvestapi.linkedin.leads.search:
     accepts: [[title]]
     in: {title: queryParams.currentJobTitles}
-    in_expr: {queryParams.locations: "coalesce(location, country_name(country))", queryParams.search: "csv(keywords)"}
+    in_expr: {queryParams.currentJobTitles: "csv(title)", queryParams.locations: "coalesce(location, country_name(country_code(country)))", queryParams.search: "csv(keywords)"}
     out: {people: elements, count: pagination.totalElements}
     miss: "coalesce(elements, []) == []"
     row: {name: "join(firstName, lastName)", title: "currentPositions[0].title", company: "currentPositions[0].companyName", location: location.linkedinText, profile_url: linkedinUrl, summary: summary}
@@ -4588,7 +4615,7 @@ adapters:
     accepts: [[title]]
     in: {title: body.people.job_title.include}
     in_expr: {body.people.job_title.include: "list(title)",
-              body.people.location.country_code: "list(country)",
+              body.people.location.country_code: "list(upper(country_code(country)))",
               body.max_results: "at_most(limit, 50)"}
     out: {people: results, count: total_results, next_cursor: cursor}
     paging: {cursor: body.cursor}
@@ -4659,7 +4686,7 @@ adapters:
     # country takes ISO alpha-2 codes. city holds city keywords only, comma-separated (OR): a
     # location in one part goes there; one in several parts ("London, United Kingdom", "Oregon,
     # United States") has no faithful field, so it is reported ignored rather than cut to a city.
-    in_expr: {queryParams.limit: limit, queryParams.country: "upper(country_code(country))",
+    in_expr: {queryParams.title: "csv(title)", queryParams.limit: limit, queryParams.country: "upper(country_code(country))",
               queryParams.city: "one_place(location)"}
     out: {people: data, count: meta.total, next_cursor: meta.nextCursor}
     paging: {cursor: queryParams.cursor}

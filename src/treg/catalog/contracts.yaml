@@ -427,13 +427,13 @@ contracts:
     identity:
       - {q: string}
       - {company_domain: string}
-      - {title: string, company_domain: string}
-      - {title: string}
+      - {title: {type: [string, array], items: {type: string}}, company_domain: string}
+      - {title: {type: [string, array], items: {type: string}}}
       - {full_name: string}
     identity_notes:
       q: "describe the people in words, as a profile would: role, seniority, industry, place, audience ('B2B sales coaches on Instagram with a mostly US audience'). A semantic search over profiles answers it, so creators and influencers too, not only employees. For a niche's best-known creators, also find list articles with treg.web.search"
       company_domain: "the employer's website domain ('stripe.com'): everyone treg's providers list there; with q, the people q describes there (q 'executives')"
-      title: "a job title ('Head of Tax'); with company_domain, that role at that company"
+      title: "a job title ('Head of Tax'), or a list of them, any of which matches; with company_domain, that role at that company"
       full_name: "one person's name, to find their profile"
     filters:
       country: {type: string, default: null, note: "ISO country code, where the provider supports it", analytics: value}
@@ -441,14 +441,14 @@ contracts:
       limit: {type: integer, default: 10, min: 1, note: "rows to return — THE price dial: most providers bill per row. For a list you will check against a brief, ask for more than you will keep (25 to keep 15): some rows will not fit it. With a free-text q a short answer goes on to the next provider until the rows reach limit"}
       keywords: {type: array, items: {type: string}, default: null, note: "skills, topics or domain terms the person must match ('microservices', 'match analysis') — the SUBSTANCE of most briefs; a provider with no keyword field answers a looser question and ranks below one that has it"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
-    # A company-blind provider (lusha, wiza: title only) returns the same strangers for every domain.
+    # A company-blind provider (wiza: title only) returns the same strangers for every domain.
     # A child that cannot send one of these answers a different question. A `q` counts only when the
     # child's matched variant carries it or `title` (carried_by): crawl4ai answers
     # {company_domain, q} by company alone and is dropped; icypeas answers {q, title}.
     scoping: [company_domain, title, full_name, q]
     carried_by: {q: [title]}
     # exa and parallel take only {q}: a sentence from the caller's fields lets them answer the rest.
-    stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country))"}
+    stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country_code(country)))"}
     stand_in_carries: {q: [full_name, title, company_domain, location, country]}
     output:
       people: {type: array, items: {type: object}, required: true, note: "one row per person, in the row shape below; the provider's own rows are in raw"}

@@ -415,6 +415,7 @@ def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
     ({"company_domain": "stripe.com", "title": "Head of Tax", "country": "ie"}, "Head of Tax at stripe.com in Ireland"),
     ({"title": "CTO", "location": "Cambridge", "country": "us"}, "CTO in Cambridge, United States"),
     ({"company_domain": ["stripe.com"], "title": "CTO"}, "CTO"),
+    ({"company_domain": "stripe.com", "title": ["CTO", "CIO"]}, "CTO or CIO at stripe.com"),
 ])
 def test_the_people_search_stand_in_says_who_at_which_company_where(sent, text):
     """The stand-in `q` is a sentence a profile search reads: who, at the company, in the place."""
@@ -673,6 +674,8 @@ def test_rows_rank_holders_of_the_asked_role_now_ahead_of_past_holders():
     out = c.rank_rows({cfg["asked"]: "Developer Evangelists"}, [left, retired, other, now])
     assert [r["name"] for r in out] == ["A", "C", "B", "D"], "now, then unknown, then past, provider order within"
     assert out[0][cfg["flag"]] == "current" and out[2][cfg["flag"]] == "past" and cfg["flag"] not in out[1]
+    for titles in (["Developer Evangelist"], ["CTO", "Developer Evangelist"]):
+        assert c.rank_rows({cfg["asked"]: titles}, [left, retired, other, now]) == out, "any asked title counts"
     held_then_left = {"name": "E", cfg["now"]: "Developer Evangelist", cfg["ended"]: "2025-12"}
     assert c.rank_rows({cfg["asked"]: "developer evangelist"}, [held_then_left])[0][cfg["flag"]] == "past"
     rows = [left, now]
@@ -2403,7 +2406,7 @@ def test_main_role_is_the_current_position_the_headline_names(headline, company)
 
 @pytest.mark.parametrize("written, code", [
     ("us", "US"), ("United Kingdom", "GB"), ("Turkey", "TR"), ("The Netherlands", "NL"), ("U.K.", "GB"),
-    ("Reunion", "RE"), ("Hong Kong S.A.R.", "HK"), ("Myanmar (Burma)", "MM"), ("Côte d’Ivoire", "CI"),
+    ("Reunion", "RE"), ("DEU", "DE"), ("Hong Kong S.A.R.", "HK"), ("Myanmar (Burma)", "MM"), ("Côte d’Ivoire", "CI"),
     ("California", None), ("EMEA", None), ("", None), (None, None), (["US"], None)])
 def test_country_alpha2_reads_a_providers_country_field(written, code):
     """A company answer's country comes out as one code however the provider spells it, and a
@@ -2417,6 +2420,13 @@ def test_country_code_turns_a_name_or_code_into_the_iso_code(country, sent):
     """A provider that takes only a two-letter code answers 400 to a country name; a value that names
     no country passes through so the provider still says why."""
     assert P.evaluate("country_code(country)", {"country": country}) == sent
+
+
+@pytest.mark.parametrize("country, sent", [
+    ("United Kingdom", "GBR"), ("de", "DEU"), ("uk", "GBR"), ("UNITED STATES", "USA"), ("Narnia", "Narnia"), (None, None),
+    ("Czechia", "CZE"), ("Turkey", "TUR"), ("USA", "USA")])
+def test_country_alpha3_turns_a_name_or_code_into_the_three_letter_code(country, sent):
+    assert P.evaluate("country_alpha3(country)", {"country": country}) == sent
 
 
 @pytest.mark.parametrize("status, error", [
@@ -3844,27 +3854,52 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
     """`people.search` declares `scoping: [company_domain]`. A title-only provider asked for
     `{company_domain, title}` answers with the same strangers for every company and bills them as
     a hit, so it leaves the plan instead of ranking last — and still serves a title-only search."""
-    for p in ("LUSHA", "COMPANYENRICH"):
+    for p in ("BLITZAPI", "COMPANYENRICH"):
         monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "lusha,companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "blitzapi,companyenrich")
     get_settings.cache_clear()
     cat = catalog_store.load()
     for eid in cat.by_id["treg.people.search"]["routed_children"]:
-        if eid not in ("lusha.people.search", "companyenrich.people.search"):
+        if eid not in ("blitzapi.people.search", "companyenrich.people.search"):
             monkeypatch.delitem(cat.adapters, eid, raising=False)
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "lusha": [(200, {"results": [{"name": "Some CEO"}], "pagination": {"total": 1}})],
+        "blitz-api": [(200, {"results": [{"full_name": "Some CEO"}]})],
         "companyenrich": [(200, {"items": []})]}, seen))
     r = await clients.post("/call/treg.people.search", json={"company_domain": "example.com", "title": "CEO"})
     assert [s[0] for s in seen] == ["companyenrich"], seen
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "miss", r.text
-    assert any(d["endpoint_id"] == "lusha.people.search" and "company_domain" in d["why"]
+    assert any(d["endpoint_id"] == "blitzapi.people.search" and "company_domain" in d["why"]
                for d in r.json()["_treg"]["dropped"]), r.json()["_treg"]
     seen.clear()
     r = await clients.post("/call/treg.people.search", json={"title": "CEO"})
-    assert [s[0] for s in seen] == ["lusha"] and r.json()["_treg"]["served_by"] == "lusha.people.search", r.text
+    assert [s[0] for s in seen] == ["blitz-api"] and r.json()["_treg"]["served_by"] == "blitzapi.people.search", r.text
     get_settings.cache_clear()
+
+
+async def test_people_search_takes_a_list_of_titles(clients: AsyncClient, platform_on, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LUSHA", "PLATFORM-LUSHA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "lusha")
+    monkeypatch.setenv("TREG_PARAM_CHECK", "refuse")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "lusha": [(200, {"results": [{"firstName": "Ann"}], "pagination": {"total": 1}})]}, seen))
+    r = await clients.post("/call/treg.people.search", json={"title": ["CEO", "CTO"], "country": "USA"})
+    assert r.status_code == 200, r.text
+    assert seen[0][3]["filters"]["contacts"]["include"] == {
+        "jobTitles": ["CEO", "CTO"], "locations": [{"country": "United States"}]}
+    get_settings.cache_clear()
+
+
+def test_a_provider_of_one_title_is_not_asked_for_several():
+    from treg.domain.catalog.routing.contracts import adapter_accepts
+    cat = catalog_store.load()
+    ad = cat.adapters["leadmagic.x.role-finder"]
+    ident = lambda title: canonical_identity(cat.contracts["people.search"], {"title": title, "company_domain": "acme.com"})[0]  # noqa: E731
+    assert adapter_accepts(ad, ident(["CEO", "CTO"])) is None
+    for one in ("CEO", ["CEO"]):
+        assert ad.to_upstream(ident(one), adapter_accepts(ad, ident(one)))[1]["job_title"] == "CEO"
 
 
 def _example(eid: str) -> dict:

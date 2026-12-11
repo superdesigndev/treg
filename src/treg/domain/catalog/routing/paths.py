@@ -119,9 +119,11 @@ def people_text(full_name: Any, title: Any, company_domain: Any, location: Any, 
     stripe.com in Dublin, Ireland": who (the name, the title, both, or "people" when only the
     company is known), at the company, in the place, as a profile search reads a brief. The country
     follows the location unless the location already says it. A title listing several roles stays
-    as written. None when it names no person, role or company; a part not a string is left out."""
+    as written; a list of titles reads "CTO or CIO". None when it names no person, role or company; a part not a string is left out."""
     said = lambda v: v.strip() if isinstance(v, str) and v.strip() else None  # noqa: E731
-    name, role, domain = said(full_name), said(title), said(company_domain)
+    roles = [title] if isinstance(title, str) else title if isinstance(title, list) else []
+    role = " or ".join(r for r in map(said, roles) if r)
+    name, domain = said(full_name), said(company_domain)
     if not (name or role or domain):
         return None
     text = ", ".join(w for w in (name, role) if w) or "people"
@@ -438,7 +440,7 @@ _TABLES: dict[str, dict[str, str]] = {}
 
 def _table(name: str) -> dict[str, str]:
     """An ISO 3166 table keyed by lowercase alpha-2 code, generated from pycountry: `countries.json`
-    (common names), `country_numeric.json` (the numeric code)."""
+    (common names), `country_numeric.json` (the numeric code), `country_alpha3.json`."""
     if name not in _TABLES:
         from pathlib import Path
         _TABLES[name] = json.loads((Path(__file__).resolve().parents[3] / "catalog" / name).read_text())
@@ -514,7 +516,8 @@ def country_alpha2(v: Any) -> str | None:
     names = _table("countries.json")
     if not _COUNTRY_NAMES:
         _COUNTRY_NAMES.update({_fold(name): code for code, name in names.items()})
-    code = _COUNTRY_ALIASES.get(key) or (key if key in names else _COUNTRY_NAMES.get(key))
+    code = _COUNTRY_ALIASES.get(key) or (key if key in names else _COUNTRY_NAMES.get(key)) or next(
+        (alpha2 for alpha2, alpha3 in _table("country_alpha3.json").items() if alpha3.lower() == key), None)
     return code.upper() if code else None
 
 
@@ -526,7 +529,15 @@ def country_names() -> frozenset[str]:
 def country_code(v: Any) -> Any:
     """`country_code('United Kingdom')` → 'gb': the ISO 3166 alpha-2 code, lowercase, for providers that
     take only a code. A value that names no ISO country passes through, so the provider still says why."""
-    return _country_code(v) or v
+    code = country_alpha2(v)
+    return code.lower() if code else v
+
+
+def country_alpha3(v: Any) -> Any:
+    """`country_alpha3('uk')` → 'GBR': the ISO 3166 alpha-3 code, for providers that take only that. A
+    value that names no ISO country passes through, so the provider still says why."""
+    code = country_alpha2(v)
+    return _table("country_alpha3.json")[code.lower()] if code else v
 
 
 def country_name(v: Any) -> str | None:
@@ -1091,7 +1102,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
-              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2,
+              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "past_titles": past_titles}
