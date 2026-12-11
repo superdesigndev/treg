@@ -3,11 +3,13 @@ source:
   docs: https://gambit.cto-legends.com/docs
   openapi: https://gambit.cto-legends.com/openapi.json
   curated: '2026-12-11'
-# UNVERIFIED: curated by the provider from the live OpenAPI spec and the public rate card on
-# 2026-12-11; no row has been called through catalog_verify yet (a verification key can be issued
-# on request). Prices come from the machine-readable rate card at GET /v1/pricing (public, no key,
-# version 2026-12-05). Every paid response carries an exact billing envelope (billing.charged_usd),
-# failed grid points are charged $0, and a request can cap its spend with max_cost_usd.
+# Verified live 2026-12-11 with catalog_verify.py on a funded standard-tier key (every row PASS).
+# Prices come from the machine-readable rate card at GET /v1/pricing (public, no key, version
+# 2026-12-05), and each observed charge matched it to the micro-dollar. Every paid response carries
+# an exact billing envelope (billing.charged_usd); failed grid points are charged $0; a request can
+# cap its spend with max_cost_usd. Misses: a rank check where the business is absent is a delivered
+# answer (rank_status not_found) and is billed; keyword volume with no data is a 422 billed $0;
+# validation errors (422) and auth errors (401) never bill.
 pricing_url: https://gambit.cto-legends.com/pricing
 limits: "Prepaid USD wallet, no subscription, credits never expire. Paid calls above $0.25 need max_cost_usd set at or above the quote. Standard scans queue (about 5 minutes); fast scans of 25 points or fewer usually answer inline."
 
@@ -38,6 +40,8 @@ endpoints:
     test_request: {queryParams: {center_lat: 40.7484, center_lng: -73.9857, shape: square, grid_size: 3, radius_km: 1}}
     price: {value: '0', currency: USD, unit: call, note: "Free."}
     settle: null
+    verified: '2026-12-11'
+    example_response: examples/legendsgambit.google.maps.grid_points.json
     docs_url: https://gambit.cto-legends.com/docs
 
   - id: legendsgambit.google.maps.rank
@@ -49,7 +53,7 @@ endpoints:
     method: POST
     path: /v1/geogrid/rank
     name: Google Maps rank of a business at a point (Legends Gambit)
-    summary: Get a business's Google Maps rank for a keyword at one coordinate, with the competitors seen there.
+    summary: Get a business's Google Maps rank for a keyword at one coordinate, with how many competitors rank above it.
     input:
       body:
         business_name: {type: string, required: true, example: "Katz's Delicatessen"}
@@ -61,7 +65,9 @@ endpoints:
         target_address: {type: string, required: false, note: "Street address, to tell same-name locations apart."}
         max_cost_usd: {type: number, required: false, note: "Spend cap for this call."}
     test_request: {body: {business_name: "Katz's Delicatessen", keyword: deli, lat: 40.722233, lng: -73.987429}}
-    price: {value: '0.0045', currency: USD, unit: call, note: "One rank check. Charged only when delivered."}
+    price: {value: '0.0045', currency: USD, unit: call, note: "One rank check. A business that is absent at the point is a delivered answer (rank_status not_found) and is billed; a failed check is $0."}
+    verified: '2026-12-11'
+    example_response: examples/legendsgambit.google.maps.rank.json
     docs_url: https://gambit.cto-legends.com/docs
 
   - id: legendsgambit.google.maps.rank_grid
@@ -126,6 +132,11 @@ endpoints:
       unit: call
       display: {unit: grid point, value: '0.0025'}
       note: "$0.0025 per point standard, $0.0045 per point fast (grid_size squared points). Failed points are $0."
+    # The 202 submission carries a hold (billing.settled false, charged_usd 0); the final charge is
+    # on the job, so the row settles at the table price rather than the submission's figure.
+    settle: null
+    verified: '2026-12-11'
+    example_response: examples/legendsgambit.google.maps.rank_grid.json
     docs_url: https://gambit.cto-legends.com/docs
 
   - id: legendsgambit.google.maps.rank_grid.hex
@@ -189,6 +200,10 @@ endpoints:
       unit: call
       display: {unit: grid point, value: '0.0025'}
       note: "$0.0025 per point standard, $0.0045 per point fast. Failed points are $0."
+    # Same as the square row: the submission is a hold, the job carries the final charge.
+    settle: null
+    verified: '2026-12-11'
+    example_response: examples/legendsgambit.google.maps.rank_grid.hex.json
     docs_url: https://gambit.cto-legends.com/docs
 
   - id: legendsgambit.google.keywords.volume
@@ -209,7 +224,9 @@ endpoints:
         fresh: {type: boolean, required: false, note: "Skip the cache; cached answers cost $0.02."}
         max_cost_usd: {type: number, required: false}
     test_request: {body: {keywords: [deli near me], location_name: United States, language_name: English}}
-    price: {value: '0.05', currency: USD, unit: call, note: "$0.05 per batch of up to 25 keywords, $0.02 when served from cache."}
+    price: {value: '0.05', currency: USD, unit: call, note: "$0.05 per batch of up to 25 keywords, $0.02 when served from cache. A batch with no demand data answers 422 keyword_demand_no_data and is billed $0."}
+    verified: '2026-12-11'
+    example_response: examples/legendsgambit.google.keywords.volume.json
     docs_url: https://gambit.cto-legends.com/docs
 
   - id: legendsgambit.jobs.get
@@ -227,10 +244,13 @@ endpoints:
       requires: {kind: job, param: job_id}
     input:
       pathParams:
-        job_id: {type: string, required: true, note: "The id a scan answered."}
+        job_id: {type: string, required: true, note: "The id a scan answered. A job is readable only by the account that created it.", example: "54ba5f18-1ae2-41a7-bdf7-5b06c3f498e8"}
+    test_request: {pathParams: {job_id: "54ba5f18-1ae2-41a7-bdf7-5b06c3f498e8"}}
     price: {value: '0', currency: USD, unit: call, note: "Free."}
     provenance: null
     settle: null
+    verified: '2026-12-11'
+    example_response: examples/legendsgambit.jobs.get.json
     docs_url: https://gambit.cto-legends.com/docs
 
   - id: legendsgambit.account.usage
@@ -244,8 +264,10 @@ endpoints:
     path: /v1/account
     name: Legends Gambit wallet balance
     summary: Check the account's wallet balance and approval threshold.
-    test_request: {}
+    test_request: {queryParams: {}}
     price: {value: '0', currency: USD, unit: call, note: "Free."}
     provenance: null
     settle: null
+    verified: '2026-12-11'
+    example_response: examples/legendsgambit.account.usage.json
     docs_url: https://gambit.cto-legends.com/docs

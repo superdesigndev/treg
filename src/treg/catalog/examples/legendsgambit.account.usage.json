@@ -1,0 +1,41 @@
+{
+  "object": "account",
+  "account_id": "acct_xxxxxxxxxxxxxxxx",
+  "email_masked": "t*******************@qa.invalid",
+  "tier": "standard",
+  "status": "active",
+  "livemode": true,
+  "key": {
+    "prefix": "rc_live_xxxxxx",
+    "label": "treg-catalog-verify",
+    "scopes": [
+      "read",
+      "execute"
+    ],
+    "created_at": "2026-12-11T20:40:16.974061Z",
+    "last_used_at": "2026-12-11T20:42:53.438057Z"
+  },
+  "balance": {
+    "currency": "USD",
+    "available_micros": 4711500,
+    "available_usd": 4.7115,
+    "held_micros": 72000,
+    "held_usd": 0.072
+  },
+  "limits": {
+    "auto_approve_max_usd": 0.25,
+    "daily_spend_cap_usd": null,
+    "monthly_spend_cap_usd": null,
+    "rate_limit_per_minute": 120,
+    "max_concurrent_async_jobs": 3,
+    "max_concurrent_scans": 20
+  },
+  "auto_topup": {
+    "enabled": false
+  },
+  "links": {
+    "wallet": "https://gambit.cto-legends.com/wallet",
+    "pricing": "/v1/pricing",
+    "docs": "/docs"
+  }
+}
