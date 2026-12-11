@@ -183,8 +183,11 @@ adapters:
   airscale.people.email.find:
     # No `verified`: Airscale labels wrong addresses email_status "valid" too, so the label is not
     # a mailbox check.
-    accepts: [[linkedin_url, first_name, last_name, domain], [linkedin_url], [first_name, last_name, domain]]
+    accepts: [[linkedin_url], [first_name, last_name, domain]]
     in:  {linkedin_url: body.linkedin_profile_url, first_name: body.first_name, last_name: body.last_name, domain: body.domain}
+    in_expr: {body.first_name: "choose(domain, choose(last_name, first_name, null), null)",
+              body.last_name: "choose(domain, choose(first_name, last_name, null), null)",
+              body.domain: "choose(first_name, choose(last_name, domain, null), null)"}
     out: {email: email}
   fiber-ai.people.contacts.reveal:
     accepts: [[linkedin_url]]
