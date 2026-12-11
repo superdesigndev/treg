@@ -1175,7 +1175,8 @@ hands back the nested call's own), so the archived answer can be read later by e
   times per child, so a page past 20,000 characters of text, 256,000 characters in all or 50,000
   values is left unjudged without being read further; on a list of pages it holds only when the
   list is non-empty and every item is a wall (within the same total budget), and `pages_miss`
-  combines per-item emptiness, optional `lost_path` redirects, and `wall_page` across a batch so a
+  combines per-item emptiness (treating whitespace-only strings and lists of blank strings as empty
+  within the shared scan budget), optional `lost_path` redirects, and `wall_page` across a batch so a
   multi-URL response stays eligible for the archive whenever at least one page is usable. The contract rule does not change a child's
   charge; an adapter's own `miss` calling `wall_page` or `pages_miss` on the same page object or
   list counts a wall against measured reliability, keeps it out of the archive as found, and stays

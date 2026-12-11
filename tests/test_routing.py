@@ -2708,6 +2708,92 @@ def test_pages_miss_marks_batches_empty_only_when_every_page_is_unusable(expr, i
     assert P.evaluate(expr, doc) is expected
 
 
+def test_pages_miss_treats_whitespace_and_empty_string_lists_as_empty():
+    import time
+
+    url = "https://docs.example/a"
+    assert P.pages_miss([{"url": url, "title": "Title", "text": "  \n\t  "}], "text") is True
+    assert P.pages_miss([{"url": url, "text": "   "}], "text") is True
+    assert P.pages_miss([{"url": url, "title": "Title", "highlights": ["", "   ", None]}], "text", "highlights") is True
+    assert P.pages_miss([{"url": url, "highlights": [""]}], "text", "highlights") is True
+    assert P.pages_miss([{"url": url, "highlights": ["", "HNSW is a graph index."]}], "text", "highlights") is False
+
+    started = time.perf_counter()
+    assert P.pages_miss([{"url": url, "text": " " * 300_000}], "text") is False
+    assert P.pages_miss([{"url": url, "text": "", "highlights": [""] * 60_000}], "text", "highlights") is False
+    assert P.pages_miss([{"url": url, "text": "", "highlights": [" " * 300_000]}], "text", "highlights") is False
+    assert time.perf_counter() - started < 0.5
+
+
+def test_exa_contents_accepts_highlights_and_summary_and_keeps_wall_and_billing_semantics():
+    from treg.application.call import settle as call_settle
+    from treg.application.call.resolve import QueryValues
+    from treg.application.replay.engine import platform_call
+    from treg.domain.catalog import results as catalog_results
+
+    cat = catalog_store.load()
+    ep, adapter = cat.by_id["exa.web.contents.get"], cat.adapters["exa.web.contents.get"]
+    contract = cat.contracts["web.extract"]
+    url = "https://en.wikipedia.org/wiki/Hierarchical_navigable_small_world"
+    wall_text = "Checking your browser before accessing shop.example. Please verify you are human."
+
+    highlights_doc = {
+        "results": [{"id": url, "url": url, "title": "HNSW",
+                     "highlights": ["HNSW is an approximate nearest neighbor graph."]}],
+        "costDollars": {"total": 0.001},
+    }
+    summary_doc = {
+        "results": [{"id": url, "url": url, "title": "HNSW",
+                     "summary": "An overview of hierarchical navigable small world graphs."}],
+        "costDollars": {"total": 0.002},
+    }
+    failed_doc = {
+        "results": [],
+        "statuses": [{"id": url, "status": "error", "error": {"tag": "CRAWL_NOT_FOUND"}}],
+        "costDollars": {"total": 0},
+    }
+    title_only_empty = {
+        "results": [{"id": url, "url": url, "title": "Title Only", "text": "", "highlights": []}],
+    }
+    wall_highlights = {"results": [{"id": url, "url": url, "highlights": [wall_text]}], "costDollars": {"total": 0.001}}
+    wall_summary = {"results": [{"id": url, "url": url, "summary": wall_text}], "costDollars": {"total": 0.001}}
+
+    assert not adapter.is_miss(highlights_doc)
+    assert catalog_results.classify("exa.web.contents.get", 200, json.dumps(highlights_doc).encode()) == (
+        catalog_results.Result("found", "adapter_hit")
+    )
+    assert not adapter.is_miss(summary_doc)
+    assert catalog_results.classify("exa.web.contents.get", 200, json.dumps(summary_doc).encode()) == (
+        catalog_results.Result("found", "adapter_hit")
+    )
+    assert catalog_results.classify("exa.web.contents.get", 200, json.dumps(failed_doc).encode()) == (
+        catalog_results.Result("empty", "adapter_miss")
+    )
+    assert adapter.is_miss(title_only_empty)
+    assert adapter.is_miss(wall_highlights)
+    assert adapter.is_miss(wall_summary)
+
+    ident = {"url": url}
+    routed_wall = call_route.child_outcome(
+        ep, contract, adapter, 200,
+        json.dumps({"results": [{"id": url, "url": url, "title": "t", "text": wall_text}]}).encode(),
+        tier="platform", identity=ident,
+    )
+    assert routed_wall.kind == "miss" and set(routed_wall.why) == {"adapter_miss", "question_miss"}
+    routed_empty = call_route.child_outcome(
+        ep, contract, adapter, 200,
+        json.dumps({"results": [{"id": url, "url": url, "title": "t", "text": ""}]}).encode(),
+        tier="platform", identity=ident,
+    )
+    assert routed_empty.kind == "miss" and routed_empty.why == ("adapter_miss",)
+
+    mk = platform_call(ep, QueryValues(()), json.dumps({"urls": [url], "summary": {"query": "overview"}}).encode(),
+                       set(), routed_child=False)
+    assert call_settle.decide_settle(mk, 200, json.dumps(summary_doc).encode()).actual_micro == 2000
+    assert call_settle.decide_settle(mk, 200, json.dumps(wall_summary).encode()).actual_micro == 1000
+    assert call_settle.decide_settle(mk, 200, json.dumps(failed_doc).encode()).actual_micro == 0
+
+
 def test_wall_page_on_a_list_requires_every_item_to_be_a_wall():
     wall = {"url": "https://shop.example/p/251",
             "text": "Checking your browser before accessing shop.example. Please verify you are human."}
