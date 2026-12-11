@@ -170,6 +170,11 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   `accept_invite` joins them to the invited team only.
 - `find_or_create_user` reports ids it actually inserted, so `signup_completed` fires only for new
   accounts and only after the door's commit.
+- **Plain addresses only at email start.** The signup credit is shared per inbox, and `promo_inbox`
+  folds only `+tag` and Gmail dots. A quoted local part (`"ab cd"@gmail.com`) is valid mail syntax
+  that reaches the same mailbox under a key the fold never sees, so each spelling would take its own
+  credit. `start_email_login` accepts only a dot-atom local part at hostname labels
+  (`is_plain_address`) and refuses anything else with 400 before a code is sent.
 - **Email-domain blocklist.** `TREG_BLOCKED_EMAIL_DOMAINS` is the only list (unset blocks nothing) so a
   new domain is a config edit, not a deploy. Rules, each because the obvious version is wrong: match
   the domain only, never the address; walk parent domains by whole labels, never the bare TLD, or

@@ -60,6 +60,7 @@ class EmailVerifyIn(BaseModel):
 
 
 _EMAIL_HTTP_ERRORS = {
+    "invalid_email": (400, "Use a plain email address, like name@example.com."),
     "demo_address": (400, "that's a demo address — pick a real email"),
     "machine_identity": (403, "this address cannot be used to sign in"),
     # Same words as machine_identity on purpose: the caller learns neither that a list exists nor
