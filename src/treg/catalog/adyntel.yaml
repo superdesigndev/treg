@@ -35,18 +35,11 @@ endpoints:
       note: "Provide company_domain or facebook_url. Automatic all-page scraping and webhooks are not exposed on the shared key."
     test_request: {body: {company_domain: nike.com, country_code: US}}
     example_response: examples/adyntel.meta-ads.library.advertiser.json
-    miss: {status: 204, means: "No matching ads were returned."}
-    cost: &one_credit
-      type: per_success
-      value: 1
-      currency: credit
-      per: 1
-      unit: page
-      source: observed
-      source_url: https://www.adyntel.com/facebook-ads-scraper
-      checked: '2026-09-22'
-      confidence: verified
-      note: "One credit for a page with results; HTTP 204 misses are free."
+    price: {value: '1', currency: credit, per: 1, unit: page, note: "One credit for a page with results; HTTP 204 misses are free."}
+    provenance: {source: observed, source_url: 'https://www.adyntel.com/facebook-ads-scraper', checked: '2026-09-22', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    note: "A 204 answer means no matching ads were returned."
     verified: '2026-09-22'
     added: '2026-09-23'
     docs_url: https://docs.adyntel.com/ad-libraries/meta
@@ -68,10 +61,11 @@ endpoints:
         continuation_token: {type: string, required: false}
     test_request: {body: {keyword: webinar, country_code: US}}
     example_response: examples/adyntel.meta-ads.library.search.json
-    miss: {status: 204, means: "No matching ads were returned."}
-    cost:
-      <<: *one_credit
-      source_url: https://docs.adyntel.com/ad-libraries/meta-ad-search
+    price: {value: '1', currency: credit, per: 1, unit: page, note: "One credit for a page with results; HTTP 204 misses are free."}
+    provenance: {source: observed, source_url: 'https://docs.adyntel.com/ad-libraries/meta-ad-search', checked: '2026-09-22', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    note: "A 204 answer means no matching ads were returned."
     verified: '2026-09-22'
     added: '2026-09-23'
     docs_url: https://docs.adyntel.com/openapi-docs/existing-endpoints
@@ -96,11 +90,16 @@ endpoints:
       note: "Provide company_domain or linkedin_page_id. Batch arrays, automatic all-page scraping and webhooks are not exposed on the shared key."
     test_request: {body: {company_domain: hubspot.com}}
     example_response: examples/adyntel.linkedin.search.ads.company.json
-    miss: {status: 204, means: "No matching ads were returned."}
-    cost:
-      <<: *one_credit
-      source_url: https://docs.adyntel.com/ad-libraries/linkedin
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: page
       note: "One credit for a page that returns ads; an empty ads list (HTTP 200, total_ads 0) and HTTP 204 are free."
+    provenance: {source: observed, source_url: 'https://docs.adyntel.com/ad-libraries/linkedin', checked: '2026-09-22', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.ads, op: absent}, {path: response.ads, op: empty}]}}
+    note: "A 204 answer means no matching ads were returned."
     verified: '2026-09-22'
     added: '2026-09-23'
     docs_url: https://docs.adyntel.com/ad-libraries/linkedin
@@ -123,11 +122,16 @@ endpoints:
         continuation_token: {type: string, required: false}
     test_request: {body: {keyword: webinar, country: US}}
     example_response: examples/adyntel.linkedin.search.ads.keyword.json
-    miss: {status: 204, means: "No matching ads were returned."}
-    cost:
-      <<: *one_credit
-      source_url: https://docs.adyntel.com/openapi-docs/existing-endpoints
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: page
       note: "One credit for a page that returns ads; an empty ads list (HTTP 200, total_ads 0) and HTTP 204 are free."
+    provenance: {source: observed, source_url: 'https://docs.adyntel.com/openapi-docs/existing-endpoints', checked: '2026-09-22', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.ads, op: absent}, {path: response.ads, op: empty}]}}
+    note: "A 204 answer means no matching ads were returned."
     verified: '2026-09-22'
     added: '2026-09-23'
     docs_url: https://docs.adyntel.com/openapi-docs/existing-endpoints
@@ -150,13 +154,20 @@ endpoints:
         extract_text: {type: boolean, required: false, default: false, note: "Adds one credit when true."}
     test_request: {body: {company_domain: tesla.com}}
     example_response: examples/adyntel.google.ads.transparency.json
-    miss: {status: 204, means: "No matching ads were returned."}
-    cost:
-      <<: *one_credit
-      settle: modifiers
-      modifiers:
-        extract_text: {location: body, when: truthy, add_credits: 1}
+    price:
+      table:
+        - {when: [{path: body.extract_text, op: equals, value: true}], value: '2'}
+        - {when: [{path: body.extract_text, op: equals, value: false}], value: '1'}
+      fallback: {value: '2', note: "extract_text adds one credit, so two credits is the most a page costs."}
+      currency: credit
+      per: 1
+      unit: page
+      display: {value: '1', unit: success}
       note: "One credit for a page that returns ads; an empty ads list (HTTP 200, total_ad_count 0) and HTTP 204 are free. extract_text=true costs one extra credit when ads are returned."
+    provenance: {source: observed, source_url: 'https://www.adyntel.com/facebook-ads-scraper', checked: '2026-09-22', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.ads, op: absent}, {path: response.ads, op: empty}]}}
+    note: "A 204 answer means no matching ads were returned."
     verified: '2026-09-22'
     added: '2026-09-23'
     docs_url: https://docs.adyntel.com/ad-libraries/google
@@ -177,13 +188,18 @@ endpoints:
         influencer_ads: {type: boolean, required: false, default: false, note: "Adds one credit when true."}
     test_request: {body: {company_domain: gymshark.com}}
     example_response: examples/adyntel.tiktok-ads.library.search.company.json
-    miss: {status: 204, means: "No matching ads were returned."}
-    cost:
-      <<: *one_credit
-      settle: modifiers
-      modifiers:
-        influencer_ads: {location: body, when: truthy, add_credits: 1}
+    price:
+      table:
+        - {when: [{path: body.influencer_ads, op: equals, value: true}], value: '2'}
+        - {when: [{path: body.influencer_ads, op: equals, value: false}], value: '1'}
+      fallback: {value: '2', note: "influencer_ads adds one credit, so two credits is the most a call costs."}
+      currency: credit
+      per: 1
+      unit: page
+      display: {value: '1', unit: success}
       note: "One credit for brand ads; influencer_ads=true costs one extra credit. HTTP 204 misses are free."
+    provenance: {source: observed, source_url: 'https://www.adyntel.com/facebook-ads-scraper', checked: '2026-09-22', confidence: verified}
+    note: "A 204 answer means no matching ads were returned."
     verified: '2026-09-22'
     added: '2026-09-23'
     docs_url: https://www.adyntel.com/tiktok-ads-scraper/
@@ -205,12 +221,9 @@ endpoints:
         limit: {type: integer, required: false, default: 1, min: 1, max: 1}
     test_request: {body: {company_domain: tesla.com, language: English, limit: 1}}
     example_response: examples/adyntel.google.domain.keywords.overview.json
-    miss: {status: 204, means: "No matching domain keyword data was returned."}
-    cost:
-      <<: *one_credit
-      value: 2
-      unit: call
-      note: "A successful live call used two credits."
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "A successful live call used two credits."}
+    provenance: {source: observed, source_url: 'https://www.adyntel.com/facebook-ads-scraper', checked: '2026-09-22', confidence: verified}
+    note: "A 204 answer means no matching domain keyword data was returned."
     verified: '2026-09-22'
     added: '2026-09-23'
     docs_url: https://docs.adyntel.com/ad-libraries/paid-vs-organic-keywords

@@ -5,8 +5,11 @@ source:
   curated: 2026-08-15
 # TRIAL POOL + own-key: treg holds the free Starter key; Tiingo's individual plans are internal personal use
 # and even the $50/mo commercial tier is internal-only — redistribution is a sales bundle.
-# No fx rate -> usd null -> platform_eligible FALSE.
+# fx.yaml prices the free key as a $0 trial pool (kind: treg_trial).
 pricing_url: https://www.tiingo.com/about/pricing
+defaults:
+  bill: {miss: charged, error: charged}
+  provenance: {source: docs, source_url: 'https://www.tiingo.com/about/pricing', checked: '2026-08-15', confidence: documented}
 endpoints:
   - id: tiingo.daily.meta
     domain: stocks
@@ -21,7 +24,12 @@ endpoints:
       queryParams:
         ticker: {type: string, required: true, note: "path parameter, lowercase", example: "aapl"}
     test_request: {queryParams: {ticker: "aapl"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://www.tiingo.com/about/pricing", checked: "2026-08-15", confidence: documented, note: "$0 on treg's key: a TRIAL POOL of 20 calls per team per day served on treg's free-tier tiingo key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan's limits"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: '$0 on treg''s key: a TRIAL POOL of 20 calls per team per day served on treg''s free-tier tiingo key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan''s limits'
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/tiingo.daily.meta.json
@@ -42,7 +50,14 @@ endpoints:
         endDate: {type: string, required: false}
         resampleFreq: {type: string, required: false, note: "daily | weekly | monthly | annually"}
     test_request: {queryParams: {ticker: "aapl", startDate: "2026-08-10"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://www.tiingo.com/about/pricing", checked: "2026-08-15", confidence: documented, note: "$0 on treg's key: a TRIAL POOL of 20 calls per team per day served on treg's free-tier tiingo key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan's limits"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: '$0 on treg''s key: a TRIAL POOL of 20 calls per team per day served on treg''s free-tier tiingo key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan''s limits'
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/tiingo.daily.prices.json
@@ -60,7 +75,14 @@ endpoints:
       queryParams:
         ticker: {type: string, required: true, note: "path parameter", example: "aapl"}
     test_request: {queryParams: {ticker: "aapl"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://www.tiingo.com/about/pricing", checked: "2026-08-15", confidence: documented, note: "$0 on treg's key: a TRIAL POOL of 20 calls per team per day served on treg's free-tier tiingo key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan's limits"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: '$0 on treg''s key: a TRIAL POOL of 20 calls per team per day served on treg''s free-tier tiingo key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan''s limits'
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/tiingo.iex.latest.json
@@ -75,12 +97,19 @@ endpoints:
     name: "Crypto OHLCV bars by currency pair — 1min to daily"
     summary: "OHLCV bars for crypto pairs (btcusd, ethusd …) at any resample frequency"
     input:
+      # Tiingo takes tickers as one comma-separated value; a list a caller passes is sent that way.
+      queryArrayEncoding: comma
       queryParams:
-        tickers: {type: string, required: true, note: "pair symbols, comma-separated", example: "btcusd"}
+        tickers: {type: array, items: {type: string}, required: true, note: "pair symbols, comma-separated", example: "btcusd"}
         startDate: {type: string, required: false}
         resampleFreq: {type: string, required: false, note: "1min | 5min | 1hour | 1day", example: "1day"}
     test_request: {queryParams: {tickers: "btcusd", resampleFreq: "1day"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://www.tiingo.com/about/pricing", checked: "2026-08-15", confidence: documented, note: "$0 on treg's key: a TRIAL POOL of 20 calls per team per day served on treg's free-tier tiingo key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan's limits"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: '$0 on treg''s key: a TRIAL POOL of 20 calls per team per day served on treg''s free-tier tiingo key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan''s limits'
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/tiingo.crypto.prices.json

@@ -57,10 +57,6 @@ PROVIDERS: dict[str, dict] = {
              "url": "https://docs.akta.pro/getting-started/pricing", "units": {"*": "call"}},
     "apollo": {"source": "docs", "confidence": "documented",
                "url": "https://www.apollo.io/pricing", "units": {"*": "record"}},
-    "coresignal": {"source": "docs", "confidence": "documented",
-                   "url": "https://coresignal.com/pricing/", "units": {"*": "record"}},
-    "crunchbase": {"source": "docs", "confidence": "documented",
-                   "url": "https://data.crunchbase.com/docs/using-the-api", "units": {"*": "call"}},
     "leadmagic": {"source": "docs", "confidence": "documented",
                   "url": "https://leadmagic.io/pricing", "units": {"*": "call", "per_result": "record"}},
     "moz": {"source": "docs", "confidence": "documented",
@@ -72,8 +68,6 @@ PROVIDERS: dict[str, dict] = {
                         "url": "https://www.thecompaniesapi.com/pricing",
                         "units": {"*": "call", "per_result": "record"}},
     # Providers whose prices live in prose only; see PRICES below.
-    "majestic": {"source": "docs", "confidence": "documented",
-                 "url": "https://majestic.com/plans-pricing", "units": {"*": "call"}},
     "seranking": {"source": "docs", "confidence": "documented",
                   "url": "https://seranking.com/pricing.html", "units": {"*": "call"}},
     "spyfu": {"source": "docs", "confidence": "documented",
@@ -98,17 +92,6 @@ def _cr(value, unit, per=1, **extra):
 
 
 PRICES: dict[str, dict] = {
-    # Majestic: three independent meters. A list command charges a flat ANALYSIS fee plus 1
-    # RETRIEVAL unit per row; the schema records one price, so it records the dominant flat fee and
-    # the note keeps the per-row half. `confidence: inferred` says exactly that: the figure is a
-    # floor, not the whole charge.
-    "majestic.web.url.metrics": _u(1, "index_item_unit"),
-    "majestic.web.backlinks.summary": _u(1, "index_item_unit"),
-    "majestic.web.backlinks.list": _u(5000, "analysis_unit", confidence="inferred"),
-    "majestic.web.linking_domains.list": _u(1000, "analysis_unit", confidence="inferred"),
-    "majestic.web.anchors.list": _u(1000, "analysis_unit", confidence="inferred"),
-    "majestic.web.site.top_pages": _u(5000, "analysis_unit", confidence="inferred"),
-
     # SE Ranking: credits, sold annually at $2,148 per 12M on the entry tier (file header) — that
     # is a real published per-credit price, so it goes in fx.yaml `credit_rates_usd`.
     "seranking.google.keywords.volume": _cr(10, "keyword"),
@@ -168,8 +151,6 @@ PRICES: dict[str, dict] = {
     "leadmagic.x.b2b-ads-search": {"confidence": "inferred"},        # 1 base + 1/ad, 1-51 per call
     "leadmagic.people.search": {"confidence": "inferred"},           # 1/person + email/mobile extras
     "thecompaniesapi.companies.enrich_by_email": {"confidence": "inferred"},  # note says "presumed"
-    "coresignal.companies.collect": {"confidence": "inferred"},      # 20 or 10 depending on dataset
-    "coresignal.people.enrich": {"confidence": "inferred"},
     "diffbot.companies.enrich": {"confidence": "inferred"},          # 25, or 100 with refresh=true
     "diffbot.people.enrich": {"confidence": "inferred"},
     # No figure at all: the note itself calls the number unconfirmed, or the provider publishes
@@ -183,8 +164,6 @@ PRICES: dict[str, dict] = {
 # in stays a validator error instead of quietly becoming "unknown".
 UNKNOWN_PRICE = {
     "akta.companies.enrich",                 # priced per SECTION requested; no single count applies
-    "crunchbase.companies.enrich", "crunchbase.companies.search",
-    "crunchbase.people.enrich", "crunchbase.people.search",   # licence-gated, no per-call price
     "diffbot.x.crawl-create", "diffbot.x.bulk-create",        # bill at the target API's page rate
     "pdl.x.person-enrich-preview",                            # preview rate is plan-negotiated
     "moz.web.index.metadata",

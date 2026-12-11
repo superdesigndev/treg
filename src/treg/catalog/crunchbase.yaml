@@ -11,7 +11,7 @@ source:
 # what the registry's setup_note warns about). The old self-service Basic API is discontinued —
 # Crunchbase states plainly that it no longer offers it. There is consequently NO public per-call
 # price anywhere: the licence is a flat annual fee with a published 200 calls/min rate limit rather
-# than a credit meter, so every entry below carries `cost.value: null` and says so in `cost.note`.
+# than a credit meter, so every entry below carries `price.value: null` and says so in `price.note`.
 # The key may ride as the X-cb-user-key header (what treg's registry uses) or a user_key query param.
 #
 # Two v4 shapes to know. ENTITY endpoints (GET /entities/<collection>/<entity_id>) take a permalink
@@ -20,6 +20,9 @@ source:
 # array of predicates — {type: "predicate", field_id, operator_id, values} — ANDed together.
 
 pricing_url: https://data.crunchbase.com/docs/using-the-api  # No free API tier — the API is a paid add-on to Crunchbase Pro.
+defaults:
+  bill: {miss: charged, error: charged}
+  provenance: {source: docs, source_url: 'https://data.crunchbase.com/docs/using-the-api', checked: '2026-07-28', confidence: unknown}
 endpoints:
   - id: crunchbase.companies.enrich
     added: '2026-07-28'
@@ -32,21 +35,20 @@ endpoints:
     name: "A company's Crunchbase profile by permalink — funding"
     summary: "A company's Crunchbase profile — funding total, categories, headcount, founders"
     input:
+      # Crunchbase takes field_ids and card_ids as one comma-separated value; a list a caller passes
+      # is sent that way.
+      queryArrayEncoding: comma
       pathParams:
         entity_id: {type: string, required: true, note: "the Crunchbase permalink (the last path segment of the profile URL) or the UUID", example: "apple"}
       queryParams:
-        field_ids: {type: string, required: false, note: "comma-separated fields to return — WITHOUT this you get a stub. e.g. identifier,short_description,categories,funding_total,num_employees_enum,website", example: "identifier,short_description,funding_total,num_employees_enum,website"}
-        card_ids: {type: string, required: false, note: "comma-separated related-record cards to include: raised_funding_rounds, founders, investors, acquiree_acquisitions, … Each card returns at most 100 items"}
+        field_ids: {type: array, items: {type: string}, required: false, note: "comma-separated fields to return — WITHOUT this you get a stub. e.g. identifier,short_description,categories,funding_total,num_employees_enum,website", example: "identifier,short_description,funding_total,num_employees_enum,website"}
+        card_ids: {type: array, items: {type: string}, required: false, note: "comma-separated related-record cards to include: raised_funding_rounds, founders, investors, acquiree_acquisitions, … Each card returns at most 100 items"}
       note: "to go from a company NAME or domain to a permalink, call crunchbase.companies.search or GET /autocompletes first"
-    cost:
-      type: per_call
+    price:
       value: null
       currency: USD
       per: 1
       unit: call
-      source: docs
-      checked: '2026-07-28'
-      confidence: unknown
       note: 'no per-call price: access is an annual Enterprise/Applications licence with a published 200 calls/min limit rather than a credit meter.'
     docs_url: https://data.crunchbase.com/docs/examples-organization-api
 
@@ -70,15 +72,11 @@ endpoints:
         after_id: {type: string, required: false, note: "uuid of the last hit on the previous page — keyset paging forward, not an offset"}
         before_id: {type: string, required: false, note: "keyset paging backward"}
       note: "domain lookup is a search, not an entity call: predicate field_id 'website_url' with operator_id 'domain_eq' is how you resolve a domain to a Crunchbase company"
-    cost:
-      type: per_call
+    price:
       value: null
       currency: USD
       per: 1
       unit: call
-      source: docs
-      checked: '2026-07-28'
-      confidence: unknown
       note: no per-call price; covered by the licence, capped by the plan's request-rate limit.
     docs_url: https://data.crunchbase.com/docs/examples-search-api
 
@@ -93,21 +91,15 @@ endpoints:
     name: "A person's Crunchbase profile by permalink"
     summary: "A person's Crunchbase profile — current and past roles, companies founded, investments"
     input:
+      # Crunchbase takes field_ids and card_ids as one comma-separated value; a list a caller passes
+      # is sent that way.
+      queryArrayEncoding: comma
       pathParams:
         entity_id: {type: string, required: true, note: "the Crunchbase permalink of the person, or their UUID", example: "tim-cook"}
       queryParams:
-        field_ids: {type: string, required: false, note: "comma-separated fields to return; without it the response is a stub", example: "identifier,primary_job_title,primary_organization,description"}
-        card_ids: {type: string, required: false, note: "related cards: jobs, founded_organizations, participated_investments, …"}
-    cost:
-      type: per_call
-      value: null
-      currency: USD
-      per: 1
-      unit: call
-      source: docs
-      checked: '2026-07-28'
-      confidence: unknown
-      note: no per-call price; covered by the licence.
+        field_ids: {type: array, items: {type: string}, required: false, note: "comma-separated fields to return; without it the response is a stub", example: "identifier,primary_job_title,primary_organization,description"}
+        card_ids: {type: array, items: {type: string}, required: false, note: "comma-separated related cards: jobs, founded_organizations, participated_investments, …"}
+    price: {value: null, currency: USD, per: 1, unit: call, note: no per-call price; covered by the licence.}
     docs_url: https://data.crunchbase.com/docs/examples-person-api
 
   - id: crunchbase.people.search
@@ -128,16 +120,7 @@ endpoints:
         order: {type: array, items: {type: object}, required: false}
         limit: {type: integer, required: false, note: "max 1000, default 100", example: 1}
         after_id: {type: string, required: false}
-    cost:
-      type: per_call
-      value: null
-      currency: USD
-      per: 1
-      unit: call
-      source: docs
-      checked: '2026-07-28'
-      confidence: unknown
-      note: no per-call price; covered by the licence.
+    price: {value: null, currency: USD, per: 1, unit: call, note: no per-call price; covered by the licence.}
     docs_url: https://data.crunchbase.com/docs/examples-search-api
 
   - id: crunchbase.account.usage
@@ -151,10 +134,18 @@ endpoints:
     name: "Resolve name to permalink (key check)"
     summary: "Check the key works and resolve a company or person name to its permalink (free)"
     input:
+      # Crunchbase takes collection_ids as one comma-separated value; a list a caller passes is sent
+      # that way.
+      queryArrayEncoding: comma
       queryParams:
         query: {type: string, required: true, note: "the name being completed", example: "google"}
-        collection_ids: {type: string, required: false, note: "comma-separated collections to search — organizations, people, funding_rounds, and finer-grained ids such as organization.companies, organization.investors, person.investors, location.cities", example: "organizations"}
+        collection_ids: {type: array, items: {type: string}, required: false, note: "comma-separated collections to search — organizations, people, funding_rounds, and finer-grained ids such as organization.companies, organization.investors, person.investors, location.cities", example: "organizations"}
         limit: {type: integer, required: false, note: "max 25; the default is not published — pass 1 explicitly for a health check", example: 1}
       note: "this is the registry's probe. It is also the practical name→permalink resolver that the entity endpoints need"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: no credit cost — rate-limited only; used as the free key-health check}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: no credit cost — rate-limited only; used as the free key-health check
+    provenance: null
     docs_url: https://data.crunchbase.com/docs/using-the-api

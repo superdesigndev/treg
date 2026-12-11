@@ -30,7 +30,7 @@ source:
 # (The `/search/es_dsl/preview` variants return records inline rather than ids and also cost 20.)
 #
 # Credits are sold per plan and Coresignal does not publish a public per-credit dollar price, so
-# priced endpoints below carry `cost.currency: credit` (the credit count) rather than a USD value.
+# priced endpoints below carry `price.currency: credit` (the credit count) rather than a USD value.
 
 pricing_url: https://coresignal.com/pricing/  # Search returns ids for free; COLLECTING each record costs a credit.
 endpoints:
@@ -47,19 +47,19 @@ endpoints:
     input:
       queryParams:
         website: {type: string, required: true, note: "the company's website — this endpoint is keyed on the domain and nothing else", example: "coresignal.com"}
-        fields: {type: string, required: false, note: "a field to return; repeat the parameter to request several. Omit for the full record. Does not change the price"}
+        fields: {type: array, items: {type: string}, required: false, note: "a field to return; repeat the parameter to request several. Omit for the full record. Does not change the price"}
       note: "the cheap path when you already know the domain — it skips the search step entirely. For a LinkedIn URL instead, use coresignal.companies.collect, whose id segment also accepts a company shorthand name"
-    cost:
-      type: per_success
-      value: 20
+    price:
+      value: '20'
       currency: credit
       per: 1
       unit: record
+      note: 20 Coresignal credits per successful (HTTP 200) company record; a no-match is free. Credits are sold per plan; no public per-credit price.
+    provenance:
       source: docs
       source_url: https://coresignal.com/pricing/
       checked: '2026-07-28'
       confidence: documented
-      note: 20 Coresignal credits per successful (HTTP 200) company record; a no-match is free. Credits are sold per plan; no public per-credit price.
     docs_url: https://docs.coresignal.com/company-api/multi-source-company-api/enrich
 
   - id: coresignal.companies.search
@@ -77,7 +77,11 @@ endpoints:
       body:
         query: {type: object, required: true, note: "an Elasticsearch DSL query over the company schema, e.g. {\"bool\": {\"must\": [{\"match\": {\"industry\": \"Software Development\"}}]}}", example: {"bool": {"must": [{"match": {"website": "coresignal.com"}}]}}}
       note: "returns an ARRAY OF IDS, not records — feed each id to coresignal.companies.collect to read it (20 credits each), so narrow the query before you page. There is NO /search/filter on a multi_source collection; es_dsl is the only search form. Query params: items_per_page (1-1000, default 1000) and `after` for cursor paging"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: search returns ids only and consumes no credits; the cost lands on the collect step}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: search returns ids only and consumes no credits; the cost lands on the collect step
     docs_url: https://docs.coresignal.com/company-api/multi-source-company-api/elasticsearch-dsl
 
   - id: coresignal.companies.collect
@@ -94,17 +98,18 @@ endpoints:
       pathParams:
         id: {type: string, required: true, note: "a numeric company id from coresignal.companies.search, OR the company's LinkedIn shorthand name (the slug, NOT a full URL)", example: "12345678"}
       note: "the paid half of search+collect. Budget one credit per id and narrow the id list before looping"
-    cost:
-      type: per_call
-      value: 20
+    price:
+      value: '20'
       currency: credit
       per: 1
       unit: record
+      note: '20 Coresignal credits per record collected (multi_source); the cheaper company_base / employee_base collections cost 10. Rate published on coresignal.com/pricing. Live re-verify 2026-08-13 was blocked by a 402 "Billing: Insufficient credits" on the test account, so the count stays documented (from pricing) rather than verified.'
+    provenance:
       source: docs
       source_url: https://coresignal.com/pricing/
       checked: '2026-08-13'
       confidence: documented
-      note: '20 Coresignal credits per record collected (multi_source); the cheaper company_base / employee_base collections cost 10. Rate published on coresignal.com/pricing. Live re-verify 2026-08-13 was blocked by a 402 "Billing: Insufficient credits" on the test account, so the count stays documented (from pricing) rather than verified.'
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.coresignal.com/company-api/multi-source-company-api/collect
 
   - id: coresignal.people.enrich
@@ -121,17 +126,18 @@ endpoints:
       pathParams:
         identifier: {type: string, required: true, note: "a numeric Coresignal employee id from coresignal.people.search, OR the person's LinkedIn shorthand name (the profile slug, NOT a full URL) — the same route serves both, which is why there is no separate employee enrich endpoint on the docs site", example: "12345678"}
       note: "the employee side has NO /enrich route (unlike companies): collect IS the enrichment call when you hand it a profile URL rather than an id. Coresignal's depth here is the full employment history, not just the current role"
-    cost:
-      type: per_call
-      value: 20
+    price:
+      value: '20'
       currency: credit
       per: 1
       unit: record
+      note: '20 Coresignal credits per record collected (multi_source); the cheaper company_base / employee_base collections cost 10. Rate published on coresignal.com/pricing. Live re-verify 2026-08-13 was blocked by a 402 "Billing: Insufficient credits" on the test account, so the count stays documented (from pricing) rather than verified.'
+    provenance:
       source: docs
       source_url: https://coresignal.com/pricing/
       checked: '2026-08-13'
       confidence: documented
-      note: '20 Coresignal credits per record collected (multi_source); the cheaper company_base / employee_base collections cost 10. Rate published on coresignal.com/pricing. Live re-verify 2026-08-13 was blocked by a 402 "Billing: Insufficient credits" on the test account, so the count stays documented (from pricing) rather than verified.'
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.coresignal.com/employee-api/multi-source-employee-api/collect
 
   - id: coresignal.people.search
@@ -149,5 +155,5 @@ endpoints:
       body:
         query: {type: object, required: true, note: "an Elasticsearch DSL query over the employee schema, e.g. {\"bool\": {\"must\": [{\"match\": {\"active_experience_title\": \"Head of Marketing\"}}]}}", example: {"bool": {"must": [{"match": {"active_experience_title": "Head of Marketing"}}]}}}
       note: "returns an ARRAY OF IDS — read each with coresignal.people.enrich (20 credits each). There is NO /search/filter on a multi_source collection; es_dsl is the only search form. Query params: items_per_page (1-1000, default 1000) and `after` for cursor paging"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: search returns ids only and consumes no credits}
+    price: {value: '0', currency: USD, unit: call, note: search returns ids only and consumes no credits}
     docs_url: https://docs.coresignal.com/employee-api/multi-source-employee-api/elasticsearch-dsl

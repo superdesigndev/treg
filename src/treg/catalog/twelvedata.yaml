@@ -5,8 +5,11 @@ source:
   curated: 2026-08-15
 # TRIAL POOL + own-key: treg holds the free Basic key; Twelve Data's Individual pricing is for personal,
 # non-commercial purposes, and the business tier with external display rights is Venture at
-# $499/mo. No fx rate -> usd null -> platform_eligible FALSE.
+# $499/mo. fx.yaml prices the free key as a $0 trial pool (kind: treg_trial).
 pricing_url: https://twelvedata.com/pricing
+defaults:
+  bill: {miss: charged, error: charged}
+  provenance: {source: docs, source_url: 'https://twelvedata.com/pricing', checked: '2026-08-15', confidence: documented}
 endpoints:
   - id: twelvedata.quote
     domain: stocks
@@ -22,7 +25,14 @@ endpoints:
         symbol: {type: string, required: true, example: "AAPL"}
         interval: {type: string, required: false, note: "quote interval, default 1day"}
     test_request: {queryParams: {symbol: "AAPL"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://twelvedata.com/pricing", checked: "2026-08-15", confidence: documented, note: "$0 on treg's key: a TRIAL POOL of 20 calls per team per day served on treg's free-tier twelvedata key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan's limits"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: '$0 on treg''s key: a TRIAL POOL of 20 calls per team per day served on treg''s free-tier twelvedata key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan''s limits'
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.close, op: absent}}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/twelvedata.quote.json
@@ -44,7 +54,14 @@ endpoints:
         start_date: {type: string, required: false}
         end_date: {type: string, required: false}
     test_request: {queryParams: {symbol: "AAPL", interval: "1day", outputsize: "3"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://twelvedata.com/pricing", checked: "2026-08-15", confidence: documented, note: "$0 on treg's key: a TRIAL POOL of 20 calls per team per day served on treg's free-tier twelvedata key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan's limits"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: '$0 on treg''s key: a TRIAL POOL of 20 calls per team per day served on treg''s free-tier twelvedata key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan''s limits'
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.values, op: present}, {path: response.values, op: empty}]}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/twelvedata.time-series.json
@@ -62,7 +79,14 @@ endpoints:
       queryParams:
         symbol: {type: string, required: true, example: "AAPL"}
     test_request: {queryParams: {symbol: "AAPL"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://twelvedata.com/pricing", checked: "2026-08-15", confidence: documented, note: "$0 on treg's key: a TRIAL POOL of 20 calls per team per day served on treg's free-tier twelvedata key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan's limits"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: '$0 on treg''s key: a TRIAL POOL of 20 calls per team per day served on treg''s free-tier twelvedata key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan''s limits'
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.price, op: absent}}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/twelvedata.price.json
@@ -80,7 +104,12 @@ endpoints:
       queryParams:
         symbol: {type: string, required: true, note: "the search text", example: "apple"}
     test_request: {queryParams: {symbol: "apple"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://twelvedata.com/pricing", checked: "2026-08-15", confidence: documented, note: "$0 on treg's key: a TRIAL POOL of 20 calls per team per day served on treg's free-tier twelvedata key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan's limits"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: '$0 on treg''s key: a TRIAL POOL of 20 calls per team per day served on treg''s free-tier twelvedata key (fx.yaml kind: treg_trial). Past the allowance the call is refused with a connect-your-own-key hint. With your own key: unmetered, your plan''s limits'
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/twelvedata.symbol.search.json

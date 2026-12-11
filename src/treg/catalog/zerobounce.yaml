@@ -32,17 +32,17 @@ endpoints:
         timeout: {type: integer, required: false, min: 3, max: 60, default: 30, note: "seconds before an unknown/greylisted result"}
       note: "Returns valid, invalid, catch-all, unknown, spamtrap, abuse or do_not_mail. Unknown is a routed miss and is not charged. The platform tool omits Activity Data and Verify+ switches so its price remains one validation credit per non-unknown result. Use documented example.com sandbox addresses for free tests."
     test_request: {queryParams: {email: "valid@example.com", timeout: 10}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: result
-      source: observed
-      source_url: https://www.zerobounce.net/pricing
-      checked: '2026-09-17'
-      confidence: verified
       note: "One purchased credit per non-unknown result at the supplied $69 / 5,000-credit replacement rate. Official docs say unknown results consume no credit. Two fresh live validations reduced the balance by exactly one credit each: an invalid mailbox from 5,098 to 5,097 and a valid mailbox from 5,097 to 5,096."
+    provenance: {source: observed, source_url: 'https://www.zerobounce.net/pricing', checked: '2026-09-17', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss:
+      when: {any: [{path: response.status, op: absent}, {path: response.status, op: empty}, {path: response.status, op: equals, value: unknown}]}
+      means: an unknown verdict, which ZeroBounce documents as consuming no credit
     verified: '2026-09-17'
     added: '2026-09-17'
     example_response: examples/zerobounce.people.email.verify.json
