@@ -1,8 +1,7 @@
 # Supermatter trains prediction models on a business's own tables (which customers will cancel,
 # which leads will buy, what a store will sell next week) and serves them over a REST API. Every
-# endpoint works on the caller's own workspace, so every row is own_account. Plans are flat
-# monthly prices; scored rows count toward the plan's monthly inferences and nothing is charged
-# per call, so the rows below carry a price of 0.
+# endpoint works on the caller's own workspace, so every row is own_account. Plans have flat
+# monthly prices; these endpoints have no per-call charge, so the rows below carry a price of 0.
 provider: supermatter
 source:
   docs: https://supermatter.co/docs/api/
@@ -19,6 +18,7 @@ defaults:
   error: {when: {path: response.error, op: present}}
 endpoints:
   - id: supermatter.ai-judge.model.list
+    added: '2026-12-11'
     capability: ai-judge.model.list
     platform: ai-judge
     scope: own_account
@@ -32,6 +32,7 @@ endpoints:
     docs_url: https://supermatter.co/docs/api/
 
   - id: supermatter.ai-judge.model.predict
+    added: '2026-12-11'
     capability: ai-judge.model.predict
     platform: ai-judge
     scope: own_account
@@ -50,10 +51,11 @@ endpoints:
     test_request:
       pathParams: {model_id: "a5f70152-5e38-4fd2-8d48-90f5ca2a165e"}
       body: {rows: [{id: "C0084", signed_up: "2024-06-19", plan: "team", seats: 28, country: "FR"}]}
-    price: {value: '0', currency: USD, unit: call, note: "each row counts toward the plan's monthly inferences (Starter: 50,000 a month for $49); at the limit scoring pauses until the 1st"}
+    price: {value: '0', currency: USD, unit: call, note: "Stateless predictions leave the plan's monthly inference count unchanged"}
     docs_url: https://supermatter.co/docs/api/
 
   - id: supermatter.ai-judge.model.scores
+    added: '2026-12-11'
     capability: ai-judge.model.scores
     platform: ai-judge
     scope: own_account
