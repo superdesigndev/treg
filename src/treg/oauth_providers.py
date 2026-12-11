@@ -857,7 +857,7 @@ POSTEADY = OAuthProvider(
         "Connect the social accounts to post to in that workspace, if you have not yet.",
         "Open Settings, then API keys, create a key and copy it. It is shown only once.",
     ),
-    setup_note="A key acts on one workspace. Calls are included in your Posteady plan; the workspace check is free.",
+    setup_note="A key acts on one workspace. Calls count toward your organization's monthly Posteady API allowance.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
@@ -865,7 +865,10 @@ POSTEADY = OAuthProvider(
     summary="Publish and schedule posts to your Threads, X, LinkedIn, Instagram, TikTok, YouTube and Facebook accounts, and read their analytics.",
     base_url="https://www.posteady.com/api/v1",
     docs_url="https://www.posteady.com/docs/en/rest/quickstart",
-    probe_path="/workspaces",  # free; a missing, invalid or revoked key gets a 401 here
+    probe_path="/workspaces",
+    # A missing, invalid, revoked or expired key answers 401. A valid key over its organization's
+    # monthly allowance or the rate limit answers 429, which is not a bad key.
+    probe_reject_statuses=(401, 403),
 )
 
 SLACK = OAuthProvider(

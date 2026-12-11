@@ -3,16 +3,17 @@
 # media it reaches are that workspace's.
 #
 # One Posteady workspace holds the social accounts connected to it (Threads, X, LinkedIn, Instagram,
-# TikTok, YouTube, Facebook). An account's `accountId` from posteady.accounts.list is what publishing,
-# scheduling and analytics take. The usual flow: list accounts, import media from a URL, then publish
-# now or schedule; a TikTok, Instagram, YouTube or Facebook post returns a `jobId` to poll.
+# TikTok, YouTube, Facebook). An account's `accountId` from posteady.posteady.accounts.list is what
+# publishing, scheduling and analytics take. The usual flow: list accounts, import media from a URL,
+# then publish now or schedule; a TikTok, Instagram, YouTube or Facebook post returns a `jobId` to
+# poll.
 #
 # DELIBERATELY ABSENT: endpoints that spend the organization's Posteady credits on AI generation
 # (carousels, channel texts, spell checks, personas, background removal, Postshot images), deletes
 # (posts, comments, drafts, products, Link in Bio pages), links anyone can use (account connect,
 # client connect, review and report share links), approvals, DMs, mentions, the multipart upload
-# flow (posteady.media.upload covers a URL), and workspace management (products, saved replies,
-# UGC, Link in Bio, client reports, recurring series).
+# flow (posteady.posteady.media.upload covers a URL), and workspace management (products, saved
+# replies, UGC, Link in Bio, client reports, recurring series).
 provider: posteady
 source:
   docs: https://www.posteady.com/docs/en/rest/quickstart
@@ -21,9 +22,14 @@ source:
 
 limits: "120 requests a minute per key and 240 a minute per user across keys; the organization's monthly API allowance depends on its plan"
 pricing_url: https://www.posteady.com/pricing
+# Every answer is the connected workspace's live state, and pasting another workspace's key keeps
+# the same secret: nothing is stored.
+cache: forbidden
 defaults:
   provenance: {source: docs, source_url: 'https://www.posteady.com/pricing', checked: '2026-12-10', confidence: documented}
   price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Posteady plan"}
+  # The workspace's own accounts, posts and media; posteady.posteady.comments.list says true.
+  people_data: false
 
 proposed_capabilities:
   posteady.workspace.detail: "Get the workspace your API key acts on"
@@ -80,9 +86,9 @@ endpoints:
     summary: "Get each account's weekly posting times and its next free time slots, in the workspace timezone"
     input:
       queryParams:
-        accountId: {type: string, required: false, note: "an accountId from posteady.accounts.list; returns only that account"}
+        accountId: {type: string, required: false, note: "an accountId from posteady.posteady.accounts.list; returns only that account"}
         slotCount: {type: integer, required: false, min: 0, max: 10, default: 3, note: "next free slots to return for each account with a schedule; 0 skips them", example: 3}
-      note: "a slot's `scheduledAt` can be sent to posteady.post.schedule, or send `next_free_slot` there to take each account's earliest free slot"
+      note: "a slot's `scheduledAt` can be sent to posteady.posteady.post.schedule, or send `next_free_slot` there to take each account's earliest free slot"
     test_request: {queryParams: {slotCount: 1}}
     docs_url: https://www.posteady.com/docs/en/rest/posting-schedules/get
 
@@ -97,7 +103,7 @@ endpoints:
     summary: "Get how an account's posts from the last 180 days performed by the hour they were published, with the hours that did clearly better or worse than usual"
     input:
       queryParams:
-        accountId: {type: string, required: true, note: "an accountId from posteady.accounts.list"}
+        accountId: {type: string, required: true, note: "an accountId from posteady.posteady.accounts.list"}
       note: "not included in the Scheduler plan, which answers 403 PLAN_REQUIRED"
     unverified: "the query takes an account id from the connected workspace"
     docs_url: https://www.posteady.com/docs/en/rest/posting-schedules/best-times
@@ -114,17 +120,20 @@ endpoints:
     summary: "Publish one post to up to 7 of your accounts, one per platform: text and media to Threads, X and LinkedIn, and a video or photos to TikTok, Instagram, YouTube and Facebook"
     input:
       body:
-        accountIds: {type: array, required: false, items: {type: string}, note: "1 to 7 accountIds from posteady.accounts.list, one per platform. Send accountIds or accountGroupId", example: ["your-account-id"]}
+        accountIds: {type: array, required: false, items: {type: string}, note: "1 to 7 accountIds from posteady.posteady.accounts.list, one per platform. Send accountIds or accountGroupId", example: ["your-account-id"]}
         accountGroupId: {type: string, required: false, note: "an account group id, instead of accountIds: the request goes to the group's account on each platform it has content for"}
-        posts: {type: array, required: false, items: {type: string}, note: "the text for Threads, X and LinkedIn; 2 or more posts make a thread on Threads or X. posts[0] is also the caption of a TikTok video", example: ["Hello from my agent"]}
-        mediaIds: {type: array, required: false, items: {type: string}, note: "mediaIds from posteady.media.upload or posteady.media.list, attached to posts[0]"}
+        posts: {type: array, required: false, items: {type: string}, note: "the text for Threads, X and LinkedIn; 2 or more posts make a thread on Threads or X. posts[0] is also the caption of a TikTok video or photo post. On X, links in posts[0] are removed unless xOptions.keepFirstPostLink is true; a first post that is only a link fails the request with 422", example: ["Hello from my agent"]}
+        mediaIds: {type: array, required: false, items: {type: string}, note: "mediaIds from posteady.posteady.media.upload or posteady.posteady.media.list, attached to posts[0] on Threads, X and LinkedIn"}
+        xOptions: {type: object, required: false, note: "X settings; {keepFirstPostLink: true} keeps the links in posts[0], and the post then uses 20 Posteady credits instead of 2"}
         instagram: {type: object, required: false, note: "the Instagram post: a FEED, REELS or STORIES object with its media, as the docs describe"}
         video: {type: object, required: false, note: "the TikTok video: {mediaId, requestId} and its TikTok settings, as the docs describe"}
+        tiktokPhoto: {type: object, required: false, note: "the TikTok photo post: {mediaIds, requestId} and its TikTok settings, as the docs describe; posts[0] is its caption"}
         youtube: {type: object, required: false, note: "the YouTube video: {mediaId, requestId, title, privacyStatus} and its settings, as the docs describe"}
         facebook: {type: object, required: false, note: "the Facebook Page post: a FEED, REELS or STORY object, as the docs describe"}
-      note: "`results` has one entry per account. An entry with a `jobId` is still publishing: poll posteady.publish.status. A failed account carries its error in its entry while the others still publish"
+      note: "`results` has one entry per account. An entry with a `jobId` is still publishing: poll posteady.posteady.publish.status. A failed account carries its error in its entry while the others still publish"
     unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
-    price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Posteady plan; publishing to X uses the organization's Posteady credits, 2 per post and 20 per post with a link"}
+    price: {value: null, currency: USD, unit: call, note: "$0 except on X: each X post uses the organization's Posteady credits, 2 per post or 20 with a link"}
+    provenance: {source: docs, source_url: 'https://www.posteady.com/docs/en/rest/posts/post', checked: '2026-12-10', confidence: unknown}
     docs_url: https://www.posteady.com/docs/en/rest/posts/post
 
   - id: posteady.posteady.post.schedule
@@ -139,19 +148,22 @@ endpoints:
     summary: "Schedule one post to up to 7 of your accounts, one per platform, at a time you choose or in each account's next free slot"
     input:
       body:
-        accountIds: {type: array, required: false, items: {type: string}, note: "1 to 7 accountIds from posteady.accounts.list, one per platform. Send accountIds or accountGroupId", example: ["your-account-id"]}
+        accountIds: {type: array, required: false, items: {type: string}, note: "1 to 7 accountIds from posteady.posteady.accounts.list, one per platform. Send accountIds or accountGroupId", example: ["your-account-id"]}
         accountGroupId: {type: string, required: false, note: "an account group id, instead of accountIds"}
-        posts: {type: array, required: false, items: {type: string}, note: "the text for Threads, X and LinkedIn; 2 or more posts make a thread on Threads or X. posts[0] is also the caption of a TikTok video", example: ["Hello from my agent"]}
-        mediaIds: {type: array, required: false, items: {type: string}, note: "mediaIds from posteady.media.upload or posteady.media.list, attached to posts[0]"}
-        scheduledAt: {type: string, required: true, note: "a future ISO 8601 time with an offset, within 360 days, or next_free_slot for each account's earliest free slot in posteady.slots.list", example: "2026-12-20T09:00:00-08:00"}
+        posts: {type: array, required: false, items: {type: string}, note: "the text for Threads, X and LinkedIn; 2 or more posts make a thread on Threads or X. posts[0] is also the caption of a TikTok video or photo post. On X, links in posts[0] are removed unless xOptions.keepFirstPostLink is true; a first post that is only a link fails the request with 422", example: ["Hello from my agent"]}
+        mediaIds: {type: array, required: false, items: {type: string}, note: "mediaIds from posteady.posteady.media.upload or posteady.posteady.media.list, attached to posts[0] on Threads, X and LinkedIn"}
+        xOptions: {type: object, required: false, note: "X settings; {keepFirstPostLink: true} keeps the links in posts[0], and the post then uses 20 Posteady credits instead of 2"}
+        scheduledAt: {type: string, required: true, note: "a future ISO 8601 time with an offset, within 360 days, or next_free_slot for each account's earliest free slot in posteady.posteady.slots.list", example: "2026-12-20T09:00:00-08:00"}
         timezone: {type: string, required: false, note: "IANA timezone; the workspace's when left out", example: "America/Los_Angeles"}
         instagram: {type: object, required: false, note: "the Instagram post: a FEED, REELS or STORIES object with its media, as the docs describe"}
         video: {type: object, required: false, note: "the TikTok video: {mediaId, requestId} and its TikTok settings, as the docs describe"}
+        tiktokPhoto: {type: object, required: false, note: "the TikTok photo post: {mediaIds, requestId} and its TikTok settings, as the docs describe; posts[0] is its caption"}
         youtube: {type: object, required: false, note: "the YouTube video: {mediaId, requestId, title, privacyStatus} and its settings, as the docs describe"}
         facebook: {type: object, required: false, note: "the Facebook Page post: a FEED, REELS or STORY object, as the docs describe"}
-      note: "each result carries the `scheduledPostIds` that posteady.scheduled.cancel takes, and a `jobId` for TikTok, Instagram, YouTube and Facebook"
+      note: "each result carries the `scheduledPostIds` that posteady.posteady.scheduled.cancel takes, and a `jobId` for TikTok, Instagram, YouTube and Facebook"
     unverified: "write action: schedules posts to real social accounts, so it needs a deliberate manual test"
-    price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Posteady plan; scheduling to X uses the organization's Posteady credits, 2 per post and 20 per post with a link, refunded when canceled"}
+    price: {value: null, currency: USD, unit: call, note: "$0 except on X: each X post uses the organization's Posteady credits, 2 per post or 20 with a link, refunded when the post is canceled"}
+    provenance: {source: docs, source_url: 'https://www.posteady.com/docs/en/rest/scheduled-posts/post', checked: '2026-12-10', confidence: unknown}
     docs_url: https://www.posteady.com/docs/en/rest/scheduled-posts/post
 
   - id: posteady.posteady.scheduled.list
@@ -183,7 +195,7 @@ endpoints:
     summary: "Cancel a scheduled post, with the rest of its thread"
     input:
       pathParams:
-        id: {type: string, required: true, note: "a scheduledPostId from posteady.post.schedule or posteady.scheduled.list"}
+        id: {type: string, required: true, note: "a scheduledPostId from posteady.posteady.post.schedule or posteady.posteady.scheduled.list"}
       queryParams:
         platform: {type: string, required: true, enum: [threads, x, linkedin, tiktok, instagram, youtube, facebook], example: "threads"}
       note: "a TikTok, Instagram, YouTube or Facebook post that started processing answers 409 POST_NOT_CANCELLABLE"
@@ -199,10 +211,11 @@ endpoints:
     method: GET
     path: /publish-jobs/{id}
     name: "Posteady publishing job status by job id"
-    summary: "Get a publishing job's status (queued, scheduled, processing, published, failed or canceled), with the post id and link once published"
+    summary: "Get a publishing job's status, with the post id and link once published"
     input:
       pathParams:
-        id: {type: string, required: true, note: "a jobId from posteady.post.publish or posteady.post.schedule"}
+        id: {type: string, required: true, note: "a jobId from posteady.posteady.post.publish or posteady.posteady.post.schedule"}
+    note: "`status` is queued, scheduled, processing, published, sent_to_inbox, failed, canceled or unknown. sent_to_inbox is final: the creator posts it from the TikTok inbox, so no post id comes back. unknown is final: Posteady could not confirm the outcome, so check the platform before publishing again"
     unverified: "the path takes a job id from the connected workspace"
     docs_url: https://www.posteady.com/docs/en/rest/publish-jobs/get
 
@@ -218,7 +231,7 @@ endpoints:
     input:
       queryParams:
         provider: {type: string, required: false, enum: [threads, x, linkedin, tiktok, instagram, youtube, facebook], example: "threads"}
-        accountId: {type: string, required: false, note: "an accountId from posteady.accounts.list"}
+        accountId: {type: string, required: false, note: "an accountId from posteady.posteady.accounts.list"}
         sort: {type: string, required: false, enum: [recent, top], default: recent, example: "recent"}
         since: {type: string, required: false, note: "ISO 8601 time with an offset; 90 days before until by default", example: "2026-11-01T00:00:00Z"}
         until: {type: string, required: false, note: "ISO 8601 time with an offset, at most 90 days after since; now by default", example: "2026-12-01T00:00:00Z"}
@@ -239,7 +252,7 @@ endpoints:
     input:
       queryParams:
         provider: {type: string, required: false, enum: [threads, x, linkedin, tiktok, instagram, youtube, facebook], example: "threads"}
-        accountId: {type: string, required: false, note: "an accountId from posteady.accounts.list"}
+        accountId: {type: string, required: false, note: "an accountId from posteady.posteady.accounts.list"}
         since: {type: string, required: false, note: "ISO 8601 time with an offset; 90 days before until by default", example: "2026-11-01T00:00:00Z"}
         until: {type: string, required: false, note: "ISO 8601 time with an offset, at most 90 days after since; now by default", example: "2026-12-01T00:00:00Z"}
       note: "not included in the Scheduler plan, which answers 403 PLAN_REQUIRED"
@@ -293,8 +306,8 @@ endpoints:
     input:
       body:
         posts: {type: array, required: true, items: {type: string}, note: "1 to 15 posts; 2 or more make a thread", example: ["Draft from my agent"]}
-        accountIds: {type: array, required: false, items: {type: string}, note: "accountIds from posteady.accounts.list, one per platform; saving does not publish or schedule"}
-        mediaIds: {type: array, required: false, items: {type: string}, note: "mediaIds from posteady.media.upload or posteady.media.list, attached to posts[0]"}
+        accountIds: {type: array, required: false, items: {type: string}, note: "accountIds from posteady.posteady.accounts.list, one per platform; saving does not publish or schedule"}
+        mediaIds: {type: array, required: false, items: {type: string}, note: "mediaIds from posteady.posteady.media.upload or posteady.posteady.media.list, attached to posts[0]"}
     unverified: "write action: saves a draft in the connected workspace"
     docs_url: https://www.posteady.com/docs/en/rest/drafts/post
 
@@ -310,10 +323,11 @@ endpoints:
     input:
       queryParams:
         platform: {type: string, required: false, enum: [threads, instagram, x, youtube, tiktok, linkedin, facebook], example: "threads"}
-        accountId: {type: string, required: false, note: "an accountId from posteady.accounts.list"}
+        accountId: {type: string, required: false, note: "an accountId from posteady.posteady.accounts.list"}
         status: {type: string, required: false, enum: [all, unanswered, replied, resolved], default: all, example: "unanswered"}
         days: {type: integer, required: false, enum: [7, 30, 90, 0], default: 30, note: "period in days; 0 reads every synchronized comment", example: 7}
         cursor: {type: string, required: false, note: "nextCursor from the previous answer, with the same filters"}
       note: "reads comments already synchronized to Posteady and does not refresh the platforms. Not included in the Scheduler plan, which answers 403 PLAN_REQUIRED"
+    people_data: true
     test_request: {queryParams: {days: 7}}
     docs_url: https://www.posteady.com/docs/en/rest/comments/get
