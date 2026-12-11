@@ -4578,15 +4578,18 @@ async def follower_board_save(
 
 
 @app.get("/wrapped", include_in_schema=False)
-async def wrapped_page(request: Request, db: AsyncSession = Depends(get_session)):
+async def wrapped_page(request: Request):
     """Evergreen Treg Wrapped page. When `?s=<token>` matches a stored share snapshot, dynamically
     rewrites the title and Open Graph tags using HTML-escaped values (3:2 card dimensions 1200x800)."""
     from ..application import wrapped as wrapped_app
 
     token = (request.query_params.get("s") or "").strip()
     fill = None
-    if wrapped_app.TOKEN_RE.fullmatch(token):
-        snapshot = await wrapped_app.get_share(db, token)
+    if wrapped_app.TOKEN_RE.fullmatch(token) and token not in wrapped_app._RESERVED_SHARE_KEYS:
+        try:
+            snapshot = await wrapped_app.get_share_readonly(token)
+        except wrapped_app.WrappedBusyError:
+            snapshot = None
         if snapshot is not None:
             title, desc = (_html.escape(t, quote=True) for t in wrapped_app.share_og_meta(snapshot))
             base = get_settings().public_url.rstrip("/")
@@ -4594,6 +4597,8 @@ async def wrapped_page(request: Request, db: AsyncSession = Depends(get_session)
             og_img = _html.escape(f"{base}/wrapped/og/{quote(token)}.png", quote=True)
             fill = {
                 "<title>Treg Wrapped</title>": f"<title>{title}</title>",
+                '<meta name="description" content="Your all-time API usage, agent stack, and subscriptions avoided on treg.">':
+                    f'<meta name="description" content="{desc}">',
                 '<meta property="og:title" content="Treg Wrapped"/>': f'<meta property="og:title" content="{title}"/>',
                 '<meta property="og:description" content="Your all-time API usage, agent stack, and subscriptions avoided on treg."/>':
                     f'<meta property="og:description" content="{desc}"/>',
@@ -4609,38 +4614,200 @@ async def wrapped_page(request: Request, db: AsyncSession = Depends(get_session)
 
 
 @app.get("/wrapped/wall.json", include_in_schema=False)
-async def wrapped_wall_json(sort: str = "newest", db: AsyncSession = Depends(get_session)):
+async def wrapped_wall_json(request: Request, sort: str = "newest", limit: int = 50):
     """Opt-in public Wrapped Wall leaderboard, sorted by newest, saved, or apis."""
     from ..application import wrapped as wrapped_app
+    from .auth import _client_ip
 
-    return JSONResponse({"rows": await wrapped_app.get_wall(db, sort=sort)}, headers={"Cache-Control": "no-cache"})
+    ip = _client_ip(request)
+    if not await wrapped_app.check_public_rate_limit(
+        "wall",
+        ip,
+        ip_limit=wrapped_app.WALL_RATE_IP_LIMIT,
+        global_limit=wrapped_app.WALL_RATE_GLOBAL_LIMIT,
+        window_s=wrapped_app.WALL_RATE_WINDOW_S,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="too many wrapped wall requests",
+            headers={"Retry-After": str(wrapped_app.WALL_RATE_WINDOW_S)},
+        )
+    capped_limit = max(1, min(wrapped_app.MAX_WALL_RETURN, limit))
+    try:
+        rows = await wrapped_app.get_wall(None, sort=sort, limit=capped_limit)
+    except wrapped_app.WrappedBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="wrapped wall is busy; retry shortly",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from None
+    return JSONResponse(
+        {"rows": rows},
+        headers={
+            "Cache-Control": f"public, max-age={wrapped_app.WALL_CACHE_TTL_S}",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @app.get("/wrapped/og/{token}.png", include_in_schema=False)
-async def wrapped_og_png(token: str, db: AsyncSession = Depends(get_session)):
-    """Dynamic 1200x800 Light Editorial Receipt PNG rendered offline from a frozen share snapshot."""
+async def wrapped_og_png(token: str, request: Request):
+    """Dynamic 1200x800 Light Editorial Receipt PNG rendered off the event loop from a frozen
+    share snapshot with bounded LRU caching, ETag/304, singleflight, concurrency cap, and per-IP
+    rate limiting."""
     from ..application import wrapped as wrapped_app
+    from .auth import _client_ip
 
-    found = await wrapped_app.get_share(db, token)
+    # Fast token format validation before acquiring locks, rate limits, or touching DB.
+    if not wrapped_app.TOKEN_RE.fullmatch(token or "") or token in wrapped_app._RESERVED_SHARE_KEYS:
+        raise HTTPException(status_code=404, detail="wrapped share not found")
+
+    ip = _client_ip(request)
+    if not await wrapped_app.check_public_rate_limit(
+        "og",
+        ip,
+        ip_limit=wrapped_app.OG_RATE_IP_LIMIT,
+        global_limit=wrapped_app.OG_RATE_GLOBAL_LIMIT,
+        window_s=wrapped_app.OG_RATE_WINDOW_S,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="too many wrapped OG image requests",
+            headers={"Retry-After": str(wrapped_app.OG_RATE_WINDOW_S)},
+        )
+
+    try:
+        found = await wrapped_app.get_share_readonly(token)
+    except wrapped_app.WrappedBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="wrapped OG renderer is busy; retry shortly",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from None
     if found is None:
         raise HTTPException(status_code=404, detail="wrapped share not found")
-    png = wrapped_app.render_og_png(found)
+
+    etag = wrapped_app.snapshot_etag(found)
+    if wrapped_app.etag_matches(request.headers.get("if-none-match"), etag):
+        return Response(
+            status_code=304,
+            headers={
+                "ETag": etag,
+                "Cache-Control": "public, max-age=86400, immutable",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    try:
+        etag, png = await wrapped_app.get_or_render_og_png(token, found)
+    except wrapped_app.WrappedBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="wrapped OG renderer is busy; retry shortly",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from None
     return Response(
         content=png,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=86400, immutable"},
+        headers={
+            "ETag": etag,
+            "Cache-Control": "public, max-age=86400, immutable",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 
 @app.get("/wrapped/share/{token}.json", include_in_schema=False)
-async def wrapped_share_json(token: str, db: AsyncSession = Depends(get_session)):
+async def wrapped_share_json(token: str, request: Request):
     """Public read of a frozen, privacy-sanitized Treg Wrapped share snapshot."""
     from ..application import wrapped as wrapped_app
+    from .auth import _client_ip
 
-    found = await wrapped_app.get_share(db, token)
+    if not wrapped_app.TOKEN_RE.fullmatch(token or "") or token in wrapped_app._RESERVED_SHARE_KEYS:
+        raise HTTPException(status_code=404, detail="wrapped share not found")
+
+    ip = _client_ip(request)
+    if not await wrapped_app.check_public_rate_limit(
+        "share_read",
+        ip,
+        ip_limit=wrapped_app.SHARE_READ_RATE_IP_LIMIT,
+        global_limit=wrapped_app.SHARE_READ_RATE_GLOBAL_LIMIT,
+        window_s=wrapped_app.SHARE_READ_RATE_WINDOW_S,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="too many wrapped share requests",
+            headers={"Retry-After": str(wrapped_app.SHARE_READ_RATE_WINDOW_S)},
+        )
+
+    try:
+        found = await wrapped_app.get_share_readonly(token)
+    except wrapped_app.WrappedBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="wrapped share lookup is busy; retry shortly",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from None
     if found is None:
         raise HTTPException(status_code=404, detail="wrapped share not found")
-    return JSONResponse(found, headers={"Cache-Control": "no-cache"})
+    return JSONResponse(
+        found,
+        headers={
+            "Cache-Control": "public, max-age=60",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@app.delete("/wrapped/share/{token}", include_in_schema=False)
+async def wrapped_share_revoke(
+    token: str,
+    request: Request,
+    treg_session: str = Cookie(default=""),
+    db: AsyncSession = Depends(get_session),
+):
+    """Revoke a previously created Wrapped share, remove it from the Wall, and invalidate caches."""
+    from ..application import wrapped as wrapped_app
+    from ..domain.identity.access import _role_at_least, sso_team_allowed
+    from ..models import Membership, Org
+
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-site request")
+    if not wrapped_app.TOKEN_RE.fullmatch(token or "") or token in wrapped_app._RESERVED_SHARE_KEYS:
+        raise HTTPException(status_code=404, detail="wrapped share not found")
+
+    user = await _user_from_session(treg_session, db) if treg_session else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="sign in to manage your wrapped shares")
+    if user.suspended:
+        raise HTTPException(status_code=403, detail="account suspended")
+
+    owner = await wrapped_app.get_share_owner(db, token)
+    if owner is None:
+        raise HTTPException(status_code=404, detail="wrapped share not found")
+
+    org_id = owner.get("org_id")
+    org = await db.get(Org, org_id) if isinstance(org_id, int) else None
+    membership = (
+        await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.org_id == org_id))
+    ).scalar_one_or_none()
+    if org is None or membership is None:
+        raise HTTPException(status_code=403, detail="not a member of this org")
+    if org.suspended:
+        raise HTTPException(status_code=403, detail="org suspended")
+    sso_claims = sess.read_session_claims(treg_session) or {}
+    if sso_claims.get("sso_org_id") is not None and sso_claims["sso_org_id"] != org.id:
+        raise HTTPException(status_code=403, detail="sign in separately for this team")
+    if not await sso_team_allowed(db, membership, sso_claims.get("sso_org_id")):
+        raise HTTPException(status_code=403, detail="sign in through this team's SSO")
+    if not _role_at_least(membership.role, "admin") and owner.get("user_id") != user.id:
+        raise HTTPException(status_code=403, detail="only admins or the share creator can revoke this share")
+
+    revoked = await wrapped_app.revoke_share(db, token)
+    await db.commit()
+    if not revoked:
+        raise HTTPException(status_code=404, detail="wrapped share not found")
+    return JSONResponse({"revoked": True, "token": token})
 
 
 @app.post("/wrapped/share", include_in_schema=False)
@@ -4648,7 +4815,8 @@ async def wrapped_share_create(
     request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
 ):
     """Create a frozen, privacy-sanitized public share snapshot computed strictly server-side from
-    the authenticated org's live telemetry. Never trusts client-supplied metrics or labels."""
+    the authenticated org's cached or bounded live telemetry. Never trusts client-supplied metrics
+    or labels."""
     from .. import ratestore
     from ..application import wrapped as wrapped_app
     from ..domain.identity.access import _role_at_least, sso_team_allowed
@@ -4688,6 +4856,7 @@ async def wrapped_share_create(
     if scope not in ("team", "me"):
         raise HTTPException(status_code=422, detail="scope must be team or me")
     hide_spend = bool(body.get("hide_spend", True))
+    hide_top_endpoints = bool(body.get("hide_top_endpoints", body.get("hide_endpoints", False)))
     anonymous = bool(body.get("anonymous", False))
     show_on_wall = bool(body.get("show_on_wall", False))
 
@@ -4712,7 +4881,11 @@ async def wrapped_share_create(
     ok = await ratestore.rate_check(
         db,
         wrapped_app.SHARE_RATE_NS,
-        [(f"u:{user.id}", wrapped_app.SHARE_RATE_USER_LIMIT), ("all", wrapped_app.SHARE_RATE_GLOBAL_LIMIT)],
+        [
+            (f"u:{user.id}", wrapped_app.SHARE_RATE_USER_LIMIT),
+            (f"o:{org.id}", wrapped_app.SHARE_RATE_ORG_LIMIT),
+            ("all", wrapped_app.SHARE_RATE_GLOBAL_LIMIT),
+        ],
         window_s=wrapped_app.SHARE_RATE_WINDOW_S,
     )
     await db.commit()
@@ -4725,10 +4898,18 @@ async def wrapped_share_create(
             org,
             scope=effective_scope,
             user_email=user.email,
+            user_id=user.id,
             hide_spend=hide_spend,
             anonymous=anonymous,
             show_on_wall=show_on_wall,
+            hide_top_endpoints=hide_top_endpoints,
         )
+    except wrapped_app.WrappedBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="wrapped telemetry is busy; retry shortly",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from None
     except wrapped_app.WrappedError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     await db.commit()
@@ -4746,6 +4927,7 @@ async def wrapped_share_create(
         "og_image_url": f"{base}/wrapped/og/{token}.png",
         "show_on_wall": show_on_wall,
         "hide_spend": hide_spend,
+        "hide_top_endpoints": hide_top_endpoints,
         "anonymous": anonymous,
         "snapshot": snapshot,
     }

@@ -293,6 +293,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/wrapped/wall.json', ('GET',), 'wrapped_wall_json'),
     ('/wrapped/og/{token}.png', ('GET',), 'wrapped_og_png'),
     ('/wrapped/share/{token}.json', ('GET',), 'wrapped_share_json'),
+    ('/wrapped/share/{token}', ('DELETE',), 'wrapped_share_revoke'),
     ('/wrapped/share', ('POST',), 'wrapped_share_create'),
     ('/jev', ('GET',), 'jev_page'),
     ('/jev/xboost.json', ('GET',), 'jev_xboost_json'),

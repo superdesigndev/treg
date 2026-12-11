@@ -1502,7 +1502,6 @@ async def org_wrapped(
     org_id: int,
     scope: str = "team",
     caller: Caller = Depends(require_member),
-    db: AsyncSession = Depends(get_session),
 ) -> dict:
     """All-time Treg Wrapped telemetry, cited savings, and archetype for an org.
 
@@ -1513,11 +1512,16 @@ async def org_wrapped(
     if scope not in ("team", "me"):
         raise HTTPException(status_code=422, detail="scope must be team or me")
     effective_scope = scope if _role_at_least(caller.role, "admin") else "me"
-    report = await wrapped_app.get_org_wrapped(
-        db, caller.org, scope=effective_scope, user_email=caller.email, use_cache=True,
-    )
-    await db.commit()
-    return report
+    try:
+        return await wrapped_app.get_org_wrapped(
+            None, caller.org, scope=effective_scope, user_email=caller.email, use_cache=True,
+        )
+    except wrapped_app.WrappedBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="wrapped telemetry is busy; retry shortly",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from None
 
 
 app = APIRouter()

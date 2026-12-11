@@ -2098,6 +2098,7 @@
 
   /* ---------- derived helpers ---------- */
   function hideSpend() { return mode === 'shared' ? !!(data && data.hide_spend) : (priv.hide_spend || !!(data && data.hide_spend)); }
+  function hideEndpoints() { return mode === 'shared' ? !!(data && data.hide_top_endpoints) : (priv.hide_endpoints || !!(data && data.hide_top_endpoints)); }
   function displayName(d) {
     if (mode === 'shared') return d.display_name || (d.identity && d.identity.display_name) || 'Treg Builder';
     if (priv.anonymous) return 'Anonymous Builder';
@@ -2230,7 +2231,7 @@
         : '<span class="rm mcount-r" data-tot-count="' + esc(subsRounded) + '" data-tot-final="' + esc(totalFinal) + '" aria-label="' + esc(totalFinal) + '"><span class="mc-ghost" aria-hidden="true">' + esc(totalFinal) + '</span><span class="mc-live" aria-hidden="true">' + esc(totalFinal) + '</span></span>';
       var totalSub = (!hide && typeof t.total_spend_usd === 'number')
         ? '<div class="rs">All-time treg spend: ' + money(t.total_spend_usd) + (typeof s.savings_pct === 'number' ? ' (' + s.savings_pct.toFixed(1) + '% saved vs monthly plans)' : '') + '</div>'
-        : (typeof s.savings_pct === 'number' ? '<div class="rs">' + s.savings_pct.toFixed(1) + '% saved vs monthly plans</div>' : '');
+        : '';
       listHtml =
         '<div class="receipt-feed-edge" aria-hidden="true"></div>' +
         '<div class="receipt-top m m-rise" data-receipt-row="1" style="--my:6px;--i:3"><span>treg gateway receipt</span><span>' + n(priced.length) + ' plan' + (priced.length === 1 ? '' : 's') + ' listed</span></div>' +
@@ -2296,8 +2297,8 @@
     else if (fcStatus != null) ocStatusText = fcStatus + (fcStatus >= 200 && fcStatus < 300 ? ' OK' : '');
     else if (fcLatency != null) ocStatusText = n(fcLatency) + 'ms';
 
-    var cmdTarget = priv.hide_endpoints ? (cleanLabel(fcProvSlug) || 'api') : (fcEpId || cleanLabel(fcProvSlug) || 'api');
-    var cmdLabel = priv.hide_endpoints ? (fcProvName || 'First API') : fcEpName;
+    var cmdTarget = hideEndpoints() ? (cleanLabel(fcProvSlug) || 'api') : (fcEpId || cleanLabel(fcProvSlug) || 'api');
+    var cmdLabel = hideEndpoints() ? (fcProvName || 'First API') : fcEpName;
     var ocMetaParts = [];
     if (fcClientName) ocMetaParts.push('client: <b>' + esc(fcClientName) + '</b>');
     if (fcProvName) ocMetaParts.push('provider: <b>' + esc(fcProvName) + '</b>');
@@ -2621,7 +2622,7 @@
         more: true
       });
     }
-    var showEps = !priv.hide_endpoints && (d.top_endpoints || []).length > 0;
+    var showEps = !hideEndpoints() && (d.top_endpoints || []).length > 0;
     var vendRows = rowItems.map(function (p, idx) {
       var rA = p.more ? 0.30 : (0.14 + idx * 0.032);
       var rB = rA + 0.09;
@@ -2859,7 +2860,6 @@
       '</div>';
       bigLabelHtml = '<div class="hero-label m m-rise" data-w="0.22,0.30" data-e="out3" style="--my:20px;--i:3">keys consolidated onto one account</div>';
       if (rec.priced.length) savingsSubParts.push(n(rec.priced.length) + ' monthly vendor plans skipped');
-      if (typeof s.savings_pct === 'number' && s.savings_pct > 0) savingsSubParts.push(s.savings_pct.toFixed(1) + '% below monthly plans');
     }
     if (s.unpriced_providers_count) {
       savingsSubParts.push(n(s.unpriced_providers_count) + ' pay-as-you-go vendor' + (s.unpriced_providers_count === 1 ? '' : 's') + ' excluded');
@@ -3761,10 +3761,7 @@
       '<div class="cell"><div class="num">' + countSpan(t.distinct_providers || 0, 'int', n(t.distinct_providers)) + ' <small>on 1 key</small></div><div class="cap">APIs unified</div></div>';
     var subs = Number(s.subscriptions_avoided_usd_month || 0);
     if (!hide && subs > 0) cells += '<div class="cell"><div class="num em">' + countSpan(Math.round(subs), 'monthly', monthly(Math.round(subs))) + '<small>/mo</small></div><div class="cap">subscriptions avoided</div></div>';
-    else if (typeof s.savings_pct === 'number' && s.savings_pct > 0) {
-      var ptxt = s.savings_pct >= 10 ? String(Math.floor(s.savings_pct)) : s.savings_pct.toFixed(1);
-      cells += '<div class="cell"><div class="num em">' + countSpan(s.savings_pct, s.savings_pct >= 10 ? 'int' : 'pct1', ptxt) + '<small>%</small></div><div class="cap">saved vs subscriptions</div></div>';
-    } else cells += '<div class="cell"><div class="num em">' + countSpan(s.keys_consolidated || 0, 'int', n(s.keys_consolidated)) + ' <small>keys</small></div><div class="cap">vendor keys consolidated</div></div>';
+    else cells += '<div class="cell"><div class="num em">' + countSpan(s.keys_consolidated || t.distinct_providers || 0, 'int', n(s.keys_consolidated || t.distinct_providers || 0)) + ' <small>keys</small></div><div class="cap">vendor keys consolidated</div></div>';
     if (!hide && typeof t.total_spend_usd === 'number') cells += '<div class="cell"><div class="num">' + countSpan(t.total_spend_usd, 'money', money(t.total_spend_usd)) + '</div><div class="cap">total spent</div></div>';
     else cells += '<div class="cell"><div class="num">' + countSpan(r.active_days || 0, 'int', n(r.active_days)) + ' <small>days</small></div><div class="cap">active on treg</div></div>';
 
@@ -3872,7 +3869,7 @@
     if (!items.length) html += '<div class="emptybox">No platform-key vendor calls yet, so nothing is counted.</div>';
     html += priced.map(function (i) { return line(i, false); }).join('');
     html += '<div class="tot"><span>Subscriptions avoided</span><span class="mono">' + (hide ? n(s.priced_providers_count) + ' plans' : monthly(Number(s.subscriptions_avoided_usd_month || 0)) + '/mo') + '</span></div>';
-    if (typeof s.savings_pct === 'number') html += '<p style="margin-top:10px">Your all-time treg spend, spread over the months since your first call, is ' + s.savings_pct.toFixed(1) + '% below what those plans would cost each month.</p>';
+    if (!hide && typeof s.savings_pct === 'number') html += '<p style="margin-top:10px">Your all-time treg spend, spread over the months since your first call, is ' + s.savings_pct.toFixed(1) + '% below what those plans would cost each month.</p>';
     if (nulls.length) html += '<div class="eyebrow" style="margin:24px 0 4px">Not counted (' + nulls.length + ')</div>' + nulls.map(function (i) { return line(i, true); }).join('');
     if (!hide && s.routing_cheapest_first_saved_usd > 0) html += '<p style="margin-top:20px">Cheapest-first routing: ' + money(s.routing_cheapest_first_saved_usd) + ' below the median verified price of the providers behind each routed tool. This is not part of the monthly total.</p>';
     $('methodBody').innerHTML = html;
@@ -4103,7 +4100,7 @@
     var hasCard = !!(data && data.identity && data.identity.has_activity);
     $('controls').hidden = !hasCard;
     $('tHide').checked = hideSpend(); $('tHide').disabled = shared && !!(data && data.hide_spend);
-    $('tEndpoints').checked = priv.hide_endpoints;
+    $('tEndpoints').checked = hideEndpoints(); $('tEndpoints').disabled = shared && !!(data && data.hide_top_endpoints);
     $('tAnon').checked = priv.anonymous; $('tWall').checked = wall;
     $('tTagVendors').checked = priv.tag_vendors;
     $('privacy').hidden = shared; $('tAnonWrap').hidden = !live; $('tWallWrap').hidden = !live;
@@ -4308,7 +4305,7 @@
     el.textContent = parts.join(' · ');
     el.hidden = false;
   }
-  function shareKey() { return [team && team.org_id, scope, priv.hide_spend, priv.anonymous, wall].join('|'); }
+  function shareKey() { return [team && team.org_id, scope, priv.hide_spend, priv.hide_endpoints, priv.anonymous, wall].join('|'); }
   function makeShare() {
     if (mode === 'shared') return Promise.resolve({ url: location.origin + '/wrapped?s=' + encodeURIComponent(shareToken), snapshot: data });
     if (mode !== 'live' || !team) return Promise.reject(new Error('sign in'));
@@ -4317,7 +4314,7 @@
     return api('/wrapped/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ org_id: team.org_id, scope: scope, hide_spend: !!priv.hide_spend, anonymous: !!priv.anonymous, show_on_wall: !!wall })
+      body: JSON.stringify({ org_id: team.org_id, scope: scope, hide_spend: !!priv.hide_spend, hide_top_endpoints: !!priv.hide_endpoints, anonymous: !!priv.anonymous, show_on_wall: !!wall })
     }).then(function (res) {
       shareCache[k] = res;
       if (res.wall_rank) showWallRank(res.wall_rank);

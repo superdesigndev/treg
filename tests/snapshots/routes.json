@@ -1491,6 +1491,14 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "DELETE"
+    ],
+    "name": "wrapped_share_revoke",
+    "path": "/wrapped/share/{token}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "POST"
     ],
     "name": "wrapped_share_create",
