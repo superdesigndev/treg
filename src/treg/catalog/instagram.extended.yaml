@@ -58,7 +58,7 @@ endpoints:
   name: Resolve an Instagram hashtag name to its id
   kind: utility
 - id: instagram.x.comment-delete
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -139,7 +139,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Replies under an Instagram comment
 - id: instagram.x.comment-reply-create
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -167,7 +167,7 @@ endpoints:
   name: Reply to a comment as your Instagram account
   kind: action
 - id: instagram.x.comment-hide
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -330,7 +330,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Images and videos inside an Instagram carousel post
 - id: instagram.x.media-comment-create
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]

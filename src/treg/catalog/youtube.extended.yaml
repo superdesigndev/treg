@@ -626,7 +626,7 @@ endpoints:
       required: true
       note: JSON body — the CommentThread resource; see the method's API reference for its fields
 - id: youtube.x.youtube-comments-delete
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -696,7 +696,7 @@ endpoints:
         - html
         - plainText
 - id: youtube.x.youtube-comments-insert
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -725,7 +725,7 @@ endpoints:
       required: true
       note: JSON body — the Comment resource; see the method's API reference for its fields
 - id: youtube.x.youtube-comments-update
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -754,7 +754,7 @@ endpoints:
       required: true
       note: JSON body — the Comment resource; see the method's API reference for its fields
 - id: youtube.x.youtube-comments-markasspam
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -778,7 +778,7 @@ endpoints:
         required: true
         note: Flags the comments with the given IDs as spam in the caller's opinion.
 - id: youtube.x.youtube-comments-setmoderationstatus
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   kind: action
   tier: extended

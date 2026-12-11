@@ -3060,7 +3060,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-creator-fetch-creator-activity-list.json
   capability: douyin.creator.activities
 - id: tikhub.x.douyin-creator-fetch-creator-content-category
-  people_data: true
+  people_data: false
   platform: douyin
   method: GET
   path: /api/v1/douyin/creator/fetch_creator_content_category
@@ -3314,7 +3314,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-creator-fetch-creator-material-center-billboard.json
   capability: douyin.creator.materials
 - id: tikhub.x.douyin-creator-fetch-creator-material-center-config
-  people_data: true
+  people_data: false
   platform: douyin
   method: GET
   path: /api/v1/douyin/creator/fetch_creator_material_center_config
@@ -3327,6 +3327,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.douyin-creator-fetch-creator-material-center-config.json
 - id: tikhub.x.douyin-creator-fetch-creator-material-center-related
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/creator/fetch_creator_material_center_related
@@ -3366,7 +3367,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-creator-fetch-creator-material-center-related.json
   capability: douyin.creator.materials
 - id: tikhub.x.douyin-creator-fetch-industry-category-config
-  people_data: true
+  people_data: false
   platform: douyin
   method: GET
   path: /api/v1/douyin/creator/fetch_industry_category_config
@@ -4170,6 +4171,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-douplus-fetch-talent-categories.json
   capability: douyin.douplus.talents
 - id: tikhub.x.douyin-douplus-fetch-talents-by-category
+  people_data: true
   platform: douyin
   method: POST
   path: /api/v1/douyin/douplus/fetch_talents_by_category

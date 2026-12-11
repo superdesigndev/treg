@@ -1467,11 +1467,9 @@ capability_people_data:
   douyin-xingtu.creator.videos: true
   douyin-xingtu.search.creators: true
   douyin.comment.replies: true
-  douyin.creator.activities: true
-  douyin.creator.courses: true
-  douyin.creator.materials: true
-  douyin.creator.missions: true
-  douyin.douplus.talents: true
+  douyin.creator.activities: false
+  douyin.creator.courses: false
+  douyin.creator.missions: false
   douyin.feed.channel: true
   douyin.search.users: true
   douyin.user.followers: true
@@ -1481,10 +1479,10 @@ capability_people_data:
   douyin.user.series: true
   douyin.user.videos: true
   douyin.video.comments: true
-  facebook.comment.delete: true
-  facebook.comment.hide: true
+  facebook.comment.delete: false
+  facebook.comment.hide: false
   facebook.comment.replies: true
-  facebook.comment.reply.create: true
+  facebook.comment.reply.create: false
   facebook.page.tagged: true
   facebook.post.comments: true
   facebook.post.likes: true
@@ -1596,12 +1594,12 @@ capability_people_data:
   weibo.user.videos: true
   x.chat.group.members.add: true
   x.list.followers: true
-  x.list.member.add: true
+  x.list.member.add: false
   x.list.member.remove: true
   x.list.members: true
   x.post.likers: true
-  x.post.reply: true
-  x.post.reply.hide: true
+  x.post.reply: false
+  x.post.reply.hide: false
   x.search.users: true
   x.space.by_creator: true
   x.user.affiliates: true
@@ -1687,7 +1685,7 @@ capability_people_data:
   google.maps.reviews: true
   google.serp.reviews: true
   instagram.hashtag.posts: true
-  instagram.message.send: true
+  instagram.message.send: false
   instagram.messages.list: true
   instagram.post.detail: true
   instagram.search.general: true

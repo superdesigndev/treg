@@ -1484,7 +1484,7 @@ endpoints:
         required: false
   capability: x.dm.events.list
 - id: x.x.create-direct-messages-by-participant-id
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   kind: action
   tier: extended
