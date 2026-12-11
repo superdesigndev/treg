@@ -1300,14 +1300,18 @@ adapters:
     max: {limit: 100}
     row: {name: "join(firstName, lastName)", title: jobTitle.title, company: company.name, company_domain: company.domain, location: "place(location.city, location.state, location.country)", profile_url: socialLinks.linkedin}
   oceanio.people.search:
-    accepts: [[company_domain]]
-    in: {company_domain: body.companiesFilters.includeDomains}
+    accepts: [[title, company_domain], [company_domain], [title]]
+    in: {company_domain: body.companiesFilters.includeDomains, title: body.peopleFilters.jobTitleKeywords.anyOf}
     in_expr: {body.companiesFilters.includeDomains: "list(company_domain)",
+              body.peopleFilters.jobTitleKeywords.anyOf: "list(title)",
+              body.peopleFilters.countries: "list(country_code(country))",
               body.size: "at_most(limit, 100)"}
+    max: {limit: 10000}
+    test_identity: {company_domain: stripe.com, title: Chief}
     cost_units: "at_most(limit, 100)"
     out: {people: people, count: total, next_cursor: searchAfter}
     paging: {cursor: body.searchAfter}
-    row: {name: name, title: jobTitle, company_domain: domain, location: location, profile_url: linkedinUrl, summary: headline}
+    row: {name: name, title: jobTitle, company: company.name, company_domain: domain, location: location, profile_url: linkedinUrl, summary: headline}
 
   apollo.people.enrich:
     accepts: [[email], [linkedin_url], [full_name, domain]]
