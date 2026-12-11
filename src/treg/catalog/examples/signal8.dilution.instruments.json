@@ -1,0 +1,307 @@
+{
+  "data": {
+    "ticker": "BINI",
+    "family": "warrant…",
+    "examined": true,
+    "rows": [
+      {
+        "notes": "Line of…",
+        "status": "termina…",
+        "counting": "additiv…",
+        "basisNote": "Outstan…",
+        "citations": [
+          {
+            "url": "https:/…",
+            "quote": "0.0004 …",
+            "formType": "10-Q",
+            "accession": "0001437…",
+            "filingDate": "2025-08…"
+          },
+          {
+            "url": "https:/…",
+            "quote": "On July…",
+            "formType": "10-Q",
+            "accession": "0001437…",
+            "filingDate": "2025-08…"
+          }
+        ],
+        "issueDate": null,
+        "registered": null,
+        "sourceType": "CONVERT…",
+        "underlying": "issuer_…",
+        "basisSource": "retroac…",
+        "contingency": "none",
+        "designation": "Note-li…",
+        "holderClass": "Senior …",
+        "isPrefunded": false,
+        "offsetsRowId": "",
+        "verification": "verifie…",
+        "warrantCount": 1,
+        "exercisePrice": 22762500000000,
+        "termsEvidence": "terms_s…",
+        "expirationDate": null,
+        "coveragePercent": 0,
+        "parentBlockWaep": 0,
+        "antiDilutionType": "full_ra…",
+        "cashlessExercise": true,
+        "sharesPerWarrant": 0,
+        "sharesUnderlying": 785,
+        "coverageQualifier": "",
+        "parentBlockShares": 52,
+        "basisEffectiveDate": "2025-08…",
+        "contingencyTrigger": "none",
+        "coverageBaseShares": 0,
+        "exercisePriceFloor": 0,
+        "ownershipBlockerPct": 9.9,
+        "sharesCeilingAsFiled": 0,
+        "alternateExerciseKind": "alterna…",
+        "exercisePriceRangeLow": 0,
+        "priceProtectionClause": "if the …",
+        "exercisePriceRangeHigh": 0,
+        "sharesUnderlyingDerivation": "zero_pr…",
+        "aggregateExerciseValueDollars": 0,
+        "alternateExerciseSharesAsFiled": 196189,
+        "registeredSharesAtFloorAsFiled": 0,
+        "sharesPerWarrantBasisEffectiveDate": "",
+        "alternateExerciseBasisEffectiveDate": "2025-08…",
+        "basis": {
+          "effectiveDate": "2025-08…",
+          "factor": 0.004,
+          "asOf": "2026-11…",
+          "rebasedShareFields": [
+            "sharesU…",
+            "parentB…",
+            "… 4 mor…"
+          ],
+          "rebasedPriceFields": [
+            "exercis…",
+            "exercis…",
+            "… 3 mor…"
+          ],
+          "withheld": false,
+          "withheldReason": null,
+          "asFiled": {
+            "sharesUnderlying": 196189,
+            "parentBlockShares": 12934.3443,
+            "warrantCount": 0.0004,
+            "coverageBaseShares": 0,
+            "sharesCeilingAsFiled": 0,
+            "registeredSharesAtFloorAsFiled": 0,
+            "exercisePrice": 91050000000,
+            "exercisePriceRangeLow": 0,
+            "exercisePriceRangeHigh": 0,
+            "parentBlockWaep": 0,
+            "exercisePriceFloor": 0
+          },
+          "presentedBasis": "as_of_2…",
+          "splitsApplied": [
+            {
+              "effectiveDate": "2025-09…",
+              "ratio": "1-for-2…"
+            }
+          ]
+        },
+        "primarySource": {
+          "accession": "0001437…",
+          "formType": "10-Q",
+          "filingDate": "2025-08…",
+          "url": "https:/…",
+          "sourceKind": "later_r…"
+        }
+      },
+      {
+        "notes": "Line of…",
+        "status": "termina…",
+        "counting": "additiv…",
+        "basisNote": "Outstan…",
+        "citations": [
+          {
+            "url": "https:/…",
+            "quote": "0.0400 …",
+            "formType": "10-Q",
+            "accession": "0001437…",
+            "filingDate": "2025-08…"
+          },
+          {
+            "url": "https:/…",
+            "quote": "On July…",
+            "formType": "10-Q",
+            "accession": "0001437…",
+            "filingDate": "2025-08…"
+          }
+        ],
+        "issueDate": null,
+        "registered": null,
+        "sourceType": "CONVERT…",
+        "underlying": "issuer_…",
+        "basisSource": "retroac…",
+        "contingency": "none",
+        "designation": "Note-li…",
+        "holderClass": "Senior …",
+        "isPrefunded": false,
+        "offsetsRowId": "",
+        "verification": "verifie…",
+        "warrantCount": 1,
+        "exercisePrice": 42000000000,
+        "termsEvidence": "terms_s…",
+        "expirationDate": null,
+        "coveragePercent": 0,
+        "parentBlockWaep": 0,
+        "antiDilutionType": "full_ra…",
+        "cashlessExercise": true,
+        "sharesPerWarrant": 0,
+        "sharesUnderlying": 161,
+        "coverageQualifier": "",
+        "parentBlockShares": 52,
+        "basisEffectiveDate": "2025-08…",
+        "contingencyTrigger": "none",
+        "coverageBaseShares": 0,
+        "exercisePriceFloor": 0,
+        "ownershipBlockerPct": 9.9,
+        "sharesCeilingAsFiled": 0,
+        "alternateExerciseKind": "alterna…",
+        "exercisePriceRangeLow": 0,
+        "priceProtectionClause": "if the …",
+        "exercisePriceRangeHigh": 0,
+        "sharesUnderlyingDerivation": "zero_pr…",
+        "aggregateExerciseValueDollars": 0,
+        "alternateExerciseSharesAsFiled": 40242,
+        "registeredSharesAtFloorAsFiled": 0,
+        "sharesPerWarrantBasisEffectiveDate": "",
+        "alternateExerciseBasisEffectiveDate": "2025-08…",
+        "basis": {
+          "effectiveDate": "2025-08…",
+          "factor": 0.004,
+          "asOf": "2026-11…",
+          "rebasedShareFields": [
+            "sharesU…",
+            "parentB…",
+            "… 4 mor…"
+          ],
+          "rebasedPriceFields": [
+            "exercis…",
+            "exercis…",
+            "… 3 mor…"
+          ],
+          "withheld": false,
+          "withheldReason": null,
+          "asFiled": {
+            "sharesUnderlying": 40242,
+            "parentBlockShares": 12934.3443,
+            "warrantCount": 0.04,
+            "coverageBaseShares": 0,
+            "sharesCeilingAsFiled": 0,
+            "registeredSharesAtFloorAsFiled": 0,
+            "exercisePrice": 168000000,
+            "exercisePriceRangeLow": 0,
+            "exercisePriceRangeHigh": 0,
+            "parentBlockWaep": 0,
+            "exercisePriceFloor": 0
+          },
+          "presentedBasis": "as_of_2…",
+          "splitsApplied": [
+            {
+              "effectiveDate": "2025-09…",
+              "ratio": "1-for-2…"
+            }
+          ]
+        },
+        "primarySource": {
+          "accession": "0001437…",
+          "formType": "10-Q",
+          "filingDate": "2025-08…",
+          "url": "https:/…",
+          "sourceKind": "later_r…"
+        }
+      },
+      "… 13 mo…"
+    ],
+    "rowCount": 15,
+    "coverage": {
+      "available": true,
+      "unavailableReason": null,
+      "status": "verifie…",
+      "statusDetail": "verifie…",
+      "unreadFilings": [],
+      "delistingFiled": null,
+      "extraction": "complet…",
+      "lastAttemptAt": "2026-11…",
+      "lastSuccessAt": "2026-11…",
+      "tier": null,
+      "reason": null,
+      "supersededBy": null,
+      "pendingReview": false,
+      "failureClass": null,
+      "outOfScope": null,
+      "stale": false
+    },
+    "meta": {
+      "companyName": "BOLLING…",
+      "cik": "1499961",
+      "asOfDate": "2025-06…",
+      "filingsThrough": "2025-12…",
+      "basisConvention": "as_file…",
+      "promptVersion": "2663.0",
+      "generatedAt": "2026-11…",
+      "snapshotBuiltAt": "2026-11…",
+      "snapshotBuiltPromptVersion": "2663.0",
+      "lastUpdatedAt": "2026-11…",
+      "goingConcern": true,
+      "goingConcernAssessment": {
+        "status": "lapsed",
+        "value": true,
+        "auditDate": null,
+        "periodEnd": "2025-06…",
+        "sourceForm": "10-Q/A",
+        "sourceFilingDate": "2025-08…",
+        "horizonEnd": "2026-08…"
+      },
+      "authorizedCommonShares": 5000000000,
+      "splitChain": [
+        {
+          "ratio": "1-for-2…",
+          "dateBasis": "market_…",
+          "effectiveDate": "2023-05…"
+        },
+        {
+          "ratio": "1-for-9",
+          "dateBasis": "market_…",
+          "effectiveDate": "2023-08…"
+        },
+        "… 7 mor…"
+      ],
+      "splitBasisNote": "Note 1 …",
+      "truncatedDocuments": [
+        {
+          "formType": "10-Q",
+          "accession": "0001437…",
+          "fullChars": 277413,
+          "readChars": 240000
+        },
+        {
+          "formType": "S-1/A",
+          "accession": "0001829…",
+          "fullChars": 297484,
+          "readChars": 180000,
+          "carvedSections": [
+            {
+              "kind": "instrum…",
+              "chars": 15095,
+              "start": 242102
+            }
+          ]
+        },
+        "… 3 mor…"
+      ],
+      "noInstrumentsFound": null,
+      "extractedFamilies": null
+    },
+    "withheldRowCount": 0,
+    "withheldRows": [],
+    "withheldRowsDisclosure": null,
+    "withheldBlocks": [],
+    "summaryKeysWithheld": [],
+    "familyWithheldRowCount": 0,
+    "familyWithheldRowsDisclosure": null
+  }
+}

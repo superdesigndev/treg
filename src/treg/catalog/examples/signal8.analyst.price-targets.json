@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "symbol": "AAPL",
+      "publishedDate": "2026-11-04T07:35:00.000Z",
+      "newsURL": "https://www.streetinsider.com/Analyst+Comments/Apple+%28AAPL%29+PT+Raised+to+%24380+at+Bernstein+SocGen+Group/27284354.html",
+      "newsTitle": "Apple (AAPL) PT Raised to $380 at Bernstein SocGen Group",
+      "analystName": "",
+      "priceTarget": 380,
+      "adjPriceTarget": 380,
+      "priceWhenPosted": 331.9,
+      "newsPublisher": "StreetInsider",
+      "analystCompany": "Goldman Sachs"
+    },
+    {
+      "symbol": "AAPL",
+      "publishedDate": "2026-11-04T06:32:00.000Z",
+      "newsURL": "https://www.streetinsider.com/Analyst+Comments/Evercore+ISI+Reiterates+Outperform+Rating+on+Apple+%28AAPL%29/27284292.html",
+      "newsTitle": "Evercore ISI Reiterates Outperform Rating on Apple (AAPL)",
+      "analystName": "",
+      "priceTarget": 380,
+      "adjPriceTarget": 380,
+      "priceWhenPosted": 331.9,
+      "newsPublisher": "StreetInsider",
+      "analystCompany": "UBS"
+    }
+  ]
+}

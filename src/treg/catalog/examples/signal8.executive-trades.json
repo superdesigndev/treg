@@ -1,0 +1,40 @@
+{
+  "success": true,
+  "data": {
+    "officials": [
+      {
+        "name": "Trump, Donald J.",
+        "urlSlug": "donald-j-trump",
+        "party": "R",
+        "state": null,
+        "chamber": "executive",
+        "title": "President of the United States",
+        "agency": "Executive Office of the President",
+        "level": "Cabinet",
+        "totalTrades": 12557,
+        "lastTradeDate": "2026-09-24T00:00:00.000Z",
+        "source": "executive"
+      },
+      {
+        "name": "Power, Samantha",
+        "urlSlug": "samantha-power",
+        "party": null,
+        "state": null,
+        "chamber": "executive",
+        "title": "Administrator",
+        "agency": "Agency for International Development (AID)",
+        "level": "Cabinet",
+        "totalTrades": 403,
+        "lastTradeDate": "2025-01-06T00:00:00.000Z",
+        "source": "executive"
+      }
+    ],
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 80,
+      "hasMore": true
+    },
+    "source": "executive"
+  }
+}

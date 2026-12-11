@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "data": {
+    "memberSlug": "david-taylor",
+    "memberName": "David J. Taylor",
+    "bioguideId": "T000490",
+    "committees": [
+      {
+        "committeeName": "House Committee on Agriculture",
+        "committeeCode": "HSAG",
+        "chamber": "house",
+        "isSubcommittee": false,
+        "parentCommitteeCode": null,
+        "parentCommitteeName": null,
+        "role": null,
+        "rank": 28
+      },
+      {
+        "committeeName": "House Committee on Transportation and Infrastructure",
+        "committeeCode": "HSPW",
+        "chamber": "house",
+        "isSubcommittee": false,
+        "parentCommitteeCode": null,
+        "parentCommitteeName": null,
+        "role": null,
+        "rank": 29
+      },
+      "… 5 more item(s) truncated"
+    ]
+  }
+}

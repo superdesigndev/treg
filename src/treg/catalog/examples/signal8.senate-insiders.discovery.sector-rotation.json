@@ -1,0 +1,34 @@
+{
+  "success": true,
+  "data": {
+    "asOf": "2026-12-05T07:57:12.409Z",
+    "windowDays": 30,
+    "sortBy": "count",
+    "rows": [
+      {
+        "sector": "Technology",
+        "tradeCount": 22,
+        "dollarVolume": 298500,
+        "politicianCount": 6,
+        "topTickers": [
+          "NVDA",
+          "LRCX",
+          "… 1 more item(s) truncated"
+        ]
+      },
+      {
+        "sector": "Industrials",
+        "tradeCount": 15,
+        "dollarVolume": 470000,
+        "politicianCount": 3,
+        "topTickers": [
+          "ROK",
+          "UNP",
+          "… 1 more item(s) truncated"
+        ]
+      }
+    ],
+    "totalSectors": 11,
+    "unresolvedTickerCount": 3
+  }
+}

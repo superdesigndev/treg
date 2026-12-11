@@ -1,0 +1,43 @@
+{
+  "data": {
+    "events": [
+      {
+        "id": "evt-macro-2026-11-05 13:30:00-continuing-jobless-claims-(oct/24)",
+        "category": "macro",
+        "date": "2026-11-05 13:30:00",
+        "title": "Continuing Jobless Claims (Oct/24)",
+        "description": "Actual: 1718K | Est: 1710K | Prev: 1695K",
+        "metadata": {
+          "country": "US",
+          "previous": 1695,
+          "estimate": 1710,
+          "actual": 1718,
+          "impact": "High",
+          "currency": "USD",
+          "unit": "K",
+          "highImpactTag": false
+        }
+      },
+      {
+        "id": "evt-macro-2026-11-05 13:30:00-initial-jobless-claims-(oct/31)",
+        "category": "macro",
+        "date": "2026-11-05 13:30:00",
+        "title": "Initial Jobless Claims (Oct/31)",
+        "description": "Actual: 189K | Est: 196K | Prev: 195K",
+        "metadata": {
+          "country": "US",
+          "previous": 195,
+          "estimate": 196,
+          "actual": 189,
+          "impact": "High",
+          "currency": "USD",
+          "unit": "K",
+          "highImpactTag": false
+        }
+      }
+    ],
+    "total": 300,
+    "limit": 2,
+    "offset": 0
+  }
+}

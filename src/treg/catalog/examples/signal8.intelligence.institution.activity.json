@@ -1,0 +1,40 @@
+{
+  "success": true,
+  "data": {
+    "institution": {
+      "cik": "0002012383",
+      "name": "BlackRock, Inc."
+    },
+    "activity": [
+      {
+        "period": "2026-09-30",
+        "filedAt": "2026-11-13T20:52:08.000Z",
+        "formType": null,
+        "holdingsCount": 5771,
+        "totalValue": 6775532247325,
+        "totalShares": 66372468398,
+        "changes": {
+          "measured": true,
+          "holdingsChange": 119,
+          "valueChange": 62956582707,
+          "valueChangePercent": 0.94
+        }
+      },
+      {
+        "period": "2026-06-30",
+        "filedAt": "2026-08-07T18:29:42.000Z",
+        "formType": null,
+        "holdingsCount": 5652,
+        "totalValue": 6712575664618,
+        "totalShares": 64362506156,
+        "changes": {
+          "measured": true,
+          "holdingsChange": 46,
+          "valueChange": 1013367083352,
+          "valueChangePercent": 17.78
+        }
+      },
+      "… 2 more item(s) truncated"
+    ]
+  }
+}

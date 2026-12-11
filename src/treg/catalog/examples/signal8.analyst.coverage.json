@@ -1,0 +1,50 @@
+{
+  "data": {
+    "totalFirms": 23,
+    "firms": [
+      {
+        "firmName": "China Renaissance",
+        "latestRating": "Buy",
+        "latestPriceTarget": null,
+        "analystCount": 1,
+        "lastActivityDate": "2026-11-11",
+        "ratingDate": "2026-11-11",
+        "priceTargetDate": null
+      },
+      {
+        "firmName": "Goldman Sachs",
+        "latestRating": null,
+        "latestPriceTarget": 380,
+        "analystCount": 1,
+        "lastActivityDate": "2026-11-04T07:35:00.000Z",
+        "ratingDate": null,
+        "priceTargetDate": "2026-11-04T07:35:00.000Z"
+      },
+      "… 21 more item(s) truncated"
+    ],
+    "consensus": {
+      "buy": 7,
+      "hold": 5,
+      "sell": 2,
+      "total": 14,
+      "consensus": "Buy"
+    },
+    "events": [
+      {
+        "date": "2026-11-11",
+        "firmName": "China Renaissance",
+        "target": null,
+        "rec": "Buy",
+        "source": "grade"
+      },
+      {
+        "date": "2026-11-04T07:35:00.000Z",
+        "firmName": "Goldman Sachs",
+        "target": 380,
+        "rec": "Buy",
+        "source": "price-target"
+      },
+      "… 42 more item(s) truncated"
+    ]
+  }
+}

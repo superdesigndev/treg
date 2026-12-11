@@ -1,0 +1,60 @@
+{
+  "data": {
+    "count": 1000,
+    "snapshots": [
+      {
+        "ticker": "WBD",
+        "dayOpen": 30.95,
+        "dayHigh": 30.99,
+        "dayLow": 30.94,
+        "dayClose": 30.95,
+        "dayVolume": 481685906,
+        "dayVwap": 30.9543,
+        "prevClose": 30.95,
+        "change": 0.01,
+        "changePercent": 0.0323,
+        "preMarketPrice": 30.94,
+        "preMarketChange": 0,
+        "preMarketChangePercent": 0,
+        "afterHoursPrice": 30.9802,
+        "afterHoursChange": 0.0302,
+        "afterHoursChangePercent": 0.0976,
+        "updatedAt": "2026-10-06T23:59:08.711Z",
+        "accumVolume": null,
+        "snapshotAgeMs": 5126456115,
+        "dayCloseDate": "2026-10-05",
+        "dayCloseSource": null,
+        "officialCloseDate": null,
+        "lastTradePrice": 30.9802,
+        "lastTradeTime": "2026-10-05T23:14:20.891Z"
+      },
+      {
+        "ticker": "NVDA",
+        "dayOpen": 140.05,
+        "dayHigh": 141.18,
+        "dayLow": 136.51,
+        "dayClose": 138.81,
+        "dayVolume": 345682849,
+        "dayVwap": 138.9894,
+        "prevClose": 150.57,
+        "change": -11.76,
+        "changePercent": -7.8103,
+        "preMarketPrice": 140.17,
+        "preMarketChange": -10.4,
+        "preMarketChangePercent": -6.9071,
+        "afterHoursPrice": 133.62,
+        "afterHoursChange": -5.19,
+        "afterHoursChangePercent": -3.7389,
+        "updatedAt": "2026-12-05T00:59:05.619Z",
+        "accumVolume": 345682802,
+        "snapshotAgeMs": 25259206,
+        "dayCloseDate": "2026-12-04",
+        "dayCloseSource": null,
+        "officialCloseDate": null,
+        "lastTradePrice": 133.7405,
+        "lastTradeTime": "2026-12-05T00:59:00.419Z"
+      },
+      "… 998 more item(s) truncated"
+    ]
+  }
+}

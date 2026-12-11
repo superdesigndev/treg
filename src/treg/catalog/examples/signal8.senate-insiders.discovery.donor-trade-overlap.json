@@ -1,0 +1,36 @@
+{
+  "success": true,
+  "data": {
+    "asOf": "2026-12-05T07:58:44.317Z",
+    "cycle": 2026,
+    "rows": [
+      {
+        "politicianSlug": "harriet-m-hageman",
+        "politicianFullName": "Harriet M. Hageman",
+        "politicianParty": "R",
+        "politicianChamber": "House",
+        "ticker": "CVS",
+        "companyName": "CVS HEALTH CORP.",
+        "donorEntity": "CVS HEALTH PAC",
+        "donorAmountTotal": 2500,
+        "tradeCount": 6,
+        "tradeDollarVolume": 97000,
+        "confidence": "high"
+      },
+      {
+        "politicianSlug": "lisa-mcclain",
+        "politicianFullName": "Lisa C. McClain",
+        "politicianParty": "R",
+        "politicianChamber": "House",
+        "ticker": "CVS",
+        "companyName": "CVS HEALTH CORP.",
+        "donorEntity": "CVS HEALTH PAC",
+        "donorAmountTotal": 5000,
+        "tradeCount": 3,
+        "tradeDollarVolume": 24000,
+        "confidence": "high"
+      }
+    ],
+    "total": 67
+  }
+}

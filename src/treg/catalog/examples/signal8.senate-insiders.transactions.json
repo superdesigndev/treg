@@ -1,0 +1,67 @@
+{
+  "success": true,
+  "data": {
+    "memberSlug": "david-taylor",
+    "memberName": "David J. Taylor",
+    "trades": [
+      {
+        "id": 1330896,
+        "ticker": "PG",
+        "assetDescription": "The Procter & Gamble Co",
+        "assetType": "Stock",
+        "type": "Sale",
+        "transactionDate": "2026-11-24",
+        "disclosureDate": "2026-11-29",
+        "filingDelay": 5,
+        "isLateFiling": false,
+        "amountRange": "$1,001 - $15,000",
+        "amountMin": 1001,
+        "amountMax": 15000,
+        "amountMidpoint": 8000,
+        "owner": null,
+        "transactionDateSuspect": false,
+        "comment": "",
+        "filingUrl": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20037919.pdf",
+        "exchange": "New York Stock Excha",
+        "companyName": "The Procter & Gamble Company",
+        "priceAtTrade": 172.47
+      },
+      {
+        "id": 1330895,
+        "ticker": "LRCX",
+        "assetDescription": "Lam Research Corp",
+        "assetType": "Stock",
+        "type": "Purchase",
+        "transactionDate": "2026-11-24",
+        "disclosureDate": "2026-11-29",
+        "filingDelay": 5,
+        "isLateFiling": false,
+        "amountRange": "$1,001 - $15,000",
+        "amountMin": 1001,
+        "amountMax": 15000,
+        "amountMidpoint": 8000,
+        "owner": null,
+        "transactionDateSuspect": false,
+        "comment": "",
+        "filingUrl": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20037919.pdf",
+        "exchange": "NASDAQ Global Select",
+        "companyName": "Lam Research Corporation",
+        "priceAtTrade": 196.16
+      }
+    ],
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 232,
+      "hasMore": true
+    },
+    "summary": {
+      "totalBuys": 135,
+      "totalSells": 97,
+      "buyValue": 1129000,
+      "sellValue": 923000,
+      "netValue": 206000
+    },
+    "source": "congressional"
+  }
+}

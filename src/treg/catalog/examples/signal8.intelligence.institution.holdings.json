@@ -1,0 +1,37 @@
+{
+  "data": {
+    "institution": {
+      "cik": "2012383",
+      "name": "BlackRock, Inc."
+    },
+    "period": "2026-09-30",
+    "includesDerivatives": false,
+    "holdings": [
+      {
+        "issuerName": "NVIDIA CORPORATION",
+        "cusip": "67066G104",
+        "ticker": "NVDA",
+        "titleOfClass": "COM",
+        "putCall": null,
+        "shares": 1940885915,
+        "marketValue": 443259525419,
+        "ownershipPercentage": 8.04
+      },
+      {
+        "issuerName": "APPLE INC",
+        "cusip": "037833100",
+        "ticker": "AAPL",
+        "titleOfClass": "COM",
+        "putCall": null,
+        "shares": 1157077341,
+        "marketValue": 385329896040,
+        "ownershipPercentage": 7.96
+      }
+    ],
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 5771
+    }
+  }
+}

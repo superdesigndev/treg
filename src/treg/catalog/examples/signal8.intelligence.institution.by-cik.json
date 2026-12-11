@@ -1,0 +1,43 @@
+{
+  "data": {
+    "cik": "2012383",
+    "name": "BlackRock, Inc.",
+    "nameLong": "BlackRock, Inc. (Filer)",
+    "formType": "13F-HR",
+    "description": "Form 13F-HR - Quarterly report filed by institutional managers, Holdings",
+    "stateOfIncorporation": "DE",
+    "fiscalYearEnd": null,
+    "firstSeenAt": "2026-03-02 16:42:03.023231+00",
+    "lastFiledAt": "2026-11-13 20:52:08+00",
+    "totalFilings": 15,
+    "stats": {
+      "latestPeriod": "2026-09-30",
+      "latestFiledAt": "2026-11-13 20:52:08",
+      "latestFormType": "13F-HR",
+      "holdingsCount": 5771,
+      "totalAum": 6775532247325,
+      "derivativesCount": 34,
+      "derivativesNotional": 16058857656,
+      "previousPeriod": "2026-06-30",
+      "changesMeasured": true,
+      "positionChanges": {
+        "newPositions": 292,
+        "increasedPositions": 2878,
+        "decreasedPositions": 2124,
+        "exitedPositions": 173,
+        "withheldPositions": 3,
+        "unresolvedCusipPositions": 0
+      },
+      "splitAdjustedTickers": [
+        "SNEX",
+        "AEMD",
+        "… 69 more item(s) truncated"
+      ],
+      "splitWithheldTickers": [
+        "MIDD",
+        "OMEX",
+        "… 1 more item(s) truncated"
+      ]
+    }
+  }
+}

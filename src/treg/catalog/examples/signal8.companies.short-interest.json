@@ -1,0 +1,12 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "shortInterest": 143471087,
+    "shortInterestCurrentBasis": 143471087,
+    "splitAdjusted": false,
+    "shortInterestPercent": 0.98,
+    "shortInterestPercentReason": null,
+    "settlementDate": "2026-11-13",
+    "daysToCoverQuantity": 2.802952
+  }
+}

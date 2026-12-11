@@ -1,0 +1,39 @@
+{
+  "data": {
+    "events": [
+      {
+        "id": "evt-earnings-AAGFF-2026-11-05",
+        "category": "earnings",
+        "date": "2026-11-05",
+        "ticker": "AAGFF",
+        "title": "AAGFF Earnings Report",
+        "description": "EPS -$0.01",
+        "metadata": {
+          "symbol": "AAGFF",
+          "eps": -0.01433,
+          "epsEstimated": null,
+          "revenue": null,
+          "revenueEstimated": null
+        }
+      },
+      {
+        "id": "evt-earnings-AAOI-2026-11-05",
+        "category": "earnings",
+        "date": "2026-11-05",
+        "ticker": "AAOI",
+        "title": "AAOI Earnings Report",
+        "description": "EPS $0.17 vs est $0.14 | Rev $269.9M vs est $268.1M",
+        "metadata": {
+          "symbol": "AAOI",
+          "eps": 0.17,
+          "epsEstimated": 0.1422,
+          "revenue": 269875000,
+          "revenueEstimated": 268112100
+        }
+      }
+    ],
+    "total": 13202,
+    "limit": 2,
+    "offset": 0
+  }
+}

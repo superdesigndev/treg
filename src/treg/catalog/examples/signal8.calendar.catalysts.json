@@ -1,0 +1,109 @@
+{
+  "data": {
+    "from": "2026-12-05",
+    "to": "2027-01-04",
+    "asOf": "2026-12-05T08:00:09.528Z",
+    "events": [
+      {
+        "ticker": "BCDA",
+        "companyName": "BioCardia, Inc.",
+        "exchange": null,
+        "sourceUrl": null,
+        "sourceLabel": "Signal8 dilution snapshot",
+        "id": "shelf_expiry:BCDA:2026-12-05:333-275099",
+        "type": "shelf_expiry",
+        "date": "2026-12-05",
+        "title": "BCDA S-3 shelf reaches three years",
+        "detail": "S-3 shelf registration (file no. 333-275099), effective 2023-12-05.",
+        "dateBasis": "stated",
+        "basisNote": "Expiration date on record in the Signal8 dilution snapshot."
+      },
+      {
+        "ticker": "CETY",
+        "companyName": "Clean Energy Technologies, Inc.",
+        "exchange": null,
+        "sourceUrl": null,
+        "sourceLabel": "Signal8 dilution snapshot",
+        "id": "warrant_expiry:CETY:2026-12-05:Mast Hill ELOC commitment warrant (Dec 5, 2024), assigned to CEO",
+        "type": "warrant_expiry",
+        "date": "2026-12-05",
+        "title": "CETY warrants expire",
+        "detail": "Mast Hill ELOC commitment warrant (Dec 5, 2024), assigned to CEO.",
+        "dateBasis": "stated",
+        "basisNote": "Expiration date stated in the warrant terms the company filed, as read into the Signal8 dilution snapshot."
+      }
+    ],
+    "types": {
+      "hearing_deadline": {
+        "status": "ok",
+        "count": 2,
+        "asOf": "2026-12-05T07:56:43.114Z",
+        "note": null
+      },
+      "hearing_date": {
+        "status": "ok",
+        "count": 0,
+        "asOf": "2026-12-05T07:56:43.114Z",
+        "note": null
+      },
+      "panel_deadline": {
+        "status": "ok",
+        "count": 1,
+        "asOf": "2026-12-05T07:56:43.114Z",
+        "note": null
+      },
+      "compliance_deadline": {
+        "status": "ok",
+        "count": 33,
+        "asOf": "2026-12-05T07:56:43.114Z",
+        "note": null
+      },
+      "pending_suspension": {
+        "status": "ok",
+        "count": 4,
+        "asOf": "2026-12-05T00:55:00.998Z",
+        "note": null
+      },
+      "reverse_split": {
+        "status": "ok",
+        "count": 24,
+        "asOf": "2026-12-05T08:00:09.456Z",
+        "note": null
+      },
+      "reverse_split_meeting": {
+        "status": "ok",
+        "count": 78,
+        "asOf": "2026-12-05T07:56:43.362Z",
+        "note": null
+      },
+      "warrant_expiry": {
+        "status": "ok",
+        "count": 74,
+        "asOf": "2026-12-05T07:24:22.154Z",
+        "note": "Companies with a published Signal8 dilution snapshot only. 21 snapshots withheld by its checks contributed nothing."
+      },
+      "convertible_maturity": {
+        "status": "ok",
+        "count": 51,
+        "asOf": "2026-12-05T07:24:22.154Z",
+        "note": "Companies with a published Signal8 dilution snapshot only. 21 snapshots withheld by its checks contributed nothing."
+      },
+      "shelf_expiry": {
+        "status": "ok",
+        "count": 29,
+        "asOf": "2026-12-05T07:24:22.154Z",
+        "note": "Companies with a published Signal8 dilution snapshot only. 21 snapshots withheld by its checks contributed nothing."
+      },
+      "lockup_expiry": {
+        "status": "ok",
+        "count": 13,
+        "asOf": "2026-12-05T07:42:46.022Z",
+        "note": "IPO prospectuses Signal8 has read only."
+      }
+    },
+    "tickers": null,
+    "returned": 2,
+    "truncated": true,
+    "limit": 2
+  }
+}

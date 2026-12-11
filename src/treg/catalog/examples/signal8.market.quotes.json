@@ -1,0 +1,59 @@
+{
+  "data": {
+    "count": 2,
+    "quotes": {
+      "AAPL": {
+        "ticker": "AAPL",
+        "currentPrice": 345.87,
+        "change": -0.98,
+        "changePercent": -0.2825,
+        "high": 350.9199,
+        "low": 344.27,
+        "yearHigh": 345.34,
+        "yearLow": 243.42,
+        "open": 349.76,
+        "previousClose": 346.85,
+        "timestamp": 1796432342833,
+        "fetchedAt": "2026-12-05T08:00:04.566Z",
+        "priceAsOf": null,
+        "priceAsOfDate": "2026-12-04",
+        "priceIsStale": false,
+        "preMarketPrice": null,
+        "preMarketChangePercent": null,
+        "afterHoursPrice": null,
+        "afterHoursChangePercent": null,
+        "afterHoursClose": 344.86,
+        "afterHoursCloseAt": "2026-12-05T00:58:21.031Z",
+        "volume": 34401537,
+        "marketCap": 5026245788340,
+        "marketCapWithheldReason": null
+      },
+      "MSFT": {
+        "ticker": "MSFT",
+        "currentPrice": 450,
+        "change": -17.11,
+        "changePercent": -3.6629,
+        "high": 459.16,
+        "low": 446.13,
+        "yearHigh": 553.72,
+        "yearLow": 349.2,
+        "open": 457.95,
+        "previousClose": 467.11,
+        "timestamp": 1796432345481,
+        "fetchedAt": "2026-12-05T08:00:04.566Z",
+        "priceAsOf": null,
+        "priceAsOfDate": "2026-12-04",
+        "priceIsStale": false,
+        "preMarketPrice": null,
+        "preMarketChangePercent": null,
+        "afterHoursPrice": null,
+        "afterHoursChangePercent": null,
+        "afterHoursClose": 446.4939,
+        "afterHoursCloseAt": "2026-12-05T00:59:59.142Z",
+        "volume": 28348554,
+        "marketCap": 3341787548400,
+        "marketCapWithheldReason": null
+      }
+    }
+  }
+}

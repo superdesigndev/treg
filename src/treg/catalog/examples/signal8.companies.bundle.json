@@ -1,0 +1,357 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "profile": {
+      "ticker": "AAPL",
+      "companyName": "Apple I…",
+      "sector": "Technol…",
+      "industry": "Consume…",
+      "website": "https:/…",
+      "description": "Apple I…",
+      "marketCap": 5026245788340,
+      "exchange": "NASDAQ",
+      "…": "4 more field(s) truncated"
+    },
+    "stock-summary": {
+      "quote": {
+        "ticker": "AAPL",
+        "currentPrice": 345.87,
+        "change": -0.98,
+        "changePercent": -0.2825,
+        "high": 350.9199,
+        "low": 344.27,
+        "yearHigh": 345.34,
+        "yearLow": 243.42,
+        "…": "17 more field(s) truncated"
+      },
+      "profile": {
+        "ticker": "AAPL",
+        "marketCap": 5040487326700,
+        "sharesOutstanding": 14532182000,
+        "sharesOutstandingProvenance": {
+          "shares": 14532182000,
+          "source": "xbrl-co…",
+          "internalSource": "xbrl",
+          "asOf": "2026-10…",
+          "asOfKind": "stated",
+          "filedAt": null,
+          "accession": null
+        },
+        "shareClassSharesOutstanding": null,
+        "industry": "Consume…",
+        "sector": "Technol…",
+        "name": "Apple I…",
+        "…": "18 more field(s) truncated"
+      },
+      "metrics": {
+        "volume30dAvg": 42467272,
+        "volume60dAvg": 44903422,
+        "volume90dAvg": 43744507,
+        "volatility30d": 0.2438,
+        "liquidityScore": 0.2922,
+        "sma20": 351.17,
+        "sma50": 344.7,
+        "sma200": 307.03,
+        "…": "1 more field(s) truncated"
+      },
+      "trendDirection": "Neutral",
+      "computedOS": null,
+      "snapshotOS": null,
+      "sharesOutstandingSource": null,
+      "sharesOutstandingProvenance": {
+        "shares": 14532182000,
+        "source": "xbrl-co…",
+        "internalSource": "xbrl",
+        "asOf": "2026-10…",
+        "asOfKind": "stated",
+        "filedAt": null,
+        "accession": null
+      },
+      "…": "6 more field(s) truncated"
+    },
+    "financials": {
+      "ticker": "AAPL",
+      "cik": "0000320…",
+      "companyName": "AAPL",
+      "sharesOutstandingSeries": [
+        {
+          "periodEnd": "2026-10…",
+          "sharesOutstanding": 14532182000,
+          "source": "sec_xbr…"
+        },
+        {
+          "periodEnd": "2026-09…",
+          "sharesOutstanding": 14532259000,
+          "source": "sec_xbr…"
+        },
+        "… 138 m…"
+      ],
+      "sharesOutstandingSeriesSplits": [
+        {
+          "date": "1987-06…",
+          "ratio": 2
+        },
+        {
+          "date": "2000-06…",
+          "ratio": 2
+        },
+        "… 5 mor…"
+      ],
+      "sharesOutstandingSeriesSource": "company…",
+      "incomeStatement": {
+        "annual": [
+          {
+            "period": "FY 2026",
+            "periodEnd": "2026-09…",
+            "currency": "USD",
+            "revenue": 478834000000,
+            "costOfRevenue": 245232000000,
+            "grossProfit": 233602000000,
+            "totalOpex": 75539000000,
+            "sellingGenAdmin": 29774000000,
+            "…": "43 more field(s) truncated"
+          },
+          {
+            "period": "FY 2025",
+            "periodEnd": "2025-09…",
+            "currency": "USD",
+            "revenue": 416161000000,
+            "costOfRevenue": 220960000000,
+            "grossProfit": 195201000000,
+            "totalOpex": 62151000000,
+            "sellingGenAdmin": 27601000000,
+            "…": "43 more field(s) truncated"
+          },
+          "… 38 mo…"
+        ],
+        "quarterly": [
+          {
+            "period": "Q4 2026",
+            "periodEnd": "2026-09…",
+            "currency": "USD",
+            "revenue": 114477000000,
+            "costOfRevenue": 59657000000,
+            "grossProfit": 54820000000,
+            "totalOpex": 19189000000,
+            "sellingGenAdmin": 7459000000,
+            "…": "43 more field(s) truncated"
+          },
+          {
+            "period": "Q3 2026",
+            "periodEnd": "2026-06…",
+            "currency": "USD",
+            "revenue": 109417000000,
+            "costOfRevenue": 54647000000,
+            "grossProfit": 54770000000,
+            "totalOpex": 19075000000,
+            "sellingGenAdmin": 7346000000,
+            "…": "43 more field(s) truncated"
+          },
+          "… 158 m…"
+        ]
+      },
+      "balanceSheet": {
+        "annual": [
+          {
+            "period": "FY 2026",
+            "periodEnd": "2026-09…",
+            "currency": "USD",
+            "cashAndCashEquivalents": 36305000000,
+            "cash": null,
+            "cashEquivalents": null,
+            "interestBearingDeposits": null,
+            "shortTermInvestments": 20417000000,
+            "…": "91 more field(s) truncated"
+          },
+          {
+            "period": "FY 2025",
+            "periodEnd": "2025-09…",
+            "currency": "USD",
+            "cashAndCashEquivalents": 35934000000,
+            "cash": null,
+            "cashEquivalents": null,
+            "interestBearingDeposits": null,
+            "shortTermInvestments": 18763000000,
+            "…": "91 more field(s) truncated"
+          },
+          "… 38 mo…"
+        ],
+        "quarterly": [
+          {
+            "period": "Q4 2026",
+            "periodEnd": "2026-09…",
+            "currency": "USD",
+            "cashAndCashEquivalents": 36305000000,
+            "cash": null,
+            "cashEquivalents": null,
+            "interestBearingDeposits": null,
+            "shortTermInvestments": 20417000000,
+            "…": "91 more field(s) truncated"
+          },
+          {
+            "period": "Q3 2026",
+            "periodEnd": "2026-06…",
+            "currency": "USD",
+            "cashAndCashEquivalents": 39544000000,
+            "cash": null,
+            "cashEquivalents": null,
+            "interestBearingDeposits": null,
+            "shortTermInvestments": 22855000000,
+            "…": "91 more field(s) truncated"
+          },
+          "… 151 m…"
+        ]
+      },
+      "…": "1 more field(s) truncated"
+    },
+    "earnings": [
+      {
+        "symbol": "AAPL",
+        "date": "2026-07…",
+        "epsActual": null,
+        "epsEstimated": 1.88,
+        "revenueActual": null,
+        "revenueEstimated": 108856200000,
+        "lastUpdated": "2026-06…"
+      },
+      {
+        "symbol": "AAPL",
+        "date": "2026-04…",
+        "epsActual": 2.01,
+        "epsEstimated": 1.95,
+        "revenueActual": 111184000000,
+        "revenueEstimated": 109457600000,
+        "lastUpdated": "2026-06…"
+      },
+      "… 18 mo…"
+    ],
+    "analyst": {
+      "priceTarget": {
+        "symbol": "AAPL",
+        "targetHigh": 400,
+        "targetLow": 283,
+        "targetConsensus": 351.5,
+        "targetMedian": 355,
+        "staleSinceSplit": false,
+        "latestSplitDisplay": "4:1 for…",
+        "latestSplitDate": "2020-08…"
+      },
+      "gradesConsensus": {
+        "symbol": "AAPL",
+        "strongBuy": 1,
+        "buy": 70,
+        "hold": 32,
+        "sell": 9,
+        "strongSell": 0,
+        "consensus": "Buy"
+      },
+      "recentGrades": [
+        {
+          "symbol": "AAPL",
+          "date": "2026-11…",
+          "gradingCompany": "China R…",
+          "previousGrade": "Hold",
+          "newGrade": "Buy"
+        },
+        {
+          "symbol": "AAPL",
+          "date": "2026-11…",
+          "gradingCompany": "Bernste…",
+          "previousGrade": "Buy",
+          "newGrade": "Buy"
+        },
+        "… 8 mor…"
+      ],
+      "estimates": []
+    },
+    "executives": [
+      {
+        "name": "John Te…",
+        "title": "Chief E…",
+        "titleSince": null,
+        "pay": 16759518,
+        "currencyPay": "USD",
+        "gender": "male",
+        "yearBorn": 1976
+      },
+      {
+        "name": "Timothy…",
+        "title": "Executi…",
+        "titleSince": null,
+        "pay": 16759518,
+        "currencyPay": "USD",
+        "gender": "male",
+        "yearBorn": 1961
+      },
+      "… 16 mo…"
+    ],
+    "insider-trading": {
+      "ticker": "AAPL",
+      "summary": {
+        "period": "2026-12",
+        "totalInsiders": 20,
+        "totalTransactions": 303,
+        "buys": 0,
+        "sells": 219,
+        "sharesBought": 0,
+        "sharesSold": 2398,
+        "netShares": -1419473,
+        "…": "5 more field(s) truncated"
+      },
+      "pagination": {
+        "limit": 100,
+        "offset": 0,
+        "total": 520,
+        "hasMore": true
+      },
+      "transactions": [
+        {
+          "insider": {
+            "name": "Newstea…",
+            "cik": "0001780…",
+            "urlSlug": "newstea…",
+            "title": "SVP, GC…",
+            "reportingOwnerIsIssuer": false,
+            "reportingOwnerNote": null
+          },
+          "transaction": {
+            "type": "Open Ma…",
+            "code": "S",
+            "direction": "Sell"
+          },
+          "shares": 2398,
+          "pricePerShare": 350.93,
+          "value": 841530.14,
+          "ownershipType": "Direct",
+          "directOrIndirect": "D",
+          "sharesOwnedAfter": 20404,
+          "…": "7 more field(s) truncated"
+        },
+        {
+          "insider": {
+            "name": "Newstea…",
+            "cik": "0001780…",
+            "urlSlug": "newstea…",
+            "title": "SVP, GC…",
+            "reportingOwnerIsIssuer": false,
+            "reportingOwnerNote": null
+          },
+          "transaction": {
+            "type": "Open Ma…",
+            "code": "S",
+            "direction": "Sell"
+          },
+          "shares": 2398,
+          "pricePerShare": 347.56,
+          "value": 833448.88,
+          "ownershipType": "Direct",
+          "directOrIndirect": "D",
+          "sharesOwnedAfter": 22802,
+          "…": "7 more field(s) truncated"
+        },
+        "… 98 mo…"
+      ]
+    },
+    "…": "8 more field(s) truncated"
+  }
+}

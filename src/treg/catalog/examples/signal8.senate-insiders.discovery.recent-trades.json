@@ -1,0 +1,59 @@
+{
+  "success": true,
+  "data": {
+    "trades": [
+      {
+        "id": 1330977,
+        "senator": {
+          "name": "Harriet M. Hageman",
+          "urlSlug": "harriet-m-hageman",
+          "party": "R",
+          "state": "WY"
+        },
+        "symbol": "CSCO",
+        "assetDescription": "Cisco Systems Inc",
+        "transactionType": "Sale",
+        "transactionDate": "2026-11-24",
+        "disclosureDate": "2026-12-03",
+        "filingDelayDays": 9,
+        "isLateFiling": false,
+        "amountRange": "$1,001 - $15,000",
+        "amountMidpoint": 8000,
+        "owner": "Spouse",
+        "transactionDateSuspect": false,
+        "filingLink": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20037952.pdf",
+        "source": "congressional",
+        "filingDate": "2026-12-03"
+      },
+      {
+        "id": 1330981,
+        "senator": {
+          "name": "Harriet M. Hageman",
+          "urlSlug": "harriet-m-hageman",
+          "party": "R",
+          "state": "WY"
+        },
+        "symbol": "LYB",
+        "assetDescription": "LyondellBasell Industries NV",
+        "transactionType": "Sale",
+        "transactionDate": "2026-11-24",
+        "disclosureDate": "2026-12-03",
+        "filingDelayDays": 9,
+        "isLateFiling": false,
+        "amountRange": "$1,001 - $15,000",
+        "amountMidpoint": 8000,
+        "owner": "Spouse",
+        "transactionDateSuspect": false,
+        "filingLink": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20037952.pdf",
+        "source": "congressional",
+        "filingDate": "2026-12-03"
+      }
+    ],
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 110,
+      "hasMore": true
+    }
+  }
+}

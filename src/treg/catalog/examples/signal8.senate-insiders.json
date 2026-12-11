@@ -1,0 +1,44 @@
+{
+  "success": true,
+  "data": {
+    "members": [
+      {
+        "cik": "sen-32062",
+        "name": "David J. Taylor",
+        "urlSlug": "david-taylor",
+        "totalTransactions": 232,
+        "totalCompanies": 0,
+        "roles": [
+          "Representative"
+        ],
+        "lastTransactionDate": "2026-11-24",
+        "netBuySell": "Buy",
+        "party": "R",
+        "state": "OH",
+        "chamber": "House",
+        "isActive": true,
+        "source": "congressional"
+      },
+      {
+        "cik": "sen-304643",
+        "name": "Harriet M. Hageman",
+        "urlSlug": "harriet-m-hageman",
+        "totalTransactions": 179,
+        "totalCompanies": 0,
+        "roles": [
+          "Representative"
+        ],
+        "lastTransactionDate": "2026-11-24",
+        "netBuySell": "Sell",
+        "party": "R",
+        "state": "WY",
+        "chamber": "House",
+        "isActive": true,
+        "source": "congressional"
+      }
+    ],
+    "total": 821,
+    "limit": 2,
+    "offset": 0
+  }
+}

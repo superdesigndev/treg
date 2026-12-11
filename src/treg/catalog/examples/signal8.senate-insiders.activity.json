@@ -1,0 +1,60 @@
+{
+  "success": true,
+  "data": {
+    "memberSlug": "david-taylor",
+    "memberName": "David J. Taylor",
+    "activity": {
+      "last30Days": {
+        "tradeCount": 7,
+        "buys": 3,
+        "sells": 4,
+        "buyValue": 24000,
+        "sellValue": 32000
+      },
+      "last90Days": {
+        "tradeCount": 43,
+        "buys": 24,
+        "sells": 19,
+        "buyValue": 192000,
+        "sellValue": 152000
+      },
+      "last365Days": {
+        "tradeCount": 175,
+        "buys": 99,
+        "sells": 76,
+        "buyValue": 816500,
+        "sellValue": 730500
+      },
+      "allTime": {
+        "tradeCount": 232,
+        "buys": 135,
+        "sells": 97,
+        "buyValue": 1129000,
+        "sellValue": 923000
+      }
+    },
+    "byTicker": [
+      {
+        "symbol": "IBP",
+        "tradeCount": 15,
+        "buyValue": 88000,
+        "sellValue": 32000,
+        "netValue": 56000
+      },
+      {
+        "symbol": "PG",
+        "tradeCount": 14,
+        "buyValue": 72000,
+        "sellValue": 40000,
+        "netValue": 32000
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "byTransactionType": {
+      "Sale": 22,
+      "Purchase": 135,
+      "Sale (Full)": 75
+    },
+    "source": "congressional"
+  }
+}

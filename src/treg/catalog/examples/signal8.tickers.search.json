@@ -1,0 +1,89 @@
+{
+  "data": {
+    "companies": [
+      {
+        "cik": "0000320193",
+        "companyName": "Apple Inc.",
+        "tickers": [
+          "AAPL"
+        ],
+        "exchanges": [
+          "Nasdaq"
+        ],
+        "sicCode": "3571",
+        "sicDescription": "Electronic Computers",
+        "totalFilings": 2287,
+        "volume": 34402411,
+        "cashRunwayMonths": null,
+        "sharesOutstanding": 14532182000,
+        "computedFloat": 14585423492,
+        "floatEstimate": null,
+        "floatDefinition": "free_float",
+        "ipoDate": "1980-12-12",
+        "dividendYield": 0.3094,
+        "nextExDate": null,
+        "lastExDate": "2026-11-12",
+        "businessCountry": {
+          "code": "US",
+          "label": "United States",
+          "source": "company_profile"
+        },
+        "compliance": {
+          "openNotices": [],
+          "resolvedNotices": [],
+          "reverseSplits": [],
+          "signals": [],
+          "reverseSplitLifecycle": null
+        },
+        "halted": false,
+        "haltCode": null,
+        "haltedAt": null,
+        "haltReason": null,
+        "resumptionAt": null
+      },
+      {
+        "cik": "0001418121",
+        "companyName": "Apple Hospitality REIT, Inc.",
+        "tickers": [
+          "APLE"
+        ],
+        "exchanges": [
+          "NYSE"
+        ],
+        "sicCode": "6798",
+        "sicDescription": "Real Estate Investment Trusts",
+        "totalFilings": 1418,
+        "volume": 5899457,
+        "cashRunwayMonths": null,
+        "sharesOutstanding": 236102620,
+        "computedFloat": 218588969,
+        "floatEstimate": null,
+        "floatDefinition": "free_float",
+        "ipoDate": "2015-05-18",
+        "dividendYield": 4.769,
+        "nextExDate": null,
+        "lastExDate": "2026-11-30",
+        "businessCountry": {
+          "code": "US",
+          "label": "United States",
+          "source": "company_profile"
+        },
+        "compliance": {
+          "openNotices": [],
+          "resolvedNotices": [],
+          "reverseSplits": [],
+          "signals": [],
+          "reverseSplitLifecycle": null
+        },
+        "halted": false,
+        "haltCode": null,
+        "haltedAt": null,
+        "haltReason": null,
+        "resumptionAt": null
+      }
+    ],
+    "total": 6,
+    "limit": 2,
+    "offset": 0
+  }
+}

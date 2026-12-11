@@ -1,0 +1,21 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "date": "2026-12-04",
+    "bucketSize": 1,
+    "buckets": [
+      {
+        "priceLevel": 345,
+        "volume": 10578
+      },
+      {
+        "priceLevel": 346,
+        "volume": 13793
+      }
+    ],
+    "poc": 346,
+    "valueAreaHigh": 346,
+    "valueAreaLow": 345,
+    "totalVolume": 24372
+  }
+}

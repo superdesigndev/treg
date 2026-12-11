@@ -1,0 +1,69 @@
+{
+  "success": true,
+  "data": {
+    "memberSlug": "donald-j-trump",
+    "memberName": "Trump, Donald J.",
+    "trades": [
+      {
+        "id": "exec:79627",
+        "ticker": "HD",
+        "assetDescription": "HOME DEPOT INC",
+        "assetType": null,
+        "type": "Sale",
+        "transactionDate": "2026-09-24T00:00:00.000Z",
+        "disclosureDate": "2026-11-19T00:00:00.000Z",
+        "filingDelay": 56,
+        "dateUnverified": false,
+        "isLateFiling": false,
+        "amountRange": "$1,000,001 – $5,000,000",
+        "amountMin": 1000001,
+        "amountMax": 5000000,
+        "amountMidpoint": 3000000.5,
+        "owner": "Self",
+        "comment": null,
+        "filingUrl": "https://extapps2.oge.gov/201/Presiden.nsf/PAS+Index/20A6220DE9740AF085258EB400334364/$FILE/Donald-J-Trump-11.01.2026-278T%20optimized%20version.pdf",
+        "exchange": "US",
+        "sectorTag": null,
+        "companyName": "HOME DEPOT INC",
+        "source": "executive"
+      },
+      {
+        "id": "exec:79637",
+        "ticker": "COST",
+        "assetDescription": "COSTCO WHSL CORP",
+        "assetType": null,
+        "type": "Sale",
+        "transactionDate": "2026-09-24T00:00:00.000Z",
+        "disclosureDate": "2026-11-19T00:00:00.000Z",
+        "filingDelay": 56,
+        "dateUnverified": false,
+        "isLateFiling": false,
+        "amountRange": "$15,001 – $50,000",
+        "amountMin": 15001,
+        "amountMax": 50000,
+        "amountMidpoint": 32500.5,
+        "owner": "Self",
+        "comment": null,
+        "filingUrl": "https://extapps2.oge.gov/201/Presiden.nsf/PAS+Index/20A6220DE9740AF085258EB400334364/$FILE/Donald-J-Trump-11.01.2026-278T%20optimized%20version.pdf",
+        "exchange": "US",
+        "sectorTag": null,
+        "companyName": "COSTCO WHSL CORP",
+        "source": "executive"
+      }
+    ],
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 10851,
+      "hasMore": true
+    },
+    "summary": {
+      "totalBuys": 0,
+      "totalSells": 2,
+      "buyValue": 0,
+      "sellValue": 3032501,
+      "netValue": -3032501
+    },
+    "source": "executive"
+  }
+}

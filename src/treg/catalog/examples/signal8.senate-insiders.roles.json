@@ -1,0 +1,124 @@
+{
+  "success": true,
+  "data": {
+    "memberSlug": "david-taylor",
+    "memberName": "David J. Taylor",
+    "bioguideId": "T000490",
+    "title": "Member",
+    "committees": [
+      {
+        "committeeName": "House Committee on Agriculture",
+        "committeeCode": "HSAG",
+        "chamber": "house",
+        "isSubcommittee": false,
+        "parentCommitteeCode": null,
+        "parentCommitteeName": null,
+        "role": null,
+        "rank": 28
+      },
+      {
+        "committeeName": "House Committee on Transportation and Infrastructure",
+        "committeeCode": "HSPW",
+        "chamber": "house",
+        "isSubcommittee": false,
+        "parentCommitteeCode": null,
+        "parentCommitteeName": null,
+        "role": null,
+        "rank": 29
+      },
+      "… 5 more item(s) truncated"
+    ],
+    "legislatedSectors": [
+      "Consumer Defensive",
+      "Basic Materials",
+      "… 1 more item(s) truncated"
+    ],
+    "conflictSectors": [
+      "Consumer Defensive",
+      "Basic Materials",
+      "… 1 more item(s) truncated"
+    ],
+    "conflictTickers": [
+      {
+        "sector": "Consumer Defensive",
+        "totalEstimatedUsd": 200000,
+        "truncated": false,
+        "tickers": [
+          {
+            "symbol": "PG",
+            "estimatedUsd": 112000,
+            "tradeCount": 14,
+            "lastTradeDate": "2026-11-24",
+            "lastDirection": "Sale"
+          },
+          {
+            "symbol": "KR",
+            "estimatedUsd": 72000,
+            "tradeCount": 9,
+            "lastTradeDate": "2026-11-03",
+            "lastDirection": "Sale"
+          },
+          "… 1 more item(s) truncated"
+        ]
+      },
+      {
+        "sector": "Industrials",
+        "totalEstimatedUsd": 96000,
+        "truncated": false,
+        "tickers": [
+          {
+            "symbol": "ETN",
+            "estimatedUsd": 48000,
+            "tradeCount": 6,
+            "lastTradeDate": "2026-11-03",
+            "lastDirection": "Purchase"
+          },
+          {
+            "symbol": "PH",
+            "estimatedUsd": 48000,
+            "tradeCount": 6,
+            "lastTradeDate": "2026-05-15",
+            "lastDirection": "Purchase"
+          }
+        ]
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "holdingConflicts": [
+      {
+        "committee": "Commodity Markets, Digital Assets, and Rural Development",
+        "sector": "Basic Materials",
+        "assets": [
+          {
+            "name": "Schwab Joint Brokerage #1 (Home Grown) ⇒ RPM International Inc. Common Stock (RPM)",
+            "ticker": "RPM",
+            "valueBracket": "$1,001 - $15,000"
+          },
+          {
+            "name": "Schwab Joint Brokerage #2 (Non-Managed) ⇒ FMC Corporation Common Stock (FMC)",
+            "ticker": "FMC",
+            "valueBracket": "$1,001 - $15,000"
+          },
+          "… 1 more item(s) truncated"
+        ]
+      },
+      {
+        "committee": "Commodity Markets, Digital Assets, and Rural Development",
+        "sector": "Consumer Defensive",
+        "assets": [
+          {
+            "name": "Schwab Joint Brokerage #1 (Home Grown) ⇒ Procter & Gamble Company (PG)",
+            "ticker": "PG",
+            "valueBracket": "$1,001 - $15,000"
+          },
+          {
+            "name": "Schwab Joint Brokerage #1 (Home Grown) ⇒ The J.M. Smucker Company Common Stock (SJM)",
+            "ticker": "SJM",
+            "valueBracket": "$1,001 - $15,000"
+          }
+        ]
+      },
+      "… 8 more item(s) truncated"
+    ]
+  }
+}

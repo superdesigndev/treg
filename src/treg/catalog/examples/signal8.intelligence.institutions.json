@@ -1,0 +1,38 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "cik": "0000320193",
+    "institutions": [
+      {
+        "managerCik": "2100119",
+        "managerName": "VANGUARD CAPITAL MANAGEMENT LLC",
+        "shares": 955227784,
+        "marketValue": 318109956628,
+        "periodOfReport": "2026-09-30",
+        "filedAt": "2026-11-13 16:56:18",
+        "votingSole": 0,
+        "votingShared": 0,
+        "votingNone": 955227784,
+        "ownershipPercentage": 6.57
+      },
+      {
+        "managerCik": "93751",
+        "managerName": "STATE STREET CORP",
+        "shares": 622507478,
+        "marketValue": 207307440324,
+        "periodOfReport": "2026-09-30",
+        "filedAt": "2026-11-12 11:29:20",
+        "votingSole": 74245615,
+        "votingShared": 6505758,
+        "votingNone": 541756105,
+        "ownershipPercentage": 4.28
+      },
+      "… 98 more item(s) truncated"
+    ],
+    "pagination": {
+      "limit": 100,
+      "offset": 0,
+      "total": 7038
+    }
+  }
+}

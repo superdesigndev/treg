@@ -1,0 +1,82 @@
+{
+  "success": true,
+  "data": {
+    "memberSlug": "david-taylor",
+    "memberName": "David J. Taylor",
+    "isEstimated": true,
+    "totals": {
+      "estimatedRealizedPnl": 64124.71,
+      "estimatedUnrealizedPnl": 59831.5,
+      "realizedTrades": 93,
+      "winningTrades": 79,
+      "winRate": 0.8494623655913979,
+      "tickersTraded": 30,
+      "totalBuyValue": 1113000,
+      "totalSellValue": 923000,
+      "totalMarketValue": 710521.68
+    },
+    "byTicker": [
+      {
+        "ticker": "IBP",
+        "assetDescription": "Installed Building Products, Inc. Common Stock",
+        "exchange": "NYSE",
+        "currentPrice": 241.71,
+        "realizedPnl": 11090.86,
+        "realizedTrades": 6,
+        "winningTrades": 6,
+        "buyCount": 11,
+        "sellCount": 4,
+        "totalBuyValue": 88000,
+        "totalSellValue": 32000,
+        "remainingBuyValue": 67090.86,
+        "unrealizedPnl": 334.79,
+        "unrealizedPnlPercent": 0.5,
+        "firstBuyDate": "2025-02-05",
+        "lastTradeDate": "2026-11-03",
+        "estimatedShares": 278.9526,
+        "avgCostBasis": 240.51,
+        "marketValue": 67425.64,
+        "portfolioPercent": 9.49
+      },
+      {
+        "ticker": "T",
+        "assetDescription": "AT&T Inc.",
+        "exchange": "NYSE",
+        "currentPrice": 22.9,
+        "realizedPnl": 151.49,
+        "realizedTrades": 1,
+        "winningTrades": 1,
+        "buyCount": 9,
+        "sellCount": 2,
+        "totalBuyValue": 72000,
+        "totalSellValue": 16000,
+        "remainingBuyValue": 64151.49,
+        "unrealizedPnl": -448.12,
+        "unrealizedPnlPercent": -0.7,
+        "firstBuyDate": "2025-07-18",
+        "lastTradeDate": "2026-11-03",
+        "estimatedShares": 2781.8065,
+        "avgCostBasis": 23.06,
+        "marketValue": 63703.37,
+        "portfolioPercent": 8.97
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "byTickerPagination": {
+      "page": 0,
+      "pageSize": 10,
+      "totalCount": 30,
+      "totalPages": 3,
+      "sortField": "marketValue",
+      "sortDir": "desc"
+    },
+    "caveat": "Estimated PnL based on STOCK Act disclosure amount brackets (using bracket midpoints). Actual share counts and prices are not disclosed. Share counts are estimated by dividing the bracket midpoint by the stock closing price on the transaction date, then FIFO-matched to compute realized PnL as (sell price - buy price) x estimated shares. Unrealized PnL applies the current price to remaining open shares. Only equity (Stock) Purchase and Sale transactions are included. Results are rough estimates a… [740 chars total]",
+    "coverage": {
+      "chamberCoverageStart": "2018-04-18",
+      "firstDisclosureDate": "2025-04-04",
+      "historyMayBeTruncated": false,
+      "unmatchedSells": 44,
+      "unmatchedSellValue": 396565.47
+    }
+  }
+}

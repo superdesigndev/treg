@@ -1,0 +1,52 @@
+{
+  "success": true,
+  "data": {
+    "entries": [
+      {
+        "slug": "nancy-pelosi",
+        "displayName": "Nancy Pelosi",
+        "party": "D",
+        "state": "CA",
+        "chamber": "House",
+        "estimatedRealizedPnl": 7443401.074620525,
+        "estimatedUnrealizedPnl": 23433088.61295992,
+        "estimatedTotalPnl": 30876489.687580448,
+        "winRate": 0.5384615384615384,
+        "realizedTrades": 26,
+        "totalBuyValue": 56000000,
+        "totalSellValue": 84225000,
+        "tickersTraded": 25,
+        "lastTradeDate": "2026-10-07",
+        "agency": null,
+        "title": null,
+        "level": null
+      },
+      {
+        "slug": "michael-mccaul",
+        "displayName": "Michael T. McCaul",
+        "party": "R",
+        "state": "TX",
+        "chamber": "House",
+        "estimatedRealizedPnl": 7670769.354798648,
+        "estimatedUnrealizedPnl": 18745567.935381263,
+        "estimatedTotalPnl": 26416337.290179912,
+        "winRate": 0.6512233211868819,
+        "realizedTrades": 1921,
+        "totalBuyValue": 96822500,
+        "totalSellValue": 133955000,
+        "tickersTraded": 267,
+        "lastTradeDate": "2026-08-31",
+        "agency": null,
+        "title": null,
+        "level": null
+      }
+    ],
+    "total": 317,
+    "limit": 2,
+    "offset": 0,
+    "coverage": {
+      "senate": "2014-01-31",
+      "house": "2018-04-18"
+    }
+  }
+}

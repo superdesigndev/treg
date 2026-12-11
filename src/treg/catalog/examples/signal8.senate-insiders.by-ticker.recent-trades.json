@@ -1,0 +1,60 @@
+{
+  "success": true,
+  "data": {
+    "ticker": "AAPL",
+    "trades": [
+      {
+        "id": 1330659,
+        "politician": {
+          "name": "Ed Case",
+          "urlSlug": "ed-case",
+          "party": "D",
+          "state": "HI",
+          "chamber": "House",
+          "source": "congressional"
+        },
+        "symbol": "AAPL",
+        "assetDescription": "Apple Inc",
+        "transactionType": "Purchase",
+        "transactionDate": "2026-11-16",
+        "disclosureDate": "2026-11-21",
+        "filingDelayDays": 5,
+        "isLateFiling": false,
+        "amountRange": "$1,001 - $15,000",
+        "amountMidpoint": 8000,
+        "owner": "Spouse",
+        "transactionDateSuspect": false,
+        "filingLink": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20036891.pdf"
+      },
+      {
+        "id": 1330159,
+        "politician": {
+          "name": "Shelley Moore Capito",
+          "urlSlug": "shelley-moore-capito",
+          "party": "R",
+          "state": "WV",
+          "chamber": "Senate",
+          "source": "congressional"
+        },
+        "symbol": "AAPL",
+        "assetDescription": "Apple Inc. - Common Stock",
+        "transactionType": "Sale (Partial)",
+        "transactionDate": "2026-10-21",
+        "disclosureDate": "2026-11-05",
+        "filingDelayDays": 15,
+        "isLateFiling": false,
+        "amountRange": "$1,001 - $15,000",
+        "amountMidpoint": 8000,
+        "owner": "Spouse",
+        "transactionDateSuspect": false,
+        "filingLink": "https://efdsearch.senate.gov/search/view/ptr/a89c0c6b-4c12-4955-98f9-3a54ca52d8a3/"
+      }
+    ],
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 27,
+      "hasMore": true
+    }
+  }
+}

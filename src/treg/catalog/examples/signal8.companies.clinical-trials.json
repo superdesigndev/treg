@@ -1,0 +1,10 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "isBiotech": false,
+    "total": 0,
+    "leadTotal": 0,
+    "collaboratorTotal": 0,
+    "trials": []
+  }
+}

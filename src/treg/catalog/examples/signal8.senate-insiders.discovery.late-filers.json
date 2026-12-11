@@ -1,0 +1,53 @@
+{
+  "success": true,
+  "data": {
+    "lateFilers": [
+      {
+        "id": 1330712,
+        "senator": {
+          "name": "Harriet M. Hageman",
+          "urlSlug": "harriet-m-hageman",
+          "party": "R",
+          "state": "WY"
+        },
+        "symbol": "AMZN",
+        "assetDescription": "Amazon.com Inc",
+        "transactionType": "Sale",
+        "transactionDate": "2026-07-02",
+        "disclosureDate": "2026-11-24",
+        "filingDelayDays": 145,
+        "amountRange": "$1,001 - $15,000",
+        "amountMidpoint": 8000,
+        "owner": "Spouse",
+        "transactionDateSuspect": false,
+        "filingLink": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035776.pdf"
+      },
+      {
+        "id": 1330839,
+        "senator": {
+          "name": "Harriet M. Hageman",
+          "urlSlug": "harriet-m-hageman",
+          "party": "R",
+          "state": "WY"
+        },
+        "symbol": "UBER",
+        "assetDescription": "Uber Technologies Inc",
+        "transactionType": "Sale",
+        "transactionDate": "2026-07-02",
+        "disclosureDate": "2026-11-24",
+        "filingDelayDays": 145,
+        "amountRange": "$1,001 - $15,000",
+        "amountMidpoint": 8000,
+        "owner": "Spouse",
+        "transactionDateSuspect": false,
+        "filingLink": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035776.pdf"
+      }
+    ],
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 272,
+      "hasMore": true
+    }
+  }
+}

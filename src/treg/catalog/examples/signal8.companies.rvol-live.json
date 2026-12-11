@@ -1,0 +1,44 @@
+{
+  "success": true,
+  "data": {
+    "ticker": "AAPL",
+    "session": "closed",
+    "asOf": "2026-12-05T00:59:02.833Z",
+    "found": true,
+    "shown": {
+      "volume": 34401537,
+      "volumeLabel": "VOL",
+      "rvol": {
+        "value": 0.810071741834512,
+        "label": "RVOL·D",
+        "note": "Relative volume: today so far, against the 30-day average full-day volume.",
+        "cutoff": null
+      }
+    },
+    "displayed": [
+      {
+        "value": 0.810071741834512,
+        "label": "RVOL·D",
+        "note": "Relative volume: today so far, against the 30-day average full-day volume.",
+        "cutoff": null
+      }
+    ],
+    "premarket": {
+      "volume": null,
+      "rvolTimeOfDay": null,
+      "rvolFullSession": null,
+      "avgVolumeByNow": null,
+      "avgFullSessionVolume": null
+    },
+    "day": {
+      "volume": 34401537,
+      "rvol": {
+        "value": 0.810071741834512,
+        "label": "RVOL·D",
+        "note": "Relative volume: today so far, against the 30-day average full-day volume.",
+        "cutoff": null
+      },
+      "avgVolume30d": 42467272
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "data": {
+    "universe": "sp500",
+    "items": null,
+    "count": 2,
+    "filings": [
+      {
+        "ticker": "CRL",
+        "companyName": "CHARLES RIVER LABORATORIES INTERNATIONAL, INC.",
+        "filingDate": "2026-12-04T22:23:20.000Z",
+        "formType": "8-K",
+        "items": [],
+        "filingUrl": "https://www.sec.gov/Archives/edgar/data/1100682/000095010326018875/0000950103-26-018875-index.htm"
+      },
+      {
+        "ticker": "ATO",
+        "companyName": "ATMOS ENERGY CORP",
+        "filingDate": "2026-12-04T22:15:36.000Z",
+        "formType": "8-K",
+        "items": [],
+        "filingUrl": "https://www.sec.gov/Archives/edgar/data/731802/000119312526488536/0001193125-26-488536-index.htm"
+      }
+    ]
+  }
+}

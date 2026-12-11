@@ -1,0 +1,99 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "cik": "0000320193",
+    "summary": {
+      "totalInsiders": 20,
+      "totalTransactions": 303,
+      "buys": 0,
+      "sells": 219,
+      "netShares": -1419473,
+      "netValue": -1493648754.1204
+    },
+    "transactions": [
+      {
+        "insiderName": "Newstead Jennifer",
+        "insiderCik": "0001780525",
+        "insiderTitle": "SVP, GC and Government Affairs",
+        "relationship": "SVP, GC and Government Affairs",
+        "isDirector": false,
+        "isOfficer": true,
+        "isTenPercentOwner": false,
+        "reportingOwnerIsIssuer": false,
+        "reportingOwnerNote": null,
+        "transactionDate": "2026-12-01",
+        "transactionCode": "S",
+        "transactionType": "Open Market Sale",
+        "shares": 2398,
+        "pricePerShare": 350.93,
+        "value": 841530.14,
+        "acquiredDisposed": "D",
+        "directOrIndirect": "D",
+        "securityTitle": "Common Stock",
+        "natureOfOwnership": null,
+        "sharesOwnedFollowing": 20404,
+        "filedAt": "2026-12-03T23:35:15.000Z",
+        "formType": "4",
+        "plan10b5_1Box": true,
+        "footnoteMentions10b5_1": true,
+        "accessionNumber": "0001140361-26-046868"
+      },
+      {
+        "insiderName": "Newstead Jennifer",
+        "insiderCik": "0001780525",
+        "insiderTitle": "SVP, GC and Government Affairs",
+        "relationship": "SVP, GC and Government Affairs",
+        "isDirector": false,
+        "isOfficer": true,
+        "isTenPercentOwner": false,
+        "reportingOwnerIsIssuer": false,
+        "reportingOwnerNote": null,
+        "transactionDate": "2026-11-24",
+        "transactionCode": "S",
+        "transactionType": "Open Market Sale",
+        "shares": 2398,
+        "pricePerShare": 347.56,
+        "value": 833448.88,
+        "acquiredDisposed": "D",
+        "directOrIndirect": "D",
+        "securityTitle": "Common Stock",
+        "natureOfOwnership": null,
+        "sharesOwnedFollowing": 22802,
+        "filedAt": "2026-11-25T23:30:25.000Z",
+        "formType": "4",
+        "plan10b5_1Box": true,
+        "footnoteMentions10b5_1": true,
+        "accessionNumber": "0001140361-26-045775"
+      }
+    ],
+    "holdingsByInsider": [
+      {
+        "insiderCik": "0001780525",
+        "insiderName": "Newstead Jennifer",
+        "lineCount": 1,
+        "sumOfReportedLines": 20404,
+        "lines": [
+          {
+            "securityTitle": "Common Stock",
+            "directOrIndirect": "D",
+            "natureOfOwnership": null,
+            "sharesOwned": 20404,
+            "asOfFiledAt": "2026-12-03T23:35:15.000Z",
+            "asOfTransactionDate": "2026-12-01"
+          }
+        ]
+      }
+    ],
+    "notes": {
+      "sharesOwnedFollowing": "Holding on that row's ownership line only (securityTitle + directOrIndirect + natureOfOwnership), not the insider's total position. An insider can report several lines; see holdingsByInsider.",
+      "plan10b5_1Box": "The Form 4 checkbox \"made pursuant to a plan intended to satisfy Rule 10b5-1(c)\", as filed. One box per filing, so it covers every line on that Form 4. true = checked, false = unchecked. null = NOT YET READ by Signal8 for this filing: it is not \"no plan\" and not unknowable. A Form 4 filed since April 2023 prints the box on the form itself, so open that Form 4 (the filing document, by its accession) to read it when the answer depends on it. Before April 2023 the form had no box.",
+      "footnoteMentions10b5_1": "A footnote or remark on the filing mentions Rule 10b5-1. A mention, not a mark: it usually describes a plan sale, but can describe a sale made outside a plan. Quote it as a mention, and prefer plan10b5_1Box when set.",
+      "holdingsByInsider": "Each line as of the latest filing that reported it. Form 4 need not restate untouched lines, so an old asOfFiledAt may be stale, and sumOfReportedLines is NOT beneficial ownership — use 13D/13G for that. A \"% of position\" figure must not be computed from a single row."
+    },
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 303
+    }
+  }
+}

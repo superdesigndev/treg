@@ -1,0 +1,16 @@
+{
+  "data": {
+    "universe": "sp500",
+    "asOf": "2026-12-05T00:59:07.228Z",
+    "advancers": 277,
+    "decliners": 224,
+    "unchanged": 1,
+    "advanceDeclineRatio": 1.2366071428571428,
+    "pctAbove50DMA": 0.638,
+    "pctAbove200DMA": 0.5951417004048583,
+    "new52wHighs": 11,
+    "new52wLows": 2,
+    "new52wCovered": 492,
+    "new52wLevelsAsOf": "2026-12-03"
+  }
+}

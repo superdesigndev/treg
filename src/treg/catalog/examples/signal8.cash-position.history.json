@@ -1,0 +1,22 @@
+{
+  "success": true,
+  "data": {
+    "cik": "0001499961",
+    "ticker": "BINI",
+    "history": [
+      {
+        "periodEnd": "2010-12-31",
+        "usd": 2500253,
+        "formType": "10-K",
+        "isAnnual": true
+      },
+      {
+        "periodEnd": "2011-12-31",
+        "usd": 83173,
+        "formType": "10-K",
+        "isAnnual": true
+      },
+      "… 54 more item(s) truncated"
+    ]
+  }
+}

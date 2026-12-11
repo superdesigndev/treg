@@ -1,0 +1,50 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "period": "annual",
+    "estimates": [
+      {
+        "symbol": "AAPL",
+        "date": "2031-09-26",
+        "estimatedRevenueLow": 568665161111,
+        "estimatedRevenueHigh": 690051495439,
+        "estimatedRevenueAvg": 636019500000,
+        "estimatedEbitdaLow": 209333265372,
+        "estimatedEbitdaHigh": 265306286382,
+        "estimatedEbitdaAvg": 240391411641,
+        "estimatedEpsLow": 10.89985,
+        "estimatedEpsHigh": 14.03595,
+        "estimatedEpsAvg": 12.64,
+        "estimatedNetIncomeLow": 160449127354,
+        "estimatedNetIncomeHigh": 206613479000,
+        "estimatedNetIncomeAvg": 186064667840,
+        "estimatedSgaExpenseLow": 36841194638,
+        "estimatedSgaExpenseHigh": 44705255733,
+        "estimatedSgaExpenseAvg": 41204771798,
+        "numberAnalystEstimatedRevenue": 9,
+        "numberAnalystsEstimatedEps": 11
+      },
+      {
+        "symbol": "AAPL",
+        "date": "2030-09-27",
+        "estimatedRevenueLow": 638911252686,
+        "estimatedRevenueHigh": 706141517604,
+        "estimatedRevenueAvg": 662325750000,
+        "estimatedEbitdaLow": 230605404607,
+        "estimatedEbitdaHigh": 254871157288,
+        "estimatedEbitdaAvg": 239056515155,
+        "estimatedEpsLow": 12.23082,
+        "estimatedEpsHigh": 13.92253,
+        "estimatedEpsAvg": 12.82,
+        "estimatedNetIncomeLow": 183519748173,
+        "estimatedNetIncomeHigh": 208903344137,
+        "estimatedNetIncomeAvg": 192360215552,
+        "estimatedSgaExpenseLow": 41121899001,
+        "estimatedSgaExpenseHigh": 45449004138,
+        "estimatedSgaExpenseAvg": 42628913613,
+        "numberAnalystEstimatedRevenue": 10,
+        "numberAnalystsEstimatedEps": 8
+      }
+    ]
+  }
+}

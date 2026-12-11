@@ -1,0 +1,87 @@
+{
+  "success": true,
+  "data": {
+    "cik": "0001499961",
+    "ticker": "BINI",
+    "source": "dilution-snapshot",
+    "available": true,
+    "currency": "USD",
+    "currencySource": "extracted",
+    "reason": null,
+    "asOfDate": null,
+    "anchor": {
+      "asOfDate": "2025-06-30",
+      "totalLiquid": {
+        "usd": 454658,
+        "native": {
+          "amount": 454658,
+          "currency": "USD"
+        }
+      },
+      "includesShortTermInvestments": false,
+      "formType": null,
+      "formTypeReason": "not_recorded_by_extraction"
+    },
+    "burnRate": {
+      "monthlyBurn": {
+        "usd": 7711974,
+        "native": {
+          "amount": 7711974,
+          "currency": "USD"
+        }
+      },
+      "quarterlyOperatingCashFlow": null,
+      "isCashPositive": false,
+      "isCashPositiveReason": null,
+      "burnBasis": "reported_operating_cash_flow",
+      "oneOffAdjustment": null,
+      "relatedPartyFundingStatus": "none",
+      "runwayFundingBasis": null,
+      "runwayReason": null,
+      "reportedBasis": null,
+      "relatedPartyFunding": null
+    },
+    "offerings": [],
+    "knownOutflows": [],
+    "fxConversions": [],
+    "materialCashEvents": [],
+    "scenarios": {
+      "closed": {
+        "monthsOfCashLeft": null,
+        "estimatedCash": null,
+        "estimatedCashUsd": null,
+        "adjustedEstimatedCashUsd": null,
+        "netCapitalRaisesUsd": null
+      },
+      "pending": null,
+      "announced": null
+    },
+    "scenarioReasons": {
+      "closed": null,
+      "pending": "scenario_not_modelled",
+      "announced": "scenario_not_modelled"
+    },
+    "citations": [
+      {
+        "accession": "0001437749-25-027016",
+        "formType": "10-Q",
+        "filingDate": "2025-08-14",
+        "url": "https://www.sec.gov/Archives/edgar/data/1499961/000143774925027016/muln20250630_10q.htm",
+        "quote": "Cash and cash equivalents\n $ 454,658 $ 10,321,827"
+      },
+      {
+        "accession": "0001437749-25-027016",
+        "formType": "10-Q",
+        "filingDate": "2025-08-14",
+        "url": "https://www.sec.gov/Archives/edgar/data/1499961/000143774925027016/muln20250630_10q.htm",
+        "quote": "Net cash used in operating activities \n $ ( 69,407,762 ) $ ( 145,182,897 )"
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "verification": "unverified",
+    "notes": "Reporting currency: USD. Anchor is the June 30, 2025 balance sheet in the 10-Q (accession 0001437749-25-027016; the 10-Q/A restates it unchanged). cashAtAnchor is cash and cash equivalents of $454,658. It excludes restricted cash of $397,067, which the filing describes as customer deposits restricted from use in operations; cash including restricted cash was $851,725. The corpus reports no short-term investments. quarterlyOperatingCashFlow is null: the corpus gives only the nine-month operating … [2709 chars total]",
+    "generatedAt": "2026-11-02T01:26:17.641Z",
+    "updatedAt": "2026-11-02T01:26:38.631Z",
+    "stale": false
+  }
+}

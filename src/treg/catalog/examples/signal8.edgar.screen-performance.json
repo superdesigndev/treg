@@ -1,0 +1,82 @@
+{
+  "data": {
+    "filings": [
+      {
+        "ticker": "SFNC",
+        "cik": "0000090498",
+        "accession_number": "0001628280-26-070069",
+        "form_type": "10-Q",
+        "filing_date": "2026-11-04",
+        "price_at_filing": "23.6400",
+        "return_1d": "-1.7343",
+        "return_3d": "-1.2690",
+        "return_7d": "-0.4653",
+        "return_30d": "-12.5212",
+        "sector": "Financial Services",
+        "industry": "Banks - Regional",
+        "exchange": "Nasdaq",
+        "market_cap_computed": "2982290511",
+        "price": "20.5900",
+        "company_name": "SIMMONS FIRST NATIONAL CORP"
+      },
+      {
+        "ticker": "NWSA",
+        "cik": "0001564708",
+        "accession_number": "0001564708-26-000248",
+        "form_type": "8-K",
+        "filing_date": "2026-11-04",
+        "price_at_filing": "29.4600",
+        "return_1d": "0.0000",
+        "return_3d": "-10.4379",
+        "return_7d": "-8.9274",
+        "return_30d": "-12.3218",
+        "sector": "Communication Services",
+        "industry": "Publishing",
+        "exchange": "Nasdaq",
+        "market_cap_computed": "9253720502",
+        "price": "26.2000",
+        "company_name": "NEWS CORP"
+      }
+    ],
+    "aggregates": {
+      "return_1d": {
+        "count": 398169,
+        "avg": "24.5538",
+        "median": "0.0000",
+        "pctNegative": "39.71",
+        "best": "4874900.0000",
+        "worst": "-99.9557"
+      },
+      "return_3d": {
+        "count": 398095,
+        "avg": "291.0973",
+        "median": "0.0000",
+        "pctNegative": "49.31",
+        "best": "99999900.0000",
+        "worst": "-99.9998"
+      },
+      "return_7d": {
+        "count": 398019,
+        "avg": "288.5585",
+        "median": "-0.2619",
+        "pctNegative": "51.90",
+        "best": "99999900.0000",
+        "worst": "-99.9999"
+      },
+      "return_30d": {
+        "count": 397707,
+        "avg": "377.1846",
+        "median": "-0.9646",
+        "pctNegative": "53.64",
+        "best": "99999900.0000",
+        "worst": "-99.9999"
+      }
+    },
+    "pagination": {
+      "page": 1,
+      "pageSize": 2,
+      "total": 398318,
+      "totalPages": 199159
+    }
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "success": true,
+  "data": {
+    "date": "2026-12-05",
+    "window": {
+      "from": "2026-12-04",
+      "to": "2026-12-05"
+    },
+    "suspensionsThrough": "2026-12-11",
+    "asOf": "2026-12-05T07:58:57.782Z",
+    "sections": {
+      "upcomingSuspensions": [
+        {
+          "ticker": "FTHM",
+          "companyName": "Fathom Holdings Inc.",
+          "cik": "1753162",
+          "kind": "scheduled_suspension",
+          "eventDate": "2026-12-07",
+          "statedDeadline": null,
+          "deadlineBasis": null,
+          "standards": [],
+          "rule": null,
+          "exchange": "Nasdaq",
+          "detail": {
+            "exchangeConfirmed": "true",
+            "evidence": "Nasdaq listed the symbol on its Issuers Pending Suspension/Delisting list (Regulatory/Non Compliance), effective 2026-12-07"
+          },
+          "source": {
+            "kind": "exchange_list",
+            "formType": null,
+            "accession": null,
+            "url": null
+          },
+          "lastClose": 0.067,
+          "lastCloseAsOf": "2026-12-03",
+          "priorReverseSplit": null,
+          "note": null
+        },
+        {
+          "ticker": "AFJK",
+          "companyName": "Aimei Health Technology Co., Ltd.",
+          "cik": "1979005",
+          "kind": "scheduled_suspension",
+          "eventDate": "2026-12-08",
+          "statedDeadline": null,
+          "deadlineBasis": null,
+          "standards": [],
+          "rule": null,
+          "exchange": "Nasdaq",
+          "detail": {
+            "exchangeConfirmed": "false",
+            "evidence": "The company's filing of 2026-12-03 states trading on the exchange is suspended effective 2026-12-08"
+          },
+          "source": {
+            "kind": "8-K",
+            "formType": null,
+            "accession": "0001493152-26-055253",
+            "url": "https://signal8.ai/sec-filings?filing=0001493152-26-055253&cik=1979005"
+          },
+          "lastClose": 11.7001,
+          "lastCloseAsOf": "2026-12-03",
+          "priorReverseSplit": null,
+          "note": null
+        },
+        "… 3 more item(s) truncated"
+      ],
+      "delistingActions": [],
+      "newDeficiencies": [],
+      "bankruptcies": [],
+      "complianceRegained": [],
+      "recentlyRemoved": []
+    },
+    "counts": {
+      "upcomingSuspensions": 5,
+      "delistingActions": 0,
+      "newDeficiencies": 0,
+      "bankruptcies": 0,
+      "complianceRegained": 0,
+      "recentlyRemoved": 0
+    },
+    "notes": [
+      "A null field means not measured. It never means no, zero or none.",
+      "statedDeadline is set only when the exchange (a Hearings Panel exception, a second compliance period, or the notice itself) or an accepted compliance plan states the date. Signal8 estimates are never included.",
+      "… 4 more item(s) truncated"
+    ]
+  }
+}

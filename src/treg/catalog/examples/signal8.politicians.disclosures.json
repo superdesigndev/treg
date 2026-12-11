@@ -1,0 +1,115 @@
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "id": "congressional:47604bf1722ec816531c3b3e8e643626",
+        "kind": "congressional",
+        "politician": {
+          "fullName": "David McCormick",
+          "slug": "dave-mccormick",
+          "party": "R",
+          "state": "PA",
+          "chamber": "Senate",
+          "district": null,
+          "title": null,
+          "agency": null
+        },
+        "disclosureDate": "2026-12-02",
+        "filingLink": "https://efdsearch.senate.gov/search/view/ptr/2c6aa6e3-1d8d-4ac5-a68a-f9b181eec9f1/",
+        "filingDelayDays": 30,
+        "isLateFiling": false,
+        "lateTradeCount": 0,
+        "suspectDateCount": 0,
+        "revision": 1,
+        "replacesPrevious": false,
+        "tradeCount": 9,
+        "qualifyingTradeCount": 9,
+        "largestAmountRange": "$500,001 - $1,000,000",
+        "trades": [
+          {
+            "ticker": null,
+            "assetDescription": "SPRINGFIELD TWP SCH DIST PA GO Rate/Coupon: 5% Matures: 2030-11-15",
+            "assetType": "Municipal Security",
+            "transactionType": "Sale (Full)",
+            "transactionDate": "2026-11-02",
+            "amountRange": "$500,001 - $1,000,000",
+            "amountMin": 500001,
+            "amountMax": 1000000,
+            "owner": "Spouse",
+            "transactionDateSuspect": false
+          },
+          {
+            "ticker": null,
+            "assetDescription": "GS Managed Structured Note Strategy S&P 500 Linked Note",
+            "assetType": "Stock",
+            "transactionType": "Purchase",
+            "transactionDate": "2026-11-10",
+            "amountRange": "$250,001 - $500,000",
+            "amountMin": 250001,
+            "amountMax": 500000,
+            "owner": "Spouse",
+            "transactionDateSuspect": false
+          },
+          "… 7 more item(s) truncated"
+        ],
+        "signal8Url": "https://signal8.ai/politicians/dave-mccormick"
+      },
+      {
+        "id": "congressional:b49c0b5e0aab9c0b4133b2e15099c29b",
+        "kind": "congressional",
+        "politician": {
+          "fullName": "William R. Keating",
+          "slug": "william-r-keating",
+          "party": "D",
+          "state": "MA",
+          "chamber": "House",
+          "district": null,
+          "title": null,
+          "agency": null
+        },
+        "disclosureDate": "2026-12-01",
+        "filingLink": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20035340.pdf",
+        "filingDelayDays": 679,
+        "isLateFiling": true,
+        "lateTradeCount": 4,
+        "suspectDateCount": 1,
+        "revision": 1,
+        "replacesPrevious": false,
+        "tradeCount": 68,
+        "qualifyingTradeCount": 2,
+        "largestAmountRange": "$50,001 - $100,000",
+        "trades": [
+          {
+            "ticker": "APDKX",
+            "assetDescription": "ARTISAN INTERNATIONAL VALUE FUND",
+            "assetType": "Mutual Fund",
+            "transactionType": "Purchase",
+            "transactionDate": "2026-11-06",
+            "amountRange": "$50,001 - $100,000",
+            "amountMin": 50001,
+            "amountMax": 100000,
+            "owner": null,
+            "transactionDateSuspect": false
+          },
+          {
+            "ticker": "APHKX",
+            "assetDescription": "Artisan Intl Value Fund Instl",
+            "assetType": "Other",
+            "transactionType": "Purchase",
+            "transactionDate": "2026-11-06",
+            "amountRange": "$50,001 - $100,000",
+            "amountMin": 50001,
+            "amountMax": 100000,
+            "owner": null,
+            "transactionDateSuspect": false
+          },
+          "… 66 more item(s) truncated"
+        ],
+        "signal8Url": "https://signal8.ai/politicians/william-r-keating"
+      }
+    ],
+    "nextCursor": "eyJ2IjoxLCJzIjoiMTA2In0",
+    "hasMore": true
+  }
+}

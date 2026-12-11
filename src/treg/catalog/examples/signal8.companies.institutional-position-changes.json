@@ -1,0 +1,77 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "periods": 8,
+    "changes": [
+      {
+        "periodEnd": "2026-09-30",
+        "lastFiledAt": "2026-12-04 21:06:30",
+        "opened": 119,
+        "increased": 2418,
+        "decreased": 3195,
+        "closed": 90,
+        "netShareDelta": -172414301,
+        "notMeasured": 70,
+        "topMovers": [
+          {
+            "cik": "1374170",
+            "name": "NORGES BANK",
+            "action": "exited",
+            "shareDelta": -190726866,
+            "valueDelta": -55188725946
+          },
+          {
+            "cik": "315066",
+            "name": "FMR LLC",
+            "action": "increased",
+            "shareDelta": 44640039,
+            "valueDelta": 29070752501
+          },
+          "… 3 more item(s) truncated"
+        ],
+        "splitBasis": {
+          "comparable": true,
+          "rebased": false,
+          "splitDates": [],
+          "unverifiedSplitDates": [],
+          "withheldMovers": 0
+        }
+      },
+      {
+        "periodEnd": "2026-06-30",
+        "lastFiledAt": "2026-12-04 18:43:07",
+        "opened": 105,
+        "increased": 2619,
+        "decreased": 2982,
+        "closed": 99,
+        "netShareDelta": 81944385,
+        "notMeasured": 113,
+        "topMovers": [
+          {
+            "cik": "914208",
+            "name": "Invesco Ltd.",
+            "action": "increased",
+            "shareDelta": 76354795,
+            "valueDelta": 26064017241
+          },
+          {
+            "cik": "80255",
+            "name": "PRICE T ROWE ASSOCIATES INC /MD/",
+            "action": "decreased",
+            "shareDelta": -40615258,
+            "valueDelta": -4623256
+          },
+          "… 3 more item(s) truncated"
+        ],
+        "splitBasis": {
+          "comparable": true,
+          "rebased": false,
+          "splitDates": [],
+          "unverifiedSplitDates": [],
+          "withheldMovers": 0
+        }
+      },
+      "… 6 more item(s) truncated"
+    ]
+  }
+}

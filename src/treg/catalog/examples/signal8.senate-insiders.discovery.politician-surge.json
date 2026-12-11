@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "data": {
+    "asOf": "2026-12-05T07:07:00.801Z",
+    "windowDays": 7,
+    "baselineDays": 90,
+    "rows": [],
+    "total": 0
+  }
+}
