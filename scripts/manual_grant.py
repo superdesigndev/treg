@@ -121,8 +121,7 @@ async def _work(db, args, money, User, Membership, Org, CreditBlock, LedgerEntry
           f"{'  [SUSPENDED]' if user.suspended else ''}")
     print(f"\n{'org':>6}  {'slug':<28} {'role':<7} {'balance':>12}  flags")
     for m, org in rows:
-        flags = " ".join(f for f, on in (("suspended", org.suspended), ("demo", org.demo),
-                                         ("public_demo", org.public_demo)) if on)
+        flags = " ".join(f for f, on in (("suspended", org.suspended), ("demo", org.demo)) if on)
         print(f"{org.id:>6}  {org.slug:<28} {m.role:<7} {usd(org.balance_micro):>12}  {flags}")
 
     if not args.confirm:

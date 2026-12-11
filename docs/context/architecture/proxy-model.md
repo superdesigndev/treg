@@ -32,7 +32,6 @@ sources:
   - src/treg/client_identity.py
   - src/treg/call_surface.py
   - src/treg/domain/governance/access.py
-  - src/treg/domain/governance/publicdemo.py
   - src/treg/domain/governance/usage.py
   - src/treg/routers/call.py
   - src/treg/application/hub/limits.py
@@ -501,9 +500,8 @@ and never to raw own-tool relays.
 
 ### Authorization and deny rules
 
-After resolution `application.call.authorize` runs path, tool/project ACL, deny, member cap and
-public-demo gates in that order, with no hold and no upstream access, and closes its session before
-reserve.
+After resolution `application.call.authorize` runs path, tool/project ACL, deny and member cap gates
+in that order, with no hold and no upstream access, and closes its session before reserve.
 
 The path gate refuses with `400 invalid_target` an upstream path holding a `.` or `..` segment in
 any spelling (`%2e%2e`, twice-encoded, behind `%2f` or `\`; `access.has_dot_segment`): the upstream

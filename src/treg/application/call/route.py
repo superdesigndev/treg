@@ -1127,11 +1127,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
         if (tier == "platform" and e.get("platform_auth") == "anonymous"
                 and getattr(oauth_providers.get(e["provider"]), "auth_kind", "") == "public"):
             # a keyless row the anonymous tier did not take: say why, never "no key" for a keyless API
-            # demo policy only where it is the reason given: a provider not enabled here is capacity
-            demo = (get_settings().platform_provider_enabled(e["provider"]) and caller.org is not None
-                    and caller.org.public_demo)
-            dropped.append({"endpoint_id": e["id"], "why": f"{e['provider']} {_anonymous_refusal(e, caller.org)}",
-                            **({"policy": True} if demo else {})})  # treg's demo policy, not capacity
+            dropped.append({"endpoint_id": e["id"], "why": f"{e['provider']} {_anonymous_refusal(e, caller.org)}"})
             continue
         if tier == "platform" and not cat.platform_eligible(e):
             dropped.append({"endpoint_id": e["id"], "why": "not platform-eligible and no own key"})
@@ -1567,27 +1563,16 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
     # caller's own choice, and a provider that cannot send a key the caller gave never will,
     # so both answer 422 (nothing was charged either way); so does one the caller excluded
     by_id, excluded = catalog_store.load().by_id, {p.lower() for p in options.exclude}
-    capacity_drop = any(not d.get("strict") and not d.get("policy")
+    capacity_drop = any(not d.get("strict")
                         and not str(d.get("why", "")).startswith(("needs ", "cannot scope by "))
                         and str((by_id.get(d["endpoint_id"]) or {}).get("provider")).lower() not in excluded
                         for d in plan.dropped)
-    # only treg's demo policy took every candidate: any strict, scope or filter drop beside it
-    # is the caller's to fix, so it keeps its own message
-    # children that never take this identity ("needs {…}") were never open to the call, so they do
-    # not stand beside the policy drop; a filter cap ("needs limit <= …") is a child that was
-    live = [d for d in plan.dropped if not str(d.get("why", "")).startswith("needs {")]
-    policy_only = (bool(live) and all(d.get("policy") for d in live)
-                   and not options.exclude)  # the caller's exclude may have taken an open one
     strict_drop = [d for d in plan.dropped if d.get("strict")]
     scope_drop = [d for d in plan.dropped if str(d.get("why", "")).startswith("cannot scope by ")]
-    return ResolutionFailed("route_no_candidate", status_code=503 if capacity_drop else 422,
-                           log_kind="admission_denied" if policy_only else None, detail={
+    return ResolutionFailed("route_no_candidate", status_code=503 if capacity_drop else 422, detail={
         "error": "no_route_candidate", "endpoint_id": ep["id"], "identity_variant": list(plan.variant),
         "dropped": plan.dropped,
         "message": (f"no provider can serve {ep['id']} for this identity right now" if capacity_drop else
-                    f"no provider for {ep['id']} is open to this team: "
-                    + "; ".join(f"{d['endpoint_id']} {d['why']}" for d in plan.dropped if d.get("policy"))
-                    if policy_only else
                     f"no provider for {ep['id']} can send every key you sent together"
                     + (f" among those {EXCLUDE_HEADER} leaves; check that list, or send fewer keys"
                        if options.exclude else "; send fewer keys")

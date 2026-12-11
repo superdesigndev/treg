@@ -588,10 +588,8 @@ async def test_a_public_provider_this_server_has_not_enabled_says_so_and_offers_
 async def test_an_allow_listed_public_provider_names_the_real_reason_a_tool_is_not_served(
         clients, monkeypatch, fd_public):
     """"Not enabled" is said only when the provider is not allow-listed. Allow-listed, a row that is
-    not a verified free anonymous row, or a demo team, is refused for that reason instead."""
-    from types import SimpleNamespace
+    not a verified free anonymous row is refused for that reason instead."""
     from treg.application.call.access import _missing_access
-    from treg.application.call.resolve import _marketplace_no_credential
     from treg.config import get_settings
     monkeypatch.setattr(get_settings(), "platform_providers", "financialdatasets")
     monkeypatch.setattr(get_settings(), "platform_key_financialdatasets", "")
@@ -604,14 +602,8 @@ async def test_an_allow_listed_public_provider_names_the_real_reason_a_tool_is_n
 
     from treg.domain.catalog import store as catalog_store
     tickers = catalog_store.load().by_id["financialdatasets.prices.tickers"]
-    demo = SimpleNamespace(demo=False, slug="team", public_demo=True)
-    refused = _marketplace_no_credential("financialdatasets", tickers["id"], fd_public, tickers, demo)
-    assert "the public demo team does not call it" in refused.detail and "has not enabled" not in refused.detail
-    preview = _missing_access(tickers, fd_public, fd_public, (), "financialdatasets", org=demo)
-    assert "the public demo team does not call it" in preview["detail"], preview
     monkeypatch.setattr(get_settings(), "platform_providers", "")
-    assert "has not enabled" in _missing_access(tickers, fd_public, fd_public, (), "financialdatasets",
-                                                org=demo)["detail"]
+    assert "has not enabled" in _missing_access(tickers, fd_public, fd_public, (), "financialdatasets")["detail"]
 
 
 async def test_a_row_treg_cannot_serve_says_why_where_it_asks_for_a_key(clients):
@@ -753,27 +745,18 @@ def test_a_public_provider_not_enabled_is_logged_as_treg_side(monkeypatch):
     assert exc.log_kind == "platform_key_missing", exc.log_kind
 
 
-def test_a_demo_teams_refusal_lists_no_keyless_alternative_it_cannot_call_and_logs_policy(monkeypatch):
-    """The public demo team is refused keyless tools: its refusal neither offers one as callable
-    nor blames a provider account it does not need."""
+def test_an_unenabled_public_provider_refusal_logs_platform_key_missing(monkeypatch):
     import dataclasses
-    from types import SimpleNamespace
     from treg.application.call import resolve as R
     from treg.config import get_settings
     from treg.domain.catalog import store as catalog_store
     monkeypatch.setitem(P.REGISTRY, "financialdatasets", dataclasses.replace(
         P.REGISTRY["financialdatasets"], auth_kind="public"))
-    monkeypatch.setattr(get_settings(), "platform_providers", "financialdatasets")
-    demo = SimpleNamespace(public_demo=True, id=1)
     ep = catalog_store.load().by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(ep, "platform_auth", "anonymous")
     monkeypatch.setitem(ep, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    exc = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep, demo)
-    assert exc.log_kind == "admission_denied", exc.log_kind
-    assert "callable now, no key needed" not in str(exc.detail), exc.detail
-    # not enabled on this server: the message says so first, and the log names the same reason
     monkeypatch.setattr(get_settings(), "platform_providers", "")
-    off = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep, demo)
+    off = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep)
     assert "has not enabled" in str(off.detail) and off.log_kind == "platform_key_missing", (off.log_kind, off.detail)
 
 
@@ -789,27 +772,15 @@ async def test_connecting_a_public_provider_not_enabled_says_so(clients, monkeyp
     assert r.status_code == 422 and "call its catalog tools directly" in r.text
 
 
-@pytest.mark.parametrize("public_demo", [False, True])
-async def test_a_demo_teams_key_provider_refusal_offers_no_keyless_tool_it_is_refused(
-    clients, monkeypatch, public_demo,
-):
-    """Greenhouse and Ashby serve companies.jobs keyless, but not to a public demo team, so a
-    refusal for a missing Hirebase key must not offer them to one."""
+async def test_a_key_provider_refusal_offers_enabled_keyless_alternatives(clients, monkeypatch):
     from treg.config import get_settings
-    from treg.infra.db import session_maker
-    from treg.models import Org
 
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "greenhouse,ashby")
     get_settings.cache_clear()
-    async with session_maker() as db:
-        org = await db.get(Org, (await clients.get("/orgs")).json()[0]["org_id"])
-        org.public_demo = public_demo
-        await db.commit()
     r = await clients.get("/call/hirebase.companies.jobs?company_slug=stripe")
     get_settings.cache_clear()
     assert r.status_code == 404 and "no hirebase credential" in r.text, r.text
-    offered = "greenhouse.companies.jobs  free  (callable now, no key needed)" in r.json()["detail"]
-    assert offered is not public_demo, r.text
+    assert "greenhouse.companies.jobs  free  (callable now, no key needed)" in r.json()["detail"], r.text
 
 
 async def test_a_paused_public_provider_s_key_paste_says_it_is_paused(clients, monkeypatch):

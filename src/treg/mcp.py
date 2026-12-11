@@ -3103,7 +3103,7 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
                 or (ctx is not None and _inbound_end_user(ctx) is not None)):
             return
         if (not outcome or outcome.get("resolved_endpoint_id") != ep["id"]
-                or outcome.get("capability_pinned") or outcome.get("public_demo")
+                or outcome.get("capability_pinned")
                 or not outcome.get("reached_provider")):
             return
 

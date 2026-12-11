@@ -2380,22 +2380,6 @@
     "methods": [
       "POST"
     ],
-    "name": "create_public_token",
-    "path": "/orgs/{org_id}/public-token"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "DELETE"
-    ],
-    "name": "delete_public_token",
-    "path": "/orgs/{org_id}/public-token"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "POST"
-    ],
     "name": "create_agent",
     "path": "/orgs/{org_id}/agents"
   },

@@ -1222,18 +1222,15 @@ def _platform_offer(ep: dict, provider, org: Org) -> dict | None:
     """May tier 4 serve `ep` for this org, and at what price? The cost view when yes, None when no.
 
     Every clause is a refusal we WANT to be boring: an unpriced/unknown-confidence price
-    (`platform_eligible`), a provider nobody enabled (`platform_key_for` — key AND allow-list), an
-    OAuth provider (a platform key is meaningless for one: the credential is a user's own account),
-    or the public demo org (it must never be able to spend real money: anyone with the URL can
-    reach it)."""
+    (`platform_eligible`), a provider nobody enabled (`platform_key_for` - key AND allow-list), or
+    an OAuth provider (a platform key is meaningless for one: the credential is a user's own
+    account)."""
     if ep.get("platform_auth") == "anonymous" or not provider.uses_pasted_secret:
         return None
     cat = catalog_store.load()
     if not cat.platform_eligible(ep):
         return None
     if not get_settings().platform_key_for(ep["provider"]):
-        return None
-    if org.public_demo:
         return None
     return cat.cost_view(ep.get("cost"), ep["provider"]) or None
 
@@ -1276,10 +1273,7 @@ def _anonymous_offer(ep: dict, org: Org) -> dict | None:
     own-key precedence remains intact. The deployment provider allow-list is still the kill switch.
     Catalog validation confines this mode to verified, free, read-only endpoints.
     """
-    cost = anonymous_served(ep)
-    if cost is None or org.public_demo:
-        return None
-    return cost
+    return anonymous_served(ep)
 
 
 def _anonymous_refusal(ep: dict | None, org: Org | None) -> str:
@@ -1287,8 +1281,6 @@ def _anonymous_refusal(ep: dict | None, org: Org | None) -> str:
     as `_anonymous_offer`: only an un-allow-listed provider is "not enabled"."""
     if ep is None or not get_settings().platform_provider_enabled(ep["provider"]):
         return "is a keyless public API that this server has not enabled"
-    if org is not None and org.public_demo:
-        return "is a keyless public API, but the public demo team does not call it: use a signed-up team"
     return ("is a keyless public API, but this tool is not served keyless here: only a verified, "
             "free, read-only catalog tool is")
 
@@ -1353,10 +1345,8 @@ def _marketplace_no_credential(
         lines.extend(_capability_alternatives(ep, org=org) if ep is not None else [])
         # attributed in `_anonymous_refusal`'s order, so the log names the reason the caller reads
         ours = ep is not None and _platform_key_missing(ep, provider)  # not allow-listed: treg's side
-        demo = not ours and org is not None and org.public_demo
         return ResolutionFailed("credential_missing", status_code=404, detail="\n".join(lines),
-                                log_kind="platform_key_missing" if ours
-                                else "admission_denied" if demo else None)  # treg's demo policy
+                                log_kind="platform_key_missing" if ours else None)
     lines = [f"no {service} credential in this org — {ep_id} is a marketplace endpoint"]
     if ep is not None and ep.get("platform_blocked"):
         lines.append(f"  treg's own key cannot serve it: {ep['platform_blocked']}")

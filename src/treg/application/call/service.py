@@ -206,7 +206,6 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
             sink.update(
                 resolved_endpoint_id=context.endpoint_id if context.target is None else None,
                 capability_pinned=bool(context.marketplace and context.marketplace.capability_pinned),
-                public_demo=bool(context.input.caller.org.public_demo),
                 reached_provider=bool(context.reached_provider),
                 finalized=context.finalization is FinalizationState.FINALIZED,
             )
@@ -1498,7 +1497,6 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 tool=tool,
                 upstream_url=upstream_url,
                 method=request.method,
-                client_ip=request.client_ip,
                 headers=request.headers.raw,
                 query=request.query_params.items,
             ),
@@ -1752,13 +1750,6 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         raise provider_paused(paused)
     billed_provider = _oauth_billed_provider(secrets)
     if billed_provider is not None:
-        # The public demo is one shared org that must never be able to spend treg's upstream
-        # credits: refuse rather than relay free.
-        if caller.org.public_demo:
-            _audit(403, refused_by="policy")
-            raise AuthorizationFailed("policy_denied", status_code=403, detail=(
-                f"{billed_provider.display_name} calls are pay-per-use on treg's app and the "
-                f"public demo can't spend — create your own team to use this"))
         mk = await _await_before_reserve(_billed_marketplace(
             mk, billed_provider, tool, upstream_url,
             method=request.method,

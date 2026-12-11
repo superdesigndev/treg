@@ -1,29 +1,24 @@
-"""Public-demo token: a publishable, call-only credential (the landing-page Stripe demo).
+"""Public demo tokens are retired, but deployments may still hold leftover `pub-*@public-demo.treg.local`
+identities and `Org.public_demo = True` rows.
 
-The threat model: the token is printed on a public web page, so a stranger holds a real
-membership token. The lockdown must hold at BOTH auth layers — require_member (org-scoped
-mutations) and require_identity (user-level escape hatches like /auth/cli-token and POST /orgs).
+Every identity resolver refuses `@public-demo.treg.local` tokens with 403, while any team whose
+retained `Org.public_demo` column is `True` operates as an ordinary team without lockdown.
 """
 
 from __future__ import annotations
 
+import pytest
 from httpx import AsyncClient
 
-from sqlmodel import select
-
-from treg.domain.governance import publicdemo as publicdemo_policy
+from treg import crypto
+from treg.config import get_settings
+from treg.domain.identity import api_keys as managed_keys
+from treg.domain.identity.access import PUBLIC_DEMO_DOMAIN
 from treg.infra.db import session_maker
-from treg.models import Membership
-from conftest import accept_with_code
-
-
-def _h(token: str) -> dict:
-    return {"X-Treg-Token": token}
+from treg.models import Membership, Org, User
 
 
 async def _org_with_stripe_tool(c: AsyncClient) -> int:
-    """The default client (owner of their personal org) registers a pinned secret + tool.
-    Returns the org id."""
     org_id = next(o["org_id"] for o in (await c.get("/orgs")).json() if o["active"])
     s = await c.post("/secrets", json={"name": "STRIPE_KEY", "value": "rk_test_x"})
     assert s.status_code == 200, s.text
@@ -33,144 +28,92 @@ async def _org_with_stripe_tool(c: AsyncClient) -> int:
     return org_id
 
 
-async def _mint_public(c: AsyncClient, org_id: int) -> str:
-    r = await c.post(f"/orgs/{org_id}/public-token")
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["role"] == "viewer"
-    return body["token"]
+async def _leftover_public_demo_token(org_id: int, *, managed: bool) -> str:
+    token = crypto.new_token()
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.public_demo = True
+        user = User(email=f"pub-{org.slug}@{PUBLIC_DEMO_DOMAIN}", demo=True)
+        db.add(user)
+        await db.flush()
+        membership = Membership(
+            user_id=user.id, org_id=org_id, role="viewer", token_hash=crypto.hash_token(token),
+        )
+        db.add(membership)
+        await db.flush()
+        if managed:
+            await managed_keys.register_membership_token(
+                db, membership, user, token, created_by="owner@example.dev", name="Public demo key",
+            )
+        await db.commit()
+    return token
 
 
-# ---- minting ------------------------------------------------------------------------------
-async def test_mint_is_owner_only(clients: AsyncClient):
+async def test_public_token_endpoints_are_removed(clients: AsyncClient):
+    org_id = next(o["org_id"] for o in (await clients.get("/orgs")).json() if o["active"])
+    assert (await clients.post(f"/orgs/{org_id}/public-token")).status_code == 404
+    assert (await clients.delete(f"/orgs/{org_id}/public-token")).status_code == 404
+
+
+@pytest.mark.parametrize("managed", [True, False])
+@pytest.mark.parametrize("method, path, body", [
+    ("GET", "/tools", None),
+    ("POST", "/tools", {"name": "x", "base_url": "https://api.example.com"}),
+    ("POST", "/call/stripe", None),
+    ("GET", "/orgs", None),
+    ("POST", "/orgs", {"name": "escaped"}),
+    ("GET", "/auth/cli-token", None),
+    ("POST", "/feedback", {"category": "other", "message": "From a leftover public demo token."}),
+    ("POST", "/marks", {"call_id": "id", "basis": "bounced", "items": [{"verdict": "wrong", "index": 0}]}),
+    ("POST", "/reviews", {"call_id": "id", "usefulness": "useful"}),
+])
+async def test_leftover_public_demo_token_reaches_nothing(
+    clients: AsyncClient, managed: bool, method: str, path: str, body: dict | None,
+):
     org_id = await _org_with_stripe_tool(clients)
-    # a joined member may not publish the org's credential
-    code = (await clients.post(f"/orgs/{org_id}/invites",
-                               json={"email": "m@x.dev", "role": "member"})).json()["code"]
-    mtok = (await accept_with_code(clients, json={"code": code, "email": "m@x.dev"})).json()["token"]
-    r = await clients.post(f"/orgs/{org_id}/public-token", headers=_h(mtok))
-    assert r.status_code == 403
-    assert (await clients.post(f"/orgs/{org_id}/public-token")).status_code == 200
+    tok = await _leftover_public_demo_token(org_id, managed=managed)
+    r = await clients.request(method, path, json=body, headers={"X-Treg-Token": tok})
+    assert r.status_code == 403, r.text
+    assert "public demo tokens are closed" in r.json()["detail"]
 
 
-async def test_public_token_calls_and_key_is_injected(clients: AsyncClient):
+async def test_retained_public_demo_column_imposes_no_team_lockdown(
+    clients: AsyncClient, monkeypatch,
+):
     org_id = await _org_with_stripe_tool(clients)
-    pub = await _mint_public(clients, org_id)
-    r = await clients.post("/call/http://upstream/v1/charges", headers=_h(pub), content="amount=420")
-    assert r.status_code == 200, r.text
-    assert r.json()["auth"] == "Bearer rk_test_x"  # the vaulted key was injected server-side
+    agent = await clients.post(f"/orgs/{org_id}/agents", json={"name": "worker", "role": "member"})
+    assert agent.status_code == 200, agent.text
+    agent_token = agent.json()["token"]
+
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.public_demo = True
+        await db.commit()
+
+    # Non-admin member/agent mutations and platform-tier access are unsealed even when the
+    # retained `org.public_demo` column is True in storage.
+    s = await clients.post(
+        "/secrets", headers={"X-Treg-Token": agent_token}, json={"name": "AGENT_KEY", "value": "v"},
+    )
+    assert s.status_code == 200, s.text
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TAVILY", "PLATFORM-TAVILY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tavily")
+    get_settings.cache_clear()
+    try:
+        access = await clients.get(
+            "/catalog/endpoints/tavily.web.search/access",
+            headers={"X-Treg-Token": agent_token},
+        )
+        assert access.status_code == 200, access.text
+        assert access.json()["tier"] == "platform", access.json()
+    finally:
+        get_settings.cache_clear()
 
 
 async def test_named_call_with_empty_path_has_no_trailing_slash(clients: AsyncClient):
-    """A base pinned to a full resource (…/v1/charges) must relay AS-IS: Stripe 404s `/v1/charges/`."""
-    org_id = await _org_with_stripe_tool(clients)
-    pub = await _mint_public(clients, org_id)
-    r = await clients.post("/call/stripe", headers=_h(pub), content="amount=1")
+    """A base pinned to a full resource (.../v1/charges) must relay AS-IS: Stripe 404s `/v1/charges/`."""
+    await _org_with_stripe_tool(clients)
+    r = await clients.post("/call/stripe", content="amount=1")
     assert r.status_code == 200, r.text
     assert r.json()["raw_path"] == "/v1/charges"
-
-
-# ---- the lockdown -------------------------------------------------------------------------
-async def test_public_token_reads_but_cannot_mutate(clients: AsyncClient):
-    org_id = await _org_with_stripe_tool(clients)
-    pub = await _mint_public(clients, org_id)
-    assert (await clients.get("/tools", headers=_h(pub))).status_code == 200
-    assert (await clients.get("/secrets", headers=_h(pub))).status_code == 200
-    for method, path, payload in [
-        ("post", "/secrets", {"name": "EVIL", "value": "x"}),
-        ("post", "/tools", {"name": "exfil", "base_url": "http://attacker.example"}),
-        ("post", f"/orgs/{org_id}/leave", None),
-        ("delete", f"/orgs/{org_id}", None),
-        ("post", f"/orgs/{org_id}/public-token", None),  # can't rotate itself
-    ]:
-        r = await getattr(clients, method)(path, headers=_h(pub), **({"json": payload} if payload else {}))
-        assert r.status_code == 403, f"{method} {path} → {r.status_code}: {r.text}"
-
-
-async def test_public_token_cannot_act_as_a_user(clients: AsyncClient):
-    """The user-level escape hatches: minting an identity token or creating a real org."""
-    org_id = await _org_with_stripe_tool(clients)
-    pub = await _mint_public(clients, org_id)
-    assert (await clients.get("/auth/cli-token", headers=_h(pub))).status_code == 403
-    assert (await clients.post("/orgs", headers=_h(pub), json={"name": "escape"})).status_code == 403
-
-
-async def test_owner_keeps_full_control_of_a_public_demo_org(clients: AsyncClient):
-    org_id = await _org_with_stripe_tool(clients)
-    await _mint_public(clients, org_id)
-    # the owner's own token still mutates freely — the lockdown is role-scoped, not org-wide
-    r = await clients.post("/secrets", json={"name": "ANOTHER", "value": "y"})
-    assert r.status_code == 200, r.text
-
-
-# ---- rotation + revocation ----------------------------------------------------------------
-async def test_reminting_rotates_the_token(clients: AsyncClient):
-    org_id = await _org_with_stripe_tool(clients)
-    old = await _mint_public(clients, org_id)
-    new = await _mint_public(clients, org_id)
-    assert (await clients.get("/tools", headers=_h(old))).status_code == 401
-    assert (await clients.get("/tools", headers=_h(new))).status_code == 200
-
-
-async def test_delete_revokes_and_unlocks(clients: AsyncClient):
-    org_id = await _org_with_stripe_tool(clients)
-    pub = await _mint_public(clients, org_id)
-    r = await clients.delete(f"/orgs/{org_id}/public-token")
-    assert r.status_code == 200
-    assert (await clients.get("/tools", headers=_h(pub))).status_code == 401  # membership gone
-    # the org is a normal team again (flag off) — owner unaffected throughout
-    org = next(o for o in (await clients.get("/orgs")).json() if o["org_id"] == org_id)
-    assert org["slug"]  # still listed
-
-
-# ---- per-IP rate limit on /call -----------------------------------------------------------
-async def test_public_calls_are_rate_limited_per_ip(clients: AsyncClient, monkeypatch):
-    org_id = await _org_with_stripe_tool(clients)
-    pub = await _mint_public(clients, org_id)
-    monkeypatch.setattr(publicdemo_policy, "PUBLIC_DEMO_RATE_MAX", 3)
-    for _ in range(3):
-        assert (await clients.post("/call/stripe", headers=_h(pub), content="a=1")).status_code == 200
-    r = await clients.post("/call/stripe", headers=_h(pub), content="a=1")
-    assert r.status_code == 429
-    # the owner's own calls are NOT metered by the public limiter
-    assert (await clients.post("/call/stripe", content="a=1")).status_code == 200
-
-
-async def test_demo_ip_counter_locks_its_row_so_concurrent_calls_each_count(monkeypatch):
-    """The demo check runs in its own short session; without the row lock two concurrent calls
-    from one IP can read the same hit list and one hit is lost."""
-    seen = []
-
-    async def spy(db, ns, limits, window_s, *, atomic=False):
-        seen.append(atomic)
-        return True
-
-    async def no_sweep(*_args, **_kwargs):
-        return None
-
-    monkeypatch.setattr(publicdemo_policy.ratestore, "rate_check", spy)
-    monkeypatch.setattr(publicdemo_policy.ratestore, "sweep", no_sweep)
-    await publicdemo_policy.enforce_public_demo_ip_cap("203.0.113.7", object())
-    assert seen == [True]
-
-
-async def test_a_demo_check_that_fails_to_run_gives_back_the_members_slot(clients: AsyncClient, monkeypatch):
-    org_id = await _org_with_stripe_tool(clients)
-    pub = await _mint_public(clients, org_id)
-    async with session_maker() as s:
-        for m in (await s.execute(select(Membership).where(
-                Membership.org_id == org_id, Membership.role != "owner"))).scalars():
-            m.daily_call_cap = 1
-        await s.commit()
-
-    async def storage_down(*_args, **_kwargs):
-        raise RuntimeError("storage unavailable")
-
-    with monkeypatch.context() as broken:
-        broken.setattr(publicdemo_policy, "enforce_public_demo_ip_cap", storage_down)
-        try:
-            r = await clients.post("/call/stripe", headers=_h(pub), content="a=1")
-            assert r.status_code >= 500
-        except RuntimeError:
-            pass
-    assert (await clients.post("/call/stripe", headers=_h(pub), content="a=1")).status_code == 200

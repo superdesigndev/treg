@@ -175,11 +175,6 @@ async def require_identity(
     """Just *who* the caller is (no org): a token's user, or a session user. 401 otherwise."""
     if x_treg_token:
         m, key = await _membership_and_key_by_token(x_treg_token, db)
-        if m is not None:
-            org = await db.get(Org, m.org_id)
-            if org is not None and org.public_demo and not _role_at_least(m.role, "admin"):
-                raise HTTPException(status_code=403, detail=(
-                    "this is a public demo token — it can only call the demo team's tools"))
         user = await db.get(User, m.user_id) if m else await _user_from_identity_token(x_treg_token, db)
         if user is not None and _is_machine_email(user.email):
             raise HTTPException(status_code=403, detail=(
@@ -412,13 +407,6 @@ async def require_member(
                     else sso_claims.get("sso_org_id"))
     if not await sso_team_allowed(db, membership, proof_org_id):
         raise HTTPException(status_code=403, detail="sign in through this team's SSO")
-    # Public-demo lockdown: the published token (non-admin roles) may ONLY call tools and read.
-    # Centralized here — not per-endpoint — so every mutation (tools, secrets, skills, members,
-    # leave, runs) is frozen no matter what routes are added later. Admin+ keeps full control.
-    if org.public_demo and not _role_at_least(membership.role, "admin"):
-        if not (request.url.path.startswith("/call/") or request.method in ("GET", "HEAD", "OPTIONS")):
-            raise HTTPException(status_code=403, detail=(
-                "this is a public demo team — its token can only call tools and read"))
     await db.commit()
     managed_keys.touch(api_key)
     return Caller(membership=membership, user=user, org=org, api_key=api_key)
@@ -480,10 +468,12 @@ def is_plain_address(email: str) -> bool:
     return _PLAIN_ADDRESS.fullmatch(email) is not None
 
 
-# Both are Users on an UNROUTABLE domain, which is what makes them machines rather than people: no
-# login door can ever resolve one (guarded in `_find_or_create_user`) and neither may act as a USER
-# (guarded in `require_identity`). Everything else they inherit from Membership for free.
-PUBLIC_DEMO_DOMAIN = "public-demo.treg.local"  # unroutable — the public identity can never log in
+# Machine identities are Users on an UNROUTABLE domain, which is what makes them machines rather
+# than people: no login door can ever resolve one (guarded in `_find_or_create_user`) and none may
+# act as a USER (guarded in `require_identity`). Everything else they inherit from Membership.
+# Public demo tokens are retired, but leftover users and tokens on PUBLIC_DEMO_DOMAIN are refused
+# by every resolver alongside SANDBOX_DOMAIN until those rows are removed.
+PUBLIC_DEMO_DOMAIN = "public-demo.treg.local"
 # NOTE: "agent" here is an IDENTITY — a coding agent / automation that calls treg. It is NOT the
 # skill-directory table in `agents.py` (which answers "where does each coding agent keep its skills").
 # The words collide, the concepts don't; kept apart deliberately.
@@ -495,13 +485,21 @@ PAYER_DOMAIN = "payers.treg.local"  # unroutable — an agent payer acts only by
 SANDBOX_CLOSED = "the demo sandbox is closed — sign in at treg.to to use treg"
 
 
+PUBLIC_DEMO_CLOSED = "public demo tokens are closed - use a team API key"
+
+
 def _is_agent_email(email: str) -> bool:
     return _norm_email(email).endswith(f"@{AGENT_DOMAIN}")
 
 
 def _refuse_sandbox_visitor(user: User | None) -> None:
-    if user is not None and _norm_email(user.email).endswith(f"@{SANDBOX_DOMAIN}"):
+    if user is None:
+        return
+    email = _norm_email(user.email)
+    if email.endswith(f"@{SANDBOX_DOMAIN}"):
         raise HTTPException(status_code=403, detail=SANDBOX_CLOSED)
+    if email.endswith(f"@{PUBLIC_DEMO_DOMAIN}"):
+        raise HTTPException(status_code=403, detail=PUBLIC_DEMO_CLOSED)
 
 
 def _is_machine_email(email: str) -> bool:

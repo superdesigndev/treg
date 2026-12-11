@@ -444,16 +444,6 @@ async def test_a_members_tool_limits_hold_for_end_user_calls(clients: AsyncClien
     assert len(await _end_user_secrets("cust_42")) == 1 and used == []
 
 
-async def test_a_public_demo_team_has_no_end_users(clients: AsyncClient, treg_google_app, used):
-    await _end_user_connects(clients, "cust_42")
-    async with session_maker() as db:
-        await db.execute(update(Org).values(public_demo=True))
-        await db.commit()
-    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == 403
-    assert (await clients.get("/end-users")).status_code == 403
-    assert used == []
-
-
 async def test_turned_off_refuses_links_and_calls_and_keeps_the_connections(
     clients: AsyncClient, treg_google_app, used, monkeypatch,
 ):

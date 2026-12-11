@@ -52,9 +52,7 @@ class Org(SQLModel, table=True):
     previous_slug: str | None = Field(default=None, index=True)
     suspended: bool = Field(default=False)  # a suspended org's members are locked out (403)
     demo: bool = Field(default=False)  # a demo team seeded by onboarding: labeled and one-click removable
-    # A team whose token is published (e.g. on the landing page): non-admin members are locked to
-    # /call + reads, and may never act as a user (see identity.access.require_member /
-    # require_identity).
+    # Retained unused column (`org.public_demo` is NOT NULL without a server default).
     public_demo: bool = Field(default=False)
     # Hosts an end user may be sent back to after connecting an account through this team's connect
     # link (exact host, https only). Null or empty: no return redirect, the callback page says done.
