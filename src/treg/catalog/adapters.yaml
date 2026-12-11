@@ -3211,14 +3211,14 @@ adapters:
     in:  {email: queryParams.email}
     out: {full_name: data.name.fullName, first_name: data.name.givenName, last_name: data.name.familyName,
           title: data.employment.title, company: data.employment.name, company_domain: data.employment.domain,
-          location: data.location}
+          linkedin_url: "linkedin_url(data.linkedin.handle)", location: data.location}
     miss: "data.name.fullName == null"
   tomba.people.enrich.combined:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {full_name: data.person.name.fullName, first_name: data.person.name.givenName, last_name: data.person.name.familyName,
           title: data.person.employment.title, company: data.company.name, company_domain: data.company.domain,
-          location: data.person.location}
+          linkedin_url: "linkedin_url(data.person.linkedin.handle)", location: data.person.location}
     miss: "data.person.name.fullName == null"
   hunter.x.combined-find:
     accepts: [[email]]
