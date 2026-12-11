@@ -2794,6 +2794,77 @@ def test_exa_contents_accepts_highlights_and_summary_and_keeps_wall_and_billing_
     assert call_settle.decide_settle(mk, 200, json.dumps(failed_doc).encode()).actual_micro == 0
 
 
+def test_firecrawl_scrape_accepts_html_and_links_formats_and_settles_hits():
+    from treg.application.call import settle as call_settle
+    from treg.application.call.resolve import QueryValues
+    from treg.application.replay.engine import platform_call
+    from treg.domain.catalog import results as catalog_results
+
+    cat = catalog_store.load()
+    ep, adapter = cat.by_id["firecrawl.web.scrape"], cat.adapters["firecrawl.web.scrape"]
+    contract = cat.contracts["web.extract"]
+    url = "https://example.com"
+    wall_text = "Checking your browser before accessing shop.example. Please verify you are human."
+
+    md_hit = {"success": True, "data": {"markdown": _ARTICLE, "metadata": {"statusCode": 200}}}
+    md_wall = {"success": True, "data": {"markdown": wall_text, "metadata": {"statusCode": 200}}}
+    md_wall_huge_html = {
+        "success": True,
+        "data": {"markdown": wall_text, "html": "<html>" + "x" * 260_000 + "</html>", "metadata": {"statusCode": 200}},
+    }
+    md_empty = {"success": True, "data": {"markdown": "  \n\t ", "metadata": {"statusCode": 200}}}
+    html_hit = {
+        "success": True,
+        "data": {"html": f"<!DOCTYPE html><html><body><p>{_ARTICLE}</p></body></html>",
+                 "metadata": {"title": "Example", "statusCode": 200}},
+    }
+    html_blank = {"success": True, "data": {"html": "   \n ", "metadata": {"title": "Example", "statusCode": 200}}}
+    links_hit = {"success": True, "data": {"links": ["https://example.com/docs"], "metadata": {"statusCode": 200}}}
+    links_empty = {"success": True, "data": {"links": [], "metadata": {"statusCode": 200}}}
+    links_blank = {"success": True, "data": {"links": ["", "   "], "metadata": {"statusCode": 200}}}
+    target_404_billed = {"success": True, "data": {"markdown": "# 404 Not Found", "metadata": {"statusCode": 404}}}
+    expect_failed = {"success": False, "error": "Failed to scrape"}
+
+    for hit_doc in (md_hit, html_hit, links_hit, target_404_billed):
+        raw = json.dumps(hit_doc).encode()
+        assert not adapter.is_miss(hit_doc)
+        assert catalog_results.classify("firecrawl.web.scrape", 200, raw) == (
+            catalog_results.Result("found", "adapter_hit")
+        )
+
+    for miss_doc in (md_wall, md_wall_huge_html, md_empty, html_blank, links_empty, links_blank):
+        raw = json.dumps(miss_doc).encode()
+        assert adapter.is_miss(miss_doc)
+        assert catalog_results.classify("firecrawl.web.scrape", 200, raw) == (
+            catalog_results.Result("empty", "adapter_miss")
+        )
+
+    assert catalog_results.classify("firecrawl.web.scrape", 200, json.dumps(expect_failed).encode()) == (
+        catalog_results.Result("error", "expect_failed")
+    )
+
+    routed_wall = call_route.child_outcome(
+        ep, contract, adapter, 200, json.dumps(md_wall).encode(), tier="platform", identity={"url": url},
+    )
+    assert routed_wall.kind == "miss" and set(routed_wall.why) == {"adapter_miss", "question_miss"}
+
+    def settled(formats, doc):
+        body = json.dumps({"url": url, "formats": formats, "parsers": []}).encode()
+        mk = platform_call(ep, QueryValues(()), body, set(), routed_child=False)
+        return call_settle.decide_settle(mk, 200, json.dumps(doc).encode()).actual_micro
+
+    assert settled(["markdown"], md_hit) == 5000
+    assert settled(["markdown"], target_404_billed) == 5000
+    assert settled(["markdown"], md_wall) == 0
+    assert settled(["markdown"], md_empty) == 0
+    assert settled(["html"], html_hit) == 5000
+    assert settled(["html"], html_blank) == 0
+    assert settled(["links"], links_hit) == 5000
+    assert settled(["links"], links_empty) == 0
+    assert settled(["links"], links_blank) == 0
+    assert settled(["markdown"], expect_failed) == 0
+
+
 def test_wall_page_on_a_list_requires_every_item_to_be_a_wall():
     wall = {"url": "https://shop.example/p/251",
             "text": "Checking your browser before accessing shop.example. Please verify you are human."}
