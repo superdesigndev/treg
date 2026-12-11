@@ -413,7 +413,7 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 **Failure evidence.** `error_request` / `error_response` hold redacted, truncated failure evidence
 on every tier; `/calls` never fetches them, `GET /admin/errors` reads them, and
 `application/evidence_retention.py` (the `treg-worker admin purge-evidence` cron) blanks them past
-retention. Purging never runs on a request. Captured provider headers use an allowlist. Unmetered
+retention, and marks them `<erased>` on an erasure request (archive.md, "Erasing specific call data"). Purging never runs on a request. Captured provider headers use an allowlist. Unmetered
 uploads are buffered for evidence only with a declared `Content-Length` up to 64 KiB; a failed
 streaming response keeps at most the first 8 KiB while all bytes reach the caller.
 

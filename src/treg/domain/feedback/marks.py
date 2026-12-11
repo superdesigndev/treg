@@ -2,6 +2,7 @@
 import hashlib
 import json
 
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -50,3 +51,30 @@ async def of_review(db: AsyncSession, org_id: int, review_id: int, *predicates) 
     return (await db.execute(select(CallMark.id).where(
         CallMark.org_id == org_id, CallMark.review_id == review_id, *predicates,
     ).order_by(CallMark.id.asc()).limit(1))).scalar_one_or_none()
+
+
+async def ids_for_calls(db: AsyncSession, org_id: int, call_ids: list[str]) -> list[int]:
+    """The team's marks on `call_ids`, and those whose evidence is one of them."""
+    if not call_ids:
+        return []
+    rows = await db.execute(select(CallMark.id).where(
+        CallMark.org_id == org_id,
+        CallMark.call_id.in_(call_ids) | CallMark.evidence_call_id.in_(call_ids)).order_by(CallMark.id))
+    return [int(r[0]) for r in rows]
+
+
+async def org_of(db: AsyncSession, mark_ids: list[int]) -> dict[int, int]:
+    """mark id -> its team, for the ids that exist."""
+    if not mark_ids:
+        return {}
+    rows = await db.execute(select(CallMark.id, CallMark.org_id).where(CallMark.id.in_(mark_ids)))
+    return {int(i): int(o) for i, o in rows}
+
+
+async def delete_ids(db: AsyncSession, org_id: int, mark_ids: list[int]) -> int:
+    """An erasure request (application/call_data_erasure.py) is the one exception to append-only:
+    the team's marks, gone, with no replacement row."""
+    if not mark_ids:
+        return 0
+    result = await db.execute(delete(CallMark).where(CallMark.org_id == org_id, CallMark.id.in_(mark_ids)))
+    return result.rowcount or 0

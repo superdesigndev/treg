@@ -1,30 +1,31 @@
-"""Erase specific personal data from calls without deleting the account.
-
-The GDPR right to erasure for calls where someone ran enrichment lookups on themselves:
-the error evidence, reviews, marks, and archive rows go, the billing stays.
-"""
+"""Erasing the personal data stored for specific calls of one team, keeping the account and billing."""
 
 from __future__ import annotations
+
+import argparse
+import io
+import json
 
 from httpx import AsyncClient
 from sqlalchemy import select
 
 from conftest import verified_signup
-from treg import archive, audit
-from treg.application import call_data_erasure
+from treg import archive, archive_bodies, audit, worker
+from treg.application import call_data_erasure, evidence_retention
 from treg.infra.db import session_maker
 from treg.models import (
     ArchiveEndpointStat,
     ArchiveKey,
     ArchiveKeyOrg,
     ArchiveSnapshot,
+    CallComparison,
     CallMark,
     CallRecord,
     CallReview,
-    Membership,
+    IdempotentCall,
 )
 from tests.test_archive import (  # noqa: F401 - fixtures
-    EP, OWN, _own_key, _vendor_says, platform_on, serve,
+    EP, _vendor_says, platform_on, serve,
 )
 
 
@@ -32,598 +33,310 @@ async def _org_id(clients) -> int:
     return (await clients.get("/orgs")).json()[0]["org_id"]
 
 
-async def _membership_id(clients) -> int:
-    org_id = await _org_id(clients)
-    async with session_maker() as s:
-        m = (await s.execute(
-            select(Membership.id).where(Membership.org_id == org_id)
-        )).scalar_one()
-    return m
+async def _call(clients: AsyncClient, monkeypatch, aweme: str, headers=None) -> str:
+    _vendor_says(monkeypatch, json.dumps({"aweme_id": aweme}).encode())
+    r = await clients.get(f"/call/{EP}?aweme_id={aweme}", headers=headers or {})
+    assert r.status_code == 200
+    await archive.drain()
+    await audit.drain()
+    return r.headers["X-Treg-Call-Id"]
 
 
 async def _make_calls(clients: AsyncClient, monkeypatch) -> list[str]:
-    """Make two calls and return their call_refs."""
-    _vendor_says(monkeypatch, b'{"aweme_id":"7"}')
-    r1 = await clients.get(f"/call/{EP}?aweme_id=7")
-    assert r1.status_code == 200
-    ref1 = r1.headers["X-Treg-Call-Id"]
-
-    _vendor_says(monkeypatch, b'{"aweme_id":"8"}')
-    r2 = await clients.get(f"/call/{EP}?aweme_id=8")
-    assert r2.status_code == 200
-    ref2 = r2.headers["X-Treg-Call-Id"]
-
-    await archive.drain()
-    await audit.drain()
-    return [ref1, ref2]
+    return [await _call(clients, monkeypatch, "7"), await _call(clients, monkeypatch, "8")]
 
 
-async def _make_failed_call_with_evidence(clients: AsyncClient, monkeypatch) -> str:
-    """Make a call and add error evidence to simulate a failed call."""
-    # First make a normal call
-    _vendor_says(monkeypatch, b'{"aweme_id":"fail"}')
-    r = await clients.get(f"/call/{EP}?aweme_id=fail")
-    ref = r.headers["X-Treg-Call-Id"]
-    await archive.drain()
-    await audit.drain()
-
-    # Manually add error evidence to simulate what the call path does on failure
+async def _row(ref: str) -> CallRecord:
     async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord).where(CallRecord.call_ref == ref)
-        )).scalar_one()
-        row.error_request = "GET /x?aweme_id=fail personal_data_here"
-        row.error_response = '{"error": "rate limited", "user": "nicholas"}'
+        return (await s.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+
+
+async def _give_evidence(ref: str, *, response: str | None = '{"error": "rate limited"}') -> None:
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+        row.error_request = "GET /x?aweme_id=fail person@example.com"
+        row.error_response = response
         await s.commit()
-    return ref
 
 
-async def _make_review(clients: AsyncClient, call_ref: str) -> int:
-    """Create a review for a call and return its id."""
-    org_id = await _org_id(clients)
+async def _make_review(org_id: int, call_ref: str) -> int:
     async with session_maker() as s:
-        review = CallReview(
-            org_id=org_id,
-            user_email="test@example.com",
-            call_id=call_ref,
-            endpoint_id=EP,
-            usefulness="not_useful",
-            reason="The result contained my personal data, please delete it",
-        )
+        review = CallReview(org_id=org_id, user_email="test@example.com", call_id=call_ref,
+                            endpoint_id=EP, usefulness="not_useful", reason="it shows my data")
         s.add(review)
         await s.commit()
-        await s.refresh(review)
         return review.id
 
 
-async def _make_mark(clients: AsyncClient, call_ref: str) -> int:
-    """Create a mark for a call and return its id."""
-    org_id = await _org_id(clients)
+async def _make_mark(org_id: int, call_ref: str, digest: str = "a" * 64) -> int:
     async with session_maker() as s:
-        mark = CallMark(
-            org_id=org_id,
-            user_email="test@example.com",
-            call_id=call_ref,
-            endpoint_id=EP,
-            basis="wrong",
-            items=[{"index": 0, "field": "email", "note": "this is my email: nicholas@example.com"}],
-            content_hash="a" * 64,
-        )
+        mark = CallMark(org_id=org_id, user_email="test@example.com", call_id=call_ref,
+                        endpoint_id=EP, basis="wrong", content_hash=digest,
+                        items=[{"index": 0, "field": "email", "note": "this is my email"}])
         s.add(mark)
         await s.commit()
-        await s.refresh(mark)
         return mark.id
 
 
-async def test_dry_run_counts_what_would_be_erased(clients: AsyncClient, serve, monkeypatch):
-    org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
+async def _key_hash(ref: str) -> str:
+    return (await _row(ref)).archive_key_hash
 
-    result = await call_data_erasure.dry_run(org_id, refs)
+
+async def _erase(org_id: int, refs: list[str], **kw) -> call_data_erasure.ExecuteResult:
+    plan = await call_data_erasure.dry_run(org_id, refs, **kw)
+    assert plan.errors == []
+    result = await call_data_erasure.execute(org_id, refs, plan.fingerprint, **kw)
     assert result.errors == []
-    assert result.calls_found == 2
-    assert result.fingerprint  # non-empty
+    return result
 
 
-async def test_dry_run_refuses_calls_from_another_org(clients: AsyncClient, serve, monkeypatch):
-    refs = await _make_calls(clients, monkeypatch)
-
-    # Try with wrong org
-    result = await call_data_erasure.dry_run(999999, refs)
-    assert len(result.errors) == 2
-    assert all("belongs to org" in e for e in result.errors)
-
-
-async def test_dry_run_refuses_nonexistent_calls(clients: AsyncClient, serve):
-    org_id = await _org_id(clients)
-
-    result = await call_data_erasure.dry_run(org_id, ["nonexistent-call-id"])
-    assert len(result.errors) == 1
-    assert "not found" in result.errors[0]
-
-
-async def test_dry_run_counts_error_evidence(clients: AsyncClient, serve, monkeypatch):
-    org_id = await _org_id(clients)
-    ref = await _make_failed_call_with_evidence(clients, monkeypatch)
-
-    result = await call_data_erasure.dry_run(org_id, [ref])
-    assert result.calls_found == 1
-    assert result.calls_with_error_evidence == 1
-
-
-async def test_dry_run_counts_reviews_and_marks(clients: AsyncClient, serve, monkeypatch):
+async def test_dry_run_counts_and_changes_nothing(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
     refs = await _make_calls(clients, monkeypatch)
-    review_id = await _make_review(clients, refs[0])
-    mark_id = await _make_mark(clients, refs[0])
-
-    result = await call_data_erasure.dry_run(
-        org_id, refs, review_ids=[review_id], mark_ids=[mark_id]
-    )
-    assert result.calls_found == 2
-    assert result.reviews_found == 1
-    assert result.marks_found == 1
+    await _give_evidence(refs[0])
+    plan = await call_data_erasure.dry_run(org_id, refs)
+    assert plan.errors == [] and plan.fingerprint
+    assert plan.to_json()["calls_found"] == 2
+    assert plan.calls_with_error_evidence == 1
+    assert len(plan.archive_key_ids) == 2
+    assert (await _row(refs[0])).error_request.startswith("GET /x")
 
 
-async def test_execute_requires_matching_fingerprint(clients: AsyncClient, serve, monkeypatch):
+async def test_refuses_calls_reviews_and_marks_of_another_team(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
     refs = await _make_calls(clients, monkeypatch)
+    review_id = await _make_review(org_id, refs[0])
+    mark_id = await _make_mark(org_id, refs[0])
+    other = (await verified_signup(clients, json={"email": "other@example.com"})).json()["org_id"]
+    with_id = await _row(refs[0])
+    plan = await call_data_erasure.dry_run(other, [refs[0], str(with_id.id)],
+                                           review_ids=[review_id], mark_ids=[mark_id])
+    assert len(plan.errors) == 4 and all("another team" in e for e in plan.errors)
+    missing = await call_data_erasure.dry_run(org_id, ["nonexistent"], review_ids=[10**9])
+    assert len(missing.errors) == 2 and all("not found" in e for e in missing.errors)
 
-    result = await call_data_erasure.execute(org_id, refs, "wrong-fingerprint")
-    assert len(result.errors) == 1
+
+async def test_execute_requires_the_dry_runs_fingerprint(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    first = await call_data_erasure.dry_run(org_id, refs[:1])
+    assert first.fingerprint != (await call_data_erasure.dry_run(org_id, refs)).fingerprint
+    result = await call_data_erasure.execute(org_id, refs, first.fingerprint)
     assert "fingerprint mismatch" in result.errors[0]
+    assert (await _row(refs[0])).archive_key_hash is not None
 
 
-async def test_execute_scrubs_error_evidence(clients: AsyncClient, serve, monkeypatch):
+async def test_numeric_and_hex_ids_name_the_same_calls(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
-    ref = await _make_failed_call_with_evidence(clients, monkeypatch)
+    refs = await _make_calls(clients, monkeypatch)
+    numeric = str((await _row(refs[0])).id)
+    plan = await call_data_erasure.dry_run(org_id, [numeric, refs[1]])
+    assert plan.errors == [] and plan.call_refs == sorted(refs)
 
-    # Verify evidence exists
-    async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord).where(CallRecord.call_ref == ref)
-        )).scalar_one()
-        assert row.error_request is not None
-        assert "personal_data" in row.error_request
 
-    # Dry run to get fingerprint
-    dry = await call_data_erasure.dry_run(org_id, [ref])
-    assert dry.calls_with_error_evidence == 1
-
-    # Execute
-    result = await call_data_erasure.execute(org_id, [ref], dry.fingerprint)
-    assert result.errors == []
+async def test_erases_evidence_only_where_there_was_some(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    await _give_evidence(refs[0], response=None)
+    result = await _erase(org_id, refs)
     assert result.calls_scrubbed == 1
-
-    # Verify evidence is scrubbed
-    async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord).where(CallRecord.call_ref == ref)
-        )).scalar_one()
-        assert row.error_request == call_data_erasure.SCRUBBED
-        assert row.error_response == call_data_erasure.SCRUBBED
+    failed, clean = await _row(refs[0]), await _row(refs[1])
+    assert failed.error_request == evidence_retention.ERROR_EVIDENCE_ERASED
+    assert failed.error_response is None
+    assert clean.error_request is None and clean.error_response is None
 
 
-async def test_execute_deletes_reviews_and_marks(clients: AsyncClient, serve, monkeypatch):
+async def test_reviews_marks_and_comparisons_of_the_calls_go(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
     refs = await _make_calls(clients, monkeypatch)
-    review_id = await _make_review(clients, refs[0])
-    mark_id = await _make_mark(clients, refs[0])
-
-    # Verify they exist
+    review_id = await _make_review(org_id, refs[0])
+    on_call = await _make_mark(org_id, refs[0], "a" * 64)
+    unrelated = await _make_mark(org_id, "some-other-call", "b" * 64)
     async with session_maker() as s:
-        assert (await s.get(CallReview, review_id)) is not None
-        assert (await s.get(CallMark, mark_id)) is not None
-
-    # Dry run and execute
-    dry = await call_data_erasure.dry_run(
-        org_id, refs, review_ids=[review_id], mark_ids=[mark_id]
-    )
-    result = await call_data_erasure.execute(
-        org_id, refs, dry.fingerprint, review_ids=[review_id], mark_ids=[mark_id]
-    )
-    assert result.errors == []
-    assert result.reviews_deleted == 1
-    assert result.marks_deleted == 1
-
-    # Verify they're gone
+        s.add(CallComparison(org_id=org_id, user_email="t@example.com", call_ref="cmp-1",
+                             capability="people.email.find", a_endpoint=EP, a_provider="x",
+                             b_provider="y", b_call_ref=refs[1], input='{"name": "someone"}'))
+        await s.commit()
+    plan = await call_data_erasure.dry_run(org_id, refs)
+    assert (plan.reviews, plan.marks, plan.comparisons) == ([review_id], [on_call], 1)
+    result = await _erase(org_id, refs, mark_ids=[unrelated])
+    assert (result.reviews_deleted, result.marks_deleted, result.comparisons_deleted) == (1, 2, 1)
     async with session_maker() as s:
-        assert (await s.get(CallReview, review_id)) is None
-        assert (await s.get(CallMark, mark_id)) is None
+        assert await s.get(CallReview, review_id) is None
+        assert await s.get(CallMark, on_call) is None and await s.get(CallMark, unrelated) is None
+        assert (await s.execute(select(CallComparison))).first() is None
 
 
-async def test_execute_deletes_archive_rows(clients: AsyncClient, serve, monkeypatch):
+async def test_archive_keys_go_and_the_running_totals_follow(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
     refs = await _make_calls(clients, monkeypatch)
-
-    # Verify archive rows exist
+    hashes = [await _key_hash(r) for r in refs]
     async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        key_hash = row.archive_key_hash
-        assert key_hash is not None
-
-        key = (await s.execute(
-            select(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
-        )).scalar_one_or_none()
-        assert key is not None
-
-    # Dry run and execute
-    dry = await call_data_erasure.dry_run(org_id, refs)
-    assert dry.archive_keys_found > 0
-
-    result = await call_data_erasure.execute(org_id, refs, dry.fingerprint)
-    assert result.errors == []
-    assert result.archive_keys_deleted > 0
-
-    # Verify archive rows are gone
+        before = (await s.execute(select(ArchiveEndpointStat).where(
+            ArchiveEndpointStat.endpoint_id == EP))).scalar_one()
+        keys_before, snaps_before = before.keys, before.snapshots
+    result = await _erase(org_id, refs)
+    assert result.archive_keys_deleted == 2 and result.calls_unlinked == 2
     async with session_maker() as s:
-        key = (await s.execute(
-            select(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
-        )).scalar_one_or_none()
-        assert key is None
+        assert (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash.in_(hashes)))).first() is None
+        assert (await s.execute(select(ArchiveKeyOrg).where(
+            ArchiveKeyOrg.org_id == org_id, ArchiveKeyOrg.key_hash.in_(hashes)))).first() is None
+        after = (await s.execute(select(ArchiveEndpointStat).where(
+            ArchiveEndpointStat.endpoint_id == EP))).scalar_one()
+    assert (after.keys, after.snapshots) == (keys_before - 2, snaps_before - 2)
+    row = await _row(refs[0])
+    assert row.archive_key_hash is None and row.archive_content_hash is None
+    assert row.endpoint_id == EP and row.org_id == org_id     # the billing row stays
+    assert (await clients.get(f"/calls/{refs[0]}/result")).json()["stored"] is False
 
 
-async def test_execute_clears_archive_links_on_call_records(clients: AsyncClient, serve, monkeypatch):
+async def test_a_question_another_team_paid_for_stays(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
     refs = await _make_calls(clients, monkeypatch)
-
-    # Verify links exist
+    key_hash = await _key_hash(refs[0])
+    other = (await verified_signup(clients, json={"email": "other@example.com"})).json()["org_id"]
     async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        assert row.archive_key_hash is not None
-        assert row.archive_content_hash is not None
-
-    # Dry run and execute
-    dry = await call_data_erasure.dry_run(org_id, refs)
-    result = await call_data_erasure.execute(org_id, refs, dry.fingerprint)
-    assert result.errors == []
-
-    # Verify links are cleared (so /calls/{id}/result returns expired)
+        s.add(ArchiveKeyOrg(org_id=other, key_hash=key_hash))
+        await s.commit()
+    plan = await call_data_erasure.dry_run(org_id, [refs[0]])
+    assert (len(plan.archive_key_ids), plan.archive_keys_shared) == (0, 1)
+    result = await _erase(org_id, [refs[0]])
+    assert (result.archive_keys_deleted, result.archive_keys_shared_kept) == (0, 1)
     async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        assert row.archive_key_hash is None
-        assert row.archive_content_hash is None
+        assert (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash == key_hash))).first()
+        assert (await s.execute(select(ArchiveKeyOrg).where(ArchiveKeyOrg.org_id == other))).first()
+        assert not (await s.execute(select(ArchiveKeyOrg).where(
+            ArchiveKeyOrg.org_id == org_id, ArchiveKeyOrg.key_hash == key_hash))).first()
 
 
-async def test_billing_rows_are_preserved(clients: AsyncClient, serve, monkeypatch):
+class _Store:
+    def __init__(self, fail=False):
+        self.deleted: list[str] = []
+        self.fail = fail
+
+    async def delete(self, content_hash):
+        if self.fail:
+            raise RuntimeError("store down")
+        self.deleted.append(content_hash)
+
+
+async def _bodies_in_r2(monkeypatch, store) -> None:
+    monkeypatch.setattr(archive_bodies, "uses_r2", lambda: True)
+    monkeypatch.setattr(archive_bodies, "_store", store)
+
+
+async def test_a_body_another_key_shares_is_not_deleted(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
-
-    # Verify call records exist with billing info
+    ref = await _call(clients, monkeypatch, "7")
+    other_ref = await _call(clients, monkeypatch, "8")
     async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        original_id = row.id
-        original_endpoint = row.endpoint_id
-
-    # Execute erasure
-    dry = await call_data_erasure.dry_run(org_id, refs)
-    result = await call_data_erasure.execute(org_id, refs, dry.fingerprint)
-    assert result.errors == []
-
-    # Call record row still exists with billing info
-    async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        assert row.id == original_id
-        assert row.endpoint_id == original_endpoint
-        assert row.org_id == org_id
+        mine = (await s.execute(select(ArchiveKey.id).where(
+            ArchiveKey.key_hash == await _key_hash(ref)))).scalar_one()
+        theirs = (await s.execute(select(ArchiveKey.id).where(
+            ArchiveKey.key_hash == await _key_hash(other_ref)))).scalar_one()
+        s.add(ArchiveSnapshot(key_id=mine, version=11, content_hash="own-body", size_bytes=1, body_storage="r2"))
+        s.add(ArchiveSnapshot(key_id=mine, version=12, content_hash="shared-body", size_bytes=1, body_storage="r2"))
+        s.add(ArchiveSnapshot(key_id=theirs, version=11, content_hash="shared-body", size_bytes=1, body_storage="r2"))
+        await s.commit()
+    store = _Store()
+    await _bodies_in_r2(monkeypatch, store)
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    assert "own-body" in plan.archive_objects and "shared-body" not in plan.archive_objects
+    await _erase(org_id, [ref])
+    assert "own-body" in store.deleted and "shared-body" not in store.deleted
 
 
-async def test_worker_command_dry_run(clients: AsyncClient, serve, monkeypatch, capsys):
-    from treg import worker
-    import argparse
-    import json
-
+async def test_a_failed_object_delete_changes_no_row(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
-    review_id = await _make_review(clients, refs[0])
+    ref = await _call(clients, monkeypatch, "7")
+    async with session_maker() as s:
+        key_id = (await s.execute(select(ArchiveKey.id).where(
+            ArchiveKey.key_hash == await _key_hash(ref)))).scalar_one()
+        s.add(ArchiveSnapshot(key_id=key_id, version=11, content_hash="own-body", size_bytes=1, body_storage="r2"))
+        await s.commit()
+    await _bodies_in_r2(monkeypatch, _Store(fail=True))
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    result = await call_data_erasure.execute(org_id, [ref], plan.fingerprint)
+    assert result.errors and "no row was changed" in result.errors[0]
+    assert (await _row(ref)).archive_key_hash is not None
 
+
+async def test_an_idempotent_retry_gets_410_not_the_erased_answer(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7", headers={"Idempotency-Key": "k1"})
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "k1"})
+    assert replay.status_code == 200
+    result = await _erase(org_id, [ref])
+    assert result.replays_erased == 1
+    async with session_maker() as s:
+        row = (await s.execute(select(IdempotentCall).where(IdempotentCall.call_ref == ref))).scalar_one()
+        assert row.archive_key_hash is None and row.archive_content_hash is None
+    gone = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "k1"})
+    assert gone.status_code == 410
+    assert gone.json()["detail"]["error"] == "erased"
+
+
+async def test_child_calls_come_with_their_parent(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent = await _call(clients, monkeypatch, "7")
+    child = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == child))).scalar_one()
+        row.call_ref = f"{parent}:r1"
+        await s.commit()
+    plan = await call_data_erasure.dry_run(org_id, [parent])
+    assert plan.child_call_refs == [f"{parent}:r1"] and len(plan.archive_key_ids) == 2
+    await _erase(org_id, [parent])
+    assert (await _row(f"{parent}:r1")).archive_key_hash is None
+
+
+async def test_find_lists_calls_carrying_a_value_and_never_echoes_it(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    hit = await _call(clients, monkeypatch, "person@example.com")
+    miss = await _call(clients, monkeypatch, "8")
+    failed = await _call(clients, monkeypatch, "9")
+    await _give_evidence(failed)
+    found = await call_data_erasure.find_calls(org_id, ["Person@Example.com"])
+    assert set(found["call_refs"]) == {hit, failed} and miss not in found["call_refs"]
+    assert found["matched_in"][hit] == ["archive_request"]
+    assert found["matched_in"][failed] == ["error_evidence"]
+    assert "example.com" not in json.dumps(found)
+    other = (await verified_signup(clients, json={"email": "other@example.com"})).json()["org_id"]
+    assert (await call_data_erasure.find_calls(other, ["person@example.com"]))["call_refs"] == []
+
+
+async def test_worker_commands(clients, serve, monkeypatch, capsys):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "person@example.com")
+    await _give_evidence(ref)
     monkeypatch.setattr(worker, "_need_server", lambda: None)
-    args = argparse.Namespace(
-        org=org_id,
-        call=refs,
-        review=[review_id],
-        mark=None,
-        execute=None,
-    )
-    exit_code = await worker._admin_erase_call_data(args)
-    assert exit_code == 0
 
-    output = json.loads(capsys.readouterr().out)
-    assert output["calls_found"] == 2
-    assert output["reviews_found"] == 1
-    assert output["fingerprint"]
+    monkeypatch.setattr("sys.stdin", io.StringIO("person@example.com\n"))
+    assert await worker._admin_find_call_data(argparse.Namespace(org=org_id, days=30)) == 0
+    assert json.loads(capsys.readouterr().out)["call_refs"] == [ref]
 
-
-async def test_worker_command_execute(clients: AsyncClient, serve, monkeypatch, capsys):
-    from treg import worker
-    import argparse
-    import json
-
-    org_id = await _org_id(clients)
-    ref = await _make_failed_call_with_evidence(clients, monkeypatch)
-
-    monkeypatch.setattr(worker, "_need_server", lambda: None)
-
-    # First, dry run to get fingerprint
     args = argparse.Namespace(org=org_id, call=[ref], review=None, mark=None, execute=None)
-    await worker._admin_erase_call_data(args)
-    output = json.loads(capsys.readouterr().out)
-    fingerprint = output["fingerprint"]
+    assert await worker._admin_erase_call_data(args) == 0
+    fingerprint = json.loads(capsys.readouterr().out)["fingerprint"]
+    args.execute = fingerprint
+    assert await worker._admin_erase_call_data(args) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["calls_scrubbed"] == 1 and out["errors"] == []
 
-    # Now execute
-    args = argparse.Namespace(org=org_id, call=[ref], review=None, mark=None, execute=fingerprint)
-    exit_code = await worker._admin_erase_call_data(args)
-    output = json.loads(capsys.readouterr().out)
-
-    assert exit_code == 0
-    assert output["calls_scrubbed"] == 1
-    assert output["errors"] == []
+    empty = argparse.Namespace(org=org_id, call=None, review=None, mark=None, execute=None)
+    assert await worker._admin_erase_call_data(empty) == 1
+    assert "at least one" in json.loads(capsys.readouterr().out)["error"]
 
 
-async def test_worker_command_requires_at_least_one_target(clients: AsyncClient, monkeypatch, capsys):
-    from treg import worker
-    import argparse
-    import json
-
+async def test_an_async_calls_terminal_answer_goes_too(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
-    monkeypatch.setattr(worker, "_need_server", lambda: None)
-
-    args = argparse.Namespace(org=org_id, call=None, review=None, mark=None, execute=None)
-    exit_code = await worker._admin_erase_call_data(args)
-    output = json.loads(capsys.readouterr().out)
-
-    assert exit_code == 1
-    assert "at least one" in output["error"]
-
-
-async def test_fingerprint_changes_when_data_changes(clients: AsyncClient, serve, monkeypatch):
-    org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
-
-    result1 = await call_data_erasure.dry_run(org_id, refs[:1])
-    result2 = await call_data_erasure.dry_run(org_id, refs)
-
-    assert result1.fingerprint != result2.fingerprint
-
-
-async def test_refuses_review_from_another_org(clients: AsyncClient, serve, monkeypatch):
-    # Create call and review in first org
-    refs = await _make_calls(clients, monkeypatch)
-    review_id = await _make_review(clients, refs[0])
-
-    # Create second org
-    other = await verified_signup(clients, json={"email": "other@example.com"})
-    other_org_id = other.json()["org_id"]
-
-    # Try to erase review using wrong org
-    result = await call_data_erasure.dry_run(
-        other_org_id, [], review_ids=[review_id]
-    )
-    assert len(result.errors) == 1
-    assert "belongs to org" in result.errors[0]
-
-
-async def test_refuses_mark_from_another_org(clients: AsyncClient, serve, monkeypatch):
-    # Create call and mark in first org
-    refs = await _make_calls(clients, monkeypatch)
-    mark_id = await _make_mark(clients, refs[0])
-
-    # Create second org
-    other = await verified_signup(clients, json={"email": "other@example.com"})
-    other_org_id = other.json()["org_id"]
-
-    # Try to erase mark using wrong org
-    result = await call_data_erasure.dry_run(
-        other_org_id, [], mark_ids=[mark_id]
-    )
-    assert len(result.errors) == 1
-    assert "belongs to org" in result.errors[0]
-
-
-# New tests for extended functionality
-
-async def test_accepts_numeric_callrecord_ids(clients: AsyncClient, serve, monkeypatch):
-    """Test that numeric callrecord ids (e.g. 353169217) are accepted."""
-    org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
-
-    # Get numeric id of first call
+    ref = await _call(clients, monkeypatch, "7")
+    terminal = archive.cache_key("GET", EP, f"treg://asynctasks/{ref}", b"", {})
     async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord.id).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        numeric_id = row
-
-    # Try with numeric id
-    result = await call_data_erasure.dry_run(org_id, [str(numeric_id)])
-    assert result.errors == []
-    assert result.calls_found == 1
-
-
-async def test_mixed_numeric_and_hex_ids(clients: AsyncClient, serve, monkeypatch):
-    """Test that a mix of numeric and hex ids works."""
-    org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
-
-    # Get numeric id of first call
-    async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord.id).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        numeric_id = row
-
-    # Mix numeric and hex
-    result = await call_data_erasure.dry_run(org_id, [str(numeric_id), refs[1]])
-    assert result.errors == []
-    assert result.calls_found == 2
-
-
-async def test_shared_archive_keys_are_kept(clients: AsyncClient, serve, monkeypatch):
-    """Test that archive keys shared with other orgs are kept intact."""
-    org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
-
-    # Get the archive key hash
-    async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord.archive_key_hash).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        key_hash = row
-
-    # Create a second org and add a mark for the same key (simulating shared)
-    other = await verified_signup(clients, json={"email": "other@example.com"})
-    other_org_id = other.json()["org_id"]
-
-    async with session_maker() as s:
-        mark = ArchiveKeyOrg(org_id=other_org_id, key_hash=key_hash)
-        s.add(mark)
+        s.add(ArchiveKey(key_hash=terminal, endpoint_id=EP, provider="tikhub", policy="cache"))
         await s.commit()
-
-    # Dry run should show the key as shared
-    result = await call_data_erasure.dry_run(org_id, [refs[0]])
-    assert result.archive_keys_shared == 1
-    assert result.archive_keys_found == 0  # zero deletable keys
-
-    # Execute
-    dry = result
-    exec_result = await call_data_erasure.execute(org_id, [refs[0]], dry.fingerprint)
-    assert exec_result.errors == []
-    assert exec_result.archive_keys_deleted == 0
-    assert exec_result.archive_keys_shared_kept == 1
-    assert exec_result.archive_marks_deleted == 1  # our mark is deleted
-
-    # Verify the key still exists
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    assert len(plan.archive_key_ids) == 2
+    await _erase(org_id, [ref])
     async with session_maker() as s:
-        key = (await s.execute(
-            select(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
-        )).scalar_one_or_none()
-        assert key is not None  # key is kept
-
-        # Other org's mark still exists
-        other_mark = (await s.execute(
-            select(ArchiveKeyOrg).where(
-                ArchiveKeyOrg.org_id == other_org_id,
-                ArchiveKeyOrg.key_hash == key_hash,
-            )
-        )).scalar_one_or_none()
-        assert other_mark is not None
-
-
-async def test_marks_via_calls_are_listed_but_not_deleted(clients: AsyncClient, serve, monkeypatch):
-    """Test that marks reached through calls are listed in dry run but require explicit --mark."""
-    org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
-    mark_id = await _make_mark(clients, refs[0])
-
-    # Dry run with just the call
-    result = await call_data_erasure.dry_run(org_id, [refs[0]])
-    assert result.marks_via_calls == [mark_id]
-    assert result.marks_found == 0  # not explicitly specified
-
-    exec_result = await call_data_erasure.execute(org_id, [refs[0]], result.fingerprint)
-    assert exec_result.marks_deleted == 0  # mark is not deleted
-
-    # Verify mark still exists
-    async with session_maker() as s:
-        assert (await s.get(CallMark, mark_id)) is not None
-
-    # Now explicitly include the mark
-    result2 = await call_data_erasure.dry_run(org_id, [refs[0]], mark_ids=[mark_id])
-    assert result2.marks_found == 1
-    assert mark_id not in result2.marks_via_calls  # it's explicit now
-
-    exec_result2 = await call_data_erasure.execute(org_id, [refs[0]], result2.fingerprint, mark_ids=[mark_id])
-    assert exec_result2.marks_deleted == 1
-
-
-async def test_archive_endpoint_stats_are_decremented(clients: AsyncClient, serve, monkeypatch):
-    """Test that ArchiveEndpointStat counters are decremented on deletion."""
-    org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
-
-    # Get initial stats
-    async with session_maker() as s:
-        stat_before = (await s.execute(
-            select(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == EP)
-        )).scalar_one_or_none()
-
-    # Execute erasure
-    dry = await call_data_erasure.dry_run(org_id, refs)
-    keys_deleted = dry.archive_keys_found
-
-    if keys_deleted == 0:
-        return  # skip if no archive keys to delete
-
-    result = await call_data_erasure.execute(org_id, refs, dry.fingerprint)
-    assert result.errors == []
-
-    # Verify stats were decremented
-    async with session_maker() as s:
-        stat_after = (await s.execute(
-            select(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == EP)
-        )).scalar_one_or_none()
-
-    if stat_before and stat_after:
-        assert stat_after.keys <= stat_before.keys
-        assert stat_after.snapshots <= stat_before.snapshots
-
-
-async def test_r2_keys_in_dry_run(clients: AsyncClient, serve, monkeypatch):
-    """Test that R2 content hashes are listed in dry run."""
-    org_id = await _org_id(clients)
-    refs = await _make_calls(clients, monkeypatch)
-
-    # Mark snapshots as having R2 storage
-    async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord.archive_key_hash).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        key_hash = row
-
-        key = (await s.execute(
-            select(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
-        )).scalar_one()
-
-        snapshots = (await s.execute(
-            select(ArchiveSnapshot).where(ArchiveSnapshot.key_id == key.id)
-        )).scalars().all()
-
-        for snap in snapshots:
-            snap.body_storage = "r2"
-        await s.commit()
-
-    # Dry run should list R2 keys
-    result = await call_data_erasure.dry_run(org_id, [refs[0]])
-    assert len(result.archive_r2_keys) > 0
-    assert result.archive_r2_keys[0]  # non-empty hash
-
-
-async def test_numeric_id_refuses_wrong_org(clients: AsyncClient, serve, monkeypatch):
-    """Test that numeric ids from another org are refused."""
-    refs = await _make_calls(clients, monkeypatch)
-
-    # Get numeric id
-    async with session_maker() as s:
-        row = (await s.execute(
-            select(CallRecord.id).where(CallRecord.call_ref == refs[0])
-        )).scalar_one()
-        numeric_id = row
-
-    # Create second org
-    other = await verified_signup(clients, json={"email": "other@example.com"})
-    other_org_id = other.json()["org_id"]
-
-    # Try with wrong org
-    result = await call_data_erasure.dry_run(other_org_id, [str(numeric_id)])
-    assert len(result.errors) == 1
-    assert "belongs to org" in result.errors[0]
+        assert (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash == terminal))).first() is None

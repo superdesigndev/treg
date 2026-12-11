@@ -422,6 +422,45 @@ async def still_sole_public(db: AsyncSession, org_id: int, key_ids: list[int]) -
     return [int(r[0]) for r in rows]
 
 
+async def archive_keys_of_questions(db: AsyncSession, org_id: int,
+                                    key_hashes: list[str]) -> tuple[list[int], list[str]]:
+    """Of the questions `key_hashes` name, (the keys no other team has paid for, the hashes
+    another team's `ArchiveKeyOrg` mark still holds). A private key is never marked by another
+    team, so it is always in the first list; a public one another team also paid for stays, as
+    in `sole_public_archive_key_ids`. Ascending."""
+    if not key_hashes:
+        return [], []
+    other = aliased(ArchiveKeyOrg)
+    asked_by_another = exists().where(other.key_hash == ArchiveKey.key_hash, other.org_id != org_id)
+    rows = (await db.execute(
+        select(ArchiveKey.id, ArchiveKey.key_hash, asked_by_another.label("shared"))
+        .where(ArchiveKey.key_hash.in_(key_hashes)).order_by(ArchiveKey.id))).all()
+    return ([int(r.id) for r in rows if not r.shared],
+            sorted(str(r.key_hash) for r in rows if r.shared))
+
+
+async def still_unshared(db: AsyncSession, org_id: int, key_ids: list[int]) -> list[int]:
+    """The `key_ids` no other team has paid for since they were found, public or private."""
+    if not key_ids:
+        return []
+    other = aliased(ArchiveKeyOrg)
+    asked_by_another = exists().where(other.key_hash == ArchiveKey.key_hash, other.org_id != org_id)
+    rows = await db.execute(
+        select(ArchiveKey.id).where(ArchiveKey.id.in_(key_ids), ~asked_by_another)
+        .order_by(ArchiveKey.id))
+    return [int(r[0]) for r in rows]
+
+
+async def erase_org_archive_marks_on(db: AsyncSession, org_id: int, key_hashes: list[str]) -> int:
+    """Delete the team's own `ArchiveKeyOrg` marks on the given questions in `db` (no commit)
+    -> marks deleted. Other teams' marks are untouched."""
+    if not key_hashes:
+        return 0
+    result = await db.execute(delete(ArchiveKeyOrg).where(
+        ArchiveKeyOrg.org_id == org_id, ArchiveKeyOrg.key_hash.in_(key_hashes)))
+    return int(result.rowcount or 0)
+
+
 async def archive_snapshots_under(db: AsyncSession, key_ids: list[int]) -> dict[str, int]:
     """content hash -> how many snapshots under `key_ids` carry it. Read-only: what an erasure
     of those keys would remove, for a dry run."""
