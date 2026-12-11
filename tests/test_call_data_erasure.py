@@ -1,0 +1,466 @@
+"""Erasing the personal data stored for specific calls of one team, keeping the account and billing."""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+from datetime import timedelta
+
+from httpx import AsyncClient
+from sqlalchemy import select
+
+from conftest import verified_signup
+from treg import archive, archive_bodies, audit, worker
+from treg.application import call_data_erasure, evidence_retention
+from treg.infra.db import session_maker
+from treg.timeutil import utcnow_naive
+from treg.models import (
+    ArchiveEndpointStat,
+    ArchiveKey,
+    ArchiveKeyOrg,
+    ArchiveSnapshot,
+    AsyncTaskRecord,
+    CallComparison,
+    CallMark,
+    CallRecord,
+    CallReview,
+    IdempotentCall,
+)
+from tests.test_archive import (  # noqa: F401 - fixtures
+    EP, _vendor_says, platform_on, serve,
+)
+
+
+async def _org_id(clients) -> int:
+    return (await clients.get("/orgs")).json()[0]["org_id"]
+
+
+async def _call(clients: AsyncClient, monkeypatch, aweme: str, headers=None) -> str:
+    _vendor_says(monkeypatch, json.dumps({"aweme_id": aweme}).encode())
+    r = await clients.get(f"/call/{EP}?aweme_id={aweme}", headers=headers or {})
+    assert r.status_code == 200
+    await archive.drain()
+    await audit.drain()
+    return r.headers["X-Treg-Call-Id"]
+
+
+async def _make_calls(clients: AsyncClient, monkeypatch) -> list[str]:
+    return [await _call(clients, monkeypatch, "7"), await _call(clients, monkeypatch, "8")]
+
+
+async def _row(ref: str) -> CallRecord:
+    async with session_maker() as s:
+        return (await s.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+
+
+async def _give_evidence(ref: str, *, response: str | None = '{"error": "rate limited"}') -> None:
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+        row.error_request = "GET /x?aweme_id=fail person@example.com"
+        row.error_response = response
+        await s.commit()
+
+
+async def _make_review(org_id: int, call_ref: str) -> int:
+    async with session_maker() as s:
+        review = CallReview(org_id=org_id, user_email="test@example.com", call_id=call_ref,
+                            endpoint_id=EP, usefulness="not_useful", reason="it shows my data")
+        s.add(review)
+        await s.commit()
+        return review.id
+
+
+async def _make_mark(org_id: int, call_ref: str, digest: str = "a" * 64) -> int:
+    async with session_maker() as s:
+        mark = CallMark(org_id=org_id, user_email="test@example.com", call_id=call_ref,
+                        endpoint_id=EP, basis="wrong", content_hash=digest,
+                        items=[{"index": 0, "field": "email", "note": "this is my email"}])
+        s.add(mark)
+        await s.commit()
+        return mark.id
+
+
+async def _key_hash(ref: str) -> str:
+    return (await _row(ref)).archive_key_hash
+
+
+async def _erase(org_id: int, refs: list[str], **kw) -> call_data_erasure.ExecuteResult:
+    plan = await call_data_erasure.dry_run(org_id, refs, **kw)
+    assert plan.errors == []
+    result = await call_data_erasure.execute(org_id, refs, plan.fingerprint, **kw)
+    assert result.errors == []
+    return result
+
+
+async def test_dry_run_counts_and_changes_nothing(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    await _give_evidence(refs[0])
+    plan = await call_data_erasure.dry_run(org_id, refs)
+    assert plan.errors == [] and plan.fingerprint
+    assert plan.to_json()["calls_found"] == 2
+    assert plan.calls_with_error_evidence == 1
+    assert len(plan.archive_key_ids) == 2
+    assert (await _row(refs[0])).error_request.startswith("GET /x")
+
+
+async def test_refuses_calls_reviews_and_marks_of_another_team(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    review_id = await _make_review(org_id, refs[0])
+    mark_id = await _make_mark(org_id, refs[0])
+    other = (await verified_signup(clients, json={"email": "other@example.com"})).json()["org_id"]
+    with_id = await _row(refs[0])
+    plan = await call_data_erasure.dry_run(other, [refs[0], str(with_id.id)],
+                                           review_ids=[review_id], mark_ids=[mark_id])
+    assert len(plan.errors) == 4 and all("another team" in e for e in plan.errors)
+    missing = await call_data_erasure.dry_run(org_id, ["nonexistent"], review_ids=[10**9])
+    assert len(missing.errors) == 2 and all("not found" in e for e in missing.errors)
+
+
+async def test_execute_requires_the_dry_runs_fingerprint(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    first = await call_data_erasure.dry_run(org_id, refs[:1])
+    assert first.fingerprint != (await call_data_erasure.dry_run(org_id, refs)).fingerprint
+    result = await call_data_erasure.execute(org_id, refs, first.fingerprint)
+    assert "fingerprint mismatch" in result.errors[0]
+    assert (await _row(refs[0])).archive_key_hash is not None
+
+
+async def test_numeric_and_hex_ids_name_the_same_calls(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    numeric = str((await _row(refs[0])).id)
+    plan = await call_data_erasure.dry_run(org_id, [numeric, refs[1]])
+    assert plan.errors == [] and plan.call_refs == sorted(refs)
+
+
+async def test_erases_evidence_only_where_there_was_some(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    await _give_evidence(refs[0], response=None)
+    result = await _erase(org_id, refs)
+    assert result.calls_scrubbed == 1
+    failed, clean = await _row(refs[0]), await _row(refs[1])
+    assert failed.error_request == evidence_retention.ERROR_EVIDENCE_ERASED
+    assert failed.error_response is None
+    assert clean.error_request is None and clean.error_response is None
+
+
+async def test_reviews_marks_and_comparisons_of_the_calls_go(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    review_id = await _make_review(org_id, refs[0])
+    on_call = await _make_mark(org_id, refs[0], "a" * 64)
+    unrelated = await _make_mark(org_id, "some-other-call", "b" * 64)
+    async with session_maker() as s:
+        s.add(CallComparison(org_id=org_id, user_email="t@example.com", call_ref="cmp-1",
+                             capability="people.email.find", a_endpoint=EP, a_provider="x",
+                             b_provider="y", b_call_ref=refs[1], input='{"name": "someone"}'))
+        await s.commit()
+    plan = await call_data_erasure.dry_run(org_id, refs)
+    assert (plan.reviews, plan.marks, plan.comparisons) == ([review_id], [on_call], 1)
+    result = await _erase(org_id, refs, mark_ids=[unrelated])
+    assert (result.reviews_deleted, result.marks_deleted, result.comparisons_deleted) == (1, 2, 1)
+    async with session_maker() as s:
+        assert await s.get(CallReview, review_id) is None
+        assert await s.get(CallMark, on_call) is None and await s.get(CallMark, unrelated) is None
+        assert (await s.execute(select(CallComparison))).first() is None
+
+
+async def test_archive_keys_go_and_the_running_totals_follow(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    hashes = [await _key_hash(r) for r in refs]
+    async with session_maker() as s:
+        before = (await s.execute(select(ArchiveEndpointStat).where(
+            ArchiveEndpointStat.endpoint_id == EP))).scalar_one()
+        keys_before, snaps_before = before.keys, before.snapshots
+    result = await _erase(org_id, refs)
+    assert result.archive_keys_deleted == 2 and result.calls_unlinked == 2
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash.in_(hashes)))).first() is None
+        assert (await s.execute(select(ArchiveKeyOrg).where(
+            ArchiveKeyOrg.org_id == org_id, ArchiveKeyOrg.key_hash.in_(hashes)))).first() is None
+        after = (await s.execute(select(ArchiveEndpointStat).where(
+            ArchiveEndpointStat.endpoint_id == EP))).scalar_one()
+    assert (after.keys, after.snapshots) == (keys_before - 2, snaps_before - 2)
+    row = await _row(refs[0])
+    assert row.archive_key_hash is None and row.archive_content_hash is None
+    assert row.endpoint_id == EP and row.org_id == org_id     # the billing row stays
+    assert (await clients.get(f"/calls/{refs[0]}/result")).json()["stored"] is False
+
+
+async def test_a_question_another_team_paid_for_stays(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    key_hash = await _key_hash(refs[0])
+    other = (await verified_signup(clients, json={"email": "other@example.com"})).json()["org_id"]
+    async with session_maker() as s:
+        s.add(ArchiveKeyOrg(org_id=other, key_hash=key_hash))
+        await s.commit()
+    plan = await call_data_erasure.dry_run(org_id, [refs[0]])
+    assert (len(plan.archive_key_ids), plan.archive_keys_shared) == (0, 1)
+    result = await _erase(org_id, [refs[0]])
+    assert (result.archive_keys_deleted, result.archive_keys_shared_kept) == (0, 1)
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash == key_hash))).first()
+        assert (await s.execute(select(ArchiveKeyOrg).where(ArchiveKeyOrg.org_id == other))).first()
+        assert not (await s.execute(select(ArchiveKeyOrg).where(
+            ArchiveKeyOrg.org_id == org_id, ArchiveKeyOrg.key_hash == key_hash))).first()
+
+
+class _Store:
+    def __init__(self, fail=False):
+        self.deleted: list[str] = []
+        self.fail = fail
+
+    async def delete(self, content_hash):
+        if self.fail:
+            raise RuntimeError("store down")
+        self.deleted.append(content_hash)
+
+
+async def _bodies_in_r2(monkeypatch, store) -> None:
+    monkeypatch.setattr(archive_bodies, "uses_r2", lambda: True)
+    monkeypatch.setattr(archive_bodies, "_store", store)
+
+
+async def test_a_body_another_key_shares_is_not_deleted(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7")
+    other_ref = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        mine = (await s.execute(select(ArchiveKey.id).where(
+            ArchiveKey.key_hash == await _key_hash(ref)))).scalar_one()
+        theirs = (await s.execute(select(ArchiveKey.id).where(
+            ArchiveKey.key_hash == await _key_hash(other_ref)))).scalar_one()
+        s.add(ArchiveSnapshot(key_id=mine, version=11, content_hash="own-body", size_bytes=1, body_storage="r2"))
+        s.add(ArchiveSnapshot(key_id=mine, version=12, content_hash="shared-body", size_bytes=1, body_storage="r2"))
+        s.add(ArchiveSnapshot(key_id=theirs, version=11, content_hash="shared-body", size_bytes=1, body_storage="r2"))
+        await s.commit()
+    store = _Store()
+    await _bodies_in_r2(monkeypatch, store)
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    assert "own-body" in plan.archive_objects and "shared-body" not in plan.archive_objects
+    await _erase(org_id, [ref])
+    assert "own-body" in store.deleted and "shared-body" not in store.deleted
+
+
+async def test_a_failed_object_delete_changes_no_row(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7")
+    async with session_maker() as s:
+        key_id = (await s.execute(select(ArchiveKey.id).where(
+            ArchiveKey.key_hash == await _key_hash(ref)))).scalar_one()
+        s.add(ArchiveSnapshot(key_id=key_id, version=11, content_hash="own-body", size_bytes=1, body_storage="r2"))
+        await s.commit()
+    await _bodies_in_r2(monkeypatch, _Store(fail=True))
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    result = await call_data_erasure.execute(org_id, [ref], plan.fingerprint)
+    assert result.errors and "no row was changed" in result.errors[0]
+    assert (await _row(ref)).archive_key_hash is not None
+
+
+async def test_an_idempotent_retry_gets_410_not_the_erased_answer(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7", headers={"Idempotency-Key": "k1"})
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "k1"})
+    assert replay.status_code == 200
+    result = await _erase(org_id, [ref])
+    assert result.replays_erased == 1
+    async with session_maker() as s:
+        row = (await s.execute(select(IdempotentCall).where(IdempotentCall.call_ref == ref))).scalar_one()
+        assert row.archive_key_hash is None and row.archive_content_hash is None
+    gone = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "k1"})
+    assert gone.status_code == 410
+    assert gone.json()["detail"]["error"] == "erased"
+
+
+async def test_child_calls_come_with_their_parent(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent = await _call(clients, monkeypatch, "7")
+    child = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == child))).scalar_one()
+        row.call_ref = f"{parent}:r1"
+        await s.commit()
+    plan = await call_data_erasure.dry_run(org_id, [parent])
+    assert plan.child_call_refs == [f"{parent}:r1"] and len(plan.archive_key_ids) == 2
+    await _erase(org_id, [parent])
+    assert (await _row(f"{parent}:r1")).archive_key_hash is None
+
+
+async def test_find_then_erase_a_child_also_clears_its_parents_replay(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent = await _call(clients, monkeypatch, "7", headers={"Idempotency-Key": "k2"})
+    child = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == child))).scalar_one()
+        row.call_ref = f"{parent}:r0"
+        row.path = "https://upstream.example/v1/people/person%40example.com"
+        await s.commit()
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"])
+    assert found["call_refs"] == [f"{parent}:r0"]
+    plan = await call_data_erasure.dry_run(org_id, found["call_refs"])
+    assert plan.parent_call_refs == [parent] and plan.replays == 1
+    await _erase(org_id, found["call_refs"])
+    gone = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "k2"})
+    assert gone.status_code == 410
+
+
+async def test_a_row_without_a_call_ref_is_refused_and_no_other_row_changes(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    first = await _call(clients, monkeypatch, "7")
+    second = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        rows = (await s.execute(select(CallRecord).where(
+            CallRecord.call_ref.in_([first, second])))).scalars().all()
+        for row in rows:
+            row.call_ref = ""
+            row.error_request = "argv"
+        await s.commit()
+        first_id = min(r.id for r in rows)
+    plan = await call_data_erasure.dry_run(org_id, [str(first_id)])
+    assert plan.errors and "has no call ref" in plan.errors[0]
+    result = await call_data_erasure.execute(org_id, [str(first_id)], plan.fingerprint)
+    assert result.errors
+    async with session_maker() as s:
+        kept = (await s.execute(select(CallRecord.error_request).where(
+            CallRecord.org_id == org_id, CallRecord.call_ref == ""))).scalars().all()
+    assert kept == ["argv", "argv"]
+
+
+async def test_find_lists_calls_carrying_a_value_and_never_echoes_it(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    hit = await _call(clients, monkeypatch, "person@example.com")
+    miss = await _call(clients, monkeypatch, "8")
+    failed = await _call(clients, monkeypatch, "9")
+    await _give_evidence(failed)
+    found = await call_data_erasure.find_calls(org_id, ["Person@Example.com"])
+    assert set(found["call_refs"]) == {hit, failed} and miss not in found["call_refs"]
+    assert found["matched_in"][hit] == ["archive_request"]
+    assert found["matched_in"][failed] == ["error_evidence"]
+    assert "example.com" not in json.dumps(found)
+    other = (await verified_signup(clients, json={"email": "other@example.com"})).json()["org_id"]
+    assert (await call_data_erasure.find_calls(other, ["person@example.com"]))["call_refs"] == []
+
+
+async def test_a_value_in_the_upstream_path_is_found_and_cut_to_the_origin(
+        clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+        row.path = "https://upstream.example/v1/people/person%40example.com"
+        row.archive_key_hash = row.archive_content_hash = row.served_content_hash = None
+        await s.commit()
+    assert (await _row(ref)).params_hash
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"])
+    assert found["matched_in"] == {ref: ["request_url"]}
+
+    result = await _erase(org_id, [ref])
+    assert result.calls_trimmed == 1 and result.calls_scrubbed == 0
+    after = await _row(ref)
+    assert after.path == "https://upstream.example"
+    assert after.params_hash is None and after.error_request is None
+    assert (await call_data_erasure.find_calls(org_id, ["person@example.com"]))["call_refs"] == []
+
+
+async def _task(org_id: int, ref: str, status: str) -> None:
+    async with session_maker() as s:
+        s.add(AsyncTaskRecord(
+            call_id=ref, org_id=org_id, provider="tikhub", endpoint_id=EP, reserved_micro=500,
+            next_check_at=utcnow_naive(), status=status, settled_micro=400,
+            settlement_basis={"when": "terminal", "reserve_micro": 500, "amount": {
+                "kind": "table", "unit_micro": 1, "request": {"body": {"prompt": "person@example.com"}}},
+                "terms": {"method": "POST", "request": {"prompt": "person@example.com"}}}))
+        await s.commit()
+
+
+async def test_a_finished_async_tasks_request_goes_and_its_price_stays(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7")
+    await _task(org_id, ref, "settled")
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    assert plan.async_requests == [ref]
+    result = await _erase(org_id, [ref])
+    assert result.async_requests_erased == 1
+    async with session_maker() as s:
+        task = await s.get(AsyncTaskRecord, ref)
+    assert "person@example.com" not in json.dumps(task.settlement_basis)
+    assert task.settlement_basis["amount"]["kind"] == "table" and task.settled_micro == 400
+    assert task.settlement_basis["reserve_micro"] == 500
+
+
+async def test_find_searches_the_request_an_async_task_froze(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7")
+    await _task(org_id, ref, "settled")
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"])
+    assert found["matched_in"] == {ref: ["async_request"]}
+
+
+async def test_find_reads_only_the_window_it_was_given(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    old = await _call(clients, monkeypatch, "person@example.com")
+    new = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == old))).scalar_one()
+        row.created_at = utcnow_naive() - timedelta(days=90)
+        await s.commit()
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"], days=30)
+    assert found["call_refs"] == [] and found["calls_scanned"] == 1
+    assert (await call_data_erasure.find_calls(org_id, ["8"], days=30))["call_refs"] == [new]
+
+
+async def test_an_unfinished_async_task_refuses_the_erase(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7")
+    await _task(org_id, ref, "pending")
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    assert plan.errors and "has not finished" in plan.errors[0]
+    result = await call_data_erasure.execute(org_id, [ref], plan.fingerprint)
+    assert result.errors and result.async_requests_erased == 0
+    async with session_maker() as s:
+        task = await s.get(AsyncTaskRecord, ref)
+    assert "person@example.com" in json.dumps(task.settlement_basis)
+
+
+async def test_worker_commands(clients, serve, monkeypatch, capsys):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "person@example.com")
+    await _give_evidence(ref)
+    monkeypatch.setattr(worker, "_need_server", lambda: None)
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("person@example.com\n"))
+    assert await worker._admin_find_call_data(argparse.Namespace(org=org_id, days=30)) == 0
+    assert json.loads(capsys.readouterr().out)["call_refs"] == [ref]
+
+    args = argparse.Namespace(org=org_id, call=[ref], review=None, mark=None, execute=None)
+    assert await worker._admin_erase_call_data(args) == 0
+    fingerprint = json.loads(capsys.readouterr().out)["fingerprint"]
+    args.execute = fingerprint
+    assert await worker._admin_erase_call_data(args) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["calls_scrubbed"] == 1 and out["errors"] == []
+
+    empty = argparse.Namespace(org=org_id, call=None, review=None, mark=None, execute=None)
+    assert await worker._admin_erase_call_data(empty) == 1
+    assert "at least one" in json.loads(capsys.readouterr().out)["error"]
+
+
+async def test_an_async_calls_terminal_answer_goes_too(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7")
+    terminal = archive.cache_key("GET", EP, f"treg://asynctasks/{ref}", b"", {})
+    async with session_maker() as s:
+        s.add(ArchiveKey(key_hash=terminal, endpoint_id=EP, provider="tikhub", policy="cache"))
+        await s.commit()
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    assert len(plan.archive_key_ids) == 2
+    await _erase(org_id, [ref])
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash == terminal))).first() is None

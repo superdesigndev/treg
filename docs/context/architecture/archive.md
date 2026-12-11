@@ -33,8 +33,10 @@ sources:
   - src/treg/routers/admin.py
   - src/treg/application/asynctasks.py
   - src/treg/application/archive_erasure.py
+  - src/treg/application/call_data_erasure.py
   - src/treg/alembic/versions/0067_org_archive_opt_out.py
   - tests/test_archive_opt_out.py
+  - tests/test_call_data_erasure.py
   - src/treg/application/archive_retention.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
   - src/treg/alembic/versions/0123_idempotentcall_archive_key_hash.py
@@ -278,6 +280,53 @@ another process's upload cache cannot be told, `archive_bodies.prepare` trusts a
 upload only after one `head` confirms the object still exists. Accepted race (documented in the
 module): another team records identical bytes between the orphan judgment and the delete; its
 snapshot then reads as "bytes not on file", which every reader treats as a miss.
+
+### Erasing specific call data
+
+An erasure request about specific calls (a person asking that their data go, or a team that looked
+itself up) is narrower than `erase-archive`: the team keeps its account, its billing and audit rows,
+and every call not named. `application/call_data_erasure.py` runs it in two steps.
+
+**Find.** `treg-worker admin find-call-data --org <id> [--days 30]` reads the values (an email, a
+phone, a profile URL) from stdin, one per line, and lists the team's calls in that window whose
+upstream URL (`callrecord.path`, which holds a value an endpoint puts in its path), archived request
+shape (`ArchiveKey.req_url`, `req_body`), error evidence, comparison input or async task request
+(`AsyncTaskRecord.settlement_basis`) carries one of them, lower-cased or URL-encoded. Read-only: it
+starts at the window's first call, reads pages of capped statements with a pause between them, and
+the values never reach the command line or the output: only call refs and where each matched.
+
+**Erase.** `treg-worker admin erase-call-data --org <id> --call <ref>... [--review <id>] [--mark <id>]`
+is a dry run that prints what would go and a fingerprint; the same command with
+`--execute <fingerprint>` plans again, refuses a changed plan, then erases. A call is named by its
+`call_ref` or numeric `callrecord.id`; a call, review or mark of another team is refused, and so
+is a row with no `call_ref` (a local run), which the empty ref cannot single out. A named child
+call brings the calls it was made for (`a` for `a:r0`), since a routed parent keeps its own replay
+of the child's answer. A named
+call brings its child calls (`<ref>:…`: routed attempts, hub steps, polls), read within the time
+bound `audit.child_rows_since` uses, since a prefix match cannot use the `call_ref` index. For all of them:
+
+- the error evidence a row holds becomes `<erased>` (`evidence_retention.erase_for_calls`); a
+  column that held none stays NULL, so a successful call does not read as a failure;
+- the archive pointers on the rows go (`archive_*`, `served_content_hash`), so
+  `GET /calls/{id}/result` reports nothing on file;
+- the stored upstream URL keeps only its origin and `params_hash` goes, as on a call recorded with
+  `forget_request`;
+- a finished async task's settlement basis keeps its price rule and amounts but loses the request
+  it froze (`asynctasks.erase_requests`); a task that has not finished still settles from that
+  request, so the plan refuses the call until it has;
+- the archive keys behind the calls (their answers, and an async call's terminal answer) go with
+  their snapshots through `erase_archive_keys`, so the running totals move by what was deleted;
+  a key another team has also paid for stays, and only this team's `ArchiveKeyOrg` marks go;
+- object bodies go before rows, and only bodies no other key's snapshot points at
+  (`archive_bodies_only_under`); a failed object delete stops before any row changes;
+- a finished `IdempotentCall` on the calls keeps its money but answers a retry with 410 `erased`,
+  never an empty success or the erased archive answer;
+- the team's reviews and marks on the calls, comparisons with the calls on either side, and any
+  `--review`/`--mark` named go.
+
+Accepted limits: the archive is not opted out meanwhile, so a new call asking the same question
+records it again; a question another team also paid for keeps its answer, since that answer is
+also theirs; logs and analytics events are outside the database and follow their own retention.
 
 Team deletion sets and commits the opt-out, calls `erase_org` after its request session has let go
 of its connection and before the cascade (a failure keeps the team, opted out, for a retry), then

@@ -306,6 +306,9 @@ structured output).
 The historical `callcomparison` and `compareattemptday` tables remain in the schema.
 Archive erasure removes a team's historical rows through `comparisons.delete_for_org`,
 and team deletion covers them through `ORG_SCOPED_MODELS` and `ORG_ROWS_WITHOUT_FOREIGN_KEY`.
+An erasure request about specific calls (archive.md, "Erasing specific call data") deletes the
+team's comparisons, reviews and marks on those calls (`delete_for_calls`, `delete_ids`): the one
+case where a mark goes without a replacement row.
 
 ## Published verdicts
 

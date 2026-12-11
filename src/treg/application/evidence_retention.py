@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from urllib.parse import urlsplit
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import case, func, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infra.db import session_maker
 from ..models import CallRecord
@@ -23,6 +25,7 @@ from ..timeutil import utcnow_naive
 
 ERROR_EVIDENCE_TTL_DAYS = 14
 ERROR_EVIDENCE_EXPIRED = "<expired>"
+ERROR_EVIDENCE_ERASED = "<erased>"
 
 
 def cutoff():
@@ -65,3 +68,53 @@ async def purge(batch_size: int = 5000, session_factory=session_maker) -> dict:
         logging.getLogger("treg").warning("error-evidence purge failed: %s", exc)
         return {"purged": purged, "batches": batches, "error": str(exc)}
     return {"purged": purged, "batches": batches, "error": None}
+
+
+def _erased(column):
+    return case((column.is_(None), None), else_=ERROR_EVIDENCE_ERASED)
+
+
+def _origin(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
+
+
+async def erase_for_calls(db: AsyncSession, org_id: int,
+                          call_refs: list[str]) -> tuple[int, int, int]:
+    """An erasure request (application/call_data_erasure.py), in `db` (no commit) ->
+    (rows whose evidence was erased, rows unlinked from the archive, rows whose request was
+    cut to its origin).
+
+    Evidence the row holds becomes the erased sentinel; a column that never held any stays NULL,
+    so a successful call does not start to look like a failure. The archive pointers go, so
+    `/calls/{id}/result` answers expired. The stored upstream URL keeps only its origin and the
+    params hash goes, as on a call recorded with `forget_request`. The rest of the row is the
+    audit trail and stays."""
+    if not call_refs:
+        return 0, 0, 0
+    mine = (CallRecord.org_id == org_id, CallRecord.call_ref.in_(call_refs))
+    scrubbed = await db.execute(
+        update(CallRecord)
+        .where(*mine, or_(CallRecord.error_request.is_not(None), CallRecord.error_response.is_not(None)))
+        .values(error_request=_erased(CallRecord.error_request),
+                error_response=_erased(CallRecord.error_response))
+        .execution_options(synchronize_session=False))
+    unlinked = await db.execute(
+        update(CallRecord)
+        .where(*mine, or_(CallRecord.archive_key_hash.is_not(None),
+                          CallRecord.archive_content_hash.is_not(None),
+                          CallRecord.served_content_hash.is_not(None)))
+        .values(archive_key_hash=None, archive_content_hash=None, served_content_hash=None)
+        .execution_options(synchronize_session=False))
+    trimmed = 0
+    rows = (await db.execute(select(CallRecord.id, CallRecord.path, CallRecord.params_hash)
+                             .where(*mine))).all()
+    for row_id, path, params_hash in rows:
+        cut = _origin(path or "")
+        if cut == (path or "") and params_hash is None:
+            continue
+        await db.execute(update(CallRecord).where(CallRecord.id == row_id)
+                         .values(path=cut, params_hash=None)
+                         .execution_options(synchronize_session=False))
+        trimmed += 1
+    return int(scrubbed.rowcount or 0), int(unlinked.rowcount or 0), trimmed

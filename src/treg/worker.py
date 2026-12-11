@@ -26,6 +26,8 @@
     treg-worker admin purge-evidence [--batch-size 5000]  # blank expired error evidence past 14-day retention
     treg-worker admin purge-ad-clicks                      # delete email-to-click stash rows past 90 days
     treg-worker admin erase-archive --org <id>             # erase what an opted-out team stored in the archive
+    treg-worker admin find-call-data --org <id> [--days 30] < values  # a team's calls carrying given values
+    treg-worker admin erase-call-data --org <id> --call <id>... [--execute <fp>]  # erase those calls' stored data
     treg-worker admin revoke-refund <payment_intent>       # revoke a refunded top-up's unspent credit now
     treg-worker admin card-sync --org <id> [--org <id>] [--apply]  # adopt a newer portal card treg missed
     treg-worker admin reencrypt-credentials [--dry-run]    # re-seal stored Fernet credentials under KMS
@@ -681,6 +683,43 @@ async def _admin_erase_archive(args) -> int:
     return 0
 
 
+async def _admin_erase_call_data(args) -> int:
+    """Erase the personal data stored for specific calls of one team (application/call_data_erasure).
+    A dry run unless `--execute <fingerprint>` repeats the dry run's fingerprint."""
+    from . import bootstrap
+    from .application import call_data_erasure
+    from .infra.db import verify_db
+
+    await verify_db()
+    call_ids, review_ids, mark_ids = args.call or [], args.review or [], args.mark or []
+    if not call_ids and not review_ids and not mark_ids:
+        print(json.dumps({"error": "at least one --call, --review, or --mark is required"}))
+        return 1
+    if args.execute:
+        async with bootstrap.archive_object_store():
+            result = await call_data_erasure.execute(
+                args.org, call_ids, args.execute, review_ids=review_ids, mark_ids=mark_ids)
+    else:
+        result = await call_data_erasure.dry_run(
+            args.org, call_ids, review_ids=review_ids, mark_ids=mark_ids)
+    print(json.dumps(result.to_json(), sort_keys=True))
+    return 1 if result.errors else 0
+
+
+async def _admin_find_call_data(args) -> int:
+    """List the team's calls whose stored request carries the values read from stdin, one per
+    line (application/call_data_erasure.find_calls). Values never go on the command line, where
+    shell history and process lists keep them, and never into the output."""
+    from .application import call_data_erasure
+    from .infra.db import verify_db
+
+    await verify_db()
+    values = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
+    result = await call_data_erasure.find_calls(args.org, values, days=args.days)
+    print(json.dumps(result, sort_keys=True))
+    return 1 if "error" in result else 0
+
+
 async def _admin_reencrypt_credentials(args) -> int:
     """Re-seal stored Fernet credentials under KMS (application/credential_reencrypt)."""
     from .application import credential_reencrypt
@@ -1174,6 +1213,25 @@ def main(argv: list[str] | None = None) -> int:
     erase.add_argument("--include-sole-public", action="store_true",
                        help="also erase public answers only this team paid for; shared ones stay")
     erase.set_defaults(fn=_admin_erase_archive)
+    erase_call = adminsub.add_parser("erase-call-data",
+                                     help="erase the personal data stored for specific calls of one team")
+    erase_call.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
+    erase_call.add_argument("--call", action="append", metavar="CALL_ID",
+                            help="call_ref or numeric callrecord id (repeatable); its child calls, "
+                                 "reviews and marks come with it")
+    erase_call.add_argument("--review", type=_positive_int, action="append", metavar="ID",
+                            help="one more review id to delete (repeatable)")
+    erase_call.add_argument("--mark", type=_positive_int, action="append", metavar="ID",
+                            help="one more mark id to delete (repeatable)")
+    erase_call.add_argument("--execute", metavar="FINGERPRINT",
+                            help="erase, if the dry run's fingerprint still matches; without it, dry run only")
+    erase_call.set_defaults(fn=_admin_erase_call_data)
+    find_call = adminsub.add_parser("find-call-data",
+                                    help="list a team's calls whose stored request carries values read from stdin")
+    find_call.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
+    find_call.add_argument("--days", type=_positive_int, default=30,
+                           help="how far back to look (default 30, at most 400)")
+    find_call.set_defaults(fn=_admin_find_call_data)
     reseal = adminsub.add_parser("reencrypt-credentials",
                                  help="re-seal stored Fernet credentials under KMS")
     reseal.add_argument("--batch-size", type=_positive_int, default=200,

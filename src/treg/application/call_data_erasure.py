@@ -1,0 +1,389 @@
+"""Erase the personal data stored for specific calls of one team, keeping the account and billing.
+
+docs/context/architecture/archive.md, "Erasing specific call data". `find_calls` lists the team's
+calls whose stored request carries given values; `dry_run` counts what erasing calls would remove
+and returns a fingerprint; `execute` re-plans, requires the same fingerprint, then deletes.
+
+Objects before rows, in separate sessions, as `archive_erasure` does: no session is open while
+object storage is called (AGENTS.md, non-negotiable 3), and a row that outlives a failed object
+delete is what makes a retry possible. Only a body no other key's snapshot points at is deleted
+(`archive_bodies_only_under`). The row rules live with their writers: archive rows in
+`governance.teams`, reviews, marks and comparisons in `domain/feedback`, replays in
+`call/idempotency`, the call row's evidence and archive pointers in `evidence_retention`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import re
+from dataclasses import asdict, dataclass, field
+from datetime import timedelta
+from urllib.parse import quote, quote_plus
+
+from sqlalchemy import func, or_, select, text
+
+from .. import archive, archive_bodies, audit
+from ..domain.feedback import comparisons, marks, reviews
+from ..domain.governance.teams import (
+    archive_bodies_only_under, archive_keys_of_questions, archive_snapshots_under,
+    erase_archive_keys, erase_org_archive_marks_on, still_unshared,
+)
+from ..infra.db import session_maker
+from ..models import ArchiveKey, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall
+from ..timeutil import utcnow_naive
+from . import asynctasks, evidence_retention
+from .call import idempotency
+
+_log = logging.getLogger("treg.call_data_erasure")
+
+_STATEMENT_TIMEOUT_MS = 30_000
+_FIND_PAGE = 2000
+# Between pages, so a large team's search never runs back to back against the primary.
+_FIND_PAUSE_S = 0.2
+FIND_MAX_DAYS = 400
+
+
+@dataclass
+class Plan:
+    """What erasing the named calls, reviews and marks of one team would remove."""
+
+    org_id: int
+    call_ids: list[str]
+    review_ids: list[int]
+    mark_ids: list[int]
+    call_refs: list[str] = field(default_factory=list)
+    parent_call_refs: list[str] = field(default_factory=list)
+    child_call_refs: list[str] = field(default_factory=list)
+    calls_with_error_evidence: int = 0
+    reviews: list[int] = field(default_factory=list)
+    marks: list[int] = field(default_factory=list)
+    comparisons: int = 0
+    replays: int = 0
+    async_requests: list[str] = field(default_factory=list)
+    archive_key_ids: list[int] = field(default_factory=list)
+    archive_keys_shared: int = 0
+    archive_snapshots: int = 0
+    archive_marks: list[str] = field(default_factory=list)
+    archive_objects: list[str] = field(default_factory=list)
+    fingerprint: str = ""
+    errors: list[str] = field(default_factory=list)
+
+    def to_json(self) -> dict:
+        out = asdict(self)
+        out["calls_found"] = len(self.call_refs)
+        out["archive_keys_found"] = len(self.archive_key_ids)
+        out["archive_marks"] = len(self.archive_marks)
+        out["async_requests"] = len(self.async_requests)
+        return out
+
+
+@dataclass
+class ExecuteResult:
+    """What an execute run erased."""
+
+    org_id: int
+    calls_scrubbed: int = 0
+    calls_unlinked: int = 0
+    calls_trimmed: int = 0
+    async_requests_erased: int = 0
+    reviews_deleted: int = 0
+    marks_deleted: int = 0
+    comparisons_deleted: int = 0
+    replays_erased: int = 0
+    archive_keys_deleted: int = 0
+    archive_keys_shared_kept: int = 0
+    archive_marks_deleted: int = 0
+    archive_objects_deleted: int = 0
+    errors: list[str] = field(default_factory=list)
+
+    def to_json(self) -> dict:
+        return asdict(self)
+
+
+def _fingerprint(plan: Plan) -> str:
+    """Everything the execute would touch, so a changed target needs a new dry run."""
+    data = {k: v for k, v in plan.to_json().items() if k not in ("fingerprint", "errors")}
+    data["archive_marks"] = plan.archive_marks
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:16]
+
+
+async def _bounded(db) -> None:
+    """Cap every statement on Postgres, so a large team's plan fails loud instead of holding a
+    snapshot open for minutes."""
+    if db.bind.dialect.name == "postgresql":
+        await db.execute(text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}"))
+
+
+async def _resolve(db, org_id: int, call_ids: list[str]) -> tuple[list[str], list[str]]:
+    """Call identifiers (hex `call_ref`, with or without a `:r1` suffix, or a numeric
+    `callrecord.id`) -> (call refs of this team, errors). Another team's call is an error."""
+    refs: list[str] = []
+    errors: list[str] = []
+    for call_id in call_ids:
+        if re.fullmatch(r"\d+", call_id):
+            where = CallRecord.id == int(call_id)
+        else:
+            where = CallRecord.call_ref == call_id
+        rows = (await db.execute(select(CallRecord.call_ref, CallRecord.org_id).where(where))).all()
+        if not rows:
+            errors.append(f"call {call_id}: not found")
+        elif any(org != org_id for _, org in rows):
+            errors.append(f"call {call_id}: belongs to another team")
+        elif any(not ref for ref, _ in rows):
+            # Rows without a call ref (local runs) share the empty ref: erasing by it would reach
+            # every such row of the team.
+            errors.append(f"call {call_id}: has no call ref, so it cannot be erased by ref")
+        else:
+            refs.extend(ref for ref, _ in rows if ref not in refs)
+    return refs, errors
+
+
+async def _parents(db, org_id: int, refs: list[str]) -> list[str]:
+    """The calls `refs` were made on behalf of (`a` and `a:r0` for `a:r0:p1`): a routed parent
+    keeps its own replay of the child's answer."""
+    wanted = sorted({":".join(ref.split(":")[:n]) for ref in refs
+                     for n in range(1, ref.count(":") + 1)} - set(refs))
+    if not wanted:
+        return []
+    audited = (await db.execute(select(CallRecord.call_ref).where(
+        CallRecord.org_id == org_id, CallRecord.call_ref.in_(wanted)))).scalars().all()
+    replayed = (await db.execute(select(IdempotentCall.call_ref).where(
+        IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(wanted)))).scalars().all()
+    return sorted(set(audited) | set(replayed))
+
+
+async def _children(db, org_id: int, refs: list[str]) -> list[str]:
+    """The team's calls made on behalf of `refs` (routed attempts `:r{n}`, hub steps `:s{n}`,
+    polls): each holds its own archive answer and evidence."""
+    found: list[str] = []
+    for ref in refs:
+        # A prefix match cannot use the call_ref index, so the read is bounded by time, as
+        # audit.child_rows_since bounds it: children are written before their parent's own row.
+        at = (await db.execute(select(func.max(CallRecord.created_at)).where(
+            CallRecord.org_id == org_id, CallRecord.call_ref == ref))).scalar()
+        if at is None:
+            continue
+        rows = await db.execute(select(CallRecord.call_ref).where(
+            CallRecord.org_id == org_id,
+            CallRecord.created_at >= at - audit.CHILD_ROWS_MAX,
+            CallRecord.created_at <= at + audit.CHILD_ROWS_MARGIN,
+            CallRecord.call_ref.startswith(f"{ref}:", autoescape=True)))
+        found.extend(r[0] for r in rows if r[0] not in refs and r[0] not in found)
+    return sorted(found)
+
+
+async def _owned(db, org_id: int, kind: str, ids: list[int], org_of) -> list[str]:
+    seen = await org_of(db, ids)
+    errors = []
+    for i in ids:
+        if i not in seen:
+            errors.append(f"{kind} {i}: not found")
+        elif seen[i] != org_id:
+            errors.append(f"{kind} {i}: belongs to another team")
+    return errors
+
+
+async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_ids: list[int],
+                session_factory) -> Plan:
+    plan = Plan(org_id=org_id, call_ids=list(call_ids), review_ids=sorted(set(review_ids)),
+                mark_ids=sorted(set(mark_ids)))
+    async with session_factory() as db:
+        await _bounded(db)
+        refs, plan.errors = await _resolve(db, org_id, call_ids)
+        plan.errors += await _owned(db, org_id, "review", plan.review_ids, reviews.org_of)
+        plan.errors += await _owned(db, org_id, "mark", plan.mark_ids, marks.org_of)
+        if plan.errors:
+            return plan
+        plan.parent_call_refs = await _parents(db, org_id, refs)
+        named = sorted(set(refs) | set(plan.parent_call_refs))
+        plan.child_call_refs = [r for r in await _children(db, org_id, named) if r not in refs]
+        all_refs = sorted(set(named) | set(plan.child_call_refs))
+        plan.call_refs = sorted(refs)
+        if all_refs:
+            rows = (await db.execute(select(
+                CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.error_request,
+                CallRecord.error_response, CallRecord.archive_key_hash,
+            ).where(CallRecord.org_id == org_id, CallRecord.call_ref.in_(all_refs)))).all()
+            plan.calls_with_error_evidence = sum(
+                1 for _, _, req, resp, _ in rows
+                if (req or resp) and evidence_retention.ERROR_EVIDENCE_ERASED not in (req, resp))
+            # An async call's terminal answer is kept under its own question, named by the call.
+            terminal = {archive.cache_key("GET", endpoint_id, f"treg://asynctasks/{ref}", b"", {})
+                        for ref, endpoint_id, *_ in rows if endpoint_id}
+            replay_hashes = (await db.execute(select(IdempotentCall.archive_key_hash).where(
+                IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(all_refs),
+                IdempotentCall.status == "done"))).scalars().all()
+            plan.replays = len(replay_hashes)
+            key_hashes = sorted({h for *_, h in rows if h} | {h for h in replay_hashes if h} | terminal)
+            plan.archive_key_ids, shared = await archive_keys_of_questions(db, org_id, key_hashes)
+            plan.archive_keys_shared = len(shared)
+            plan.archive_marks = key_hashes
+            plan.archive_snapshots = sum((await archive_snapshots_under(db, plan.archive_key_ids)).values())
+            if archive_bodies.uses_r2():
+                plan.archive_objects = sorted(await archive_bodies_only_under(db, plan.archive_key_ids))
+            plan.comparisons = await comparisons.count_for_calls(db, org_id, all_refs)
+            # A task that has not finished still settles from the request it froze.
+            plan.async_requests, running = await asynctasks.requests_kept_for(db, org_id, all_refs)
+            plan.errors += [f"call {ref}: its async task has not finished; erase it once it has"
+                            for ref in running]
+        plan.reviews = sorted(set(plan.review_ids) | set(await reviews.ids_for_calls(db, org_id, all_refs)))
+        plan.marks = sorted(set(plan.mark_ids) | set(await marks.ids_for_calls(db, org_id, all_refs)))
+    plan.fingerprint = _fingerprint(plan)
+    return plan
+
+
+async def dry_run(org_id: int, call_ids: list[str], *, review_ids: list[int] | None = None,
+                  mark_ids: list[int] | None = None, session_factory=session_maker) -> Plan:
+    """Count what would be erased without touching anything."""
+    return await _plan(org_id, call_ids, review_ids or [], mark_ids or [], session_factory)
+
+
+async def _delete_objects(hashes: list[str]) -> list[str]:
+    """Delete archive bodies from object storage -> the hashes that failed."""
+    store = archive_bodies._store
+    if store is None:
+        return list(hashes)
+    failed: list[str] = []
+    for content_hash in hashes:
+        try:
+            await store.delete(content_hash)
+            archive_bodies.forget(content_hash)
+        except Exception as exc:  # noqa: BLE001 - every failure stops the row phase
+            _log.warning("call data erasure: object %s not deleted: %s", content_hash[:12], exc)
+            failed.append(content_hash)
+    return failed
+
+
+async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
+                  review_ids: list[int] | None = None, mark_ids: list[int] | None = None,
+                  session_factory=session_maker) -> ExecuteResult:
+    """Erase, after a fresh plan matches `fingerprint`."""
+    plan = await _plan(org_id, call_ids, review_ids or [], mark_ids or [], session_factory)
+    result = ExecuteResult(org_id=org_id)
+    if plan.errors:
+        result.errors = plan.errors
+        return result
+    if plan.fingerprint != fingerprint:
+        result.errors = [f"fingerprint mismatch: expected {fingerprint}, got {plan.fingerprint}; "
+                         "run the dry run again"]
+        return result
+
+    if plan.archive_objects:
+        failed = await _delete_objects(plan.archive_objects)
+        result.archive_objects_deleted = len(plan.archive_objects) - len(failed)
+        if failed:
+            result.errors = [f"{len(failed)} archive object(s) could not be deleted; "
+                             "no row was changed, run again to retry"]
+            return result
+
+    refs = sorted(set(plan.call_refs) | set(plan.parent_call_refs) | set(plan.child_call_refs))
+    async with session_factory() as db:
+        await _bounded(db)
+        # Another team may have paid for a question since the plan: its key then stays. Its body
+        # may already be gone, which reads back as "bytes not on file" (archive.md).
+        key_ids = await still_unshared(db, org_id, plan.archive_key_ids)
+        result.archive_keys_shared_kept = plan.archive_keys_shared + len(plan.archive_key_ids) - len(key_ids)
+        result.archive_marks_deleted = await erase_org_archive_marks_on(db, org_id, plan.archive_marks)
+        result.archive_keys_deleted = await erase_archive_keys(db, key_ids)
+        result.replays_erased = await idempotency.erase_replays(db, org_id, refs)
+        (result.calls_scrubbed, result.calls_unlinked,
+         result.calls_trimmed) = await evidence_retention.erase_for_calls(db, org_id, refs)
+        result.async_requests_erased = await asynctasks.erase_requests(db, org_id, refs)
+        result.comparisons_deleted = await comparisons.delete_for_calls(db, org_id, refs)
+        result.reviews_deleted = await reviews.delete_ids(db, org_id, plan.reviews)
+        result.marks_deleted = await marks.delete_ids(db, org_id, plan.marks)
+        await db.commit()
+    _log.info("call data erasure for org %s: %s", org_id, json.dumps(result.to_json(), sort_keys=True))
+    return result
+
+
+def _needles(values: list[str]) -> list[str]:
+    """Each value lower-cased, and as a URL query would carry it."""
+    out: set[str] = set()
+    for value in values:
+        v = value.strip().lower()
+        if v:
+            out |= {v, quote(v, safe="").lower(), quote_plus(v, safe="").lower()}
+    return sorted(out)
+
+
+async def find_calls(org_id: int, values: list[str], *, days: int = 30,
+                     session_factory=session_maker) -> dict:
+    """The team's calls in the last `days` whose upstream URL, stored request (the archive's
+    request shape), error evidence, comparison input or async task request carries one of `values` -> {call_refs, matched_in, ...}.
+
+    For locating what an erasure request covers. Read-only, and the values never appear in the
+    output: only call refs and where each matched. Pages of the team's calls, one capped
+    statement each."""
+    days = max(1, min(int(days), FIND_MAX_DAYS))
+    needles = _needles(values)
+    if not needles:
+        return {"org_id": org_id, "days": days, "error": "no values given"}
+    since = utcnow_naive() - timedelta(days=days)
+    matched: dict[str, set[str]] = {}
+    scanned = 0
+    async with session_factory() as db:
+        await _bounded(db)
+        # Start at the window: paging from the team's first call would read its whole history.
+        first = (await db.execute(
+            select(CallRecord.id).where(CallRecord.org_id == org_id,
+                                        CallRecord.created_at >= since - audit.CHILD_ROWS_MARGIN)
+            .order_by(CallRecord.created_at, CallRecord.id).limit(1))).scalar()
+    after = (first or 0) - 1
+
+    def hit(*parts) -> bool:
+        blob = " ".join(p.decode("utf-8", "replace") if isinstance(p, bytes) else p
+                        for p in parts if p).lower()
+        return any(n in blob for n in needles)
+
+    while first is not None:
+        async with session_factory() as db:
+            await _bounded(db)
+            rows = (await db.execute(
+                select(CallRecord.id, CallRecord.call_ref, CallRecord.path, CallRecord.error_request,
+                       CallRecord.error_response, ArchiveKey.req_url, ArchiveKey.req_body)
+                .outerjoin(ArchiveKey, ArchiveKey.key_hash == CallRecord.archive_key_hash)
+                .where(CallRecord.org_id == org_id, CallRecord.created_at >= since,
+                       CallRecord.id > after)
+                .order_by(CallRecord.id).limit(_FIND_PAGE))).all()
+        if not rows:
+            break
+        after = rows[-1].id
+        scanned += len(rows)
+        for row in rows:
+            if not row.call_ref:
+                continue
+            if hit(row.path):
+                matched.setdefault(row.call_ref, set()).add("request_url")
+            if hit(row.req_url, row.req_body):
+                matched.setdefault(row.call_ref, set()).add("archive_request")
+            if hit(row.error_request, row.error_response):
+                matched.setdefault(row.call_ref, set()).add("error_evidence")
+        if len(rows) < _FIND_PAGE:
+            break
+        await asyncio.sleep(_FIND_PAUSE_S)
+
+    async with session_factory() as db:
+        await _bounded(db)
+        rows = (await db.execute(
+            select(CallComparison.call_ref, CallComparison.input)
+            .where(CallComparison.org_id == org_id, CallComparison.created_at >= since,
+                   or_(*(CallComparison.input.icontains(n, autoescape=True) for n in needles))))).all()
+    for call_ref, _ in rows:
+        matched.setdefault(call_ref, set()).add("comparison_input")
+
+    async with session_factory() as db:
+        await _bounded(db)
+        tasks = (await db.execute(
+            select(AsyncTaskRecord.call_id, AsyncTaskRecord.settlement_basis)
+            .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.created_at >= since))).all()
+    for call_id, basis in tasks:
+        if hit(json.dumps(basis or {}, ensure_ascii=False)):
+            matched.setdefault(call_id, set()).add("async_request")
+
+    refs = sorted(matched)
+    return {"org_id": org_id, "days": days, "calls_scanned": scanned, "calls_matched": len(refs),
+            "call_refs": refs, "matched_in": {r: sorted(matched[r]) for r in refs}}

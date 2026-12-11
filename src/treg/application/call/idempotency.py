@@ -983,3 +983,27 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
         await asyncio.sleep(max(0.0, min(pause_s, left())))
     return IdempotencyTrimResult(cutoff, upper_id, examined, trimmed, freed, batches, complete,
                                  after, resume_after, stopped)
+
+
+ERASED_REPLAY_DETAIL = {
+    "error": "erased",
+    "message": "This call's stored answer was erased on request. Send a new Idempotency-Key to call again.",
+}
+
+
+async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> int:
+    """An erasure request (application/call_data_erasure.py), in `db` (no commit) -> rows changed.
+
+    A finished claim of the team's on one of `call_refs` keeps its money and its key, but its
+    stored answer and archive pointer go and a retry gets a 410 saying so, the shape an abandoned
+    claim gets: never an empty success, and never the archived answer the erasure removed."""
+    if not call_refs:
+        return 0
+    body = json.dumps({"detail": ERASED_REPLAY_DETAIL}, separators=(",", ":")).encode()
+    result = await db.execute(update(IdempotentCall).where(
+        IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(call_refs),
+        IdempotentCall.status == "done",
+    ).values(response_status=410, response_body=body, response_media_type="application/json",
+             archive_key_hash=None, archive_content_hash=None
+    ).execution_options(synchronize_session=False))
+    return int(result.rowcount or 0)
