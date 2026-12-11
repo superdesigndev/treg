@@ -162,8 +162,9 @@ async def test_the_forward_headers_never_reach_the_upstream(clients, free, platf
 
 
 async def test_the_main_service_ignores_the_forward_headers(clients, forwarding, platform_on, sponsor):
-    """A paid call on the main app that carries them is the paid call it always was."""
-    r = await clients.get(f"/call/{EP}", params=QUERY, headers=forwarding)
+    """A paid call on the main app that carries them, with any value but the forward secret (which
+    only a main service sends, so the main service refuses it), is the paid call it always was."""
+    r = await clients.get(f"/call/{EP}", params=QUERY, headers={**forwarding, FORWARD_HEADER: "client-chosen"})
     assert r.status_code == 200, r.text
     assert r.headers["X-Treg-Cost-Micro"] == str(EP_MICRO) and not SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
     assert sponsor["asked"] == []

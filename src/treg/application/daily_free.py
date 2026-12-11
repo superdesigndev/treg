@@ -30,13 +30,16 @@ class Offers:
     routed: tuple[str, ...] = ()
 
 
-def offered() -> bool:
-    """Whether this deployment offers daily free at all: a pool that opens an endpoint, and a
-    sponsored service to forward `:free` to (`TREG_SPONSORED_FORWARD_URL`, which an operator unsets
+def forwards() -> bool:
+    """Whether this deployment sends `:free` to its sponsored service, which then decides what it
+    serves: a sponsor is registered, and `TREG_SPONSORED_FORWARD_URL` is set (an operator unsets it
     to turn daily free off)."""
-    registry = policy.registry
-    return (registry.offers_sponsored_calls and any(pool.endpoints for pool in registry.sponsor_pools)
-            and bool(get_settings().sponsored_forward_url))
+    return policy.registry.offers_sponsored_calls and bool(get_settings().sponsored_forward_url)
+
+
+def offered() -> bool:
+    """Whether this deployment offers daily free at all: it `forwards`, and a pool opens an endpoint."""
+    return forwards() and any(pool.endpoints for pool in policy.registry.sponsor_pools)
 
 
 def is_sponsored(endpoint: dict) -> bool:

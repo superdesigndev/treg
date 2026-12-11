@@ -240,8 +240,9 @@ call to it with the variant already stripped from the endpoint id ("Forwarding",
 [deploy](../ops/deploy.md) ("The sponsored service").
 
 - **Trust.** A request must carry `X-Treg-Sponsored-Forward` equal to `TREG_SPONSORED_FORWARD_TOKEN`,
-  compared in constant time; anything else is a 403 before any read, and the service refuses to start
-  with the setting empty. Only then are `X-Treg-Client-Ip` and `X-Treg-Client-Asn` read, as the main
+  compared in constant time; anything else is a 403 before any read, with `X-Treg-Error-Code:
+  sponsored_misconfigured` so the main service can tell it from a refusal of the caller, and the
+  service refuses to start with the setting empty. Only then are `X-Treg-Client-Ip` and `X-Treg-Client-Asn` read, as the main
   service saw the client; a malformed value is unknown (""). The relay drops every `X-Treg-*` header,
   so none of them reaches the upstream.
 - **Callers.** On a miss the service runs `require_member` unchanged, then `read_sponsored_call`, and
@@ -283,10 +284,13 @@ with no colon or `%3` takes the paid path with no other work.
   with `x:free` as its endpoint id. Such a path, with a `:` or `%3A` anywhere, is the 400
   `unrecognized_call_path`. Without one it is the paid call it always was, and an encoded character
   after a literal `/call/` (a `%2F` in a vendor path) changes nothing.
-- **Where it goes.** Unless this deployment offers daily free (`daily_free.offered`: a pool on the
-  main service's own extension opens an endpoint, and `TREG_SPONSORED_FORWARD_URL` is set), `:free`
-  is the 400 `sponsored_not_offered` (the `SPONSOR_NOT_OFFERED` message). Unsetting the URL is how
-  an operator turns daily free off; the catalog then offers none either (below). Otherwise the request goes to
+- **Where it goes.** Unless this deployment forwards (`daily_free.forwards`: an extension registered
+  a sponsor, and `TREG_SPONSORED_FORWARD_URL` is set), `:free` is the 400 `sponsored_not_offered`
+  (the `SPONSOR_NOT_OFFERED` message), with no call id. Unsetting the URL is how an operator turns
+  daily free off; the catalog then offers none either (below). Whether a pool opens the endpoint is
+  the sponsored service's to decide, so with no pool yet `:free` still reaches it and comes back as
+  its 400 `sponsored_not_offered` with an `sf1_` call id, which proves the forward works before
+  anything is offered. Otherwise the request goes to
   `<url>/call/<endpoint_id>` with its method, query string, body and headers as received; an
   octet of the path or query outside printable ASCII is percent-encoded, so the same octets
   arrive (`_ascii`). Dropped:
@@ -308,7 +312,15 @@ with no colon or `%3` takes the paid path with no other work.
   the paid call. When the forward was sent, then timed out or broke, the call may still be running and
   counted: the 503 `sponsored_interrupted` says to try again shortly, never to pay for it. So does a
   server error that carries no call id: every answer of a call has one, so it is the server's own (a
-  call its shutdown cancelled, a crash). None of the main service's own refusals here writes a record or carries a call id.
+  call its shutdown cancelled, a crash). An answer with `X-Treg-Error-Code: sponsored_misconfigured`
+  is the far end refusing the forward itself (a wrong secret, or a URL that points at a main
+  service): nothing ran, so it becomes the 503 `sponsored_misconfigured`, which offers the paid call
+  and is logged as `event=sponsored_forward_misconfigured`. None of the main service's own refusals
+  here writes a record or carries a call id.
+- **No second hop.** Only a main service sends the forward secret, so a `/call/` request that
+  carries it (compared in constant time) reached a main service through a forward URL that points
+  at one. The main service refuses it before anything else, the 403 `sponsored_misconfigured`, rather
+  than forward it again or serve it as the paid call its stripped variant would make it.
 - **MCP.** The `/mcp/` `call` tool splits the variant off `endpoint_id` before the catalog lookup and
   method inference (an unknown one gets the same message), and calls `/call/<id>:free` in process, so
   this one forward serves both; it passes on the caller's address and ASN as it does for per-IP

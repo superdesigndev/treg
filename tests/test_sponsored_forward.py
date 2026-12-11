@@ -33,6 +33,8 @@ EDGE_ASN = "x-edge-asn"
 NOT_OFFERED = ("This deployment does not offer sponsored calls. Call the endpoint without :free to pay "
                "its normal price.")
 UNAVAILABLE = "Sponsored calls are unavailable right now. Call the endpoint without :free to pay its normal price."
+MISCONFIGURED = ("Sponsored calls are unavailable: this deployment's forward to its sponsored service is "
+                 "misconfigured. Call the endpoint without :free to pay its normal price.")
 
 
 class _Target:
@@ -287,6 +289,84 @@ async def test_a_forward_url_on_a_deployment_with_no_sponsor_offers_no_sponsored
     assert target.seen == []
 
 
+# ---- whether the forward works, before any endpoint is sponsored ---------------------------------
+
+@pytest.fixture
+def no_pools(monkeypatch):
+    """A sponsor that opens no endpoint yet, as a rollout's first step deploys it."""
+    async def admission(ctx):
+        raise AssertionError("nothing is sponsored")
+
+    async def finish(ctx, grant, outcome):
+        raise AssertionError("nothing was granted")
+
+    async def balance(ctx):
+        return {}
+
+    registry = policy.PolicyRegistry()
+    registry.on_sponsor(pools=[], admission=admission, finish=finish, balance=balance)
+    monkeypatch.setattr(policy, "registry", registry)
+
+
+def _with_secret(app, secret: str):
+    """`app` behind a main service that forwards with `secret`."""
+    name = FORWARD_HEADER.lower().encode()
+
+    async def asgi(scope, receive, send):
+        headers = [(k, secret.encode() if k.lower() == name else v) for k, v in scope["headers"]]
+        await app({**scope, "headers": headers}, receive, send)
+    return asgi
+
+
+async def test_with_no_pool_yet_free_is_answered_by_the_sponsored_service_with_its_call_id(
+        clients, sponsored_service, platform_on, no_pools):
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"]["error"] == r.headers["X-Treg-Error-Code"] == "sponsored_not_offered"
+    assert SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    await _no_call_record()
+
+
+async def test_a_forward_the_sponsored_service_refuses_is_a_503_naming_a_misconfigured_forward(
+        clients, sponsored_service, platform_on, sponsor, monkeypatch, caplog):
+    _forward_to(monkeypatch, ASGITransport(app=_with_secret(sponsored_service, "not-the-secret")))
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"] == {"error": "sponsored_misconfigured", "endpoint_id": EP, "message": MISCONFIGURED}
+    assert (r.headers["X-Treg-Error"], r.headers["X-Treg-Error-Code"]) == ("1", "sponsored_misconfigured")
+    assert "X-Treg-Call-Id" not in r.headers and sponsor["asked"] == []
+    assert "event=sponsored_forward_misconfigured" in caplog.text
+    await _no_call_record()
+
+
+async def test_a_forward_url_that_points_at_the_main_service_is_refused_without_a_loop_or_a_paid_call(
+        clients, forwarding, platform_on, sponsor, monkeypatch):
+    hops: list[str] = []
+
+    async def main_again(scope, receive, send):
+        hops.append(scope["path"])
+        await registry_app(scope, receive, send)
+    _forward_to(monkeypatch, ASGITransport(app=main_again))
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"] == {"error": "sponsored_misconfigured", "endpoint_id": EP, "message": MISCONFIGURED}
+    assert hops == [f"/call/{EP}"] and sponsor["asked"] == []
+    await _no_call_record()
+
+
+@pytest.mark.parametrize("rest", [EP, f"{EP}:free"])
+async def test_the_main_service_refuses_a_call_that_carries_the_forward_secret(
+        clients, forwarding, platform_on, sponsor, rest):
+    """Only the main service sends the secret, so a request that carries it was forwarded to a
+    main service: never served here, paid or forwarded again."""
+    with _statements() as reads:
+        r = await clients.get(f"/call/{rest}", params=QUERY, headers={FORWARD_HEADER: FORWARD_TOKEN})
+    assert r.status_code == 403, r.text
+    assert r.json()["detail"]["error"] == r.headers["X-Treg-Error-Code"] == "sponsored_misconfigured"
+    assert reads == [] and sponsor["asked"] == []
+    await _no_call_record()
+
+
 @pytest.mark.parametrize("failure", [httpx.ConnectError("refused"), httpx.ConnectTimeout("slow"),
                                      httpx.PoolTimeout("busy")])
 async def test_a_sponsored_service_that_cannot_be_reached_is_a_503_that_offers_the_paid_call(
@@ -414,7 +494,8 @@ async def test_an_encoded_character_with_no_variant_is_the_paid_call(clients, ta
 
 async def test_a_paid_call_is_unchanged_whatever_internal_headers_it_carries(
         clients, target, forwarding, platform_on, sponsor):
-    r = await clients.get(f"/call/{EP}", params=QUERY, headers={**forwarding, "X-Treg-Free": "1"})
+    r = await clients.get(f"/call/{EP}", params=QUERY,
+                          headers={**forwarding, FORWARD_HEADER: "client-chosen", "X-Treg-Free": "1"})
     assert r.status_code == 200, r.text
     assert r.headers["X-Treg-Cost-Micro"] == str(EP_MICRO) and not SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
     assert target.seen == [] and sponsor["asked"] == []

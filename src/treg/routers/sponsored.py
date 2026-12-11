@@ -33,6 +33,7 @@ FORWARD_HEADER = SPONSORED_FORWARD_HEADER
 CLIENT_IP_HEADER = FORWARDED_IP_HEADER
 CLIENT_ASN_HEADER = FORWARDED_ASN_HEADER
 NOT_FORWARDED = "this service answers only requests the main service forwards"
+MISCONFIGURED = "sponsored_misconfigured"
 _ASN = re.compile(r"[0-9]{1,10}")
 _log = logging.getLogger("treg")
 
@@ -88,7 +89,7 @@ def _forwarded_client(request: Request) -> tuple[str, str]:
     expected = get_settings().sponsored_forward_token.encode()
     sent = request.headers.get(FORWARD_HEADER, "").encode()
     if not expected or not hmac.compare_digest(sent, expected):
-        raise HTTPException(status_code=403, detail=NOT_FORWARDED)
+        raise HTTPException(status_code=403, detail=NOT_FORWARDED, headers={"X-Treg-Error-Code": MISCONFIGURED})
     try:
         client_ip = str(ipaddress.ip_address(request.headers.get(CLIENT_IP_HEADER, "").strip()))
     except ValueError:

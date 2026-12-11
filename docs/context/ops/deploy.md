@@ -101,9 +101,19 @@ reach it. `GET /healthz` answers without the secret and reads nothing.
 
 On the main service, `TREG_SPONSORED_FORWARD_URL` is the sponsored service's base URL (private
 network address); it refuses to start without `TREG_SPONSORED_FORWARD_TOKEN` beside it. Unset, every
-`:free` call is a 400, which is also how to stop forwarding. `TREG_CLIENT_ASN_HEADER` names a header
+`:free` call is a 400 with no call id, which is also how to stop forwarding. `TREG_CLIENT_ASN_HEADER` names a header
 only the edge sets with the client's ASN (behind Cloudflare, one a request header transform rule
 sets from `ip.src.asnum`); unset, the ASN is unknown.
+
+To prove the forward before any endpoint is sponsored, deploy both services with an extension that
+opens no pool and make one `:free` call through the main service with a member's key:
+
+| Answer | Meaning |
+| --- | --- |
+| 400 `sponsored_not_offered` with an `X-Treg-Call-Id` starting `sf1_` | The forward works: the sponsored service answered. |
+| 503 `sponsored_misconfigured` | The far end refused the forward: the secrets differ, or the URL points at a main service. The main service logs `event=sponsored_forward_misconfigured`. |
+| 503 `sponsored_unavailable` | The sponsored service could not be reached at the URL. |
+| 400 `sponsored_not_offered` with no call id | The main service did not forward: the URL is unset or no extension registered a sponsor. |
 
 `TREG_DATABASE_APPLICATION_NAME` sets `application_name` on every PostgreSQL connection, also
 through PgBouncer, so `pg_stat_activity` and a server log whose `log_line_prefix` has `%a` tell the
