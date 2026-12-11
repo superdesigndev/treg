@@ -189,6 +189,7 @@ endpoints:
     docs_url: https://docs.predictleads.com/v3/api_endpoints/job_openings_dataset/retrieve_a_single_job_opening_by_id
 
   - id: predictleads.jobs.discover
+    people_data: true
     domain: companies
     capability: companies.jobs.search
     platform: companies

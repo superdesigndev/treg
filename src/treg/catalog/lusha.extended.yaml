@@ -346,6 +346,7 @@ endpoints:
     docs_url: https://docs.lusha.com/apis/openapi/webhooks/listsubscriptions
 
   - id: lusha.x.webhook-subscriptions-create
+    people_data: true
     kind: account
     platform: account
     method: POST
@@ -492,6 +493,7 @@ endpoints:
     docs_url: https://docs.lusha.com/apis/openapi/webhooks
 
   - id: lusha.x.webhook-opt-out-subscribe
+    people_data: true
     added: '2026-07-28'
     kind: account
     platform: account

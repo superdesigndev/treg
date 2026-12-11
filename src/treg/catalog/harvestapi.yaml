@@ -748,6 +748,7 @@ endpoints:
   added: '2026-09-14'
   example_response: examples/harvestapi.linkedin.search.jobs.json
 - id: harvestapi.linkedin.job.get
+  people_data: true
   capability: linkedin.job.detail
   platform: linkedin
   scope: any_account
@@ -842,6 +843,7 @@ endpoints:
   added: '2026-09-14'
   example_response: examples/harvestapi.linkedin.group.search.json
 - id: harvestapi.linkedin.group.get
+  people_data: true
   capability: linkedin.group.detail
   platform: linkedin
   scope: any_account

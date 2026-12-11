@@ -1443,6 +1443,7 @@ endpoints:
         required: true
   capability: x.dm.media.download
 - id: x.x.get-direct-messages-events-by-participant-id
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: x
@@ -1483,6 +1484,7 @@ endpoints:
         required: false
   capability: x.dm.events.list
 - id: x.x.create-direct-messages-by-participant-id
+  people_data: true
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -3147,6 +3149,7 @@ endpoints:
         required: false
   capability: x.post.counts
 - id: x.x.stream-posts-firehose
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: x
@@ -3528,6 +3531,7 @@ endpoints:
         required: false
         note: YYYY-MM-DDTHH:mm:ssZ. The latest UTC timestamp from which the Post labels will be provided.
 - id: x.x.stream-posts-sample
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: x

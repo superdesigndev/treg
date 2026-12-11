@@ -123,6 +123,7 @@ endpoints:
   docs_url: https://docs.brightdata.com/datasets/scrapers/instagram/quickstart
   example_response: examples/brightdata.x.instagram-comments.json
 - id: brightdata.x.instagram-reels
+  people_data: true
   added: '2026-07-28'
   platform: instagram
   scope: any_account
@@ -633,6 +634,7 @@ endpoints:
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
   example_response: examples/brightdata.x.facebook-comments.json
 - id: brightdata.x.facebook-marketplace
+  people_data: true
   added: '2026-07-28'
   platform: facebook
   scope: any_account
@@ -721,6 +723,7 @@ endpoints:
   docs_url: https://docs.brightdata.com/datasets/scrapers/amazon/quickstart
   observed_time: 1.73
 - id: brightdata.x.amazon-reviews
+  people_data: true
   added: '2026-07-28'
   platform: amazon
   scope: any_account
@@ -1397,6 +1400,7 @@ endpoints:
   docs_url: https://docs.brightdata.com/datasets/scrapers/google-play/quickstart
   observed_time: 13.05
 - id: brightdata.x.google-play-reviews
+  people_data: true
   added: '2026-07-28'
   platform: google-play
   scope: any_account
@@ -1478,6 +1482,7 @@ endpoints:
   docs_url: https://docs.brightdata.com/datasets/scrapers/app-store/quickstart
   example_response: examples/brightdata.x.app-store-apps.json
 - id: brightdata.x.app-store-reviews
+  people_data: true
   added: '2026-07-28'
   platform: app-store
   scope: any_account

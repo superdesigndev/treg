@@ -100,6 +100,7 @@ endpoints:
   example_response: examples/scrapecreators.x.v1-account-get-most-used-routes.json
   observed_time: 1.19
 - id: scrapecreators.x.v1-amazon-shop
+  people_data: true
   platform: amazon
   method: GET
   path: /v1/amazon/shop
@@ -544,6 +545,7 @@ endpoints:
       query: nike
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-facebook-event-details
+  people_data: true
   platform: facebook
   method: GET
   path: /v1/facebook/event/details
@@ -698,6 +700,7 @@ endpoints:
   observed_time: 3.0
   capability: facebook.group.posts
 - id: scrapecreators.x.v1-facebook-marketplace-item
+  people_data: true
   platform: facebook
   method: GET
   path: /v1/facebook/marketplace/item
@@ -2055,6 +2058,7 @@ endpoints:
       url: https://lnk.bio/msjennafischer
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-linkedin-ad
+  people_data: true
   platform: linkedin
   capability: linkedin.ad.detail
   method: GET
@@ -2557,6 +2561,7 @@ endpoints:
       subreddit: AskReddit
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-reddit-subreddit-search
+  people_data: true
   added: '2026-07-28'
   platform: reddit
   method: GET
@@ -2781,6 +2786,7 @@ endpoints:
       url: https://www.snapchat.com/@lilah4823/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYY2pvZnd0ZXVmAZ8fgG8pAZ8ff-_IAAAAAQ
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-soundcloud-artist
+  people_data: true
   added: '2026-07-28'
   platform: soundcloud
   method: GET
@@ -3703,6 +3709,7 @@ endpoints:
       handle: stoolpresidente
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-tiktok-user-live
+  people_data: true
   added: '2026-07-28'
   platform: tiktok
   capability: tiktok.live.status
@@ -3724,6 +3731,7 @@ endpoints:
       handle: thejustalex
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-tiktok-user-showcase
+  people_data: true
   added: '2026-07-28'
   platform: tiktok-shop
   method: GET

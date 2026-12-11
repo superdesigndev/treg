@@ -617,6 +617,7 @@ endpoints:
   example_response: examples/tikhub.x.bilibili-web-fetch-live-room-detail.json
   capability: bilibili.live.room.detail
 - id: tikhub.x.bilibili-web-fetch-live-streamers
+  people_data: true
   added: '2026-07-28'
   platform: bilibili
   method: GET
@@ -1553,6 +1554,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.douyin-app-v3-fetch-share-info-by-share-code.json
 - id: tikhub.x.douyin-app-v3-fetch-user-fans-list
+  people_data: true
   added: '2026-07-28'
   platform: douyin
   method: GET
@@ -2151,6 +2153,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-billboard-fetch-hot-account-fans-portrait-list.json
   observed_time: 0.97
 - id: tikhub.x.douyin-billboard-fetch-hot-account-item-analysis-list
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/billboard/fetch_hot_account_item_analysis_list
@@ -2172,6 +2175,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-billboard-fetch-hot-account-item-analysis-list.json
   observed_time: 0.95
 - id: tikhub.x.douyin-billboard-fetch-hot-account-list
+  people_data: true
   platform: douyin
   method: POST
   path: /api/v1/douyin/billboard/fetch_hot_account_list
@@ -2207,6 +2211,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-billboard-fetch-hot-account-list.json
   observed_time: 1.31
 - id: tikhub.x.douyin-billboard-fetch-hot-account-search-list
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/billboard/fetch_hot_account_search_list
@@ -2234,6 +2239,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-billboard-fetch-hot-account-search-list.json
   observed_time: 1.3
 - id: tikhub.x.douyin-billboard-fetch-hot-account-trends-list
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/billboard/fetch_hot_account_trends_list
@@ -4939,6 +4945,7 @@ endpoints:
         - '30'
   untestable: no documented value for required user_list
 - id: tikhub.x.douyin-index-fetch-daren-great-item-mile-info
+  people_data: true
   added: '2026-07-28'
   platform: douyin
   method: POST
@@ -6733,6 +6740,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-web-fetch-live-gift-ranking.json
   capability: douyin.live.gift_ranking
 - id: tikhub.x.douyin-web-fetch-live-im-fetch
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/web/fetch_live_im_fetch
@@ -7256,6 +7264,7 @@ endpoints:
           note: Your web version of Douyin Cookie
   untestable: no documented value for required <request body>
 - id: tikhub.x.douyin-web-fetch-user-live-info-by-uid
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/web/fetch_user_live_info_by_uid
@@ -7277,6 +7286,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-web-fetch-user-live-info-by-uid.json
   capability: douyin.live.room
 - id: tikhub.x.douyin-web-fetch-user-live-videos
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/web/fetch_user_live_videos
@@ -7319,6 +7329,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-web-fetch-user-live-videos-by-room-id-v2.json
   capability: douyin.live.room
 - id: tikhub.x.douyin-web-fetch-user-live-videos-by-sec-uid
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/web/fetch_user_live_videos_by_sec_uid
@@ -8096,6 +8107,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.douyin-xingtu-get-xingtu-kolid-by-sec-user-id.json
 - id: tikhub.x.douyin-xingtu-get-xingtu-kolid-by-uid
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/xingtu/get_xingtu_kolid_by_uid
@@ -8116,6 +8128,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.douyin-xingtu-get-xingtu-kolid-by-uid.json
 - id: tikhub.x.douyin-xingtu-get-xingtu-kolid-by-unique-id
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/xingtu/get_xingtu_kolid_by_unique_id
@@ -8706,6 +8719,7 @@ endpoints:
       time_range: 2
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
 - id: tikhub.x.douyin-xingtu-v2-get-author-convert-videos-or-products
+  people_data: true
   added: '2026-07-28'
   platform: douyin
   method: GET
@@ -8869,6 +8883,7 @@ endpoints:
       page: 1
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
 - id: tikhub.x.douyin-xingtu-v2-get-author-spread-info
+  people_data: true
   added: '2026-07-28'
   platform: douyin
   method: GET
@@ -9129,6 +9144,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.douyin-xingtu-v2-get-xingtu-kolid-by-sec-user-id.json
 - id: tikhub.x.douyin-xingtu-v2-get-xingtu-kolid-by-uid
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/xingtu_v2/get_xingtu_kolid_by_uid
@@ -9149,6 +9165,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.douyin-xingtu-v2-get-xingtu-kolid-by-uid.json
 - id: tikhub.x.douyin-xingtu-v2-get-xingtu-kolid-by-unique-id
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/xingtu_v2/get_xingtu_kolid_by_unique_id
@@ -9196,6 +9213,7 @@ endpoints:
           note: Platform channel
   untestable: no documented value for required <request body>
 - id: tikhub.x.douyin-xingtu-v2-search-anchor
+  people_data: true
   added: '2026-07-28'
   platform: douyin
   method: GET
@@ -10046,6 +10064,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-xingtu-v2-get-playlet-actor-rank-catalog.json
   capability: douyin-xingtu.rankings
 - id: tikhub.x.douyin-xingtu-v2-get-playlet-actor-rank-list
+  people_data: true
   platform: douyin-xingtu
   method: GET
   path: /api/v1/douyin/xingtu_v2/get_playlet_actor_rank_list
@@ -10114,6 +10133,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-xingtu-v2-get-ranking-list-catalog.json
   capability: douyin-xingtu.rankings
 - id: tikhub.x.douyin-xingtu-v2-get-ranking-list-data
+  people_data: true
   platform: douyin-xingtu
   method: GET
   path: /api/v1/douyin/xingtu_v2/get_ranking_list_data
@@ -12871,6 +12891,7 @@ endpoints:
   example_response: examples/tikhub.x.kuaishou-app-fetch-user-live-info.json
   capability: kuaishou.user.live
 - id: tikhub.x.kuaishou-app-fetch-user-post-v2
+  people_data: true
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -13800,6 +13821,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.lemon8-app-get-item-ids.json
 - id: tikhub.x.lemon8-app-get-user-id
+  people_data: true
   platform: lemon8
   method: GET
   path: /api/v1/lemon8/app/get_user_id
@@ -13820,6 +13842,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.lemon8-app-get-user-id.json
 - id: tikhub.x.lemon8-app-get-user-ids
+  people_data: true
   platform: lemon8
   method: POST
   path: /api/v1/lemon8/app/get_user_ids
@@ -15276,6 +15299,7 @@ endpoints:
       url: https://www.linkedin.com/company/microsoft/
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
 - id: tikhub.x.linkedin-web-v2-get-company-profile
+  people_data: true
   platform: linkedin
   method: GET
   path: /api/v1/linkedin/web_v2/get_company_profile
@@ -16642,6 +16666,7 @@ endpoints:
   example_response: examples/tikhub.x.reddit-app-fetch-trending-searches.json
   capability: reddit.search.trending
 - id: tikhub.x.reddit-app-fetch-user-active-subreddits
+  people_data: true
   platform: reddit
   method: GET
   path: /api/v1/reddit/app/fetch_user_active_subreddits
@@ -16775,6 +16800,7 @@ endpoints:
   example_response: examples/tikhub.x.reddit-app-fetch-user-profile.json
   capability: reddit.user.profile
 - id: tikhub.x.reddit-app-fetch-user-trophies
+  people_data: true
   platform: reddit
   method: GET
   path: /api/v1/reddit/app/fetch_user_trophies
@@ -17672,6 +17698,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.tiktok-app-v3-fetch-content-translate.json
 - id: tikhub.x.tiktok-app-v3-fetch-creator-info
+  people_data: true
   added: '2026-07-28'
   platform: tiktok
   method: GET
@@ -19155,6 +19182,7 @@ endpoints:
   example_response: examples/tikhub.x.tiktok-app-v3-fetch-webcast-user-info.json
   capability: tiktok.live.detail
 - id: tikhub.x.tiktok-app-v3-get-user-id-and-sec-user-id-by-username
+  people_data: true
   platform: tiktok
   method: GET
   path: /api/v1/tiktok/app/v3/get_user_id_and_sec_user_id_by_username
@@ -19411,6 +19439,7 @@ endpoints:
           note: Page Number
   untestable: needs the caller's own cookie
 - id: tikhub.x.tiktok-creator-get-creator-account-info
+  people_data: true
   added: '2026-07-28'
   platform: tiktok
   method: POST
@@ -20130,6 +20159,7 @@ endpoints:
   example_response: examples/tikhub.x.tiktok-web-fetch-live-gift-list.json
   capability: tiktok.live.gifts
 - id: tikhub.x.tiktok-web-fetch-live-im-fetch
+  people_data: true
   platform: tiktok
   method: GET
   path: /api/v1/tiktok/web/fetch_live_im_fetch
@@ -21060,6 +21090,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.tiktok-web-get-all-sec-user-id.json
 - id: tikhub.x.tiktok-web-get-all-unique-id
+  people_data: true
   platform: tiktok
   method: POST
   path: /api/v1/tiktok/web/get_all_unique_id
@@ -21141,6 +21172,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.tiktok-web-get-sec-user-id.json
 - id: tikhub.x.tiktok-web-get-unique-id
+  people_data: true
   platform: tiktok
   method: GET
   path: /api/v1/tiktok/web/get_unique_id
@@ -21886,7 +21918,7 @@ endpoints:
   example_response: examples/tikhub.x.toutiao-app-get-comments.json
   capability: toutiao.post.comments
 - id: tikhub.x.toutiao-app-get-user-id
-  people_data: false
+  people_data: true
   platform: toutiao
   method: GET
   path: /api/v1/toutiao/app/get_user_id
@@ -23068,6 +23100,7 @@ endpoints:
   example_response: examples/tikhub.x.weibo-app-fetch-user-articles.json
   capability: weibo.user.articles
 - id: tikhub.x.weibo-app-fetch-user-audios
+  people_data: true
   added: '2026-07-28'
   platform: weibo
   method: GET
@@ -27739,6 +27772,7 @@ endpoints:
         note: Question ID
   untestable: no documented value for required question_id
 - id: tikhub.x.zhihu-web-fetch-recommend-followees
+  people_data: true
   platform: zhihu
   method: GET
   path: /api/v1/zhihu/web/fetch_recommend_followees

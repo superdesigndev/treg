@@ -2959,6 +2959,7 @@ endpoints:
     note: 'DataForSEO bills by apps returned, not per call: over the 14 days to 2026-10-02 real charges ran $0.60 median and $1.10 at the top (limit 1000), so keep `limit` small. The response `cost` is the exact charge and settles the call.'
   provenance: {source: observed, checked: '2026-10-02', confidence: verified}
 - id: dataforseo.x.app-data-apple-app-reviews-task-get-advanced
+  people_data: true
   added: '2026-10-15'
   platform: app-store
   kind: utility
@@ -2985,6 +2986,7 @@ endpoints:
       kind: poll:dataforseo.x.app-data-apple-app-reviews-task-get-advanced
       param: id
 - id: dataforseo.x.app-data-apple-app-reviews-task-post
+  people_data: true
   platform: app-store
   method: POST
   path: /app_data/apple/app_reviews/task_post
@@ -5215,6 +5217,7 @@ endpoints:
       ttl_note: 30 days
     interval: 20
 - id: dataforseo.x.business-data-google-extended-reviews-task-get
+  people_data: true
   added: '2026-10-15'
   platform: google
   kind: utility
@@ -5241,6 +5244,7 @@ endpoints:
       kind: poll:dataforseo.x.business-data-google-extended-reviews-task-get
       param: id
 - id: dataforseo.x.business-data-google-extended-reviews-task-post
+  people_data: true
   platform: google
   method: POST
   path: /business_data/google/extended_reviews/task_post
@@ -5850,6 +5854,7 @@ endpoints:
   price: {value: '0.0054', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.business-data-google-reviews-task-get
+  people_data: true
   added: '2026-10-15'
   platform: google
   kind: utility
@@ -5876,6 +5881,7 @@ endpoints:
       kind: poll:dataforseo.x.business-data-google-reviews-task-get
       param: id
 - id: dataforseo.x.business-data-google-reviews-task-post
+  people_data: true
   platform: google
   method: POST
   path: /business_data/google/reviews/task_post
@@ -11809,6 +11815,7 @@ endpoints:
   price: {value: '0.11', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.app-data-google-app-reviews-task-get-advanced
+  people_data: true
   added: '2026-10-15'
   platform: google-play
   kind: utility
@@ -11835,6 +11842,7 @@ endpoints:
       kind: poll:dataforseo.x.app-data-google-app-reviews-task-get-advanced
       param: id
 - id: dataforseo.x.app-data-google-app-reviews-task-post
+  people_data: true
   platform: google-play
   method: POST
   path: /app_data/google/app_reviews/task_post
@@ -12601,6 +12609,7 @@ endpoints:
   docs_url: https://docs.dataforseo.com/v3/business_data/tripadvisor/locations/
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.x.business-data-tripadvisor-reviews-task-get
+  people_data: true
   added: '2026-10-15'
   platform: tripadvisor
   kind: utility
@@ -12900,6 +12909,7 @@ endpoints:
       ttl_note: 30 days
     interval: 20
 - id: dataforseo.x.business-data-trustpilot-reviews-task-get
+  people_data: true
   added: '2026-10-15'
   platform: trustpilot
   kind: utility
