@@ -2394,6 +2394,16 @@ def test_a_title_search_drops_a_child_that_cannot_send_the_title():
     assert unscoped(cat.adapters["leadsforge.people.search"], contract, domain_only) == ()
 
 
+@pytest.mark.parametrize("occupation, headline, company", [
+    ("Director at AWS", "Director at Amazon Web Services", "Amazon Web Services"),
+    ("Member at Beta", "Director at Amazon Web Services", "Beta"),
+    ("Director at AWS", "Builder", "Acme"), (None, "Director at Beta", "Beta")])
+def test_main_role_tries_each_headline_in_order(occupation, headline, company):
+    doc = {"roles": [{"co": "Acme"}, {"co": "Beta"}, {"co": "Amazon Web Services"}],
+           "occupation": occupation, "headline": headline}
+    assert P.evaluate("get(main_role(roles, occupation, 'co', null, headline), 'co')", doc) == company
+
+
 @pytest.mark.parametrize("headline, company", [
     ("Chairman and CEO at Microsoft", "Microsoft Corporation"), ("Investor", "University of Chicago"),
     (None, "University of Chicago")])

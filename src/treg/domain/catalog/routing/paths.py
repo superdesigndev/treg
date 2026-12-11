@@ -698,12 +698,13 @@ def current_role(history: Any) -> dict | None:
 _LEGAL_SUFFIX = re.compile(r"[\s,]+(?:inc|corp|corporation|co|company|ltd|limited|llc|plc|gmbh|ag|sa)\.?$", re.I)
 
 
-def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dict | None:
+def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None, *headlines: Any) -> dict | None:
     """`main_role(currentPosition, headline, 'companyName')` — of a person's current positions, the
     one whose company their headline names (`Microsoft` says `Microsoft Corporation`), else the
     first: a chief executive with a board seat lists both as current. With a flag, only the items
     it marks current count: `'is_current'` true, or an end date that reads `Present` (`'endDate'`,
-    as text or as `{text}`). A name under either of two keys: `'companyName|company.name'`."""
+    as text or as `{text}`). A name under either of two keys: `'companyName|company.name'`. Any
+    further headlines are tried in order, each when the ones before it name no position."""
     rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
     def now(r: dict) -> bool:
         mark = get_path(r, str(flag))
@@ -711,12 +712,12 @@ def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dic
         return mark is True or isinstance(mark, str) and mark.strip().lower() == "present"
     if flag is not None:
         rows = [r for r in rows if now(r)]
-    said = headline if isinstance(headline, str) else ""
-    def named(r: dict) -> bool:
+    def named(r: dict, said: str) -> bool:
         names = [get_path(r, k) for k in str(name_key).split("|")]
         return any(_says(said, n) or _says(said, _LEGAL_SUFFIX.sub("", n) or n)
                    for n in (v.strip() for v in names if isinstance(v, str)) if n)
-    return next((r for r in rows if named(r)), rows[0] if rows else None)
+    said = [h for h in (headline, *headlines) if isinstance(h, str)]
+    return next((r for h in said for r in rows if named(r, h)), rows[0] if rows else None)
 
 
 def flagged(items: Any, *flags: Any) -> dict | None:
