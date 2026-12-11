@@ -860,9 +860,10 @@ adapters:
          last_name: body.data.last_name, domain: body.data.company_website}
     const: {body.only_verified_email: false, body.enrich_mobile: false, body.only_verified_mobile: false}
     out: {full_name: person.full_name, first_name: person.first_name, last_name: person.last_name,
-          title: person.current_job_title, company: company.name, company_domain: company.domain,
+          title: person.current_job_title, company: company.name, 
+          company_domain: "coalesce(company.domain, host(company.website))",
           linkedin_url: person.linkedin_url,
-          location: "join(person.location.city, person.location.state, person.location.country)"}
+          location: "place(person.location.city, person.location.state, person.location.country)"}
     miss: "person == null"
   aiark.people.enrich:
     accepts: [[email]]
