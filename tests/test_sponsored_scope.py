@@ -7,7 +7,9 @@ import yaml
 
 from treg import policy
 from treg.application.call import resolve, settle
+from treg.application.call import sponsored as sponsored_call
 from treg.bootstrap import create_app
+from treg.config import get_settings
 from treg.domain.catalog import sponsored
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.schema import CatalogSchemaError
@@ -57,7 +59,7 @@ def test_async_and_routed_rows_are_out_of_scope(row):
 
 
 def _NOTHING_READ(ep):
-    return False
+    return None
 
 
 def test_the_startup_check_names_every_listed_endpoint_that_cannot_be_opened():
@@ -78,7 +80,8 @@ def test_the_startup_check_names_every_listed_endpoint_that_cannot_be_opened():
 def test_the_startup_check_refuses_an_endpoint_the_settle_charges_from_the_answer():
     cat = catalog_store.Catalog(by_id={"p.search": _ep(), "p.billed": _ep(id="p.billed")})
     with pytest.raises(RuntimeError) as refused:
-        sponsored.check_sponsored_endpoints(["p.search", "p.billed"], cat, lambda ep: ep["id"] == "p.billed")
+        sponsored.check_sponsored_endpoints(["p.search", "p.billed"], cat,
+                                            lambda ep: "settled from the answer" if ep["id"] == "p.billed" else None)
     assert str(refused.value) == "sponsored endpoints that cannot be opened: p.billed (settled from the answer)"
 
 
@@ -157,8 +160,9 @@ def test_every_shipped_row_in_scope_holds_its_listed_price_whatever_the_request(
     assert varies == []
 
 
-def test_treg_does_not_start_with_a_shipped_endpoint_the_settle_charges_from_the_answer(installs):
+def test_treg_does_not_start_with_a_shipped_endpoint_the_settle_charges_from_the_answer(installs, platform_keys):
     listed = ["akta.companies.news", "companyenrich.companies.workforce", "cloro.google.serp.organic"]
+    platform_keys("serpapi", "akta", "companyenrich", "cloro")
     installs(_listing(["serpapi.google.serp.organic", *listed]))
     with pytest.raises(RuntimeError) as refused:
         create_app("all")
@@ -186,6 +190,69 @@ def _listing(*pools):
 
 
 @pytest.fixture
+def platform_keys(monkeypatch):
+    """`platform_keys(*providers)` gives treg its own key for each, as a deploy sets it."""
+    def on(*providers):
+        monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(providers))
+        for provider in providers:
+            monkeypatch.setenv(f"TREG_PLATFORM_KEY_{provider.upper().replace('-', '_')}", f"key-{provider}")
+        get_settings.cache_clear()
+    yield on
+    get_settings.cache_clear()
+
+
+_UNSERVABLE = {
+    "x.x.delete-all-connections": "DELETE, which a sponsored call cannot send",
+    "x.x.add-lists-member": "served on the caller's own account",
+    "coingecko.coins.get": "not served on treg's key",
+    "village.people.email.find": "not served on treg's key",
+    "airscale.people.email.find": "no platform key for airscale",
+}
+
+
+@pytest.mark.parametrize("endpoint_id", sorted(_UNSERVABLE))
+def test_a_shipped_row_no_sponsored_call_can_serve_is_named_with_why(endpoint_id, platform_keys):
+    platform_keys("serpapi", "x", "coingecko", "village")
+    cat = catalog_store.load()
+    assert sponsored.fixed_price_per_call(cat.by_id[endpoint_id])
+    assert sponsored_call.unservable(cat.by_id[endpoint_id], cat) == _UNSERVABLE[endpoint_id]
+    assert sponsored_call.unservable(cat.by_id["serpapi.google.serp.organic"], cat) is None
+
+
+def test_a_row_with_treg_s_key_is_served_once_the_key_is_set(platform_keys):
+    cat = catalog_store.load()
+    ep = cat.by_id["airscale.people.email.find"]
+    platform_keys("serpapi")
+    assert sponsored_call.unservable(ep, cat) == "no platform key for airscale"
+    platform_keys("airscale")
+    assert sponsored_call.unservable(ep, cat) is None
+
+
+def test_the_sponsored_service_routes_exactly_the_methods_the_check_allows(forwarding_secret):
+    from treg.bootstrap_sponsored import create_sponsored_app
+    app = create_sponsored_app()
+    [route] = [r for r in app.routes if getattr(r, "path", "") == "/call/{rest:path}"]
+    assert route.methods == set(sponsored_call.METHODS)
+
+
+@pytest.fixture
+def forwarding_secret(monkeypatch):
+    monkeypatch.setenv("TREG_SPONSORED_FORWARD_TOKEN", "forward-secret")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_treg_does_not_start_with_a_listed_endpoint_no_sponsored_call_can_serve(installs, platform_keys):
+    platform_keys("serpapi", "x", "coingecko", "village")
+    installs(_listing(["serpapi.google.serp.organic", *_UNSERVABLE]))
+    with pytest.raises(RuntimeError) as refused:
+        create_app("all")
+    assert str(refused.value) == "sponsored endpoints that cannot be opened: " + ", ".join(
+        f"{i} ({why})" for i, why in sorted(_UNSERVABLE.items()))
+
+
+@pytest.fixture
 def installs(monkeypatch):
     """Install one extension, as `create_app` finds it through its entry point."""
     monkeypatch.setattr(policy, "registry", policy.registry)
@@ -196,10 +263,10 @@ def installs(monkeypatch):
     return install
 
 
-def test_treg_does_not_start_when_a_listed_endpoint_cannot_be_opened(installs):
+def test_treg_does_not_start_when_a_listed_endpoint_cannot_be_opened(installs, platform_keys):
     cat = catalog_store.load()
-    open_id = next(i for i, ep in sorted(cat.by_id.items())
-                   if sponsored.fixed_price_per_call(ep) and ep["provider"] not in cat.trial_pools)
+    open_id = "serpapi.google.serp.organic"
+    platform_keys("serpapi")
     closed_id = next(i for i, ep in sorted(cat.by_id.items()) if not sponsored.fixed_price_per_call(ep))
     installs(_listing([open_id], [closed_id, "nobody.nothing"]))
     with pytest.raises(RuntimeError, match="sponsored endpoints that cannot be opened") as refused:

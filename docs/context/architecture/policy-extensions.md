@@ -186,10 +186,19 @@ rules: any v2 `settle` form, a `reported_charge` or `settle` in today's `cost`, 
 provider reader in `_CREDIT_HEADERS`, `_READ_FIRST` or `_READ_LATER`). The rule keeps the
 deployment's spend per call known in advance, so a sponsor can budget by the public price; a miss
 the listed `per_success` price does not bill (the generic miss rule) still settles at nothing.
+A sponsored call must also be able to reach it (`call.sponsored.unservable`, asking each rule where
+the call path decides it): its method is one the sponsored service routes (`METHODS`, GET and
+POST), and the call path can serve it on treg's own key (`call.resolve.sponsored_refusal`): no
+authorization method of the team's own (OAuth), a provider with a pasted key rather than a user's
+account, `platform_eligible` (priced, not the team's own account, not blocked on treg's plan) and a
+platform key configured here (`platform_key_for`, a setting read without a network call). An
+account of treg's that runs out later is a call-time 503, not a startup refusal.
 `create_app` checks every pool's endpoints right after loading extensions
 (`bootstrap.check_sponsored_endpoints`) and refuses to start when any listed id is unknown, out of
-scope, settled from the answer or on a trial pool, naming each with its reason: a wrong list stops a
-deploy instead of leaving an endpoint silently closed. The catalog is parsed once per process from the files shipped with treg,
+scope, unservable or on a trial pool, naming each with its reason: a wrong list stops a deploy
+instead of leaving an endpoint silently closed. So does a missing platform key for a listed
+endpoint's provider, on both services: removing a provider's key means removing its endpoints from
+the pools first. The catalog is parsed once per process from the files shipped with treg,
 so pools that passed at startup cannot go stale before the next start.
 
 **The call path** (`application/call/sponsored.py`). A sponsored call is a `CallInput` with

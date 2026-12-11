@@ -17,6 +17,7 @@ from starlette.responses import Response
 
 from . import analytics, audit, bootstrap, bootstrap_handlers, call_events, policy
 from .application.call import keyslots
+from .application.call import sponsored as sponsored_call
 from .application.call import route_rules as route_rules_app
 from .application.call import suppression as suppression_app
 from .bootstrap_http import _BodyDecodeMiddleware
@@ -111,7 +112,7 @@ def create_sponsored_app() -> FastAPI:
     for wrapper in DB_BUSY_WRAPPERS:
         app.add_exception_handler(wrapper, _unrecorded(bootstrap_handlers._db_error))
     app.add_exception_handler(StarletteHTTPException, _unrecorded(bootstrap_handlers._mark_treg_own_errors))
-    app.add_api_route("/call/{rest:path}", sponsored_routes.sponsored_call, methods=["GET", "POST"])
+    app.add_api_route("/call/{rest:path}", sponsored_routes.sponsored_call, methods=list(sponsored_call.METHODS))
     app.add_api_route("/healthz", sponsored_routes.healthz, methods=["GET"])
     app.state.extensions = policy.load_extensions(app, settings.required_extensions)
     bootstrap.check_sponsored_endpoints()
