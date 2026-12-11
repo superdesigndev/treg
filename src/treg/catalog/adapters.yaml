@@ -811,7 +811,7 @@ adapters:
     out: {full_name: "coalesce(person.name, join(person.first_name, person.last_name))",
           first_name: person.first_name, last_name: person.last_name, title: person.title,
           company: person.organization_name, company_domain: person.organization_domain,
-          linkedin_url: person.linkedin_url, location: "join(person.city, person.country)"}
+          linkedin_url: person.linkedin_url, location: "place(person.city, person.state, person.country)"}
     miss: "person == null"
   # GetLeads.io takes an `items` list and answers one result per item; treg sends one item.
   # Enrich answers name the employer and place differently from search rows.
