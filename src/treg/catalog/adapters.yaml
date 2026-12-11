@@ -493,7 +493,7 @@ adapters:
   tomba.people.phone.find:
     accepts: [[email], [linkedin_url]]
     in:  {email: queryParams.email, linkedin_url: queryParams.linkedin}
-    out: {phone: "coalesce(data.e164_format, data.intl_format, data[0].e164_format, data[0].intl_format)", line_type: "coalesce(data.line_type, data[0].line_type)", country_code: "coalesce(data.country_code, data[0].country_code)"}
+    out: {phone: "coalesce(data.e164_format, data.intl_format, data[0].e164_format, data[0].intl_format)", line_type: "lower(coalesce(data.line_type, data[0].line_type))", country_code: "coalesce(data.country_code, data[0].country_code)"}
     miss: "coalesce(data.e164_format, data[0].e164_format) == null"
   leadsforge.people.phone.find:
     accepts: [[first_name, last_name, domain], [linkedin_url]]
