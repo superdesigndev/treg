@@ -91,7 +91,7 @@ endpoints:
         include:
           type: object
           required: false
-          note: "any of markdown, html, rawResponse, searchQueries, ads, shopping. markdown and html are free; setting any of rawResponse / searchQueries / ads / shopping adds 2 credits once, however many of the four are set."
+          note: "any of markdown, html, rawResponse, searchQueries, ads, shopping. markdown, html, rawResponse, searchQueries and ads are free; shopping adds 0.5 credits for each product whose offers load."
       bodyType: json
     test_request:
       body:
@@ -114,7 +114,7 @@ endpoints:
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "7 = 5 base + the 2-credit sync surcharge every /v1/monitor/* call carries. markdown and html are free. Any of include.rawResponse / searchQueries / ads / shopping adds 2 once, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged."
+      note: "7 = 5 base + the 2-credit sync surcharge every /v1/monitor/* call carries. markdown, html, rawResponse, searchQueries and ads are free. include.shopping adds 0.5 for each product whose offers load, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-chatgpt
 
   - id: cloro.ai-search.chatgpt.shopping
@@ -137,7 +137,7 @@ endpoints:
         include:
           type: object
           required: true
-          note: "ads and shopping are required; markdown and html are free, and rawResponse / searchQueries are in the same paid family, so they add nothing more."
+          note: "ads and shopping are required; markdown, html, rawResponse and searchQueries are free."
           properties:
             ads: {type: boolean, required: true, enum: [true]}
             shopping: {type: boolean, required: true, enum: [true]}
@@ -159,17 +159,17 @@ endpoints:
     example_response: examples/cloro.ai-search.chatgpt.shopping.json
     cost:
       type: per_success
-      value: 9
+      value: 7
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-09-29'
+      checked: '2026-12-11'
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "9 = 5 base + 2 for the ads / shopping family (rawResponse and searchQueries are in the same family, so they add nothing more) + the 2-credit sync surcharge. `state` adds 2. A failed extraction is not charged."
+      note: "7 = 5 base + the 2-credit sync surcharge. Each product whose offers load adds 0.5, which the X-Credits-Charged header bills; an answer with no products costs 7. ads, rawResponse and searchQueries are free. `state` adds 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-chatgpt
 
   - id: cloro.ai-search.chatgpt.scrape.task
@@ -201,7 +201,7 @@ endpoints:
     cost:
       type: per_success
       value: 5
-      fallback: {value: 13, note: "every add-on, state and 5 prompts"}
+      fallback: {value: 13, note: "state, 5 prompts and 4 shopping products"}
       currency: credit
       per: 1
       unit: call
@@ -211,7 +211,7 @@ endpoints:
       source_url: 'https://cloro.dev/docs/guides/making-requests/async.md'
       checked: '2026-11-04'
       confidence: verified
-      note: "Any of include.rawResponse, searchQueries, ads or shopping adds 2 credits once; payload.state adds 2; each prompt after the first adds 1. A FAILED task is free; an answer that is ChatGPT's own refusal is billed."
+      note: "include.rawResponse, searchQueries and ads are free; include.shopping adds 0.5 credits for each product whose offers load; payload.state adds 2; each prompt after the first adds 1. A FAILED task is free; an answer that is ChatGPT's own refusal is billed."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/create-async-task
     verified: '2026-11-04'
     example_response: examples/cloro.ai-search.chatgpt.scrape.task.json
