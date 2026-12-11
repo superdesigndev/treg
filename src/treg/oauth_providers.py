@@ -841,6 +841,33 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+POSTEADY = OAuthProvider(
+    service="posteady",
+    display_name="Posteady",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="pk_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.posteady.com/studio?settings=apiKeys",
+    setup_action_label="Create your Posteady API key",
+    setup_steps=(
+        "Sign in to Posteady (API access needs the Scheduler plan or above, or a free trial) and select "
+        "the workspace whose accounts the agent should post to.",
+        "Connect the social accounts to post to in that workspace, if you have not yet.",
+        "Open Settings, then API keys, create a key and copy it. It is shown only once.",
+    ),
+    setup_note="A key acts on one workspace. Calls are included in your Posteady plan; the workspace check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Publish and schedule posts to your Threads, X, LinkedIn, Instagram, TikTok, YouTube and Facebook accounts, and read their analytics.",
+    base_url="https://www.posteady.com/api/v1",
+    docs_url="https://www.posteady.com/docs/en/rest/quickstart",
+    probe_path="/workspaces",  # free; a missing, invalid or revoked key gets a 401 here
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4882,7 +4909,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, POSTEADY, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,

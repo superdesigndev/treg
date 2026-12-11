@@ -59,6 +59,7 @@ platforms:
   soundcloud: {label: "SoundCloud", category: "Social", summary: "Artists, tracks and uploads from SoundCloud."}
   linkinbio: {label: "Link-in-bio pages (Linktree, Komi, Link.me, Pillar…)", category: "Social", summary: "The links a creator lists on their link-in-bio page, across Linktree-style services."}
   postiz: {label: "Postiz", category: "Social", summary: "Schedule and publish posts to your own social channels from one Postiz workspace, and read their analytics."}
+  posteady: {label: "Posteady", category: "Social", summary: "Publish and schedule posts to your own Threads, X, LinkedIn, Instagram, TikTok, YouTube and Facebook accounts from one Posteady workspace, and read their analytics and comments."}
 
   # --- Developer: code hosting & developer platforms -------------------------------------------
   github: {label: "GitHub", category: "Developer", summary: "Public repos, users, contributions and trending pages from GitHub."}
