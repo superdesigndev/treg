@@ -3,13 +3,16 @@ source:
   docs: https://www.datalegion.ai/docs/introduction
   openapi: https://www.datalegion.ai/docs/api-reference/openapi.json
   curated: '2026-12-05'
-# One credit is one record returned, and the price of a credit is the product the account bought:
-# a person product (Base or Premium, with or without contact data) and a company product (Base or
-# Premium). There is no tier in the request; the key decides it, and include_fields narrows an
-# answer without lowering its price. A lookup that finds nothing is a free 404, a search that finds
-# nothing a free 200 with empty matches, and a refused query a free 400. The utility routes are
-# free. Every billed answer carries Credits-Used and Credits-Remaining headers.
-limits: "Per account and route, shared by the account's keys: enrichment and the helpers 100 a minute; search and discovery 10 a minute. 429 with Retry-After above it. Search and discovery pages hold up to 100 records; offset reaches 10,000, cursor goes past it."
+# Data Legion issues one key per product, and a key answers only its own product's routes (403
+# elsewhere): four person products (Base or Premium, with or without contact data), two company
+# products (Base or Premium), and the mobile, work email and personal email lookups. There is no
+# tier in the request; the key decides it, so each product is its own row, named by its product,
+# and include_fields narrows an answer without lowering its price. One credit is one record
+# returned. A lookup that finds nothing is a free 404, a search that finds nothing a free 200 with
+# empty matches, and a refused query a free 400. The utility routes are free on any key. Every
+# billed answer carries Credits-Used and Credits-Remaining headers, the remaining credits of that
+# product's key; a key out of credits answers 402.
+limits: "Per key: enrichment, the mobile and email lookups and the helpers 1,000 a minute; search and discovery 50 a minute each. 429 with Retry-After above it. Search and discovery pages hold up to 100 records; offset reaches 10,000, cursor goes past it."
 pricing_url: https://www.datalegion.ai/pricing
 
 proposed_capabilities:
@@ -42,7 +45,8 @@ endpoints:
     path: /person/enrich
     name: Enrich a person from an email, phone, LinkedIn or name
     summary: The best-matching person record with work history, education and skills, seniority and decision-maker flags, and emails, phones and location.
-    input:
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-enrichment
+    input: &person_enrich_input
       bodyType: json
       body:
         email: {type: string, required: false}
@@ -70,7 +74,7 @@ endpoints:
         titlecase: {type: boolean, required: false}
       note: "Send one identifier (email, email_hash, phone, social_url, linkedin_id or legion_id), or a first and last name with one more field such as company, city or birth_date. Person data covers the United States."
     untestable: "A real answer is a person's private emails, phones and birth date; the example is Data Legion's sandbox record."
-    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "1 credit for a match, at the account's person product: $0.08 on Premium with contact data. A 404 not_found is free."}
+    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "Person Premium with contact data: every field. 1 credit for a match; a 404 not_found is free. Cheaper rows return fewer fields: .premium-no-contact, .base-contact and .base."}
     miss: {status: [404], means: "No person matches; free. About 1 s."}
 
   - id: datalegion.people.email.find
@@ -83,8 +87,8 @@ endpoints:
     people_data: true
     method: POST
     path: /person/enrich
-    name: Find a person's work email
-    summary: Find a person's work email from their LinkedIn URL, or their name and company; a person found without one is not billed.
+    name: Find a person's work email with their full record
+    summary: The full person record of someone who has a work email, from their LinkedIn URL, or their name and company; a person found without one is not billed. For the email alone, datalegion.people.email.find.work costs less.
     input: &find_input
       bodyType: json
       body:
@@ -98,7 +102,7 @@ endpoints:
         include_fields: {type: string, required: false}
       note: "The same lookup as datalegion.people.enrich; required_fields makes a person found without the field a free 404."
     untestable: "A real answer is a person's private email and phone; the example is Data Legion's sandbox record."
-    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "1 credit for a match that has the field, at the account's person product: $0.08 on Premium with contact data. A 404 not_found is free."}
+    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "Person Premium with contact data: 1 credit for a match that has the field; a 404 not_found is free."}
     miss: {status: [404], means: "No person, or none with the asked-for field; free."}
 
   - id: datalegion.people.phone.find
@@ -111,15 +115,16 @@ endpoints:
     people_data: true
     method: POST
     path: /person/enrich
-    name: Find a person's mobile number
-    summary: Find a person's mobile number from their LinkedIn URL, email, or name and company; a person found without one is not billed.
+    name: Find a person's mobile number with their full record
+    summary: The full person record of someone who has a mobile number, from their LinkedIn URL, email, or name and company; a person found without one is not billed. For the mobile alone, datalegion.people.phone.find.mobile costs less.
     input: *find_input
     untestable: "A real answer is a person's private email and phone; the example is Data Legion's sandbox record."
-    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "1 credit for a match that has the field, at the account's person product: $0.08 on Premium with contact data. A 404 not_found is free."}
+    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "Person Premium with contact data: 1 credit for a match that has the field; a 404 not_found is free."}
     miss: {status: [404], means: "No person, or none with the asked-for field; free."}
 
   - id: datalegion.people.search
     added: '2026-12-05'
+    verified: '2026-12-10'
     example_response: examples/datalegion.people.search.json
     domain: people
     capability: people.search
@@ -130,6 +135,7 @@ endpoints:
     path: /person/search
     name: Search people by filters or SQL
     summary: Find people by job title, seniority, employer, industry, location or skills, with full records including emails and phones.
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-search
     input: &person_search_input
       bodyType: json
       body:
@@ -142,16 +148,17 @@ endpoints:
         include_fields: {type: string, required: false, note: "comma-separated; narrows the answer, not the price"}
         exclude_fields: {type: string, required: false}
         titlecase: {type: boolean, required: false}
-      note: "Send exactly one of filters, sql or es_query. A filter can only use fields the account's product returns. A field name the record does not have is a free 422."
-    test_request:
+      note: "Send exactly one of filters, sql or es_query. A filter can only use fields the row's product returns. A field name the record does not have is a free 422."
+    test_request: &person_search_test
       body: {filters: {job_title: chief executive officer}, limit: 1}
-    reserve: {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
-    price: {value: '0.08', currency: USD, per: 1, unit: result, note: "1 credit per person returned at the account's person product: $0.08 on Premium with contact data. An empty page is free."}
+    reserve: &rows_reserve {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
+    price: {value: '0.08', currency: USD, per: 1, unit: result, note: "Person Premium with contact data: 1 credit per person returned; an empty page is free."}
     settle: {count: {path: response.matches}}
     miss: {when: {path: response.matches, op: empty}}
 
   - id: datalegion.people.search.natural_language
     added: '2026-12-05'
+    verified: '2026-12-10'
     example_response: examples/datalegion.people.search.natural_language.json
     domain: people
     capability: people.search.natural_language
@@ -162,7 +169,8 @@ endpoints:
     path: /person/discover
     name: Search people from a plain-English description
     summary: Describe the people you want in plain English; Data Legion turns it into a search and returns full records. Beta.
-    input:
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-discovery
+    input: &person_discover_input
       bodyType: json
       body:
         query: {type: string, required: true, note: "3 to 1,000 characters", example: "Chief executives of software companies in Washington state"}
@@ -172,16 +180,18 @@ endpoints:
         include_fields: {type: string, required: false}
         exclude_fields: {type: string, required: false}
         titlecase: {type: boolean, required: false}
-      note: "Beta. Ranks the nearest records rather than filtering exactly, so a query nothing fits still returns and bills the nearest record; use search when every condition must hold. A query about people outside the United States is a free 400 unsupported_filter."
-    test_request:
+      note: "Beta. Turns the description into a search and returns the records that match it, worldwide; it works best as roles, then a place, then topics (\"Product Manager or Senior Product Manager in Paris, France, mobile app\"). Asks it cannot filter on are refused before anything runs, a free 400 unsupported_filter naming them: follower counts outside LinkedIn, company revenue or profit, funding rounds, investors or valuation, exits, and a place abroad it cannot read (unplaced_abroad). A query in a non-Latin script is a free 400 not_in_latin_letters. \"people like\" a LinkedIn URL, email or legion_id ranks profiles by likeness instead. For one named person, use enrichment."
+    test_request: &person_discover_test
       body: {query: "Chief executives of software companies in Washington state", limit: 1}
-    reserve: {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
-    price: {value: '0.08', currency: USD, per: 1, unit: result, note: "1 credit per person returned at the account's person product: $0.08 on Premium with contact data."}
+    reserve: *rows_reserve
+    price: {value: '0.08', currency: USD, per: 1, unit: result, note: "Person Premium with contact data: 1 credit per person returned; a refused query is free."}
     settle: {count: {path: response.matches}}
     miss: {when: {path: response.matches, op: empty}}
 
   - id: datalegion.companies.enrich
+    platform_account: company-premium
     added: '2026-12-05'
+    verified: '2026-12-10'
     example_response: examples/datalegion.companies.enrich.json
     domain: companies
     capability: companies.enrich
@@ -191,7 +201,8 @@ endpoints:
     path: /company/enrich
     name: Enrich a company from a domain, name, LinkedIn or ticker
     summary: The best-matching company with industry, size, type, founding year, locations and tickers, plus headcount, hiring, attrition, growth and tenure breakdowns.
-    input:
+    docs_url: https://www.datalegion.ai/docs/api-reference/company-enrichment
+    input: &company_enrich_input
       bodyType: json
       body:
         domain: {type: string, required: false, example: stripe.com}
@@ -207,13 +218,15 @@ endpoints:
         exclude_fields: {type: string, required: false}
         titlecase: {type: boolean, required: false}
       note: "Send at least one identifier."
-    test_request:
+    test_request: &company_enrich_test
       body: {domain: stripe.com}
-    price: {value: '0.04', currency: USD, per: 1, unit: call, note: "1 credit for a match at the account's company product: $0.04 on Premium. A 404 not_found is free."}
+    price: {value: '0.04', currency: USD, per: 1, unit: call, note: "Company Premium: every field. 1 credit for a match; a 404 not_found is free. datalegion.companies.enrich.base returns the Base fields for less."}
     miss: {status: [404], means: "No company matches; free. Under 1 s."}
 
   - id: datalegion.companies.search
+    platform_account: company-premium
     added: '2026-12-05'
+    verified: '2026-12-10'
     example_response: examples/datalegion.companies.search.json
     domain: companies
     capability: companies.search
@@ -223,7 +236,8 @@ endpoints:
     path: /company/search
     name: Search companies by filters or SQL
     summary: Find companies by industry, size, type, location, founding year or workforce trends, with full company records.
-    input:
+    docs_url: https://www.datalegion.ai/docs/api-reference/company-search
+    input: &company_search_input
       bodyType: json
       body:
         filters: {type: object, required: false, note: "the record's own field names: {industry: financial services}; a list means any of, {gte, lte} a range; a name is name.raw", example: {industry: financial services}}
@@ -235,16 +249,18 @@ endpoints:
         include_fields: {type: string, required: false}
         exclude_fields: {type: string, required: false}
         titlecase: {type: boolean, required: false}
-      note: "Send exactly one of filters, sql or es_query. A field name the record does not have is a free 422."
-    test_request:
+      note: "Send exactly one of filters, sql or es_query. A filter can only use fields the row's product returns. A field name the record does not have is a free 422."
+    test_request: &company_search_test
       body: {filters: {industry: financial services}, limit: 1}
-    reserve: {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
-    price: {value: '0.04', currency: USD, per: 1, unit: result, note: "1 credit per company returned at the account's company product: $0.04 on Premium. An empty page is free."}
+    reserve: *rows_reserve
+    price: {value: '0.04', currency: USD, per: 1, unit: result, note: "Company Premium: 1 credit per company returned; an empty page is free."}
     settle: {count: {path: response.matches}}
     miss: {when: {path: response.matches, op: empty}}
 
   - id: datalegion.companies.search.natural_language
+    platform_account: company-premium
     added: '2026-12-05'
+    verified: '2026-12-10'
     example_response: examples/datalegion.companies.search.natural_language.json
     domain: companies
     capability: companies.search.natural_language
@@ -254,7 +270,8 @@ endpoints:
     path: /company/discover
     name: Search companies from a plain-English description
     summary: Describe the companies you want in plain English; Data Legion turns it into a search and returns full company records. Beta.
-    input:
+    docs_url: https://www.datalegion.ai/docs/api-reference/company-discovery
+    input: &company_discover_input
       bodyType: json
       body:
         query: {type: string, required: true, note: "3 to 1,000 characters", example: "Online payment processing companies in San Francisco"}
@@ -264,16 +281,349 @@ endpoints:
         include_fields: {type: string, required: false}
         exclude_fields: {type: string, required: false}
         titlecase: {type: boolean, required: false}
-      note: "Beta. Ranks the nearest records rather than filtering exactly, so a query nothing fits still returns and bills the nearest record; use search when every condition must hold."
-    test_request:
+      note: "Beta. Turns the description into a search and returns the companies that match it, worldwide. Asks it cannot filter on are refused before anything runs, a free 400 unsupported_filter naming them: revenue or profit, funding rounds, investors or valuation, and a place abroad it cannot read. \"companies like\" a name, website, LinkedIn page or legion_id ranks companies by likeness instead: \"companies like stripe.com in Texas\"."
+    test_request: &company_discover_test
       body: {query: "Online payment processing companies in San Francisco", limit: 1}
-    reserve: {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
-    price: {value: '0.04', currency: USD, per: 1, unit: result, note: "1 credit per company returned at the account's company product: $0.04 on Premium."}
+    reserve: *rows_reserve
+    price: {value: '0.04', currency: USD, per: 1, unit: result, note: "Company Premium: 1 credit per company returned; a refused query is free."}
     settle: {count: {path: response.matches}}
     miss: {when: {path: response.matches, op: empty}}
 
+  - id: datalegion.people.enrich.premium-no-contact
+    platform_account: person-premium-no-contact
+    added: '2026-12-10'
+    example_response: examples/datalegion.people.enrich.premium-no-contact.json
+    domain: people
+    capability: people.enrich
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/enrich
+    name: Enrich a person (Premium, no contact data)
+    summary: "The best-matching person record, every field except contact data: work history, education, skills, seniority and decision-maker flags, without emails, phones, location or birth date."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-enrichment
+    input: *person_enrich_input
+    untestable: "A real answer is a person's record; the example is Data Legion's sandbox record cut to this product's fields."
+    price: {value: '0.04', currency: USD, per: 1, unit: call, note: "Person Premium, no contact data: 1 credit for a match; a 404 not_found is free."}
+    miss: {status: [404], means: "No person matches; free."}
+
+  - id: datalegion.people.search.premium-no-contact
+    platform_account: person-premium-no-contact
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    example_response: examples/datalegion.people.search.premium-no-contact.json
+    domain: people
+    capability: people.search
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/search
+    name: Search people by filters or SQL (Premium, no contact data)
+    summary: "Find people by job title, employer, industry or skills (location is contact data, so a place filter is a free 400); each record has every field except contact data: work history, education, skills, seniority and decision-maker flags, without emails, phones, location or birth date."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-search
+    input: *person_search_input
+    test_request: *person_search_test
+    reserve: *rows_reserve
+    price: {value: '0.04', currency: USD, per: 1, unit: result, note: "Person Premium, no contact data: 1 credit per person returned; an empty page is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.people.search.natural_language.premium-no-contact
+    platform_account: person-premium-no-contact
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    example_response: examples/datalegion.people.search.natural_language.premium-no-contact.json
+    domain: people
+    capability: people.search.natural_language
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/discover
+    name: Describe people in plain English (Premium, no contact data)
+    summary: "Describe the people you want in plain English; each record has work history, education, skills, seniority and decision-maker flags, no contact data. A place cannot be filtered on (location is contact data). Beta."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-discovery
+    input: *person_discover_input
+    test_request:
+      body: {query: "Chief executives of software companies", limit: 1}
+    reserve: *rows_reserve
+    price: {value: '0.04', currency: USD, per: 1, unit: result, note: "Person Premium, no contact data: 1 credit per person returned; a refused query is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.people.enrich.base-contact
+    platform_account: person-base-contact
+    added: '2026-12-10'
+    example_response: examples/datalegion.people.enrich.base-contact.json
+    domain: people
+    capability: people.enrich
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/enrich
+    name: Enrich a person (Base with contact data)
+    summary: "The best-matching person record, Base fields with contact data: identity, current job and company, work history, education, skills and social profiles, plus emails, phones and location, without seniority, decision-maker flags or confidence levels."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-enrichment
+    input: *person_enrich_input
+    untestable: "A real answer is a person's record; the example is Data Legion's sandbox record cut to this product's fields."
+    price: {value: '0.05', currency: USD, per: 1, unit: call, note: "Person Base with contact data: 1 credit for a match; a 404 not_found is free."}
+    miss: {status: [404], means: "No person matches; free."}
+
+  - id: datalegion.people.search.base-contact
+    platform_account: person-base-contact
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    example_response: examples/datalegion.people.search.base-contact.json
+    domain: people
+    capability: people.search
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/search
+    name: Search people by filters or SQL (Base with contact data)
+    summary: "Find people by job title, employer, industry, location or skills; each record has Base fields with contact data: identity, current job and company, work history, education, skills and social profiles, plus emails, phones and location, without seniority, decision-maker flags or confidence levels."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-search
+    input: *person_search_input
+    test_request: *person_search_test
+    reserve: *rows_reserve
+    price: {value: '0.05', currency: USD, per: 1, unit: result, note: "Person Base with contact data: 1 credit per person returned; an empty page is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.people.search.natural_language.base-contact
+    platform_account: person-base-contact
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    example_response: examples/datalegion.people.search.natural_language.base-contact.json
+    domain: people
+    capability: people.search.natural_language
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/discover
+    name: Describe people in plain English (Base with contact data)
+    summary: "Describe the people you want in plain English; Data Legion turns it into a search. Each record has Base fields with contact data: identity, current job and company, work history, education, skills and social profiles, plus emails, phones and location, without seniority, decision-maker flags or confidence levels. Beta."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-discovery
+    input: *person_discover_input
+    test_request: *person_discover_test
+    reserve: *rows_reserve
+    price: {value: '0.05', currency: USD, per: 1, unit: result, note: "Person Base with contact data: 1 credit per person returned; a refused query is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.people.enrich.base
+    platform_account: person-base-no-contact
+    added: '2026-12-10'
+    example_response: examples/datalegion.people.enrich.base.json
+    domain: people
+    capability: people.enrich
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/enrich
+    name: Enrich a person (Base, no contact data)
+    summary: "The best-matching person record, Base fields only: identity, current job and company, work history, education, skills and social profiles, with no emails, phones, location or birth date."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-enrichment
+    input: *person_enrich_input
+    untestable: "A real answer is a person's record; the example is Data Legion's sandbox record cut to this product's fields."
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Person Base, no contact data: 1 credit for a match; a 404 not_found is free."}
+    miss: {status: [404], means: "No person matches; free."}
+
+  - id: datalegion.people.search.base
+    platform_account: person-base-no-contact
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    example_response: examples/datalegion.people.search.base.json
+    domain: people
+    capability: people.search
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/search
+    name: Search people by filters or SQL (Base, no contact data)
+    summary: "Find people by job title, employer, industry or skills (location is contact data, so a place filter is a free 400); each record has Base fields only: identity, current job and company, work history, education, skills and social profiles, with no emails, phones, location or birth date."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-search
+    input: *person_search_input
+    test_request: *person_search_test
+    reserve: *rows_reserve
+    price: {value: '0.01', currency: USD, per: 1, unit: result, note: "Person Base, no contact data: 1 credit per person returned; an empty page is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.people.search.natural_language.base
+    platform_account: person-base-no-contact
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    example_response: examples/datalegion.people.search.natural_language.base.json
+    domain: people
+    capability: people.search.natural_language
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/discover
+    name: Describe people in plain English (Base, no contact data)
+    summary: "Describe the people you want in plain English; each record has Base fields: identity, job, work history, education and skills, no contact data. A place cannot be filtered on (location is contact data). Beta."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-discovery
+    input: *person_discover_input
+    test_request:
+      body: {query: "Chief executives of software companies", limit: 1}
+    reserve: *rows_reserve
+    price: {value: '0.01', currency: USD, per: 1, unit: result, note: "Person Base, no contact data: 1 credit per person returned; a refused query is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.companies.enrich.base
+    platform_account: company-base
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    example_response: examples/datalegion.companies.enrich.base.json
+    domain: companies
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company/enrich
+    name: Enrich a company (Company Base)
+    summary: "The best-matching company with Base fields: name, domains, industry, size, type, founding year, office locations, tickers and social profiles, without headcount history, hiring, attrition or growth."
+    docs_url: https://www.datalegion.ai/docs/api-reference/company-enrichment
+    input: *company_enrich_input
+    test_request: *company_enrich_test
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Company Base: 1 credit for a match; a 404 not_found is free."}
+    miss: {status: [404], means: "No company matches; free."}
+
+  - id: datalegion.companies.search.base
+    platform_account: company-base
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    example_response: examples/datalegion.companies.search.base.json
+    domain: companies
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company/search
+    name: Search companies by filters or SQL (Company Base)
+    summary: "Find companies by industry, size, type, location or founding year; each record has Base fields: name, domains, industry, size, type, founding year, office locations, tickers and social profiles, without headcount history, hiring, attrition or growth."
+    docs_url: https://www.datalegion.ai/docs/api-reference/company-search
+    input: *company_search_input
+    test_request: *company_search_test
+    reserve: *rows_reserve
+    price: {value: '0.01', currency: USD, per: 1, unit: result, note: "Company Base: 1 credit per company returned; an empty page is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.companies.search.natural_language.base
+    platform_account: company-base
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    example_response: examples/datalegion.companies.search.natural_language.base.json
+    domain: companies
+    capability: companies.search.natural_language
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company/discover
+    name: Describe companies in plain English (Company Base)
+    summary: "Describe the companies you want in plain English; Data Legion turns it into a search. Each record has Base fields: name, domains, industry, size, type, founding year, office locations, tickers and social profiles, without headcount history, hiring, attrition or growth. Beta."
+    docs_url: https://www.datalegion.ai/docs/api-reference/company-discovery
+    input: *company_discover_input
+    test_request: *company_discover_test
+    reserve: *rows_reserve
+    price: {value: '0.01', currency: USD, per: 1, unit: result, note: "Company Base: 1 credit per company returned; a refused query is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.people.phone.find.mobile
+    platform_account: mobile
+    added: '2026-12-10'
+    example_response: examples/datalegion.people.phone.find.mobile.json
+    domain: contacts
+    capability: people.phone.find
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/mobile
+    name: Find a person's mobile number
+    summary: "A person's current mobile number and every other mobile held for them at moderate confidence or higher, with who they belong to (name, LinkedIn, job title, employer); a person without one is a free 404, never a namesake who has one."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-mobile
+    input: &lookup_input
+      bodyType: json
+      body:
+        social_url: {type: string, required: false, note: "LinkedIn profile URL", example: "https://www.linkedin.com/in/satyanadella"}
+        email: {type: string, required: false}
+        email_hash: {type: string, required: false, note: "SHA-256, SHA-1 or MD5 of the normalized email"}
+        phone: {type: string, required: false}
+        legion_id: {type: string, required: false}
+        full_name: {type: string, required: false}
+        first_name: {type: string, required: false}
+        last_name: {type: string, required: false}
+        company: {type: string, required: false, note: "company name, website or social URL"}
+        job_title: {type: string, required: false}
+        school: {type: string, required: false}
+        city: {type: string, required: false}
+        state: {type: string, required: false}
+        country: {type: string, required: false}
+        birth_date: {type: string, required: false, note: "YYYY-MM-DD, YYYY-MM or YYYY"}
+        min_confidence: {type: string, required: false, enum: [high, moderate, low], note: "how sure the match must be that this is the person asked for"}
+        titlecase: {type: boolean, required: false}
+      note: "Send one identifier (social_url, email, email_hash, phone or legion_id), or a name with a qualifier such as company, a place, school, job_title or birth_date. The person is the one person enrichment would return."
+    untestable: "A real answer is a person's private contact details; the example is Data Legion's documented example with reserved numbers and addresses."
+    price: {value: '0.05', currency: USD, per: 1, unit: call, note: "Person Mobile: 1 credit for a match with a mobile, however many it returns; no person, or no mobile at moderate confidence or higher, is a free 404."}
+    provenance: {source: vendor_email, source_url: 'https://www.datalegion.ai/docs/api-reference/person-mobile', checked: '2026-12-10', confidence: documented}
+    miss: {status: [404], means: "No person, or none with a mobile at moderate confidence or higher; free."}
+
+  - id: datalegion.people.email.find.work
+    platform_account: work-email
+    added: '2026-12-10'
+    example_response: examples/datalegion.people.email.find.work.json
+    domain: contacts
+    capability: people.email.find
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/work-email
+    name: Find a person's work email
+    summary: "A person's current work email at their current employer, and every current work address held for them, with confidence levels and who they belong to (name, LinkedIn, job title, employer); a person without one is a free 404."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-work-email
+    input: *lookup_input
+    untestable: "A real answer is a person's private contact details; the example is Data Legion's documented example with reserved numbers and addresses."
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Person Work Email: 1 credit for a match with a current work email, however many it returns; no person, or none with a current work email, is a free 404."}
+    provenance: {source: vendor_email, source_url: 'https://www.datalegion.ai/docs/api-reference/person-work-email', checked: '2026-12-10', confidence: documented}
+    miss: {status: [404], means: "No person, or none with a current work email; free."}
+
+  - id: datalegion.people.email.find.personal
+    platform_account: personal-email
+    added: '2026-12-10'
+    example_response: examples/datalegion.people.email.find.personal.json
+    domain: contacts
+    capability: people.email.find.personal
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/personal-email
+    name: Find a person's personal email
+    summary: "Every personal email address held for a person, ranked by confidence, and who they belong to (name, LinkedIn, job title, employer); a person without one is a free 404."
+    docs_url: https://www.datalegion.ai/docs/api-reference/person-personal-email
+    input: *lookup_input
+    untestable: "A real answer is a person's private contact details; the example is Data Legion's documented example with reserved numbers and addresses."
+    price: {value: '0.05', currency: USD, per: 1, unit: call, note: "Person Personal Email: 1 credit for a match with a personal email, however many it returns; no person, or none with a personal email, is a free 404."}
+    provenance: {source: vendor_email, source_url: 'https://www.datalegion.ai/docs/api-reference/person-personal-email', checked: '2026-12-10', confidence: documented}
+    miss: {status: [404], means: "No person, or none with a personal email; free."}
+
   - id: datalegion.people.identifiers.clean
     added: '2026-12-05'
+    verified: '2026-12-10'
     example_response: examples/datalegion.people.identifiers.clean.json
     domain: people
     capability: people.identifiers.clean
@@ -296,6 +646,7 @@ endpoints:
 
   - id: datalegion.people.identifiers.validate
     added: '2026-12-05'
+    verified: '2026-12-10'
     example_response: examples/datalegion.people.identifiers.validate.json
     domain: people
     capability: people.identifiers.validate

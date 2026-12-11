@@ -1,0 +1,66 @@
+{
+  "matches": [
+    {
+      "company": {
+        "legion_id": "sandbox_company_001",
+        "name": {
+          "cleaned": "sandbox corp"
+        },
+        "headline": {
+          "cleaned": "developer tools for the modern stack"
+        },
+        "description": {
+          "cleaned": "sandbox corp builds developer tools that help teams ship faster."
+        },
+        "domain": "sandboxcorp.example.com",
+        "industry": "software development",
+        "type": "public",
+        "size": "51-200",
+        "founded": 2018,
+        "linkedin_url": "https://linkedin.com/company/sandboxcorp",
+        "linkedin_id": "98765432",
+        "tickers": [
+          {}
+        ],
+        "domains": [
+          {
+            "domain": "sandboxcorp.example.com"
+          }
+        ],
+        "socials": [
+          {
+            "network": "linkedin",
+            "url": "https://linkedin.com/company/sandboxcorp",
+            "username": "sandboxcorp",
+            "id": "800000000"
+          },
+          {
+            "network": "x",
+            "url": "https://x.com/sandboxcorp",
+            "username": "sandboxcorp",
+            "id": "800000001"
+          }
+        ],
+        "locations": [
+          {
+            "street_address": "100 market st",
+            "address_line_2": "floor 2",
+            "city": "san francisco",
+            "state": "california",
+            "state_code": "US-CA",
+            "country": "united states",
+            "country_code": "US",
+            "continent": "north america",
+            "continent_code": "NA",
+            "postal_code": "94105",
+            "current": true,
+            "primary": true
+          }
+        ],
+        "build_version": "sandbox"
+      }
+    }
+  ],
+  "total": 3417,
+  "next_cursor": "7hLtdmTgxcQsiBJtC-8_nisdpAKMC5L4oZa8vjUCkM6NPR2gBzGxnHtEMHaN8_CHaFGY9eM_BCP4sk3jyYxcGPHq4OfLTIBk9gsanSjEdN1SDN_cduZqUNhRElBjbTtXK6ZUX86-1ROazMlKmEtTyF9CVfDbHuA-ExLozLo4wSK3Jq8k349UEnvE9iy-cq0iFaslabpCFUbN8E04QizaoXcvwfu6Y1ixSiSN3bEmoo0lS4K4HH5pQXZ0cV0Oh_ia7nFIu5JIE1Y0G7UWYKUeqJbfuryyRQDPO_HhdpeBwNJgEcoq6rYmg_bB13ag19VdeTw_6rHG-hRf8x04K17K10Q4bzuUAawKXLkOo7ERzPW-4xg97dd7fBv0qG4"
+}

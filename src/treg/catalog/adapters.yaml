@@ -51,15 +51,13 @@ adapters:
             body.enrichmentType.getPersonalEmails: false, body.enrichmentType.getPhoneNumbers: false}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {email: "data.profile.emails[0].email", verified: "data.profile.emails[0].status == 'valid'"}
-  datalegion.people.email.find:
-    # Person enrich asked for a work email: a match without one is filtered out unbilled.
+  datalegion.people.email.find.work:
+    # Work email lookup: a person without a current work email is a free 404.
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {linkedin_url: body.social_url, first_name: body.first_name, last_name: body.last_name,
          domain: body.company}
-    const: {body.required_fields: work_email}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {email: "matches[0].person.work_email", first_name: "matches[0].person.first_name",
-          last_name: "matches[0].person.last_name"}
+    out: {email: "coalesce(matches[0].person.work_email, matches[0].person.emails[0].address)"}
   millionphones.people.email.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.social_url}
@@ -293,6 +291,12 @@ adapters:
     in:  {linkedin_url: body.linkedin_url, email: body.work_email}
     out: {email: "emails[0]"}
     miss: "coalesce(emails, []) == []"
+  datalegion.people.email.find.personal:
+    # Personal email lookup: a person without one is a free 404.
+    accepts: [[linkedin_url], [email]]
+    in: {linkedin_url: body.social_url, email: body.email}
+    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
+    out: {email: "matches[0].person.emails[0].address"}
   contactout.people.contact.personal:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.profile}
@@ -520,14 +524,14 @@ adapters:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedin_profile_url}
     out: {phone: phone_numbers, line_type: line_type}
-  datalegion.people.phone.find:
-    # Person enrich asked for a mobile: a match without one is filtered out unbilled.
+  datalegion.people.phone.find.mobile:
+    # Mobile lookup: a person without a mobile at moderate confidence or higher is a free 404.
     accepts: [[linkedin_url], [email], [first_name, last_name, domain]]
     in: {linkedin_url: body.social_url, email: body.email, first_name: body.first_name,
          last_name: body.last_name, domain: body.company}
-    const: {body.required_fields: mobile_phone}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {phone: "matches[0].person.mobile_phone", line_type: "choose(matches[0].person.mobile_phone, 'mobile', null)"}
+    out: {phone: "coalesce(matches[0].person.mobile_phone, matches[0].person.phones[0].number)",
+          line_type: "choose(coalesce(matches[0].person.mobile_phone, matches[0].person.phones[0].number), 'mobile', null)"}
   descovo.people.phone.find:
     # Standard mode, phone only: the 3-credit row of the reveal's price table.
     accepts: [[linkedin_url]]
