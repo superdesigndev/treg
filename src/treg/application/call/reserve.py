@@ -713,6 +713,24 @@ def _note_fast_refusal(org_id: int) -> None:
         pass
 
 
+def _hold_micro(mk: MarketplaceCall) -> int:
+    """What this call's hold takes from the balance, margin applied."""
+    return ledger.with_margin(max(mk.estimate_micro, mk.worst_case_micro))
+
+
+def enforce_cost_ceiling(mk: MarketplaceCall) -> None:
+    """Refuse a call whose hold would exceed the caller's ceiling. Reads nothing but `mk`."""
+    charged = _hold_micro(mk)
+    if mk.max_cost_micro is not None and charged > mk.max_cost_micro:
+        raise ReservationFailed("route_max_cost", status_code=402, detail={
+            "error": "route_max_cost", "endpoint_id": mk.endpoint_id, "provider": mk.provider,
+            "max_cost_micro": mk.max_cost_micro, "estimated_cost_micro": charged,
+            "message": (f"{mk.endpoint_id} would reserve ~${ledger.usd(charged):g} and "
+                        f"the remaining X-Treg-Route-Max-Cost is ${mk.max_cost_micro / 1_000_000:g}; "
+                        "nothing was charged for this attempt. Ask for fewer rows/targets or raise the ceiling."),
+        })
+
+
 async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta = _NO_META,
                             call_ref: str | None = None, *, allow_holdless: bool = False,
                             allow_allowance: bool = False, mark_in_flight: bool = False,
@@ -750,18 +768,11 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         return
     mk.holdless, mk.holdless_tags = False, None
     held = max(mk.estimate_micro, mk.worst_case_micro)
-    charged = ledger.with_margin(held)
+    charged = _hold_micro(mk)
     mk.payer_org_id = caller.org_id
     mk.reserved_micro = max(0, charged)
     mk.reserved_at = time.monotonic()
-    if mk.max_cost_micro is not None and charged > mk.max_cost_micro:
-        raise ReservationFailed("route_max_cost", status_code=402, detail={
-            "error": "route_max_cost", "endpoint_id": mk.endpoint_id, "provider": mk.provider,
-            "max_cost_micro": mk.max_cost_micro, "estimated_cost_micro": charged,
-            "message": (f"{mk.endpoint_id} would reserve ~${ledger.usd(charged):g} and "
-                        f"the remaining X-Treg-Route-Max-Cost is ${mk.max_cost_micro / 1_000_000:g}; "
-                        "nothing was charged for this attempt. Ask for fewer rows/targets or raise the ceiling."),
-        })
+    enforce_cost_ceiling(mk)
     # Read before `reserve_in_transaction`: the insufficient-balance path rolls back, and a lazy
     # attribute load while constructing the refusal would otherwise escape the application session.
     auto_on = bool(caller.org.autotopup_enabled and caller.org.autotopup_consented_at)
