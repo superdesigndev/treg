@@ -13,6 +13,8 @@ from pathlib import Path
 import httpx
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlmodel import select
 
 from datetime import timedelta
@@ -20,11 +22,13 @@ from treg.domain.capacity import marks as capacity_marks
 from treg.domain.capacity import routes as R
 from treg import audit, ratestore
 from treg.application.call import overflow as O
+from treg.application.call import overflow_budget
 from treg.application.call import service as call_service
 from treg.config import get_settings
 from treg.infra import org_traffic
 from treg.infra import db as infra_db
 from treg.infra.db import session_maker
+from treg.domain.capacity.overflow_spend import add_in_transaction
 from treg.domain.capacity.policy import LatestState
 from treg.domain.capacity.routes_view import view as routes_view
 from treg.domain.capacity.marks import LOCK_NS, Lock
@@ -399,12 +403,111 @@ async def test_the_child_settles_while_the_budget_row_is_locked(clients: AsyncCl
     assert (spend.calls, spend.cost_micro) == (1, 2_500)
 
 
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_burst_on_a_locked_budget_row_gets_the_429_and_spares_the_pool(
+    clients: AsyncClient, overflow_on, monkeypatch,
+):
+    await _route(price_micro=3_000)
+    monkeypatch.setattr(O, "_trigger", lambda *_: "burst")
+    monkeypatch.setattr(call_service, "relay", _fake_relay(429, b'{"detail":"Too many requests"}'))
+    seen = []
+    monkeypatch.setattr(O, "_send", _orthogonal(
+        [(200, {"success": True, "data": VENDOR_BODY, "priceCents": 0.3})], seen))
+    async with session_maker() as db:
+        await add_in_transaction(db, "orthogonal", 0, 0, calls=0)
+        await db.commit()
+    waiting_peak = 0
+
+    async def watch():
+        nonlocal waiting_peak
+        while True:
+            async with session_maker() as db:
+                waiting = (await db.execute(text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND wait_event_type = 'Lock' AND query LIKE '%overflowspend%'"))).scalar_one()
+            waiting_peak = max(waiting_peak, waiting)
+            await asyncio.sleep(0.02)
+
+    async with _budget_row_locked():
+        watcher = asyncio.create_task(watch())
+        started = asyncio.get_running_loop().time()
+        try:
+            async with asyncio.timeout(10):
+                answers = await asyncio.gather(
+                    *(clients.get(f"/call/{EP}?aweme_id={i}") for i in range(20)))
+            took = asyncio.get_running_loop().time() - started
+        finally:
+            watcher.cancel()
+    assert {r.status_code for r in answers} == {429} and seen == []
+    assert took < 4, "no call queues for the row"
+    assert waiting_peak == 1, "one connection at a time waits for the row"
+    assert await _holds() == []
+    # the row is free again: the next call is served at once, nothing lingers
+    r = await clients.get(f"/call/{EP}?aweme_id=99")
+    assert r.status_code == 200 and r.headers["X-Treg-Served-Via"] == "overflow:orthogonal"
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 3_000)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_spent_budget_is_refused_without_waiting_for_the_row(clients: AsyncClient):
+    async with session_maker() as db:
+        await add_in_transaction(db, "orthogonal", 4_000, 0)
+        await db.commit()
+    async with _budget_row_locked():
+        async with asyncio.timeout(0.2):
+            assert await overflow_budget.take("orthogonal", 3_000, 0, 4_000) is None
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_cancelled_attempts_correction_lands_once_the_row_frees(clients: AsyncClient):
+    claim = await overflow_budget.take("orthogonal", 3_000, 0, 10_000)
+    async with _budget_row_locked():
+        closing = asyncio.create_task(overflow_budget.close(claim))
+        await asyncio.sleep(0.1)
+        closing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await closing
+    await asyncio.gather(*overflow_budget._writer().tasks)
+    await overflow_budget.close(claim)  # again: nothing more to return
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (0, 0)
+
+
+async def test_a_correction_that_cannot_be_written_waits_for_the_next(clients: AsyncClient, monkeypatch):
+    first = await overflow_budget.take("orthogonal", 3_000, 0, 10_000)
+    second = await overflow_budget.take("orthogonal", 4_000, 0, 10_000)
+    second.outbound, second.actual_micro = True, 1_000
+
+    def no_connection():
+        raise PoolTimeoutError("pool exhausted")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget, "session_maker", no_connection)
+        await overflow_budget.close(first)
+        assert await overflow_budget.take("orthogonal", 1, 0, 10_000) is None
+    [spend] = await _rows(OverflowSpend)
+    assert spend.cost_micro == 7_000, "unwritten, the estimate still counts against the cap"
+    await overflow_budget.close(second)
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 1_000)
+
+
+async def test_concurrent_claims_stay_within_the_budget(clients: AsyncClient, monkeypatch):
+    monkeypatch.setattr(overflow_budget, "TAKE_WAIT_S", 5)
+    claims = await asyncio.gather(*(overflow_budget.take("orthogonal", 3_000, 0, 10_000)
+                                    for _ in range(12)))
+    assert sum(claim is not None for claim in claims) == 3
+    await asyncio.gather(*(overflow_budget.close(claim) for claim in claims if claim))
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (0, 0)
+
+
 async def test_budget_crossing_skips_overflow(clients: AsyncClient, overflow_on, monkeypatch):
     await _route(price_micro=3_000)
     monkeypatch.setenv("TREG_OVERFLOW_DAILY_BUDGET_USD", "0.004")
     get_settings.cache_clear()
     async with session_maker() as db:
-        from treg.domain.capacity.overflow_spend import add_in_transaction
         await add_in_transaction(db, "orthogonal", 2_000, 0)
         await db.commit()
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b"out"))

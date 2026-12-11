@@ -420,6 +420,15 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   estimate: deliberately conservative, since it reduces later service instead of allowing excess
   prepaid spend. Both writes (`application/call/overflow_budget.py`) are short transactions of their
   own, never part of the child's settle.
+- **The budget row is shared by every team**, so a burst must not queue for it. Each process writes
+  it one transaction at a time, which bounds the connections waiting for it to one per process;
+  other attempts wait their turn without a connection. A claim waits at most `TAKE_WAIT_S` for the
+  turn and `TAKE_LOCK_WAIT_MS` for the row, then gives up: the caller gets the provider's own answer
+  (or, on a skip-direct call, the capacity 503). A spent budget is refused by a plain read, with no
+  lock. Corrections that end together share one write, held back from the answer for at most
+  `CORRECTION_WAIT_S`; one that fails waits in memory for the next, and a process that exits first
+  leaves the estimate in place. Nothing carries over between calls, so claims succeed again as soon
+  as the row is free.
 - **Caller ceiling.** `MarketplaceCall.max_cost_micro` (a direct caller's ceiling or a routed
   child's remainder) is checked against the aggregator's estimate before the budget claim, so a
   call that cannot be served never writes the shared budget row. A refusal leaves no claim and no

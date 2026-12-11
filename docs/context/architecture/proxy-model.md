@@ -877,7 +877,8 @@ absorb, or treg's own rate window refusing it before it was sent, forced trigger
 runs a child cycle after the primary's settle released its hold:
 
 1. Pick a route from `domain.capacity.routes_view`, skipping an aggregator marked unhealthy or
-   without a key; claim the estimate from the day's `OverflowSpend` budget on a short session.
+   without a key; claim the estimate from the day's `OverflowSpend` budget on a short session, or give up
+   soon if that shared row is busy ([capacity](../ops/capacity.md)).
 2. **Child hold**, own id `{call_ref}:overflow`, through the ordinary `_platform_reserve`. Never the
    parent's id: release-by-id is a conditional claim, and `_finish_cancelled_call` releases both ids
    exactly once.

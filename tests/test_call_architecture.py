@@ -93,7 +93,7 @@ _DATAPLANE_DERIVED_WRITES = {
     # each in a short transaction of its own.
     "overflow_budget": (
         (overflow_budget.take, "overflow_spend_ledger.reserve_in_transaction"),
-        (overflow_budget.close, "overflow_spend_ledger.add_in_transaction"),
+        (overflow_budget._write_corrections, "overflow_spend_ledger.add_in_transaction"),
     ),
     "async_result_ownership": (
         (service._execute_call, "async_task_app.observe_owned_poll"),
@@ -457,7 +457,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_close_all", "archive.note_org_uses_in_transaction"),
     ("application/call/overflow.py", "_maybe_overflow_attempt", "capacity_marks.strike"),
     ("application/call/overflow_budget.py", "take", "overflow_spend_ledger.reserve_in_transaction"),
-    ("application/call/overflow_budget.py", "close", "overflow_spend_ledger.add_in_transaction"),
+    ("application/call/overflow_budget.py", "_write_corrections", "overflow_spend_ledger.add_in_transaction"),
     ("application/call/service.py", "_execute_call",
      "async_task_app.observe_owned_poll"),
     ("application/call/service.py", "_execute_call",
