@@ -113,6 +113,14 @@ def asn_of(headers: Mapping[str, str]) -> str:
     return value if _ASN.fullmatch(value) else ""
 
 
+# What the main service sets on a sponsored forward, and the sponsored service trusts only with the
+# secret (routers/sponsored.py): never a caller's to send.
+SPONSORED_FORWARD_HEADER = "X-Treg-Sponsored-Forward"
+FORWARDED_IP_HEADER = "X-Treg-Client-Ip"
+FORWARDED_ASN_HEADER = "X-Treg-Client-Asn"
+FORWARD_HEADERS = (SPONSORED_FORWARD_HEADER, FORWARDED_IP_HEADER, FORWARDED_ASN_HEADER)
+
+
 def forwarding_headers(ip: str, asn: str = "") -> dict[str, str]:
     """Headers that make an in-process relay (MCP -> API) resolve to `ip` and `asn` under the same
     rules."""
@@ -129,9 +137,12 @@ def forwarding_headers(ip: str, asn: str = "") -> dict[str, str]:
 
 
 def pin_forwarding(headers: MutableMapping[str, str], ip: str, asn: str = "") -> None:
-    """Make an in-process relay's `headers` resolve to `ip` and `asn`, or to the peer when `ip` is
-    no address, whatever address headers (any casing) they already carry."""
-    names = {"x-forwarded-for", get_settings().client_ip_header.strip().lower()} - {""}
+    """Make an in-process relay's `headers` resolve to `ip` and `asn`, or to the peer and no ASN
+    when they are unknown, whatever address, ASN or sponsored-forward headers (any casing) they
+    already carry."""
+    settings = get_settings()
+    names = {"x-forwarded-for", settings.client_ip_header.strip().lower(),
+             settings.client_asn_header.strip().lower(), *(name.lower() for name in FORWARD_HEADERS)} - {""}
     for key in [k for k in headers if k.lower() in names]:
         headers.pop(key, None)
     headers.update(forwarding_headers(ip, asn))

@@ -21,14 +21,15 @@ from fastapi import HTTPException, Request
 from .. import policy
 from ..application.call.sponsored import read_sponsored_call
 from ..application.call.types import CallerSnapshot, SponsoredCall
+from ..client_ip import FORWARDED_ASN_HEADER, FORWARDED_IP_HEADER, SPONSORED_FORWARD_HEADER
 from ..config import get_settings
 from ..domain.identity.access import require_member
 from ..infra.db import session_maker
 from .call import run_sponsored_call
 
-FORWARD_HEADER = "X-Treg-Sponsored-Forward"
-CLIENT_IP_HEADER = "X-Treg-Client-Ip"
-CLIENT_ASN_HEADER = "X-Treg-Client-Asn"
+FORWARD_HEADER = SPONSORED_FORWARD_HEADER
+CLIENT_IP_HEADER = FORWARDED_IP_HEADER
+CLIENT_ASN_HEADER = FORWARDED_ASN_HEADER
 NOT_FORWARDED = "this service answers only requests the main service forwards"
 _ASN = re.compile(r"[0-9]{1,10}")
 

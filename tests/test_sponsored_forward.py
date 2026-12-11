@@ -332,6 +332,29 @@ async def test_mcp_call_takes_the_variant_through_the_same_forward(clients, spon
     await _no_call_record()
 
 
+FORGED = {"X-Forwarded-For": "6.6.6.6", "fly-client-ip": "6.6.6.6", EDGE_ASN: "66666",
+          CLIENT_IP_HEADER: "6.6.6.6", CLIENT_ASN_HEADER: "66666", FORWARD_HEADER: "forged"}
+
+
+@pytest.mark.parametrize("spell", [str, str.lower, str.upper])
+@pytest.mark.parametrize(("caller", "expected"), [
+    ({"X-Forwarded-For": "203.0.113.51", "fly-client-ip": "203.0.113.51", EDGE_ASN: "64502"},
+     ("203.0.113.51", "64502")),
+    ({"X-Forwarded-For": "203.0.113.51", "fly-client-ip": "203.0.113.51"}, ("203.0.113.51", "")),
+])
+async def test_mcp_call_cannot_choose_the_address_or_asn_the_sponsor_sees(
+        clients, sponsored_service, platform_on, sponsor, monkeypatch, spell, caller, expected):
+    """`headers` is the model's to fill; the address and ASN every sponsored-call rule keys on are
+    the MCP request's own, or unknown."""
+    monkeypatch.setenv("TREG_CLIENT_IP_HEADER", "fly-client-ip")
+    get_settings.cache_clear()
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY,
+                                    "headers": {spell(k): v for k, v in FORGED.items()}}, headers=caller)
+    assert out["status"] == 200, out
+    [ctx] = sponsor["asked"]
+    assert (ctx.client_ip, ctx.client_asn) == expected
+
+
 async def test_mcp_call_refuses_an_unknown_variant_with_the_http_message(clients, target):
     out = await _mcp_call(clients, {"endpoint_id": f"{EP}:fast", "params": QUERY})
     r = await clients.get(f"/call/{EP}:fast")
