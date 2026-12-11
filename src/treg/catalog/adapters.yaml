@@ -3262,6 +3262,7 @@ adapters:
   quickenrich.people.search.domain:
     accepts: [[title, company_domain], [company_domain]]
     in: {company_domain: queryParams.company_url, title: queryParams.title}
+    in_expr: {queryParams.title: "csv(title)"}
     # Fixed 20-row pages: title costs up to 20 credits; no title costs one credit per page.
     cost_units: "choose(title, 20, 1)"
     out: {people: data, count: "len(data)"}
@@ -3450,7 +3451,7 @@ adapters:
   harvestapi.linkedin.leads.search:
     accepts: [[title]]
     in: {title: queryParams.currentJobTitles}
-    in_expr: {queryParams.locations: "coalesce(location, country_name(country_code(country)))", queryParams.search: "csv(keywords)"}
+    in_expr: {queryParams.currentJobTitles: "csv(title)", queryParams.locations: "coalesce(location, country_name(country_code(country)))", queryParams.search: "csv(keywords)"}
     out: {people: elements, count: pagination.totalElements}
     miss: "coalesce(elements, []) == []"
     row: {name: "join(firstName, lastName)", title: "currentPositions[0].title", company: "currentPositions[0].companyName", location: location.linkedinText, profile_url: linkedinUrl, summary: summary}
@@ -4661,7 +4662,7 @@ adapters:
     # country takes ISO alpha-2 codes. city holds city keywords only, comma-separated (OR): a
     # location in one part goes there; one in several parts ("London, United Kingdom", "Oregon,
     # United States") has no faithful field, so it is reported ignored rather than cut to a city.
-    in_expr: {queryParams.limit: limit, queryParams.country: "upper(country_code(country))",
+    in_expr: {queryParams.title: "csv(title)", queryParams.limit: limit, queryParams.country: "upper(country_code(country))",
               queryParams.city: "one_place(location)"}
     out: {people: data, count: meta.total, next_cursor: meta.nextCursor}
     paging: {cursor: queryParams.cursor}

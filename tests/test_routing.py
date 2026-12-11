@@ -415,6 +415,7 @@ def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
     ({"company_domain": "stripe.com", "title": "Head of Tax", "country": "ie"}, "Head of Tax at stripe.com in Ireland"),
     ({"title": "CTO", "location": "Cambridge", "country": "us"}, "CTO in Cambridge, United States"),
     ({"company_domain": ["stripe.com"], "title": "CTO"}, "CTO"),
+    ({"company_domain": "stripe.com", "title": ["CTO", "CIO"]}, "CTO or CIO at stripe.com"),
 ])
 def test_the_people_search_stand_in_says_who_at_which_company_where(sent, text):
     """The stand-in `q` is a sentence a profile search reads: who, at the company, in the place."""
