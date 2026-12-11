@@ -1355,8 +1355,9 @@ adapters:
     const: {body.reveal: [emails]}
     test_identity: {first_name: Jane, last_name: Doe, domain: lusha.com}
     out: {full_name: "results[0].fullName", first_name: "results[0].firstName", last_name: "results[0].lastName",
-          title: "results[0].jobTitle", company: "results[0].company.name", linkedin_url: "results[0].socialLinks.linkedin",
-          location: "results[0].location.raw"}
+          title: "results[0].jobTitle.title", company: "results[0].company.name",
+          company_domain: "host(results[0].company.domain)", linkedin_url: "results[0].socialLinks.linkedin",
+          location: "place(results[0].location.city, results[0].location.state, results[0].location.country)"}
   # ---- companies.enrich (batch 5, 2026-08-28) --------------------------------------------------
   getleadsio.companies.enrich:
     accepts: [[domain], [name]]
