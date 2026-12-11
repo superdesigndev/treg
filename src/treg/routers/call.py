@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -19,6 +20,7 @@ from .. import hints
 from ..application import agent_payments, daily_free
 from ..application.call import call_errors
 from ..application.call import reserve as call_reserve
+from ..application.call import sponsored as sponsored_call
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
 from ..application.call.access import MAX_ACCESS_ENDPOINTS
 from ..application.call.access import catalog_endpoints_access as get_catalog_endpoints_access
@@ -634,7 +636,8 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
     `caller` and `sponsored` (`application.call.sponsored.read_sponsored_call`) and may keep both a
     minute, and it alone knows the caller's address. No exit writes a call record, so the refusal
     fallback stands down. Of the team's flow control only an operator's pause applies; its
-    concurrency and rate limits and the review invitation do not."""
+    concurrency and rate limits and the review invitation do not. The call is stopped at
+    `sponsored.deadline_s`, a 504, so it never outlasts the forward that brought it."""
     org_traffic.identify(request.scope, caller.org_id, enter=True, api_key_id=caller.api_key_id)
     request.state.call_audited = True
     raw_path = request.scope.get("raw_path")
@@ -659,12 +662,14 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
     except CallFailure as exc:
         raise _translate_call_failure(exc) from exc
     request.state.call_ref = context.call_ref
+    deadline = asyncio.timeout(sponsored_call.deadline_s())
     try:
         # The pause alone, from the shared store's cached snapshot: it is the operator's switch for
         # a team whoever pays. The team's concurrency and rate limits are left to the extension,
         # which counts sponsored calls in its own store (`sponsor_admission`).
         await org_flow_control.check(caller.org_id, context.call_ref)
-        upstream = await execute_call(context, request.app.state.http)
+        async with deadline:
+            upstream = await execute_call(context, request.app.state.http)
         response = _http_upstream_response(upstream)
         for name in (*_INVITATION_HEADERS, "X-Treg-Routed-Tool"):
             del response.headers[name]
@@ -675,6 +680,14 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
                          failure=exc, answered=False)
         raise HTTPException(status_code=exc.status_code, detail=exc.detail,
                             headers={"Retry-After": str(exc.retry_after_s)}) from exc
+    except TimeoutError as exc:
+        if not deadline.expired():
+            raise
+        failure = sponsored_call.past_deadline(context.endpoint_id)
+        call_errors.emit(failure.status_code, org_id=caller.org_id, call_ref=context.call_ref, road="catalog",
+                         endpoint_id=context.endpoint_id, provider=context.provider,
+                         refused_by=None, failure=failure, answered=False)
+        raise _translate_call_failure(failure) from exc
     except CallFailure as exc:
         if not context.audited:
             call_errors.emit(exc.status_code, org_id=caller.org_id, call_ref=context.call_ref,

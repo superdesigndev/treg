@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -19,7 +20,7 @@ from sqlmodel import select
 
 from treg import archive, audit, crypto, mcp, policy
 from treg.api import app as registry_app
-from treg.application.call import keyslots, service as call_service
+from treg.application.call import keyslots, service as call_service, sponsored as sponsored_call
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import PRIMARY_SLOT, get_settings
 from treg.infra.db import _engines, session_maker
@@ -265,6 +266,51 @@ async def test_a_cancelled_call_finishes_failed(clients, free, platform_on, spon
         await call
     await asyncio.wait_for(sponsor["done"].wait(), 5)
     assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.FAILED]
+
+
+async def test_a_call_past_its_deadline_is_stopped_with_a_504_and_finishes_failed_once(
+        clients, free, platform_on, sponsor, monkeypatch):
+    """A re-send on the upstream's `retry-after`, or an upstream that keeps the call open, cannot
+    run past the deadline the main service's forward outlasts: the caller is never told to pay for
+    a call that is still running."""
+    sent = []
+
+    async def hang(*args, **kwargs):
+        sent.append(1)
+        await asyncio.Event().wait()
+    monkeypatch.setattr(call_service, "relay", hang)
+    monkeypatch.setattr(sponsored_call, "deadline_s", lambda: 0.3, raising=False)
+    r = await asyncio.wait_for(free.get(f"/call/{EP}", params=QUERY), 2)
+    assert r.status_code == 504, r.text
+    assert r.json()["detail"]["error"] == r.headers["X-Treg-Error-Code"] == "sponsored_timeout"
+    assert ":free" not in r.text and "price" not in r.text
+    assert r.headers["Retry-After"] == "5" and SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    assert sent == [1]
+    await asyncio.sleep(0.1)
+    assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.FAILED]
+    await _nothing_recorded(await _org_id(clients))
+
+
+async def test_a_call_cancelled_after_its_settle_still_finishes_failed(sponsor):
+    """The settle found a charge, but no caller gets the answer: nothing is counted."""
+    grant = policy.SponsorGrant(handle="taken")
+
+    def context():
+        return SimpleNamespace(sponsorship=("ask", grant),
+                               marketplace=SimpleNamespace(sponsored_charge_micro=EP_MICRO))
+
+    async def cut_short():
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await sponsored_call.finish(context())
+    task = asyncio.create_task(cut_short())
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await sponsored_call.finish(context())
+    assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.FAILED, policy.SponsorOutcome.SERVED]
 
 
 # ---- refusals --------------------------------------------------------------------------------------

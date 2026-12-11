@@ -10,14 +10,21 @@ from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
 from .. import call_variant, client_ip, policy
+from ..application.call import sponsored as sponsored_call
 from ..config import get_settings
 from .sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER
 
 PREFIX = "/call/"
 _PREFIX_BYTES = PREFIX.encode()
-_ANSWER_MARGIN_S = 15.0
+# Past the sponsored call's own deadline: its caller read, the grant's finish and the transfer.
+_ANSWER_MARGIN_S = 10.0
 _CONNECT_S = 3.0
 _POOL_S = 2.0
+RETRY_AFTER_S = 5
+# The request never reached the sponsored service, so nothing ran.
+_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+INTERRUPTED = ("The sponsored service stopped answering after the call reached it, so the call may still "
+               f"have run. Try again in {RETRY_AFTER_S} s.")
 _HOP_BY_HOP = frozenset({b"connection", b"keep-alive", b"proxy-connection", b"proxy-authenticate",
                          b"proxy-authorization", b"te", b"trailer", b"transfer-encoding", b"upgrade"})
 _NOT_SENT_ON = _HOP_BY_HOP | {b"host", FORWARD_HEADER.lower().encode(),
@@ -36,7 +43,7 @@ def client() -> httpx.AsyncClient:
     s = get_settings()
     return httpx.AsyncClient(
         trust_env=False,
-        timeout=httpx.Timeout(s.call_timeout_s + _ANSWER_MARGIN_S, connect=_CONNECT_S, pool=_POOL_S),
+        timeout=httpx.Timeout(sponsored_call.deadline_s() + _ANSWER_MARGIN_S, connect=_CONNECT_S, pool=_POOL_S),
         limits=httpx.Limits(max_keepalive_connections=s.upstream_max_keepalive_connections,
                             max_connections=s.upstream_max_connections),
     )
@@ -90,8 +97,13 @@ async def _forward(scope, receive, send, url: str, endpoint_id: str) -> None:
         return
     except httpx.HTTPError as exc:
         _log.warning("event=sponsored_forward_failed endpoint_id=%s error=%s", endpoint_id, type(exc).__name__)
-        return await _refuse(scope, receive, send, 503, "sponsored_unavailable",
-                             policy.SPONSOR_UNAVAILABLE.message, endpoint_id)
+        # Paying for the call instead is offered only when nothing ran; once sent, the sponsored
+        # call may still be running and counted, and paying for it too would pay twice.
+        if isinstance(exc, _NOT_SENT):
+            return await _refuse(scope, receive, send, 503, "sponsored_unavailable",
+                                 policy.SPONSOR_UNAVAILABLE.message, endpoint_id, retry_after_s=RETRY_AFTER_S)
+        return await _refuse(scope, receive, send, 503, "sponsored_interrupted", INTERRUPTED, endpoint_id,
+                             retry_after_s=RETRY_AFTER_S)
     try:
         if call_ref := answer.headers.get("x-treg-call-id"):
             scope.setdefault("state", {})["call_ref"] = call_ref
@@ -116,7 +128,11 @@ async def _body(receive):
             return
 
 
-async def _refuse(scope, receive, send, status: int, kind: str, message: str, endpoint_id: str) -> None:
+async def _refuse(scope, receive, send, status: int, kind: str, message: str, endpoint_id: str, *,
+                  retry_after_s: int | None = None) -> None:
+    headers = {"X-Treg-Error": "1", "X-Treg-Error-Code": kind}
+    if retry_after_s is not None:
+        headers["Retry-After"] = str(retry_after_s)
     response = JSONResponse({"detail": {"error": kind, "endpoint_id": endpoint_id, "message": message}},
-                            status_code=status, headers={"X-Treg-Error": "1", "X-Treg-Error-Code": kind})
+                            status_code=status, headers=headers)
     await response(scope, receive, send)

@@ -205,9 +205,16 @@ differences, and the paid path is untouched:
   message and `Retry-After` (`sponsored_refused`, or `sponsored_unavailable` for a 503). A grant runs
   the call holdless on treg's key: no hold, no spend cap, no `CallRecord`, no idempotency record,
   archive off. The response reports a cost of 0. The settle still decides what a paid call would have
-  been charged, and `sponsor_finish` gets `served` when that is above 0, else `failed`; it runs in
-  `execute_call`'s `finally`, so success, an upstream error, a timeout, an exception and cancellation
-  all finish the grant once.
+  been charged, and `sponsor_finish` gets `served` when that is above 0 and the call was not
+  cancelled (no caller gets a cancelled call's answer), else `failed`; it runs in `execute_call`'s
+  `finally`, so success, an upstream error, a timeout, an exception and cancellation all finish the
+  grant once.
+- A deadline (`sponsored.deadline_s`, `TREG_CALL_TIMEOUT_S` plus 5 s) bounds the call from before its
+  admission to its answer. An upstream that keeps the call open, or a re-send on its `retry-after`,
+  would otherwise outlast the forward that brought it. On the deadline the call is cancelled, the
+  grant finishes `failed`, and the answer is the 504 `sponsored_timeout` with `Retry-After: 5`.
+  Nothing else can stretch a call: it uses one of treg's accounts, picked before the relay, and never
+  fails over to another.
 - The call id is `sf1_` and 32 hex digits (`ids.new_sponsored_call_id`). Nothing is kept under it, so
   `/reviews`, `/marks` and the MCP `review` and `mark` tools refuse an `sf1_` id with a 400 that says
   so, before any database read. `/feedback` accepts one in `call_ids` and keeps it unverified, without
@@ -268,9 +275,13 @@ with no colon or `%3` takes the paid path with no other work.
   three forward headers past the relay.
 - **The answer** is streamed back as sent: status, headers (less hop-by-hop, `date` and `server`)
   and the raw body bytes, so `X-Treg-Call-Id`, `X-Treg-Cost-Micro`, `X-Treg-Error*` and
-  `Retry-After` reach the caller unchanged. Each process has one forward client; it waits
-  `TREG_CALL_TIMEOUT_S` plus 15 s for an answer and 3 s to connect. A service that cannot be reached
-  or does not answer in time is the 503 `sponsored_unavailable` (the `SPONSOR_UNAVAILABLE` message).
+  `Retry-After` reach the caller unchanged. Each process has one forward client. It waits 3 s to
+  connect and, for an answer, 10 s past the sponsored call's deadline, so a sponsored call always
+  answers first. A failed forward carries `Retry-After: 5`, and what it suggests depends on whether
+  the call may have run. When the service could not be reached (no connection, or none free in 2 s),
+  nothing ran: the 503 `sponsored_unavailable` with the `SPONSOR_UNAVAILABLE` message, which offers
+  the paid call. When the forward was sent, then timed out or broke, the call may still be running and
+  counted: the 503 `sponsored_interrupted` says to try again shortly, never to pay for it.
   None of the main service's own refusals here writes a record or carries a call id.
 - **MCP.** The `/mcp/` `call` tool splits the variant off `endpoint_id` before the catalog lookup and
   method inference (an unknown one gets the same message), and calls `/call/<id>:free` in process, so

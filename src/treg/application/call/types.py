@@ -133,6 +133,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     # decide (503).
     "sponsored_refused": ("caller", "treg_policy"),
     "sponsored_unavailable": ("treg", "treg_capacity"),
+    # It ran past `sponsored.deadline_s` and was stopped (an upstream that kept it open).
+    "sponsored_timeout": ("upstream", "timeout"),
     "opted_out": ("caller", "treg_policy"),
     "suppression_unavailable": ("treg", "treg_capacity"),
     "suppression_body_too_large": ("caller", "caller_input"),

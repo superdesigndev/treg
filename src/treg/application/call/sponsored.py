@@ -3,14 +3,36 @@ extension's sponsor points (`policy.on_sponsor`), on treg's own key, with no mon
 recorded but its call event (docs/context/architecture/policy-extensions.md, "Sponsored calls")."""
 from __future__ import annotations
 
+import asyncio
+
 from ... import policy
+from ...config import get_settings
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
 from .admission import _read_team_facts
 from .resolve import END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for
-from .types import AuthorizationFailed, CallContext, CallerSnapshot, ResolutionFailed, SponsoredCall
+from .types import (AuthorizationFailed, CallContext, CallerSnapshot, GatewayFailed, ResolutionFailed,
+                    SponsoredCall)
 
 _WITHOUT_FREE = "Call it without :free to pay its normal price."
+DEADLINE_MARGIN_S = 5
+RETRY_AFTER_S = 5
+
+
+def deadline_s() -> float:
+    """The longest one sponsored call runs, from before its admission to its answer: the upstream's
+    own timeout and a few seconds for treg's work around it. Without it a `retry-after` re-send or a
+    body that keeps arriving could outlast the main service's forward, which waits longer than
+    this (`routers.sponsored_forward`)."""
+    return get_settings().call_timeout_s + DEADLINE_MARGIN_S
+
+
+def past_deadline(endpoint_id: str | None) -> GatewayFailed:
+    """A call `deadline_s` stopped; its grant was finished `failed`."""
+    return GatewayFailed("sponsored_timeout", status_code=504, retry_after_s=RETRY_AFTER_S, detail={
+        "error": "sponsored_timeout", "endpoint_id": endpoint_id,
+        "message": (f"The sponsored call did not finish within {deadline_s():g} s and was stopped, so it "
+                    f"does not count as one. Try again in {RETRY_AFTER_S} s.")})
 
 
 async def read_sponsored_call(caller: CallerSnapshot) -> SponsoredCall:
@@ -76,11 +98,14 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
 
 async def finish(context: CallContext) -> None:
     """Hand the grant back once: `SERVED` when the settle found a charge a paid call would have
-    paid, else `FAILED`."""
+    paid, else `FAILED`. A call cancelled before it returned (its deadline, a shutdown) is `FAILED`
+    whatever the settle found: no caller gets its answer."""
     sponsorship, context.sponsorship = context.sponsorship, None
     if sponsorship is None:
         return
     mk = context.marketplace
-    served = mk is not None and (mk.sponsored_charge_micro or 0) > 0
+    task = asyncio.current_task()
+    served = (mk is not None and (mk.sponsored_charge_micro or 0) > 0
+              and not (task is not None and task.cancelling()))
     await policy.registry.sponsor_finish(
         *sponsorship, policy.SponsorOutcome.SERVED if served else policy.SponsorOutcome.FAILED)

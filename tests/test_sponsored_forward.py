@@ -19,6 +19,8 @@ from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import Settings, get_settings
 from treg.infra.db import session_maker
 from treg.models import CallRecord
+from treg.application.call import sponsored as sponsored_call
+from treg.routers import sponsored_forward
 from treg.routers.sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER
 
 from test_sponsored_call import (  # noqa: F401 - fixture reuse
@@ -192,8 +194,10 @@ async def test_without_a_forward_url_the_deployment_offers_no_sponsored_calls(cl
 
 
 @pytest.mark.parametrize("failure", [httpx.ConnectError("refused"), httpx.ConnectTimeout("slow"),
-                                     httpx.ReadTimeout("slow"), httpx.RemoteProtocolError("closed")])
-async def test_a_sponsored_service_that_cannot_answer_is_a_503(clients, forwarding, monkeypatch, failure):
+                                     httpx.PoolTimeout("busy")])
+async def test_a_sponsored_service_that_cannot_be_reached_is_a_503_that_offers_the_paid_call(
+        clients, forwarding, monkeypatch, failure):
+    """Nothing reached it, so nothing ran: paying for the call instead is safe."""
     def fail(request: httpx.Request) -> httpx.Response:
         raise failure
     _forward_to(monkeypatch, httpx.MockTransport(fail))
@@ -201,13 +205,43 @@ async def test_a_sponsored_service_that_cannot_answer_is_a_503(clients, forwardi
     assert r.status_code == 503, r.text
     assert r.json()["detail"] == {"error": "sponsored_unavailable", "endpoint_id": EP, "message": UNAVAILABLE}
     assert (r.headers["X-Treg-Error"], r.headers["X-Treg-Error-Code"]) == ("1", "sponsored_unavailable")
+    assert r.headers["Retry-After"] == "5"
     await _no_call_record()
 
 
-def test_the_forward_client_waits_past_the_longest_call_but_not_for_a_connection():
-    from treg.routers import sponsored_forward
-    timeout = sponsored_forward.client().timeout
-    assert timeout.read > get_settings().call_timeout_s and timeout.connect <= 5 and timeout.pool <= 5
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout("slow"), httpx.RemoteProtocolError("closed"),
+                                     httpx.ReadError("reset"), httpx.WriteError("reset"),
+                                     httpx.WriteTimeout("slow")])
+async def test_a_forward_that_fails_once_sent_is_a_503_that_never_offers_the_paid_call(
+        clients, forwarding, monkeypatch, failure):
+    """The sponsored call may still be running, and counted: paying for it again would pay twice."""
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise failure
+    _forward_to(monkeypatch, httpx.MockTransport(fail))
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 503, r.text
+    detail = r.json()["detail"]
+    assert (detail["error"], detail["endpoint_id"]) == ("sponsored_interrupted", EP)
+    assert ":free" not in detail["message"] and "price" not in detail["message"]
+    assert "may still" in detail["message"]
+    assert (r.headers["X-Treg-Error"], r.headers["X-Treg-Error-Code"]) == ("1", "sponsored_interrupted")
+    assert r.headers["Retry-After"] == "5"
+    await _no_call_record()
+
+
+@pytest.mark.parametrize("call_timeout_s", ["30", "180"])
+def test_the_forward_outlasts_the_sponsored_calls_deadline(monkeypatch, call_timeout_s):
+    """Both come from TREG_CALL_TIMEOUT_S, so the sponsored service always answers first, with room
+    for its caller read and the grant's finish."""
+    monkeypatch.setenv("TREG_CALL_TIMEOUT_S", call_timeout_s)
+    get_settings.cache_clear()
+    try:
+        timeout = sponsored_forward.client().timeout
+        deadline = sponsored_call.deadline_s()
+    finally:
+        get_settings.cache_clear()
+    assert int(call_timeout_s) < deadline and deadline + 5 <= timeout.read
+    assert timeout.connect <= 5 and timeout.pool <= 5
 
 
 def test_a_forward_url_needs_the_forward_secret():
