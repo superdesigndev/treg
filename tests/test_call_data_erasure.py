@@ -293,6 +293,46 @@ async def test_child_calls_come_with_their_parent(clients, serve, monkeypatch):
     assert (await _row(f"{parent}:r1")).archive_key_hash is None
 
 
+async def test_find_then_erase_a_child_also_clears_its_parents_replay(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent = await _call(clients, monkeypatch, "7", headers={"Idempotency-Key": "k2"})
+    child = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == child))).scalar_one()
+        row.call_ref = f"{parent}:r0"
+        row.path = "https://upstream.example/v1/people/person%40example.com"
+        await s.commit()
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"])
+    assert found["call_refs"] == [f"{parent}:r0"]
+    plan = await call_data_erasure.dry_run(org_id, found["call_refs"])
+    assert plan.parent_call_refs == [parent] and plan.replays == 1
+    await _erase(org_id, found["call_refs"])
+    gone = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "k2"})
+    assert gone.status_code == 410
+
+
+async def test_a_row_without_a_call_ref_is_refused_and_no_other_row_changes(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    first = await _call(clients, monkeypatch, "7")
+    second = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        rows = (await s.execute(select(CallRecord).where(
+            CallRecord.call_ref.in_([first, second])))).scalars().all()
+        for row in rows:
+            row.call_ref = ""
+            row.error_request = "argv"
+        await s.commit()
+        first_id = min(r.id for r in rows)
+    plan = await call_data_erasure.dry_run(org_id, [str(first_id)])
+    assert plan.errors and "has no call ref" in plan.errors[0]
+    result = await call_data_erasure.execute(org_id, [str(first_id)], plan.fingerprint)
+    assert result.errors
+    async with session_maker() as s:
+        kept = (await s.execute(select(CallRecord.error_request).where(
+            CallRecord.org_id == org_id, CallRecord.call_ref == ""))).scalars().all()
+    assert kept == ["argv", "argv"]
+
+
 async def test_find_lists_calls_carrying_a_value_and_never_echoes_it(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
     hit = await _call(clients, monkeypatch, "person@example.com")

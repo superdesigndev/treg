@@ -55,6 +55,7 @@ class Plan:
     review_ids: list[int]
     mark_ids: list[int]
     call_refs: list[str] = field(default_factory=list)
+    parent_call_refs: list[str] = field(default_factory=list)
     child_call_refs: list[str] = field(default_factory=list)
     calls_with_error_evidence: int = 0
     reviews: list[int] = field(default_factory=list)
@@ -131,9 +132,27 @@ async def _resolve(db, org_id: int, call_ids: list[str]) -> tuple[list[str], lis
             errors.append(f"call {call_id}: not found")
         elif any(org != org_id for _, org in rows):
             errors.append(f"call {call_id}: belongs to another team")
+        elif any(not ref for ref, _ in rows):
+            # Rows without a call ref (local runs) share the empty ref: erasing by it would reach
+            # every such row of the team.
+            errors.append(f"call {call_id}: has no call ref, so it cannot be erased by ref")
         else:
             refs.extend(ref for ref, _ in rows if ref not in refs)
     return refs, errors
+
+
+async def _parents(db, org_id: int, refs: list[str]) -> list[str]:
+    """The calls `refs` were made on behalf of (`a` and `a:r0` for `a:r0:p1`): a routed parent
+    keeps its own replay of the child's answer."""
+    wanted = sorted({":".join(ref.split(":")[:n]) for ref in refs
+                     for n in range(1, ref.count(":") + 1)} - set(refs))
+    if not wanted:
+        return []
+    audited = (await db.execute(select(CallRecord.call_ref).where(
+        CallRecord.org_id == org_id, CallRecord.call_ref.in_(wanted)))).scalars().all()
+    replayed = (await db.execute(select(IdempotentCall.call_ref).where(
+        IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(wanted)))).scalars().all()
+    return sorted(set(audited) | set(replayed))
 
 
 async def _children(db, org_id: int, refs: list[str]) -> list[str]:
@@ -178,8 +197,10 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
         plan.errors += await _owned(db, org_id, "mark", plan.mark_ids, marks.org_of)
         if plan.errors:
             return plan
-        plan.child_call_refs = await _children(db, org_id, refs)
-        all_refs = sorted(set(refs) | set(plan.child_call_refs))
+        plan.parent_call_refs = await _parents(db, org_id, refs)
+        named = sorted(set(refs) | set(plan.parent_call_refs))
+        plan.child_call_refs = [r for r in await _children(db, org_id, named) if r not in refs]
+        all_refs = sorted(set(named) | set(plan.child_call_refs))
         plan.call_refs = sorted(refs)
         if all_refs:
             rows = (await db.execute(select(
@@ -258,7 +279,7 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
                              "no row was changed, run again to retry"]
             return result
 
-    refs = sorted(set(plan.call_refs) | set(plan.child_call_refs))
+    refs = sorted(set(plan.call_refs) | set(plan.parent_call_refs) | set(plan.child_call_refs))
     async with session_factory() as db:
         await _bounded(db)
         # Another team may have paid for a question since the plan: its key then stays. Its body
@@ -333,6 +354,8 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
         after = rows[-1].id
         scanned += len(rows)
         for row in rows:
+            if not row.call_ref:
+                continue
             if hit(row.path):
                 matched.setdefault(row.call_ref, set()).add("request_url")
             if hit(row.req_url, row.req_body):

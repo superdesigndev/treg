@@ -298,7 +298,10 @@ the values never reach the command line or the output: only call refs and where 
 **Erase.** `treg-worker admin erase-call-data --org <id> --call <ref>... [--review <id>] [--mark <id>]`
 is a dry run that prints what would go and a fingerprint; the same command with
 `--execute <fingerprint>` plans again, refuses a changed plan, then erases. A call is named by its
-`call_ref` or numeric `callrecord.id`; a call, review or mark of another team is refused. A named
+`call_ref` or numeric `callrecord.id`; a call, review or mark of another team is refused, and so
+is a row with no `call_ref` (a local run), which the empty ref cannot single out. A named child
+call brings the calls it was made for (`a` for `a:r0`), since a routed parent keeps its own replay
+of the child's answer. A named
 call brings its child calls (`<ref>:…`: routed attempts, hub steps, polls), read within the time
 bound `audit.child_rows_since` uses, since a prefix match cannot use the `call_ref` index. For all of them:
 
