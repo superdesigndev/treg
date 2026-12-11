@@ -151,6 +151,7 @@ async def test_flusher_reuses_one_tcp_connection_across_batches(enabled, monkeyp
     try:
         monkeypatch.setattr(get_settings(), "posthog_host", f"http://127.0.0.1:{server.server_port}", raising=False)
         monkeypatch.setattr(analytics, "_FLUSH_INTERVAL_S", 0.0)
+        monkeypatch.setenv("NO_PROXY", "*")
         for i in range(1200):
             analytics.capture("a@b.c", "tool_called", {"i": i})
         assert analytics._flusher is not None
@@ -162,6 +163,14 @@ async def test_flusher_reuses_one_tcp_connection_across_batches(enabled, monkeyp
 
     assert batches == [500, 500, 200]
     assert len(client_ports) == 1
+
+
+@pytest.mark.parametrize("percent,draw,weight", [
+    (100, 0.999, 1.0), (0, 0.0, None), (10, 0.05, 10.0), (10, 0.1, None), (1, 0.009, 100.0),
+])
+def test_sample_weight_keeps_an_event_with_its_percent_and_weighs_it_back(monkeypatch, percent, draw, weight):
+    monkeypatch.setattr(analytics.random, "random", lambda: draw)
+    assert analytics.sample_weight(percent) == weight
 
 
 def test_build_id_prefers_setting_then_host_commit_then_version(monkeypatch):

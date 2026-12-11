@@ -2707,8 +2707,37 @@ async def test_change_observation_is_read_only(clients, shadow, monkeypatch):
     props = [p for name, p in events if name == "archive_change_observed"]
     assert props == [dict(endpoint_id=EP, provider="tikhub", changed_paths=["request_id"],
                           path_count=1, leaf_count=2, sole_path="request_id", truncated=False,
-                          masked_by_ignore=False)]
+                          masked_by_ignore=False, sample_weight=1.0)]
     assert "secret" not in json.dumps(props) and "call_ref" not in props[0]
+
+
+async def test_change_observation_is_sampled_before_any_body_is_read(clients, shadow, monkeypatch):
+    from treg import analytics
+    from tests.test_marketplace_call import _fake_relay
+    events = []
+    monkeypatch.setattr(analytics, "capture", lambda who, name, props, **kw: events.append((name, props)))
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"value":1}'))
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    monkeypatch.setattr(get_settings(), "archive_change_observation_percent", 10.0)
+
+    async def forbidden(*args):
+        pytest.fail("a sampled-out observation must not read the previous body")
+    with monkeypatch.context() as out:
+        out.setattr(analytics.random, "random", lambda: 0.5)
+        out.setattr(archive, "_read_change_body", forbidden)
+        before = archive.change_outcomes["sampled_out"]
+        monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"value":2}'))
+        await clients.get(f"/call/{EP}?aweme_id=7")
+        await archive.drain()
+        assert archive.change_outcomes["sampled_out"] == before + 1
+
+    monkeypatch.setattr(analytics.random, "random", lambda: 0.05)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"value":3}'))
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    observed = [p for name, p in events if name == "archive_change_observed"]
+    assert len(observed) == 1 and observed[0]["sample_weight"] == 10.0
 
 
 @pytest.mark.parametrize("failure", ["missing", "exception", "timeout"])
