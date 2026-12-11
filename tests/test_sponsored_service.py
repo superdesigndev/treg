@@ -17,7 +17,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text, update
 from sqlmodel import select
 
-from treg import audit, crypto
+from treg import audit, crypto, policy
+from treg.application.call import service as call_service
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import get_settings
 from treg.infra import db as infra_db
@@ -436,3 +437,41 @@ async def test_an_expired_bridge_token_never_gets_the_cached_caller(clients, fre
     assert (await free.get(f"/call/{EP}", params=QUERY, headers=await _bridge(clients, 120))).status_code == 200
     r = await free.get(f"/call/{EP}", params=QUERY, headers=await _bridge(clients, -1))
     assert r.status_code == 401, r.text
+
+
+# ---- shutdown ----------------------------------------------------------------------------------------
+
+async def test_a_shutdown_waits_for_the_finish_of_a_call_it_cancelled(clients, free, platform_on, monkeypatch):
+    """A deploy's graceful timeout cancels a call still waiting on its upstream, then runs the
+    lifespan shutdown. The call starts its finish only after its own cleanup, so during the shutdown,
+    and the extension's finish takes a while: the shutdown returns only once it has run, once."""
+    finished: list[policy.SponsorOutcome] = []
+
+    async def admission(ctx):
+        return policy.SponsorGrant(handle="taken")
+
+    async def finish(ctx, grant, outcome):
+        await asyncio.sleep(0.05)
+        finished.append(outcome)
+
+    async def balance(ctx):
+        return {}
+    extension = policy.PolicyRegistry()
+    extension.on_sponsor(pools=[policy.SponsorPool(id="house", endpoints=[EP])],
+                         admission=admission, finish=finish, balance=balance)
+    monkeypatch.setattr(policy, "registry", extension)
+    sent = asyncio.Event()
+
+    async def hang(*args, **kwargs):
+        sent.set()
+        await asyncio.Event().wait()
+    monkeypatch.setattr(call_service, "relay", hang)
+    async with free.app.router.lifespan_context(free.app):
+        call = asyncio.create_task(free.get(f"/call/{EP}", params=QUERY))
+        await asyncio.wait_for(sent.wait(), 5)
+        call.cancel()
+    assert finished == [policy.SponsorOutcome.FAILED]
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    await asyncio.sleep(0.1)
+    assert finished == [policy.SponsorOutcome.FAILED]

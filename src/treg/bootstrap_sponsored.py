@@ -67,6 +67,7 @@ async def _lifespan(app: FastAPI):
         yield
     finally:
         try:
+            await policy.drain_sponsor_finishes()
             for task in workers:
                 task.cancel()
             await asyncio.gather(*workers, return_exceptions=True)

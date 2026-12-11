@@ -160,7 +160,10 @@ that cannot be finished:
 - `sponsor_finish(CallAdmissionContext, SponsorGrant, SponsorOutcome)`, budget 250 ms: exactly once for every
   grant, on every path, with `served` when a paid call with that result would have been charged and
   `failed` otherwise. The grant's `handle` comes back unchanged, so an extension gives back what it took.
-  It runs to its budget even when the caller is cancelled; a failure is reported and dropped. A refusal,
+  It runs to its budget even when the caller is cancelled; a failure is reported and dropped. The
+  sponsored service's shutdown waits for it (`policy.drain_sponsor_finishes`), including a finish a
+  call cancelled by the shutdown starts after its own cleanup, for at most about twice the budget, so
+  a deploy does not lose the grants of the calls it cuts off. A refusal,
   or an admission cut off by its budget, is never finished: the extension undoes what it took itself.
 
 Both sponsor points get the same `CallAdmissionContext` as `call_admission`, with `funding` set to

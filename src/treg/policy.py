@@ -353,7 +353,11 @@ class PolicyRegistry:
                 answer = await self._sponsor.admission(ctx)
         except Exception as exc:  # noqa: BLE001 - any extension failure refuses
             return _failed("sponsor_admission", type(exc).__name__, SPONSOR_UNAVAILABLE, "unavailable")
-        if isinstance(answer, SponsorGrant) or (isinstance(answer, SponsorRefusal) and _valid_refusal(answer)):
+        if isinstance(answer, SponsorGrant):
+            global _unfinished
+            _unfinished += 1
+            return answer
+        if isinstance(answer, SponsorRefusal) and _valid_refusal(answer):
             return answer
         return _failed("sponsor_admission", "BadOutcome", SPONSOR_UNAVAILABLE, "unavailable")
 
@@ -365,10 +369,29 @@ class PolicyRegistry:
         task = asyncio.create_task(_finish(self._sponsor.finish, ctx, grant, outcome))
         _finishing.add(task)
         task.add_done_callback(_finishing.discard)
+        global _unfinished
+        _unfinished = max(0, _unfinished - 1)
         await asyncio.shield(task)
 
 
+# How many grants were handed out whose finish has not started, and the finishes still running:
+# what `drain_sponsor_finishes` waits for.
+_unfinished = 0
 _finishing: set[asyncio.Task] = set()
+
+
+async def drain_sponsor_finishes() -> None:
+    """Shutdown: wait for every grant's finish, so a call the shutdown cancelled still hands its
+    grant back. Such a call starts its finish only after its own cleanup, so a grant whose finish
+    has not started is waited for up to `SPONSOR_FINISH_BUDGET_S`, and each finish runs to its own
+    budget: this returns within about twice the budget."""
+    loop = asyncio.get_running_loop()
+    give_up = loop.time() + SPONSOR_FINISH_BUDGET_S
+    while _finishing or (_unfinished and loop.time() < give_up):
+        if _finishing:
+            await asyncio.wait(set(_finishing))
+        else:
+            await asyncio.sleep(0.005)
 
 
 async def _finish(handler: SponsorFinishHandler, ctx: CallAdmissionContext, grant: SponsorGrant,
