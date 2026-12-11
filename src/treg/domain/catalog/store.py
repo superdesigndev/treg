@@ -120,6 +120,7 @@ class Catalog:
     _find_index: object | None = field(default=None, init=False, repr=False, compare=False)
     _provider_phrases: list | None = field(default=None, init=False, repr=False, compare=False)  # see provider_phrases()
     _provider_focus: dict | None = field(default=None, init=False, repr=False, compare=False)  # see _reaches()
+    _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -141,6 +142,19 @@ class Catalog:
 
     def for_provider(self, service: str) -> list[dict]:
         return [e for e in self.endpoints if e["provider"] == service]
+
+    def platform_accounts(self) -> dict[str, frozenset[str]]:
+        """provider -> the treg accounts its rows name (`platform_account`). A provider listed here
+        issues one key per product: each of its rows is served by the one account it names, or by
+        the primary when it names none, and never by a pooled key."""
+        if self._platform_accounts is None:
+            named: dict[str, set[str]] = {}
+            # by_id, not endpoints: a retired or broken row still says its provider never pools.
+            for e in self.by_id.values():
+                if e.get("platform_account"):
+                    named.setdefault(e["provider"], set()).add(e["platform_account"])
+            object.__setattr__(self, "_platform_accounts", {k: frozenset(v) for k, v in named.items()})
+        return self._platform_accounts
 
     def compared(self) -> dict[tuple[str, str], frozenset[str]]:
         """The capabilities worth a comparison, (platform, capability) -> its providers: at least two
@@ -924,6 +938,9 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # A route that WORKS upstream but that treg's own plan cannot serve. Unlike `status` it
         # stays in discovery (a team's own key may serve it) but is never a platform offer.
         "platform_blocked": str(raw.get("platform_blocked") or "").strip(),
+        # The one treg account (a `TREG_PLATFORM_ACCOUNTS` label, or `primary`) that serves this
+        # row, for a provider whose keys each work on one product only. Absent on every other row.
+        **({"platform_account": str(raw["platform_account"]).strip()} if raw.get("platform_account") else {}),
         "superseded_by": str(raw.get("superseded_by") or "").strip(),
         "docs_url": raw.get("docs_url") or "",
         "example_file": _example_file(raw, directory),

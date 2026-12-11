@@ -761,7 +761,8 @@ class Settings(BaseSettings):
     # More treg-owned accounts behind a provider, by label (rules: `_parse_platform_pools`):
     # {"tomba": {"b": {"platform_key_tomba": "...", "platform_key_tomba_secret": "..."}}}.
     # `platform_key_<provider>` above stays the `primary` account and the only one every reader
-    # outside the call path uses; the call path spreads platform calls across all of them.
+    # outside the call path uses; the call path spreads platform calls across all of them. A provider
+    # that issues one key per product names each row's account in the catalog (`platform_account`).
     platform_accounts: str = ""
     # Whether DISCOVERY steers to routed rows: `treg.<capability>` first in search, and a routed
     # parent pulled in whenever one of its children matched. `off` leaves every routed endpoint

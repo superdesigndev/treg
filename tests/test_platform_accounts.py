@@ -5,6 +5,7 @@ account's credential is masked."""
 from __future__ import annotations
 
 import json
+import logging
 
 import httpx
 import pytest
@@ -459,3 +460,172 @@ def test_every_process_does_not_start_its_rotation_on_the_primary(two_tikhub_acc
         keyslots._rotation.clear()  # a fresh process
         firsts.add(_assigned())
     assert firsts == {PRIMARY_SLOT, "b"}
+
+
+# ---- a catalog row that names its account (one key per product) --------------------------------
+
+OTHER_EP = "tikhub.tiktok.user.profile"
+PRODUCT_ACCOUNTS = {"tikhub": {
+    "b": {"platform_key_tikhub": TIKHUB_B},
+    "c": {"platform_key_tikhub": "PLATFORM-TIKHUB-KEY-C"},
+}}
+
+
+@pytest.fixture
+def name_account():
+    """Point catalog rows at accounts (`platform_account`), restored afterwards."""
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    saved: dict[str, object] = {}
+
+    def name(endpoint_id: str, account: str) -> None:
+        row = cat.by_id[endpoint_id]
+        saved.setdefault(endpoint_id, row.get("platform_account"))
+        row["platform_account"] = account
+        object.__setattr__(cat, "_platform_accounts", None)
+
+    yield name
+    for endpoint_id, before in saved.items():
+        cat.by_id[endpoint_id]["platform_account"] = before
+    object.__setattr__(cat, "_platform_accounts", None)
+
+
+@pytest.fixture
+def product_accounts(platform_on, monkeypatch, name_account):
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps(PRODUCT_ACCOUNTS))
+    get_settings.cache_clear()
+    name_account(EP, "b")
+    yield name_account
+    get_settings.cache_clear()
+
+
+def test_a_row_is_served_by_the_account_it_names_and_the_provider_stops_pooling(product_accounts):
+    assert [s.slot for s in keyslots.serving("tikhub", EP)] == ["b"]
+    assert [s.slot for s in keyslots.serving("tikhub", OTHER_EP)] == [PRIMARY_SLOT], \
+        "a provider whose rows name accounts never pools: an unnamed row is the primary's alone"
+    assert keyslots.pinned("tikhub", endpoint_id=EP) == "b"
+    assert keyslots.pinned("tikhub", endpoint_id=OTHER_EP) == PRIMARY_SLOT
+    assert keyslots.probe_slot("tikhub", EP) == "b", "a probe never goes to an account that cannot serve"
+    assert keyslots.probe_slot("tikhub", OTHER_EP) == PRIMARY_SLOT
+
+
+def test_without_named_rows_every_account_serves_every_endpoint(two_tikhub_accounts):
+    for endpoint in (EP, OTHER_EP):
+        assert [s.slot for s in keyslots.serving("tikhub", endpoint)] == [PRIMARY_SLOT, "b"]
+        assert keyslots.pinned("tikhub", endpoint_id=endpoint) is None
+
+
+def test_the_picker_never_hands_an_endpoint_to_an_account_that_does_not_serve_it(product_accounts):
+    def assigned(endpoint: str) -> str:
+        from treg.application.call.resolve import MarketplaceCall
+        mk = MarketplaceCall(tool=Tool(org_id=1, name=endpoint, owner="t", base_url="", host="", bindings=[]),
+                             upstream="", consumed=set(), endpoint_id=endpoint, provider="tikhub", tier="platform")
+        keyslots.assign(mk)
+        return mk.key_slot
+
+    assert {assigned(OTHER_EP) for _ in range(8)} == {PRIMARY_SLOT}
+    assert {assigned(EP) for _ in range(4)} == {"b"}
+
+
+async def test_a_named_account_alone_out_of_capacity_refuses_rather_than_using_another_key(
+        product_accounts):
+    from treg.domain.capacity import marks
+    from treg.domain.capacity.view import view as capacity_view
+    from treg.infra.db import reset_db
+    await reset_db()
+    for _ in range(2):
+        await marks.strike("tikhub", endpoint_id=EP, kind="balance", resets_at=None, slot="b", immediate=True)
+    await capacity_view.load(force=True)
+    assert keyslots.all_exhausted("tikhub", EP), "the primary and c do not count for a row naming b"
+    assert not keyslots.all_exhausted("tikhub", OTHER_EP)
+
+
+async def test_calls_go_out_on_the_key_their_row_names(clients: AsyncClient, product_accounts, monkeypatch):
+    seen: list[str] = []
+
+    def upstream(request):
+        seen.append(request.headers["authorization"])
+        return _dropleads_response(200, {"comments": []})
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        for i in range(3):
+            r = await clients.get(f"/call/{EP}?aweme_id={i}")
+            assert r.status_code == 200, r.text
+    assert set(seen) == {B_AUTH}
+
+
+async def test_a_row_naming_an_account_that_is_not_configured_is_refused_on_no_key(
+        clients: AsyncClient, product_accounts, monkeypatch):
+    product_accounts(EP, "d")
+    seen: list[str] = []
+
+    def upstream(request):
+        seen.append(request.headers.get("authorization", ""))
+        return _dropleads_response(200, {"comments": []})
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.get(f"/call/{EP}?aweme_id=1")
+    assert r.status_code == 503, r.text
+    assert "platform_account_unavailable" in r.text
+    assert seen == [], "never sent on another account's key"
+    assert keyslots.serving("tikhub", EP) == ()
+
+
+def test_a_disagreement_between_catalog_and_accounts_warns_and_starts(product_accounts, caplog):
+    product_accounts(EP, "d")
+    with caplog.at_level(logging.WARNING, logger="treg.call"):
+        keyslots.check_accounts()
+    warned = " | ".join(r.getMessage() for r in caplog.records)
+    assert "do not configure" in warned or "does not" in warned
+    assert "d" in warned and "serve nothing: b, c" in warned
+
+
+@pytest.mark.parametrize("label", ["Person Base", "-x", "a" * 33, ""])
+def test_a_row_account_is_a_lowercase_label(label):
+    from pydantic import ValidationError
+
+    from treg.domain.catalog.schema.common import RowBase
+    if label == "":
+        assert RowBase.model_validate({"id": "x", "platform_account": "person-base"}).platform_account
+        return
+    with pytest.raises(ValidationError):
+        RowBase.model_validate({"id": "x", "platform_account": label})
+
+
+async def test_a_probe_for_a_named_row_asks_its_own_account(clients: AsyncClient, product_accounts,
+                                                              monkeypatch):
+    """Every account serving the endpoint is out: the probe that notices a top-up goes to that
+    account, never to the primary, which would answer 403 and leave the lock in place."""
+    from treg.domain.capacity import marks
+    from treg.domain.capacity.view import view as capacity_view
+    for _ in range(2):
+        await marks.strike("tikhub", endpoint_id=EP, kind="balance", resets_at=None, slot="b", immediate=True)
+    await capacity_view.load(force=True)
+    monkeypatch.setattr(marks, "probe_due", lambda key: True)
+    seen: list[str] = []
+
+    def upstream(request):
+        seen.append(request.headers["authorization"])
+        return _dropleads_response(200, {"comments": []})
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        for i in range(2):
+            await clients.get(f"/call/{EP}?aweme_id={i}")
+    assert seen and set(seen) == {B_AUTH}
+
+
+def test_a_row_out_of_discovery_naming_an_account_still_stops_pooling(product_accounts):
+    """A retired or broken row is kept in `by_id` but left out of `endpoints`."""
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    at = next(i for i, e in enumerate(cat.endpoints) if e["id"] == EP)
+    row = cat.endpoints.pop(at)
+    object.__setattr__(cat, "_platform_accounts", None)
+    try:
+        assert [s.slot for s in keyslots.serving("tikhub", OTHER_EP)] == [PRIMARY_SLOT]
+    finally:
+        cat.endpoints.insert(at, row)
+        object.__setattr__(cat, "_platform_accounts", None)

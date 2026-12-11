@@ -683,6 +683,18 @@ name the label, never a credential, so reordering accounts or regenerating a key
    409 `platform_account_split`.
 2. Otherwise an account not out of capacity whose smoothing bucket would wait least, ties rotating;
    an account the sweep read below its drain mark (`low`) is passed over while another is not.
+   Only accounts serving the endpoint count (`serving`). For a provider that issues one key per
+   product, each catalog row names its account (`platform_account`, an account label or
+   `primary`), so a renamed row keeps its key and the private setting never names an endpoint. Such
+   a provider never pools: a row is served by the account it names, a row naming none by the
+   primary, and an account no row names serves nothing. A row never borrows another account's key,
+   which the provider would refuse or bill as another product: with its account out it is refused,
+   its probe goes to that account (`probe_slot`), and a row whose account is not configured is
+   refused 503 `platform_account_unavailable` before any hold. `check_accounts` warns on either
+   disagreement and starts anyway: the catalog is public and the accounts are private, so neither
+   may block a deploy. CI fails a pull request that changes a provider's set of names
+   (`scripts/catalog_platform_account.py`) unless it carries the `platform-account-change` label,
+   so the private setting is changed on purpose, not discovered by refused calls.
    Rule 1 runs during resolution (`pinned`); rule 2 runs right before relay (`assign`) and takes
    the bucket's token with no await between, so a burst that resolved together still spreads.
    `Idempotency-Key` does not pin an account: few providers read the header, and a pin would hold
