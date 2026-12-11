@@ -1,0 +1,452 @@
+{
+ "_comment": "Measured AnyAPI charges. Each row is the distribution of the exact USD AnyAPI billed for a settled, charged request over the trailing 7 days, exported from AnyAPI's own request ledger. Calls that were not charged (a miss no source could serve) are excluded, since treg reserves against a call it expects to succeed. Only per-result (linear) SKUs are exported, since only they read this file, and only those with at least 5 charged calls in the window appear; the rest fall back to the live rate card's cheapest-source price.",
+ "as_of": "2026-12-06",
+ "skus": {
+  "ahrefs.backlinks": {
+   "calls": 692,
+   "max_usd": 0.00546,
+   "p50_usd": 0.00546,
+   "p90_usd": 0.00546
+  },
+  "ahrefs.keyword_ideas": {
+   "calls": 396,
+   "max_usd": 0.00546,
+   "p50_usd": 0.00546,
+   "p90_usd": 0.00546
+  },
+  "ahrefs.keywords": {
+   "calls": 381,
+   "max_usd": 0.00546,
+   "p50_usd": 0.00546,
+   "p90_usd": 0.00546
+  },
+  "ahrefs.overview": {
+   "calls": 5980,
+   "max_usd": 0.00546,
+   "p50_usd": 0.00546,
+   "p90_usd": 0.00546
+  },
+  "ahrefs.traffic": {
+   "calls": 310,
+   "max_usd": 0.00576,
+   "p50_usd": 0.00576,
+   "p90_usd": 0.00576
+  },
+  "airbnb.search": {
+   "calls": 485,
+   "max_usd": 0.02409,
+   "p50_usd": 0.02409,
+   "p90_usd": 0.02409
+  },
+  "alibaba.search": {
+   "calls": 409,
+   "max_usd": 0.021,
+   "p50_usd": 0.0168,
+   "p90_usd": 0.021
+  },
+  "amazon.asins": {
+   "calls": 253,
+   "max_usd": 0.036,
+   "p50_usd": 0.0144,
+   "p90_usd": 0.036
+  },
+  "capterra.reviews": {
+   "calls": 341,
+   "max_usd": 0.09,
+   "p50_usd": 0.02112,
+   "p90_usd": 0.0396
+  },
+  "coinmarketcap.listings": {
+   "calls": 21,
+   "max_usd": 0.054,
+   "p50_usd": 0.0216,
+   "p90_usd": 0.0216
+  },
+  "company_enrichment.datalegion": {
+   "calls": 1038,
+   "max_usd": 0.04806,
+   "p50_usd": 0.04806,
+   "p90_usd": 0.04806
+  },
+  "company_search.crustdata": {
+   "calls": 5919,
+   "max_usd": 0.1452,
+   "p50_usd": 0.02136,
+   "p90_usd": 0.0228
+  },
+  "company_search.quickenrich": {
+   "calls": 95,
+   "max_usd": 0.0216,
+   "p50_usd": 0.0072,
+   "p90_usd": 0.0216
+  },
+  "congress.trades": {
+   "calls": 5,
+   "max_usd": 0.0209,
+   "p50_usd": 0.0012,
+   "p90_usd": 0.0209
+  },
+  "facebook.ad_details_full": {
+   "calls": 382,
+   "max_usd": 0.00408,
+   "p50_usd": 0.00408,
+   "p90_usd": 0.00408
+  },
+  "facebook.followers": {
+   "calls": 37,
+   "max_usd": 0.063,
+   "p50_usd": 0.009,
+   "p90_usd": 0.063
+  },
+  "facebook.search_pages": {
+   "calls": 1286,
+   "max_usd": 0.1092,
+   "p50_usd": 0.0228,
+   "p90_usd": 0.0768
+  },
+  "fiverr.search": {
+   "calls": 173,
+   "max_usd": 0.036,
+   "p50_usd": 0.018,
+   "p90_usd": 0.036
+  },
+  "g2.reviews": {
+   "calls": 1223,
+   "max_usd": 0.126,
+   "p50_usd": 0.00261,
+   "p90_usd": 0.00481
+  },
+  "google_ads.search": {
+   "calls": 140,
+   "max_usd": 0.02166,
+   "p50_usd": 0.00222,
+   "p90_usd": 0.01086
+  },
+  "google_finance.quote": {
+   "calls": 2352,
+   "max_usd": 0.00126,
+   "p50_usd": 0.00126,
+   "p90_usd": 0.00126
+  },
+  "instagram.reel_transcript": {
+   "calls": 8049,
+   "max_usd": 0.095,
+   "p50_usd": 0.0073,
+   "p90_usd": 0.0174
+  },
+  "instagram.search_profiles_contact": {
+   "calls": 836,
+   "max_usd": 0.08,
+   "p50_usd": 0.0416,
+   "p90_usd": 0.08
+  },
+  "job_search.theirstack": {
+   "calls": 5,
+   "max_usd": 3.36,
+   "p50_usd": 0.672,
+   "p90_usd": 3.36
+  },
+  "linkedin.ads": {
+   "calls": 121,
+   "max_usd": 0.01332,
+   "p50_usd": 0.00144,
+   "p90_usd": 0.00342
+  },
+  "linkedin.article": {
+   "calls": 29,
+   "max_usd": 0.00616,
+   "p50_usd": 0.00616,
+   "p90_usd": 0.00616
+  },
+  "linkedin.email": {
+   "calls": 15659,
+   "max_usd": 0.012,
+   "p50_usd": 0.012,
+   "p90_usd": 0.012
+  },
+  "linkedin.jobs": {
+   "calls": 2994,
+   "max_usd": 0.0312,
+   "p50_usd": 0.0312,
+   "p90_usd": 0.0312
+  },
+  "linkedin.search_profiles_email": {
+   "calls": 482,
+   "max_usd": 0.366,
+   "p50_usd": 0.2472,
+   "p90_usd": 0.366
+  },
+  "maps.reviews": {
+   "calls": 24483,
+   "max_usd": 0.0035,
+   "p50_usd": 0.00035,
+   "p90_usd": 0.00147
+  },
+  "people_search.ai_ark": {
+   "calls": 6,
+   "max_usd": 0.84,
+   "p50_usd": 0.84,
+   "p90_usd": 0.84
+  },
+  "people_search.crustdata": {
+   "calls": 426,
+   "max_usd": 0.04728,
+   "p50_usd": 0.00408,
+   "p90_usd": 0.00552
+  },
+  "people_search.fullenrich": {
+   "calls": 104,
+   "max_usd": 2.394,
+   "p50_usd": 0.1512,
+   "p90_usd": 1.26
+  },
+  "people_search.quickenrich_company": {
+   "calls": 1746,
+   "max_usd": 0.1356,
+   "p50_usd": 0.01464,
+   "p90_usd": 0.1356
+  },
+  "person.skip_trace": {
+   "calls": 1171,
+   "max_usd": 0.0084,
+   "p50_usd": 0.0084,
+   "p90_usd": 0.0084
+  },
+  "person_enrichment.datalegion": {
+   "calls": 31,
+   "max_usd": 0.09606,
+   "p50_usd": 0.09606,
+   "p90_usd": 0.09606
+  },
+  "person_enrichment.fullenrich_bulk": {
+   "calls": 11,
+   "max_usd": 3.6288,
+   "p50_usd": 0.1008,
+   "p90_usd": 1.1088
+  },
+  "pexels.search_photos": {
+   "calls": 41336,
+   "max_usd": 0.0726,
+   "p50_usd": 0.0042,
+   "p90_usd": 0.0114
+  },
+  "realtor.search": {
+   "calls": 46,
+   "max_usd": 0.051,
+   "p50_usd": 0.0168,
+   "p90_usd": 0.051
+  },
+  "sec.filings": {
+   "calls": 171,
+   "max_usd": 0.0144,
+   "p50_usd": 0.0048,
+   "p90_usd": 0.0072
+  },
+  "semrush.keywords": {
+   "calls": 1432,
+   "max_usd": 0.0054,
+   "p50_usd": 0.0054,
+   "p90_usd": 0.0054
+  },
+  "semrush.overview": {
+   "calls": 1013,
+   "max_usd": 0.0054,
+   "p50_usd": 0.0054,
+   "p90_usd": 0.0054
+  },
+  "seo.backlink_anchors": {
+   "calls": 15,
+   "max_usd": 0.0318,
+   "p50_usd": 0.02905,
+   "p90_usd": 0.0301
+  },
+  "seo.backlinks": {
+   "calls": 216,
+   "max_usd": 0.0768,
+   "p50_usd": 0.0324,
+   "p90_usd": 0.0731
+  },
+  "seo.backlinks_summary": {
+   "calls": 149,
+   "max_usd": 0.02885,
+   "p50_usd": 0.02885,
+   "p90_usd": 0.02885
+  },
+  "seo.competitors_domain": {
+   "calls": 62,
+   "max_usd": 0.18864,
+   "p50_usd": 0.03264,
+   "p90_usd": 0.04464
+  },
+  "seo.domain_intersection": {
+   "calls": 12,
+   "max_usd": 0.18864,
+   "p50_usd": 0.07776,
+   "p90_usd": 0.18864
+  },
+  "seo.domain_rank_overview": {
+   "calls": 449,
+   "max_usd": 0.01455,
+   "p50_usd": 0.01455,
+   "p90_usd": 0.01455
+  },
+  "seo.domains_by_technology": {
+   "calls": 6,
+   "max_usd": 0.03864,
+   "p50_usd": 0.01464,
+   "p90_usd": 0.03864
+  },
+  "seo.keyword_difficulty": {
+   "calls": 35,
+   "max_usd": 0.04862,
+   "p50_usd": 0.0187,
+   "p90_usd": 0.04462
+  },
+  "seo.keyword_ideas": {
+   "calls": 283,
+   "max_usd": 0.17496,
+   "p50_usd": 0.03896,
+   "p90_usd": 0.17496
+  },
+  "seo.keyword_overview": {
+   "calls": 1182,
+   "max_usd": 0.11358,
+   "p50_usd": 0.01918,
+   "p90_usd": 0.03038
+  },
+  "seo.keyword_suggestions": {
+   "calls": 984,
+   "max_usd": 0.09496,
+   "p50_usd": 0.02216,
+   "p90_usd": 0.04696
+  },
+  "seo.llm_mentions": {
+   "calls": 55,
+   "max_usd": 0.192,
+   "p50_usd": 0.132,
+   "p90_usd": 0.1776
+  },
+  "seo.llm_top_brands": {
+   "calls": 8,
+   "max_usd": 0.144,
+   "p50_usd": 0.132,
+   "p90_usd": 0.144
+  },
+  "seo.llm_top_domains": {
+   "calls": 10,
+   "max_usd": 0.168,
+   "p50_usd": 0.138,
+   "p90_usd": 0.168
+  },
+  "seo.llm_top_pages": {
+   "calls": 6,
+   "max_usd": 0.168,
+   "p50_usd": 0.15,
+   "p90_usd": 0.168
+  },
+  "seo.local_pack": {
+   "calls": 945,
+   "max_usd": 0.0024,
+   "p50_usd": 0.0024,
+   "p90_usd": 0.0024
+  },
+  "seo.ranked_keywords": {
+   "calls": 655,
+   "max_usd": 0.17496,
+   "p50_usd": 0.02296,
+   "p90_usd": 0.07656
+  },
+  "seo.referring_domains": {
+   "calls": 105,
+   "max_usd": 0.06095,
+   "p50_usd": 0.0313,
+   "p90_usd": 0.0438
+  },
+  "seo.related_keywords": {
+   "calls": 35,
+   "max_usd": 0.02168,
+   "p50_usd": 0.018,
+   "p90_usd": 0.02136
+  },
+  "seo.search_volume": {
+   "calls": 683,
+   "max_usd": 0.108,
+   "p50_usd": 0.108,
+   "p90_usd": 0.108
+  },
+  "seo.top_pages": {
+   "calls": 127,
+   "max_usd": 0.1584,
+   "p50_usd": 0.0219,
+   "p90_usd": 0.0294
+  },
+  "similarweb.similar_sites": {
+   "calls": 974,
+   "max_usd": 0.0015,
+   "p50_usd": 0.00083,
+   "p90_usd": 0.00083
+  },
+  "social.finder": {
+   "calls": 139,
+   "max_usd": 0.0252,
+   "p50_usd": 0.0036,
+   "p90_usd": 0.0036
+  },
+  "spotify.play_count": {
+   "calls": 21,
+   "max_usd": 0.0024,
+   "p50_usd": 0.0024,
+   "p90_usd": 0.0024
+  },
+  "substack.posts": {
+   "calls": 178,
+   "max_usd": 0.28842,
+   "p50_usd": 0.01194,
+   "p90_usd": 0.02922
+  },
+  "tiktok.profile_contact": {
+   "calls": 11853,
+   "max_usd": 0.00384,
+   "p50_usd": 0.00096,
+   "p90_usd": 0.00384
+  },
+  "tiktok.video_transcript_full": {
+   "calls": 3433,
+   "max_usd": 0.095,
+   "p50_usd": 0.0061,
+   "p90_usd": 0.0132
+  },
+  "tiktok_shop.creator": {
+   "calls": 716,
+   "max_usd": 0.006,
+   "p50_usd": 0.006,
+   "p90_usd": 0.006
+  },
+  "twitter.search_communities": {
+   "calls": 63,
+   "max_usd": 0.0011,
+   "p50_usd": 0.001,
+   "p90_usd": 0.0011
+  },
+  "unsplash.search_photos": {
+   "calls": 16154,
+   "max_usd": 0.0366,
+   "p50_usd": 0.0096,
+   "p90_usd": 0.0114
+  },
+  "web.crawl": {
+   "calls": 269,
+   "max_usd": 0.0125,
+   "p50_usd": 0.00625,
+   "p90_usd": 0.0075
+  },
+  "yahoo_finance.quote": {
+   "calls": 3139,
+   "max_usd": 0.00114,
+   "p50_usd": 0.00114,
+   "p90_usd": 0.00114
+  }
+ },
+ "unit": "usd_per_call",
+ "window_days": 7
+}

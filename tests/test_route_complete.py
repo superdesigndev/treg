@@ -124,12 +124,15 @@ async def test_another_identifier_needs_a_second_provider(clients, profile_on, m
     thin_renamed = _anyapi_thin(headline="Chair", public_id="bill-gates-renamed")
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"anyapi": [(200, thin_renamed)], "fetchin": [(200, _fetchin(renamed))]}, seen))
+        {"anyapi": [(200, thin_renamed), (200, {"output": {"found": False}})],
+         "fetchin": [(200, _fetchin(renamed))]}, seen))
     r = await clients.post(PROFILE, json={"linkedin_url": ASKED}, headers=COMPLETE)
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["_treg"]["served_by"] == "anyapi.linkedin.user.profile", "confirmed: the earlier, cheaper answer"
-    assert [t["outcome"] for t in d["_treg"]["tried"]] == ["weak", "weak"] and len(seen) == 2
+    # The full anyapi row may rank before or after Fetchin by price; a miss there changes nothing.
+    assert [t["outcome"] for t in d["_treg"]["tried"] if t["outcome"] != "miss"] == ["weak", "weak"]
+    assert seen[-1][0] == "fetchin"
 
 
 async def test_another_identifier_nobody_confirms_is_not_returned(clients, profile_on, monkeypatch):
