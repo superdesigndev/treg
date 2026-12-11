@@ -4572,17 +4572,17 @@ adapters:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.person_linkedin_url}
     out: {full_name: person.full_name, first_name: person.first_name, last_name: person.last_name,
-          title: "person.experiences[0].job_title", company: "person.experiences[0].company_name",
-          company_domain: "person.experiences[0].company_domain", linkedin_url: person.linkedin_url,
-          location: "join(person.location.city, person.location.country_code)"}
+          title: "get(flagged(person.experiences, 'job_is_current'), 'job_title')", company: "get(flagged(person.experiences, 'job_is_current'), 'company_name')",
+          company_domain: "get(flagged(person.experiences, 'job_is_current'), 'company_domain')", linkedin_url: person.linkedin_url,
+          location: "place(person.location.city, person.location.state_code, person.location.country_code)"}
     miss: "found == false"
   blitzapi.people.email.reverse:
     accepts: [[email]]
     in: {email: body.email}
     out: {full_name: person.full_name, first_name: person.first_name, last_name: person.last_name,
-          title: "person.experiences[0].job_title", company: "person.experiences[0].company_name",
-          company_domain: "person.experiences[0].company_domain", linkedin_url: person.linkedin_url,
-          location: "join(person.location.city, person.location.country_code)"}
+          title: "get(flagged(person.experiences, 'job_is_current'), 'job_title')", company: "get(flagged(person.experiences, 'job_is_current'), 'company_name')",
+          company_domain: "get(flagged(person.experiences, 'job_is_current'), 'company_domain')", linkedin_url: person.linkedin_url,
+          location: "place(person.location.city, person.location.state_code, person.location.country_code)"}
     miss: "found == false"
   blitzapi.companies.enrich:
     accepts: [[linkedin_url]]
