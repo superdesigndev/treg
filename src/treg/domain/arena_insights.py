@@ -102,6 +102,7 @@ def input_label(endpoint, adapter, query, body, path=""):
         value = (query.get(target.split(".", 1)[1]) or path_values.get(target.split(".", 1)[1])) if target.startswith("pathParams.") else P.get_path(request, target)
         if value not in (None, "", []):
             values[field] = value
+    values.update(adapter.read_back(request))
     if endpoint["provider"] == "lusha" and isinstance(body, dict) and body.get("contacts"):
         contact = body["contacts"][0]
         if isinstance(contact, dict):

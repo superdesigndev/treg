@@ -236,7 +236,7 @@ class Adapter:
     in_expr: dict[str, str] = field(default_factory=dict) # provider param ← expression over the request (filters)
     # identity field ← expression over the provider request ({queryParams, body, pathParams}): how
     # a request names a field `in` cannot read back, because the provider takes it reshaped
-    # (`e164_digits(phone)` sends the digits without `+`). Read by call events only; it wins over `in`.
+    # (`e164_digits(phone)` sends the digits without `+`). It wins over `in`; the request sent ignores it.
     in_read: dict[str, str] = field(default_factory=dict)
     body_array: bool = False                   # the provider wants `[body]` (DataForSEO's task list)
     test_identity: dict[str, Any] = field(default_factory=dict)  # what the endpoint's test_request stands for, when `in` cannot read it back
@@ -328,6 +328,18 @@ class Adapter:
             else:
                 P.set_path(doc, target, v if target.startswith("body.") else wire(v))
         return query, ([body] if self.body_array else body)
+
+    def read_back(self, doc: dict[str, Any]) -> dict[str, Any]:
+        """The fields `in_read` recovers from a provider request (`{queryParams, body}`)."""
+        out = {}
+        for name, expr in self.in_read.items():
+            try:
+                value = P.evaluate(expr, doc)
+            except (TypeError, ValueError, AttributeError, IndexError):
+                continue  # a malformed request reads back as nothing
+            if value not in (None, "", []):
+                out[name] = value
+        return out
 
     def from_upstream(self, provider_body: Any) -> dict[str, Any]:
         core = {k: P.evaluate(expr, provider_body) for k, expr in self.out_map.items()}

@@ -1282,7 +1282,7 @@ hands back the nested call's own), so the archived answer can be read later by e
 
 One per endpoint: `accepts` (identity variants), `in` (contract field to `queryParams.x` /
 `body.x`), `in_expr`, `in_read` (an expression that recovers an identity field or filter from the
-provider request for call events, taking precedence over `in`), `const`, `filters` (always sent), `out` (core field to expression), `miss`
+provider request for call events, Arena Insights and the shadow run, taking precedence over `in`), `const`, `filters` (always sent), `out` (core field to expression), `miss`
 (none on a v2 row's adapter: the row's own `miss` rule judges), `test_identity`, `row` (row field to
 expression over one provider row, for a contract with a `row`), and `route: false` for a judge-only adapter (results, stats, cache admission;
 never routing or arena). `verdicts` maps provider words (lower case, spaces and hyphens to `_`) to
