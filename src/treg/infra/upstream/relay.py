@@ -91,12 +91,16 @@ _CONTROL = frozenset(
     }
 )
 _TREG_PREFIX = "x-treg-"
+# The per-call ceiling is the one treg header an upstream treg (a hub tool on treg.to) must see, or it
+# falls back to its default ceiling and a call the caller capped goes through. Every other x-treg-* stays ours.
+_TREG_FORWARD = frozenset({"x-treg-route-max-cost"})
 _DROP_REQUEST = _HOP_BY_HOP | _CONTROL
 
 
 def _is_dropped_request_header(name: str, extra: frozenset[str]) -> bool:
     """Whether a caller header is ours/hop-by-hop and must not reach the upstream."""
-    return (name in _DROP_REQUEST or name in extra or name.startswith(_TREG_PREFIX)
+    return (name in _DROP_REQUEST or name in extra
+            or (name.startswith(_TREG_PREFIX) and name not in _TREG_FORWARD)
             or name == get_settings().client_ip_header.strip().lower())
 
 
