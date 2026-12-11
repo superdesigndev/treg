@@ -3,11 +3,13 @@ OG tag rendering, access control, and rate limiting."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 import io
 import json
 from pathlib import Path
 import re
+import time
 
 from conftest import email_code, verified_signup
 from httpx import ASGITransport, AsyncClient
@@ -528,12 +530,15 @@ async def test_share_hide_spend_anonymous_and_wall_dedupe(clients: AsyncClient):
     assert snap["totals"]["calls"] == 2
     assert snap["display_name"] != "Forged Name"
 
-    # Complete omission of all spend/cost/USD/micro fields under hide_spend=True.
+    # Complete omission of all spend/cost/USD/micro/savings/ratio fields under hide_spend=True.
     all_keys = _collect_keys(snap)
     forbidden_keys = [
         k for k in all_keys
-        if re.search(r"(spend|cost|usd|micro|topup|grant|price)", k, re.I)
-        and k not in {"hide_spend", "priced_providers_count", "unpriced_providers_count"}
+        if re.search(r"(spend|cost|usd|micro|topup|grant|price|saving|saved|roi|multiplier)", k, re.I)
+        and k not in {
+            "hide_spend", "savings", "priced_providers_count",
+            "unpriced_providers_count", "first_vs_peak_multiplier",
+        }
     ]
     assert forbidden_keys == [], forbidden_keys
     raw_json = json.dumps(snap)
@@ -543,7 +548,7 @@ async def test_share_hide_spend_anonymous_and_wall_dedupe(clients: AsyncClient):
     assert snap["savings"]["keys_consolidated"] == 2
     assert snap["savings"]["priced_providers_count"] == 1
     assert snap["savings"]["unpriced_providers_count"] == 1
-    assert snap["savings"]["savings_pct"] is not None
+    assert "savings_pct" not in snap["savings"]
     assert snap["archetype"]["title"]
 
     # 2. Rename org to a real team name, then verify anonymous redaction hides it completely.
@@ -1369,3 +1374,479 @@ async def test_journey_scope_me_strictly_isolates_earliest_call_and_first_week(c
     assert jt["first_call"]["provider"] == "apollo"
     assert jt["first_call"]["timestamp"] == a_day1.isoformat() + "Z"
     assert jt["first_week_providers"] == 1
+
+
+# ---------- Security, Privacy, DB Load, and OG Concurrency Hardening Tests ----------
+
+
+async def test_db_load_cache_reuse_singleflight_and_concurrency_gate(clients: AsyncClient, monkeypatch):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    async with session_maker() as db:
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=5000, created_at=now,
+            )
+        )
+        await db.commit()
+
+    calls = 0
+    real_fetch = wrapped_app._fetch_wrapped_raw
+
+    async def counting_fetch(db, oid, *, scope, user_email):
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)
+        return await real_fetch(db, oid, scope=scope, user_email=user_email)
+
+    monkeypatch.setattr(wrapped_app, "_fetch_wrapped_raw", counting_fetch)
+
+    # 1. Six concurrent GET /orgs/{org_id}/wrapped coalesce into 1 single DB fetch.
+    results = await asyncio.gather(*[clients.get(f"/orgs/{org_id}/wrapped") for _ in range(6)])
+    assert all(r.status_code == 200 for r in results)
+    assert calls == 1
+
+    # 2. Second open and POST /wrapped/share both reuse the cached report (still 1 DB fetch total).
+    r2 = await clients.get(f"/orgs/{org_id}/wrapped")
+    assert r2.status_code == 200
+    orig_token = clients.headers.get("X-Treg-Token")
+    await _browser_login(clients, "tim@superdesign.dev")
+    sh = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": False, "show_on_wall": False},
+    )
+    assert sh.status_code == 200, sh.text
+    assert calls == 1
+    if orig_token:
+        clients.headers["X-Treg-Token"] = orig_token
+
+    # 3. Concurrency semaphore saturation returns 503 + Retry-After cleanly.
+    wrapped_app.reset_caches()
+    from treg.infra import kv
+    kv._store = None
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_fetch(db, oid, *, scope, user_email):
+        started.set()
+        await release.wait()
+        return await real_fetch(db, oid, scope=scope, user_email=user_email)
+
+    monkeypatch.setattr(wrapped_app, "_fetch_wrapped_raw", slow_fetch)
+    monkeypatch.setattr(wrapped_app, "WRAPPED_DB_SLOTS", 1)
+    monkeypatch.setattr(wrapped_app, "WRAPPED_DB_WAIT_S", 0.05)
+
+    # Hold the 1 slot with scope=team; a concurrent scope=me request must get 503 + Retry-After.
+    leader = asyncio.create_task(clients.get(f"/orgs/{org_id}/wrapped", params={"scope": "team"}))
+    await asyncio.wait_for(started.wait(), timeout=2.0)
+    refused = await clients.get(f"/orgs/{org_id}/wrapped", params={"scope": "me"})
+    assert refused.status_code == 503
+    assert refused.headers.get("retry-after")
+    release.set()
+    leader_resp = await leader
+    assert leader_resp.status_code == 200
+
+
+async def test_per_org_share_rate_limit(clients: AsyncClient, monkeypatch):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    await _browser_login(clients, "tim@superdesign.dev")
+
+    monkeypatch.setattr(wrapped_app, "SHARE_RATE_USER_LIMIT", 100)
+    monkeypatch.setattr(wrapped_app, "SHARE_RATE_ORG_LIMIT", 2)
+
+    assert (await clients.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})).status_code == 200
+    assert (await clients.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})).status_code == 200
+    r3 = await clients.post("/wrapped/share", json={"org_id": org_id, "scope": "team"})
+    assert r3.status_code == 429
+
+
+async def test_private_own_tool_and_agent_names_and_hide_top_endpoints_redacted_server_side(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+    earlier = now - timedelta(days=3)
+
+    async with session_maker() as db:
+        org_row = await db.get(Org, org_id)
+        org_row.name = "Stealth Corp"
+        db.add(org_row)
+        db.add_all([
+            # Earliest call: private own_tool with private agent name (must NEVER leak anywhere public!).
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev",
+                tool_name="acme-secret-payroll-host.internal",
+                endpoint_id=None,
+                provider="acme-secret-payroll",
+                credential_tier="tool",
+                method="POST", path="/v1/run-payroll", status_code=200, kind="call",
+                client="acme-internal-hr-bot", cost_charged_micro=0, duration_ms=120,
+                created_at=earlier,
+            ),
+            # Public catalog call with another private agent name.
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev",
+                tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich",
+                provider="apollo",
+                credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                client="secret-sales-daemon", cost_charged_micro=5000, duration_ms=200,
+                created_at=now,
+            ),
+        ])
+        await db.commit()
+
+    await _browser_login(clients, "tim@superdesign.dev")
+
+    # 1. Public share with anonymous=False, hide_top_endpoints=False: private own_tool & private agents still redacted!
+    sh1 = await clients.post(
+        "/wrapped/share",
+        json={
+            "org_id": org_id, "scope": "team",
+            "hide_spend": False, "hide_top_endpoints": False,
+            "anonymous": False, "show_on_wall": True,
+        },
+    )
+    assert sh1.status_code == 200, sh1.text
+    tok1 = sh1.json()["token"]
+    snap1 = (await clients.get(f"/wrapped/share/{tok1}.json")).json()
+    raw1 = json.dumps(snap1)
+    for secret in ("acme-secret-payroll", "acme-secret-payroll-host.internal", "acme-internal-hr-bot", "secret-sales-daemon"):
+        assert secret not in raw1, f"leaked {secret}"
+
+    # Own-tool calls bucketed cleanly under "Custom tools"; private agents folded under "Other client".
+    prov_labels = {p["provider"]: p["display_name"] for p in snap1["top_providers"]}
+    assert prov_labels.get("custom-tools") == "Custom tools"
+    assert snap1["agents"][0]["client"] == "other"
+    assert snap1["agents"][0]["display_name"] == "Other client"
+    assert snap1["journey"]["first_call"]["provider_name"] == "Custom tools"
+    assert snap1["journey"]["first_call"]["client"] is None
+    assert snap1["journey"]["first_call"]["client_display_name"] is None
+
+    # Check HTML OG meta, OG PNG render model, and Wall for zero leaks.
+    og_html1 = (await clients.get("/wrapped", params={"s": tok1})).text
+    og_model1 = wrapped_app.build_og_render_model(snap1)
+    wall1 = (await clients.get("/wrapped/wall.json")).json()
+    for surface in (og_html1, json.dumps(og_model1), json.dumps(wall1)):
+        for secret in ("acme-secret-payroll", "acme-internal-hr-bot", "secret-sales-daemon"):
+            assert secret not in surface, f"leaked {secret}"
+
+    # 2. Public share with hide_top_endpoints=True: endpoints & first_call endpoint completely absent server-side!
+    sh2 = await clients.post(
+        "/wrapped/share",
+        json={
+            "org_id": org_id, "scope": "team",
+            "hide_spend": True, "hide_top_endpoints": True,
+            "anonymous": True, "show_on_wall": False,
+        },
+    )
+    assert sh2.status_code == 200, sh2.text
+    assert sh2.json()["hide_top_endpoints"] is True
+    tok2 = sh2.json()["token"]
+    snap2 = (await clients.get(f"/wrapped/share/{tok2}.json")).json()
+    assert snap2["hide_top_endpoints"] is True
+    assert "top_endpoints" not in snap2
+    assert "top_tools" not in snap2
+    assert "first_endpoint" not in snap2["identity"]
+    assert "endpoint_id" not in snap2["journey"]["first_call"]
+    assert "display_name" not in snap2["journey"]["first_call"]
+    raw2 = json.dumps(snap2)
+    assert "apollo.people.enrich" not in raw2
+    assert "Stealth Corp" not in raw2
+
+
+async def test_hide_spend_non_recoverability_adversarial(clients: AsyncClient):
+    """Adversarial check: combining a hide_spend=True share with public provider_plans.json prices
+    must yield zero spend dollars, savings dollars, savings %, multipliers, or price-ordered lists."""
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    async with session_maker() as db:
+        db.add(LedgerEntry(id=new_id(), org_id=org_id, kind="settle", amount_micro=-4_200_000, created_at=now))
+        # Diffbot ($299/mo, 1 call) vs Firecrawl ($19/mo, 5 calls) so price order != call-count order.
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="diffbot.extract",
+                endpoint_id="diffbot.extract", provider="diffbot", credential_tier="platform",
+                method="GET", path="/extract", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=1_000_000, created_at=now - timedelta(days=10),
+            )
+        )
+        for i in range(5):
+            db.add(
+                CallRecord(
+                    org_id=org_id, user_email="tim@superdesign.dev", tool_name="firecrawl.scrape",
+                    endpoint_id="firecrawl.scrape", provider="firecrawl", credential_tier="platform",
+                    method="POST", path="/scrape", status_code=200, kind="call",
+                    client="claude-code", cost_charged_micro=200_000, created_at=now - timedelta(minutes=i),
+                )
+            )
+        await db.commit()
+
+    await _browser_login(clients, "tim@superdesign.dev")
+    sh = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": False, "show_on_wall": True},
+    )
+    assert sh.status_code == 200, sh.text
+    tok = sh.json()["token"]
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        snap = (await anon.get(f"/wrapped/share/{tok}.json")).json()
+        wall = (await anon.get("/wrapped/wall.json")).json()
+        og_html = (await anon.get("/wrapped", params={"s": tok})).text
+
+    # Zero spend/savings/ratio keys anywhere in snapshot or wall.
+    for doc in (snap, wall):
+        keys = _collect_keys(doc)
+        bad = [
+            k for k in keys
+            if re.search(r"(spend|cost|usd|micro|topup|grant|price|saving|saved|roi|multiplier)", k, re.I)
+            and k not in {
+                "hide_spend", "savings", "priced_providers_count",
+                "unpriced_providers_count", "first_vs_peak_multiplier",
+            }
+        ]
+        assert bad == [], bad
+
+    assert "savings_pct" not in snap["savings"]
+    assert "savings_pct" not in wall["rows"][0]
+    # Itemized rows must be ordered by calls (firecrawl=5 before diffbot=1), NOT by plan price ($299 before $19).
+    assert [row["provider"] for row in snap["savings"]["itemized"]] == ["firecrawl", "diffbot"]
+
+    # OG HTML meta and OG PNG model contain zero '$' and zero '% saved'.
+    og_model = wrapped_app.build_og_render_model(snap)
+    assert "$" not in json.dumps(og_model)
+    assert "saved" not in json.dumps(og_model).lower()
+    og_title, og_desc = wrapped_app.share_og_meta(snap)
+    assert "$" not in og_title and "$" not in og_desc
+    assert "%" not in og_desc
+    assert "$318" not in og_html and "$4.20" not in og_html
+
+    # Frontend wrapped.html must never show savings_pct when hideSpend is ON.
+    html = (Path(__file__).resolve().parents[1] / "src" / "treg" / "web" / "wrapped.html").read_text(encoding="utf-8")
+    assert "saved vs subscriptions" not in html
+    assert "below monthly plans" not in html
+    assert "hide_top_endpoints: !!priv.hide_endpoints" in html
+
+
+async def test_og_png_40_concurrent_off_loop_etag_and_rate_limit(clients: AsyncClient, monkeypatch):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    async with session_maker() as db:
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="apollo.people.enrich",
+                endpoint_id="apollo.people.enrich", provider="apollo", credential_tier="platform",
+                method="POST", path="/match", status_code=200, kind="call",
+                cost_charged_micro=5000, created_at=now,
+            )
+        )
+        await db.commit()
+
+    await _browser_login(clients, "tim@superdesign.dev")
+    sh = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": False, "show_on_wall": False},
+    )
+    assert sh.status_code == 200
+    tok = sh.json()["token"]
+
+    render_count = 0
+    real_render = wrapped_app.render_og_png
+
+    def slow_render(snapshot):
+        nonlocal render_count
+        render_count += 1
+        time.sleep(0.08)  # runs in worker thread via asyncio.to_thread
+        return real_render(snapshot)
+
+    monkeypatch.setattr(wrapped_app, "render_og_png", slow_render)
+    monkeypatch.setattr(wrapped_app, "OG_RATE_IP_LIMIT", 100)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        # Fire 40 concurrent OG PNG requests alongside concurrent /meta probes.
+        async def probe_meta():
+            t0 = time.monotonic()
+            r = await anon.get("/meta")
+            return r.status_code, (time.monotonic() - t0)
+
+        og_tasks = [anon.get(f"/wrapped/og/{tok}.png") for _ in range(40)]
+        meta_tasks = [probe_meta() for _ in range(5)]
+        all_res = await asyncio.gather(*og_tasks, *meta_tasks)
+        og_res = all_res[:40]
+        meta_res = all_res[40:]
+
+        assert all(r.status_code == 200 and r.headers["content-type"] == "image/png" for r in og_res)
+        # Singleflight + bounded LRU cache means 40 concurrent hits trigger ONLY 1 Pillow render!
+        assert render_count == 1
+        # Event loop was not stalled: /meta stayed fast while the 80ms Pillow render ran off-loop.
+        assert all(code == 200 for code, _ in meta_res)
+        assert min(dt for _, dt in meta_res) < 0.06
+        etag = og_res[0].headers.get("etag")
+        assert etag and etag.startswith('"') and etag.endswith('"')
+        assert og_res[0].headers.get("x-content-type-options") == "nosniff"
+
+        # Conditional GET with matching If-None-Match returns 304 Not Modified without re-rendering.
+        r304 = await anon.get(f"/wrapped/og/{tok}.png", headers={"If-None-Match": etag})
+        assert r304.status_code == 304
+        assert r304.headers.get("etag") == etag
+        assert render_count == 1
+
+        # Global OG render concurrency semaphore returns 503 + Retry-After when saturated.
+        sh_b = await clients.post(
+            "/wrapped/share",
+            json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": True, "show_on_wall": False},
+        )
+        assert sh_b.status_code == 200
+        tok_b = sh_b.json()["token"]
+        wrapped_app.invalidate_share_cache()
+        monkeypatch.setattr(wrapped_app, "OG_RENDER_SLOTS", 1)
+        monkeypatch.setattr(wrapped_app, "OG_RENDER_WAIT_S", 0.04)
+        wrapped_app._og_gate = None
+
+        def very_slow_render(snapshot):
+            time.sleep(0.25)
+            return real_render(snapshot)
+
+        monkeypatch.setattr(wrapped_app, "render_og_png", very_slow_render)
+        t_first = asyncio.create_task(anon.get(f"/wrapped/og/{tok}.png"))
+        await asyncio.sleep(0.03)
+        r_busy = await anon.get(f"/wrapped/og/{tok_b}.png")
+        assert r_busy.status_code == 503
+        assert r_busy.headers.get("retry-after")
+        assert (await t_first).status_code == 200
+        monkeypatch.setattr(wrapped_app, "render_og_png", slow_render)
+        monkeypatch.setattr(wrapped_app, "OG_RENDER_SLOTS", 3)
+        monkeypatch.setattr(wrapped_app, "OG_RENDER_WAIT_S", 1.5)
+        wrapped_app._og_gate = None
+
+        # Per-IP rate limit triggers 429 + Retry-After cleanly.
+        from treg.infra import kv
+        kv._store = None
+        monkeypatch.setattr(wrapped_app, "OG_RATE_IP_LIMIT", 3)
+        for _ in range(3):
+            assert (await anon.get(f"/wrapped/og/{tok}.png")).status_code == 200
+        limited = await anon.get(f"/wrapped/og/{tok}.png")
+        assert limited.status_code == 429
+        assert limited.headers.get("retry-after")
+
+        # Malformed token still fast-fails with 404 before rate limiting or DB lookup.
+        assert (await anon.get("/wrapped/og/bad!.png")).status_code == 404
+
+
+async def test_wall_limit_rate_limit_and_share_revoke_authz_and_cache_invalidation(clients: AsyncClient, monkeypatch):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    async with session_maker() as db:
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="exa.search",
+                endpoint_id="exa.search", provider="exa", credential_tier="platform",
+                method="POST", path="/search", status_code=200, kind="call",
+                cost_charged_micro=1000, created_at=now,
+            )
+        )
+        await db.commit()
+
+    await _browser_login(clients, "tim@superdesign.dev")
+    sh = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": False, "show_on_wall": True},
+    )
+    assert sh.status_code == 200
+    tok = sh.json()["token"]
+
+    # Populate OG byte cache + wall cache.
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        assert (await anon.get(f"/wrapped/og/{tok}.png")).status_code == 200
+        w1 = await anon.get("/wrapped/wall.json", params={"limit": 1})
+        assert w1.status_code == 200
+        assert len(w1.json()["rows"]) == 1
+        # Unauthenticated revoke -> 401.
+        assert (await anon.delete(f"/wrapped/share/{tok}")).status_code == 401
+
+    # Outsider from another org cannot revoke -> 403.
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as outsider:
+        s_out = await verified_signup(outsider, json={"email": "outsider-rev@example.test"})
+        assert s_out.status_code == 200
+        await _browser_login(outsider, "outsider-rev@example.test")
+        assert (await outsider.delete(f"/wrapped/share/{tok}")).status_code == 403
+
+    # Cross-origin revoke -> 403.
+    assert (
+        await clients.delete(f"/wrapped/share/{tok}", headers={"Origin": "https://evil.example"})
+    ).status_code == 403
+
+    # Owner revokes cleanly -> 200, share + OG PNG 404, removed from Wall, cache invalidated!
+    rev = await clients.delete(f"/wrapped/share/{tok}")
+    assert rev.status_code == 200, rev.text
+    assert rev.json() == {"revoked": True, "token": tok}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        assert (await anon.get(f"/wrapped/share/{tok}.json")).status_code == 404
+        assert (await anon.get(f"/wrapped/og/{tok}.png")).status_code == 404
+        assert (await anon.get("/wrapped/wall.json")).json() == {"rows": []}
+
+        # Wall per-IP rate limit -> 429 + Retry-After.
+        from treg.infra import kv
+        kv._store = None
+        monkeypatch.setattr(wrapped_app, "WALL_RATE_IP_LIMIT", 2)
+        assert (await anon.get("/wrapped/wall.json")).status_code == 200
+        assert (await anon.get("/wrapped/wall.json")).status_code == 200
+        w_lim = await anon.get("/wrapped/wall.json")
+        assert w_lim.status_code == 429
+        assert w_lim.headers.get("retry-after")
+
+
+async def test_xss_control_char_and_header_injection_hardening(clients: AsyncClient):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    async with session_maker() as db:
+        org_row = await db.get(Org, org_id)
+        org_row.name = 'Bad\r\nHeader <img src=x onerror=alert(1)> ' + ('X' * 120)
+        db.add(org_row)
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="exa.search",
+                endpoint_id="exa.search", provider="exa", credential_tier="platform",
+                method="POST", path="/search", status_code=200, kind="call",
+                cost_charged_micro=1000, created_at=now,
+            )
+        )
+        await db.commit()
+
+    await _browser_login(clients, "tim@superdesign.dev")
+    sh = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": False, "show_on_wall": False},
+    )
+    assert sh.status_code == 200
+    tok = sh.json()["token"]
+    snap = sh.json()["snapshot"]
+    assert "\r" not in snap["display_name"] and "\n" not in snap["display_name"]
+    assert "<" not in snap["display_name"] and ">" not in snap["display_name"]
+    assert len(snap["display_name"]) <= 40
+
+    page = (await clients.get("/wrapped", params={"s": tok})).text
+    assert "<img src=x" not in page
+    assert "onerror=alert" not in page
+
+    png_resp = await clients.get(f"/wrapped/og/{tok}.png")
+    assert png_resp.status_code == 200
+    with Image.open(io.BytesIO(png_resp.content)) as im:
+        assert im.size == (1200, 800)
