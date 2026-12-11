@@ -4054,6 +4054,20 @@ async def feedback_md():
     return _serve_md("feedback.md")
 
 
+@app.get("/routing.md", include_in_schema=False)
+async def routing_md():
+    if not routed_discovery_on():
+        raise HTTPException(status_code=404, detail="routing.md not served")
+    return _serve_md("routing.md")
+
+
+@app.get("/agent-payments.md", include_in_schema=False)
+async def agent_payments_md():
+    if not agent_payments.enabled():
+        raise HTTPException(status_code=404, detail="agent-payments.md not served")
+    return _serve_md("agent-payments.md")
+
+
 @app.get("/favicon.svg", include_in_schema=False)
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
