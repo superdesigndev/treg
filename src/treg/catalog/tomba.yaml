@@ -646,16 +646,16 @@ endpoints:
     test_request:
       body: {filters: {location_country: {include: ["IE"]}, industry: {include: ["financial services"]}}, page: 1}
     cost:
-      type: per_call
+      type: per_success
       value: 1
       currency: credit
-      per: 50
-      unit: row
+      per: 1
+      unit: call
       source: docs
-      source_url: https://tomba.io/pricing
-      checked: '2026-08-20'
+      source_url: https://docs.tomba.io/usage-and-quotas
+      checked: '2026-12-11'
       confidence: documented
-      note: "rate card: '1 credit reveals up to 50 companies'. /v1/logs reported cost=1 for the first live call and cost=0 for the replay"
+      note: "1 credit per page of up to 50 companies; a page with no companies is free"
     verified: '2026-11-06'
     added: '2026-08-20'
     example_response: examples/tomba.companies.search.reveal.json
