@@ -194,8 +194,9 @@ differences, and the paid path is untouched:
 - Refused with 400 before anything else when no sponsor is registered (`sponsored_not_offered`, the
   `SPONSOR_NOT_OFFERED` message), when the endpoint is not a sponsored endpoint
   (`sponsored_not_offered`), or when the call acts for an end user, carries tags, or comes from the
-  public demo team (`sponsored_unsupported`). Every message tells the caller to call the endpoint
-  without the variant to pay its normal price.
+  public demo team (`sponsored_unsupported`, the reason from `call.sponsored.unsupported`, which the
+  catalog shares). Every message tells the caller to call the endpoint without the variant to pay its
+  normal price.
 - Resolution goes straight to the platform tier: no tool, secret or capability-pin read, no
   anonymous offer, and no overflow aggregator. The capacity state and lock apply as on a paid call; an
   endpoint with no platform key to serve it answers 503 `sponsored_unavailable`.
@@ -315,6 +316,14 @@ provider under them that the page does not already list (`daily_free.under_route
   credential seen in the last minute costs no read; a miss costs its one `require_member` and
   `read_sponsored_call`, and a refused or slow read shows no numbers. A failed or slow balance costs
   at most its 100 ms, then rests (above), and shows no numbers.
+- **Nothing for a request that cannot use it.** A request `call.sponsored.unsupported` refuses
+  whatever it names (the public demo team, `X-Treg-End-User`, `X-Treg-Meta` or a key's pinned tags)
+  is offered nothing: no marks, no `daily_free` or `daily_free_routed`, a paid call line, and no
+  balance asked (`daily_free.unsupported`, the same rules). Its headers decide before any read; the
+  team and key are judged from the caller `offers` already reads for a sponsored row, so a page whose
+  only link to daily free is `daily_free_routed` still names it for a demo or pinned key (its
+  `--free` search explains). A `free` search answers an empty page with `daily_free_unsupported`,
+  the reason. The answer is `Cache-Control: private, no-store`.
 - **The filter.** `free` on `GET /catalog/search` and on the team MCP `catalog_search`
   (`treg catalog search --free` in the binary CLI) is `application.catalog_search.free_page`: the
   ranker scores sponsored endpoints only, before any cut, so a narrow filter never starves the page;
@@ -332,6 +341,8 @@ provider under them that the page does not already list (`daily_free.under_route
   and `call` and `access` are the paid ones. The team MCP says the same in `daily_free` on rows and on
   `catalog_get`, `daily_free_note` (with `free=true` for routed rows), `daily_free_routed`, and
   `call_template`s on `"<id>:free"` until used up; its search takes the
-  numbers from the `/catalog/endpoints/access` lookup it already makes. While any pool opens an
-  endpoint, its instructions end with how to call one. The Python CLI builds the same text with
+  numbers from the `/catalog/endpoints/access` lookup it already makes, which also says
+  `daily_free_unsupported`; the connection's `X-Treg-Meta` goes with that lookup and with
+  `catalog_get`'s. While any pool opens an endpoint, its instructions end with how to call one,
+  unless the connection's headers rule it out; the team and key are not read at `initialize`. The Python CLI builds the same text with
   these builders, so a release older than them shows the field only under `--json`.

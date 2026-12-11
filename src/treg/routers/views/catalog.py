@@ -199,11 +199,13 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
         view |= {"added_within_days": body.get("added_within_days"), "capped_at_days": body.get("capped_at_days"),
                  "sort": body.get("sort")}
     if only_free and not rows:
+        why = body.get("daily_free_unsupported")
         return (view | {"total": 0, "results": [],
-                        "note": f"no tool with daily free matches \"{query}\"" if query.strip()
+                        "note": f"no daily free for this request: {why}" if why
+                        else f"no tool with daily free matches \"{query}\"" if query.strip()
                         else "this registry offers no tool with daily free"},
-                [f"treg catalog search {shlex.quote(query.strip())}   # every tool, at its listed price"]
-                if query.strip() else [])
+                [f"treg catalog search {shlex.quote(query.strip()) if query.strip() else '<task words>'}"
+                 "   # every tool, at its listed price"] if query.strip() or why else [])
     if body.get("verdict") == "none":
         return (view | {"total": 0, "results": [], "note": f"the catalog has no tool for \"{query}\""},
                 [f"treg catalog request \"{query}\"   # requests steer what gets added next"])

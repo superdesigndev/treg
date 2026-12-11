@@ -44,6 +44,19 @@ async def read_sponsored_call(caller: CallerSnapshot) -> SponsoredCall:
     return SponsoredCall(owner_email=facts.owner_email, org_has_paid=facts.has_paid, deny_rules=rules)
 
 
+def unsupported(caller: CallerSnapshot | None, *, end_user: bool, tags: bool) -> str | None:
+    """Why a request can never make a sponsored call, whatever endpoint it names, or None. `tags` is
+    whether the request carries tags of its own; a key's pinned tags count too. With no `caller`
+    (not known yet, or anonymous) only the request decides."""
+    if caller is not None and caller.org.public_demo:
+        return "The public demo team cannot make sponsored calls: sign up for a team of your own."
+    if end_user:
+        return f"A sponsored call cannot act for an end user: send it without {END_USER_HEADER}."
+    if tags or (caller is not None and caller.membership.pinned_tags):
+        return "A sponsored call cannot carry tags: send it without X-Treg-Meta, from a key with no pinned tags."
+    return None
+
+
 def sponsored_endpoint(rest: str, caller: CallerSnapshot, *, tags: bool, end_user: bool) -> dict:
     """The catalog row a sponsored call names, or the 400 that says why there is none to pay for."""
     ep = _catalog_endpoint_for(rest)
@@ -55,13 +68,8 @@ def sponsored_endpoint(rest: str, caller: CallerSnapshot, *, tags: bool, end_use
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "endpoint_id": rest,
             "message": f"{rest} is not a sponsored endpoint on this deployment. {_WITHOUT_FREE}"})
-    if caller.org.public_demo:
-        why = "The public demo team cannot make sponsored calls: sign up for a team of your own."
-    elif end_user:
-        why = f"A sponsored call cannot act for an end user: send it without {END_USER_HEADER}."
-    elif tags:
-        why = "A sponsored call cannot carry tags: send it without X-Treg-Meta, from a key with no pinned tags."
-    else:
+    why = unsupported(caller, end_user=end_user, tags=tags)
+    if why is None:
         return ep
     raise ResolutionFailed("sponsored_unsupported", status_code=400, detail={
         "error": "sponsored_unsupported", "endpoint_id": ep["id"], "message": f"{why} {_WITHOUT_FREE}"})

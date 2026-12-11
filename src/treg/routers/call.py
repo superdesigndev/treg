@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import analytics
 from .. import audit
 from .. import hints
+from .. import policy
 from ..application import agent_payments, daily_free
 from ..application.call import call_errors
 from ..application.call import reserve as call_reserve
@@ -354,15 +355,19 @@ async def catalog_endpoints_access(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Which credential would serve each endpoint, and `daily_free` (`daily_free.offers`) for the
-    sponsored ones, asked once the access reads are done."""
+    sponsored ones, asked once the access reads are done; or `daily_free_unsupported`, why this
+    request is offered none."""
     from .sponsored import remembered_caller   # sponsored imports this module
     results = await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)
+    if policy.registry.offers_sponsored_calls and (
+            why := daily_free.unsupported(request.headers, CallerSnapshot.capture(caller))):
+        return {"results": results, "daily_free_unsupported": why}
 
     async def who():
         await db.close()
         return await remembered_caller(request)
-    offers = await daily_free.offers(body.endpoint_ids, who)
-    return {"results": results, **({"daily_free": offers} if offers else {})}
+    offered = await daily_free.offers(body.endpoint_ids, who, request.headers)
+    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {})}
 
 
 _INVITATION_HEADERS = ("X-Treg-Hint", "X-Treg-Hint-Text", "X-Treg-Review")

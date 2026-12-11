@@ -384,3 +384,117 @@ async def test_the_team_instructions_say_how_while_a_sponsor_offers_tools(client
     assert openai == f"{mcp._BASE_INSTRUCTIONS} {mcp._DAILY_FREE_INSTRUCTION}"
     assert bare == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
     assert mcp._DAILY_FREE_INSTRUCTION not in v2
+
+
+# ---- a request that can never make a sponsored call ----------------------------------------------
+
+NEVER = {"public_demo": "public demo", "end_user": "end user", "meta": "tags", "pinned": "tags"}
+
+
+@pytest.fixture(params=sorted(NEVER))
+async def never(request, clients, sponsor):
+    """A caller `call.sponsored.sponsored_endpoint` refuses whatever it calls: (token, headers the
+    request carries, the words its refusal names)."""
+    token, headers = clients.headers["X-Treg-Token"], {}
+    org_id, _ = await _signed_in_ids(clients)
+    if request.param == "public_demo":
+        r = await clients.post(f"/orgs/{org_id}/public-token")
+        assert r.status_code == 200, r.text
+        token = r.json()["token"]
+    elif request.param == "end_user":
+        headers = {"X-Treg-End-User": "eu-1"}
+    elif request.param == "meta":
+        headers = {"X-Treg-Meta": "customer=c1"}
+    else:
+        r = await clients.post(f"/orgs/{org_id}/agents", json={"name": "pinned", "pinned_tags": {"customer": "c1"}})
+        assert r.status_code == 200, r.text
+        token = r.json()["token"]
+    return token, headers, NEVER[request.param]
+
+
+async def test_a_caller_that_can_never_make_a_sponsored_call_is_offered_none_in_search(clients, sponsor, never):
+    token, headers, _ = never
+    asked = {"X-Treg-Token": token, **headers}
+    r = await clients.get("/catalog/search", params={"q": SEARCH}, headers=asked | VIEW)
+    data, text = r.json()["data"], r.json()["text"]
+    assert SERP in _rows(data) and all("daily_free" not in row for row in data["results"])
+    assert "daily free" not in text and "daily_free" not in text and ":free" not in text
+    assert r.headers["cache-control"] == "private, no-store"
+    assert sponsor["asked"] == []
+
+
+@pytest.mark.parametrize("headers", [{"X-Treg-End-User": "eu-1"}, {"X-Treg-Meta": "customer=c1"}])
+async def test_a_request_whose_headers_rule_it_out_is_not_pointed_to_routed_providers(clients, sponsor, headers):
+    r = await clients.get("/catalog/search", params={"q": QUERY, "engine": "agent"}, headers=headers | VIEW)
+    data, text = r.json()["data"], r.json()["text"]
+    assert JOB in _rows(data) and "daily_free_routed" not in data
+    assert "daily free" not in text and "daily_free" not in text
+
+
+async def test_a_caller_that_can_never_make_a_sponsored_call_gets_the_paid_call_line(clients, sponsor, never):
+    token, headers, _ = never
+    r = await clients.get(f"/catalog/endpoints/{SERP}", headers={"X-Treg-Token": token, **headers} | VIEW)
+    data, text = r.json()["data"], r.json()["text"]
+    assert "daily_free" not in data["endpoint"]
+    assert f"call: treg call {SERP} " in text
+    assert ":free" not in text and "daily_free" not in text
+    assert sponsor["asked"] == []
+
+
+async def test_the_free_filter_tells_a_caller_that_can_never_make_a_sponsored_call_why(clients, sponsor, never):
+    token, headers, words = never
+    r = await clients.get("/catalog/search", params={"free": 1}, headers={"X-Treg-Token": token, **headers} | VIEW)
+    data, text = r.json()["data"], r.json()["text"]
+    assert data["results"] == [] and data["total"] == 0 and data["daily_free_only"] is True
+    assert words in data["daily_free_unsupported"] and words in text
+    assert "this registry offers no tool with daily free" not in text
+    assert sponsor["asked"] == []
+
+
+async def test_headers_alone_rule_a_request_out_without_reading_its_caller(clients, sponsor, monkeypatch):
+    from treg.routers import sponsored
+    read = []
+    real = sponsored.remembered_caller
+
+    async def remembered(request):
+        read.append(1)
+        return await real(request)
+    monkeypatch.setattr(sponsored, "remembered_caller", remembered)
+    for headers in ({"X-Treg-End-User": "eu-1"}, {"X-Treg-Meta": "customer=c1"}):
+        await _search(clients, headers=headers)
+        await clients.get(f"/catalog/endpoints/{SERP}", headers=headers)
+    assert read == [] and sponsor["asked"] == []
+    await _search(clients)
+    assert read == [1] and len(sponsor["asked"]) == 1
+
+
+async def test_an_anonymous_caller_still_sees_daily_free_without_numbers(clients, sponsor):
+    body = await _search(clients, headers=ANONYMOUS)
+    assert _rows(body)[SERP]["daily_free"] == {"left": None, "limit": None, "sponsored_by": None}
+    viewed = (await clients.get("/catalog/search", params={"q": SEARCH}, headers=ANONYMOUS | VIEW)).json()["text"]
+    assert '"daily free, then $0.015/success"' in viewed
+
+
+async def test_mcp_offers_nothing_to_a_caller_that_can_never_make_a_sponsored_call(clients, sponsor, never):
+    token, headers, words = never
+    async with paired_mcp_session() as client:
+        search = await _call_tool(client, "catalog_search", {"query": QUERY}, token, headers, path="/mcp/")
+        free = await _call_tool(client, "catalog_search", {"query": "", "free": True}, token, headers, path="/mcp/")
+        get = await _call_tool(client, "catalog_get", {"endpoint_id": TEMPLATED}, token, headers, path="/mcp/")
+    assert search["results"] and all("daily_free" not in row for row in search["results"])
+    assert "daily_free_note" not in search and "daily_free_routed" not in search
+    assert free["results"] == [] and free["total_matches"] == 0 and words in free["hint"]
+    assert "daily_free_note" not in free and "next" not in free
+    assert "daily_free" not in get and "daily_free" not in get["endpoint"]
+    assert json.loads(get["call_template"])["endpoint_id"] == TEMPLATED
+    assert not any(":free" in hint for hint in get.get("hints") or ())
+    assert sponsor["asked"] == []
+
+
+@pytest.mark.parametrize("headers", [{"X-Treg-End-User": "eu-1"}, {"X-Treg-Meta": "customer=c1"}])
+async def test_the_team_instructions_leave_daily_free_out_for_a_connection_that_cannot_use_it(
+        clients, sponsor, headers):
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        said = (await _rpc(client, "initialize", INIT, token, headers, path="/mcp/")).json()["result"]["instructions"]
+    assert said == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"

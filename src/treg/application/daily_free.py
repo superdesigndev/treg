@@ -1,15 +1,28 @@
 """What the catalog says about a sponsored endpoint (`policy.on_sponsor`): the sponsor that pays for
 its pool, and how many sponsored calls the caller's team has left there today. The balance is asked
 at most once per answer, only when the answer lists a sponsored endpoint and its caller is a known
-team (docs/context/architecture/policy-extensions.md, "In the catalog")."""
+team that can make sponsored calls (docs/context/architecture/policy-extensions.md, "In the
+catalog")."""
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Container, Iterable, Mapping
+from dataclasses import dataclass, field
 
 from .. import policy
+from .call import sponsored as sponsored_call
+from .call.intake import META_HEADER
+from .call.resolve import END_USER_HEADER
 from .call.types import CallerSnapshot, SponsoredCall
 
 Known = tuple[CallerSnapshot, SponsoredCall]
+
+
+@dataclass(frozen=True)
+class Offers:
+    """`rows`: each sponsored endpoint asked about -> `{left, limit, sponsored_by}`. `unsupported`:
+    why this request can never make a sponsored call; it is then offered nothing at all."""
+    rows: dict[str, dict] = field(default_factory=dict)
+    unsupported: str | None = None
 
 
 def is_sponsored(endpoint: dict) -> bool:
@@ -42,15 +55,30 @@ def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.Spon
     )
 
 
-async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known | None]]) -> dict[str, dict]:
-    """Each sponsored endpoint among `endpoint_ids` -> `{left, limit, sponsored_by}`. `who()` is
-    asked only when there is one; `left` and `limit` are None when it names no team or the balance
-    has no numbers for the endpoint's pool, and `sponsored_by` is None for the deployment's own pool."""
+def unsupported(headers: Mapping[str, str], caller: CallerSnapshot | None = None) -> str | None:
+    """`call.sponsored.unsupported` for a request with these headers, from `caller` when known."""
+    named = {k.lower(): v for k, v in headers.items()}
+    return sponsored_call.unsupported(caller, end_user=END_USER_HEADER.lower() in named,
+                                      tags=bool(str(named.get(META_HEADER) or "").strip()))
+
+
+async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known | None]],
+                 headers: Mapping[str, str]) -> Offers:
+    """The offers for each sponsored endpoint among `endpoint_ids`. `who()` is asked only when there
+    is one, and none are made to a request `unsupported` rules out. `left` and `limit` are None when
+    `who()` names no team or the balance has no numbers for the endpoint's pool, and `sponsored_by`
+    is None for the deployment's own pool."""
     registry = policy.registry
+    if not registry.offers_sponsored_calls:
+        return Offers()
+    if why := unsupported(headers):
+        return Offers(unsupported=why)
     pools = {i: pool for i in endpoint_ids if (pool := registry.sponsor_pool(i)) is not None}
     if not pools:
-        return {}
+        return Offers()
     known = await who()
+    if known is not None and (why := unsupported(headers, known[0])):
+        return Offers(unsupported=why)
     balances: Mapping[str, policy.PoolBalance] = (
         await registry.sponsor_balance(balance_context(*known)) if known is not None else {})
     out = {}
@@ -58,4 +86,4 @@ async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known 
         left = balances.get(pool.id)
         out[endpoint_id] = {"left": left.left if left else None, "limit": left.limit if left else None,
                             "sponsored_by": pool.label}
-    return out
+    return Offers(out)

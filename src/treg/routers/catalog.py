@@ -391,12 +391,17 @@ async def _search(request: Request, response: Response, q: str, limit: int, adde
         out = await _agent_search(request, q, limit, cat, observations)
     else:
         out = await _keyword_search(request, q, limit, cat, observations, db)
+    offered = await _daily_free(request, response, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"])
+    if offered.unsupported and free:
+        out = {"query": q, "count": 0, "total": 0, "results": [], "daily_free_unsupported": offered.unsupported,
+               "hints": [f"no daily free for this request: {offered.unsupported}"]}
     if free:
         out["daily_free_only"] = True
-    offers = await _daily_free(request, response, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"])
+    if offered.unsupported:
+        return out
     for row in out["results"]:
-        if row.get("kind") != "hub" and row["id"] in offers:
-            row["daily_free"] = offers[row["id"]]
+        if row.get("kind") != "hub" and row["id"] in offered.rows:
+            row["daily_free"] = offered.rows[row["id"]]
     shown = {r["id"] for r in out["results"]}
     if routed := [r["id"] for r in out["results"] if r.get("kind") == "routed"
                   and daily_free.under_routed(cat.by_id.get(r["id"]) or {}, shown)]:
@@ -405,19 +410,19 @@ async def _search(request: Request, response: Response, q: str, limit: int, adde
 
 
 async def _daily_free(request: Request, response: Response, db: AsyncSession,
-                      endpoint_ids: list[str]) -> dict[str, dict]:
+                      endpoint_ids: list[str]) -> daily_free.Offers:
     """`daily_free.offers` for this request's caller, asked once the route is done with `db`, whose
-    connection goes back to the pool first; a team's own numbers are never stored by a shared cache."""
+    connection goes back to the pool first; an answer for one caller is never stored by a shared cache."""
     from .sponsored import remembered_caller   # sponsored imports call, which imports this module
 
     async def who():
         await db.close()
         return await remembered_caller(request)
-    offers = await daily_free.offers(endpoint_ids, who)
-    if any(offer["left"] is not None for offer in offers.values()):
+    offered = await daily_free.offers(endpoint_ids, who, request.headers)
+    if offered.unsupported or any(offer["left"] is not None for offer in offered.rows.values()):
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["Vary"] = "Authorization, X-Treg-Token, X-Treg-Org, Cookie"
-    return offers
+    return offered
 
 
 async def _keyword_search(request: Request, q: str, limit: int, cat,
@@ -875,7 +880,7 @@ async def catalog_endpoint(
                                                      "best measured quality first, each at its own price; the answer is "
                                                      "_treg.decision {decided, decided_by, ordered_by}"} if contract and contract.verdict_decisive else {})},
         }
-    if offer := (await _daily_free(request, response, db, [endpoint_id])).get(endpoint_id):
+    if offer := (await _daily_free(request, response, db, [endpoint_id])).rows.get(endpoint_id):
         view["daily_free"] = offer if daily_free.used_up(offer) else \
             offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
