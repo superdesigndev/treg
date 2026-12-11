@@ -3141,14 +3141,19 @@ adapters:
     row: {name: name, title: current_job.title, company: current_job.company_name, location: locality,
           profile_url: url, summary: headline}
   fiber-ai.people.search:
-    accepts: [[company_domain]]
+    accepts: [[title, company_domain], [company_domain], [title]]
     in:  {}
-    in_expr: {body.currentCompanies: "list(obj('domain', company_domain))", body.pageSize: limit}
+    # One `jobs` entry holds the company and the title, so both are of the same current job.
+    in_expr: {body.searchParams.jobs.anyOf: "list(obj('company', choose(company_domain, obj('identifier', 'domain', 'value', company_domain), null), 'jobTitle', obj('anyOf', list(title)), 'status', 'current'))",
+              body.searchParams.country3LetterCode.anyOf: "list(country_alpha3(country))", body.pageSize: limit}
+    in_read: {company_domain: "coalesce(body.searchParams.jobs.anyOf[0].company.value, body.currentCompanies[0].domain)",
+              title: "scalar(body.searchParams.jobs.anyOf[0].jobTitle.anyOf)",
+              country: "country_alpha2(body.searchParams.country3LetterCode.anyOf[0])"}
     test_identity: {company_domain: stripe.com}
     out: {people: output.data, next_cursor: output.nextCursor}
     paging: {cursor: body.cursor}
     miss: "output.data == []"
-    row: {name: name, title: current_job.title, company: current_job.company_name, location: locality,
+    row: {name: name, title: current_job.title, company: current_job.company_name, location: "coalesce(locality, inferred_location.full_address)",
           profile_url: url, summary: headline}
   # hunter.x.multi-domain-search: not routed — free, but answers MASKED rows without names (a reveal teaser)
   # and ignores `limit` (live 2026-08-29: 100 unnamed rows for a 2-row ask); callable by id.
