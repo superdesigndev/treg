@@ -7,6 +7,8 @@ import io
 import json
 from datetime import timedelta
 
+import pytest
+
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -464,3 +466,264 @@ async def test_an_async_calls_terminal_answer_goes_too(clients, serve, monkeypat
     await _erase(org_id, [ref])
     async with session_maker() as s:
         assert (await s.execute(select(ArchiveKey).where(ArchiveKey.key_hash == terminal))).first() is None
+
+
+async def _move(ref: str, new_ref: str, **values) -> str:
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+        row.call_ref = new_ref
+        for name, value in values.items():
+            setattr(row, name, value)
+        await s.commit()
+    return new_ref
+
+
+async def _family(clients, monkeypatch, parent_headers=None, **children: str) -> tuple[str, dict]:
+    """A parent call and children under it, each its own question: {suffix: aweme}."""
+    parent = await _call(clients, monkeypatch, "100", headers=parent_headers)
+    made = {}
+    for suffix, aweme in children.items():
+        ref = await _call(clients, monkeypatch, aweme)
+        made[suffix] = await _move(ref, f"{parent}:{suffix.replace('_', ':')}")
+    return parent, made
+
+
+async def _stored(clients, ref: str) -> bool:
+    return (await clients.get(f"/calls/{ref}/result")).json()["stored"]
+
+
+async def test_a_named_step_leaves_its_siblings_answers(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent, kids = await _family(clients, monkeypatch, {"Idempotency-Key": "k-hub"},
+                                 s0="21", s1="22", s2_0="23")
+    sibling_keys = {k: await _key_hash(kids[k]) for k in ("s1", "s2_0")}
+    parent_key = await _key_hash(parent)
+    plan = await call_data_erasure.dry_run(org_id, [kids["s0"]])
+    assert plan.errors == [] and plan.child_call_refs == []
+    assert (plan.parent_call_refs, plan.parent_answer_refs) == ([parent], [])
+    assert plan.replays == 1 and len(plan.archive_key_ids) == 1
+    await _erase(org_id, [kids["s0"]])
+    assert await _stored(clients, kids["s0"]) is False
+    for k, key_hash in sibling_keys.items():
+        assert await _stored(clients, kids[k]) is True
+        assert (await _key_hash(kids[k])) == key_hash and await _key_exists(key_hash)
+    assert await _key_exists(parent_key) and (await _key_hash(parent)) == parent_key
+    gone = await clients.get(f"/call/{EP}?aweme_id=100", headers={"Idempotency-Key": "k-hub"})
+    assert gone.status_code == 410
+
+
+async def test_a_named_parent_brings_every_child(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent, kids = await _family(clients, monkeypatch, s0="21", s1="22", r0_p1="23")
+    plan = await call_data_erasure.dry_run(org_id, [parent])
+    assert plan.child_call_refs == sorted(kids.values()) and len(plan.archive_key_ids) == 4
+    await _erase(org_id, [parent])
+    for ref in [parent, *kids.values()]:
+        assert await _stored(clients, ref) is False
+
+
+async def test_a_named_child_brings_its_own_descendants_only(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent, kids = await _family(clients, monkeypatch, r0="21", r0_p1="22", r0_v="23",
+                                 r1="24", r1_p1="25")
+    plan = await call_data_erasure.dry_run(org_id, [kids["r0"]])
+    assert plan.child_call_refs == sorted([kids["r0_p1"], kids["r0_v"]])
+    assert plan.parent_call_refs == [parent]
+    await _erase(org_id, [kids["r0"]])
+    for k in ("r0", "r0_p1", "r0_v"):
+        assert await _stored(clients, kids[k]) is False
+    for k in ("r1", "r1_p1"):
+        assert await _stored(clients, kids[k]) is True
+    assert await _stored(clients, parent) is True
+
+
+async def test_a_parent_that_served_the_named_child_loses_its_copy(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent, kids = await _family(clients, monkeypatch, r0="21", r1="22")
+    await _give_evidence(parent)
+    parent_key = await _key_hash(parent)
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == parent))).scalar_one()
+        row.served_call_ref, row.served_content_hash = kids["r1"], "served-body"
+        row.path = "https://upstream.example/v1/route?q=kept"
+        await s.commit()
+    unrelated = await call_data_erasure.dry_run(org_id, [kids["r0"]])
+    assert unrelated.parent_answer_refs == [] and unrelated.calls_with_error_evidence == 1
+    plan = await call_data_erasure.dry_run(org_id, [kids["r1"]])
+    assert plan.parent_answer_refs == [parent] and len(plan.archive_key_ids) == 2
+    result = await _erase(org_id, [kids["r1"]])
+    assert (result.calls_unlinked, result.calls_scrubbed, result.calls_trimmed) == (2, 1, 1)
+    after = await _row(parent)
+    assert after.archive_key_hash is None and after.served_content_hash is None
+    assert after.error_request == evidence_retention.ERROR_EVIDENCE_ERASED
+    assert after.path == "https://upstream.example/v1/route?q=kept"   # its own request is not derived
+    assert not await _key_exists(parent_key)
+    assert await _stored(clients, kids["r0"]) is True
+
+
+async def test_a_question_a_sibling_also_asked_stays_with_it(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent, kids = await _family(clients, monkeypatch, s0="21", s1="21", s2="22")
+    shared = await _key_hash(kids["s0"])
+    assert shared == await _key_hash(kids["s1"])
+    plan = await call_data_erasure.dry_run(org_id, [kids["s0"]])
+    assert plan.archive_keys_kept_for_other_calls == 1
+    assert plan.other_calls_on_archive_keys == [kids["s1"]] and plan.archive_key_ids == []
+    assert shared not in plan.archive_marks
+    await _erase(org_id, [kids["s0"]])
+    assert await _key_exists(shared) and await _stored(clients, kids["s1"]) is True
+    assert (await _row(kids["s0"])).archive_key_hash is None
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKeyOrg).where(
+            ArchiveKeyOrg.org_id == org_id, ArchiveKeyOrg.key_hash == shared))).first()
+    both = await call_data_erasure.dry_run(org_id, [kids["s0"], kids["s1"]])
+    assert both.archive_keys_kept_for_other_calls == 0 and len(both.archive_key_ids) == 1
+
+
+async def test_a_body_a_sibling_shares_is_not_deleted(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent, kids = await _family(clients, monkeypatch, s0="21", s1="22")
+    async with session_maker() as s:
+        mine = (await s.execute(select(ArchiveKey.id).where(
+            ArchiveKey.key_hash == await _key_hash(kids["s0"])))).scalar_one()
+        theirs = (await s.execute(select(ArchiveKey.id).where(
+            ArchiveKey.key_hash == await _key_hash(kids["s1"])))).scalar_one()
+        s.add(ArchiveSnapshot(key_id=mine, version=11, content_hash="own-body", size_bytes=1, body_storage="r2"))
+        s.add(ArchiveSnapshot(key_id=mine, version=12, content_hash="shared-body", size_bytes=1, body_storage="r2"))
+        s.add(ArchiveSnapshot(key_id=theirs, version=11, content_hash="shared-body", size_bytes=1, body_storage="r2"))
+        await s.commit()
+    store = _Store()
+    await _bodies_in_r2(monkeypatch, store)
+    await _erase(org_id, [kids["s0"]])
+    assert "own-body" in store.deleted and "shared-body" not in store.deleted
+    assert await _key_exists(await _key_hash(kids["s1"]))
+
+
+async def test_two_named_siblings_go_and_the_third_stays(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent, kids = await _family(clients, monkeypatch, s0="21", s1="22", s2="23")
+    plan = await call_data_erasure.dry_run(org_id, [kids["s0"], kids["s1"]])
+    assert plan.parent_call_refs == [parent] and len(plan.archive_key_ids) == 2
+    await _erase(org_id, [kids["s0"], kids["s1"]])
+    assert [await _stored(clients, kids[k]) for k in ("s0", "s1", "s2")] == [False, False, True]
+
+
+async def test_erasing_again_changes_nothing_more(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    parent, kids = await _family(clients, monkeypatch, {"Idempotency-Key": "k-again"}, r0="21", r1="22")
+    await _give_evidence(kids["r0"])
+    await _erase(org_id, [kids["r0"]])
+    again = await call_data_erasure.dry_run(org_id, [kids["r0"]])
+    assert again.errors == [] and again.archive_key_ids == [] and again.calls_with_error_evidence == 0
+    result = await _erase(org_id, [kids["r0"]])
+    assert (result.archive_keys_deleted, result.calls_unlinked, result.calls_trimmed) == (0, 0, 0)
+    assert (await _row(kids["r0"])).error_request == evidence_retention.ERROR_EVIDENCE_ERASED
+    assert await _stored(clients, kids["r1"]) is True
+    gone = await clients.get(f"/call/{EP}?aweme_id=100", headers={"Idempotency-Key": "k-again"})
+    assert gone.status_code == 410
+
+
+async def _key_exists(key_hash: str) -> bool:
+    async with session_maker() as s:
+        return (await s.execute(select(ArchiveKey.id).where(ArchiveKey.key_hash == key_hash))).first() is not None
+
+
+_SHED = "feedfacecafe0001"
+
+
+async def _shed_task(org_id: int, status: str = "settled") -> str:
+    """An async call whose audit row was dropped: only its durable task is on file."""
+    await _task(org_id, _SHED, status)
+    terminal = archive.cache_key("GET", EP, f"treg://asynctasks/{_SHED}", b"", {})
+    async with session_maker() as s:
+        s.add(ArchiveKey(key_hash=terminal, endpoint_id=EP, provider="tikhub", policy="cache"))
+        await s.commit()
+    return terminal
+
+
+async def test_an_async_call_without_its_audit_row_is_erased_from_its_task(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    terminal = await _shed_task(org_id)
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"])
+    assert found["matched_in"] == {_SHED: ["async_request"]}
+    plan = await call_data_erasure.dry_run(org_id, [_SHED])
+    assert plan.errors == [] and plan.call_refs == [_SHED]
+    assert plan.async_requests == [_SHED] and len(plan.archive_key_ids) == 1
+    result = await _erase(org_id, [_SHED])
+    assert result.async_requests_erased == 1 and result.archive_keys_deleted == 1
+    assert not await _key_exists(terminal)
+    async with session_maker() as s:
+        task = await s.get(AsyncTaskRecord, _SHED)
+    assert "person@example.com" not in json.dumps(task.settlement_basis)
+
+
+async def test_an_async_call_without_its_audit_row_keeps_the_usual_refusals(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    await _shed_task(org_id, status="pending")
+    plan = await call_data_erasure.dry_run(org_id, [_SHED])
+    assert plan.errors and "has not finished" in plan.errors[0]
+    other = (await verified_signup(clients, json={"email": "other@example.com"})).json()["org_id"]
+    theirs = await call_data_erasure.dry_run(other, [_SHED])
+    assert theirs.errors == [f"call {_SHED}: belongs to another team"]
+    nothing = await call_data_erasure.dry_run(org_id, ["feedfacecafe0002"])
+    assert nothing.errors == ["call feedfacecafe0002: not found"]
+
+
+async def _archived_body(clients, monkeypatch, body: bytes) -> str:
+    ref = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey).where(
+            ArchiveKey.key_hash == await _key_hash(ref)))).scalar_one()
+        key.req_body = body
+        await s.commit()
+    return ref
+
+
+def _escaped(text: str) -> bytes:
+    """A stored request body, `~` standing for one backslash."""
+    return text.replace("~", chr(92)).encode()
+
+
+@pytest.mark.parametrize(("body", "value"), [
+    ('{"name": "~u5f20~u4f1f"}', "张伟"),
+    ('{"name": "~u5F20~u4F1F"}', "张伟"),
+    ('{"name": "Ren~u00C9e"}', "renée"),
+    ('{"name": "ana ~ud83d~ude00"}', "ana 😀"),
+    ('{"name": "ana ~uD83D~uDE00"}', "ana 😀"),
+    ('{"url": "https:~/~/example.com~/in~/someone"}', "https://example.com/in/someone"),
+    ('{"q": "say ~"hi~" to me"}', 'say "hi" to me'),
+    ('{"user": "corp~~someone"}', "corp~someone".replace("~", chr(92))),
+    ('{"note": "line one~nline two"}', "line one" + chr(10) + "line two"),
+    ('{"name": "张伟"}', "张伟"),
+])
+async def test_find_reads_json_escapes_in_an_archived_request(clients, serve, monkeypatch, body, value):
+    org_id = await _org_id(clients)
+    ref = await _archived_body(clients, monkeypatch, _escaped(body))
+    found = await call_data_erasure.find_calls(org_id, [value])
+    assert found["matched_in"] == {ref: ["archive_request"]}
+
+
+@pytest.mark.parametrize(("body", "value"), [
+    ('{"name": "~u5f20~u4f1f"}', "李四"),
+    ('{"name": "~~u5f20~~u4f1f"}', "张伟"),
+    ('{"name": "~u5f2"}', "張"),
+    ('{"name": "ana ~ud83d"}', "ana 😀"),
+    ('{"name": "ana ~ude00~ud83d"}', "ana 😀"),
+    ("not json at all ~", "someone"),
+])
+async def test_find_does_not_match_other_or_broken_escapes(clients, serve, monkeypatch, body, value):
+    org_id = await _org_id(clients)
+    await _archived_body(clients, monkeypatch, _escaped(body))
+    assert (await call_data_erasure.find_calls(org_id, [value]))["call_refs"] == []
+
+
+async def test_find_reads_json_escapes_in_a_comparison_input(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    async with session_maker() as s:
+        s.add(CallComparison(org_id=org_id, user_email="t@example.com", call_ref="cmp-escaped",
+                             capability="people.email.find", a_endpoint=EP, a_provider="x",
+                             b_provider="y", b_call_ref="cmp-b",
+                             input=json.dumps({"name": "张伟"})[:-1] + ', "url": ' + _escaped('"https:~/~/example.com~/in~/x"}').decode()))
+        await s.commit()
+    assert (await call_data_erasure.find_calls(org_id, ["张伟"]))["call_refs"] == ["cmp-escaped"]
+    assert (await call_data_erasure.find_calls(org_id, ["https://example.com/in/x"]))["call_refs"] == ["cmp-escaped"]

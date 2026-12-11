@@ -79,42 +79,46 @@ def _origin(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
 
 
-async def erase_for_calls(db: AsyncSession, org_id: int,
-                          call_refs: list[str]) -> tuple[int, int, int]:
+async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
+                          unlink: list[str], trim: list[str]) -> tuple[int, int, int]:
     """An erasure request (application/call_data_erasure.py), in `db` (no commit) ->
     (rows whose evidence was erased, rows unlinked from the archive, rows whose request was
-    cut to its origin).
+    cut to its origin). Each list names the team's call refs that lose that part.
 
     Evidence the row holds becomes the erased sentinel; a column that never held any stays NULL,
     so a successful call does not start to look like a failure. The archive pointers go, so
     `/calls/{id}/result` answers expired. The stored upstream URL keeps only its origin and the
     params hash goes, as on a call recorded with `forget_request`. The rest of the row is the
     audit trail and stays."""
-    if not call_refs:
-        return 0, 0, 0
-    mine = (CallRecord.org_id == org_id, CallRecord.call_ref.in_(call_refs))
-    scrubbed = await db.execute(
-        update(CallRecord)
-        .where(*mine, or_(CallRecord.error_request.is_not(None), CallRecord.error_response.is_not(None)))
-        .values(error_request=_erased(CallRecord.error_request),
-                error_response=_erased(CallRecord.error_response))
-        .execution_options(synchronize_session=False))
-    unlinked = await db.execute(
-        update(CallRecord)
-        .where(*mine, or_(CallRecord.archive_key_hash.is_not(None),
-                          CallRecord.archive_content_hash.is_not(None),
-                          CallRecord.served_content_hash.is_not(None)))
-        .values(archive_key_hash=None, archive_content_hash=None, served_content_hash=None)
-        .execution_options(synchronize_session=False))
-    trimmed = 0
-    rows = (await db.execute(select(CallRecord.id, CallRecord.path, CallRecord.params_hash)
-                             .where(*mine))).all()
-    for row_id, path, params_hash in rows:
-        cut = _origin(path or "")
-        if cut == (path or "") and params_hash is None:
-            continue
-        await db.execute(update(CallRecord).where(CallRecord.id == row_id)
-                         .values(path=cut, params_hash=None)
-                         .execution_options(synchronize_session=False))
-        trimmed += 1
-    return int(scrubbed.rowcount or 0), int(unlinked.rowcount or 0), trimmed
+    def mine(refs: list[str]):
+        return CallRecord.org_id == org_id, CallRecord.call_ref.in_(refs)
+
+    scrubbed = unlinked = trimmed = 0
+    if evidence:
+        scrubbed = int((await db.execute(
+            update(CallRecord)
+            .where(*mine(evidence), or_(CallRecord.error_request.is_not(None),
+                                        CallRecord.error_response.is_not(None)))
+            .values(error_request=_erased(CallRecord.error_request),
+                    error_response=_erased(CallRecord.error_response))
+            .execution_options(synchronize_session=False))).rowcount or 0)
+    if unlink:
+        unlinked = int((await db.execute(
+            update(CallRecord)
+            .where(*mine(unlink), or_(CallRecord.archive_key_hash.is_not(None),
+                                      CallRecord.archive_content_hash.is_not(None),
+                                      CallRecord.served_content_hash.is_not(None)))
+            .values(archive_key_hash=None, archive_content_hash=None, served_content_hash=None)
+            .execution_options(synchronize_session=False))).rowcount or 0)
+    if trim:
+        rows = (await db.execute(select(CallRecord.id, CallRecord.path, CallRecord.params_hash)
+                                 .where(*mine(trim)))).all()
+        for row_id, path, params_hash in rows:
+            cut = _origin(path or "")
+            if cut == (path or "") and params_hash is None:
+                continue
+            await db.execute(update(CallRecord).where(CallRecord.id == row_id)
+                             .values(path=cut, params_hash=None)
+                             .execution_options(synchronize_session=False))
+            trimmed += 1
+    return scrubbed, unlinked, trimmed

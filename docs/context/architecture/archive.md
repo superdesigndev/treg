@@ -291,7 +291,10 @@ and every call not named. `application/call_data_erasure.py` runs it in two step
 phone, a profile URL) from stdin, one per line, and lists the team's calls in that window whose
 upstream URL (`callrecord.path`, which holds a value an endpoint puts in its path), archived request
 shape (`ArchiveKey.req_url`, `req_body`), error evidence, comparison input or async task request
-(`AsyncTaskRecord.settlement_basis`) carries one of them, lower-cased or URL-encoded. Read-only: it
+(`AsyncTaskRecord.settlement_basis`) carries one of them, lower-cased or URL-encoded; a stored
+text that holds a backslash is also read with its JSON string escapes decoded (`\uXXXX`, surrogate
+pairs, `\/`), so a name an ASCII-only encoder wrote is found, and a comparison input is also
+searched for the values as such an encoder writes them. Read-only: it
 starts at the window's first call, reads pages of capped statements with a pause between them, and
 the values never reach the command line or the output: only call refs and where each matched.
 
@@ -299,11 +302,18 @@ the values never reach the command line or the output: only call refs and where 
 is a dry run that prints what would go and a fingerprint; the same command with
 `--execute <fingerprint>` plans again, refuses a changed plan, then erases. A call is named by its
 `call_ref` or numeric `callrecord.id`; a call, review or mark of another team is refused, and so
-is a row with no `call_ref` (a local run), which the empty ref cannot single out. A named child
-call brings the calls it was made for (`a` for `a:r0`), since a routed parent keeps its own replay
-of the child's answer. A named
-call brings its child calls (`<ref>:…`: routed attempts, hub steps, polls), read within the time
-bound `audit.child_rows_since` uses, since a prefix match cannot use the `call_ref` index. For all of them:
+is a row with no `call_ref` (a local run), which the empty ref cannot single out. An async call
+whose audit row was shed under back-pressure is named by its `AsyncTaskRecord`, which then gives
+the team and the endpoint. A named call brings its own descendants (`<ref>:…`: routed attempts,
+hub steps, polls, checks), read within the time bound `audit.child_rows_since` uses, since a
+prefix match cannot use the `call_ref` index. A named child call brings the calls it was made for
+(`a` for `a:r0`) only for what wraps its answer: their replays and error evidence, and, where the
+parent's `served_call_ref` is the named call or one of its descendants, the parent's archive link
+and archive key. A parent's request, its async task and its other children stay: each of those is
+its own question, and find-call-data names it when it carries the value. An archive key that a
+call left in place (a sibling, or a parent that did not serve the answer) also points at stays,
+with this team's mark on it; the plan lists those calls in `other_calls_on_archive_keys`, and
+naming them too erases the key. For the named calls and their descendants:
 
 - the error evidence a row holds becomes `<erased>` (`evidence_retention.erase_for_calls`); a
   column that held none stays NULL, so a successful call does not read as a failure;
