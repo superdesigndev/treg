@@ -2404,7 +2404,7 @@ def test_main_role_is_the_current_position_the_headline_names(headline, company)
 
 @pytest.mark.parametrize("written, code", [
     ("us", "US"), ("United Kingdom", "GB"), ("Turkey", "TR"), ("The Netherlands", "NL"), ("U.K.", "GB"),
-    ("Reunion", "RE"), ("Hong Kong S.A.R.", "HK"), ("Myanmar (Burma)", "MM"), ("Côte d’Ivoire", "CI"),
+    ("Reunion", "RE"), ("DEU", "DE"), ("Hong Kong S.A.R.", "HK"), ("Myanmar (Burma)", "MM"), ("Côte d’Ivoire", "CI"),
     ("California", None), ("EMEA", None), ("", None), (None, None), (["US"], None)])
 def test_country_alpha2_reads_a_providers_country_field(written, code):
     """A company answer's country comes out as one code however the provider spells it, and a
@@ -2418,6 +2418,12 @@ def test_country_code_turns_a_name_or_code_into_the_iso_code(country, sent):
     """A provider that takes only a two-letter code answers 400 to a country name; a value that names
     no country passes through so the provider still says why."""
     assert P.evaluate("country_code(country)", {"country": country}) == sent
+
+
+@pytest.mark.parametrize("country, sent", [
+    ("United Kingdom", "GBR"), ("de", "DEU"), ("uk", "GBR"), ("UNITED STATES", "USA"), ("Narnia", "Narnia"), (None, None)])
+def test_country_alpha3_turns_a_name_or_code_into_the_three_letter_code(country, sent):
+    assert P.evaluate("country_alpha3(country)", {"country": country}) == sent
 
 
 @pytest.mark.parametrize("status, error", [
