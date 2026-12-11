@@ -126,8 +126,9 @@ adapters:
           last_name: data.profile.last_name, verified: "data.email.output[0].status == 'VALID'"}
     miss: "data.email.output[0].address == null"
   trykitt.people.email.find:
-    accepts: [[full_name, domain, linkedin_url], [full_name, domain], [first_name, last_name, domain]]
+    accepts: [[full_name, domain], [first_name, last_name, domain]]
     in: {full_name: body.fullName, domain: body.domain, linkedin_url: body.linkedinStandardProfileURL}
+    in_expr: {body.linkedinStandardProfileURL: linkedin_url}
     const: {body.realtime: true}
     out: {email: email, verified: "validity == 'valid'"}
     miss: "coalesce(email, 'no-results-found') == 'no-results-found'"
