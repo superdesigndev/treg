@@ -186,7 +186,7 @@ adapters:
     in:  {linkedin_url: body.linkedinUrl}
     const: {body.enrichmentType: {getWorkEmails: true, getPersonalEmails: false, getPhoneNumbers: false},
             body.validateEmails: true}
-    out: {email: "output.profile.emails[0].email"}
+    out: {email: "output.profile.emails[0].email", verified: "output.profile.emails[0].status == 'valid'"}
     miss: "output.profile.emails == []"
   moltsets.people.email.find.name:
     accepts: [[full_name, domain], [first_name, last_name, domain]]
