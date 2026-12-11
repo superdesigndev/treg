@@ -518,6 +518,7 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
             "query_multi": request.query_params.multi_items(),  # preserves duplicate keys
             "body": body,
             "raw_path": request.scope.get("raw_path", b"").decode(),  # pre-decode bytes, for %2f fidelity asserts
+            "raw_query": request.scope.get("query_string", b"").decode("latin-1"),
         }
 
     return up

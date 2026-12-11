@@ -5,6 +5,7 @@ Every other `/call/` request takes the path it always took.
 """
 from __future__ import annotations
 
+import asyncio
 import gzip
 import json
 
@@ -165,6 +166,63 @@ async def test_a_forwarded_call_reads_nothing_on_the_main_service(clients, targe
         r = await clients.get(f"/call/{EP}:free", params=QUERY)
     assert r.status_code == 200, r.text
     assert reads == []
+
+
+async def _raw_get(app, path: bytes, query: bytes, token: str) -> tuple[int, dict]:
+    """A GET with these exact bytes in its path and query, as an ASGI server hands them on."""
+    from urllib.parse import unquote_to_bytes
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
+             "scheme": "http", "path": unquote_to_bytes(path).decode("utf-8", "replace"), "raw_path": path,
+             "query_string": query, "root_path": "", "client": ("203.0.113.60", 1), "server": ("test", 80),
+             "headers": [(b"host", b"test"), (b"x-treg-token", token.encode())]}
+    sent: list[dict] = []
+    asked, done = [], asyncio.Event()
+
+    async def receive():
+        asked.append(1)
+        if len(asked) == 1:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        await done.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+        if message["type"] == "http.response.body" and not message.get("more_body"):
+            done.set()
+    await app(scope, receive, send)
+    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    return sent[0]["status"], json.loads(body)
+
+
+@pytest.mark.parametrize("query", [
+    b"engine=google&q=caf%C3%A9%20cr%C3%A8me",
+    b"engine=google&q=a+b%2Bc%26d%3De&x=1",
+])
+async def test_the_upstream_sees_the_query_a_paid_call_sends(
+        clients, sponsored_service, platform_on, sponsor, query):
+    token = clients.headers["X-Treg-Token"]
+    paid_status, paid = await _raw_get(registry_app, f"/call/{EP}".encode(), query, token)
+    free_status, free = await _raw_get(registry_app, f"/call/{EP}:free".encode(), query, token)
+    assert (paid_status, free_status) == (200, 200), (paid, free)
+    assert free["raw_query"] == paid["raw_query"] and free["query_multi"] == paid["query_multi"]
+    assert len(sponsor["asked"]) == 1
+
+
+async def test_raw_utf8_in_the_query_reaches_the_sponsored_service_as_the_same_octets(
+        clients, sponsored_service, platform_on, sponsor):
+    from urllib.parse import unquote_to_bytes
+    raw = "engine=google&q=caf\u00e9-cr\u00e8me&t=\u6771\u4eac".encode()
+    status, free = await _raw_get(registry_app, f"/call/{EP}:free".encode(), raw, clients.headers["X-Treg-Token"])
+    assert status == 200, free
+    assert unquote_to_bytes(free["raw_query"].removesuffix("&api_key=PLATFORM-SERPAPI-KEY")) == raw
+    assert ["q", "caf\u00e9-cr\u00e8me"] in free["query_multi"] and ["t", "\u6771\u4eac"] in free["query_multi"]
+
+
+async def test_raw_utf8_in_the_path_is_forwarded_as_the_same_octets(clients, target):
+    from urllib.parse import unquote_to_bytes
+    status, _ = await _raw_get(registry_app, "/call/caf\u00e9.x:free".encode(), b"", clients.headers["X-Treg-Token"])
+    assert status == 200
+    assert unquote_to_bytes(target.seen[0]["path"]) == "/call/caf\u00e9.x".encode()
 
 
 # ---- refusals the main service gives itself ------------------------------------------------------

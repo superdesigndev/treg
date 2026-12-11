@@ -4,6 +4,7 @@ service before any authentication, team or money read here, and its answer comes
 from __future__ import annotations
 
 import logging
+from urllib.parse import quote
 
 import httpx
 from fastapi.responses import JSONResponse
@@ -33,6 +34,7 @@ _NOT_SENT_ON = _HOP_BY_HOP | {b"host", FORWARD_HEADER.lower().encode(),
                               CLIENT_IP_HEADER.lower().encode(), CLIENT_ASN_HEADER.lower().encode()}
 # The ASGI server adds its own.
 _NOT_RELAYED = _HOP_BY_HOP | {b"date", b"server"}
+_PRINTABLE = bytes(range(0x21, 0x7F)).decode()
 _log = logging.getLogger("treg")
 
 
@@ -65,14 +67,14 @@ class SponsoredForwardMiddleware:
         if not raw_path.startswith(_PREFIX_BYTES):
             # `/%63all/x:free` or `/call%2Fx:free`: routed as `/call/`, but a variant written after
             # a prefix spelled that way is not read here, so it would reach the paid route.
-            if call_variant.could_name_one(raw_path.decode("ascii", "replace")):
+            if call_variant.could_name_one(_ascii(raw_path)):
                 return await _refuse(scope, receive, send, 400, "unrecognized_call_path", UNRECOGNIZED,
                                      scope["path"][len(PREFIX):])
             return await self.app(scope, receive, send)
         raw_rest = raw_path[len(_PREFIX_BYTES):]
         if b":" not in raw_rest and b"%3" not in raw_rest:
             return await self.app(scope, receive, send)
-        rest = raw_rest.decode("ascii", "replace")
+        rest = _ascii(raw_rest)
         try:
             endpoint_id, variant = call_variant.split(rest)
         except call_variant.UnknownVariant as exc:
@@ -94,7 +96,7 @@ async def _forward(scope, receive, send, url: str, endpoint_id: str) -> None:
                 (CLIENT_ASN_HEADER.encode(), client_ip.asn_of(request.headers).encode())]
     query = scope.get("query_string") or b""
     if query:
-        url = f"{url}?{query.decode('ascii', 'replace')}"
+        url = f"{url}?{_ascii(query)}"
     has_body = any(name.lower() in (b"content-length", b"transfer-encoding") for name, _ in scope["headers"])
     http: httpx.AsyncClient = scope["app"].state.sponsored_forward
     try:
@@ -124,6 +126,12 @@ async def _forward(scope, receive, send, url: str, endpoint_id: str) -> None:
         await send({"type": "http.response.body", "body": b"", "more_body": False})
     finally:
         await answer.aclose()
+
+
+def _ascii(raw: bytes) -> str:
+    """`raw` with each octet outside printable ASCII percent-encoded: the same octets, in a form
+    the forward's URL can carry."""
+    return quote(raw, safe=_PRINTABLE)
 
 
 async def _body(receive):

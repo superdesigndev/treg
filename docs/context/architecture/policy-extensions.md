@@ -273,7 +273,9 @@ with no colon or `%3` takes the paid path with no other work.
   after a literal `/call/` (a `%2F` in a vendor path) changes nothing.
 - **Where it goes.** With `TREG_SPONSORED_FORWARD_URL` empty, `:free` is the 400
   `sponsored_not_offered` (the `SPONSOR_NOT_OFFERED` message). Otherwise the request goes to
-  `<url>/call/<endpoint_id>` with its method, query string, body and headers as received. Dropped:
+  `<url>/call/<endpoint_id>` with its method, query string, body and headers as received; an
+  octet of the path or query outside printable ASCII is percent-encoded, so the same octets
+  arrive (`_ascii`). Dropped:
   hop-by-hop headers and any client-sent `X-Treg-Sponsored-Forward`, `X-Treg-Client-Ip` or
   `X-Treg-Client-Asn`. Added: the forward secret, the client address as `client_ip.of` resolves it,
   and the ASN from the header `TREG_CLIENT_ASN_HEADER` names (digits only, else empty, and empty when
