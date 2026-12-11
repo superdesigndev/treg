@@ -52,6 +52,7 @@ defaults:
   bill: {miss: free, error: charged}
 endpoints:
   - id: brightdata.web.scrape.structured
+    people_data: true
     capability: web.scrape.structured
     platform: web
     scope: any_account
@@ -145,6 +146,7 @@ endpoints:
     docs_url: https://docs.brightdata.com/api-reference/web-scraper-api/management-apis/monitor-progress
 
   - id: brightdata.web.scrape.job.results
+    people_data: true
     capability: web.scrape.job.results
     platform: web
     scope: any_account

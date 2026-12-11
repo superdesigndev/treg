@@ -234,6 +234,7 @@ endpoints:
     docs_url: https://docs.tomba.io/migration/clearbit/person-api
 
   - id: tomba.companies.enrich
+    people_data: true
     domain: companies
     capability: companies.enrich
     platform: companies

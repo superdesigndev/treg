@@ -50,6 +50,7 @@ endpoints:
     docs_url: https://developers.smartrecruiters.com/reference/v1listpostings
 
   - id: smartrecruiters.company.posting
+    people_data: true
     platform_auth: anonymous
     capability: companies.jobs.detail
     platform: companies

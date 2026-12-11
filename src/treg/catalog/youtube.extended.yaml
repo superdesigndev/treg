@@ -626,6 +626,7 @@ endpoints:
       required: true
       note: JSON body — the CommentThread resource; see the method's API reference for its fields
 - id: youtube.x.youtube-comments-delete
+  people_data: true
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -648,6 +649,7 @@ endpoints:
         type: string
         required: true
 - id: youtube.x.youtube-comments-list
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: youtube
@@ -694,6 +696,7 @@ endpoints:
         - html
         - plainText
 - id: youtube.x.youtube-comments-insert
+  people_data: true
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -722,6 +725,7 @@ endpoints:
       required: true
       note: JSON body — the Comment resource; see the method's API reference for its fields
 - id: youtube.x.youtube-comments-update
+  people_data: true
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -750,6 +754,7 @@ endpoints:
       required: true
       note: JSON body — the Comment resource; see the method's API reference for its fields
 - id: youtube.x.youtube-comments-markasspam
+  people_data: true
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -773,6 +778,7 @@ endpoints:
         required: true
         note: Flags the comments with the given IDs as spam in the caller's opinion.
 - id: youtube.x.youtube-comments-setmoderationstatus
+  people_data: true
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -1223,6 +1229,7 @@ endpoints:
         type: string
         required: true
 - id: youtube.x.youtube-livechatmessages-list
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: youtube
@@ -1293,6 +1300,7 @@ endpoints:
       required: true
       note: JSON body — the LiveChatMessage resource; see the method's API reference for its fields
 - id: youtube.x.youtube-youtube-v3-livechat-messages-stream
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: youtube
@@ -1596,6 +1604,7 @@ endpoints:
       required: true
       note: JSON body — the LiveStream resource; see the method's API reference for its fields
 - id: youtube.x.youtube-members-list
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: youtube

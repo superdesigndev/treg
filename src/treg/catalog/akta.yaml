@@ -41,6 +41,7 @@ pricing_url: https://docs.akta.pro/getting-started/pricing
 
 endpoints:
   - id: akta.companies.enrich
+    people_data: true
     domain: companies
     capability: companies.enrich
     platform: companies
