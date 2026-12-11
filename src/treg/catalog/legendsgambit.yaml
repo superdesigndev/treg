@@ -1,0 +1,251 @@
+provider: legendsgambit
+source:
+  docs: https://gambit.cto-legends.com/docs
+  openapi: https://gambit.cto-legends.com/openapi.json
+  curated: '2026-12-11'
+# UNVERIFIED: curated by the provider from the live OpenAPI spec and the public rate card on
+# 2026-12-11; no row has been called through catalog_verify yet (a verification key can be issued
+# on request). Prices come from the machine-readable rate card at GET /v1/pricing (public, no key,
+# version 2026-12-05). Every paid response carries an exact billing envelope (billing.charged_usd),
+# failed grid points are charged $0, and a request can cap its spend with max_cost_usd.
+pricing_url: https://gambit.cto-legends.com/pricing
+limits: "Prepaid USD wallet, no subscription, credits never expire. Paid calls above $0.25 need max_cost_usd set at or above the quote. Standard scans queue (about 5 minutes); fast scans of 25 points or fewer usually answer inline."
+
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://gambit.cto-legends.com/v1/pricing', checked: '2026-12-11', confidence: documented}
+  settle: {reported: {path: response.billing.charged_usd, unit: usd}}
+
+endpoints:
+  - id: legendsgambit.google.maps.grid_points
+    added: '2026-12-11'
+    kind: utility
+    capability: google.maps.grid_points
+    platform: google
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/geogrid/points
+    name: Compute geo-grid points (Legends Gambit)
+    summary: Compute the latitude and longitude of every point in a hex or square grid around a center point.
+    input:
+      queryParams:
+        center_lat: {type: number, required: true, example: 40.7484}
+        center_lng: {type: number, required: true, example: -73.9857}
+        shape: {type: string, required: false, enum: [hex, square], default: hex}
+        rings: {type: integer, required: false, min: 1, max: 7, default: 3, note: "Hex only. Points = 1 + 3 x rings x (rings + 1): 7, 19, 37, 61, 91, 127, 169."}
+        grid_size: {type: integer, required: false, enum: [3, 5, 7, 9, 11, 13, 15], default: 7, note: "Square only. Points per side; the answer has grid_size squared points."}
+        radius_km: {type: number, required: false, min: 0.5, max: 50, default: 5, note: "Distance from the center to the grid's edge, in km."}
+    test_request: {queryParams: {center_lat: 40.7484, center_lng: -73.9857, shape: square, grid_size: 3, radius_km: 1}}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    settle: null
+    docs_url: https://gambit.cto-legends.com/docs
+
+  - id: legendsgambit.google.maps.rank
+    added: '2026-12-11'
+    capability: google.maps.rank
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/geogrid/rank
+    name: Google Maps rank of a business at a point (Legends Gambit)
+    summary: Get a business's Google Maps rank for a keyword at one coordinate, with the competitors seen there.
+    input:
+      body:
+        business_name: {type: string, required: true, example: "Katz's Delicatessen"}
+        keyword: {type: string, required: true, example: deli}
+        lat: {type: number, required: true, example: 40.722233}
+        lng: {type: number, required: true, example: -73.987429}
+        zoom: {type: integer, required: false, enum: [12, 13, 14], default: 14, note: "Google Maps zoom level of the simulated search."}
+        target_cid: {type: string, required: false, note: "Google CID of the business, for an exact match."}
+        target_address: {type: string, required: false, note: "Street address, to tell same-name locations apart."}
+        max_cost_usd: {type: number, required: false, note: "Spend cap for this call."}
+    test_request: {body: {business_name: "Katz's Delicatessen", keyword: deli, lat: 40.722233, lng: -73.987429}}
+    price: {value: '0.0045', currency: USD, unit: call, note: "One rank check. Charged only when delivered."}
+    docs_url: https://gambit.cto-legends.com/docs
+
+  - id: legendsgambit.google.maps.rank_grid
+    added: '2026-12-11'
+    capability: google.maps.rank_grid
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/geogrid/scan
+    name: Google Maps rank grid scan, square grid (Legends Gambit)
+    summary: Scan a business's Google Maps rank for a keyword at every point of a square geo-grid, with share of local voice, ring and quadrant averages, weak zones and top competitors.
+    resource_ownership:
+      produces:
+        - {kind: job, path: id}
+    async:
+      id_from: id
+      poll:
+        endpoint: legendsgambit.jobs.get
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [queued, running]
+        success: [done, partial]
+        failure: [failed]
+      result: {path: result}
+      interval: 15
+    input:
+      body:
+        center_lat: {type: number, required: true, example: 40.722233, note: "Grid center."}
+        center_lng: {type: number, required: true, example: -73.987429}
+        shape: {type: string, required: true, enum: [square], example: square}
+        grid_size: {type: integer, required: true, enum: [3, 5, 7, 9, 11, 13, 15], example: 3, note: "Points per side; grid_size squared points."}
+        radius_km: {type: number, required: false, min: 0.5, max: 50, default: 5}
+        business_name: {type: string, required: true, example: "Katz's Delicatessen"}
+        keyword: {type: string, required: true, example: deli}
+        speed: {type: string, required: true, enum: [standard, fast], example: fast, note: "standard queues (about 5 minutes) at $0.0025 per point; fast is $0.0045 per point."}
+        zoom: {type: integer, required: false, enum: [12, 13, 14], default: 14}
+        target_cid: {type: string, required: false}
+        target_address: {type: string, required: false}
+        max_cost_usd: {type: number, required: false, note: "Must be at or above the scan price when that price is over $0.25."}
+      note: "Points where the business is absent count as not found. Failed points are charged $0, so the final charge can be below the listed price."
+    test_request: {body: {center_lat: 40.722233, center_lng: -73.987429, shape: square, grid_size: 3, radius_km: 1, business_name: "Katz's Delicatessen", keyword: deli, speed: fast}}
+    price:
+      table:
+        - {when: [{path: body.grid_size, op: equals, value: 3}, {path: body.speed, op: equals, value: standard}], value: '0.0225'}
+        - {when: [{path: body.grid_size, op: equals, value: 5}, {path: body.speed, op: equals, value: standard}], value: '0.0625'}
+        - {when: [{path: body.grid_size, op: equals, value: 7}, {path: body.speed, op: equals, value: standard}], value: '0.1225'}
+        - {when: [{path: body.grid_size, op: equals, value: 9}, {path: body.speed, op: equals, value: standard}], value: '0.2025'}
+        - {when: [{path: body.grid_size, op: equals, value: 11}, {path: body.speed, op: equals, value: standard}], value: '0.3025'}
+        - {when: [{path: body.grid_size, op: equals, value: 13}, {path: body.speed, op: equals, value: standard}], value: '0.4225'}
+        - {when: [{path: body.grid_size, op: equals, value: 15}, {path: body.speed, op: equals, value: standard}], value: '0.5625'}
+        - {when: [{path: body.grid_size, op: equals, value: 3}, {path: body.speed, op: equals, value: fast}], value: '0.0405'}
+        - {when: [{path: body.grid_size, op: equals, value: 5}, {path: body.speed, op: equals, value: fast}], value: '0.1125'}
+        - {when: [{path: body.grid_size, op: equals, value: 7}, {path: body.speed, op: equals, value: fast}], value: '0.2205'}
+        - {when: [{path: body.grid_size, op: equals, value: 9}, {path: body.speed, op: equals, value: fast}], value: '0.3645'}
+        - {when: [{path: body.grid_size, op: equals, value: 11}, {path: body.speed, op: equals, value: fast}], value: '0.5445'}
+        - {when: [{path: body.grid_size, op: equals, value: 13}, {path: body.speed, op: equals, value: fast}], value: '0.7605'}
+        - {when: [{path: body.grid_size, op: equals, value: 15}, {path: body.speed, op: equals, value: fast}], value: '1.0125'}
+      fallback: {value: '1.0125', note: "The largest square grid (225 points) at the fast rate."}
+      currency: USD
+      unit: call
+      display: {unit: grid point, value: '0.0025'}
+      note: "$0.0025 per point standard, $0.0045 per point fast (grid_size squared points). Failed points are $0."
+    docs_url: https://gambit.cto-legends.com/docs
+
+  - id: legendsgambit.google.maps.rank_grid.hex
+    added: '2026-12-11'
+    capability: google.maps.rank_grid
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/geogrid/scan
+    name: Google Maps rank grid scan, hex grid (Legends Gambit)
+    summary: Scan a business's Google Maps rank for a keyword across a hex geo-grid (even spacing in every direction), with share of local voice, ring and quadrant averages, weak zones and top competitors.
+    resource_ownership:
+      produces:
+        - {kind: job, path: id}
+    async:
+      id_from: id
+      poll:
+        endpoint: legendsgambit.jobs.get
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [queued, running]
+        success: [done, partial]
+        failure: [failed]
+      result: {path: result}
+      interval: 15
+    input:
+      body:
+        center_lat: {type: number, required: true, example: 40.722233}
+        center_lng: {type: number, required: true, example: -73.987429}
+        shape: {type: string, required: true, enum: [hex], example: hex}
+        rings: {type: integer, required: true, min: 1, max: 7, example: 1, note: "Points = 1 + 3 x rings x (rings + 1): 7, 19, 37, 61, 91, 127, 169."}
+        radius_km: {type: number, required: false, min: 0.5, max: 50, default: 5}
+        business_name: {type: string, required: true, example: "Katz's Delicatessen"}
+        keyword: {type: string, required: true, example: deli}
+        speed: {type: string, required: true, enum: [standard, fast], example: fast}
+        zoom: {type: integer, required: false, enum: [12, 13, 14], default: 14}
+        target_cid: {type: string, required: false}
+        target_address: {type: string, required: false}
+        max_cost_usd: {type: number, required: false}
+    test_request: {body: {center_lat: 40.722233, center_lng: -73.987429, shape: hex, rings: 1, radius_km: 1, business_name: "Katz's Delicatessen", keyword: deli, speed: fast}}
+    price:
+      table:
+        - {when: [{path: body.rings, op: equals, value: 1}, {path: body.speed, op: equals, value: standard}], value: '0.0175'}
+        - {when: [{path: body.rings, op: equals, value: 2}, {path: body.speed, op: equals, value: standard}], value: '0.0475'}
+        - {when: [{path: body.rings, op: equals, value: 3}, {path: body.speed, op: equals, value: standard}], value: '0.0925'}
+        - {when: [{path: body.rings, op: equals, value: 4}, {path: body.speed, op: equals, value: standard}], value: '0.1525'}
+        - {when: [{path: body.rings, op: equals, value: 5}, {path: body.speed, op: equals, value: standard}], value: '0.2275'}
+        - {when: [{path: body.rings, op: equals, value: 6}, {path: body.speed, op: equals, value: standard}], value: '0.3175'}
+        - {when: [{path: body.rings, op: equals, value: 7}, {path: body.speed, op: equals, value: standard}], value: '0.4225'}
+        - {when: [{path: body.rings, op: equals, value: 1}, {path: body.speed, op: equals, value: fast}], value: '0.0315'}
+        - {when: [{path: body.rings, op: equals, value: 2}, {path: body.speed, op: equals, value: fast}], value: '0.0855'}
+        - {when: [{path: body.rings, op: equals, value: 3}, {path: body.speed, op: equals, value: fast}], value: '0.1665'}
+        - {when: [{path: body.rings, op: equals, value: 4}, {path: body.speed, op: equals, value: fast}], value: '0.2745'}
+        - {when: [{path: body.rings, op: equals, value: 5}, {path: body.speed, op: equals, value: fast}], value: '0.4095'}
+        - {when: [{path: body.rings, op: equals, value: 6}, {path: body.speed, op: equals, value: fast}], value: '0.5715'}
+        - {when: [{path: body.rings, op: equals, value: 7}, {path: body.speed, op: equals, value: fast}], value: '0.7605'}
+      fallback: {value: '0.7605', note: "The largest hex grid (169 points) at the fast rate."}
+      currency: USD
+      unit: call
+      display: {unit: grid point, value: '0.0025'}
+      note: "$0.0025 per point standard, $0.0045 per point fast. Failed points are $0."
+    docs_url: https://gambit.cto-legends.com/docs
+
+  - id: legendsgambit.google.keywords.volume
+    added: '2026-12-11'
+    capability: google.keywords.volume
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/keyword-demand
+    name: Keyword search volume (Legends Gambit)
+    summary: Get Google search volume, CPC and competition for up to 25 keywords in one call.
+    input:
+      body:
+        keywords: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 25, example: [deli near me, pastrami sandwich], note: "One batch is up to 25 keywords."}
+        location_name: {type: string, required: false, example: United States}
+        language_name: {type: string, required: false, example: English}
+        fresh: {type: boolean, required: false, note: "Skip the cache; cached answers cost $0.02."}
+        max_cost_usd: {type: number, required: false}
+    test_request: {body: {keywords: [deli near me], location_name: United States, language_name: English}}
+    price: {value: '0.05', currency: USD, unit: call, note: "$0.05 per batch of up to 25 keywords, $0.02 when served from cache."}
+    docs_url: https://gambit.cto-legends.com/docs
+
+  - id: legendsgambit.jobs.get
+    added: '2026-12-11'
+    kind: utility
+    domain: account
+    capability: account.jobs.get
+    platform: account
+    scope: any_account
+    method: GET
+    path: /v1/jobs/{job_id}
+    name: Check a Legends Gambit job
+    summary: Check the status, progress, result and exact charge of a scan or other job.
+    resource_ownership:
+      requires: {kind: job, param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "The id a scan answered."}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
+    docs_url: https://gambit.cto-legends.com/docs
+
+  - id: legendsgambit.account.usage
+    added: '2026-12-11'
+    kind: utility
+    domain: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/account
+    name: Legends Gambit wallet balance
+    summary: Check the account's wallet balance and approval threshold.
+    test_request: {}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
+    docs_url: https://gambit.cto-legends.com/docs
