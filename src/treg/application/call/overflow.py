@@ -44,7 +44,7 @@ from ...infra.upstream.aggregators import (AGGREGATOR_SIDE, VENDOR_DRY, VENDOR_R
                                             with_vendor_verdict)
 from ...timeutil import utcnow_naive
 from .resolve import MarketplaceCall
-from .reserve import _platform_reserve
+from .reserve import _platform_reserve, enforce_cost_ceiling
 from .settle import _platform_settle
 from .types import CallFailure, UpstreamResponse
 
@@ -261,6 +261,11 @@ async def _maybe_overflow_attempt(
     aggregator = route.aggregator
     key = settings.overflow_key_for(aggregator) or ""
     price = int(route.agg_price_micro or 0)
+    child = _child(mk, route)
+    if mode == "on":
+        # The child's own reserve checks this too, but only after the budget claim, a row every
+        # team's overflow shares: a call that cannot be served must not write it.
+        enforce_cost_ceiling(child)
     # Atomically reserve the estimate before any network call. A rejected upsert means another
     # concurrent attempt already claimed the remaining daily budget.
     async with session_maker() as db:
@@ -274,7 +279,6 @@ async def _maybe_overflow_attempt(
         return None
     budget = _BudgetReservation(aggregator, price, int(mk.estimate_micro or 0))
     budget_reservations.append(budget)
-    child = _child(mk, route)
     query = [(k, v) for k, v in query_items if k not in mk.consumed]
     path_params = {k: v for k, v in query_items if k in mk.consumed}
     if mode == "on":

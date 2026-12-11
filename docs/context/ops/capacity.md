@@ -418,10 +418,10 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   network I/O started, any outcome without a known fee (timeout, cancellation, crash) keeps the
   estimate: deliberately conservative, since it reduces later service instead of allowing excess
   prepaid spend.
-- **Caller ceiling.** Reservations also enforce `MarketplaceCall.max_cost_micro` at the
-  aggregator's estimate before any request (inherited from a direct caller's ceiling or a routed
-  child's remainder). A refusal releases the budget claim and leaves no child hold
-  (`architecture/money.md`).
+- **Caller ceiling.** `MarketplaceCall.max_cost_micro` (a direct caller's ceiling or a routed
+  child's remainder) is checked against the aggregator's estimate before the budget claim, so a
+  call that cannot be served never writes the shared budget row. A refusal leaves no claim and no
+  child hold (`architecture/money.md`).
 - **Advisory.** An unexpected budget, adapter, mark or settlement failure is logged, any child hold
   is released, and the caller gets the direct vendor response (or, on a skip-direct call, the
   original `provider_capacity` 503). Cancellation and typed call failures still propagate.

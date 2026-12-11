@@ -1101,9 +1101,7 @@ async def test_caller_ceiling_checks_actual_overflow_reserve(
     assert await _holds() == []
     if status == 402:
         assert response.json()['detail']['error'] == 'route_max_cost'
-        async with session_maker() as db:
-            rows = (await db.execute(select(OverflowSpend))).scalars().all()
-            assert all(row.cost_micro == 0 for row in rows)
+        assert await _rows(OverflowSpend) == [], "a doomed child never touches the shared budget row"
 
 
 # --- Icypeas: "out of credits" is a 200 (2026-09-27) ------------------------------------------
