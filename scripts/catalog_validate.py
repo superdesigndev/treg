@@ -1273,6 +1273,9 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
     if "miss_units" in cost and (type(cost["miss_units"]) is not int or cost["miss_units"] < 1
                                  or cost.get("bills_miss") is not True or cost.get("type") != "per_result"):
         fail(errors, where, "cost.miss_units must be a positive integer, beside bills_miss on a per_result price")
+    # A per_call price settles as one unit, so `per: 50, unit: row` would bill 1/50 of the price.
+    if cost.get("type") == "per_call" and (cost.get("per") or 1) != 1 and cost.get("unit") != "call":
+        fail(errors, where, "a per_call price with cost.per over 1 must have cost.unit call")
     value, conf = cost.get("value"), cost.get("confidence")
     if conf is not None and conf not in CONFIDENCES:
         fail(errors, where, f"cost.confidence '{conf}' not one of {sorted(CONFIDENCES)}")
