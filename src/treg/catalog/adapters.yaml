@@ -4637,12 +4637,13 @@ adapters:
   leadocean.people.enrich:
     accepts: [[linkedin_url], [email]]
     in: {linkedin_url: body.linkedin_url, email: body.email}
+    const: {body.reveal_email: true}
     out: {full_name: data.profile_data.profile_full_name, first_name: data.profile_data.profile_first_name,
           last_name: data.profile_data.profile_last_name, title: "data.contact_data.contact_current_experiences[0].job_title",
           company: "data.contact_data.contact_current_experiences[0].company_name",
           company_domain: "data.contact_data.contact_current_experiences[0].company_domain",
           linkedin_url: data.profile_data.profile_url,
-          location: "join(data.profile_data.profile_address.city, data.profile_data.profile_address.country)"}
+          location: "place(data.profile_data.profile_address.city, data.profile_data.profile_address.state, data.profile_data.profile_address.country)"}
     miss: "data.profile_data.profile_full_name == null"
   leadocean.companies.enrich:
     accepts: [[domain], [linkedin_url]]
