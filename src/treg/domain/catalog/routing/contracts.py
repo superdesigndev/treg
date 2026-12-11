@@ -203,10 +203,11 @@ class Contract:
         ('Former Developer Evangelist'), so it stays unmarked. The provider's order stands within
         each group, and a row is never dropped: the caller paid for it."""
         cfg = self.row_rank
-        asked = _title_words((identity or {}).get(cfg["asked"])) if cfg else set()
+        titles = (identity or {}).get(cfg["asked"]) if cfg else None
+        asked = [w for t in (titles if isinstance(titles, list) else [titles]) if (w := _title_words(t))]
         if not asked:
             return rows
-        holds = lambda v: isinstance(v, str) and asked <= _title_words(v)  # noqa: E731
+        holds = lambda v: isinstance(v, str) and any(a <= _title_words(v) for a in asked)  # noqa: E731
         ranked = []
         for r in rows:
             if not isinstance(r, dict) or not any(r.get(cfg[k]) for k in ("since", "past", "ended")):

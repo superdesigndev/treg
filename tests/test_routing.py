@@ -674,6 +674,8 @@ def test_rows_rank_holders_of_the_asked_role_now_ahead_of_past_holders():
     out = c.rank_rows({cfg["asked"]: "Developer Evangelists"}, [left, retired, other, now])
     assert [r["name"] for r in out] == ["A", "C", "B", "D"], "now, then unknown, then past, provider order within"
     assert out[0][cfg["flag"]] == "current" and out[2][cfg["flag"]] == "past" and cfg["flag"] not in out[1]
+    for titles in (["Developer Evangelist"], ["CTO", "Developer Evangelist"]):
+        assert c.rank_rows({cfg["asked"]: titles}, [left, retired, other, now]) == out, "any asked title counts"
     held_then_left = {"name": "E", cfg["now"]: "Developer Evangelist", cfg["ended"]: "2025-12"}
     assert c.rank_rows({cfg["asked"]: "developer evangelist"}, [held_then_left])[0][cfg["flag"]] == "past"
     rows = [left, now]
