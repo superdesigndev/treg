@@ -112,9 +112,9 @@ endpoints:
     scope: any_account
     method: POST
     path: /creators/contacts
-    name: "Get a creator's public contacts"
+    name: "Find a creator's contact email and phone"
     people_data: true
-    summary: "Get the contacts a creator publishes: emails, phone numbers and links to other accounts and sites"
+    summary: "Find the contact email, phone numbers and other links an Instagram, TikTok or YouTube creator publishes, from a handle or profile link; charged only when something is found"
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
