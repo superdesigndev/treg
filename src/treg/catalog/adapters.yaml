@@ -3132,9 +3132,16 @@ adapters:
     miss: "profiles == []"
     row: {name: basic_profile.name, title: basic_profile.current_title, company: "experience.employment_details.current[0].name", company_domain: "host(experience.employment_details.current[0].company_website)", location: basic_profile.location.full_location, profile_url: social_handles.professional_network_identifier.profile_url, summary: basic_profile.headline}
   descovo.people.search:
-    accepts: [[company_domain]]
+    accepts: [[title, company_domain], [company_domain], [title]]
     in:  {}
-    in_expr: {body.currentCompanies: "list(obj('domain', company_domain))", body.pageSize: limit}
+    # One `jobs` entry holds the company and the title, so both are of the same current job.
+    in_expr: {body.currentCompanies: "choose(title, null, list(obj('domain', company_domain)))",
+              body.searchParams.jobs.anyOf: "choose(title, list(obj('company', choose(company_domain, obj('identifier', 'domain', 'value', company_domain), null), 'jobTitle', obj('anyOf', list(title)), 'status', 'current')), null)",
+              body.searchParams.country3LetterCode.anyOf: "list(country_alpha3(country))", body.pageSize: limit}
+    in_read: {company_domain: "coalesce(body.searchParams.jobs.anyOf[0].company.value, body.currentCompanies[0].domain)",
+              title: "scalar(body.searchParams.jobs.anyOf[0].jobTitle.anyOf)",
+              country: "country_alpha2(body.searchParams.country3LetterCode.anyOf[0])"}
+    max: {limit: 1000}
     test_identity: {company_domain: stripe.com}
     out: {people: data.data, next_cursor: data.nextCursor}
     paging: {cursor: body.cursor}
