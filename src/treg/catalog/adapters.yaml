@@ -3169,7 +3169,7 @@ adapters:
   findymail.search.employees:
     accepts: [[company_domain, title]]
     in:  {company_domain: body.website, title: body.job_titles}
-    in_expr: {body.job_titles: "list(title)", body.count: limit}
+    in_expr: {body.job_titles: "list(title)", body.count: "at_most(limit, 3)"}
     out: {people: ".", count: "len(.)"}
     miss: ". == []"
     row: {name: name, title: jobTitle, company: companyName, company_domain: "host(companyWebsite)", profile_url: linkedinUrl}
@@ -3184,6 +3184,8 @@ adapters:
           location: "place(contact_city, contact_state_code, contact_country_code)", profile_url: contact_linkedin_url,
           summary: contact_linkedin_headline}
   findymail.search.domain:
+    # Needs `roles`, which a company alone does not name; search.employees serves a title.
+    route: false
     accepts: [[company_domain]]
     in:  {company_domain: body.domain}
     out: {people: contacts, count: "len(contacts)"}
