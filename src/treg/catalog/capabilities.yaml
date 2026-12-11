@@ -141,6 +141,7 @@ platforms:
   zillow: {label: "Zillow", category: "E-commerce", summary: "Homes, prices and listing facts from Zillow."}
   etsy: {label: "Etsy", category: "E-commerce", summary: "Products and shops from Etsy search."}
   shopify: {label: "Shopify stores", category: "E-commerce", summary: "The product catalog of any Shopify store."}
+  envios: {label: "Envíos Digitales stores", category: "E-commerce", summary: "A Tiendanube or Nuvemshop store's own digital-delivery data in Envíos Digitales: products and delivery links, orders, files and license-key stock."}
   steam: {label: "Steam", category: "E-commerce", summary: "Games, prices and reviews from the Steam store."}
   crunchbase: {label: "Crunchbase", category: "Enrichment", summary: "Company profiles from Crunchbase."}
   indeed: {label: "Indeed", category: "Community", summary: "Job search results from Indeed."}
