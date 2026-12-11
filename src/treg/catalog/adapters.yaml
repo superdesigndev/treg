@@ -930,8 +930,9 @@ adapters:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {full_name: "join(result.firstname, result.lastname)", first_name: result.firstname, last_name: result.lastname,
-          title: result.headline, company: "result.worksFor[0].name", linkedin_url: result.url,
-          location: result.address.addressLocality}
+          title: "get(main_role(result.worksFor, result.headline, 'name'), 'jobTitle')",
+          company: "get(main_role(result.worksFor, result.headline, 'name'), 'name')", company_domain: "host(get(main_role(result.worksFor, result.headline, 'name'), 'company.website'))", linkedin_url: result.url,
+          location: "place(result.address.addressLocality, result.address.addressRegion, result.address.addressCountry)"}
     miss: "result == null"
   pdl.people.enrich:
     accepts: [[email], [linkedin_url], [full_name, domain]]
