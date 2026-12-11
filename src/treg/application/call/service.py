@@ -302,6 +302,7 @@ class _ScanRead:
     body: bytes = b""
     too_large: bool = False
     compressed: bool = False
+    cut: bool = False
 
 
 async def _scan_read(request: _ApplicationRequest) -> _ScanRead:
@@ -312,7 +313,7 @@ async def _scan_read(request: _ApplicationRequest) -> _ScanRead:
     if not request.has_body or too_large or is_compressed:
         return _ScanRead(b"", too_large, is_compressed)
     read = await _read_scannable(request)
-    return _ScanRead(read or b"", read is None, False)
+    return _ScanRead(read or b"", read is None, False, cut=read is None)
 
 
 async def _check_suppression(request: _ApplicationRequest, ep: dict, read: _ScanRead,
@@ -320,16 +321,17 @@ async def _check_suppression(request: _ApplicationRequest, ep: dict, read: _Scan
     """Refuse a checked call whose request cannot be scanned or names an opted-out person. What is
     read is what is sent: the caller's query and path and, given `upstream_url`, that URL's own
     query and path (a tool's base URL may hold part of the row's path or a query of its own)."""
-    suppression.check_body(read.body, too_large=read.too_large, is_compressed=read.compressed)
+    body = suppression.check_body(read.body, too_large=read.too_large, is_compressed=read.compressed,
+                                  host_only=suppression.host_only(ep), cut=read.cut)
     query = suppression.query_pairs(request.query_params.multi_items(), request.raw_query or "")
     path = request.raw_rest
     if upstream_url:
         sent = urlsplit(upstream_url)
         query += suppression.query_pairs(parse_qsl(sent.query, keep_blank_values=True), sent.query)
         path = f"{path}/{sent.path}"
-    if suppression.scans_off_loop(query, path, read.body):
+    if suppression.scans_off_loop(query, path, body):
         await request.db.commit()
-    await suppression.check_request(ep, query, path, read.body, request.headers.get("content-type", ""))
+    await suppression.check_request(ep, query, path, body, request.headers.get("content-type", ""))
 
 
 async def _scannable_or_empty(request: _ApplicationRequest) -> bytes:
@@ -1173,8 +1175,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         end_user = await resolve_end_user(end_user_ref.strip(), caller)
         meta = request.context.meta = for_end_user(meta, end_user.id, end_user.daily_cap_micro)
     read_body = request.body
-    if (suppression.enabled() and request.has_body and request.headers.get(IDEMPOTENCY_HEADER)
-            and suppression.watches(_intake_endpoint(rest, request))):
+    intake_ep = (_intake_endpoint(rest, request)
+                 if suppression.enabled() and request.has_body and request.headers.get(IDEMPOTENCY_HEADER)
+                 else None)
+    if suppression.watches(intake_ep) and not suppression.host_only(intake_ep):
         async def read_body() -> bytes:
             read = await _scan_read(request)
             suppression.check_body(read.body, too_large=read.too_large, is_compressed=read.compressed)

@@ -168,8 +168,8 @@ most once a minute, for an operator's alert.
   key, treg's or the team's own.
 - An own tool or a full-URL call is matched to the vendor's catalog row by host and path; that
   row's label decides. Removal and data-subject-request rows are labelled `false`, so they are
-  never blocked. A path that matches no row on a people vendor host is checked. An unknown host is
-  not checked. Legacy base URLs of a vendor count as that vendor.
+  never blocked. A path that matches no row on a people vendor host is checked (host only): its
+  query and path always, its body when treg can read it. An unknown host is not checked. Legacy base URLs of a vendor count as that vendor.
 - A routed call (`treg.<capability>`) is checked twice: its own request against the routed row's
   label (true when its capability or any child it can route to is labelled) before any child is tried, then each child on its own row. Hub steps and the route-verify
   child are ordinary calls, so each is checked as itself. An idempotent replay of a catalog tool is
@@ -256,7 +256,11 @@ target is resolved: when the target is a catalog id, `<provider>/<path>` or a fu
 knows the row then, and that read is the same bounded read, refused before the label is claimed. A
 compressed body is refused 415 `suppression_body_compressed`. So is a body that has no byte order mark
 and is not valid UTF-8, or holds a NUL byte (UTF-16 or UTF-32 sent without a mark): treg cannot
-read its identifiers, so it is never sent. A listed person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
+read its identifiers, so it is never sent. A host-only call (a path no catalog row matches) is the
+exception: a body over the limit, compressed or unreadable is sent on unscanned, since such a path
+is not a known people lookup and uploads to it are binary; its query and path are still checked.
+Only a body whose read stopped part way (no declared length, over the limit) is refused 413 there,
+because the rest can no longer be sent. A listed person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
 hold, token refresh, archive serve or provider call: nothing is charged, the provider is not
 called, and the member's daily call slot is given back. A hub run has already taken its price hold
 when a step is refused; the stop releases it, so nothing is charged there either.
