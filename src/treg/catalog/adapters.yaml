@@ -943,7 +943,9 @@ adapters:
   companyenrich.people.lookup:
     accepts: [[email]]
     in:  {email: body.email}
-    out: {full_name: name, first_name: firstName, last_name: lastName, title: position,
+    out: {full_name: name, first_name: firstName, last_name: lastName, title: "get(flagged(where(experiences, 'isCurrent', true), 'isMatched', 'isCurrent'), 'position')",
+          company: "coalesce(get(flagged(where(experiences, 'isCurrent', true), 'isMatched', 'isCurrent'), 'company.name'), get(flagged(where(experiences, 'isCurrent', true), 'isMatched', 'isCurrent'), 'companyName'))",
+          company_domain: "get(flagged(where(experiences, 'isCurrent', true), 'isMatched', 'isCurrent'), 'company.domain')",
           linkedin_url: socials.linkedinUrl, location: location.address}
   aviato.people.enrich:
     accepts: [[linkedin_url], [email]]
