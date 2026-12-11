@@ -318,8 +318,8 @@ with no colon or `%3` takes the paid path with no other work.
 endpoint so an agent learns to write `:free` where it picks a tool; nothing else shows the numbers
 (no call response, home page, balance or dashboard). Routed rows are never marked, since they are
 never sponsored, but a search answer names in `daily_free_routed` the routed rows with a sponsored
-provider under them that the page does not already list (`daily_free.under_routed`, from
-`routed_children`), so the text can say the filter finds them.
+provider under them that the page does not already list and the caller may call (`daily_free.offers`,
+from `routed_children`), so the text can say the filter finds them.
 
 - **The facts.** A sponsored row, and `catalog get`'s `endpoint`, carry `daily_free`: `left` and
   `limit` from the balance (null when there are none), and `sponsored_by`, the pool's label (null for
@@ -328,9 +328,10 @@ provider under them that the page does not already list (`daily_free.under_route
   stays the paid line. Unless `daily_free.offered`, nothing changes, field or text, and `free`
   lists nothing. Numbers make
   the answer `Cache-Control: private, no-store`.
-- **One balance per answer.** `daily_free.offers` asks `sponsor_balance` only when the answer lists a
-  sponsored endpoint and the request names a team, once, after the route is done with its own
-  session. The team facts come from the sponsored service's caller store (`remembered_caller`), so a
+- **One balance per answer.** `daily_free.offers` reads the caller when the answer lists a sponsored
+  endpoint or a routed row with an unlisted sponsored provider under it, and asks `sponsor_balance`
+  only when it offers a sponsored endpoint to a known team, once, after the route is done with its
+  own session. The team facts come from the sponsored service's caller store (`remembered_caller`), so a
   credential seen in the last minute costs no read; a miss costs its one `require_member` and
   `read_sponsored_call`, and a refused or slow read shows no numbers. A failed or slow balance costs
   at most its 100 ms, then rests (above), and shows no numbers.
@@ -339,10 +340,17 @@ provider under them that the page does not already list (`daily_free.under_route
   `call.sponsored.unsupported`, the call's own rules, refuses whatever it names
   (`X-Treg-End-User`, `X-Treg-Meta` or a key's pinned tags). Such a request is offered
   nothing: no marks, no `daily_free` or `daily_free_routed`, a paid call line, and no balance
-  asked. Its headers decide before any read; the team and key are judged from the caller `offers` already reads for a sponsored row, so a page whose
-  only link to daily free is `daily_free_routed` still names it for a pinned key (its
-  `--free` search explains). A `free` search answers an empty page with `daily_free_unsupported`,
-  the reason. The answer is `Cache-Control: private, no-store`.
+  asked. Its headers decide before any read; the team and key are judged from the caller `offers`
+  already reads. A `free` search answers an empty page with `daily_free_unsupported`, the reason.
+  The answer is `Cache-Control: private, no-store`.
+- **Nothing the team's pins refuse.** A sponsored endpoint whose capability the team pinned to
+  another provider (`call.resolve.pinned_away`, the rule a call is refused by) is not offered:
+  no mark, no `:free` call line or `call_template`, no `daily_free_routed` that points only at such
+  providers, and a `free` page leaves it out (so that page can come up that many rows short). The
+  pins come with the caller `offers` reads (`SponsoredCall.pins`), no read of their own, so a new
+  pin reaches discovery when that caller is next read, as it reaches `:free`. The team MCP takes
+  the offers and `daily_free_routed` from its access lookup; when that lookup does not answer, it
+  marks every sponsored row as before, with no numbers.
 - **The filter.** `free` on `GET /catalog/search` and on the team MCP `catalog_search`
   (`treg catalog search --free` in the binary CLI) is `application.catalog_search.free_page`: the
   ranker scores sponsored endpoints only, before any cut, so a narrow filter never starves the page;

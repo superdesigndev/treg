@@ -399,13 +399,15 @@ async def _search(request: Request, response: Response, q: str, limit: int, adde
         out["daily_free_only"] = True
     if offered.unsupported:
         return out
+    if free and (refused := [r for r in out["results"] if r["id"] not in offered.rows]):
+        # The team's capability pins refuse these, so they are not the caller's to try.
+        out["results"] = [r for r in out["results"] if r["id"] in offered.rows]
+        out["count"], out["total"] = len(out["results"]), out["total"] - len(refused)
     for row in out["results"]:
         if row.get("kind") != "hub" and row["id"] in offered.rows:
             row["daily_free"] = offered.rows[row["id"]]
-    shown = {r["id"] for r in out["results"]}
-    if routed := [r["id"] for r in out["results"] if r.get("kind") == "routed"
-                  and daily_free.under_routed(cat.by_id.get(r["id"]) or {}, shown)]:
-        out["daily_free_routed"] = routed
+    if offered.routed:
+        out["daily_free_routed"] = list(offered.routed)
     return out
 
 

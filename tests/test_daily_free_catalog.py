@@ -317,6 +317,68 @@ async def test_get_of_an_endpoint_that_is_not_sponsored_is_unchanged(clients, sp
     assert "daily_free" not in r.text and ":free" not in r.text and sponsor["asked"] == []
 
 
+# ---- the team's capability pins ------------------------------------------------------------------
+
+async def _pin_serp_away(c: AsyncClient) -> None:
+    """Pin SERP's job to another provider, before this team's caller is first read and kept."""
+    org_id, _ = await _signed_in_ids(c)
+    r = await c.post(f"/orgs/{org_id}/pins", json={"capability": "google.serp.organic", "provider": "cloro"})
+    assert r.status_code == 200, r.text
+
+
+async def test_search_and_get_offer_nothing_the_teams_pin_refuses(clients, sponsor):
+    await _pin_serp_away(clients)
+    body = await _search(clients, limit=25)
+    assert SERP in _rows(body) and "daily_free" not in _rows(body)[SERP]
+    r = await clients.get(f"/catalog/endpoints/{SERP}", headers=VIEW)
+    data, text = r.json()["data"], r.json()["text"]
+    assert "daily_free" not in data["endpoint"] and f"{SERP}:free" not in text
+    assert f"call: treg call {SERP} " in text
+    fetchin = (await clients.get(f"/catalog/endpoints/{FETCHIN}")).json()["endpoint"]
+    assert fetchin["daily_free"]["left"] == 99, "a row no pin refuses is still offered"
+
+
+async def test_the_free_filter_leaves_out_what_the_teams_pin_refuses(clients, sponsor):
+    await _pin_serp_away(clients)
+    body = await _search(clients, free=1, q="")
+    assert set(_rows(body)) == {DEEP, FETCHIN, TEMPLATED}
+    assert body["count"] == 3 and body["total"] == 3
+
+
+async def test_a_routed_row_is_not_pointed_to_a_provider_the_teams_pin_refuses(clients, sponsor):
+    await _pin_serp_away(clients)
+    body = await _search(clients, q=QUERY, engine="agent")
+    assert JOB in _rows(body) and "daily_free_routed" not in body
+
+
+async def test_the_pins_come_with_the_kept_caller(clients, sponsor, monkeypatch):
+    await _search(clients)
+    await _pin_serp_away(clients)
+    from treg.application.call import resolve
+
+    async def no_read(*args, **kwargs):
+        raise AssertionError("the pins were read again")
+    monkeypatch.setattr(resolve, "capability_pins", no_read)
+    assert "daily_free" in _rows(await _search(clients))[SERP], "the kept caller has no pin yet"
+
+
+async def test_mcp_offers_nothing_the_teams_pin_refuses(clients, sponsor):
+    await _pin_serp_away(clients)
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        search = await _call_tool(client, "catalog_search", {"query": SEARCH}, token, path="/mcp/")
+        free = await _call_tool(client, "catalog_search", {"query": "", "free": True, "limit": 8}, token, path="/mcp/")
+        routed = await _call_tool(client, "catalog_search", {"query": QUERY}, token, path="/mcp/")
+        get = await _call_tool(client, "catalog_get", {"endpoint_id": SERP}, token, path="/mcp/")
+    rows = {row["endpoint_id"]: row for row in search["results"]}
+    assert SERP in rows and "daily_free" not in rows[SERP]
+    assert {row["endpoint_id"] for row in free["results"]} == {DEEP, FETCHIN, TEMPLATED}
+    assert free["count"] == 3 and free["total_matches"] == 3
+    assert JOB in {row["endpoint_id"] for row in routed["results"]} and "daily_free_routed" not in routed
+    assert "daily_free" not in get and "daily_free" not in get["endpoint"]
+    assert json.loads(get["call_template"])["endpoint_id"] == SERP
+
+
 # ---- the team MCP --------------------------------------------------------------------------------
 
 async def test_mcp_search_marks_rows_and_calls_them_with_free(clients, sponsor):

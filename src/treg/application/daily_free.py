@@ -10,9 +10,10 @@ from dataclasses import dataclass, field
 
 from .. import policy
 from ..config import get_settings
+from ..domain.catalog import store as catalog_store
 from .call import sponsored as sponsored_call
 from .call.intake import META_HEADER
-from .call.resolve import END_USER_HEADER
+from .call.resolve import END_USER_HEADER, pinned_away
 from .call.types import CallerSnapshot, SponsoredCall
 
 Known = tuple[CallerSnapshot, SponsoredCall]
@@ -20,10 +21,13 @@ Known = tuple[CallerSnapshot, SponsoredCall]
 
 @dataclass(frozen=True)
 class Offers:
-    """`rows`: each sponsored endpoint asked about -> `{left, limit, sponsored_by}`. `unsupported`:
-    why this request can never make a sponsored call; it is then offered nothing at all."""
+    """`rows`: each sponsored endpoint asked about that the caller may call with `:free` ->
+    `{left, limit, sponsored_by}`. `routed`: the routed endpoints asked about with such a sponsored
+    provider under them that is not asked about itself. `unsupported`: why this request can never
+    make a sponsored call; it is then offered nothing at all."""
     rows: dict[str, dict] = field(default_factory=dict)
     unsupported: str | None = None
+    routed: tuple[str, ...] = ()
 
 
 def offered() -> bool:
@@ -77,26 +81,39 @@ def unsupported(headers: Mapping[str, str], caller: CallerSnapshot | None = None
 
 async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known | None]],
                  headers: Mapping[str, str]) -> Offers:
-    """The offers for each sponsored endpoint among `endpoint_ids`. `who()` is asked only when there
-    is one, and none are made to a request `unsupported` rules out. `left` and `limit` are None when
-    `who()` names no team or the balance has no numbers for the endpoint's pool, and `sponsored_by`
-    is None for the deployment's own pool."""
+    """The offers for each sponsored endpoint among `endpoint_ids`, and the routed ones among them
+    with a sponsored provider under them that `endpoint_ids` does not list. `who()` is asked only
+    when there is either, and none are made to a request `unsupported` rules out, nor on an endpoint
+    the team's capability pins refuse (`SponsoredCall.pins`, read with the caller). `left` and
+    `limit` are None when `who()` names no team or the balance has no numbers for the endpoint's
+    pool, and `sponsored_by` is None for the deployment's own pool."""
     registry = policy.registry
     if not offered():
         return Offers()
     if why := unsupported(headers):
         return Offers(unsupported=why)
-    pools = {i: pool for i in endpoint_ids if (pool := registry.sponsor_pool(i)) is not None}
-    if not pools:
+    asked = list(endpoint_ids)
+    cat = catalog_store.load()
+    pools = {i: pool for i in asked if (pool := registry.sponsor_pool(i)) is not None}
+    under = {i: children for i in asked if (children := [
+        child for child in (cat.by_id.get(i) or {}).get("routed_children") or ()
+        if registry.is_sponsored_endpoint(child) and child not in asked])}
+    if not pools and not under:
         return Offers()
     known = await who()
     if known is not None and (why := unsupported(headers, known[0])):
         return Offers(unsupported=why)
+    pins = known[1].pins if known is not None else ()
+
+    def open_to_team(endpoint_id: str) -> bool:
+        return not pinned_away(cat.by_id.get(endpoint_id) or {"provider": ""}, pins)
+    pools = {i: pool for i, pool in pools.items() if open_to_team(i)}
+    routed = tuple(i for i, children in under.items() if any(open_to_team(child) for child in children))
     balances: Mapping[str, policy.PoolBalance] = (
-        await registry.sponsor_balance(balance_context(*known)) if known is not None else {})
+        await registry.sponsor_balance(balance_context(*known)) if known is not None and pools else {})
     out = {}
     for endpoint_id, pool in pools.items():
         left = balances.get(pool.id)
         out[endpoint_id] = {"left": left.left if left else None, "limit": left.limit if left else None,
                             "sponsored_by": pool.label}
-    return Offers(out)
+    return Offers(out, routed=routed)

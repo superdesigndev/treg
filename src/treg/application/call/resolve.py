@@ -9,7 +9,7 @@ import math
 import re
 from email import policy
 from email.parser import BytesParser
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit
@@ -2417,6 +2417,17 @@ async def capability_pins(org_id: int | None, db: AsyncSession) -> tuple[tuple[s
     return tuple((capability, provider) for capability, provider in rows)
 
 
+def pin_for(capability: str | None, pins: Iterable[tuple[str, str]]) -> str | None:
+    """The provider the team's `pins` name for `capability`, the oldest pin first; None when none does."""
+    return next((provider for pinned, provider in pins if pinned == capability), None)
+
+
+def pinned_away(ep: dict, pins: Iterable[tuple[str, str]]) -> bool:
+    """Whether the team's `pins` refuse a call to `ep`: they name another provider for its capability."""
+    pinned = pin_for(ep.get("capability"), pins) if ep.get("capability") else None
+    return pinned is not None and pinned != ep["provider"]
+
+
 async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
                                   pins: tuple[tuple[str, str], ...] | None = None) -> bool:
     """Refuse a catalog call that goes around the team's pin for that capability.
@@ -2438,7 +2449,7 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
             CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
         pinned = pin.provider if pin is not None else None
     else:
-        pinned = next((provider for capability, provider in pins if capability == cap), None)
+        pinned = pin_for(cap, pins)
     if pinned is None or pinned == ep["provider"]:
         return pinned is not None
     cat = catalog_store.load()

@@ -1519,9 +1519,10 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str,
             return "http_error", slug, daily_free.Offers()
         answer = response.json()
         results = answer["results"]
-        rows_offered = answer.get("daily_free")
+        rows_offered, routed = answer.get("daily_free"), answer.get("daily_free_routed")
         offered = daily_free.Offers(rows_offered if isinstance(rows_offered, dict) else {},
-                                    answer.get("daily_free_unsupported") or None)
+                                    answer.get("daily_free_unsupported") or None,
+                                    tuple(routed) if isinstance(routed, list) else ())
     except Exception as exc:
         logging.getLogger("treg.mcp").warning("catalog search access unavailable", exc_info=True)
         return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug, daily_free.Offers()
@@ -1555,11 +1556,23 @@ def _not_offered(out: TeamSearchOut, why: str) -> TeamSearchOut:
             "hint": f"no daily free for this connection: {why}"}
 
 
-def _mark_daily_free(out: TeamSearchOut, offers: dict[str, dict]) -> None:
+def _offered_only(out: TeamSearchOut, offered: daily_free.Offers) -> TeamSearchOut:
+    """A `free=true` page without the rows the team's capability pins refuse."""
+    kept = [row for row in out.get("results") or () if row["endpoint_id"] in offered.rows]
+    dropped = len(out.get("results") or ()) - len(kept)
+    if not dropped:
+        return out
+    total = out.get("total_matches")
+    return {**out, "results": kept, "count": len(kept),
+            "total_matches": total - dropped if isinstance(total, int) else total}
+
+
+def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool) -> None:
     """`daily_free` on each row the team may try at no cost, with today's numbers where the access
     lookup brought them, and the row's call_template on `<id>:free` until they are used up. A routed
     row is never marked; one with a sponsored provider under it that the page does not list is named
-    in `daily_free_routed`."""
+    in `daily_free_routed`. When the lookup answered (`looked_up`), its offers decide, so a row the
+    team's capability pins refuse is neither marked nor named; otherwise every sponsored row is."""
     cat = catalog_store.load()
     marked, routed = False, []
     shown = {row["endpoint_id"] for row in out.get("results") or ()}
@@ -1568,13 +1581,13 @@ def _mark_daily_free(out: TeamSearchOut, offers: dict[str, dict]) -> None:
         if ep is None:
             continue
         if ep.get("kind") == "routed":
-            if daily_free.under_routed(ep, shown):
+            if (row["endpoint_id"] in offered.routed) if looked_up else daily_free.under_routed(ep, shown):
                 routed.append(row["endpoint_id"])
             continue
         pool = policy.registry.sponsor_pool(row["endpoint_id"])
-        if pool is None:
+        if pool is None or (looked_up and row["endpoint_id"] not in offered.rows):
             continue
-        offer = offers.get(row["endpoint_id"]) or {"sponsored_by": pool.label}
+        offer = offered.rows.get(row["endpoint_id"]) or {"sponsored_by": pool.label}
         row["daily_free"] = catalog_views.daily_free(
             offer, catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
         if row.get("call_template") and not daily_free.used_up(offer):
@@ -1667,7 +1680,10 @@ async def _run_catalog_search(
                 if free:
                     result = _not_offered(result, offered.unsupported)
             else:
-                _mark_daily_free(result, offered.rows)
+                looked_up = access_status == "ok"
+                if free and looked_up:
+                    result = _offered_only(result, offered)
+                _mark_daily_free(result, offered, looked_up)
         out = result
         return out
     finally:

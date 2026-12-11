@@ -355,8 +355,9 @@ async def catalog_endpoints_access(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Which credential would serve each endpoint, and `daily_free` (`daily_free.offers`) for the
-    sponsored ones, asked once the access reads are done; or `daily_free_unsupported`, why this
-    request is offered none."""
+    sponsored ones the team may call with `:free` and `daily_free_routed` for the routed ones with
+    such a provider under them, asked once the access reads are done; or `daily_free_unsupported`,
+    why this request is offered none."""
     from .sponsored import remembered_caller   # sponsored imports this module
     results = await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)
     if why := daily_free.unsupported(request.headers, CallerSnapshot.capture(caller)):
@@ -366,7 +367,8 @@ async def catalog_endpoints_access(
         await db.close()
         return await remembered_caller(request)
     offered = await daily_free.offers(body.endpoint_ids, who, request.headers)
-    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {})}
+    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {}),
+            **({"daily_free_routed": list(offered.routed)} if offered.routed else {})}
 
 
 _INVITATION_HEADERS = ("X-Treg-Hint", "X-Treg-Hint-Text", "X-Treg-Review")
