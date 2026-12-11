@@ -1,0 +1,308 @@
+# Every endpoint acts on the connected SociaHive account, so each one needs the team's own
+# SociaHive API key (scope: own_account).
+#
+# One SociaHive account holds many connected social accounts (Instagram, Facebook, X, LinkedIn,
+# TikTok, YouTube, Threads, Bluesky, Pinterest and more) and the chat automations ("flows") that
+# answer comments and DMs on Instagram, Facebook, Messenger, WhatsApp and Telegram. A connected
+# account's `id` from sociahive.accounts.list is what a post target and the slot finder take; its
+# `platform_user_id` is what sociahive.flows.list takes.
+# The usual posting flow: list accounts, upload media from a URL, find the next free slot, create
+# the post.
+#
+# DELIBERATELY ABSENT: editing a flow's graph, sending inbox messages, contacts, broadcasts and
+# sequences, webhooks, AI flow and image generation (they spend the account's AI credits), and the
+# routes that serve only the SociaHive mobile app. The pull request lists every route.
+provider: sociahive
+source:
+  docs: https://www.sociahive.com/api/v1/docs
+  openapi: https://www.sociahive.com/api/v1/openapi.json
+  curated: 2026-12-11
+
+limits: "1,000 requests an hour per API key"
+pricing_url: https://www.sociahive.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.sociahive.com/pricing', checked: '2026-12-11', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SociaHive plan"}
+
+proposed_capabilities:
+  sociahive.accounts.list: "List your connected social accounts"
+  sociahive.platforms.list: "List the platforms you can schedule to and their rules"
+  sociahive.posts.list: "List your posts by status"
+  sociahive.post.detail: "Get one of your posts"
+  sociahive.post.create: "Schedule or publish a post to your accounts"
+  sociahive.post.cancel: "Send a scheduled post back to draft"
+  sociahive.post.delete: "Delete one of your posts"
+  sociahive.media.upload: "Upload an image or video from a URL for your posts"
+  sociahive.media.list: "List your media library"
+  sociahive.slot.find: "Find your accounts' next free posting time"
+  sociahive.analytics.overview: "Get your posting analytics over a date range"
+  sociahive.post.insights: "Get a published post's analytics"
+  sociahive.flows.list: "List an account's chat automations"
+  sociahive.flow.stats: "Get a chat automation's run statistics"
+  sociahive.flow.leads: "List the answers a chat automation collected"
+
+proposed_people_data:
+  sociahive.flow.leads: true
+
+endpoints:
+  - id: sociahive.sociahive.accounts.list
+    added: '2026-12-11'
+    kind: account
+    capability: sociahive.accounts.list
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /connected-accounts
+    name: "Your SociaHive connected accounts — id, platform, status"
+    summary: "List the social accounts connected to your SociaHive account, with id, platform, platform_user_id, username, status and text_limit"
+    input:
+      queryParams:
+        platform: {type: string, required: false, note: "only accounts on this platform: instagram, messenger, whatsapp, linkedin, twitter, tiktok, telegram, threads, youtube, bluesky, pinterest or facebook", example: "instagram"}
+      note: "an account's `id` is the `account_id` of a post target and of sociahive.slot.find; its `platform_user_id` is what sociahive.flows.list takes"
+    test_request: {queryParams: {}}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.platforms.list
+    added: '2026-12-11'
+    kind: utility
+    capability: sociahive.platforms.list
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /scheduler/platforms
+    name: "SociaHive scheduling platforms — limits and media rules"
+    summary: "List the platforms your account can schedule to, each with its text limits, media rules, option fields and destination rules"
+    test_request: {queryParams: {}}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.posts.list
+    added: '2026-12-11'
+    capability: sociahive.posts.list
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your SociaHive posts by status — content, targets, schedule"
+    summary: "List your posts with content, status, target accounts and scheduled time, filtered by status or tag"
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [draft, scheduled, publishing, published, partially_published, failed, pending_approval], example: "scheduled"}
+        tags: {type: string, required: false, note: "comma-separated post tag ids; returns posts that carry any of them"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 10}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.post.detail
+    added: '2026-12-11'
+    capability: sociahive.post.detail
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /posts/{id}
+    name: "A SociaHive post by id — content, status per platform"
+    summary: "Get one of your posts with its content, schedule and each target's publish status, platform post id and error"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id (24 hex characters) from sociahive.posts.list or sociahive.post.create", example: "507f1f77bcf86cd799439011"}
+    miss: {status: [404], means: "no post with this id in the connected account"}
+    unverified: "the path takes a post id from the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.post.create
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.post.create
+    platform: sociahive
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule or publish a SociaHive post to your accounts"
+    summary: "Create one post for one or more of your connected accounts and schedule it for a time or publish it now, with per-platform text and media"
+    input:
+      body:
+        content:
+          type: object
+          required: true
+          note: "{text, media?}: `text` is the post body; `media` is up to 10 items of {type: image|video|gif, url, alt_text?}, each url from sociahive.media.upload"
+          example: {text: "Hello from SociaHive"}
+        platforms:
+          type: array
+          required: true
+          items: {type: object}
+          note: "1 to 10 targets, each {platform, account_id, content_type?}; `account_id` is an account `id` from sociahive.accounts.list and `platform` that account's platform"
+          example: [{platform: "linkedin", account_id: "507f1f77bcf86cd799439011"}]
+        schedule_type: {type: string, required: true, enum: [immediate, scheduled], note: "immediate publishes now; scheduled publishes at `scheduled_at`", example: "scheduled"}
+        scheduled_at: {type: string, required: false, note: "ISO 8601 date-time to publish at, for schedule_type scheduled", example: "2027-01-14T10:00:00.000Z"}
+        timezone: {type: string, required: true, note: "IANA time zone name", example: "UTC"}
+        platform_overrides: {type: object, required: false, note: "keyed by platform: {text?, media?, content_type?} replaces the shared content on that platform", example: {twitter: {text: "Hello from SociaHive, short version"}}}
+      note: "each target's text must fit its account's `text_limit` from sociahive.accounts.list; a text that does not fit is refused with a 400 whose `targets` names each target"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.post.cancel
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.post.cancel
+    platform: sociahive
+    scope: own_account
+    method: POST
+    path: /posts/{id}/cancel
+    name: "Cancel a scheduled SociaHive post by id"
+    summary: "Cancel a scheduled post and return it to draft, keeping its content and targets"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a scheduled post's id (24 hex characters) from sociahive.posts.list", example: "507f1f77bcf86cd799439011"}
+    unverified: "write action: changes a post in the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.post.delete
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.post.delete
+    platform: sociahive
+    scope: own_account
+    method: DELETE
+    path: /posts/{id}
+    name: "Delete a SociaHive post by id"
+    summary: "Delete a post from your SociaHive calendar; a post already published stays live on its platform"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id (24 hex characters) from sociahive.posts.list or sociahive.post.create", example: "507f1f77bcf86cd799439011"}
+    unverified: "write action: deletes a post in the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.media.upload
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.media.upload
+    platform: sociahive
+    scope: own_account
+    method: POST
+    path: /uploads/from-url
+    name: "Upload media to SociaHive by URL"
+    summary: "Copy an image or video from a public URL into your SociaHive uploads and get the url a post's media item takes, with its size and type"
+    input:
+      body:
+        url: {type: string, required: true, maxLength: 2048, note: "a public http or https URL of a JPEG, PNG, WebP, MP4 or MOV file", example: "https://images.example.com/slide-1.jpg"}
+      note: "30 uploads an hour. A file over the plan's upload size answers 413 and another file type 415"
+    unverified: "write action: stores a file in the connected account's uploads"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.media.list
+    added: '2026-12-11'
+    capability: sociahive.media.list
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /media-library
+    name: "Your SociaHive media library — images and videos"
+    summary: "List the images and videos in your SociaHive media library, newest first, filtered by kind, tag or a search of file names"
+    input:
+      queryParams:
+        kind: {type: string, required: false, enum: [image, video], example: "image"}
+        tag: {type: string, required: false, maxLength: 40}
+        q: {type: string, required: false, maxLength: 100, note: "searches file names and tags"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 30, example: 10}
+        cursor: {type: string, required: false, note: "the cursor from the previous page"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.slot.find
+    added: '2026-12-11'
+    capability: sociahive.slot.find
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /find-slot
+    name: "Next free SociaHive posting time for your accounts"
+    summary: "Find the earliest posting slot in the next 60 days where none of the given accounts has a scheduled post, as a date-time with its time zone"
+    input:
+      queryParams:
+        account_ids: {type: string, required: true, note: "comma-separated account ids from sociahive.accounts.list, 1 to 50", example: "507f1f77bcf86cd799439011"}
+        after: {type: string, required: false, note: "ISO 8601 date-time; only slots after it, default now", example: "2027-01-14T10:00:00.000Z"}
+      note: "the slot is held for 10 minutes: create the post with `scheduled_at` set to the returned `at` to keep it. Accounts with no posting slots set up answer 404 with code no_slots"
+    miss: {status: [404], means: "the accounts have no posting slots, or none is free in the next 60 days"}
+    unverified: "the query takes account ids from the connected account, and the call holds a slot"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.analytics.overview
+    added: '2026-12-11'
+    capability: sociahive.analytics.overview
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /analytics
+    name: "Your SociaHive posting analytics by date range"
+    summary: "Get your posting totals over a date range: posts, posts by platform, impressions, engagement, average engagement rate, top platform and a per-day series"
+    input:
+      queryParams:
+        start_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-01"}
+        end_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-07"}
+        platform: {type: string, required: false, note: "only this platform: instagram, messenger, whatsapp, linkedin, twitter, tiktok, telegram, threads, youtube, bluesky, pinterest or facebook", example: "instagram"}
+    test_request:
+      queryParams: {start_date: "2026-12-01", end_date: "2026-12-07"}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.post.insights
+    added: '2026-12-11'
+    capability: sociahive.post.insights
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /analytics
+    name: "SociaHive post analytics by post id — impressions, likes"
+    summary: "Get a published post's metrics on each platform it went to: impressions, reach, engagement, likes, comments, shares, saves and clicks"
+    input:
+      queryParams:
+        post_id: {type: string, required: true, note: "a published post's id (24 hex characters) from sociahive.posts.list", example: "507f1f77bcf86cd799439011"}
+    unverified: "the query takes a post id from the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.flows.list
+    added: '2026-12-11'
+    capability: sociahive.flows.list
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /flows
+    name: "A SociaHive account's chat automations — status, runs"
+    summary: "List the chat automations (flows) of one connected account, newest first, up to 200, each with its status, total triggers, unique users, runs in the last 7 days and last run time"
+    input:
+      queryParams:
+        platform_user_id: {type: string, required: true, note: "the `platform_user_id` of an account from sociahive.accounts.list", example: "17841400000000000"}
+    unverified: "the query takes a platform_user_id from the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.flow.stats
+    added: '2026-12-11'
+    capability: sociahive.flow.stats
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /flows/{id}/stats
+    name: "A SociaHive chat automation's run statistics by flow id"
+    summary: "Get a chat automation's totals: triggers, button clicks, unique users, runs by status and triggers per day for the last 7 days"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a flow id (24 hex characters) from sociahive.flows.list", example: "507f1f77bcf86cd799439011"}
+    unverified: "the path takes a flow id from the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.flow.leads
+    added: '2026-12-11'
+    capability: sociahive.flow.leads
+    platform: sociahive
+    scope: own_account
+    people_data: true
+    method: GET
+    path: /flows/{id}/collected-data
+    name: "Answers a SociaHive chat automation collected, by flow id"
+    summary: "List the answers people gave to a chat automation's questions, such as an email or phone number, with the field type, value, validation status and submission time"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a flow id (24 hex characters) from sociahive.flows.list", example: "507f1f77bcf86cd799439011"}
+    unverified: "the path takes a flow id from the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
