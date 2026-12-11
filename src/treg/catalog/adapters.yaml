@@ -1292,9 +1292,11 @@ adapters:
     miss: "data == []"
     row: {name: full_name, title: title, company: company_name, company_domain: "host(website)", location: country_code, profile_url: profile_url, summary: headline}
   lusha.people.search:
-    accepts: [[title]]
-    in:  {title: body.filters.contacts.include.jobTitles}
-    in_expr: {body.filters.contacts.include.jobTitles: "list(title)", body.pagination.size: "at_least(limit, 10)", body.pagination.page: "0"}
+    accepts: [[title, company_domain], [company_domain], [title]]
+    in:  {title: body.filters.contacts.include.jobTitles, company_domain: body.filters.companies.include.domains}
+    in_expr: {body.filters.contacts.include.jobTitles: "list(title)", body.filters.companies.include.domains: "list(company_domain)",
+              body.filters.contacts.include.locations: "choose(country, list(obj('country', country_name(country_code(country)))), null)",
+              body.pagination.size: "at_least(limit, 10)", body.pagination.page: "0"}
     out: {people: results, count: pagination.total}
     position: {page0: body.pagination.page}
     max: {limit: 100}

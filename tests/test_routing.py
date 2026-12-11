@@ -3851,26 +3851,26 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
     """`people.search` declares `scoping: [company_domain]`. A title-only provider asked for
     `{company_domain, title}` answers with the same strangers for every company and bills them as
     a hit, so it leaves the plan instead of ranking last — and still serves a title-only search."""
-    for p in ("LUSHA", "COMPANYENRICH"):
+    for p in ("BLITZAPI", "COMPANYENRICH"):
         monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "lusha,companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "blitzapi,companyenrich")
     get_settings.cache_clear()
     cat = catalog_store.load()
     for eid in cat.by_id["treg.people.search"]["routed_children"]:
-        if eid not in ("lusha.people.search", "companyenrich.people.search"):
+        if eid not in ("blitzapi.people.search", "companyenrich.people.search"):
             monkeypatch.delitem(cat.adapters, eid, raising=False)
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "lusha": [(200, {"results": [{"name": "Some CEO"}], "pagination": {"total": 1}})],
+        "blitz-api": [(200, {"results": [{"full_name": "Some CEO"}]})],
         "companyenrich": [(200, {"items": []})]}, seen))
     r = await clients.post("/call/treg.people.search", json={"company_domain": "example.com", "title": "CEO"})
     assert [s[0] for s in seen] == ["companyenrich"], seen
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "miss", r.text
-    assert any(d["endpoint_id"] == "lusha.people.search" and "company_domain" in d["why"]
+    assert any(d["endpoint_id"] == "blitzapi.people.search" and "company_domain" in d["why"]
                for d in r.json()["_treg"]["dropped"]), r.json()["_treg"]
     seen.clear()
     r = await clients.post("/call/treg.people.search", json={"title": "CEO"})
-    assert [s[0] for s in seen] == ["lusha"] and r.json()["_treg"]["served_by"] == "lusha.people.search", r.text
+    assert [s[0] for s in seen] == ["blitz-api"] and r.json()["_treg"]["served_by"] == "blitzapi.people.search", r.text
     get_settings.cache_clear()
 
 
