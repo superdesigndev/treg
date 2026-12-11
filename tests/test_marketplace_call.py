@@ -798,6 +798,14 @@ async def test_malformed_marketplace_call_still_leaves_an_audit_row(clients: Asy
     assert row["status_code"] == 400 and row["endpoint_id"] == EP
 
 
+async def test_a_body_sent_to_a_strict_get_tool_is_told_the_method(clients: AsyncClient, platform_on):
+    r = await clients.post("/call/harvestapi.linkedin.profile.search", json={"search": "John Smith"})
+    assert r.status_code == 400
+    detail = r.json()["detail"]
+    assert detail.startswith("harvestapi.linkedin.profile.search is GET")
+    assert "query parameters" in detail and detail.endswith("add --method GET")
+
+
 @pytest.mark.parametrize(("body", "expected"), [
     # a task array (`[{..., "limit": 3}]`): the first task's limit
     ([{"url": "https://x.co/", "limit": 3}], 3),

@@ -2705,6 +2705,12 @@ async def _resolve_catalog_tier(
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
     ambiguous same-host tools without teaching the faithful relay about Instagram or Meta.
     """
+    want = (ep.get("method") or "GET").upper()
+    if method.upper() != want:
+        how = ": send the fields as query parameters, with no body" if want in ("GET", "HEAD", "DELETE") else ""
+        raise ResolutionFailed(
+            "method_mismatch", status_code=400,
+            detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
     capability_pinned = await _enforce_capability_pin(ep, caller, db)
     _enforce_catalog_status(ep)
@@ -2714,10 +2720,6 @@ async def _resolve_catalog_tier(
         raise ResolutionFailed(
             "injection_failed", status_code=502,
             detail=f"{ep['id']} is cataloged but {service!r} isn't proxy-callable yet")
-    if method.upper() != (ep.get("method") or "GET").upper():
-        raise ResolutionFailed(
-            "method_mismatch", status_code=400,
-            detail=f"{ep['id']} is {ep['method']} — add --method {ep['method']}")
     # A form-only upstream answers a JSON body with an opaque 415; refuse it here with the fix
     # instead. Nothing is rewritten, and a row whose upstream also takes JSON declares `json`.
     if (has_body and (ep.get("input") or {}).get("bodyType") == "form"
