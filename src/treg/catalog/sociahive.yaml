@@ -12,9 +12,11 @@
 # the post. The usual comment-to-DM flow: draft the automation (sociahive.automation.draft.create),
 # attach it to the post (sociahive.post.automation.attach), and a person turns it on in SociaHive.
 #
-# DELIBERATELY ABSENT: editing a flow's steps one by one, sending inbox messages, creating
-# broadcasts and sequences, webhooks, AI image generation, and the routes that serve only the
-# SociaHive mobile app. The pull request lists every route.
+# The usual reply flow: list conversations (sociahive.inbox.conversations.list), take one over
+# (sociahive.inbox.takeover), then reply (sociahive.inbox.message.send).
+#
+# DELIBERATELY ABSENT: editing a flow's steps one by one, sequences, webhooks, AI image generation,
+# and the routes that serve only the SociaHive mobile app. The pull request lists every route.
 provider: sociahive
 source:
   docs: https://www.sociahive.com/api/v1/docs
@@ -47,15 +49,24 @@ proposed_capabilities:
   sociahive.post.automation.attach: "Attach a drafted automation to one of your posts"
   sociahive.contacts.list: "List or search the contacts your automations have talked to"
   sociahive.contact.detail: "Get one of your contacts"
-  sociahive.contact.create: "Add a contact to your account"
   sociahive.tags.list: "List your contact tags"
   sociahive.broadcasts.list: "List your broadcasts and their results"
+  sociahive.flow.create: "Create a chat automation from a plain-language description"
+  sociahive.broadcast.create: "Create a broadcast message for your contacts"
+  sociahive.broadcast.send: "Send or cancel a broadcast"
+  sociahive.inbox.conversations.list: "List your inbox conversations"
+  sociahive.inbox.messages.list: "List the messages of a conversation"
+  sociahive.inbox.takeover: "Take a conversation over from your automations"
+  sociahive.inbox.message.send: "Reply to a person in a conversation"
 
 proposed_people_data:
   sociahive.flow.leads: true
   sociahive.contacts.list: true
   sociahive.contact.detail: true
-  sociahive.contact.create: true
+  sociahive.inbox.conversations.list: true
+  sociahive.inbox.messages.list: true
+  sociahive.inbox.takeover: true
+  sociahive.inbox.message.send: true
 
 endpoints:
   - id: sociahive.sociahive.accounts.list
@@ -87,6 +98,7 @@ endpoints:
     input:
       queryParams:
         status: {type: string, required: false, enum: [draft, scheduled, publishing, published, partially_published, failed, pending_approval], example: "scheduled"}
+        account_id: {type: string, required: false, note: "only posts with a target on this account `id` from sociahive.accounts.list", example: "507f1f77bcf86cd799439011"}
         tags: {type: string, required: false, note: "comma-separated post tag ids; returns posts that carry any of them"}
         limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 10}
         offset: {type: integer, required: false, min: 0, default: 0, example: 0}
@@ -268,6 +280,14 @@ endpoints:
     input:
       pathParams:
         id: {type: string, required: true, note: "a flow id (24 hex characters) from sociahive.flows.list", example: "507f1f77bcf86cd799439011"}
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 10}
+        fieldType: {type: string, required: false, note: "one kind of answer, such as email, phone or text", example: "email"}
+        searchTerm: {type: string, required: false, maxLength: 200, note: "answers containing this text, ignoring case"}
+        validationStatus: {type: string, required: false, enum: [valid, invalid]}
+        dateFrom: {type: string, required: false, note: "ISO 8601; collected at or after this date", example: "2026-12-01"}
+        dateTo: {type: string, required: false, note: "ISO 8601; collected at or before this date", example: "2026-12-31"}
     unverified: "the path takes a flow id from the connected account"
     docs_url: https://www.sociahive.com/api/v1/docs
 
@@ -296,12 +316,12 @@ endpoints:
     method: PATCH
     path: /flows/{id}
     name: "Turn a SociaHive chat automation on or off by flow id"
-    summary: "Change a chat automation's status: published turns it on for real comments and DMs, draft turns it off; also renames it"
+    summary: "Change a chat automation's status: published turns it on for real comments and DMs, paused or draft turns it off; also renames it"
     input:
       pathParams:
         id: {type: string, required: true, note: "a flow id (24 hex characters) from sociahive.flows.list", example: "507f1f77bcf86cd799439011"}
       body:
-        status: {type: string, required: false, enum: [published, draft], note: "published turns the automation on; draft turns it off", example: "draft"}
+        status: {type: string, required: false, enum: [published, paused, draft], note: "published turns the automation on; paused and draft turn it off", example: "paused"}
         name: {type: string, required: false, example: "Free guide by DM"}
         description: {type: string, required: false}
       note: "turning a flow on runs SociaHive's own checks first: a flow with unfilled steps is refused with a 400 that lists them, and one over the plan's limits with a 403"
@@ -382,7 +402,12 @@ endpoints:
         search: {type: string, required: false, note: "matches name, email or username", example: "anna"}
         platform: {type: string, required: false, note: "only contacts on this platform: instagram, messenger, whatsapp, telegram or facebook", example: "instagram"}
         platform_user_id: {type: string, required: false, note: "exact match on one of the contact's platform ids"}
-        limit: {type: integer, required: false, min: 1, max: 100, example: 10}
+        status: {type: string, required: false, enum: [active, inactive, blocked], example: "active"}
+        tag: {type: string, required: false, note: "contacts carrying this tag name, from sociahive.tags.list"}
+        sort_by: {type: string, required: false, enum: [last_active_at, created_at, display_name, interaction_count], default: last_active_at}
+        sort_order: {type: string, required: false, enum: [asc, desc], default: desc}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, example: 10}
     test_request:
       queryParams: {limit: 1}
     miss: {when: {path: response.data.contacts, op: empty}}
@@ -404,28 +429,6 @@ endpoints:
         id: {type: string, required: true, note: "a contact id (24 hex characters) from sociahive.contacts.list", example: "507f1f77bcf86cd799439011"}
     miss: {status: [404], means: "no contact with this id in the connected account"}
     unverified: "the path takes a contact id from the connected account"
-    docs_url: https://www.sociahive.com/api/v1/docs
-
-  - id: sociahive.sociahive.contact.create
-    added: '2026-12-11'
-    kind: action
-    capability: sociahive.contact.create
-    platform: sociahive
-    scope: own_account
-    people_data: true
-    domain: contacts
-    method: POST
-    path: /contacts
-    name: "Add a contact to your SociaHive account"
-    summary: "Create a contact from a person's platform and platform user id, with an optional email and phone"
-    input:
-      body:
-        platform: {type: string, required: true, note: "the platform the person is on: instagram, messenger, whatsapp, telegram or facebook", example: "instagram"}
-        platform_user_id: {type: string, required: true, note: "the person's user id on that platform", example: "17841400000000000"}
-        email: {type: string, required: false, example: "support@sociahive.com"}
-        phone: {type: string, required: false}
-      note: "a person already saved on that platform is refused with a 409"
-    unverified: "write action: saves a contact in the connected account"
     docs_url: https://www.sociahive.com/api/v1/docs
 
   - id: sociahive.sociahive.tags.list
@@ -452,4 +455,158 @@ endpoints:
     name: "Your SociaHive broadcasts — channel, status, results"
     summary: "List your broadcast messages, newest first, up to 100, each with its channel, audience, status and delivery statistics, plus the month's quota"
     test_request: {queryParams: {}}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.flow.create
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.flow.create
+    platform: sociahive
+    scope: own_account
+    method: POST
+    path: /flows
+    name: "Create a SociaHive chat automation from a description"
+    summary: "Create a draft chat automation on one of your accounts and have its steps written from a plain-language description, then get its flow id"
+    input:
+      body:
+        name: {type: string, required: true, minLength: 1, maxLength: 100, example: "Free guide by DM"}
+        account_id: {type: string, required: true, note: "an account `id` (24 hex characters) from sociahive.accounts.list", example: "507f1f77bcf86cd799439011"}
+        platform_user_id: {type: string, required: true, note: "the same account's `platform_user_id`", example: "17841400000000000"}
+        seed_prompt: {type: string, required: false, maxLength: 2000, note: "what the automation should do, in plain words; the steps are written from it in the background", example: "When someone comments GUIDE on a post, DM them our free guide link and ask for their email"}
+        platform: {type: string, required: false, enum: [instagram, facebook, twitter, linkedin, tiktok, telegram, whatsapp, messenger, youtube], example: "instagram"}
+        description: {type: string, required: false, maxLength: 500}
+        idempotency_key: {type: string, required: false, minLength: 8, maxLength: 128, note: "a repeat with the same key returns the flow the first call created"}
+      note: "the flow stays a draft: turn it on with sociahive.flow.update once sociahive.flow.detail shows its steps. While the steps are being written, edits to the flow answer 409 flow_building. Without seed_prompt the flow is created empty"
+    unverified: "write action: creates a draft flow in the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.broadcast.create
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.broadcast.create
+    platform: sociahive
+    scope: own_account
+    method: POST
+    path: /broadcasts
+    name: "Create a SociaHive broadcast for your contacts"
+    summary: "Create a broadcast message for your Instagram, Messenger or WhatsApp contacts, to everyone, a segment or contacts with given tags, saved as a draft or scheduled for a time"
+    input:
+      body:
+        name: {type: string, required: true, minLength: 1, maxLength: 100, example: "December offer"}
+        channel: {type: string, required: true, enum: [instagram, messenger, whatsapp], example: "instagram"}
+        message: {type: string, required: true, minLength: 1, maxLength: 2000, note: "plain text; up to 1,000 characters on instagram and messenger, 2,000 on whatsapp", example: "Our December offer is live. Reply OFFER for the link."}
+        audience: {type: object, required: false, note: "{type: all}, {type: segment, segment_id} or {type: tags, tag_names: [...], match: any|all}; default every reachable contact", example: {type: "tags", tag_names: ["customer"], match: "any"}}
+        scheduled_at: {type: string, required: false, note: "ISO 8601 date-time. With it the broadcast is sent to real contacts at that time; without it the broadcast is a draft and nothing is sent", example: "2027-01-14T10:00:00.000Z"}
+      note: "a draft is sent with sociahive.broadcast.send. Instagram and Messenger deliver only to contacts who wrote in the last 24 hours"
+    unverified: "write action: with scheduled_at it messages real contacts of the connected account"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SociaHive plan; each sent broadcast counts against the plan's monthly broadcasts"}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.broadcast.send
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.broadcast.send
+    platform: sociahive
+    scope: own_account
+    method: PATCH
+    path: /broadcasts/{id}
+    name: "Send or cancel a SociaHive broadcast by id"
+    summary: "Send a draft or scheduled broadcast to its audience now, or cancel one that is scheduled or sending"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a broadcast id (24 hex characters) from sociahive.broadcasts.list or sociahive.broadcast.create", example: "507f1f77bcf86cd799439011"}
+      body:
+        action: {type: string, required: true, enum: [send, cancel], note: "send messages the audience now; cancel stops a scheduled or sending broadcast", example: "cancel"}
+      note: "a plan that has used its monthly broadcasts answers 403 with upgrade_required"
+    unverified: "write action: send messages real contacts of the connected account"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SociaHive plan; each sent broadcast counts against the plan's monthly broadcasts"}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.inbox.conversations.list
+    added: '2026-12-11'
+    capability: sociahive.inbox.conversations.list
+    platform: sociahive
+    scope: own_account
+    people_data: true
+    method: GET
+    path: /inbox/conversations
+    name: "Your SociaHive inbox — conversations, last message, unread"
+    summary: "List the conversations in your inbox, newest message first, with the contact, platform, who answers, last message preview and unread count, plus counts per tab"
+    input:
+      queryParams:
+        filter: {type: string, required: false, enum: [all, unassigned, mine, ai-review, closed], default: all, example: "all"}
+        q: {type: string, required: false, note: "matches the contact's name or username, or the last message", example: "price"}
+        platform: {type: string, required: false, example: "instagram"}
+        tag: {type: string, required: false}
+        status: {type: string, required: false, note: "support status: open, waiting_on_customer, waiting_on_agent, pending, resolved or closed"}
+        priority: {type: string, required: false, note: "low, normal, high or urgent"}
+        accountId: {type: string, required: false, note: "one account's conversations: an account `id` from sociahive.accounts.list"}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 10}
+      note: "a conversation's `_id` is the sessionId the other inbox tools take; its `contact_id`, `account_id`, `platform` and `platform_user_id` are what sociahive.inbox.takeover takes"
+    test_request:
+      queryParams: {limit: 1}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.inbox.messages.list
+    added: '2026-12-11'
+    capability: sociahive.inbox.messages.list
+    platform: sociahive
+    scope: own_account
+    people_data: true
+    method: GET
+    path: /inbox/{sessionId}/messages
+    name: "Messages of a SociaHive conversation by id"
+    summary: "List the messages of one conversation, newest first, with who sent each, its text or media and its delivery status"
+    input:
+      pathParams:
+        sessionId: {type: string, required: true, note: "a conversation `_id` from sociahive.inbox.conversations.list", example: "507f1f77bcf86cd799439011"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 20}
+        before: {type: string, required: false, note: "ISO 8601 date: only messages created before it; send the oldest message's createdAt to read further back"}
+    miss: {status: [404], means: "no conversation with this id in the connected account"}
+    unverified: "the path takes a conversation id from the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.inbox.takeover
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.inbox.takeover
+    platform: sociahive
+    scope: own_account
+    people_data: true
+    method: POST
+    path: /live-chat
+    name: "Take over a SociaHive conversation from automations"
+    summary: "Hand a conversation to a person: automations stop answering that contact on that platform so replies can be sent"
+    input:
+      body:
+        contact_id: {type: string, required: true, note: "the conversation's `contact_id` from sociahive.inbox.conversations.list", example: "507f1f77bcf86cd799439011"}
+        account_id: {type: string, required: true, note: "the conversation's `account_id`", example: "507f1f77bcf86cd799439012"}
+        platform: {type: string, required: true, note: "the conversation's `platform`", example: "instagram"}
+        platform_user_id: {type: string, required: true, note: "the conversation's `platform_user_id`", example: "17841400000000000"}
+        session_id: {type: string, required: false, note: "the conversation `_id`; without it the contact's most recent conversation on that platform is taken over", example: "507f1f77bcf86cd799439013"}
+      note: "automations answer again by themselves 30 minutes after the takeover or the last reply, whichever is later"
+    unverified: "write action: pauses automations for a real contact of the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.inbox.message.send
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.inbox.message.send
+    platform: sociahive
+    scope: own_account
+    people_data: true
+    method: POST
+    path: /inbox/{sessionId}/messages
+    name: "Reply in a SociaHive conversation by id"
+    summary: "Send a text reply to the person in a conversation on Instagram, Messenger, WhatsApp or website chat, and get the saved message with its delivery status"
+    input:
+      pathParams:
+        sessionId: {type: string, required: true, note: "a conversation `_id` from sociahive.inbox.conversations.list", example: "507f1f77bcf86cd799439011"}
+      body:
+        text: {type: string, required: true, minLength: 1, maxLength: 5000, example: "Thanks for reaching out. Here is the link you asked for."}
+      note: "take the conversation over first with sociahive.inbox.takeover, or the reply is refused with a 400. Instagram and Messenger refuse a reply with a 422 once 7 days have passed since the person last wrote. A 201 whose `data.status` is failed means the platform refused the message: read `data.status`"
+    unverified: "write action: sends a real message to a person"
     docs_url: https://www.sociahive.com/api/v1/docs
