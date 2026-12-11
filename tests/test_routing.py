@@ -5347,11 +5347,10 @@ async def test_a_main_host_tool_does_not_hide_the_team_s_own_key_on_a_second_hos
     assert tiers.get("crawl4ai.people.email.find") == "credential", (tiers, plan.dropped)
 
 
-async def test_a_demo_team_s_routed_keyless_refusal_is_treg_policy_not_capacity(
-        clients: AsyncClient, monkeypatch, call_error_lines):
+async def test_an_unenabled_routed_keyless_child_answers_503_capacity(
+        clients: AsyncClient, monkeypatch):
     import dataclasses
     from treg import oauth_providers
-    from treg.models import Org
     monkeypatch.setitem(oauth_providers.REGISTRY, "financialdatasets", dataclasses.replace(
         oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
     cat = catalog_store.load()
@@ -5363,50 +5362,9 @@ async def test_a_demo_team_s_routed_keyless_refusal_is_treg_policy_not_capacity(
     row = cat.by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(row, "platform_auth", "anonymous")
     monkeypatch.setitem(row, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    monkeypatch.setattr(get_settings(), "platform_providers", "financialdatasets")
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    async with session_maker() as db:
-        org = await db.get(Org, org_id)
-        org.public_demo = True
-        await db.commit()
-    r = await clients.post("/call/treg.stocks.quote.live", json={"symbol": "AAPL"})
-    assert r.status_code == 422 and "demo" in r.text, (r.status_code, r.json()["detail"]["dropped"])
-    line = call_error_lines()[-1]
-    assert line["kind"] == "admission_denied" and line["error_class"] == "treg_policy", line
-    # not enabled on this server: that is the reason given, so it is not demo policy
     monkeypatch.setattr(get_settings(), "platform_providers", "")
     r = await clients.post("/call/treg.stocks.quote.live", json={"symbol": "AAPL"})
     assert r.status_code == 503 and "has not enabled" in r.text, (r.status_code, r.text[:300])
-
-
-async def test_a_strict_drop_beside_a_demo_policy_drop_keeps_its_own_message(monkeypatch):
-    """Demo policy speaks for the refusal only when it took every candidate."""
-    plan = SimpleNamespace(candidates=[], variant=("symbol",), route_rule=None, health=None, dropped=[
-        {"endpoint_id": "a.keyless", "why": "a is a keyless public API, but the public demo team does not call it",
-         "policy": True},
-        {"endpoint_id": "b.paid", "why": "ignores country", "strict": True}])
-
-    ep = catalog_store.load().by_id["treg.stocks.quote.live"]
-    options = call_route.RouteOptions.from_headers(lambda key: None)
-    mixed = call_route._no_candidate_refusal(ep, plan, options)
-    assert mixed.log_kind is None and "Strict-Filters" in mixed.detail["message"], mixed.detail
-    plan.dropped = plan.dropped[:1]
-    alone = call_route._no_candidate_refusal(ep, plan, options)
-    assert alone.log_kind == "admission_denied" and alone.status_code == 422, alone.detail
-    # children that never take this identity were never open to the call: policy still speaks alone
-    only_policy = plan.dropped
-    plan.dropped = only_policy + [{"endpoint_id": "c.other", "why": "needs {domain}"}]
-    with_needs = call_route._no_candidate_refusal(ep, plan, options)
-    assert with_needs.log_kind == "admission_denied", with_needs.detail
-    # a child that takes the identity but caps a filter was open to the call: not demo policy alone
-    plan.dropped = only_policy + [{"endpoint_id": "e.other", "why": "needs limit <= 100"}]
-    capped = call_route._no_candidate_refusal(ep, plan, options)
-    assert capped.log_kind is None, capped.detail
-    plan.dropped = only_policy
-    # the caller's own exclude may have taken a provider open to the team: not demo policy alone
-    excluded = call_route._no_candidate_refusal(
-        ep, plan, call_route.RouteOptions.from_headers(lambda key: "b" if key.lower() == "x-treg-route-exclude" else None))
-    assert excluded.log_kind is None, excluded.detail
 
 
 async def test_a_host_the_provider_does_not_approve_does_not_move_the_router_s_tool_check(clients: AsyncClient, monkeypatch):

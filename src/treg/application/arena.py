@@ -423,7 +423,7 @@ async def quote(caller, *, capability: str, mode: str, providers: list[str] | No
     entries = rules.validate_entries(capability, identity, identities)
     if any(entry.get("country") and country_name(entry["country"]) is None for entry in entries):
         raise rules.ArenaError("Choose a recognized two-letter country code, such as US or GB.")
-    if caller.org.demo or caller.org.public_demo:
+    if caller.org.demo:
         raise rules.ArenaError("Sign in with a regular team to run Arena.", 403)
     if mode not in {"compare", "waterfall"} or not 0 <= max_cost_micro <= 10_000_000:
         raise rules.ArenaError("Choose a mode and a budget between $0 and $10.")

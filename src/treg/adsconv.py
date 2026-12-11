@@ -133,7 +133,7 @@ async def queue(db: AsyncSession, org: Org, action: str, *,
     unique constraint rather than checked for first — the check-then-insert race is real under
     concurrent webhook redelivery.
     """
-    if not enabled() or org.id is None or org.demo or org.public_demo:
+    if not enabled() or org.id is None or org.demo:
         return False
     if not org.ad_gclid:
         if not user_data_enabled():

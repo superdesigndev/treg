@@ -2349,7 +2349,6 @@ def provider_failure_call(monkeypatch):
                 CALL_OUTCOME_SINK.get().update({
                     "resolved_endpoint_id": endpoint_id,
                     "capability_pinned": False,
-                    "public_demo": False,
                     "reached_provider": True,
                     "finalized": True,
                     "own_tool_names": frozenset(),
@@ -2685,7 +2684,7 @@ async def test_mcp_catalog_provider_failure_suggests_only_available_providers(ca
     assert event["suggested_count"] == len(expected)
 
 
-@pytest.mark.parametrize("session", ["own-tool", "capability-pin", "public-demo", "end-user"])
+@pytest.mark.parametrize("session", ["own-tool", "capability-pin", "end-user"])
 async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clients, catalog_provider_failure, session):
     from treg.infra.db import session_maker
     from treg.models import CapabilityPin, EndUser, Org
@@ -2695,16 +2694,11 @@ async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clie
     if session == "own-tool":
         response = await clients.post("/tools", json={"name": _FAILING_CATALOG_ENDPOINT, "base_url": "http://upstream"})
         assert response.status_code == 200, response.text
-    elif session == "public-demo":
-        response = await clients.post("/secrets", json={"name": "tomba", "value": "test-team-key"})
-        assert response.status_code == 200, response.text
 
     async with session_maker() as db:
         org = await db.get(Org, case.org_id)
         if session == "capability-pin":
             db.add(CapabilityPin(org_id=org.id, capability="people.email.find", provider="tomba"))
-        elif session == "public-demo":
-            org.public_demo = True
         elif session == "end-user":
             org.end_users_enabled = True
             db.add(EndUser(org_id=org.id, external_id="example-user"))

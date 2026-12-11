@@ -599,8 +599,7 @@ async def _maker_snapshot(parent: CallContext, tool: HubTool):
                                       project_access=None),
                    user=UserSnapshot(id=caller.user.id, email=f"hub-caller:{caller.org_id}"),
                    api_key_id=None, api_key_name=None, api_key_prefix=None, api_key_generation=None,
-                   org=replace(caller.org, id=org.id, slug=org.slug, demo=org.demo,
-                               public_demo=org.public_demo))
+                   org=replace(caller.org, id=org.id, slug=org.slug, demo=org.demo))
 
 
 MAX_BODY_BYTES = 1_000_000   # a step's answer the runner keeps; beyond it the stream is closed

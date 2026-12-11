@@ -151,7 +151,7 @@ def tasks(*, _internal: bool = False):
 async def quote(caller, *, task: str, value: str, query: str = "", mode: str = "battle", providers: list[str] | None = None,
                 jev: bool = True):
     _check_enabled()
-    if caller.org.demo or caller.org.public_demo:
+    if caller.org.demo:
         raise rules.WebArenaError("Sign in with a regular team to run Web Arena.", 403)
     if mode not in {"battle", "waterfall"}:
         raise rules.WebArenaError("Choose Battle or Waterfall.")

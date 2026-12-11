@@ -65,7 +65,7 @@ callers to replace sensitive values and omit raw payloads. Guidance invites repo
 friction even after a workaround, asks for references in `call_ids` (CLI `--call-id`), and tells the
 agent to continue its task after reporting once.
 
-`POST /feedback` (`require_member`, public-demo write restriction applies) commits the report and the
+`POST /feedback` (`require_member`) commits the report and the
 per-team rate-limit hit in one transaction before acknowledging 201. It spends no balance, calls no
 provider and never goes through the best-effort audit writer, so a storage failure cannot produce a
 success acknowledgement.
