@@ -14,6 +14,7 @@ delete is what makes a retry possible. Only a body no other key's snapshot point
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -22,16 +23,16 @@ from dataclasses import asdict, dataclass, field
 from datetime import timedelta
 from urllib.parse import quote, quote_plus
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import func, or_, select, text
 
-from .. import archive, archive_bodies
+from .. import archive, archive_bodies, audit
 from ..domain.feedback import comparisons, marks, reviews
 from ..domain.governance.teams import (
     archive_bodies_only_under, archive_keys_of_questions, archive_snapshots_under,
     erase_archive_keys, erase_org_archive_marks_on, still_unshared,
 )
 from ..infra.db import session_maker
-from ..models import ArchiveKey, CallComparison, CallRecord, IdempotentCall
+from ..models import ArchiveKey, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall
 from ..timeutil import utcnow_naive
 from . import asynctasks, evidence_retention
 from .call import idempotency
@@ -40,6 +41,8 @@ _log = logging.getLogger("treg.call_data_erasure")
 
 _STATEMENT_TIMEOUT_MS = 30_000
 _FIND_PAGE = 2000
+# Between pages, so a large team's search never runs back to back against the primary.
+_FIND_PAUSE_S = 0.2
 FIND_MAX_DAYS = 400
 
 
@@ -138,8 +141,17 @@ async def _children(db, org_id: int, refs: list[str]) -> list[str]:
     polls): each holds its own archive answer and evidence."""
     found: list[str] = []
     for ref in refs:
+        # A prefix match cannot use the call_ref index, so the read is bounded by time, as
+        # audit.child_rows_since bounds it: children are written before their parent's own row.
+        at = (await db.execute(select(func.max(CallRecord.created_at)).where(
+            CallRecord.org_id == org_id, CallRecord.call_ref == ref))).scalar()
+        if at is None:
+            continue
         rows = await db.execute(select(CallRecord.call_ref).where(
-            CallRecord.org_id == org_id, CallRecord.call_ref.startswith(f"{ref}:", autoescape=True)))
+            CallRecord.org_id == org_id,
+            CallRecord.created_at >= at - audit.CHILD_ROWS_MAX,
+            CallRecord.created_at <= at + audit.CHILD_ROWS_MARGIN,
+            CallRecord.call_ref.startswith(f"{ref}:", autoescape=True)))
         found.extend(r[0] for r in rows if r[0] not in refs and r[0] not in found)
     return sorted(found)
 
@@ -280,7 +292,7 @@ def _needles(values: list[str]) -> list[str]:
 async def find_calls(org_id: int, values: list[str], *, days: int = 30,
                      session_factory=session_maker) -> dict:
     """The team's calls in the last `days` whose upstream URL, stored request (the archive's
-    request shape), error evidence or comparison input carries one of `values` -> {call_refs, matched_in, ...}.
+    request shape), error evidence, comparison input or async task request carries one of `values` -> {call_refs, matched_in, ...}.
 
     For locating what an erasure request covers. Read-only, and the values never appear in the
     output: only call refs and where each matched. Pages of the team's calls, one capped
@@ -292,14 +304,21 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
     since = utcnow_naive() - timedelta(days=days)
     matched: dict[str, set[str]] = {}
     scanned = 0
-    after = 0
+    async with session_factory() as db:
+        await _bounded(db)
+        # Start at the window: paging from the team's first call would read its whole history.
+        first = (await db.execute(
+            select(CallRecord.id).where(CallRecord.org_id == org_id,
+                                        CallRecord.created_at >= since - audit.CHILD_ROWS_MARGIN)
+            .order_by(CallRecord.created_at, CallRecord.id).limit(1))).scalar()
+    after = (first or 0) - 1
 
     def hit(*parts) -> bool:
         blob = " ".join(p.decode("utf-8", "replace") if isinstance(p, bytes) else p
                         for p in parts if p).lower()
         return any(n in blob for n in needles)
 
-    while True:
+    while first is not None:
         async with session_factory() as db:
             await _bounded(db)
             rows = (await db.execute(
@@ -322,6 +341,7 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
                 matched.setdefault(row.call_ref, set()).add("error_evidence")
         if len(rows) < _FIND_PAGE:
             break
+        await asyncio.sleep(_FIND_PAUSE_S)
 
     async with session_factory() as db:
         await _bounded(db)
@@ -331,6 +351,15 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
                    or_(*(CallComparison.input.icontains(n, autoescape=True) for n in needles))))).all()
     for call_ref, _ in rows:
         matched.setdefault(call_ref, set()).add("comparison_input")
+
+    async with session_factory() as db:
+        await _bounded(db)
+        tasks = (await db.execute(
+            select(AsyncTaskRecord.call_id, AsyncTaskRecord.settlement_basis)
+            .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.created_at >= since))).all()
+    for call_id, basis in tasks:
+        if hit(json.dumps(basis or {}, ensure_ascii=False)):
+            matched.setdefault(call_id, set()).add("async_request")
 
     refs = sorted(matched)
     return {"org_id": org_id, "days": days, "calls_scanned": scanned, "calls_matched": len(refs),

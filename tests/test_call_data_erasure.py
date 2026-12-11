@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+from datetime import timedelta
 
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -352,6 +353,27 @@ async def test_a_finished_async_tasks_request_goes_and_its_price_stays(clients, 
     assert "person@example.com" not in json.dumps(task.settlement_basis)
     assert task.settlement_basis["amount"]["kind"] == "table" and task.settled_micro == 400
     assert task.settlement_basis["reserve_micro"] == 500
+
+
+async def test_find_searches_the_request_an_async_task_froze(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7")
+    await _task(org_id, ref, "settled")
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"])
+    assert found["matched_in"] == {ref: ["async_request"]}
+
+
+async def test_find_reads_only_the_window_it_was_given(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    old = await _call(clients, monkeypatch, "person@example.com")
+    new = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == old))).scalar_one()
+        row.created_at = utcnow_naive() - timedelta(days=90)
+        await s.commit()
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"], days=30)
+    assert found["call_refs"] == [] and found["calls_scanned"] == 1
+    assert (await call_data_erasure.find_calls(org_id, ["8"], days=30))["call_refs"] == [new]
 
 
 async def test_an_unfinished_async_task_refuses_the_erase(clients, serve, monkeypatch):
