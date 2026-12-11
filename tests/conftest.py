@@ -790,6 +790,9 @@ def _reset_call_path_caches():
         # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
+        # Who a credential is, for the catalog's daily free numbers: kept a minute on the app.
+        from treg.api import app as registry_app
+        registry_app.state._state.pop("sponsored_callers", None)
     _clear()
     yield
     _clear()

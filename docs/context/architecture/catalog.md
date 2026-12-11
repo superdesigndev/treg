@@ -224,6 +224,12 @@ optional; newest first with `sort=newest` or no words), runs no judge and writes
 record. A routed row has `added: null` and is excluded (it is a choice among tools, not a tool); a
 listed hub tool's `added` is its approval day (`HubListing.decided_at`).
 
+#### Daily free - the `free` filter
+
+`free` on `GET /catalog/search`, `treg catalog search --free` (binary CLI) and the `/mcp/` (not
+`/mcp/v2/`) `catalog_search` keeps only sponsored endpoints; every search marks them with
+`daily_free`. Both are in [policy-extensions](policy-extensions.md) ("In the catalog").
+
 ### Domain sections - grouping endpoints for browse
 
 `catalog_store._domain` derives `domain:` (capability middle segment, else a path keyword, else the

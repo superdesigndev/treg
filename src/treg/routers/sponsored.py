@@ -58,6 +58,22 @@ async def sponsored_call(rest: str, request: Request):
                                     client_ip=client_ip, client_asn=client_asn)
 
 
+async def remembered_caller(request: Request) -> Known | None:
+    """The request's caller as `sponsored_call` knows it, kept the same minute, for what the catalog
+    shows of sponsored endpoints: None when the request names no credential, it is refused, or the
+    read takes too long."""
+    credential = _Credential.of(request)
+    if not (credential.token or credential.session):
+        return None
+    callers = getattr(request.app.state, "sponsored_callers", None)
+    if callers is None:
+        callers = request.app.state.sponsored_callers = SponsoredCallers()
+    try:
+        return await callers.get(request)
+    except (HTTPException, TimeoutError):
+        return None
+
+
 def _forwarded_client(request: Request) -> tuple[str, str]:
     """The client's address and ASN as the main service saw them, read only once the request has
     proved it was forwarded; "" when absent or malformed."""

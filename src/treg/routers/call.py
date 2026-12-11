@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import analytics
 from .. import audit
 from .. import hints
-from ..application import agent_payments
+from ..application import agent_payments, daily_free
 from ..application.call import call_errors
 from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
@@ -348,9 +348,19 @@ class CatalogAccessBatch(BaseModel):
 
 @app.post("/catalog/endpoints/access", include_in_schema=False)
 async def catalog_endpoints_access(
-    body: CatalogAccessBatch, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
+    body: CatalogAccessBatch, request: Request, caller: Caller = Depends(require_member),
+    db: AsyncSession = Depends(get_session),
 ) -> dict:
-    return {"results": await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)}
+    """Which credential would serve each endpoint, and `daily_free` (`daily_free.offers`) for the
+    sponsored ones, asked once the access reads are done."""
+    from .sponsored import remembered_caller   # sponsored imports this module
+    results = await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)
+
+    async def who():
+        await db.close()
+        return await remembered_caller(request)
+    offers = await daily_free.offers(body.endpoint_ids, who)
+    return {"results": results, **({"daily_free": offers} if offers else {})}
 
 
 _INVITATION_HEADERS = ("X-Treg-Hint", "X-Treg-Hint-Text", "X-Treg-Review")

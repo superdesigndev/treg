@@ -246,7 +246,9 @@ fallback is offered (`fallback: true`). Team deny rules remain evaluated at call
 `{"results": {endpoint_id: {"tier": ..., "metered": ...}}}` plus `fallback: true` on unmetered
 direct own-key rows that can fall back to a metered platform call, and `own_key` on routed rows
 when a planned child can use the team's credential. Unknown, paused and ambiguous endpoints
-receive `{"tier": "none", "metered": false}` while other IDs resolve normally. Team MCP
+receive `{"tier": "none", "metered": false}` while other IDs resolve normally. When any ID is a
+sponsored endpoint the answer adds `daily_free` (`{endpoint_id: {left, limit, sponsored_by}}`,
+[policy-extensions](../architecture/policy-extensions.md) "In the catalog"). Team MCP
 `catalog_search` uses this batch route to mark search rows.
 
 ## Connections and OAuth
@@ -508,6 +510,9 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   anonymous): `own_key` from the caller's connections, `access` from the endpoint access use case,
   and a capability pin hides the providers it refuses in `catalog get`. Each is best-effort
   (`view.quietly`), as the extra requests the CLI made for them were.
+- A sponsored endpoint's `daily_free` is printed into a search row's price, a closing `daily_free`
+  line, and `catalog get`'s `daily_free` and `call` lines
+  ([policy-extensions](../architecture/policy-extensions.md) "In the catalog").
 - What the CLI asked for in a second request, a view asks the router for in process (`view.get`:
   same headers, no view). `catalog get <job>` 404s as an endpoint; with the header it answers 200,
   as the job's routed endpoint (that route's body is `data`) or as every provider of the job

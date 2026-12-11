@@ -1,0 +1,47 @@
+"""What the catalog says about a sponsored endpoint (`policy.on_sponsor`): the sponsor that pays for
+its pool, and how many sponsored calls the caller's team has left there today. The balance is asked
+at most once per answer, only when the answer lists a sponsored endpoint and its caller is a known
+team (docs/context/architecture/policy-extensions.md, "In the catalog")."""
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+
+from .. import policy
+from .call.types import CallerSnapshot, SponsoredCall
+
+Known = tuple[CallerSnapshot, SponsoredCall]
+
+
+def is_sponsored(endpoint: dict) -> bool:
+    return policy.registry.is_sponsored_endpoint(endpoint.get("id") or "")
+
+
+def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.SponsorBalanceContext:
+    return policy.SponsorBalanceContext(
+        org_id=caller.org_id,
+        user_id=caller.user.id,
+        caller_email=caller.user.email,
+        owner_email=facts.owner_email,
+        org_has_paid=facts.org_has_paid,
+        org_created_at=caller.org.created_at,
+        api_key_id=caller.api_key_id,
+    )
+
+
+async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known | None]]) -> dict[str, dict]:
+    """Each sponsored endpoint among `endpoint_ids` -> `{left, limit, sponsored_by}`. `who()` is
+    asked only when there is one; `left` and `limit` are None when it names no team or the balance
+    has no numbers for the endpoint's pool, and `sponsored_by` is None for the deployment's own pool."""
+    registry = policy.registry
+    pools = {i: pool for i in endpoint_ids if (pool := registry.sponsor_pool(i)) is not None}
+    if not pools:
+        return {}
+    known = await who()
+    balances: Mapping[str, policy.PoolBalance] = (
+        await registry.sponsor_balance(balance_context(*known)) if known is not None else {})
+    out = {}
+    for endpoint_id, pool in pools.items():
+        left = balances.get(pool.id)
+        out[endpoint_id] = {"left": left.left if left else None, "limit": left.limit if left else None,
+                            "sponsored_by": pool.label}
+    return out

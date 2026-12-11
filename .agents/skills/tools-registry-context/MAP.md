@@ -393,6 +393,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/cli_releases.py` | interface/cli-binary.md |
 | `src/treg/application/connect.py` | architecture/auth-secrets.md, architecture/composition.md, architecture/multi-tenancy.md, interface/api.md |
 | `src/treg/application/credential_reencrypt.py` | architecture/auth-secrets.md |
+| `src/treg/application/daily_free.py` | architecture/policy-extensions.md |
 | `src/treg/application/db_watch.py` | ops/deploy.md |
 | `src/treg/application/end_users.py` | architecture/end-user-connections.md, architecture/sdks.md |
 | `src/treg/application/enterprise_billing.py` | architecture/money.md |
@@ -896,6 +897,7 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_compare_compat.py` | architecture/feedback.md |
 | `tests/test_compare_spend_migration.py` | architecture/feedback.md |
 | `tests/test_csp_report_only.py` | interface/api.md |
+| `tests/test_daily_free_catalog.py` | architecture/policy-extensions.md |
 | `tests/test_deny_rules.py` | architecture/proxy-model.md |
 | `tests/test_embed.py` | architecture/find.md |
 | `tests/test_empty_balance_mark.py` | architecture/money.md |
@@ -1063,7 +1065,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/org-endpoint-quota.md` | `org_endpoint_quota.py`, `service.py`, `types.py`, `route.py`, `async_bridge.py`, `overflow.py`, `arena.py`, `relay.py`, `bootstrap.py`, `config.py`, `analytics.py`, `test_org_endpoint_quota_redis.py`, `test_org_endpoint_quota_call.py`, `test_org_endpoint_quota_hub.py`, `test_org_endpoint_quota_async.py`, `test_org_endpoint_quota_best_effort.py`, `test_org_endpoint_quota_breaker.py`, `test_org_endpoint_quota_telemetry.py`, `test_org_endpoint_quota_rollup.py`, `test_org_endpoint_quota_rate_observe.py`, `test_org_endpoint_quota_local_rejections.py`, `test_org_endpoint_quota_route.py`, `test_relay_quota_admission.py`, `test_call_architecture.py` |
 | `architecture/org-flow-control.md` | `org_flow_control.py`, `org_concurrency.py`, `structured_logging.py`, `kv.py`, `config.py`, `call.py`, `mcp.py`, `test_org_flow_control.py`, `test_org_flow_control_reader.py`, `test_org_flow_control_redis.py`, `test_org_rate_limit_redis.py`, `test_org_concurrency.py`, `test_org_concurrency_redis.py`, `test_org_flow_control_default.py`, `generate.ts` |
 | `architecture/org-traffic.md` | `org_traffic.py`, `structured_logging.py`, `bootstrap.py`, `call.py`, `table.py`, `mcp.py`, `types.py`, `service.py`, `test_org_traffic.py`, `test_org_concurrency.py` |
-| `architecture/policy-extensions.md` | `policy.py`, `bootstrap.py`, `signup.py`, `admission.py`, `promotions.py`, `sponsored.py`, `sponsored.py`, `bootstrap_sponsored.py`, `sponsored.py`, `sponsored_forward.py`, `call_variant.py`, `test_policy.py`, `test_call_admission.py`, `test_sponsored_scope.py`, `test_sponsored_call.py`, `test_sponsored_service.py`, `test_sponsored_forward.py` |
+| `architecture/policy-extensions.md` | `policy.py`, `bootstrap.py`, `signup.py`, `admission.py`, `promotions.py`, `sponsored.py`, `sponsored.py`, `bootstrap_sponsored.py`, `sponsored.py`, `sponsored_forward.py`, `daily_free.py`, `call_variant.py`, `test_policy.py`, `test_call_admission.py`, `test_sponsored_scope.py`, `test_sponsored_call.py`, `test_sponsored_service.py`, `test_daily_free_catalog.py`, `test_sponsored_forward.py` |
 | `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `test_own_key_fallback.py`, `0143_org_own_key_fallback_disabled.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `suppression.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `jsonspans.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `usage.py`, `call.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
 | `architecture/replay.md` | `__init__.py`, `__main__.py`, `records.py`, `engine.py`, `fixtures.py`, `differ.py`, `test_replay.py`, `catalog_dump.py`, `test_catalog_dump.py` |
 | `architecture/route-rules.md` | `rules.py`, `route_rules.py`, `route.py`, `call_events.py`, `segments.py`, `service.py`, `types.py`, `relay.py`, `kv.py`, `config.py`, `models.py`, `0096_route_rule_version.py`, `test_route_rules.py` |

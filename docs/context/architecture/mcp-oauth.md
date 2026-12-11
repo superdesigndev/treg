@@ -240,6 +240,12 @@ gets the same flags when its plan includes a child that can use the team's crede
 its catalog price because a fallback can be metered. V2 (`directory_mcp`) keeps the shared
 `SearchOut` schema.
 
+Team `catalog_search` takes `free` (only sponsored endpoints, words optional) and, with the access
+lookup's `daily_free`, marks each sponsored row (`daily_free`, `daily_free_note`, a `call_template` on
+`"<id>:free"`); team `catalog_get` says the same, and the team instructions end with one sentence on
+`<id>:free` while any pool opens an endpoint. V2 shows none of it
+([policy-extensions](policy-extensions.md) "In the catalog").
+
 Team `catalog_search` adds a compact `call_template` to active routed rows and sole-vendor direct
 rows (direct rows whose capability has no routed parent and no other active capability siblings).
 Multi-vendor direct rows, direct children under a routed tool, hub tools, retired or paused tools,

@@ -12,12 +12,14 @@ sources:
   - src/treg/bootstrap_sponsored.py
   - src/treg/routers/sponsored.py
   - src/treg/routers/sponsored_forward.py
+  - src/treg/application/daily_free.py
   - src/treg/call_variant.py
   - tests/test_policy.py
   - tests/test_call_admission.py
   - tests/test_sponsored_scope.py
   - tests/test_sponsored_call.py
   - tests/test_sponsored_service.py
+  - tests/test_daily_free_catalog.py
   - tests/test_sponsored_forward.py
 related:
   - reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md
@@ -271,3 +273,35 @@ with no colon or `%3` takes the paid path with no other work.
   this one forward serves both; it passes on the caller's address and ASN as it does for per-IP
   limits. Its team lookup (`_resolve_org`) still reads on the main service. `/mcp/v2/` and
   `/catalog/call/` take no variant.
+
+**In the catalog** (`application/daily_free.py`). Search and `catalog get` mark each sponsored
+endpoint so an agent learns to write `:free` where it picks a tool; nothing else shows the numbers
+(no call response, home page, balance or dashboard). Routed rows are never marked, since they are
+never sponsored.
+
+- **The facts.** A sponsored row, and `catalog get`'s `endpoint`, carry `daily_free`: `left` and
+  `limit` from the balance (null when there are none), and `sponsored_by`, the pool's label (null for
+  the deployment's own). `catalog get` adds `call_template` on `<id>:free`; the endpoint's own
+  `call_template` stays the paid line. With no sponsor nothing changes, field or text. Numbers make
+  the answer `Cache-Control: private, no-store`.
+- **One balance per answer.** `daily_free.offers` asks `sponsor_balance` only when the answer lists a
+  sponsored endpoint and the request names a team, once, after the route is done with its own
+  session. The team facts come from the sponsored service's caller store (`remembered_caller`), so a
+  credential seen in the last minute costs no read; a miss costs its one `require_member` and
+  `read_sponsored_call`, and a refused or slow read shows no numbers. A failed or slow balance costs
+  at most its 100 ms, then rests (above), and shows no numbers.
+- **The filter.** `free` on `GET /catalog/search` and on the team MCP `catalog_search`
+  (`treg catalog search --free` in the binary CLI) is `application.catalog_search.free_page`: the
+  ranker scores sponsored endpoints only, before any cut, so a narrow filter never starves the page;
+  with no words it lists every one. It runs no judge and writes no experiment record, like the
+  recently-added options, which it narrows when both are given. The answer says `daily_free_only`.
+  Ranking without the filter is unchanged.
+- **The text.** Server views ([cli-binary](../interface/cli-binary.md)) print a sponsored row's price
+  as `221/300 daily free left (sponsored by X), then $0.002/call`, or `daily free, then ...` without
+  numbers, the price formatted as everywhere else, and end the page with a `daily_free` line on how
+  to use `:free`. `catalog get` prints a `daily_free` line (today's numbers, the price once used up)
+  and its `call` line on `<id>:free`. The team MCP says the same in `daily_free` on rows and on
+  `catalog_get`, `daily_free_note`, and `call_template`s on `"<id>:free"`; its search takes the
+  numbers from the `/catalog/endpoints/access` lookup it already makes. While any pool opens an
+  endpoint, its instructions end with how to call one. The Python CLI builds the same text with
+  these builders, so a release older than them shows the field only under `--json`.

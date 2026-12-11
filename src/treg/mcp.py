@@ -69,8 +69,9 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_skills, oauth_providers
+from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_skills, oauth_providers, policy
 from .application import catalog_find as find_app
+from .application import daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import search_experiment
@@ -78,6 +79,7 @@ from .application.call.types import CALL_OUTCOME_SINK
 from .domain import asynctasks
 from .domain.catalog import results as catalog_results
 from .domain.catalog import store as catalog_store
+from .routers.views import catalog as catalog_views
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import printable_ascii
 from .config import PRIMARY_SLOT, Settings, get_settings, platform_setting_name
@@ -434,6 +436,27 @@ class _SkillsGate:
         return result
 
 
+def _offers_daily_free() -> bool:
+    return any(pool.endpoints for pool in policy.registry.sponsor_pools)
+
+
+class _DailyFreeInstructions:
+    """While this deployment has tools a team may try at no cost (`policy.on_sponsor`), the
+    instructions end with how to call one. Outermost, so it sees the instructions every other gate
+    left."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        result = await call_next(ctx)
+        if ctx.method not in ("initialize", "server/discover") or not _offers_daily_free():
+            return result
+        if isinstance(result, dict):
+            return {**result, "instructions": f"{result.get('instructions') or ''} {_DAILY_FREE_INSTRUCTION}".lstrip()}
+        said = getattr(result, "instructions", None) or ""
+        return result.model_copy(update={"instructions": f"{said} {_DAILY_FREE_INSTRUCTION}".lstrip()})
+
+
 class _OpenAIClientGate:
     """For OpenAI's clients only: no `review` or `mark` tool and no sentence about them
     in the instructions."""
@@ -567,6 +590,15 @@ _BASE_INSTRUCTIONS = (
     "name), then catalog_get (parameters, price, measured reliability), then call. When several "
     "providers cover one job, catalog_get ranks them by measured success, speed and price; you pick."
 )
+_DAILY_FREE_INSTRUCTION = (
+    "Tools marked daily free can be tried a few times a day at no cost: call them with "
+    "`<id>:free`; once used up, call without it."
+)
+_DAILY_FREE_NOTE = (
+    "Rows marked daily_free can be tried a few times a day at no cost: call them with endpoint_id "
+    "\"<id>:free\" (a call_template on such a row already does). Once used up, call the same id "
+    "without :free at its listed price."
+)
 _REVIEW_INSTRUCTION = (
     "If a call result invites a review, rate that one call with review(call_id, usefulness, "
     "reason?) after using it, then continue. If you later learn a result was wrong (a bounce, "
@@ -582,7 +614,7 @@ mcp = MCPServer(
     ),
     instructions=f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION}",
     extensions=[mcp_skills.extension],
-    middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
+    middleware=[_DailyFreeInstructions(), _StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS, _TEAM_SURFACE),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS, _TEAM_SURFACE), _CallBodyLast(),
                 _HubToolsGate(), _OpenAIClientGate(), _PriorReviewGate()],
@@ -645,10 +677,13 @@ class SearchOut(TypedDict, total=False):
 class TeamSearchResult(SearchResult, total=False):
     own_key: bool | None         # True when the team's connected account or key serves this row
     call_template: str | None
+    daily_free: str | None       # a tool the team may try at no cost: today's numbers, then the price
 
 
 class TeamSearchOut(SearchOut, total=False):
     results: list[TeamSearchResult] | None
+    daily_free_only: bool | None  # free=true: only tools the team may try at no cost
+    daily_free_note: str | None   # how to call a row marked daily_free
 
 
 class RequestOut(TypedDict, total=False):
@@ -787,6 +822,11 @@ class CatalogGetOut(TypedDict, total=False):
     overflow_via: str | None               # the relay aggregator that price belongs to
     error: str | None
     detail: str | None
+
+
+class TeamCatalogGetOut(CatalogGetOut, total=False):
+    daily_free: str | None                 # a tool the team may try at no cost: today's numbers, the
+                                           # price once they are used up; call_template uses "<id>:free"
 
 
 class CallOut(TypedDict, total=False):
@@ -1429,43 +1469,47 @@ def _needs_org_header(token: str) -> bool:
     return claims is not None and not claims.get("org")
 
 
-async def _mark_connected_rows(out: TeamSearchOut, token: str) -> tuple[str | None, str | None]:
+async def _mark_connected_rows(out: TeamSearchOut, token: str) -> tuple[str | None, str | None, dict[str, dict]]:
+    """Rows the team's own account or key serves, from `/catalog/endpoints/access`; returns how the
+    lookup went, the team, and the lookup's `daily_free` (empty when it did not run)."""
     if not token:
-        return None, None
+        return None, None, {}
     from .domain.identity import mcp_oauth
 
     is_oauth = mcp_oauth.looks_like_access_token(token)
     if is_oauth:
         claims = mcp_oauth.read_access_token_any(token, "v1")
         if claims is None or "treg:read" not in mcp_oauth.mcp_permissions(claims.get("scope", "")):
-            return None, None
+            return None, None, {}
 
     rows = [row for row in out.get("results") or () if row.get("kind") != "hub"]
     if not rows:
-        return None, None
+        return None, None, {}
     slug = None
     try:
         async with asyncio.timeout(ACCESS_LOOKUP_TIMEOUT_S), _api(token) as client:
             slug = client.headers.get("X-Treg-Org")
             if not slug and is_oauth:
-                return None, None
+                return None, None, {}
             if not slug and _needs_org_header(token):
                 _, slug, _ = await _resolve_org(client)
                 if not slug:
-                    return None, None
+                    return None, None, {}
             response = await client.post(
                 "/catalog/endpoints/access",
                 headers={"X-Treg-Org": slug} if slug else None,
                 json={"endpoint_ids": [row["endpoint_id"] for row in rows]},
             )
         if not response.is_success:
-            return "http_error", slug
-        results = response.json()["results"]
+            return "http_error", slug, {}
+        answer = response.json()
+        results = answer["results"]
+        offers = answer.get("daily_free") or {}
     except Exception as exc:
         logging.getLogger("treg.mcp").warning("catalog search access unavailable", exc_info=True)
-        return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug
+        return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug, {}
     if not isinstance(results, dict):
-        return "error", slug
+        return "error", slug, {}
 
     marked = False
     for row in rows:
@@ -1485,7 +1529,27 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str) -> tuple[str | No
         note = "Rows marked own_key can use your team's connected account or key automatically."
         existing = (out.get("hint") or "").rstrip(". ")
         out["hint"] = f"{existing}. {note}" if existing else note
-    return "ok", slug
+    return "ok", slug, offers if isinstance(offers, dict) else {}
+
+
+def _mark_daily_free(out: TeamSearchOut, offers: dict[str, dict]) -> None:
+    """`daily_free` on each row the team may try at no cost, with today's numbers where the access
+    lookup brought them, and the row's call_template on `<id>:free`."""
+    cat = catalog_store.load()
+    marked = False
+    for row in out.get("results") or ():
+        pool = None if row.get("kind") == "hub" else policy.registry.sponsor_pool(row["endpoint_id"])
+        if pool is None:
+            continue
+        ep = cat.by_id[row["endpoint_id"]]
+        offer = offers.get(row["endpoint_id"]) or {"sponsored_by": pool.label}
+        row["daily_free"] = catalog_views.daily_free(
+            offer, catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
+        if row.get("call_template"):
+            row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
+        marked = True
+    if marked:
+        out["daily_free_note"] = _DAILY_FREE_NOTE
 
 
 def _capture_catalog_search(
@@ -1545,7 +1609,7 @@ def _capture_catalog_search(
 
 async def _run_catalog_search(
     query: str, ctx: Context, limit: int, *, surface: _SurfacePolicy,
-    added_within_days: int | None, sort: str | None,
+    added_within_days: int | None, sort: str | None, free: bool = False,
 ) -> TeamSearchOut:
     started = time.monotonic()
     token = _bearer(ctx)
@@ -1555,12 +1619,13 @@ async def _run_catalog_search(
     access_status = access_slug = None
     try:
         result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
-                                            added_within_days=added_within_days, sort=sort)
+                                            added_within_days=added_within_days, sort=sort, free=free)
         if surface is _TEAM_SURFACE and not result.get("error") and result.get("results"):
             end_user = _inbound_end_user(ctx)
             _attach_search_templates(result, end_user=end_user is not None)
             if end_user is None:
-                access_status, access_slug = await _mark_connected_rows(result, token)
+                access_status, access_slug, offers = await _mark_connected_rows(result, token)
+                _mark_daily_free(result, offers)
         out = result
         return out
     finally:
@@ -1711,15 +1776,16 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
         "catalog_request. Use it when a task needs data or an API you have no key for. "
         f"Covers {_CATALOG_DOMAINS_SUMMARY}. "
         "Recently added tools: added_within_days=N (1-365; 30 is a good default) keeps tools added "
-        "in the last N days, sort='newest' lists newest first; with either, query may be empty."
+        "in the last N days, sort='newest' lists newest first; with either, query may be empty. "
+        "free=true keeps only tools marked daily free (a few calls a day at no cost); query may be empty."
     ),
     annotations=_READS,
     structured_output=True
 )
 async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_days: int | None = None,
-                         sort: str | None = None) -> TeamSearchOut:
+                         sort: str | None = None, free: bool = False) -> TeamSearchOut:
     return await _run_catalog_search(query, ctx, limit, surface=_TEAM_SURFACE,
-                                     added_within_days=added_within_days, sort=sort)
+                                     added_within_days=added_within_days, sort=sort, free=free)
 
 
 async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tuple[str | None, int | None, str | None]:
@@ -1748,7 +1814,7 @@ async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tup
 
 async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None, surface: _SurfacePolicy,
-    added_within_days: int | None = None, sort: str | None = None,
+    added_within_days: int | None = None, sort: str | None = None, free: bool = False,
     meta: dict | None = None,
 ) -> SearchOut:
     """The use case is `application.catalog_search`: the shipped ranker's page, the discovery
@@ -1775,7 +1841,9 @@ async def _catalog_search_impl(
     if opts.active:
         page = await search_app.added_page(
             query, cat, limit, opts, caller=search_app.Caller(hub_slug=hub_slug, hub_email=hub_email),
-            observed=_observed_stats)
+            observed=_observed_stats, only=daily_free.is_sponsored if free else None)
+    elif free:
+        page = await search_app.free_page(query, cat, limit, observed=_observed_stats)
     else:
         page = await search_app.search(
             query, limit, cat=cat, source=surface.event_source,
@@ -1841,6 +1909,16 @@ async def _catalog_search_impl(
             "samples": obs.get("samples") or 0,
         })
     out = {"query": query, "count": len(results), "total_matches": total, "results": results}
+    if free:
+        out["daily_free_only"] = True
+    if free and not opts.active:
+        out["hint"] = (f"{total} tools marked daily free" + (f" match {query!r}" if query.strip() else "")
+                       if results else f"no tool marked daily free matches {query!r}" if query.strip()
+                       else "this registry offers no tool marked daily free")
+        if results:
+            out["next"] = ("catalog_get(endpoint_id) for parameters and the exact price, then "
+                           f"{surface.next_call}")
+        return out
     if opts.active:
         out["sort"] = "newest" if opts.newest or not query.strip() else "best"
         if opts.days is not None:
@@ -2149,13 +2227,14 @@ async def _catalog_request_impl(
     annotations=_READS,
     structured_output=True
 )
-async def catalog_get(endpoint_id: str, ctx: Context) -> CatalogGetOut:
+async def catalog_get(endpoint_id: str, ctx: Context) -> TeamCatalogGetOut:
     return await _catalog_get_impl(endpoint_id, ctx, surface=_TEAM_SURFACE)
 
 
-def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = None) -> str:
+def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = None, *,
+                       variant: str = "") -> str:
     template = catalog_store.call_template_parts(ep, your_values, merge_path_params=True)
-    args: dict[str, Any] = {"endpoint_id": ep["id"]}
+    args: dict[str, Any] = {"endpoint_id": f"{ep['id']}:{variant}" if variant else ep["id"]}
     if template.authorization_method:
         args["authorization_method"] = template.authorization_method
 
@@ -2388,6 +2467,13 @@ async def _catalog_get_impl(
     ep = (out.get("endpoint") or {}) if isinstance(out, dict) else {}
     if isinstance(ep, dict) and not surface.endpoint_note:
         ep.pop("note", None)
+    # The route's `daily_free` carries the CLI's call line; MCP says it as `call_template` instead.
+    offer = ep.pop("daily_free", None) if isinstance(ep, dict) else None
+    if surface is not _TEAM_SURFACE:
+        offer = None
+    if isinstance(offer, dict):
+        ep["daily_free"] = {key: offer.get(key) for key in ("left", "limit", "sponsored_by")}
+        out["daily_free"] = catalog_views.daily_free_terms(offer, catalog_views.cost_usd(ep.get("cost")))
     if isinstance(ep, dict):
         # Same quote catalog_search already leads with, so an agent that inspects by id
         # does not fall back to the per-record `cost.usd` slice on a grouped credit.
@@ -2403,6 +2489,7 @@ async def _catalog_get_impl(
         if raw_ep is not None:
             out["call_template"] = _mcp_call_template(
                 raw_ep, ep.get("your_values") if isinstance(ep, dict) else None,
+                variant=call_variant.SPONSORED if isinstance(offer, dict) else "",
             )
         if (out.get("routing") or {}).get("plan"):
             out.pop("siblings", None)
@@ -2410,6 +2497,9 @@ async def _catalog_get_impl(
         elif isinstance(out.get("siblings"), list):
             out["siblings"] = _compact_siblings(out["siblings"], cat)
         hints = _mcp_catalog_hints(out, raw_ep, surface=surface) if raw_ep is not None else []
+        if isinstance(offer, dict):
+            hints.append(f'Its call_template says endpoint_id "{raw_ep["id"]}:free": a few calls a day at no '
+                         "cost. Once used up, call the same id without :free at its listed price.")
         siblings = out.get("siblings") or []
         if siblings:
             top = siblings[0]

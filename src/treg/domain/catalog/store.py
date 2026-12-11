@@ -1862,16 +1862,24 @@ def added_keep(opts: AddedOptions) -> Callable[[dict], bool] | None:
     return lambda ep: bool(ep.get("added")) and str(ep["added"]) >= since
 
 
+def both(keep: Callable[[dict], bool] | None, only: Callable[[dict], bool] | None) -> Callable[[dict], bool] | None:
+    """A row filter keeping what each of the two keeps; either may be None, meaning every row."""
+    if keep is None or only is None:
+        return keep or only
+    return lambda ep: keep(ep) and only(ep)
+
+
 def newest_first(rows: list[tuple[dict, float]]) -> list[tuple[dict, float]]:
     """Newest `added` first; a stable sort, so one day's tools keep the order they came in."""
     return sorted(rows, key=lambda row: str(row[0].get("added") or ""), reverse=True)
 
 
-def added_rows(query: str, cat: Catalog, opts: AddedOptions) -> tuple[list[tuple[dict, float]], int]:
-    """Every row an active option set admits, best match first (newest first with no words or
-    with `newest`): the whole match set, not a band, because a newest-first page must see the
-    newest match wherever it ranked."""
-    keep = added_keep(opts)
+def added_rows(query: str, cat: Catalog, opts: AddedOptions,
+               only: Callable[[dict], bool] | None = None) -> tuple[list[tuple[dict, float]], int]:
+    """Every row an active option set admits (and `only`, when given, keeps), best match first
+    (newest first with no words or with `newest`): the whole match set, not a band, because a
+    newest-first page must see the newest match wherever it ranked."""
+    keep = both(added_keep(opts), only)
     if query.strip():
         rows, total = search(query, cat, len(cat.endpoints), keep=keep)
     else:
@@ -2078,8 +2086,8 @@ def call_template_parts(
     )
 
 
-def call_template(ep: dict) -> str:
-    """A paste-ready `treg call …` line for this endpoint.
+def call_template(ep: dict, variant: str = "") -> str:
+    """A paste-ready `treg call …` line for this endpoint, or for its call `variant` (`<id>:free`).
 
     Values come from `test_request` first — that request was actually run against the live API on the
     verification date, so the line is known-good rather than merely well-shaped.
@@ -2089,7 +2097,7 @@ def call_template(ep: dict) -> str:
     `--query` params the server substitutes — so the line is copy-paste-true for everyone.
     """
     template = call_template_parts(ep)
-    parts = ["treg call", ep["id"]]
+    parts = ["treg call", f"{ep['id']}:{variant}" if variant else ep["id"]]
     if template.method != "GET":
         parts += ["--method", template.method]
     if template.authorization_method:
