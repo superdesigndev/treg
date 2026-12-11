@@ -234,7 +234,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        profileIdentifier: {type: object, required: false, note: "best identifier — {identifier: linkedinSlug|linkedinUrl|userID, value: ...}", example: {identifier: "linkedinUrl", value: "https://www.linkedin.com/in/williamhgates"}}
+        profileIdentifier: {type: object, required: false, note: "best identifier — {identifier: linkedinSlug|linkedinUrl|userID, value: ...}", example: {identifier: "linkedinUrl", value: "https://www.linkedin.com/in/williamhgates"}, properties: {identifier: {type: string}, value: {type: string, linkedin: true}}}
         emailAddress: {type: string, required: false, note: "second-best identifier when you do not have a LinkedIn URL"}
         personName: {type: object, required: false, note: "{value, looseMatch}; pair with companyDomain / companyIdentifier for disambiguation"}
         companyDomain: {type: object, required: false, note: "{value: 'stripe.com'} — use with personName"}

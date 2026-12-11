@@ -1843,6 +1843,7 @@ endpoints:
     body:
       profileUrl:
         type: string
+        linkedin: true
         required: true
         note: LinkedIn profile URL or public identifier (the last part of the URL) to find the deliverability-validated
           work email for.

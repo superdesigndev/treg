@@ -86,7 +86,8 @@ async def _rehearse(endpoint: dict, body: bytes, encoding: str) -> None:
         found = await asyncio.get_running_loop().run_in_executor(_pool, functools.partial(
             rehearse, body, encoding, suppression.slug_fields(endpoint),
             phone_tool=".phone" in str(endpoint.get("capability") or ""),
-            plain_lists=suppression.looks_up_companies(endpoint), against=suppression.trusted_list()))
+            plain_lists=suppression.looks_up_companies(endpoint), against=suppression.trusted_list(),
+            linkedin_tool=rules.linkedin_tool(endpoint)))
     except Exception as exc:  # noqa: BLE001 - its text may quote the answer
         log.warning("suppression rehearse failed: %s", type(exc).__name__)
         found = {"result": "error"}
@@ -94,27 +95,29 @@ async def _rehearse(endpoint: dict, body: bytes, encoding: str) -> None:
 
 
 def rehearse(body: bytes, encoding: str, slug_fields: frozenset[str], *, phone_tool: bool = False,
-             plain_lists: bool = False, against: Against | None = None) -> dict:
+             plain_lists: bool = False, against: Against | None = None, linkedin_tool: bool = False) -> dict:
     """Whether the answer names anyone on the list `against` (the key and the digests), and what
     removing one person, picked at random, would do to it, with the CPU time of this thread it took.
     Counts and booleans only."""
     started = time.thread_time()
-    found = _scan(body, encoding, slug_fields, phone_tool, plain_lists, against)
+    found = _scan(body, encoding, slug_fields, phone_tool, plain_lists, against, linkedin_tool)
     return found | {"cpu_ms": round((time.thread_time() - started) * 1000)}
 
 
 def _scan(body: bytes, encoding: str, slug_fields: frozenset[str], phone_tool: bool, plain_lists: bool,
-          against: Against | None) -> dict:
+          against: Against | None, linkedin_tool: bool) -> dict:
     raw = _decompress_for_scan(body, encoding)
     if raw is not None and len(raw) > SCAN_MAX:
         return {"result": "too_large", "answer_bytes": len(raw)}
     text = rules.body_text(raw) if raw is not None else None
     if text is None:
         return {"result": "unreadable"}
-    return prefilter(text, slug_fields, phone_tool, against) | _row_rule(text, slug_fields, phone_tool, plain_lists)
+    return (prefilter(text, slug_fields, phone_tool, against, linkedin_tool)
+            | _row_rule(text, slug_fields, phone_tool, plain_lists, linkedin_tool))
 
 
-def prefilter(text: str, slug_fields: frozenset[str], phone_tool: bool, against: Against | None) -> dict:
+def prefilter(text: str, slug_fields: frozenset[str], phone_tool: bool, against: Against | None,
+              linkedin_tool: bool = False) -> dict:
     """The fast pass enforce runs before the row rule: every identifier the row rule can ask about,
     a phone also under each of its keys, looked up until the first one listed. No hit means the row
     rule would be skipped."""
@@ -123,7 +126,7 @@ def prefilter(text: str, slug_fields: frozenset[str], phone_tool: bool, against:
     started = time.perf_counter()
     k, digests = against
     values, hit = 0, False
-    for kind, norm in answers.identifiers(text, slug_fields, phone_tool=phone_tool):
+    for kind, norm in answers.identifiers(text, slug_fields, phone_tool=phone_tool, linkedin_tool=linkedin_tool):
         for one in ({norm} | keys_of_digits(norm)) if kind == "phone" else (norm,):
             values += 1
             if suppression.is_listed(k, digests, kind, one):
@@ -135,14 +138,15 @@ def prefilter(text: str, slug_fields: frozenset[str], phone_tool: bool, against:
             "prefilter_ms": round((time.perf_counter() - started) * 1000, 2)}
 
 
-def _row_rule(text: str, slug_fields: frozenset[str], phone_tool: bool, plain_lists: bool) -> dict:
+def _row_rule(text: str, slug_fields: frozenset[str], phone_tool: bool, plain_lists: bool,
+              linkedin_tool: bool) -> dict:
     skipped = {} if phone_tool else {
         "skipped_phones": dict(answers.skipped_phones(text, lambda digits: bool(keys_of_digits(digits))))}
-    listed = _pick(answers.sure_identifiers(text, slug_fields, own_only=True))
+    listed = _pick(answers.sure_identifiers(text, slug_fields, own_only=True, linkedin_tool=linkedin_tool))
     if not listed:
         return {"result": "no_identifier", **skipped}
     removal = answers.remove(text, slug_fields, lambda *found: found in listed, keys_of_digits,
-                             phone_tool=phone_tool, plain_lists=plain_lists)
+                             phone_tool=phone_tool, plain_lists=plain_lists, linkedin_tool=linkedin_tool)
     if removal.values:
         return {"result": "would_cut_value", "values": removal.values, **skipped}
     if removal.text is not None:

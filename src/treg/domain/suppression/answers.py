@@ -83,8 +83,10 @@ def _written_phone(value: str) -> bool:
 class _Reader:
     """How each value of one answer is read, by its key path and its text."""
 
-    def __init__(self, slug_fields: frozenset[str], phone_tool: bool, *, sure: bool = False) -> None:
+    def __init__(self, slug_fields: frozenset[str], phone_tool: bool, *, sure: bool = False,
+                 linkedin_tool: bool = False) -> None:
         self.slug_fields, self.phone_tool, self.sure = slug_fields, phone_tool, sure
+        self.linkedin_tool = linkedin_tool
         self._paths: dict[Keys, tuple[bool, bool]] = {}
         self._keys: dict[str, tuple[str, bool, bool]] = {}
 
@@ -106,7 +108,7 @@ class _Reader:
             read = [self._key(key) for key in keys]
             folded = [key for key, _, _ in read if key != _SAID_PHONE]
             identity = bool(folded) and not any(organisation for _, organisation, _ in read) and (
-                "linkedin" in folded[-1] or folded[-1] in _IDENTITY_KEYS
+                "linkedin" in folded[-1] or (self.linkedin_tool and folded[-1] in _IDENTITY_KEYS)
                 or folded[-1] in self.slug_fields or ".".join(folded) in self.slug_fields)
             phone = self.phone_tool or any(phone for _, _, phone in read)
             if self.sure:
@@ -177,18 +179,19 @@ def _parsed(text: str) -> list | None:
 
 
 def identifiers(text: str, slug_fields: frozenset[str] = frozenset(), *,
-                phone_tool: bool = False) -> set[tuple[str, str]]:
+                phone_tool: bool = False, linkedin_tool: bool = False) -> set[tuple[str, str]]:
     """Every (kind, normalized identifier) an answer names. `slug_fields` are the endpoint's own
-    LinkedIn identity fields; a `phone_tool`'s answer is read for phones everywhere, as is text that
-    is not JSON or is nested too deep."""
+    LinkedIn identity fields; a generic identity name (`_IDENTITY_KEYS`) is one only on a
+    `linkedin_tool`; a `phone_tool`'s answer is read for phones everywhere, as is text that is not
+    JSON or is nested too deep."""
     root = _parsed(text)
     if root is None:
         return _identifiers(unescape(text), slug=False)
-    return _Reader(slug_fields, phone_tool).read(_fields(root))
+    return _Reader(slug_fields, phone_tool, linkedin_tool=linkedin_tool).read(_fields(root))
 
 
 def sure_identifiers(text: str, slug_fields: frozenset[str] = frozenset(), *,
-                     own_only: bool = False) -> set[tuple[str, str]]:
+                     own_only: bool = False, linkedin_tool: bool = False) -> set[tuple[str, str]]:
     """The identifiers that surely are one person's: fewer than `identifiers` reads, which also takes
     a date, an id or a file name for one rather than miss a person. `own_only` leaves out the values
     under a field colleagues share inside their row."""
@@ -197,7 +200,7 @@ def sure_identifiers(text: str, slug_fields: frozenset[str] = frozenset(), *,
         fields = ((keys, value) for _, keys, value, own in _leaves(root, rows=own_only)
                   if not any(map(_shared, own)))
     found = (_identifiers(unescape(text), slug=False, phones=False) if root is None
-             else _Reader(slug_fields, False, sure=True).read(fields))
+             else _Reader(slug_fields, False, sure=True, linkedin_tool=linkedin_tool).read(fields))
     return _surely(found)
 
 
@@ -434,13 +437,13 @@ class Removal:
 
 def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], bool],
            phone_keys: Callable[[str], set[str]], *, phone_tool: bool = False,
-           plain_lists: bool = False) -> Removal:
+           plain_lists: bool = False, linkedin_tool: bool = False) -> Removal:
     """The answer without every person `listed`. `phone_keys` gives the keys of the numbers some digits
     may be, none when they are no valid number. With `plain_lists`, an answer that names no person and
     holds the listed values only as items of lists of plain strings loses just those items."""
     root = _document(text)
     if root == "no_row":
-        found = identifiers(text, slug_fields, phone_tool=phone_tool)
+        found = identifiers(text, slug_fields, phone_tool=phone_tool, linkedin_tool=linkedin_tool)
         return Removal(None, reason="no_row") if any(listed(*one) for one in found) else Removal(text)
     if isinstance(root, str):
         return Removal(None, reason=root)
@@ -452,7 +455,7 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
         if work > WORK_MAX:
             raise _TooMuchWork
 
-    reader = _Reader(slug_fields, phone_tool)
+    reader = _Reader(slug_fields, phone_tool, linkedin_tool=linkedin_tool)
     try:
         paths = _locate(root, reader, listed, spend)
         if not paths:
@@ -477,7 +480,8 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
         removed = [_at(root, path) for path in chosen]
         removed += [((*keys[:-1], _KEY), keys[-1]) for path, (keys, _) in zip(chosen, removed)
                     if isinstance(_at(root, path[:-1])[1], JsonObject)]
-        own, skipped = _removed_identifiers(removed, _Reader(slug_fields, False, sure=True), near, phone_keys, spend)
+        own, skipped = _removed_identifiers(removed, _Reader(slug_fields, False, sure=True, linkedin_tool=linkedin_tool),
+                                              near, phone_keys, spend)
         left = {kind for kind, _ in own & near}
         handles = {norm for kind, norm in own if kind == "linkedin"}
         if handles and any(value.strip().lstrip("@").lower() in handles for _, value in kept):
