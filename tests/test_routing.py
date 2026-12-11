@@ -2403,6 +2403,7 @@ def test_main_role_is_the_current_position_the_headline_names(headline, company)
              {"co": "Sun", "now": False}]
     doc = {"roles": roles, "headline": headline}
     assert P.evaluate("get(main_role(roles, headline, 'co', 'now'), 'co')", doc) == company
+    assert P.evaluate("get(main_role(roles, headline, 'missing|co', 'now'), 'co')", doc) == company
     dated = [{"co": "Arc", "end": {"text": "Present"}}, {"co": "Stripe", "end": "Present"}, {"co": "Sun", "end": "2009"}]
     assert P.evaluate("get(main_role(roles, headline, 'co', 'end'), 'co')", {"roles": dated, "headline": "Stripe CEO, ex Sun"}) == "Stripe"
 

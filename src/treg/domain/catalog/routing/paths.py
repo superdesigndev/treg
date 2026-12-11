@@ -703,7 +703,7 @@ def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dic
     one whose company their headline names (`Microsoft` says `Microsoft Corporation`), else the
     first: a chief executive with a board seat lists both as current. With a flag, only the items
     it marks current count: `'is_current'` true, or an end date that reads `Present` (`'endDate'`,
-    as text or as `{text}`)."""
+    as text or as `{text}`). A name under either of two keys: `'companyName|company.name'`."""
     rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
     def now(r: dict) -> bool:
         mark = get_path(r, str(flag))
@@ -713,10 +713,9 @@ def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dic
         rows = [r for r in rows if now(r)]
     said = headline if isinstance(headline, str) else ""
     def named(r: dict) -> bool:
-        name = get_path(r, str(name_key))
-        if not isinstance(name, str) or not name.strip():
-            return False
-        return _says(said, name.strip()) or _says(said, _LEGAL_SUFFIX.sub("", name.strip()) or name.strip())
+        names = [get_path(r, k) for k in str(name_key).split("|")]
+        return any(_says(said, n) or _says(said, _LEGAL_SUFFIX.sub("", n) or n)
+                   for n in (v.strip() for v in names if isinstance(v, str)) if n)
     return next((r for r in rows if named(r)), rows[0] if rows else None)
 
 

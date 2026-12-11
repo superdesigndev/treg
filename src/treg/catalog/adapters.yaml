@@ -954,9 +954,9 @@ adapters:
     accepts: [[linkedin_url], [email]]
     in:  {linkedin_url: queryParams.linkedinURL, email: queryParams.email}
     out: {full_name: fullName, first_name: firstName, last_name: lastName,
-          title: "get(where(get(main_role(where(experienceList, 'endDate', null), headline, 'companyName'), 'positionList'), 'endDate', null), '[0].title')",
-          company: "get(main_role(where(experienceList, 'endDate', null), headline, 'companyName'), 'companyName')",
-          company_domain: "host(get(main_role(where(experienceList, 'endDate', null), headline, 'companyName'), 'company.URLs.website'))",
+          title: "get(where(get(main_role(where(experienceList, 'endDate', null), headline, 'companyName|company.name'), 'positionList'), 'endDate', null), '[0].title')",
+          company: "coalesce(get(main_role(where(experienceList, 'endDate', null), headline, 'companyName|company.name'), 'companyName'), get(main_role(where(experienceList, 'endDate', null), headline, 'companyName|company.name'), 'company.name'))",
+          company_domain: "host(get(main_role(where(experienceList, 'endDate', null), headline, 'companyName|company.name'), 'company.URLs.website'))",
           linkedin_url: "linkedin_url(URLs.linkedin)", location: location}
     miss: "fullName == null"
   moltsets.people.enrich.name:
