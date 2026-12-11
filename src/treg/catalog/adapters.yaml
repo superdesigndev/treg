@@ -1215,7 +1215,7 @@ adapters:
     out: {people: content, count: totalElements}
     # The employer sits under company.summary and company.link.
     row: {name: profile.full_name, title: profile.title, company: company.summary.name,
-          company_domain: company.link.domain,
+          company_domain: "host(company.link.domain)", title_since: statistics.experience.tenure.title,
           location: "coalesce(location.default, place(location.city, location.state, location.country))",
           profile_url: link.linkedin, summary: profile.headline}
   exa.people.search:
