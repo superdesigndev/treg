@@ -1288,7 +1288,8 @@ and the plan through `routing/plan.py::cost_at`. `max` (`{limit: 8}`) drops the 
 request (a number, or a string of ASCII digits) rather than letting it answer less than asked.
 `work_email: true` (a provider that refuses webmail) reads an `email` at a free mailbox
 (`routing/paths.py::personal_email`) as not given: the child takes another identifier it accepts, or
-is dropped. A direct call to the row still relays the address.
+is dropped. A direct call to the row still relays the address. `single: [title]` (a provider that
+takes one value of a key) likewise reads a list of several as not given.
 `paging: {cursor: <body. or queryParams. path>}` (beside `out.next_cursor`) lets a routed answer
 continue on this child ([proxy-model](proxy-model.md) § Routed endpoints). A routed adapter maps
 `out.next_cursor` only with `paging` naming a parameter of its provider row: without it the

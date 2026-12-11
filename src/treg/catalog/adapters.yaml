@@ -3174,6 +3174,8 @@ adapters:
   leadmagic.x.role-finder:
     accepts: [[company_domain, title]]
     in:  {title: body.job_title, company_domain: body.company_domain}
+    in_expr: {body.job_title: "scalar(title)"}
+    single: [title]
     out: {people: "list(obj('name', name, 'profile_url', profile_url, 'first_name', first_name, 'last_name', last_name, 'company_name', company_name))", count: "len(list(name))"}
     miss: "name == null"
     row: {name: name, company: company_name, profile_url: profile_url}

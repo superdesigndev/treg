@@ -3890,6 +3890,16 @@ async def test_people_search_takes_a_list_of_titles(clients: AsyncClient, platfo
     get_settings.cache_clear()
 
 
+def test_a_provider_of_one_title_is_not_asked_for_several():
+    from treg.domain.catalog.routing.contracts import adapter_accepts
+    cat = catalog_store.load()
+    ad = cat.adapters["leadmagic.x.role-finder"]
+    ident = lambda title: canonical_identity(cat.contracts["people.search"], {"title": title, "company_domain": "acme.com"})[0]  # noqa: E731
+    assert adapter_accepts(ad, ident(["CEO", "CTO"])) is None
+    for one in ("CEO", ["CEO"]):
+        assert ad.to_upstream(ident(one), adapter_accepts(ad, ident(one)))[1]["job_title"] == "CEO"
+
+
 def _example(eid: str) -> dict:
     from pathlib import Path
     return json.loads((Path(catalog_store.__file__).parents[2] / "catalog" / "examples" / f"{eid}.json").read_text())
