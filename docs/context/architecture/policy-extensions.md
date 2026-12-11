@@ -298,8 +298,9 @@ with no colon or `%3` takes the paid path with no other work.
   the call may have run. When the service could not be reached (no connection, or none free in 2 s),
   nothing ran: the 503 `sponsored_unavailable` with the `SPONSOR_UNAVAILABLE` message, which offers
   the paid call. When the forward was sent, then timed out or broke, the call may still be running and
-  counted: the 503 `sponsored_interrupted` says to try again shortly, never to pay for it.
-  None of the main service's own refusals here writes a record or carries a call id.
+  counted: the 503 `sponsored_interrupted` says to try again shortly, never to pay for it. So does a
+  server error that carries no call id: every answer of a call has one, so it is the server's own (a
+  call its shutdown cancelled, a crash). None of the main service's own refusals here writes a record or carries a call id.
 - **MCP.** The `/mcp/` `call` tool splits the variant off `endpoint_id` before the catalog lookup and
   method inference (an unknown one gets the same message), and calls `/call/<id>:free` in process, so
   this one forward serves both; it passes on the caller's address and ASN as it does for per-IP

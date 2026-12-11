@@ -116,8 +116,16 @@ async def _forward(scope, receive, send, url: str, endpoint_id: str) -> None:
                                  policy.SPONSOR_UNAVAILABLE.message, endpoint_id, retry_after_s=RETRY_AFTER_S)
         return await _refuse(scope, receive, send, 503, "sponsored_interrupted", INTERRUPTED, endpoint_id,
                              retry_after_s=RETRY_AFTER_S)
+    call_ref = answer.headers.get("x-treg-call-id")
+    if answer.status_code >= 500 and not call_ref:
+        # Every answer of a call carries its call id; a server error without one is the server's
+        # own (a call its shutdown cancelled, a crash), sent once the call may have run.
+        await answer.aclose()
+        _log.warning("event=sponsored_forward_failed endpoint_id=%s error=ServerError%d", endpoint_id, answer.status_code)
+        return await _refuse(scope, receive, send, 503, "sponsored_interrupted", INTERRUPTED, endpoint_id,
+                             retry_after_s=RETRY_AFTER_S)
     try:
-        if call_ref := answer.headers.get("x-treg-call-id"):
+        if call_ref:
             scope.setdefault("state", {})["call_ref"] = call_ref
         await send({"type": "http.response.start", "status": answer.status_code,
                     "headers": [(name.lower(), value) for name, value in answer.headers.raw

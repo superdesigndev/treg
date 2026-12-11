@@ -295,6 +295,24 @@ async def test_a_forward_that_fails_once_sent_is_a_503_that_never_offers_the_pai
     await _no_call_record()
 
 
+async def test_a_server_error_the_sponsored_service_sent_outside_a_call_is_an_interrupted_call(clients, target):
+    """A call its server cancelled (a deploy's graceful timeout) or a crash is answered by the server
+    itself, a bare 500 with no call id: the call may have run, as when the connection drops."""
+    target.answer = (500, [(b"content-type", b"text/plain; charset=utf-8")], b"Internal Server Error")
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"]["error"] == r.headers["X-Treg-Error-Code"] == "sponsored_interrupted"
+    assert r.headers["Retry-After"] == "5"
+    await _no_call_record()
+
+
+async def test_a_server_error_of_the_call_itself_comes_back_as_it_was_sent(clients, target):
+    target.answer = (502, [(b"content-type", b"application/json"), (b"x-treg-call-id", b"sf1_" + b"b" * 32)],
+                     b'{"detail": "upstream failed"}')
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert (r.status_code, r.json(), r.headers["X-Treg-Call-Id"]) == (502, {"detail": "upstream failed"}, "sf1_" + "b" * 32)
+
+
 @pytest.mark.parametrize("call_timeout_s", ["30", "180"])
 def test_the_forward_outlasts_the_sponsored_calls_deadline(monkeypatch, call_timeout_s):
     """Both come from TREG_CALL_TIMEOUT_S, so the sponsored service always answers first, with room
