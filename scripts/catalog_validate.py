@@ -918,7 +918,8 @@ def check_async_descriptor(descriptor: object, where: str, provider: str,
         fail(errors, where, "async must be a mapping")
         return
     extra = set(descriptor) - {"id_from", "poll", "status", "result", "interval", "max_age",
-                               "terminal_on_submission", "pending_response"}
+                               "terminal_on_submission", "pending_response",
+                               "answered_on_submission"}
     if extra:
         fail(errors, where, f"async has unknown keys: {sorted(extra)}")
     if not isinstance(descriptor.get("id_from"), str) or not JSON_PATH.fullmatch(descriptor["id_from"]):
@@ -1067,6 +1068,14 @@ def check_async_descriptor(descriptor: object, where: str, provider: str,
         fail(errors, where, "async.max_age must be a positive number of seconds, at most 86400")
     if "terminal_on_submission" in descriptor and descriptor["terminal_on_submission"] is not True:
         fail(errors, where, "async.terminal_on_submission must be true when present")
+    answered = descriptor.get("answered_on_submission")
+    if answered is not None and (
+            not isinstance(answered, dict) or set(answered) != {"path", "in"}
+            or not isinstance(answered["path"], str) or not JSON_PATH.fullmatch(answered["path"])
+            or not isinstance(answered["in"], list) or not answered["in"]
+            or not all(isinstance(item, str) and item for item in answered["in"])):
+        fail(errors, where, "async.answered_on_submission requires exactly path (a dotted JSON "
+                            "path) and in (a non-empty list of status words)")
     # per_call: the provider bills every finished answer, so treg settles one on each.
     if cost is not None and (not isinstance(cost, dict) or cost.get("type") not in ("per_success", "per_call")):
         fail(errors, where, "an endpoint with async must have cost.type per_success or per_call")

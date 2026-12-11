@@ -101,6 +101,7 @@ from .settle import (
     _note_capacity_recovery,
     _note_capacity_signal,
     _observed_cost_micro,
+    answered_submission_charge_micro,
     rejected_submission_charge_micro,
     _peek_stream_head,
     _platform_settle,
@@ -2448,7 +2449,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             else:
                 charged, observed = await _platform_settle(
                     mk, response.status, body, headers=httpx.Headers(response.raw_headers),
-                    observed_override=0 if streaming_free_result else None,
+                    observed_override=(0 if streaming_free_result else
+                                       answered_submission_charge_micro(
+                                           mk, response.status, body,
+                                           httpx.Headers(response.raw_headers))),
                     # The archived question this charge is for (live or hit), so the settle can
                     # mark the team as having paid for it; and whether this hit is a repeat. Only
                     # for a question that CAN be served: `record()` hands back a hash for every
@@ -2818,7 +2822,8 @@ def _names_task(mk, call_ref: str) -> bool:
 async def _remember_task(mk, org_id: int, tags: dict | None, call_ref: str, answer: bytes) -> None:
     try:
         await async_task_app.remember_relayed_task(
-            call_ref, org_id, mk.endpoint_id, mk.async_descriptor, answer, tags)
+            call_ref, org_id, mk.endpoint_id, mk.async_descriptor, answer, tags,
+            accepted=not _submission_rejected(mk, answer))
     except Exception:
         logging.getLogger("treg.asynctasks").warning(
             "could not record the task of call %s on %s", call_ref, mk.endpoint_id, exc_info=True)
@@ -2871,6 +2876,9 @@ def _submission_rejected(mk, body: bytes) -> str:
         document = json.loads(body)
     except (ValueError, UnicodeDecodeError):
         return "submission_not_json"
+    if asynctasks_rules.answered_on_submission(mk.async_descriptor, document) is not None:
+        # No job started and the answer says so: a finished answer, not a rejected submission.
+        return ""
     endpoint = catalog_store.load().by_id.get(mk.endpoint_id) or {}
     rule = endpoint.get("expect")
     if schema.is_v2(endpoint):

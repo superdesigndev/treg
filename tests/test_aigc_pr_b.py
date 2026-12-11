@@ -223,6 +223,7 @@ def test_call_await_writes_only_terminal_raw_body_to_stdout(monkeypatch, capsys)
     descriptor = static_descriptor(fetch=True)
     submitted = response(202, {"task_id": "task-7"}, {
         "X-Treg-Async": json.dumps(descriptor), "X-Treg-Cost-Micro": "100000",
+        "X-Treg-Reserved-Micro": "100000",
     })
     terminal = response(200, {"task": {"status": "succeeded"}, "file": {"id": "file-7"}})
 

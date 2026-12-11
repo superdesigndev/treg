@@ -421,10 +421,18 @@ def _show(resp: httpx.Response) -> None:
         sys.exit(1)
 
 
+def _is_hold(headers) -> bool:
+    """Whether an async answer's cost header is a hold awaiting settlement. One the provider
+    finished or never started (no `X-Treg-Reserved-Micro`) is settled: its cost is a charge. A
+    replay does not say which it was, so it keeps the cautious word."""
+    return bool(headers.get("X-Treg-Async")
+                and (headers.get("X-Treg-Reserved-Micro") or headers.get("X-Treg-Idempotent-Replay")))
+
+
 def _show_charge_line(resp: httpx.Response) -> None:
     """The bill for a metered call, on stderr, next to the answer. Async submissions are the one
-    exception: their cost header is a hold pending terminal settlement, so say `reserved` rather
-    than falsely claiming the ceiling was charged. `X-Treg-Call-Id` is the record to quote; neither
+    exception: while `_is_hold`, their cost header is pending terminal settlement, so say `reserved`
+    rather than falsely claiming the ceiling was charged. `X-Treg-Call-Id` is the record to quote; neither
     field is in the provider body, which is all stdout carries. Silent for an unmetered call (no
     header) — a team's own key is never billed — and for every non-call response."""
     headers = getattr(resp, "headers", {}) or {}
@@ -432,12 +440,12 @@ def _show_charge_line(resp: httpx.Response) -> None:
     cost = headers.get("X-Treg-Original-Cost-Micro") or headers.get("X-Treg-Cost-Micro")
     if cost is None:
         return
-    asynchronous = bool(headers.get("X-Treg-Async"))
+    held = _is_hold(headers)
     line = (f"treg: reserved up to ${int(cost) / 1_000_000:g} for async settlement"
-            if asynchronous else f"treg: charged ${int(cost) / 1_000_000:g}")
+            if held else f"treg: charged ${int(cost) / 1_000_000:g}")
     if headers.get("X-Treg-Idempotent-Replay"):
         line += (" by the original call (this is a replay — nothing new reserved)"
-                 if asynchronous else " by the original call (this is a replay — nothing new charged)")
+                 if held else " by the original call (this is a replay — nothing new charged)")
     if call_id := headers.get("X-Treg-Call-Id"):
         line += f" · call id {call_id}"
     print(line, file=sys.stderr)
@@ -2565,9 +2573,10 @@ from .domain.asynctasks import poll_command as _async_poll_command  # noqa: E402
 from .domain.asynctasks import poll_inputs as _async_poll_inputs  # noqa: E402
 from .domain.asynctasks import shown as _shown  # noqa: E402
 from .domain.asynctasks import classify_terminal as _classify_terminal  # noqa: E402
+from .domain.asynctasks import terminal_status as _terminal_status  # noqa: E402
+from .domain.asynctasks import answered_on_submission as _answered_on_submission  # noqa: E402
 from .domain.asynctasks import finished_on_submission as _finished_on_submission  # noqa: E402
 from .domain.asynctasks import max_age as _async_max_age  # noqa: E402
-from .domain.asynctasks import json_path as _json_path  # noqa: E402
 from .domain.asynctasks import is_pending_response as _is_pending_response  # noqa: E402
 
 
@@ -2595,6 +2604,10 @@ def await_async_task(descriptor: dict, submission: httpx.Response, call_fn, cloc
         submitted = submission.json()
     except ValueError:
         return {"code": 1, "error": "the async submission response is not JSON"}
+    if (answered := _answered_on_submission(descriptor, submitted)) is not None:
+        # The provider started no job (Apollo's `not_attempted` or `skipped` phone lookup): its
+        # answer is the terminal one, and the id beside it names nothing to poll.
+        return {"code": 0, "response": submission, "status": answered}
     try:
         # The server's own reading of the submission: task id, and for dynamic polling an https
         # URL on the descriptor's allow-list - the same rule the settlement worker applies.
@@ -2668,7 +2681,7 @@ def await_async_task(descriptor: dict, submission: httpx.Response, call_fn, cloc
             except ValueError:
                 return {"code": 3, "task_id": str(task_id), "recovery": recovery,
                         "error": "a polling response was not JSON"}
-        status = str(_json_path(terminal, descriptor["status"]["path"]))
+        status = _terminal_status(descriptor, terminal)
         outcome = _classify_terminal(descriptor, terminal)
         if outcome == "success":
             result = {"code": 0, "task_id": str(task_id), "recovery": recovery,
@@ -2724,8 +2737,8 @@ def _call_envelope(response: httpx.Response, content_type: str) -> dict:
     if call_id := headers.get("X-Treg-Call-Id"):
         meta["call_id"] = call_id
     if (cost := headers.get("X-Treg-Cost-Micro")) is not None:
-        # An async submission's cost header is a hold pending settlement, not a charge.
-        meta["reserved_micro" if headers.get("X-Treg-Async") else "charged_micro"] = int(cost)
+        # A pending async submission's cost header is a hold, not a charge.
+        meta["reserved_micro" if _is_hold(headers) else "charged_micro"] = int(cost)
     if headers.get("X-Treg-Idempotent-Replay"):
         meta["replay"] = True
     if upstream_failed := headers.get("X-Treg-Upstream-Failed"):
@@ -2938,7 +2951,9 @@ def cmd_call(args, cfg) -> None:
             submitted = None
         task_id, recovery = None, ""
         try:
-            extracted = _extract_submission(descriptor, submitted) if submitted is not None else None
+            extracted = (_extract_submission(descriptor, submitted)
+                         if submitted is not None
+                         and _answered_on_submission(descriptor, submitted) is None else None)
         except _AsyncExtractionError:
             extracted = None
         if extracted is not None:
@@ -2952,8 +2967,9 @@ def cmd_call(args, cfg) -> None:
             print(f"async task submitted: {_shown(task_id)}", file=sys.stderr)
             if recovery:
                 print(f"resume: {recovery}", file=sys.stderr)
-        if reserved := submission.headers.get("X-Treg-Cost-Micro"):
-            print(f"async task reservation: ${int(reserved) / 1_000_000:g}", file=sys.stderr)
+        if cost := submission.headers.get("X-Treg-Cost-Micro"):
+            label = "reservation" if _is_hold(submission.headers) else "charged"
+            print(f"async task {label}: ${int(cost) / 1_000_000:g}", file=sys.stderr)
         try:
             outcome = await_async_task(
                 descriptor, submission, call_fn, _CliAwaitClock(), getattr(args, "timeout", None)
