@@ -501,7 +501,8 @@ past the bound do not make every new team scan them.
 - **refill.** Under the money admission lease, like a reserve but with a `priority` turn (§ Money
   admission): calls wait on a refill, so the team's own exact-path traffic must not shut it out
   until its deadline lapses. A frozen counter's refill, which folds the whole queue under the
-  lease, waits in line. Then: reap stale holds, then
+  lease, waits in line, and reads the counter again once it has its turn: a freeze that landed
+  during the wait is one its transaction can account for, and it may thaw that one too. Then: reap stale holds, then
   `refill_allowance_in_transaction` brings the counter up to `money_allowance_chunk_micro`
   (or further, for a team that spends faster: the next bullet);
   after the commit, `store.allowance_add`. A refill does not fold: calls wait on it, and the

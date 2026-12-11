@@ -1609,6 +1609,25 @@ async def test_a_frozen_counters_refill_waits_its_turn_without_a_claim(
     assert counter["frozen"] == counter["thawed"], "the frozen refill thawed the counter"
 
 
+async def test_a_freeze_that_lands_while_a_frozen_refill_waits_its_turn_is_lifted_by_it(
+        org_id, store, monkeypatch):
+    """The refill's transaction starts after the freeze, so it has that charge in front of it."""
+    assert await runtime._refill(org_id, 0, 0)
+    await store.allowance_freeze(org_id)
+    admit = runtime.money_admission.admit
+
+    @contextlib.asynccontextmanager
+    async def admitted_after_another_freeze(*args, **kwargs):
+        async with admit(*args, **kwargs) as lease:
+            await store.allowance_freeze(org_id)
+            yield lease
+
+    monkeypatch.setattr(runtime.money_admission, "admit", admitted_after_another_freeze)
+    assert await runtime._refill(org_id, 0, 0)
+    counter = store.counters[org_id]
+    assert (counter["frozen"], counter["thawed"]) == (2, 2)
+
+
 @pytest.fixture
 def skip_lines(monkeypatch, caplog):
     """`skip_lines()` is every skip line the default sink wrote, as raw text."""

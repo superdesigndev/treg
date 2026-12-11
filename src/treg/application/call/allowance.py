@@ -412,19 +412,27 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
             money_admission.admit(
                 money_admission.require_balance_orgs([org_id]), operation="reserve",
                 priority=not fold_all),
-            money_session(session_maker()) as db,
         ):
-            await ledger.reap_stale_holds(db, org_id=org_id)
-            # Frozen: a call cost more than it set aside. Calls may spend again only once every
-            # queued charge is applied and the balance read after that, not after one batch.
-            result = await allowance.refill_allowance_in_transaction(
-                db, org_id, max(0, target - available), daily_cap_micro=daily_cap_micro,
-                fold_limit=0, fold_all=fold_all,
-                counter_epoch=counter_epoch, fresh_add_micro=target, counter_micro=available,
-                current_team=functools.partial(_current_team, org_id), grow_to_micro=grow_to,
-                balance_percent=settings.money_allowance_refill_balance_percent,
-                ceiling_micro=settings.money_allowance_refill_max_micro)
-            await db.commit()
+            if fold_all:
+                # The wait for this turn can be long, and a freeze that landed during it is one
+                # the transaction below can account for. Its count is read again, or the refill
+                # could thaw only the freezes before the wait.
+                state = await store.allowance_state(org_id)
+                if state is None:
+                    return False
+                available, seen_frozen, _, counter_epoch, run = state
+            async with money_session(session_maker()) as db:
+                await ledger.reap_stale_holds(db, org_id=org_id)
+                # Frozen: a call cost more than it set aside. Calls may spend again only once every
+                # queued charge is applied and the balance read after that, not after one batch.
+                result = await allowance.refill_allowance_in_transaction(
+                    db, org_id, max(0, target - available), daily_cap_micro=daily_cap_micro,
+                    fold_limit=0, fold_all=fold_all,
+                    counter_epoch=counter_epoch, fresh_add_micro=target, counter_micro=available,
+                    current_team=functools.partial(_current_team, org_id), grow_to_micro=grow_to,
+                    balance_percent=settings.money_allowance_refill_balance_percent,
+                    ceiling_micro=settings.money_allowance_refill_max_micro)
+                await db.commit()
     except money_admission.ReserveAdmissionTimeout:
         _refill_turned_away.set(True)
         log.info("allowance_refill_admission_busy org_id=%s need=%s counter_before=%s",
