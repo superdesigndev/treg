@@ -1,0 +1,258 @@
+provider: realtydataapi
+source:
+  docs: https://realtydataapi.com/docs
+  openapi: https://api.realtydataapi.com/openapi.json
+  curated: '2026-12-08'
+limits: "60 requests a minute per key on the free tier and $9 Indie Starter pack (120 to 600 requests a minute on monthly plans). Unpaid free-tier keys also cap uncached live lookups at 25 per hour (8 per minute, burst 5); cached queries have no hourly cap. Over a limit: 429 with Retry-After."
+pricing_url: https://realtydataapi.com/pricing
+proposed_capabilities:
+  zillow.property.search: "Search homes for sale, for rent or recently sold by location, with valuation and rent estimates"
+  # Proposed by Crawl4AI (crawl4ai.zillow.property.detail) with this wording.
+  zillow.property.detail: "One Zillow home"
+  zillow.location.autocomplete: "Autocomplete cities, ZIP codes, neighborhoods and street addresses into canonical location tokens"
+  zillow.agent.search: "Find active real estate agents and brokers by ZIP code or city, with listings, closed sales and contact phone"
+  airbnb.listing.search: "Search short-term rental listings by location and dates, with nightly rates and market summary"
+  # Proposed by Crawl4AI (crawl4ai.airbnb.listing.detail) with this wording.
+  airbnb.listing.detail: "One Airbnb listing"
+  airbnb.listing.calendar: "Get a short-term rental listing's 30-day availability calendar, nightly rates and occupancy rate"
+  airbnb.market.yield: "Estimate annualized short-term rental revenue, occupancy and cap rate for a city, ZIP code or listing"
+proposed_people_data:
+  zillow.agent.search: true
+defaults:
+  provenance: {source: observed, source_url: 'https://realtydataapi.com/pricing', checked: '2026-12-08', confidence: verified}
+  expect: {path: response.code, op: equals, value: 0}
+endpoints:
+  # --- residential MLS, parcels & agents ----------------------------------------------------------
+  - id: realtydataapi.zillow.property.search
+    added: '2026-12-08'
+    capability: zillow.property.search
+    platform: zillow
+    domain: search
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/properties/search
+    name: "Search US and Canada MLS property listings"
+    summary: "Search for-sale, for-rent and sold homes by ZIP code, city or street address, returning list price, AVM valuation, instant equity, rent estimate, gross cap rate, specs and photos"
+    input:
+      queryParams:
+        location: {type: string, required: true, minLength: 2, note: "5-digit US ZIP code, 'City, ST', full street address, or a Zillow/Realtor/Redfin URL", example: "78701"}
+        status: {type: string, required: false, enum: [for_sale, for_rent, sold], default: for_sale, example: "for_sale"}
+        page: {type: integer, required: false, min: 1, max: 100, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "listings to return (1-50); 2 credits per listing returned", example: 5}
+    test_request:
+      queryParams: {location: "78701", status: "for_sale", limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: item, note: "per listing returned; a miss is free"}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 50}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "no active listings found for this location and status"}
+    docs_url: https://realtydataapi.com/docs/properties-search
+
+  - id: realtydataapi.zillow.property.detail
+    added: '2026-12-08'
+    capability: zillow.property.detail
+    platform: zillow
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/properties/detail
+    name: "Get property valuation, tax history and photos"
+    summary: "Get one property's valuation dossier by ID or listing URL: AVM estimate, monthly rent, gross cap rate, HOA dues, county tax and sale history, school ratings and photos"
+    input:
+      queryParams:
+        property_id: {type: string, required: true, minLength: 5, note: "MLS/MPR property ID, Zillow zpid, or a full Zillow/Realtor/Redfin property URL", example: "7281775987"}
+    test_request:
+      queryParams: {property_id: "7281775987"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "a 404 miss is free"}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "no property found for this identifier"}
+    docs_url: https://realtydataapi.com/docs/properties-detail
+
+  - id: realtydataapi.zillow.property.search.redfin
+    added: '2026-12-08'
+    capability: zillow.property.search
+    platform: zillow
+    domain: search
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/redfin/search
+    name: "Search Redfin parcels and multi-unit buildings"
+    summary: "Search Redfin parcel records and multi-unit condo or apartment building rollups by ZIP code or city, returning county APNs, HOA fees, days on market and coordinates"
+    input:
+      queryParams:
+        location: {type: string, required: true, minLength: 2, note: "5-digit US ZIP code, 'City, ST', or street address", example: "78701"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "parcels to return (1-50); 2 credits per parcel returned", example: 5}
+    test_request:
+      queryParams: {location: "78701", limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: item, note: "per parcel returned; a miss is free"}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 50}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "no Redfin parcels or listings found for this location"}
+    docs_url: https://realtydataapi.com/docs/redfin-search
+
+  - id: realtydataapi.zillow.location.autocomplete
+    added: '2026-12-08'
+    capability: zillow.location.autocomplete
+    platform: zillow
+    kind: utility
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/locations/autocomplete
+    name: "Autocomplete cities, ZIP codes and addresses"
+    summary: "Resolve a partial city, ZIP code, neighborhood, county or street address into canonical search tokens, coordinates and matching property IDs"
+    input:
+      queryParams:
+        query: {type: string, required: true, minLength: 1, note: "ZIP code, city prefix, neighborhood, or street address", example: "78701"}
+        limit: {type: integer, required: false, min: 1, max: 25, default: 10, note: "suggestions to return (1-25); flat 2 credits per matched call", example: 5}
+    test_request:
+      queryParams: {query: "78701", limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "a 404 miss is free"}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "no matching US or Canada locations found for this query"}
+    docs_url: https://realtydataapi.com/docs/locations-autocomplete
+
+  - id: realtydataapi.zillow.agent.search
+    added: '2026-12-08'
+    capability: zillow.agent.search
+    platform: zillow
+    domain: contacts
+    scope: any_account
+    people_data: true
+    method: GET
+    path: /v1/agents/search
+    name: "Search real estate agents and brokers"
+    summary: "Find active real estate agents and brokerages in a ZIP code or city, returning brokerage name, phone number, client rating, active listings and recent closed sales"
+    input:
+      queryParams:
+        location: {type: string, required: true, minLength: 2, note: "5-digit US ZIP code or 'City, ST'", example: "78701"}
+        page: {type: integer, required: false, min: 1, max: 50, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "agents to return (1-50); 2 credits per agent returned", example: 5}
+    test_request:
+      queryParams: {location: "78701", limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: item, note: "per agent returned; a miss is free"}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 50}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "no active real estate agents found for this location"}
+    docs_url: https://realtydataapi.com/docs/agents-search
+
+  # --- short-term rental listings, availability & yield -------------------------------------------
+  - id: realtydataapi.airbnb.listing.search
+    added: '2026-12-08'
+    capability: airbnb.listing.search
+    platform: airbnb
+    domain: search
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/str/search
+    name: "Search short-term rental listings and market ADR"
+    summary: "Search short-term rental listings by city or ZIP code and stay dates, returning per-listing nightly ADR, total stay price, specs, ratings and market median ADR"
+    input:
+      queryParams:
+        location: {type: string, required: true, minLength: 2, note: "city and state ('Austin, TX') or 5-digit US ZIP code", example: "Austin, TX"}
+        checkin: {type: string, required: false, note: "check-in date (YYYY-MM-DD); defaults to 14 days out", example: "2027-02-15"}
+        checkout: {type: string, required: false, note: "check-out date (YYYY-MM-DD); defaults to 3 nights after checkin", example: "2027-02-18"}
+        adults: {type: integer, required: false, min: 1, max: 16, default: 2, example: 2}
+        limit: {type: integer, required: false, min: 1, max: 36, default: 18, note: "listings to return (1-36); 2 credits per listing returned", example: 5}
+    test_request:
+      queryParams: {location: "Austin, TX", limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: item, note: "per listing returned; a miss is free"}
+    reserve: {rows: {param: query.limit, default: {value: 18, source: docs}, max: 36}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "no short-term rental listings found for this location"}
+    docs_url: https://realtydataapi.com/guides/airdna-api-pricing
+
+  - id: realtydataapi.airbnb.listing.detail
+    added: '2026-12-08'
+    capability: airbnb.listing.detail
+    platform: airbnb
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/str/listing
+    name: "Get short-term rental detail and fee breakdown"
+    summary: "Get one short-term rental listing's specs, host rating, cancellation policy, photos and itemized nightly rate, cleaning fee, service fee and tax breakdown"
+    input:
+      queryParams:
+        listing_id: {type: string, required: true, minLength: 5, note: "numeric Airbnb room ID, room URL, or Base64 DemandStayListing ID", example: "614470192862391103"}
+        checkin: {type: string, required: false, note: "check-in date (YYYY-MM-DD); defaults to 14 days out", example: "2027-02-15"}
+        checkout: {type: string, required: false, note: "check-out date (YYYY-MM-DD); defaults to 3 nights after checkin", example: "2027-02-18"}
+        adults: {type: integer, required: false, min: 1, max: 16, default: 2, example: 2}
+    test_request:
+      queryParams: {listing_id: "614470192862391103"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "a 404 miss is free"}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "no short-term rental listing found for this listing_id"}
+    docs_url: https://realtydataapi.com/guides/airdna-api-pricing
+
+  - id: realtydataapi.airbnb.listing.calendar
+    added: '2026-12-08'
+    capability: airbnb.listing.calendar
+    platform: airbnb
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/str/calendar
+    name: "Get 30-day short-term rental availability calendar"
+    summary: "Get a short-term rental listing's forward 30-day availability calendar, minimum night rules, nightly prices and 30-day calendar-blocked occupancy percentage"
+    input:
+      queryParams:
+        listing_id: {type: string, required: true, minLength: 5, note: "numeric Airbnb room ID, room URL, or Base64 DemandStayListing ID", example: "614470192862391103"}
+        checkin: {type: string, required: false, note: "optional window start date (YYYY-MM-DD)", example: "2027-02-15"}
+        checkout: {type: string, required: false, note: "optional window end date (YYYY-MM-DD)", example: "2027-02-18"}
+    test_request:
+      queryParams: {listing_id: "614470192862391103"}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "a 404 miss is free"}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "availability calendar not found for this listing_id"}
+    docs_url: https://realtydataapi.com/guides/airdna-api-pricing
+
+  - id: realtydataapi.airbnb.market.yield
+    added: '2026-12-08'
+    capability: airbnb.market.yield
+    platform: airbnb
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/str/yield
+    name: "Estimate short-term rental revenue and cap rate"
+    summary: "Estimate annualized short-term rental gross revenue, net operating income, 30-day occupancy and net cap rate for a market or a specific listing"
+    note: "Pass either `location` (market-level yield) or `listing_id` (single-listing yield). When `purchase_price` is omitted, the gateway uses the local MLS median home price."
+    input:
+      queryParams:
+        location: {type: string, required: false, minLength: 2, note: "city and state ('Austin, TX') or 5-digit US ZIP code; required when listing_id is omitted", example: "Austin, TX"}
+        listing_id: {type: string, required: false, minLength: 5, note: "numeric Airbnb room ID or URL; required when location is omitted", example: "614470192862391103"}
+        purchase_price: {type: number, required: false, min: 50000, note: "acquisition price in USD; defaults to the local MLS median price", example: 450000}
+        expense_ratio: {type: number, required: false, min: 10, max: 75, default: 32, note: "operating expense share as a percentage of gross revenue (10-75)", example: 32}
+        checkin: {type: string, required: false, note: "check-in date (YYYY-MM-DD) for ADR sampling", example: "2027-02-15"}
+        checkout: {type: string, required: false, note: "check-out date (YYYY-MM-DD) for ADR sampling", example: "2027-02-18"}
+        adults: {type: integer, required: false, min: 1, max: 16, default: 2, example: 2}
+    test_request:
+      queryParams: {location: "Austin, TX"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "a 404 miss is free"}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "could not compute short-term rental yield for this location or listing_id"}
+    docs_url: https://realtydataapi.com/guides/airdna-api-pricing
+
+  - id: realtydataapi.airbnb.market.yield.benchmarks
+    added: '2026-12-08'
+    capability: airbnb.market.yield
+    platform: airbnb
+    kind: utility
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/public/str-yield-explorer
+    name: "Browse 50-city short-term rental yield benchmarks"
+    summary: "List pre-aggregated short-term rental ADR, 30-day occupancy, median home price, annual revenue and cap-rate benchmarks across 50 reference cities"
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "filter benchmark cities by city name, country or slug", example: "Austin"}
+        region: {type: string, required: false, note: "filter by region label ('US Sunbelt & Metro', 'US Vacation & Coastal', 'Global Benchmarks', or 'all')", example: "US Sunbelt & Metro"}
+    test_request:
+      queryParams: {q: "Austin"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.data.markets, op: empty}}
+    docs_url: https://realtydataapi.com/tools/str-market-adr-yield-explorer
