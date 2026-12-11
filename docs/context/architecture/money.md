@@ -2319,8 +2319,8 @@ pre-reservation guard only: provider-reported settlement can still exceed the es
 The overflow child (`application.call.overflow`) is an ordinary metered cycle on its own hold
 (`{call_ref}:overflow`): reserve at the route's aggregator price, settle with `observed_override` =
 the aggregator's in-band charge (0% markup), and `cost_source: "aggregator"` + `served_via` in the
-ledger meta. `OverflowSpend` (per aggregator per UTC day) is updated in the same settle transaction;
-it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
+ledger meta. `OverflowSpend` (per aggregator per UTC day) is corrected in a transaction of its own after
+the settle, so a wait for that shared row holds no team's money lease or balance row; it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
 Skip-direct places no parent hold and leaves `payer_org_id` empty; child cancellation requires the
 authenticated caller and releases under that org.
 

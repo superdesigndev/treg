@@ -14,7 +14,7 @@ from treg.application import billing, asynctasks as task_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
 from treg.application.call import (
-    authorize, idempotency, overflow, reserve, route, service, settle, trial,
+    authorize, idempotency, overflow, overflow_budget, reserve, route, service, settle, trial,
 )
 from treg.domain import money
 from treg.domain.capacity import fair_share, marks as capacity_marks, rate_observe
@@ -82,14 +82,6 @@ _DATAPLANE_DERIVED_WRITES = {
         (settle._note_capacity_recovery, "capacity_marks.clear_sweep_state"),
         (capacity_marks.clear_sweep_state, "ratestore.kv_put"),
     ),
-    # Plan §4.3 step 5: the overflow child's settle folds the aggregator's daily spend delta into
-    # the SAME transaction; shadow mode records the probe's cost on its own short session.
-    "overflow_spend_in_settle": (
-        (settle._platform_settle, "overflow_spend_ledger.add_in_transaction"),
-        (overflow._record_shadow, "overflow_spend_ledger.add_in_transaction"),
-        (overflow._finish_budget, "overflow_spend_ledger.add_in_transaction"),
-        (overflow._preserve_unknown_budget, "overflow_spend_ledger.add_in_transaction"),
-    ),
     # The repeat-hit price needs to know whether a team has paid for a question before: the
     # metered settle marks (org, key) in the SAME transaction as the charge, so the mark lands
     # with the money or not at all.
@@ -97,9 +89,11 @@ _DATAPLANE_DERIVED_WRITES = {
         (settle._platform_settle, "archive.note_org_use_in_transaction"),
         (settle.close_deferred, "archive.note_org_uses_in_transaction"),
     ),
-    "overflow_budget_reservation": (
-        (overflow._maybe_overflow_attempt, "overflow_spend_ledger.reserve_in_transaction"),
-        (overflow._release_budget, "overflow_spend_ledger.release_reservation_in_transaction"),
+    # The aggregators' daily budget row: claimed before an overflow attempt, corrected after it,
+    # each in a short transaction of its own.
+    "overflow_budget": (
+        (overflow_budget.take, "overflow_spend_ledger.reserve_in_transaction"),
+        (overflow_budget.close, "overflow_spend_ledger.add_in_transaction"),
     ),
     "async_result_ownership": (
         (service._execute_call, "async_task_app.observe_owned_poll"),
@@ -259,9 +253,8 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "lazy_stale_hold_reap",
     "holdless_tag_rows",
     "capacity_exhausted_mark",
-    "overflow_spend_in_settle",
     "archive_org_use_in_settle",
-    "overflow_budget_reservation",
+    "overflow_budget",
     "async_result_ownership",
     "async_resource_ownership",
     "end_user_job_ownership",
@@ -319,14 +312,16 @@ _DERIVED_WRITE_FILES = {
         "allowance_runtime.finish", "trial.finish_place",
         "money_admission.admit", "adsconv.queue", "capacity_marks.strike", "capacity_marks.clear",
         "capacity_marks.clear_sweep_state",
-        "overflow_spend_ledger.add_in_transaction", "archive.note_org_use_in_transaction",
+        "archive.note_org_use_in_transaction",
         "archive.note_org_uses_in_transaction",
         "ledger.record_free_tag_calls_in_transaction",
     },
-    _SRC / "application" / "call" / "overflow.py": {
-        "capacity_marks.strike", "overflow_spend_ledger.add_in_transaction",
+    _SRC / "application" / "call" / "overflow_budget.py": {
+        "overflow_spend_ledger.add_in_transaction",
         "overflow_spend_ledger.reserve_in_transaction",
-        "overflow_spend_ledger.release_reservation_in_transaction",
+    },
+    _SRC / "application" / "call" / "overflow.py": {
+        "capacity_marks.strike",
     },
     _SRC / "domain" / "capacity" / "fair_share.py": {"provider_concurrency.try_acquire"},
     _SRC / "infra" / "provider_concurrency.py": {
@@ -453,8 +448,6 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_note_capacity_signal", "capacity_marks.strike"),
     ("application/call/settle.py", "_note_capacity_recovery", "capacity_marks.clear"),
     ("application/call/settle.py", "_note_capacity_recovery", "capacity_marks.clear_sweep_state"),
-    ("application/call/settle.py", "_platform_settle", "overflow_spend_ledger.add_in_transaction"),
-    ("application/call/settle.py", "_close", "overflow_spend_ledger.add_in_transaction"),
     ("application/call/settle.py", "_record_free_tag_calls",
      "ledger.record_free_tag_calls_in_transaction"),
     ("application/call/settle.py", "_platform_settle", "archive.note_org_use_in_transaction"),
@@ -463,13 +456,8 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "close_deferred", "archive.note_org_uses_in_transaction"),
     ("application/call/settle.py", "_close_all", "archive.note_org_uses_in_transaction"),
     ("application/call/overflow.py", "_maybe_overflow_attempt", "capacity_marks.strike"),
-    ("application/call/overflow.py", "_record_shadow", "overflow_spend_ledger.add_in_transaction"),
-    ("application/call/overflow.py", "_finish_budget", "overflow_spend_ledger.add_in_transaction"),
-    ("application/call/overflow.py", "_preserve_unknown_budget", "overflow_spend_ledger.add_in_transaction"),
-    ("application/call/overflow.py", "_maybe_overflow_attempt",
-     "overflow_spend_ledger.reserve_in_transaction"),
-    ("application/call/overflow.py", "_release_budget",
-     "overflow_spend_ledger.release_reservation_in_transaction"),
+    ("application/call/overflow_budget.py", "take", "overflow_spend_ledger.reserve_in_transaction"),
+    ("application/call/overflow_budget.py", "close", "overflow_spend_ledger.add_in_transaction"),
     ("application/call/service.py", "_execute_call",
      "async_task_app.observe_owned_poll"),
     ("application/call/service.py", "_execute_call",

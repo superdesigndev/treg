@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -22,6 +23,7 @@ from treg.application.call import overflow as O
 from treg.application.call import service as call_service
 from treg.config import get_settings
 from treg.infra import org_traffic
+from treg.infra import db as infra_db
 from treg.infra.db import session_maker
 from treg.domain.capacity.policy import LatestState
 from treg.domain.capacity.routes_view import view as routes_view
@@ -351,6 +353,52 @@ async def test_vendor_500_cost_reported_by_aggregator_is_counted_in_daily_spend(
     assert (spend[0].calls, spend[0].cost_micro) == (1, 3_000)
 
 
+@asynccontextmanager
+async def _budget_row_locked():
+    """Another process's transaction keeping today's budget row locked."""
+    async with session_maker() as db:
+        await db.execute(select(OverflowSpend).with_for_update())
+        yield
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_the_child_settles_while_the_budget_row_is_locked(clients: AsyncClient, overflow_on, monkeypatch):
+    """The settle holds the team's money lease and balance row, so it must not wait for a row
+    every team's overflow shares."""
+    await _route(price_micro=3_000)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"out"}'))
+    answered, unlock = asyncio.Event(), asyncio.Event()
+
+    async def lock_the_row():
+        async with _budget_row_locked():
+            answered.set()
+            await unlock.wait()
+
+    lockers = []
+
+    async def send(client, request):
+        lockers.append(asyncio.create_task(lock_the_row()))
+        await answered.wait()
+        return httpx.Response(200, json={"success": True, "data": VENDOR_BODY, "priceCents": 0.25},
+                              request=httpx.Request(request.method, request.url))
+
+    monkeypatch.setattr(O, "_send", send)
+    call = asyncio.create_task(clients.get(f"/call/{EP}?aweme_id=7"))
+    try:
+        await answered.wait()
+        async with asyncio.timeout(3):
+            while not [e for e in await _rows(LedgerEntry) if e.kind == "settle"]:
+                await asyncio.sleep(0.02)
+        assert await _holds() == []
+    finally:
+        unlock.set()
+        await asyncio.gather(*lockers)
+        response = await call
+    assert response.status_code == 200
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 2_500)
+
+
 async def test_budget_crossing_skips_overflow(clients: AsyncClient, overflow_on, monkeypatch):
     await _route(price_micro=3_000)
     monkeypatch.setenv("TREG_OVERFLOW_DAILY_BUDGET_USD", "0.004")
@@ -561,7 +609,7 @@ async def test_skip_direct_budget_reservation_crash_falls_back_to_typed_capacity
     async def crash_reservation(db, aggregator, estimate_micro, cap_micro, *, day=None):
         raise RuntimeError("budget reservation crashed")
 
-    monkeypatch.setattr(O.overflow_spend_ledger, "reserve_in_transaction", crash_reservation)
+    monkeypatch.setattr(O.overflow_budget.overflow_spend_ledger, "reserve_in_transaction", crash_reservation)
 
     response = await clients.get(f"/call/{EP}?aweme_id=7")
 

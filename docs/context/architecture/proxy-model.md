@@ -877,7 +877,7 @@ absorb, or treg's own rate window refusing it before it was sent, forced trigger
 runs a child cycle after the primary's settle released its hold:
 
 1. Pick a route from `domain.capacity.routes_view`, skipping an aggregator marked unhealthy or
-   without a key; check `OverflowSpend` against `overflow_daily_budget_usd` on a short session.
+   without a key; claim the estimate from the day's `OverflowSpend` budget on a short session.
 2. **Child hold**, own id `{call_ref}:overflow`, through the ordinary `_platform_reserve`. Never the
    parent's id: release-by-id is a conditional claim, and `_finish_cancelled_call` releases both ids
    exactly once.
@@ -885,9 +885,10 @@ runs a child cycle after the primary's settle released its hold:
    caller's original query and buffered body; the key (`Settings.overflow_key_<name>`) is never
    logged.
 4. `parse` yields vendor status, body and the real in-band cost; `_platform_settle(child,
-   observed_override=cost, overflow_spend=...)` charges exactly the aggregator's price and folds the
-   day's spend into the same transaction (`overflow_spend_in_settle`, the one allowlisted overflow
-   write).
+   observed_override=cost, overflow_via=...)` charges exactly the aggregator's price. The
+   budget claim is then corrected to the real spend (`application/call/overflow_budget.py`), never
+   inside the settle: one row every team shares must not be waited for under a team's money lease
+   ([capacity](../ops/capacity.md), "Daily budget").
 5. The vendor's body is the answer, with `X-Treg-Served-Via: overflow:<name>`, the child's
    `X-Treg-Cost-Micro` and the parent's `X-Treg-Call-Id`; the child's audit row has
    `credential_tier="platform-overflow"`. MCP carries the same disclosure as `served_via` (an MCP

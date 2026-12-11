@@ -21,6 +21,7 @@ sources:
   - src/treg/domain/capacity/overflow_spend.py
   - src/treg/domain/capacity/routes_view.py
   - src/treg/application/call/overflow.py
+  - src/treg/application/call/overflow_budget.py
   - src/treg/alembic/versions/0007_overflow_spend.py
   - tests/test_capacity_overflow.py
   - tests/test_capacity_overflow_spend.py
@@ -417,7 +418,8 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   aggregator charged but treg cannot pass on; known no-charge failures return the estimate. Once
   network I/O started, any outcome without a known fee (timeout, cancellation, crash) keeps the
   estimate: deliberately conservative, since it reduces later service instead of allowing excess
-  prepaid spend.
+  prepaid spend. Both writes (`application/call/overflow_budget.py`) are short transactions of their
+  own, never part of the child's settle.
 - **Caller ceiling.** `MarketplaceCall.max_cost_micro` (a direct caller's ceiling or a routed
   child's remainder) is checked against the aggregator's estimate before the budget claim, so a
   call that cannot be served never writes the shared budget row. A refusal leaves no claim and no

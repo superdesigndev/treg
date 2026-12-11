@@ -20,7 +20,6 @@ from ... import adsconv, archive
 from ...config import get_settings
 from ...domain.capacity import events as capacity_events
 from ...domain.capacity import marks as capacity_marks
-from ...domain.capacity import overflow_spend as overflow_spend_ledger
 from ...domain.capacity import signatures as capacity_signatures
 from ...domain.capacity.view import view as capacity_view
 from ...domain import money as ledger
@@ -1051,7 +1050,7 @@ def _paid_nothing(decision: SettleDecision) -> bool:
 async def _platform_settle(
     mk: MarketplaceCall, status_code: int | None, body: bytes = b"", *, headers=None,
     reason: str = "", finalized: Callable[[], None] | None = None,
-    observed_override: int | None = None, overflow_spend: tuple[str, int, int] | None = None,
+    observed_override: int | None = None, overflow_via: str | None = None,
     archive_use: tuple[int, str] | None = None, cached_hit: bool = False,
     cached_repeat: bool = False, cached_headers: dict | None = None,
 ) -> tuple[int, int | None]:
@@ -1097,13 +1096,10 @@ async def _platform_settle(
     billable, reason, observed, actual = (
         decision.billable, decision.reason, decision.observed_micro, decision.actual_micro)
     repeat_percent = decision.repeat_percent
-    # `overflow_spend` = (aggregator, adjustment from the budget reservation, delta vs treg's direct
-    # price): folded into the SAME settle transaction, the one allowlisted overflow write
-    # (`overflow_spend_in_settle`). It is recorded even when the vendor response is not billable to
-    # the caller because the aggregator's prepaid account still incurred the cost.
+    # `overflow_via`: the aggregator that served this overflow child and reported its price.
     call_id, mk.call_id = mk.call_id, None  # closing is once-only, even if two paths try
     charged = 0
-    deferrable = (mk.deferred is not None and billable and overflow_spend is None
+    deferrable = (mk.deferred is not None and billable and overflow_via is None
                   and observed_override is None and status_code is not None)
     meta = {"provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
             "cost_source": ("provider" if observed is not None else
@@ -1179,10 +1175,10 @@ async def _platform_settle(
                     if billable:
                         charged = await ledger.settle_in_transaction(db, call_id, actual, meta={
                             "provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
-                            "cost_source": ("aggregator" if overflow_spend is not None else
+                            "cost_source": ("aggregator" if overflow_via is not None else
                                             "provider" if observed is not None else
                                             mk.settlement_basis.get("amount", {}).get("kind", "estimate")),
-                            **({"served_via": f"overflow:{overflow_spend[0]}"} if overflow_spend else {}),
+                            **({"served_via": f"overflow:{overflow_via}"} if overflow_via else {}),
                             **({"cached": True,
                                 "cache_price_percent": repeat_percent if cached_repeat else 100}
                                if cached_hit else {})})
@@ -1195,10 +1191,6 @@ async def _platform_settle(
                             meta={"provider": mk.provider, "cost_type": mk.cost_type,
                                   "status_code": status_code})
                         charged = 0
-                    if overflow_spend is not None:
-                        with money_stage(db, "overflow_spend"):
-                            await overflow_spend_ledger.add_in_transaction(
-                                db, overflow_spend[0], overflow_spend[1], overflow_spend[2])
                     overran = await allowance_runtime.overran(
                         db, mk.payer_org_id, charged, mk.reserved_micro)
                 with timing.phase("commit"):
@@ -1211,7 +1203,7 @@ async def _platform_settle(
             return charged
 
     try:
-        # _close exits its session on failure, rolling back all staged money/overflow writes.
+        # _close exits its session on failure, rolling back all staged money writes.
         # Another failure goes to the log and leaves the hold for the reaper. No upstream call is
         # repeated.
         charged = await _once_more_if_busy(_close)
