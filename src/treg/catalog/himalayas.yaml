@@ -1,0 +1,86 @@
+provider: himalayas
+source:
+  docs: https://himalayas.app/docs/remote-jobs-api
+  openapi: https://himalayas.app/docs/openapi.json
+  curated: '2026-12-07'
+pricing_url: https://himalayas.app/docs/remote-jobs-api
+# Free public REST API with free self-serve API keys (Authorization: Bearer hml_...) for higher
+# request allowances; anonymous access is also open during migration. Invalid or revoked keys
+# answer HTTP 401 with JSON {"ok": false, "errors": "..."}.
+limits: "Free API with attribution; 20 jobs per page. Rate limits return HTTP 429 with Retry-After and X-RateLimit-* headers. Account allowances are shared across keys."
+
+defaults:
+  provenance: {source: docs, source_url: 'https://himalayas.app/docs/remote-jobs-api', checked: '2026-12-07', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "Free to use with attribution."}
+
+endpoints:
+  - id: himalayas.companies.jobs.search
+    added: '2026-12-06'
+    domain: jobs
+    capability: companies.jobs.search
+    platform: companies
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /jobs/api/search
+    name: Search remote job postings
+    summary: "Search verified remote job postings by keyword, country, worldwide availability, seniority, employment type, company slug, timezone overlap and sort order. Each job includes title, company, posted salary range and period, location and timezone restrictions, categories, HTML description and direct apply link."
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "free-text job search query", example: "software engineer"}
+        country: {type: string, required: false, note: "ISO alpha-2 code, common country name, slug or abbreviation (US, UK, Germany)", example: "US"}
+        worldwide: {type: boolean, required: false, default: false, note: "true limits results to worldwide-friendly remote jobs", example: true}
+        exclude_worldwide: {type: boolean, required: false, default: false, note: "true excludes worldwide matches when country is set"}
+        seniority: {type: string, required: false, note: "comma-separated levels: Entry-level, Mid-level, Senior, Manager, Director, Executive", example: "Senior"}
+        employment_type: {type: string, required: false, note: "comma-separated types: Full Time, Part Time, Contractor, Temporary, Intern, Volunteer, Other", example: "Full Time"}
+        company: {type: string, required: false, note: "comma-separated canonical company slugs", example: "linear"}
+        timezone: {type: string, required: false, note: "UTC offset as a number or UTC+/-N string (e.g. -5, UTC-5, UTC+05:30)", example: "UTC-5"}
+        sort: {type: string, required: false, enum: [relevant, recent, salaryAsc, salaryDesc, nameAToZ, nameZToA, jobs], default: relevant, example: "recent"}
+        page: {type: integer, required: false, default: 1, min: 1, note: "1-based results page (20 jobs per page); request pages until jobs is empty and dedupe on guid"}
+      note: "Invalid filter values answer HTTP 400 with {\"ok\": false, \"errors\": \"...\"}. Responses are edge-cached for up to 1 hour."
+    test_request:
+      queryParams: {q: "engineer", worldwide: true, sort: "recent", page: 1}
+    miss: {when: {any: [{path: response.jobs, op: absent}, {path: response.jobs, op: empty}]}}
+    docs_url: https://himalayas.app/docs/remote-jobs-api#search-jobs-with-filters
+
+  - id: himalayas.companies.jobs.search.feed
+    added: '2026-12-06'
+    domain: jobs
+    capability: companies.jobs.search
+    platform: companies
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /jobs/api
+    name: Browse full remote jobs feed
+    summary: "Page through the full unfiltered Himalayas remote jobs feed newest-first using opaque cursor pagination, returning up to 20 verified remote jobs per call with salary ranges, location and timezone rules, categories and full HTML descriptions."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, default: 20, min: 1, max: 20, note: "jobs per page (maximum 20)", example: 20}
+        cursor: {type: string, required: false, note: "opaque nextCursor value returned by the previous page; omit on the first request and stop when nextCursor is absent"}
+      note: "Prefer cursor over the deprecated offset parameter. Responses are edge-cached for up to 2 hours."
+    test_request:
+      queryParams: {limit: 1}
+    miss: {when: {any: [{path: response.jobs, op: absent}, {path: response.jobs, op: empty}]}}
+    docs_url: https://himalayas.app/docs/remote-jobs-api#browse-all-jobs-with-pagination
+
+  - id: himalayas.companies.jobs.detail
+    added: '2026-12-06'
+    domain: jobs
+    capability: companies.jobs.detail
+    platform: companies
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /jobs/api/companies/{company}/jobs/{slug}
+    name: Get one remote job and check if open
+    summary: "Fetch one Himalayas remote job posting by company and job slug from its feed guid, returning HTTP 200 with full job details while open, HTTP 410 with expiryDate once closed, or HTTP 404 when not listed."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "company slug from the job's guid URL", example: "swiftly"}
+        slug: {type: string, required: true, note: "job slug from the job's guid URL", example: "sales-director-quick-service-restaurants-qsr"}
+      note: "Responses are cached for up to 10 minutes. Jobs can close before expiryDate, so use this endpoint to confirm a role is still open."
+    test_request:
+      pathParams: {company: "swiftly", slug: "sales-director-quick-service-restaurants-qsr"}
+    miss: {status: [404, 410], means: "The job is not listed (404) or has closed (410 with expired: true and expiryDate)."}
+    docs_url: https://himalayas.app/docs/remote-jobs-api#how-do-i-check-a-job-is-still-open
