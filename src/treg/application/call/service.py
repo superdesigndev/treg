@@ -1473,6 +1473,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 end_user=end_user,
                 sponsored=sponsored is not None,
                 capability_pin=controls.enforces(Control.CAPABILITY_PIN, entry),
+                capability_pins=sponsored.pins if sponsored is not None else None,
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must

@@ -217,6 +217,42 @@ async def test_a_suspension_applies_once_the_caller_expires(clients, free, platf
     await _no_call_record()
 
 
+PINNED = "dataforseo.google.serp.organic"
+
+
+async def _pin_away(clients) -> None:
+    r = await clients.post(f"/orgs/{await _org_id(clients)}/pins",
+                           json={"capability": "google.serp.organic", "provider": "dataforseo"})
+    assert r.status_code == 200, r.text
+
+
+async def test_a_pin_is_read_with_the_caller_and_applies_once_it_expires(clients, free, platform_on, sponsor, clock):
+    assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
+    await _pin_away(clients)
+    assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200, "kept for a minute"
+    clock[0] += sponsored_routes.KEEP_S
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 403, r.text
+    detail = r.json()["detail"]
+    assert (detail["error"], detail["pinned_provider"], detail["use_endpoint"]) == (
+        "capability_pinned", "dataforseo", PINNED)
+    assert f"call {PINNED} instead" in detail["message"] and ":free" not in detail["message"]
+    assert len(sponsor["asked"]) == 2
+    await _no_call_record()
+
+
+async def test_a_pinned_endpoint_that_is_sponsored_is_offered_with_free(clients, free, platform_on, sponsor,
+                                                                       monkeypatch):
+    await _pin_away(clients)
+    monkeypatch.setattr(policy.registry, "is_sponsored_endpoint", lambda endpoint_id: endpoint_id in (EP, PINNED))
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 403, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "capability_pinned" and detail["use_endpoint"] == PINNED
+    assert f"call {PINNED}:free instead, or {PINNED} at its price" in detail["message"]
+    assert sponsor["asked"] == []
+
+
 async def test_a_revoked_key_is_refused_once_the_caller_expires(clients, free, platform_on, sponsor, clock):
     token = await _member(await _org_id(clients), "agent@x.dev")
     headers = {"X-Treg-Token": token}

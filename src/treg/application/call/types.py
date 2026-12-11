@@ -363,12 +363,13 @@ class CallerSnapshot:
 @dataclass(frozen=True)
 class SponsoredCall:
     """What a sponsored call (`policy.on_sponsor`) knows of its caller beyond `CallerSnapshot`: the
-    deny rules that apply to them and the team facts `CallAdmissionContext` carries. The entry point
-    that serves sponsored calls reads them with the caller and may keep both up to a minute, so the
-    call itself reads no team table."""
+    deny rules that apply to them, the team's capability pins (capability -> provider) and the team
+    facts `CallAdmissionContext` carries. The entry point that serves sponsored calls reads them with
+    the caller and may keep both up to a minute, so the call itself reads no team table."""
     owner_email: str | None
     org_has_paid: bool
     deny_rules: tuple[DenyRuleView, ...] = ()
+    pins: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

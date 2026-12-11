@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import oauth, oauth_providers
+from ... import policy as extension_policy
 from ...config import get_settings
 from ...domain.capacity import marks as capacity_marks
 from ...domain.catalog import params as catalog_params
@@ -2407,7 +2408,17 @@ def _async_resource_denied(caller: Caller) -> ResolutionFailed:
     )
 
 
-async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) -> bool:
+async def capability_pins(org_id: int | None, db: AsyncSession) -> tuple[tuple[str, str], ...]:
+    """The team's pins as (capability, provider), the oldest pin of a capability first."""
+    if org_id is None:
+        return ()
+    rows = (await db.execute(select(CapabilityPin.capability, CapabilityPin.provider).where(
+        CapabilityPin.org_id == org_id).order_by(CapabilityPin.id))).all()
+    return tuple((capability, provider) for capability, provider in rows)
+
+
+async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
+                                  pins: tuple[tuple[str, str], ...] | None = None) -> bool:
     """Refuse a catalog call that goes around the team's pin for that capability.
 
     A pin is a decision the team already made ("for finding work emails we use Hunter"), so the
@@ -2415,30 +2426,39 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) ->
     this instead" will simply try the next provider and be refused again.
 
     Enforced here rather than in the client so it does not depend on the caller's goodwill, and
-    before anything is reserved, so a refusal never has to un-hold money."""
+    before anything is reserved, so a refusal never has to un-hold money. `pins` already read (a
+    sponsored call's, `SponsoredCall.pins`) are used instead of a lookup, and the refusal then says
+    when the pinned endpoint can itself be called with `:free`."""
     cap = ep.get("capability")
     if not cap or caller.org_id is None:
         return False
-    pin = (await db.execute(select(CapabilityPin).where(
-        CapabilityPin.org_id == caller.org_id,
-        CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
-    if pin is None or pin.provider == ep["provider"]:
-        return pin is not None
+    if pins is None:
+        pin = (await db.execute(select(CapabilityPin).where(
+            CapabilityPin.org_id == caller.org_id,
+            CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
+        pinned = pin.provider if pin is not None else None
+    else:
+        pinned = next((provider for capability, provider in pins if capability == cap), None)
+    if pinned is None or pinned == ep["provider"]:
+        return pinned is not None
     cat = catalog_store.load()
     # Suggest the OBVIOUS endpoint, not merely the first one in file order: `core` is the curated
     # route for a job, `extended` is the bulk-ingested long tail. Suggesting
     # `tikhub.x.tiktok-analytics-fetch-creator-info-and-milestones` when `tikhub.tiktok.user.profile`
     # exists reads as a broken suggestion and sends the caller somewhere they did not ask to go.
-    mine = [e for e in cat.for_capability(cap) if e["provider"] == pin.provider]
+    mine = [e for e in cat.for_capability(cap) if e["provider"] == pinned]
     mine.sort(key=lambda e: ((e.get("tier") or "") != "core", not cat.platform_eligible(e), e["id"]))
     alt = mine[0]["id"] if mine else None
+    if alt and pins is not None and extension_policy.registry.is_sponsored_endpoint(alt):
+        advice = f": call {alt}:free instead, or {alt} at its price"
+    else:
+        advice = f" — call {alt} instead" if alt else ""
     raise ResolutionFailed(
         "capability_pinned", status_code=403, detail={
             "error": "capability_pinned",
-            "message": (f"this team uses {pin.provider!r} for {cap!r}"
-                        + (f" — call {alt} instead" if alt else "")
+            "message": (f"this team uses {pinned!r} for {cap!r}" + advice
                         + f". An admin can change it: treg org unpin {cap}"),
-            "capability": cap, "pinned_provider": pin.provider, "use_endpoint": alt,
+            "capability": cap, "pinned_provider": pinned, "use_endpoint": alt,
         })
 
 
@@ -2693,12 +2713,14 @@ async def _resolve_catalog_tier(
     end_user: tuple[int, str] | None = None,
     sponsored: bool = False,
     capability_pin: bool = True,
+    capability_pins: tuple[tuple[str, str], ...] | None = None,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
     `sponsored` resolves on treg's key or not at all, reading none of the team's tools or
     connections: a sponsored call never runs on the team's own credential. `capability_pin` is
-    whether the team's pins apply (`controls.TABLE`).
+    whether the team's pins apply (`controls.TABLE`); `capability_pins`, when given, are those pins
+    already read.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2711,7 +2733,8 @@ async def _resolve_catalog_tier(
             "method_mismatch", status_code=400,
             detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
-    capability_pinned = await _enforce_capability_pin(ep, caller, db) if capability_pin else False
+    capability_pinned = (await _enforce_capability_pin(ep, caller, db, capability_pins)
+                         if capability_pin else False)
     _enforce_catalog_status(ep)
     service = ep["provider"]
     provider = oauth_providers.get(service)
@@ -3074,6 +3097,7 @@ async def resolve_marketplace_target(
     end_user: tuple[int, str] | None = None,
     sponsored: bool = False,
     capability_pin: bool = True,
+    capability_pins: tuple[tuple[str, str], ...] | None = None,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -3100,6 +3124,7 @@ async def resolve_marketplace_target(
             end_user=end_user,
             sponsored=sponsored,
             capability_pin=capability_pin,
+            capability_pins=capability_pins,
         )
 
 

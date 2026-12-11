@@ -10,7 +10,7 @@ from ...config import get_settings
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
 from .admission import _read_team_facts
-from .resolve import END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for
+from .resolve import END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for, capability_pins
 from .types import (AuthorizationFailed, CallContext, CallerSnapshot, GatewayFailed, ResolutionFailed,
                     SponsoredCall)
 
@@ -41,7 +41,9 @@ async def read_sponsored_call(caller: CallerSnapshot) -> SponsoredCall:
     async with session_maker() as db:
         facts = await _read_team_facts(db, caller.org_id)
         rules = await access_policy.caller_deny_rules(caller, db)
-    return SponsoredCall(owner_email=facts.owner_email, org_has_paid=facts.has_paid, deny_rules=rules)
+        pins = await capability_pins(caller.org_id, db)
+    return SponsoredCall(owner_email=facts.owner_email, org_has_paid=facts.has_paid, deny_rules=rules,
+                         pins=pins)
 
 
 def unsupported(caller: CallerSnapshot | None, *, end_user: bool, tags: bool) -> str | None:

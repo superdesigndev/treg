@@ -176,6 +176,7 @@ TABLE: dict[Control, dict[Entry, Rule]] = {
     Control.CAPABILITY_PIN: _row(
         http=(E, "a call to another provider for a pinned job is refused"),
         mcp=(E, "a call to another provider for a pinned job is refused"),
+        sponsored=(E, "team policy holds whoever pays, as tool access and deny rules do on :free"),
         routed_child=(E, "a candidate the pin excludes is refused and the route moves on"),
         own_key_fallback=(E, "the second call resolves the same endpoint again"),
         hub_step=(E, "a step to another provider for a pinned job is refused"),
@@ -255,13 +256,6 @@ TABLE: dict[Control, dict[Entry, Rule]] = {
 }
 
 
-# What the code does for a cell nobody has decided yet, where that is not to enforce it; the pair
-# test fails on every missing cell until it is decided.
-UNDECIDED: dict[tuple[Control, Entry], Cell] = {
-    (Control.CAPABILITY_PIN, Entry.SPONSORED): Cell.SKIP,
-}
-
-
 def rule(control: Control, entry: Entry) -> Rule | None:
     return TABLE.get(control, {}).get(entry)
 
@@ -270,8 +264,7 @@ def enforces(control: Control, entry: Entry) -> bool:
     """Whether a call through `entry` runs `control` itself. An unreachable or missing pair runs it
     too, so it is enforced until the table says otherwise."""
     found = rule(control, entry)
-    cell = found.cell if found is not None else UNDECIDED.get((control, entry), Cell.ENFORCE)
-    return cell in (Cell.ENFORCE, Cell.UNREACHABLE)
+    return found is None or found.cell in (Cell.ENFORCE, Cell.UNREACHABLE)
 
 
 def entry_of(call: CallInput) -> Entry:

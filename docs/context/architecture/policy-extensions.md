@@ -189,7 +189,7 @@ so pools that passed at startup cannot go stale before the next start.
 
 **The call path** (`application/call/sponsored.py`). A sponsored call is a `CallInput` with
 `sponsored` set to a `SponsoredCall`: the team facts the sponsor points need (owner email, whether the
-team has paid) and the caller's deny rules, read by `read_sponsored_call` and kept by the entry point
+team has paid), the caller's deny rules and the team's capability pins, read by `read_sponsored_call` and kept by the entry point
 that serves sponsored calls for up to a minute, so a cached caller reaches the upstream without a team
 read. `routers/call.run_sponsored_call` runs one. It goes through `execute_call` with these
 differences, and the paid path is untouched:
@@ -200,8 +200,10 @@ differences, and the paid path is untouched:
   public demo team (`sponsored_unsupported`, the reason from `call.sponsored.unsupported`, which the
   catalog shares). Every message tells the caller to call the endpoint without the variant to pay its
   normal price.
-- Resolution goes straight to the platform tier: no tool, secret or capability-pin read, no
-  anonymous offer, and no overflow aggregator. The capacity state and lock apply as on a paid call; an
+- Resolution goes straight to the platform tier: no tool or secret read, no anonymous offer, and no
+  overflow aggregator. The team's capability pins apply from the `SponsoredCall`, with the same 403
+  `capability_pinned`; when the pinned endpoint is itself sponsored, the refusal says to call it with
+  `:free`. The capacity state and lock apply as on a paid call; an
   endpoint with no platform key to serve it answers 503 `sponsored_unavailable`.
 - Authorization keeps the path check, the member's tool permissions and the deny rules from the
   `SponsoredCall`; it skips the member daily cap and `call_admission`.
@@ -246,8 +248,8 @@ call to it with the variant already stripped from the endpoint id ("Forwarding",
   within seconds, and the same bad key in a loop costs one read per 5 s. Misses for one credential
   share one read, and at most 4 reads run at once per process, so a flood of distinct bad keys holds
   at most 4 connections. Both stores are bounded, and refusals never push a caller out.
-- **What the minute costs.** A suspension, a revoked key, a new deny rule or a change to a member's
-  tool access reaches sponsored calls up to 60 s late, and `org_has_paid` lags a top-up as much.
+- **What the minute costs.** A suspension, a revoked key, a new deny rule or pin, or a change to a
+  member's tool access reaches sponsored calls up to 60 s late, and `org_has_paid` lags a top-up as much.
 - **No record.** No exit writes a call record. A refusal before the call (no forward, a bad key, an
   unknown route) still carries `X-Treg-Error` and an `sf1_` call id.
 - **Shared state.** Of the shared key-value store a sponsored call reads only the published route
