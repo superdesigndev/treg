@@ -136,8 +136,8 @@ _QUOTAS: dict[str, dict] = {
 _RATE_LIMITS: dict[str, dict] = {
     "orbisearch": {"limit": 15, "window_s": 1, "source": "policy"},
     "enrow": {"limit": 8, "window_s": 1, "source": "policy"},
-    # treg's partner key is limited to 1,500 verifications a minute (429 with Retry-After: 60 above that).
-    "filtrat": {"limit": 1500, "window_s": 60, "source": "docs"},
+    # treg's partner key is limited to 1,800 verifications a minute (429 with Retry-After: 60 above that).
+    "filtrat": {"limit": 1800, "window_s": 60, "source": "docs"},
     # treg's finder key (its own Filtrat account) is limited to 400 searches a minute.
     "filtrat-finder": {"limit": 400, "window_s": 60, "source": "docs"},
     # The published 60 requests/second is shared across enrichment and result polling. Leave
@@ -263,7 +263,8 @@ _RATE_LIMITS: dict[str, dict] = {
 _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
     "filtrat": ({"limit": 600, "window_s": 60, "source": "docs"},
                 {"limit": 900, "window_s": 60, "source": "docs"},
-                {"limit": 1200, "window_s": 60, "source": "docs"}),
+                {"limit": 1200, "window_s": 60, "source": "docs"},
+                {"limit": 1500, "window_s": 60, "source": "docs"}),
     "filtrat-finder": ({"limit": 110, "window_s": 60, "source": "docs"},
                        {"limit": 250, "window_s": 60, "source": "docs"}),
     "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},
