@@ -748,11 +748,14 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
   set. A run reads the replica when the read database URL is set and prints one JSON line of counts
   per step.
-- **`db long-queries`** prints one JSON line: `longest_s` (0 when none) and the client statements
-  running longer than `--min-seconds`. Run it every minute against the primary and alert on
-  `longest_s`: PostgreSQL logs a slow statement only when it ends, and one long read can use up the
-  disk's IOPS and stall every commit before then. It skips `verify_db()`, so it also runs mid-release.
-  Its role must see other roles' sessions (superuser or `pg_read_all_stats`), or it misses them.
+- **`db long-queries`** prints one JSON line: `longest_s` and the client statements running longer
+  than `--min-seconds`, and `oldest_xact_s` and the client transactions open longer than that,
+  idle ones included (each 0 when none). Run it every minute against the primary and alert on both:
+  PostgreSQL logs a slow statement only when it ends, and one long read can use up the disk's IOPS
+  and stall every commit before then; a transaction left open between short statements is never
+  logged, yet holds back vacuum on every table, the hottest included. It skips `verify_db()`, so it
+  also runs mid-release. Its role must see other roles' sessions (superuser or
+  `pg_read_all_stats`), or it misses them.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are
