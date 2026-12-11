@@ -3226,7 +3226,7 @@ adapters:
     in:  {email: queryParams.email}
     out: {full_name: data.person.name.fullName, first_name: data.person.name.givenName, last_name: data.person.name.familyName,
           title: data.person.employment.title, company: data.company.name, company_domain: data.company.domain,
-          location: data.person.location}
+          linkedin_url: "linkedin_url(data.person.linkedin.handle)", location: "coalesce(data.person.location, data.person.geo.country)"}
 
   fiber-ai.people.contacts.turbo:
     accepts: [[linkedin_url]]
