@@ -557,7 +557,7 @@ adapters:
          last_name: body.lastName, domain: body.companyDomain}
     const: {body.fields: [mobile]}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {phone: contact.mobilePhone}
+    out: {phone: contact.mobilePhone, line_type: "choose(contact.mobilePhone, 'mobile', null)"}
   surfe.people.phone.find:
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {}
