@@ -425,3 +425,10 @@ def test_classify_config_file_cli():
 def test_classify_device_cli_is_unsupported_even_if_installed():
     d = prov.classify_cli(_DEVICE_CLI, installed=True, secret_present=True, logged_in=True)
     assert d["status"] == "unsupported" and "device" in d["reason"]
+
+
+def test_seomatic_key_matches_seomatic(tmp_path):
+    env = _write_env(tmp_path, "SEOMATIC_API_KEY=sk_x\n")
+    d = _by_var(prov.scan_env(env))
+    assert d["SEOMATIC_API_KEY"].kind == "matched" and d["SEOMATIC_API_KEY"].provider == "SEOmatic"
+    assert d["SEOMATIC_API_KEY"].probe == "me"
