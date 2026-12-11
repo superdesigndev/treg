@@ -1,0 +1,1277 @@
+# SearchApi: one GET /search on https://www.searchapi.io/api/v1 for every engine, chosen by the
+# `engine` query parameter.
+provider: searchapi
+source:
+  docs: https://www.searchapi.io/docs/google
+  openapi: https://www.searchapi.io/openapi/google.yaml
+  curated: '2026-12-11'
+limits: An account can use up to 20% of its plan's monthly searches in any one hour
+pricing_url: https://www.searchapi.io/pricing
+defaults:
+  provenance:
+    source: docs
+    source_url: https://www.searchapi.io/pricing
+    checked: '2026-12-11'
+    confidence: documented
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  bill:
+    miss: charged
+  miss:
+    when:
+      path: response.error
+      op: present
+    means: the engine found nothing; `error` replaces the results and the search is billed
+endpoints:
+- id: searchapi.google.serp.organic
+  added: '2026-12-11'
+  capability: google.serp.organic
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google search
+  summary: Search Google and return the organic results, answer box and AI Overview
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google
+        note: the engine selector; send this exact value
+        example: google
+      q:
+        type: string
+        required: false
+        note: 'the search query, required unless kgmid is set; Google operators such as site: and inurl: work'
+        example: chatgpt
+      kgmid:
+        type: string
+        required: false
+        note: a Knowledge Graph entity id, instead of q
+      device:
+        type: string
+        required: false
+        default: desktop
+        enum:
+        - desktop
+        - mobile
+        - tablet
+        note: desktop by default
+      location:
+        type: string
+        required: false
+        note: city-level origin of the search, e.g. "Austin,Texas,United States"; the most popular match for the name is used
+      uule:
+        type: string
+        required: false
+        note: Google's encoded location, instead of `location`
+      latitude:
+        type: number
+        required: false
+        min: -90
+        max: 90
+        note: latitude of the search location, in decimal degrees (-90 to 90). Use with `longitude`. Cannot be combined with `location` or `uule`
+      longitude:
+        type: number
+        required: false
+        min: -180
+        max: 180
+        note: longitude of the search location, in decimal degrees (-180 to 180). Use with `latitude`. Cannot be combined with `location` or `uule`
+      gl:
+        type: string
+        required: false
+        note: two-letter country code of the search, e.g. us
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+      lr:
+        type: string
+        required: false
+        note: restricts results to languages, e.g. lang_en
+      cr:
+        type: string
+        required: false
+        note: restricts results to countries, e.g. countryUS
+      nfpr:
+        type: string
+        required: false
+        default: '0'
+        enum:
+        - '0'
+        - '1'
+        note: 1 excludes results from auto-corrected spellings
+      filter:
+        type: string
+        required: false
+        default: '1'
+        enum:
+        - '0'
+        - '1'
+        note: 0 turns off Google's duplicate-content and host-crowding filters
+      safe:
+        type: string
+        required: false
+        default: blur
+        enum:
+        - active
+        - blur
+        - 'off'
+        note: 'SafeSearch: active, blur (default) or off'
+      time_period:
+        type: string
+        required: false
+        enum:
+        - last_hour
+        - last_day
+        - last_week
+        - last_month
+        - last_year
+        note: restricts results by date
+      time_period_min:
+        type: string
+        required: false
+        note: the start of the time period. It could be used in combination with the time_period_max parameter
+      time_period_max:
+        type: string
+        required: false
+        note: the end of the time period. It could be used in combination with the time_period_min parameter
+      page:
+        type: integer
+        required: false
+        default: 1
+        min: 1
+        note: 1-based page of ten results; the only way to get more results
+      optimization_strategy:
+        type: string
+        required: false
+        default: performance
+        enum:
+        - performance
+        - ads
+        note: performance (default), or ads to catch more ads at the cost of slower answers
+      verbatim:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        note: true searches the exact words with no spelling, synonym or stemming changes, and ignores time filters
+    note: Answers arrive in `organic_results`.
+  test_request:
+    queryParams:
+      engine: google
+      q: chatgpt
+  docs_url: https://www.searchapi.io/docs/google
+- id: searchapi.google.serp.ai_mode
+  added: '2026-12-11'
+  capability: google.serp.ai_mode
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google AI Mode
+  summary: Ask Google AI Mode a question and return its answer as text and Markdown, with the sources it cites
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google_ai_mode
+        note: the engine selector; send this exact value
+        example: google_ai_mode
+      q:
+        type: string
+        required: false
+        note: the question, required unless url is set; at most 8,193 characters
+        example: Fiber example in programming
+      url:
+        type: string
+        required: false
+        note: an image URL to ask about, instead of q
+      location:
+        type: string
+        required: false
+        note: city-level origin of the search, e.g. "Austin,Texas,United States"; the most popular match for the name is used
+      uule:
+        type: string
+        required: false
+        note: Google's encoded location, instead of `location`
+      gl:
+        type: string
+        required: false
+        note: two-letter country code of the search, e.g. us
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+      conversation_token:
+        type: string
+        required: false
+        note: the `pagination.conversation_token` of a previous answer, to ask a follow-up
+    note: Answers arrive in `text_blocks`.
+  test_request:
+    queryParams:
+      engine: google_ai_mode
+      q: Fiber example in programming
+  docs_url: https://www.searchapi.io/docs/google-ai-mode-api
+  provenance:
+    source: docs
+    source_url: https://www.searchapi.io/pricing
+    checked: '2026-12-11'
+    confidence: documented
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: a failure is billed too when the image at `url` is unusable or a follow-up comes after the conversation ended
+- id: searchapi.google.serp.news
+  added: '2026-12-11'
+  capability: google.serp.news
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google News search
+  summary: Search Google News and return articles with title, source and date
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google_news
+        note: the engine selector; send this exact value
+        example: google_news
+      q:
+        type: string
+        required: true
+        note: the search query
+        example: Jeff Bezos news
+      device:
+        type: string
+        required: false
+        default: desktop
+        enum:
+        - desktop
+        - mobile
+        - tablet
+        note: desktop by default
+      location:
+        type: string
+        required: false
+        note: city-level origin of the search, e.g. "Austin,Texas,United States"; the most popular match for the name is used
+        example: New York,United States
+      uule:
+        type: string
+        required: false
+        note: Google's encoded location, instead of `location`
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+      gl:
+        type: string
+        required: false
+        default: us
+        note: two-letter country code of the search, e.g. us
+      lr:
+        type: string
+        required: false
+        note: restricts results to languages, e.g. lang_en
+      cr:
+        type: string
+        required: false
+        note: restricts results to countries, e.g. countryUS
+      nfpr:
+        type: string
+        required: false
+        enum:
+        - '0'
+        - '1'
+        note: 1 excludes results from auto-corrected spellings
+      filter:
+        type: string
+        required: false
+        enum:
+        - '0'
+        - '1'
+        note: 0 turns off Google's duplicate-content and host-crowding filters
+      page:
+        type: integer
+        required: false
+        min: 1
+        note: 1-based page of results
+      time_period:
+        type: string
+        required: false
+        enum:
+        - last_hour
+        - last_day
+        - last_week
+        - last_month
+        - last_year
+        note: restricts results by date
+      time_period_min:
+        type: string
+        required: false
+        note: 'start date for custom time range. Format: MM/DD/YYYY'
+      time_period_max:
+        type: string
+        required: false
+        note: 'end date for custom time range. Format: MM/DD/YYYY'
+      sort_by:
+        type: string
+        required: false
+        enum:
+        - most_recent
+        note: sort order for results
+    note: Answers arrive in `organic_results`.
+  test_request:
+    queryParams:
+      engine: google_news
+      q: Jeff Bezos news
+      location: New York,United States
+  docs_url: https://www.searchapi.io/docs/google-news
+- id: searchapi.google.serp.maps
+  added: '2026-12-11'
+  capability: google.serp.maps
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google Maps search
+  summary: Search Google Maps and return places with address, rating and opening hours
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google_maps
+        note: the engine selector; send this exact value
+        example: google_maps
+      q:
+        type: string
+        required: true
+        note: what to find, e.g. pizza or a business name
+        example: Restaurants
+      ll:
+        type: string
+        required: false
+        note: GPS centre as @latitude,longitude,zoom (e.g. @40.7009973,-73.994778,12z) or @latitude,longitude,metres
+        example: '@40.7009973,-73.994778,12z'
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+      gl:
+        type: string
+        required: false
+        note: two-letter country code of the search, e.g. us
+      page:
+        type: integer
+        required: false
+        default: 1
+        min: 1
+        note: 1-based page of results
+    note: Answers arrive in `local_results`.
+  test_request:
+    queryParams:
+      engine: google_maps
+      q: Restaurants
+      ll: '@40.7009973,-73.994778,12z'
+  docs_url: https://www.searchapi.io/docs/google-maps
+  miss:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.local_results
+        op: absent
+    means: 'Google Maps found nothing: the answer has `error` or no `local_results`; the search is billed'
+- id: searchapi.google.maps.reviews
+  added: '2026-12-11'
+  capability: google.maps.reviews
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google Maps reviews
+  summary: List a Google Maps place's reviews with rating, text and date
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google_maps_reviews
+        note: the engine selector; send this exact value
+        example: google_maps_reviews
+      place_id:
+        type: string
+        required: false
+        note: Google place id; send place_id or data_id
+      data_id:
+        type: string
+        required: false
+        note: Google Maps data id, as returned by the Google Maps tool; send place_id or data_id
+        example: 0x89c25a21fb011c85:0x33df10e49762f8e4
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+      gl:
+        type: string
+        required: false
+        note: two-letter country code of the search, e.g. us
+      topic_id:
+        type: string
+        required: false
+        note: a topic id from the answer's `topics`, to filter reviews
+      sort_by:
+        type: string
+        required: false
+        enum:
+        - most_relevant
+        - newest
+        - highest_rating
+        - lowest_rating
+        note: sort reviews by specified criteria
+      num:
+        type: integer
+        required: false
+        default: 10
+        min: 1
+        max: 20
+        note: number of reviews to return per page
+      next_page_token:
+        type: string
+        required: false
+        note: the `pagination.next_page_token` of the previous answer, to get the next page
+    note: Answers arrive in `reviews`.
+  test_request:
+    queryParams:
+      engine: google_maps_reviews
+      data_id: 0x89c25a21fb011c85:0x33df10e49762f8e4
+  docs_url: https://www.searchapi.io/docs/google-maps-reviews
+- id: searchapi.google.serp.local
+  added: '2026-12-11'
+  capability: google.serp.local
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google local results
+  summary: Search Google's local results and return businesses with rating, address and phone
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google_local
+        note: the engine selector; send this exact value
+        example: google_local
+      q:
+        type: string
+        required: true
+        note: business type or name, optionally with a place, e.g. coffee shops in Austin
+        example: coffee shops
+      device:
+        type: string
+        required: false
+        default: desktop
+        note: desktop by default
+      location:
+        type: string
+        required: false
+        note: city-level origin of the search, e.g. "Austin,Texas,United States"; the most popular match for the name is used
+      uule:
+        type: string
+        required: false
+        note: Google's encoded location, instead of `location`
+      latitude:
+        type: string
+        required: false
+        note: latitude of the search location, in decimal degrees (-90 to 90). Use with longitude. Cannot be combined with location or uule
+      longitude:
+        type: string
+        required: false
+        note: longitude of the search location, in decimal degrees (-180 to 180). Use with latitude. Cannot be combined with location or uule
+      gl:
+        type: string
+        required: false
+        note: two-letter country code of the search, e.g. us
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+      page:
+        type: integer
+        required: false
+        default: 1
+        note: 1-based page of results
+      link:
+        type: string
+        required: false
+        note: 'phased out. A Google redirect link now comes with a link_token: send it to the Google Resolve API to get the destination URL'
+      zero_retention:
+        type: string
+        required: false
+        note: true turns off logging and storage of the request and its answer on SearchApi's side
+    note: Answers arrive in `local_results`.
+  test_request:
+    queryParams:
+      engine: google_local
+      q: coffee shops
+  docs_url: https://www.searchapi.io/docs/google-local-api
+- id: searchapi.google.serp.shopping
+  added: '2026-12-11'
+  capability: google.serp.shopping
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google Shopping search
+  summary: Search Google Shopping and return products with price, seller and rating
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google_shopping
+        note: the engine selector; send this exact value
+        example: google_shopping
+      q:
+        type: string
+        required: true
+        note: the product search query
+        example: PS5
+      location:
+        type: string
+        required: false
+        note: city-level origin of the search, e.g. "Austin,Texas,United States"; the most popular match for the name is used
+        example: California,United States
+      uule:
+        type: string
+        required: false
+        note: Google's encoded location, instead of `location`
+      gl:
+        type: string
+        required: false
+        default: us
+        note: two-letter country code of the search, e.g. us
+        example: us
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+        example: en
+      page:
+        type: integer
+        required: false
+        default: 1
+        min: 1
+        note: 1-based page of results
+      num:
+        type: integer
+        required: false
+        default: 60
+        min: 1
+        max: 100
+        note: products per page
+      tbs:
+        type: string
+        required: false
+        note: advanced filter parameter
+      sort_by:
+        type: string
+        required: false
+        enum:
+        - relevance
+        - review_score
+        - price_low_to_high
+        - price_high_to_low
+        note: sort results by specific criteria
+      price_min:
+        type: string
+        required: false
+        note: minimum price for products
+      price_max:
+        type: string
+        required: false
+        note: maximum price for products
+      condition:
+        type: string
+        required: false
+        enum:
+        - new
+        - used
+        note: filter by product condition
+      shoprs:
+        type: string
+        required: false
+        note: encoded filter values for strict filtering
+      include_favicon:
+        type: boolean
+        required: false
+        note: include seller favicon URLs in results
+      include_base_images:
+        type: boolean
+        required: false
+        note: include base64 image URLs in results
+    note: Answers arrive in `shopping_results`.
+  test_request:
+    queryParams:
+      engine: google_shopping
+      q: PS5
+      gl: us
+      hl: en
+      location: California,United States
+  docs_url: https://www.searchapi.io/docs/google-shopping
+- id: searchapi.google.serp.scholar
+  added: '2026-12-11'
+  capability: google.serp.scholar
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google Scholar search
+  summary: Search Google Scholar and return publications with authors, citation count and links
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google_scholar
+        note: the engine selector; send this exact value
+        example: google_scholar
+      q:
+        type: string
+        required: false
+        note: the search query, required unless cites or cluster is set
+        example: Langchain
+      cites:
+        type: string
+        required: false
+        note: an article id, to list the documents citing it
+      cluster:
+        type: string
+        required: false
+        note: an article id, to list its versions
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+      lr:
+        type: string
+        required: false
+        note: restricts results to languages, e.g. lang_en
+      filter:
+        type: integer
+        required: false
+        default: 1
+        enum:
+        - 0
+        - 1
+        note: 0 turns off Google's duplicate-content and host-crowding filters
+      as_ylo:
+        type: integer
+        required: false
+        min: 1900
+        note: start year filter (YYYY format)
+      as_yhi:
+        type: integer
+        required: false
+        min: 1900
+        note: end year filter (YYYY format)
+      scisbd:
+        type: integer
+        required: false
+        default: 0
+        enum:
+        - 0
+        - 1
+        - 2
+        note: sort and filter mode
+      as_vis:
+        type: integer
+        required: false
+        default: 0
+        enum:
+        - 0
+        - 1
+        note: citations filter
+      as_rr:
+        type: integer
+        required: false
+        default: 0
+        enum:
+        - 0
+        - 1
+        note: review articles filter
+      as_sdt:
+        type: string
+        required: false
+        default: '0'
+        note: patent and US court filter
+      source:
+        type: string
+        required: false
+        note: filter results by source
+      num:
+        type: integer
+        required: false
+        default: 10
+        min: 1
+        max: 20
+        note: results per page
+      page:
+        type: integer
+        required: false
+        default: 1
+        min: 1
+        note: 1-based page of results
+    note: Answers arrive in `organic_results`.
+  test_request:
+    queryParams:
+      engine: google_scholar
+      q: Langchain
+  docs_url: https://www.searchapi.io/docs/google-scholar
+- id: searchapi.google.keywords.trends
+  added: '2026-12-11'
+  capability: google.keywords.trends
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google Trends
+  summary: Get Google Trends interest over time, interest by region and related queries for keywords
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google_trends
+        note: the engine selector; send this exact value
+        example: google_trends
+      q:
+        type: string
+        required: false
+        note: up to five comma-separated keywords, 100 characters each; required for TIMESERIES and GEO_MAP
+        example: Java,Python,Ruby,Assembly,JavaScript
+      data_type:
+        type: string
+        required: true
+        default: TIMESERIES
+        enum:
+        - TIMESERIES
+        - GEO_MAP
+        - RELATED_TOPICS
+        - RELATED_QUERIES
+        note: which data to return
+        example: TIMESERIES
+      geo:
+        type: string
+        required: false
+        note: country or region code; worldwide when absent
+      tz:
+        type: integer
+        required: false
+        default: 420
+        min: -1439
+        max: 1439
+        note: timezone offset in minutes from UTC
+      time:
+        type: string
+        required: false
+        default: today 12-m
+        note: time range, e.g. today 12-m or now 7-d, or two YYYY-MM-DD dates separated by a space
+      cat:
+        type: string
+        required: false
+        default: '0'
+        note: category to filter results
+      region:
+        type: string
+        required: false
+        enum:
+        - COUNTRY
+        - REGION
+        - DMA
+        - CITY
+        note: resolution level for geographic data (defaults to CITY when geo is specified, otherwise COUNTRY)
+      gprop:
+        type: string
+        required: false
+        note: google property to search within
+    note: Answers arrive in `interest_over_time`.
+  test_request:
+    queryParams:
+      engine: google_trends
+      q: Java,Python,Ruby,Assembly,JavaScript
+      data_type: TIMESERIES
+  docs_url: https://www.searchapi.io/docs/google-trends
+- id: searchapi.google.ads.transparency
+  added: '2026-12-11'
+  capability: google.ads.transparency
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Google Ads Transparency
+  summary: List the ads an advertiser runs on Google, from the Ads Transparency Center
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - google_ads_transparency_center
+        note: the engine selector; send this exact value
+        example: google_ads_transparency_center
+      advertiser_id:
+        type: string
+        required: false
+        note: AR followed by 20 digits, or several comma-separated; send domain or advertiser_id
+      domain:
+        type: string
+        required: false
+        note: the advertiser's domain, e.g. tesla.com; send domain or advertiser_id
+        example: tesla.com
+      region:
+        type: string
+        required: false
+        default: ANYWHERE
+        note: two-letter country code or region code; ANYWHERE by default
+      platform:
+        type: string
+        required: false
+        enum:
+        - google_play
+        - google_maps
+        - google_search
+        - google_shopping
+        - youtube
+        note: platform to filter ads by
+      time_period:
+        type: string
+        required: false
+        note: a preset or a YYYY-MM-DD..YYYY-MM-DD range
+        example: last_30_days
+      ad_format:
+        type: string
+        required: false
+        enum:
+        - text
+        - image
+        - video
+        note: format of ads to filter by
+      num:
+        type: integer
+        required: false
+        default: 40
+        min: 1
+        max: 100
+        note: ads per page
+      next_page_token:
+        type: string
+        required: false
+        note: the `pagination.next_page_token` of the previous answer, to get the next page
+    note: Answers arrive in `ad_creatives`.
+  test_request:
+    queryParams:
+      engine: google_ads_transparency_center
+      domain: tesla.com
+      time_period: last_30_days
+  docs_url: https://www.searchapi.io/docs/google-ads-transparency-center-api
+- id: searchapi.bing.serp.organic
+  added: '2026-12-11'
+  capability: bing.serp.organic
+  platform: bing
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Bing search
+  summary: Search Bing and return the organic results, ads and related searches
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - bing
+        note: the engine selector; send this exact value
+        example: bing
+      q:
+        type: string
+        required: true
+        note: the search query
+        example: Restaurants near me
+      device:
+        type: string
+        required: false
+        default: desktop
+        enum:
+        - mobile
+        - desktop
+        note: desktop by default
+      location:
+        type: string
+        required: false
+        note: city-level origin of the search, e.g. "Austin,Texas,United States"; the most popular match for the name is used
+        example: 10003,New York,United States
+      lat:
+        type: number
+        required: false
+        note: latitude for location-based results
+      lon:
+        type: number
+        required: false
+        note: longitude for location-based results
+      market_code:
+        type: string
+        required: false
+        note: 'market code for localized results. Format: language-country (e.g., en-US)'
+      country_code:
+        type: string
+        required: false
+        default: US
+        note: ISO 3166-1 alpha-2 country code
+      language:
+        type: string
+        required: false
+        default: en
+        note: language code for search results
+      safe_search:
+        type: string
+        required: false
+        enum:
+        - 'off'
+        - moderate
+        - strict
+        note: safe search filter level
+      time_period:
+        type: string
+        required: false
+        enum:
+        - last_day
+        - last_week
+        - last_month
+        - last_year
+        note: restricts results by date
+      time_period_min:
+        type: string
+        required: false
+        note: start of a custom time period, in MM/DD/YYYY or YYYY-MM-DD format. Cannot be combined with filters
+      time_period_max:
+        type: string
+        required: false
+        note: end of a custom time period, in MM/DD/YYYY or YYYY-MM-DD format. Cannot be combined with filters
+      filters:
+        type: string
+        required: false
+        note: additional search filters. Cannot be combined with the time_period parameters
+      page:
+        type: integer
+        required: false
+        note: 1-based page of results
+      next_page_token:
+        type: string
+        required: false
+        note: the `pagination.next_page_token` of the previous answer, to get the next page
+      num:
+        type: integer
+        required: false
+        note: results per page
+    note: Answers arrive in `organic_results`.
+  test_request:
+    queryParams:
+      engine: bing
+      q: Restaurants near me
+      location: 10003,New York,United States
+  docs_url: https://www.searchapi.io/docs/bing
+- id: searchapi.youtube.search.videos
+  added: '2026-12-11'
+  capability: youtube.search.videos
+  platform: youtube
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: YouTube search
+  summary: Search YouTube and return videos with channel, views and publish date
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - youtube
+        note: the engine selector; send this exact value
+        example: youtube
+      q:
+        type: string
+        required: true
+        note: the search query
+        example: Fortnite
+      sp:
+        type: string
+        required: false
+        note: YouTube's filter and paging token, as returned in the previous answer's `pagination`
+      gl:
+        type: string
+        required: false
+        default: US
+        note: two-letter country code of the search, e.g. us
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+    note: Answers arrive in `videos`.
+  test_request:
+    queryParams:
+      engine: youtube
+      q: Fortnite
+  docs_url: https://www.searchapi.io/docs/youtube
+- id: searchapi.youtube.video.detail
+  added: '2026-12-11'
+  capability: youtube.video.detail
+  platform: youtube
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: YouTube video details
+  summary: Get a YouTube video's title, description, views and likes
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - youtube_video
+        note: the engine selector; send this exact value
+        example: youtube_video
+      video_id:
+        type: string
+        required: true
+        note: the YouTube video id, e.g. dQw4w9WgXcQ
+        example: RcYjXbSJBN8
+      gl:
+        type: string
+        required: false
+        default: US
+        note: two-letter country code of the search, e.g. us
+      hl:
+        type: string
+        required: false
+        default: en
+        note: interface language code, e.g. en
+    note: Answers arrive in `video`.
+  test_request:
+    queryParams:
+      engine: youtube_video
+      video_id: RcYjXbSJBN8
+  docs_url: https://www.searchapi.io/docs/youtube-video
+- id: searchapi.youtube.video.captions
+  added: '2026-12-11'
+  capability: youtube.video.captions
+  platform: youtube
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: YouTube transcript
+  summary: Get a YouTube video's transcript as timed text segments
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - youtube_transcripts
+        note: the engine selector; send this exact value
+        example: youtube_transcripts
+      video_id:
+        type: string
+        required: true
+        note: a YouTube video id or any watch, shorts, embed, live or share URL
+        example: 0e3GPea1Tyg
+      lang:
+        type: string
+        required: false
+        default: en
+        note: transcript language code; en by default
+      transcript_type:
+        type: string
+        required: false
+        enum:
+        - auto
+        - manual
+        note: type of transcript to retrieve
+    note: Answers arrive in `transcripts`.
+  test_request:
+    queryParams:
+      engine: youtube_transcripts
+      video_id: 0e3GPea1Tyg
+  docs_url: https://www.searchapi.io/docs/youtube-transcripts
+- id: searchapi.amazon.search.products
+  added: '2026-12-11'
+  capability: amazon.search.products
+  platform: amazon
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Amazon search
+  summary: Search Amazon and return products with ASIN, price and rating
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - amazon_search
+        note: the engine selector; send this exact value
+        example: amazon_search
+      q:
+        type: string
+        required: true
+        note: the product search query
+        example: Macbook Pro
+      rh:
+        type: string
+        required: false
+        note: Amazon's own refinement filter, e.g. a brand or rating filter from the answer's `filters`
+      category_id:
+        type: string
+        required: false
+        note: an Amazon browse node ID that limits results to a specific category. Use the Amazon Categories API to discover valid category IDs
+      sort_by:
+        type: string
+        required: false
+        default: featured
+        enum:
+        - featured
+        - price_low_to_high
+        - price_high_to_low
+        - average_review
+        - newest_arrivals
+        - bestsellers
+        note: sort order for search results
+      amazon_domain:
+        type: string
+        required: false
+        default: amazon.com
+        note: Amazon site to search; amazon.com by default
+      language:
+        type: string
+        required: false
+        note: language for search results
+      currency:
+        type: string
+        required: false
+        note: ISO 4217 code of the currency Amazon displays prices in. Supported on amazon.com (only with a delivery_country other than us and br), amazon.ae, amazon.co.jp,…
+      price_min:
+        type: number
+        required: false
+        min: 0
+        note: minimum price filter, in the marketplace's own currency even when `currency` is set
+      price_max:
+        type: number
+        required: false
+        min: 0
+        note: maximum price filter, in the marketplace's own currency even when `currency` is set
+      page:
+        type: integer
+        required: false
+        default: 1
+        min: 1
+        note: 1-based page of results
+      delivery_country:
+        type: string
+        required: false
+        note: country for delivery calculations
+      postal_code:
+        type: string
+        required: false
+        note: postal/ZIP code for the delivery address, used by postal-code marketplaces (e.g. 10001 for US, SW1A 0AA for UK, 10115 for DE). Max 20 characters
+      delivery_city:
+        type: string
+        required: false
+        note: city for the delivery address in snake_case (e.g. riyadh, abu_dhabi, cairo), used only by city-based marketplaces (Saudi Arabia, UAE, Egypt)
+      delivery_area:
+        type: string
+        required: false
+        note: area/district within the city for city-based marketplaces that support it (e.g. business_bay on amazon.ae). Max 100 characters
+    note: Answers arrive in `organic_results`.
+  test_request:
+    queryParams:
+      engine: amazon_search
+      q: Macbook Pro
+  docs_url: https://www.searchapi.io/docs/amazon-search
+- id: searchapi.instagram.user.profile
+  added: '2026-12-11'
+  capability: instagram.user.profile
+  platform: instagram
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Instagram profile
+  summary: Get a public Instagram profile's bio, follower count and recent posts
+  input:
+    queryParams:
+      engine:
+        type: string
+        required: true
+        enum:
+        - instagram_profile
+        note: the engine selector; send this exact value
+        example: instagram_profile
+      username:
+        type: string
+        required: true
+        note: the Instagram username, without @
+        example: cristiano
+      zero_retention:
+        type: string
+        required: false
+        note: true turns off logging and storage of the request and its answer on SearchApi's side
+    note: Answers arrive in `profile`.
+  test_request:
+    queryParams:
+      engine: instagram_profile
+      username: cristiano
+  docs_url: https://www.searchapi.io/docs/instagram-profile-api
