@@ -110,6 +110,12 @@ providers doing that job.
    tool that takes or returns a person's email, phone, LinkedIn or profile. Set `false` explicitly
    when a tool looks like a people tool but is not (a company page, an ad account). The validator
    names the rows that must decide; the rule is in `docs/context/architecture/catalog-schema.md`.
+   The validator reads only input names, so also label a tool whose answer lists people (a
+   company's staff, a post's commenters, reviews with reviewer names) even when its inputs do not.
+   Add `linkedin: true` to any parameter that can take a LinkedIn profile as a bare handle or slug
+   when the row's platform is not `linkedin` (a generic `handle`, `username` or `profile`, or a
+   `platform` switch that includes LinkedIn): the opt-out check reads a bare value as LinkedIn
+   only on LinkedIn tools or on a parameter marked so.
 
 ### 4. Registry entry and logo
 
