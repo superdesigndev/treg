@@ -51,13 +51,23 @@ WRAPPED_DB_SLOTS = 2
 WRAPPED_DB_WAIT_S = 0.5
 WRAPPED_DB_STATEMENT_TIMEOUT_MS = 4000
 WRAPPED_DB_DEADLINE_S = 5.0
+PUBLIC_READ_DB_SLOTS = 4
+PUBLIC_READ_DB_WAIT_S = 0.5
+PUBLIC_READ_DB_DEADLINE_S = 3.5
 WALL_DB_STATEMENT_TIMEOUT_MS = 3000
 _PG_QUERY_CANCELED = "57014"
+
+SHARE_LRU_MAX_ENTRIES = 256
+SHARE_CACHE_TTL_S = 60
 
 OG_RENDER_SLOTS = 3
 OG_RENDER_WAIT_S = 1.5
 OG_LRU_MAX_ENTRIES = 128
 OG_LRU_MAX_BYTES = 16 * 1024 * 1024  # 16 MiB bounded byte cache
+
+PAGE_SHARE_RATE_IP_LIMIT = 60
+PAGE_SHARE_RATE_GLOBAL_LIMIT = 600
+PAGE_SHARE_RATE_WINDOW_S = 60
 
 OG_RATE_IP_LIMIT = 60
 OG_RATE_GLOBAL_LIMIT = 600
@@ -196,11 +206,17 @@ class WrappedBusyError(RuntimeError):
         self.retry_after_s = retry_after_s
 
 
+class _SingleflightLeaderCancelled(Exception):
+    """Internal signal delivered to coalesced waiters when the singleflight leader is cancelled."""
+
+
 # ---------- Process-local bounded caches, semaphores, and singleflight state ----------
 
 _report_lru: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 _report_inflight: dict[tuple[int, str], asyncio.Future[dict[str, Any]]] = {}
 _db_gate: tuple[object, asyncio.Semaphore] | None = None
+_public_read_gate: tuple[object, asyncio.Semaphore] | None = None
+_share_lru: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 
 _og_lru: OrderedDict[str, tuple[str, bytes]] = OrderedDict()
 _og_lru_bytes: int = 0
@@ -212,10 +228,12 @@ _wall_cache: tuple[float, list[dict[str, Any]]] | None = None
 
 def reset_caches() -> None:
     """Clear all process-local wrapped caches, singleflight maps, and gates (used between tests)."""
-    global _db_gate, _og_gate, _og_lru_bytes, _wall_cache
+    global _db_gate, _public_read_gate, _og_gate, _og_lru_bytes, _wall_cache
     _report_lru.clear()
     _report_inflight.clear()
     _db_gate = None
+    _public_read_gate = None
+    _share_lru.clear()
     _og_lru.clear()
     _og_lru_bytes = 0
     _og_inflight.clear()
@@ -231,12 +249,39 @@ def _db_semaphore() -> asyncio.Semaphore:
     return _db_gate[1]
 
 
+def _public_read_semaphore() -> asyncio.Semaphore:
+    global _public_read_gate
+    loop = asyncio.get_running_loop()
+    if _public_read_gate is None or _public_read_gate[0] is not loop:
+        _public_read_gate = (loop, asyncio.Semaphore(PUBLIC_READ_DB_SLOTS))
+    return _public_read_gate[1]
+
+
 def _og_semaphore() -> asyncio.Semaphore:
     global _og_gate
     loop = asyncio.get_running_loop()
     if _og_gate is None or _og_gate[0] is not loop:
         _og_gate = (loop, asyncio.Semaphore(OG_RENDER_SLOTS))
     return _og_gate[1]
+
+
+def _share_lru_get(token: str) -> dict[str, Any] | None:
+    entry = _share_lru.get(token)
+    if entry is None:
+        return None
+    expires_at, snap = entry
+    if expires_at <= time.monotonic():
+        _share_lru.pop(token, None)
+        return None
+    _share_lru.move_to_end(token)
+    return copy.deepcopy(snap)
+
+
+def _share_lru_put(token: str, snap: dict[str, Any], ttl_s: float = SHARE_CACHE_TTL_S) -> None:
+    _share_lru[token] = (time.monotonic() + ttl_s, copy.deepcopy(snap))
+    _share_lru.move_to_end(token)
+    while len(_share_lru) > SHARE_LRU_MAX_ENTRIES:
+        _share_lru.popitem(last=False)
 
 
 def _lru_get_report(key: str) -> dict[str, Any] | None:
@@ -285,13 +330,15 @@ def _og_cache_put(token: str, etag: str, data: bytes) -> None:
 
 
 def invalidate_share_cache(token: str | None = None) -> None:
-    """Drop cached OG PNG bytes for a token (or all) and invalidate the short wall response cache."""
+    """Drop cached share snapshots, OG PNG bytes for a token (or all), and the short wall cache."""
     global _og_lru_bytes, _wall_cache
     _wall_cache = None
     if token is None:
+        _share_lru.clear()
         _og_lru.clear()
         _og_lru_bytes = 0
         return
+    _share_lru.pop(token, None)
     old = _og_lru.pop(token, None)
     if old is not None:
         _og_lru_bytes = max(0, _og_lru_bytes - len(old[1]))
@@ -986,7 +1033,7 @@ def _assemble_wrapped_payload(
 
     provider_sorted = sorted(
         ((p, vals[0], vals[1], bool(vals[2])) for p, vals in prov_agg.items()),
-        key=lambda row: (-row[1], -row[2], row[0]),
+        key=lambda row: (-row[1], row[0]),
     )
     distinct_providers = len(provider_sorted)
     total_provider_calls = sum(c for _, c, _, _ in provider_sorted)
@@ -1010,7 +1057,7 @@ def _assemble_wrapped_payload(
     )
 
     distinct_endpoints = len(ep_agg)
-    ep_sorted = sorted(ep_agg.values(), key=lambda r: (-r["calls"], -r["spend_micro"], r["endpoint_id"]))
+    ep_sorted = sorted(ep_agg.values(), key=lambda r: (-r["calls"], r["endpoint_id"]))
     top_endpoints = [
         {
             "endpoint_id": r["endpoint_id"],
@@ -1469,44 +1516,68 @@ async def get_org_wrapped(
 
     loop = asyncio.get_running_loop()
     sf_key = (id(loop), ck)
-    existing = _report_inflight.get(sf_key)
-    if existing is not None and use_cache:
-        res = await asyncio.shield(existing)
-        return copy.deepcopy(res)
 
-    fut: asyncio.Future[dict[str, Any]] | None = None
-    if use_cache:
-        fut = loop.create_future()
-        _report_inflight[sf_key] = fut
-
-    try:
-        payload = await _compute_org_wrapped_guarded(
-            db,
-            org.id,
-            org_name=org.name,
-            org_slug=org.slug,
-            scope=scope,
-            user_email=user_email,
-        )
-        if use_cache:
-            _lru_put_report(ck, payload)
+    for attempt in range(2):
+        if attempt > 0 and use_cache:
+            hit = _lru_get_report(ck)
+            if hit is not None:
+                hit["identity"]["org_name"] = org.name
+                hit["identity"]["org_slug"] = org.slug
+                return hit
+        existing = _report_inflight.get(sf_key)
+        if existing is not None and use_cache:
             try:
-                encoded = json.dumps(payload, separators=(",", ":"))
-                await kv.store().set_text(kv_key, encoded, CACHE_TTL_S)
-            except Exception:  # noqa: BLE001 - best-effort L2 cache write
-                pass
-        if fut is not None and not fut.done():
-            fut.set_result(payload)
-        return copy.deepcopy(payload)
-    except BaseException as exc:
-        if fut is not None and not fut.done():
-            fut.set_exception(exc)
-            # Mark exception retrieved if no followers awaited it.
-            fut.exception()
-        raise
-    finally:
-        if fut is not None and _report_inflight.get(sf_key) is fut:
-            _report_inflight.pop(sf_key, None)
+                res = await asyncio.shield(existing)
+                out = copy.deepcopy(res)
+                out["identity"]["org_name"] = org.name
+                out["identity"]["org_slug"] = org.slug
+                return out
+            except _SingleflightLeaderCancelled:
+                if attempt == 0:
+                    continue
+                raise WrappedBusyError("busy", retry_after_s=2) from None
+
+        fut: asyncio.Future[dict[str, Any]] | None = None
+        if use_cache:
+            fut = loop.create_future()
+            _report_inflight[sf_key] = fut
+
+        try:
+            payload = await _compute_org_wrapped_guarded(
+                db,
+                org.id,
+                org_name=org.name,
+                org_slug=org.slug,
+                scope=scope,
+                user_email=user_email,
+            )
+            if use_cache:
+                _lru_put_report(ck, payload)
+                try:
+                    encoded = json.dumps(payload, separators=(",", ":"))
+                    await kv.store().set_text(kv_key, encoded, CACHE_TTL_S)
+                except Exception:  # noqa: BLE001 - best-effort L2 cache write
+                    pass
+            if fut is not None and not fut.done():
+                fut.set_result(payload)
+            return copy.deepcopy(payload)
+        except asyncio.CancelledError:
+            if fut is not None and _report_inflight.get(sf_key) is fut:
+                _report_inflight.pop(sf_key, None)
+            if fut is not None and not fut.done():
+                fut.set_exception(_SingleflightLeaderCancelled())
+                fut.exception()
+            raise
+        except Exception as exc:
+            if fut is not None and not fut.done():
+                fut.set_exception(exc)
+                fut.exception()
+            raise
+        finally:
+            if fut is not None and _report_inflight.get(sf_key) is fut:
+                _report_inflight.pop(sf_key, None)
+
+    raise WrappedBusyError("busy", retry_after_s=2)
 
 
 def _sanitize_display_name(raw: str) -> str:
@@ -1840,7 +1911,12 @@ def sanitize_public_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
 
     # Sanitize savings itemized list against private providers and spend-inference leaks.
     savings = dict(out.get("savings") or {})
-    if isinstance(savings.get("itemized"), list):
+    if hide_spend:
+        # Remove all itemized provider slugs and plan flags so subscriptions_avoided_usd_month
+        # cannot be reconstructed by joining against public provider_plans.json.
+        savings["itemized"] = []
+        savings = _strip_spend_keys(savings)
+    elif isinstance(savings.get("itemized"), list):
         clean_items: list[dict[str, Any]] = []
         for row in savings["itemized"]:
             if not isinstance(row, dict):
@@ -1850,19 +1926,8 @@ def sanitize_public_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
                 continue
             item = dict(row)
             item["display_name"] = _clean_single_line(item.get("display_name") or prov, 40)
-            if hide_spend:
-                item["has_monthly_plan"] = (
-                    bool(item.get("has_monthly_plan")) or item.get("entry_plan_usd_month") is not None
-                )
-                item.pop("billing_note", None)
-                item = _strip_spend_keys(item)
             clean_items.append(item)
-        if hide_spend:
-            # Sort strictly by call volume (never by entry_plan_usd_month) to avoid leaking plan tiers.
-            clean_items.sort(key=lambda r: (-int(r.get("calls") or 0), str(r.get("provider") or "")))
         savings["itemized"] = clean_items
-    if hide_spend:
-        savings = _strip_spend_keys(savings)
     out["savings"] = savings
 
     if hide_spend:
@@ -2078,22 +2143,44 @@ async def get_share(db: AsyncSession, token: str) -> dict[str, Any] | None:
 
 
 async def get_share_readonly(token: str) -> dict[str, Any] | None:
-    """Validate token format first, then fetch a share snapshot on a short-lived read-only session
-    with statement timeout, releasing the DB connection immediately."""
+    """Validate token format first, serve from bounded L1 TTL cache when warm, otherwise fetch on
+    a semaphore-gated, read-only session with statement timeout and release the DB connection."""
     if not TOKEN_RE.fullmatch(token or "") or token in _RESERVED_SHARE_KEYS:
         return None
-    async with read_session_maker() as db:
-        try:
-            if db.get_bind().dialect.name == "postgresql":
-                await db.execute(text("SET LOCAL transaction_read_only = on"))
-                await db.execute(text(f"SET LOCAL statement_timeout = {int(WALL_DB_STATEMENT_TIMEOUT_MS)}"))
-            return await get_share(db, token)
-        except DBAPIError as exc:
-            if _is_pg_timeout(exc):
+    cached = _share_lru_get(token)
+    if cached is not None:
+        return cached
+
+    sem = _public_read_semaphore()
+    try:
+        async with asyncio.timeout(PUBLIC_READ_DB_WAIT_S):
+            await sem.acquire()
+    except TimeoutError as exc:
+        raise WrappedBusyError("busy", retry_after_s=2) from exc
+
+    try:
+        async with read_session_maker() as db:
+            try:
+                async with asyncio.timeout(PUBLIC_READ_DB_DEADLINE_S):
+                    if db.get_bind().dialect.name == "postgresql":
+                        await db.execute(text("SET LOCAL transaction_read_only = on"))
+                        await db.execute(text(f"SET LOCAL statement_timeout = '{int(WALL_DB_STATEMENT_TIMEOUT_MS)}ms'"))
+                    found = await get_share(db, token)
+            except TimeoutError as exc:
                 raise WrappedBusyError("timeout", retry_after_s=2) from exc
-            raise
-        finally:
-            await db.rollback()
+            except DBAPIError as exc:
+                if _is_pg_timeout(exc):
+                    raise WrappedBusyError("timeout", retry_after_s=2) from exc
+                raise
+            finally:
+                await db.rollback()
+    finally:
+        sem.release()
+
+    if found is not None:
+        _share_lru_put(token, found)
+        return copy.deepcopy(found)
+    return None
 
 
 def _sanitize_wall_row(row: dict[str, Any], *, public_slugs: frozenset[str] | None = None) -> dict[str, Any]:
@@ -2192,24 +2279,36 @@ async def get_wall(
     if use_cache and _wall_cache is not None and _wall_cache[0] > now:
         return _sort_wall_rows(copy.deepcopy(_wall_cache[1]), sort, limit)
 
-    async def _load_doc(session: AsyncSession) -> dict[str, Any] | None:
-        if session.get_bind().dialect.name == "postgresql":
-            await session.execute(text("SET LOCAL transaction_read_only = on"))
-            await session.execute(text(f"SET LOCAL statement_timeout = {int(WALL_DB_STATEMENT_TIMEOUT_MS)}"))
-        return await ratestore.kv_get(session, SHARE_META_NS, SHARE_WALL_KEY)
-
     if db is not None:
-        doc = await _load_doc(db)
+        # Never mutate transaction mode on an externally supplied session.
+        doc = await ratestore.kv_get(db, SHARE_META_NS, SHARE_WALL_KEY)
     else:
-        async with read_session_maker() as read_db:
-            try:
-                doc = await _load_doc(read_db)
-            except DBAPIError as exc:
-                if _is_pg_timeout(exc):
+        sem = _public_read_semaphore()
+        try:
+            async with asyncio.timeout(PUBLIC_READ_DB_WAIT_S):
+                await sem.acquire()
+        except TimeoutError as exc:
+            raise WrappedBusyError("busy", retry_after_s=2) from exc
+        try:
+            async with read_session_maker() as read_db:
+                try:
+                    async with asyncio.timeout(PUBLIC_READ_DB_DEADLINE_S):
+                        if read_db.get_bind().dialect.name == "postgresql":
+                            await read_db.execute(text("SET LOCAL transaction_read_only = on"))
+                            await read_db.execute(
+                                text(f"SET LOCAL statement_timeout = '{int(WALL_DB_STATEMENT_TIMEOUT_MS)}ms'")
+                            )
+                        doc = await ratestore.kv_get(read_db, SHARE_META_NS, SHARE_WALL_KEY)
+                except TimeoutError as exc:
                     raise WrappedBusyError("timeout", retry_after_s=2) from exc
-                raise
-            finally:
-                await read_db.rollback()
+                except DBAPIError as exc:
+                    if _is_pg_timeout(exc):
+                        raise WrappedBusyError("timeout", retry_after_s=2) from exc
+                    raise
+                finally:
+                    await read_db.rollback()
+        finally:
+            sem.release()
 
     raw_rows = list((doc or {}).get("rows") or [])
     public_slugs = _public_provider_slugs(catalog_store.load(), load_provider_plans())
@@ -2557,36 +2656,56 @@ async def get_or_render_og_png(token: str, snapshot: dict[str, Any]) -> tuple[st
 
     loop = asyncio.get_running_loop()
     sf_key = (id(loop), token, etag)
-    existing = _og_inflight.get(sf_key)
-    if existing is not None:
-        return await asyncio.shield(existing)
 
-    fut: asyncio.Future[tuple[str, bytes]] = loop.create_future()
-    _og_inflight[sf_key] = fut
-    try:
-        sem = _og_semaphore()
+    for attempt in range(2):
+        if attempt > 0:
+            cached = _og_cache_get(token, etag)
+            if cached is not None:
+                return etag, cached
+        existing = _og_inflight.get(sf_key)
+        if existing is not None:
+            try:
+                return await asyncio.shield(existing)
+            except _SingleflightLeaderCancelled:
+                if attempt == 0:
+                    continue
+                raise WrappedBusyError("og_busy", retry_after_s=2) from None
+
+        fut: asyncio.Future[tuple[str, bytes]] = loop.create_future()
+        _og_inflight[sf_key] = fut
         try:
-            async with asyncio.timeout(OG_RENDER_WAIT_S):
-                await sem.acquire()
-        except TimeoutError as exc:
-            raise WrappedBusyError("og_busy", retry_after_s=2) from exc
-        try:
-            png = await asyncio.to_thread(render_og_png, clean)
+            sem = _og_semaphore()
+            try:
+                async with asyncio.timeout(OG_RENDER_WAIT_S):
+                    await sem.acquire()
+            except TimeoutError as exc:
+                raise WrappedBusyError("og_busy", retry_after_s=2) from exc
+            try:
+                png = await asyncio.to_thread(render_og_png, clean)
+            finally:
+                sem.release()
+            _og_cache_put(token, etag, png)
+            res = (etag, png)
+            if not fut.done():
+                fut.set_result(res)
+            return res
+        except asyncio.CancelledError:
+            if _og_inflight.get(sf_key) is fut:
+                _og_inflight.pop(sf_key, None)
+            if not fut.done():
+                fut.set_exception(_SingleflightLeaderCancelled())
+                fut.exception()
+            raise
+        except Exception as exc:
+            if not fut.done():
+                fut.set_exception(exc)
+                fut.exception()
+            raise
         finally:
-            sem.release()
-        _og_cache_put(token, etag, png)
-        res = (etag, png)
-        if not fut.done():
-            fut.set_result(res)
-        return res
-    except BaseException as exc:
-        if not fut.done():
-            fut.set_exception(exc)
-            fut.exception()
-        raise
-    finally:
-        if _og_inflight.get(sf_key) is fut:
-            _og_inflight.pop(sf_key, None)
+            if _og_inflight.get(sf_key) is fut:
+                _og_inflight.pop(sf_key, None)
+
+    raise WrappedBusyError("og_busy", retry_after_s=2)
 
 
 def share_og_meta(snapshot: dict[str, Any]) -> tuple[str, str]:

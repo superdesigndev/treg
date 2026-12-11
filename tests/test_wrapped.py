@@ -1042,8 +1042,8 @@ async def test_dynamic_og_png_endpoint_and_privacy(clients: AsyncClient):
         og_vis = await anon.get(f"/wrapped/og/{tok_vis}.png")
         assert og_vis.status_code == 200
         assert og_vis.headers["content-type"] == "image/png"
-        assert "max-age=86400" in og_vis.headers["cache-control"]
-        assert "immutable" in og_vis.headers["cache-control"]
+        assert og_vis.headers["cache-control"] == "public, max-age=300"
+        assert "immutable" not in og_vis.headers["cache-control"]
         with Image.open(io.BytesIO(og_vis.content)) as im:
             assert im.format == "PNG"
             assert im.size == (1200, 800)
@@ -1619,8 +1619,12 @@ async def test_hide_spend_non_recoverability_adversarial(clients: AsyncClient):
 
     assert "savings_pct" not in snap["savings"]
     assert "savings_pct" not in wall["rows"][0]
-    # Itemized rows must be ordered by calls (firecrawl=5 before diffbot=1), NOT by plan price ($299 before $19).
-    assert [row["provider"] for row in snap["savings"]["itemized"]] == ["firecrawl", "diffbot"]
+    # Itemized provider slugs & plan flags must be completely stripped under hide_spend=True
+    # so subscriptions_avoided_usd_month cannot be summed from public provider_plans.json.
+    assert snap["savings"]["itemized"] == []
+    assert "has_monthly_plan" not in _collect_keys(snap)
+    assert snap["savings"]["keys_consolidated"] == 2
+    assert snap["savings"]["priced_providers_count"] == 2
 
     # OG HTML meta and OG PNG model contain zero '$' and zero '% saved'.
     og_model = wrapped_app.build_og_render_model(snap)
@@ -1850,3 +1854,231 @@ async def test_xss_control_char_and_header_injection_hardening(clients: AsyncCli
     assert png_resp.status_code == 200
     with Image.open(io.BytesIO(png_resp.content)) as im:
         assert im.size == (1200, 800)
+
+
+async def test_singleflight_leader_cancellation_does_not_cancel_report_and_og_waiters(
+    clients: AsyncClient, monkeypatch
+):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    async with session_maker() as db:
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="exa.search",
+                endpoint_id="exa.search", provider="exa", credential_tier="platform",
+                method="POST", path="/search", status_code=200, kind="call",
+                client="claude-code", cost_charged_micro=1000, created_at=now,
+            )
+        )
+        await db.commit()
+        org_row = await db.get(Org, org_id)
+
+    # 1. Report singleflight: cancelling leader never cancels coalesced waiters.
+    wrapped_app.reset_caches()
+    from treg.infra import kv
+    kv._store = None
+
+    real_fetch = wrapped_app._fetch_wrapped_raw
+    first_entered = asyncio.Event()
+    fetch_calls = 0
+
+    async def gated_fetch(db, oid, *, scope, user_email):
+        nonlocal fetch_calls
+        fetch_calls += 1
+        if fetch_calls == 1:
+            first_entered.set()
+            await asyncio.sleep(5.0)
+        return await real_fetch(db, oid, scope=scope, user_email=user_email)
+
+    monkeypatch.setattr(wrapped_app, "_fetch_wrapped_raw", gated_fetch)
+
+    leader = asyncio.create_task(wrapped_app.get_org_wrapped(None, org_row, scope="team", use_cache=True))
+    await asyncio.wait_for(first_entered.wait(), timeout=2.0)
+    waiter1 = asyncio.create_task(wrapped_app.get_org_wrapped(None, org_row, scope="team", use_cache=True))
+    waiter2 = asyncio.create_task(wrapped_app.get_org_wrapped(None, org_row, scope="team", use_cache=True))
+    await asyncio.sleep(0.02)
+
+    leader.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await leader
+
+    # Waiters must NOT receive CancelledError; one retries as the new leader and both succeed.
+    res1, res2 = await asyncio.wait_for(asyncio.gather(waiter1, waiter2), timeout=3.0)
+    assert res1["totals"]["calls"] == 1
+    assert res2["totals"]["calls"] == 1
+    assert fetch_calls == 2
+
+    # 2. OG PNG singleflight: cancelling leader never cancels coalesced waiters.
+    monkeypatch.setattr(wrapped_app, "_fetch_wrapped_raw", real_fetch)
+    snap = wrapped_app.sanitize_share_snapshot(
+        res1, token="CancelTest01", hide_spend=True, anonymous=False, show_on_wall=False
+    )
+    real_render = wrapped_app.render_og_png
+    og_entered = asyncio.Event()
+    og_calls = 0
+
+    async def slow_to_thread(fn, *args, **kwargs):
+        nonlocal og_calls
+        og_calls += 1
+        if og_calls == 1:
+            og_entered.set()
+            await asyncio.sleep(5.0)
+        return fn(*args, **kwargs)
+
+    monkeypatch.setattr(wrapped_app.asyncio, "to_thread", slow_to_thread)
+
+    og_leader = asyncio.create_task(wrapped_app.get_or_render_og_png("CancelTest01", snap))
+    await asyncio.wait_for(og_entered.wait(), timeout=2.0)
+    og_w1 = asyncio.create_task(wrapped_app.get_or_render_og_png("CancelTest01", snap))
+    og_w2 = asyncio.create_task(wrapped_app.get_or_render_og_png("CancelTest01", snap))
+    await asyncio.sleep(0.02)
+
+    og_leader.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await og_leader
+
+    (etag1, png1), (etag2, png2) = await asyncio.wait_for(asyncio.gather(og_w1, og_w2), timeout=3.0)
+    assert etag1 == etag2 and png1 == png2 and len(png1) > 100
+    assert og_calls == 2
+    monkeypatch.setattr(wrapped_app, "render_og_png", real_render)
+
+
+async def test_top_providers_and_endpoints_tiebreak_by_slug_not_spend(clients: AsyncClient):
+    """Equal call counts must break ties strictly alphabetically by slug/endpoint_id, never by spend."""
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    # 11 public providers with 1 call each; zebra/zerobounce has much higher spend than apollo.
+    # Deterministic alphabetical tiebreak puts apollo first and pushes the alphabetically-last provider out of top 10.
+    provs_spend = [
+        ("zerobounce", 900_000),
+        ("tomba", 800_000),
+        ("tavily", 700_000),
+        ("serpapi", 600_000),
+        ("prospeo", 500_000),
+        ("lusha", 400_000),
+        ("hunter", 300_000),
+        ("firecrawl", 200_000),
+        ("exa", 100_000),
+        ("diffbot", 50_000),
+        ("apollo", 1_000),
+    ]
+    async with session_maker() as db:
+        db.add_all([
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev",
+                tool_name=f"{p}.ep", endpoint_id=f"{p}.ep", provider=p,
+                credential_tier="platform", method="GET", path="/x", status_code=200,
+                kind="call", client="claude-code", cost_charged_micro=spend, created_at=now,
+            )
+            for p, spend in provs_spend
+        ])
+        await db.commit()
+
+    body = (await clients.get(f"/orgs/{org_id}/wrapped")).json()
+    expected_top10 = sorted(p for p, _ in provs_spend)[:10]
+    assert [p["provider"] for p in body["top_providers"]] == expected_top10
+    assert [e["endpoint_id"] for e in body["top_endpoints"]] == [f"{p}.ep" for p in expected_top10]
+
+
+async def test_wrapped_page_share_rate_limit_semaphore_l1_cache_and_cache_control(
+    clients: AsyncClient, monkeypatch
+):
+    org = await _default_org(clients)
+    org_id = org["id"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    async with session_maker() as db:
+        db.add(
+            CallRecord(
+                org_id=org_id, user_email="tim@superdesign.dev", tool_name="exa.search",
+                endpoint_id="exa.search", provider="exa", credential_tier="platform",
+                method="POST", path="/search", status_code=200, kind="call",
+                cost_charged_micro=1000, created_at=now,
+            )
+        )
+        await db.commit()
+
+    await _browser_login(clients, "tim@superdesign.dev")
+    sh = await clients.post(
+        "/wrapped/share",
+        json={"org_id": org_id, "scope": "team", "hide_spend": True, "anonymous": False, "show_on_wall": False},
+    )
+    assert sh.status_code == 200
+    tok = sh.json()["token"]
+
+    # 1. L1 cache hit on repeated GET /wrapped?s=<token> makes only 1 DB lookup.
+    db_reads = 0
+    real_get_share = wrapped_app.get_share
+
+    async def counting_get_share(db, token):
+        nonlocal db_reads
+        db_reads += 1
+        return await real_get_share(db, token)
+
+    monkeypatch.setattr(wrapped_app, "get_share", counting_get_share)
+    wrapped_app.invalidate_share_cache(tok)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as anon:
+        r1 = await anon.get("/wrapped", params={"s": tok})
+        r2 = await anon.get("/wrapped", params={"s": tok})
+        assert r1.status_code == 200 and r2.status_code == 200
+        assert f"/wrapped/og/{tok}.png" in r1.text
+        assert db_reads == 1
+
+        # 2. OG PNG Cache-Control uses short public, max-age=300 (no immutable) on 200 and 304.
+        og_200 = await anon.get(f"/wrapped/og/{tok}.png")
+        assert og_200.status_code == 200
+        assert og_200.headers.get("cache-control") == "public, max-age=300"
+        og_304 = await anon.get(
+            f"/wrapped/og/{tok}.png", headers={"If-None-Match": og_200.headers["etag"]}
+        )
+        assert og_304.status_code == 304
+        assert og_304.headers.get("cache-control") == "public, max-age=300"
+
+        # 3. Rate limit on GET /wrapped?s=<token> returns 429 + Retry-After with ZERO DB calls.
+        from treg.infra import kv
+        kv._store = None
+        wrapped_app.invalidate_share_cache(tok)
+        monkeypatch.setattr(wrapped_app, "PAGE_SHARE_RATE_IP_LIMIT", 2)
+        db_reads = 0
+        assert (await anon.get("/wrapped", params={"s": tok})).status_code == 200
+        assert (await anon.get("/wrapped", params={"s": tok})).status_code == 200
+        reads_before_429 = db_reads
+        r_lim = await anon.get("/wrapped", params={"s": tok})
+        assert r_lim.status_code == 429
+        assert r_lim.headers.get("retry-after")
+        assert db_reads == reads_before_429  # zero DB calls on rate-limited request
+
+        # 4. DB semaphore saturation on get_share_readonly returns 503 + Retry-After.
+        kv._store = None
+        monkeypatch.setattr(wrapped_app, "PAGE_SHARE_RATE_IP_LIMIT", 60)
+        wrapped_app.invalidate_share_cache(tok)
+        monkeypatch.setattr(wrapped_app, "PUBLIC_READ_DB_SLOTS", 1)
+        monkeypatch.setattr(wrapped_app, "PUBLIC_READ_DB_WAIT_S", 0.04)
+        wrapped_app._public_read_gate = None
+
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow_get_share(db, token):
+            entered.set()
+            await release.wait()
+            return await real_get_share(db, token)
+
+        monkeypatch.setattr(wrapped_app, "get_share", slow_get_share)
+        t_hold = asyncio.create_task(anon.get("/wrapped", params={"s": tok}))
+        await asyncio.wait_for(entered.wait(), timeout=2.0)
+        r_503 = await anon.get("/wrapped", params={"s": "OtherTok1234"})
+        assert r_503.status_code == 503
+        assert r_503.headers.get("retry-after")
+        release.set()
+        assert (await t_hold).status_code == 200
+
+        # 5. Revoking invalidates L1 share cache immediately.
+        monkeypatch.setattr(wrapped_app, "get_share", real_get_share)
+        assert (await clients.delete(f"/wrapped/share/{tok}")).status_code == 200
+        assert await wrapped_app.get_share_readonly(tok) is None

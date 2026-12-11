@@ -4582,14 +4582,32 @@ async def wrapped_page(request: Request):
     """Evergreen Treg Wrapped page. When `?s=<token>` matches a stored share snapshot, dynamically
     rewrites the title and Open Graph tags using HTML-escaped values (3:2 card dimensions 1200x800)."""
     from ..application import wrapped as wrapped_app
+    from .auth import _client_ip
 
     token = (request.query_params.get("s") or "").strip()
     fill = None
     if wrapped_app.TOKEN_RE.fullmatch(token) and token not in wrapped_app._RESERVED_SHARE_KEYS:
+        ip = _client_ip(request)
+        if not await wrapped_app.check_public_rate_limit(
+            "page_share",
+            ip,
+            ip_limit=wrapped_app.PAGE_SHARE_RATE_IP_LIMIT,
+            global_limit=wrapped_app.PAGE_SHARE_RATE_GLOBAL_LIMIT,
+            window_s=wrapped_app.PAGE_SHARE_RATE_WINDOW_S,
+        ):
+            raise HTTPException(
+                status_code=429,
+                detail="too many wrapped share page requests",
+                headers={"Retry-After": str(wrapped_app.PAGE_SHARE_RATE_WINDOW_S)},
+            )
         try:
             snapshot = await wrapped_app.get_share_readonly(token)
-        except wrapped_app.WrappedBusyError:
-            snapshot = None
+        except wrapped_app.WrappedBusyError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="wrapped share lookup is busy; retry shortly",
+                headers={"Retry-After": str(exc.retry_after_s)},
+            ) from None
         if snapshot is not None:
             title, desc = (_html.escape(t, quote=True) for t in wrapped_app.share_og_meta(snapshot))
             base = get_settings().public_url.rstrip("/")
@@ -4693,7 +4711,7 @@ async def wrapped_og_png(token: str, request: Request):
             status_code=304,
             headers={
                 "ETag": etag,
-                "Cache-Control": "public, max-age=86400, immutable",
+                "Cache-Control": "public, max-age=300",
                 "X-Content-Type-Options": "nosniff",
             },
         )
@@ -4711,7 +4729,7 @@ async def wrapped_og_png(token: str, request: Request):
         media_type="image/png",
         headers={
             "ETag": etag,
-            "Cache-Control": "public, max-age=86400, immutable",
+            "Cache-Control": "public, max-age=300",
             "X-Content-Type-Options": "nosniff",
         },
     )
