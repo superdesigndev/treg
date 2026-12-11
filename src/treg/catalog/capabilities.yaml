@@ -1467,11 +1467,9 @@ capability_people_data:
   douyin-xingtu.creator.videos: true
   douyin-xingtu.search.creators: true
   douyin.comment.replies: true
-  douyin.creator.activities: true
-  douyin.creator.courses: true
-  douyin.creator.materials: true
-  douyin.creator.missions: true
-  douyin.douplus.talents: true
+  douyin.creator.activities: false
+  douyin.creator.courses: false
+  douyin.creator.missions: false
   douyin.feed.channel: true
   douyin.search.users: true
   douyin.user.followers: true
