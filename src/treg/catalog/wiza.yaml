@@ -242,8 +242,8 @@ endpoints:
     cost:
       type: per_success
       table:
-        - {when: {body.enrichment_level: partial}, value: 3}
-      fallback: {value: 3, note: A matched profile plus a valid work email is at most three Wiza credits.}
+        - {when: {body.enrichment_level: partial}, value: 2}
+      fallback: {value: 2, note: A valid email is two Wiza credits.}
       currency: credit
       unit: call
       settle: usage
@@ -252,7 +252,7 @@ endpoints:
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-09-16'
       confidence: verified
-      note: Reserves three credits and settles the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+      note: Two credits for a valid email, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     verified: '2026-09-16'
     added: '2026-09-24'
@@ -305,8 +305,8 @@ endpoints:
     cost:
       type: per_success
       table:
-        - {when: {body.enrichment_level: partial}, value: 3}
-      fallback: {value: 3, note: A matched profile plus a valid email is at most three Wiza credits.}
+        - {when: {body.enrichment_level: partial}, value: 2}
+      fallback: {value: 2, note: A valid email is two Wiza credits.}
       currency: credit
       unit: call
       settle: usage
@@ -315,7 +315,7 @@ endpoints:
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-12-11'
       confidence: documented
-      note: Reserves three credits and settles the exact terminal credit total; Wiza prices a valid email the same whatever its type, and a miss, reported with null credits, is free.
+      note: Two credits for a valid email whatever its type, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     cache: forbidden
 
@@ -351,8 +351,8 @@ endpoints:
     cost:
       type: per_success
       table:
-        - {when: {body.enrichment_level: phone}, value: 6}
-      fallback: {value: 6, note: A matched profile plus a phone number is at most six Wiza credits.}
+        - {when: {body.enrichment_level: phone}, value: 5}
+      fallback: {value: 5, note: A phone number is five Wiza credits.}
       currency: credit
       unit: call
       settle: usage
@@ -361,7 +361,7 @@ endpoints:
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-09-16'
       confidence: verified
-      note: Reserves six credits and settles the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+      note: Five credits for a phone number, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     verified: '2026-09-16'
     added: '2026-09-24'
