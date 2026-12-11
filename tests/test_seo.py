@@ -203,3 +203,54 @@ async def test_grok_bot_redirects_to_grokbot(clients: AsyncClient):
     r = await clients.get("/agents/grok-bot.md", follow_redirects=False)
     assert r.status_code == 301
     assert r.headers["location"] == "/grokbot"
+
+
+# ------------------------------------------------------------------------------------ changelog
+
+async def test_changelog_supports_html_head_and_markdown_negotiation(clients: AsyncClient):
+    """/changelog serves HTML by default, answers HEAD cleanly, and negotiates text/markdown
+    per Accept quality values with Vary: Accept so caches never mix representations."""
+    r_html = await clients.get("/changelog", headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"})
+    assert r_html.status_code == 200
+    assert r_html.headers["content-type"].startswith("text/html")
+    assert "accept" in r_html.headers.get("vary", "").lower()
+    assert "/changelog.md" in r_html.headers.get("link", "")
+
+    r_head = await clients.head("/changelog")
+    assert r_head.status_code == 200 and r_head.content == b""
+
+    r_md = await clients.get("/changelog", headers={"Accept": "text/markdown"})
+    assert r_md.status_code == 200
+    assert r_md.headers["content-type"].startswith("text/markdown")
+    assert "accept" in r_md.headers.get("vary", "").lower()
+    assert r_md.headers.get("x-markdown-tokens", "").isdigit()
+
+    # Lower q-value for markdown must still return HTML.
+    r_pref_html = await clients.get("/changelog", headers={"Accept": "text/html;q=1.0, text/markdown;q=0.1"})
+    assert r_pref_html.status_code == 200
+    assert r_pref_html.headers["content-type"].startswith("text/html")
+
+
+async def test_changelog_machine_readable_feeds(clients: AsyncClient):
+    """Direct Markdown twin, Atom 1.0 feed, and JSON Feed 1.1 all resolve with valid bodies."""
+    r_md = await clients.get("/changelog.md")
+    assert r_md.status_code == 200
+    assert r_md.headers["content-type"].startswith("text/markdown")
+    assert "noindex" in r_md.headers.get("x-robots-tag", "")
+    assert 'rel="canonical"' in r_md.headers.get("link", "")
+
+    r_xml = await clients.get("/changelog.xml")
+    assert r_xml.status_code == 200
+    assert "atom+xml" in r_xml.headers["content-type"]
+    feed = ET.fromstring(r_xml.text)
+    assert feed.tag == "{http://www.w3.org/2005/Atom}feed"
+    assert list(feed.iter("{http://www.w3.org/2005/Atom}entry"))
+
+    r_json = await clients.get("/changelog.json")
+    assert r_json.status_code == 200
+    assert "feed+json" in r_json.headers["content-type"]
+    data = r_json.json()
+    assert data["version"] == "https://jsonfeed.org/version/1.1"
+    assert data["home_page_url"] == f"{_base()}/changelog"
+    assert data["items"]
+
