@@ -3151,7 +3151,7 @@ adapters:
     test_identity: {company_domain: stripe.com}
     out: {people: data.data, next_cursor: data.nextCursor}
     paging: {cursor: body.cursor}
-    row: {name: name, title: current_job.title, company: current_job.company_name, location: locality,
+    row: {name: name, title: current_job.title, title_since: current_job.start_date, company: current_job.company_name, location: locality,
           profile_url: url, summary: headline}
   fiber-ai.people.search:
     accepts: [[title, company_domain], [company_domain], [title]]
@@ -3166,7 +3166,7 @@ adapters:
     out: {people: output.data, next_cursor: output.nextCursor}
     paging: {cursor: body.cursor}
     miss: "output.data == []"
-    row: {name: name, title: current_job.title, company: current_job.company_name, location: "coalesce(locality, inferred_location.full_address)",
+    row: {name: name, title: current_job.title, title_since: current_job.start_date, company: current_job.company_name, location: "coalesce(locality, inferred_location.full_address)",
           profile_url: url, summary: headline}
   # hunter.x.multi-domain-search: not routed — free, but answers MASKED rows without names (a reveal teaser)
   # and ignores `limit` (live 2026-08-29: 100 unnamed rows for a 2-row ask); callable by id.
