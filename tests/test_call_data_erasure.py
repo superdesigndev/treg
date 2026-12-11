@@ -305,6 +305,27 @@ async def test_find_lists_calls_carrying_a_value_and_never_echoes_it(clients, se
     assert (await call_data_erasure.find_calls(other, ["person@example.com"]))["call_refs"] == []
 
 
+async def test_a_value_in_the_upstream_path_is_found_and_cut_to_the_origin(
+        clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "8")
+    async with session_maker() as s:
+        row = (await s.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+        row.path = "https://upstream.example/v1/people/person%40example.com"
+        row.archive_key_hash = row.archive_content_hash = row.served_content_hash = None
+        await s.commit()
+    assert (await _row(ref)).params_hash
+    found = await call_data_erasure.find_calls(org_id, ["person@example.com"])
+    assert found["matched_in"] == {ref: ["request_url"]}
+
+    result = await _erase(org_id, [ref])
+    assert result.calls_trimmed == 1 and result.calls_scrubbed == 0
+    after = await _row(ref)
+    assert after.path == "https://upstream.example"
+    assert after.params_hash is None and after.error_request is None
+    assert (await call_data_erasure.find_calls(org_id, ["person@example.com"]))["call_refs"] == []
+
+
 async def test_worker_commands(clients, serve, monkeypatch, capsys):
     org_id = await _org_id(clients)
     ref = await _call(clients, monkeypatch, "person@example.com")

@@ -81,6 +81,7 @@ class ExecuteResult:
     org_id: int
     calls_scrubbed: int = 0
     calls_unlinked: int = 0
+    calls_trimmed: int = 0
     reviews_deleted: int = 0
     marks_deleted: int = 0
     comparisons_deleted: int = 0
@@ -248,7 +249,8 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.archive_marks_deleted = await erase_org_archive_marks_on(db, org_id, plan.archive_marks)
         result.archive_keys_deleted = await erase_archive_keys(db, key_ids)
         result.replays_erased = await idempotency.erase_replays(db, org_id, refs)
-        result.calls_scrubbed, result.calls_unlinked = await evidence_retention.erase_for_calls(db, org_id, refs)
+        (result.calls_scrubbed, result.calls_unlinked,
+         result.calls_trimmed) = await evidence_retention.erase_for_calls(db, org_id, refs)
         result.comparisons_deleted = await comparisons.delete_for_calls(db, org_id, refs)
         result.reviews_deleted = await reviews.delete_ids(db, org_id, plan.reviews)
         result.marks_deleted = await marks.delete_ids(db, org_id, plan.marks)
@@ -269,8 +271,8 @@ def _needles(values: list[str]) -> list[str]:
 
 async def find_calls(org_id: int, values: list[str], *, days: int = 30,
                      session_factory=session_maker) -> dict:
-    """The team's calls in the last `days` whose stored request (the archive's request shape),
-    error evidence or comparison input carries one of `values` -> {call_refs, matched_in, ...}.
+    """The team's calls in the last `days` whose upstream URL, stored request (the archive's
+    request shape), error evidence or comparison input carries one of `values` -> {call_refs, matched_in, ...}.
 
     For locating what an erasure request covers. Read-only, and the values never appear in the
     output: only call refs and where each matched. Pages of the team's calls, one capped
@@ -293,7 +295,7 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
         async with session_factory() as db:
             await _bounded(db)
             rows = (await db.execute(
-                select(CallRecord.id, CallRecord.call_ref, CallRecord.error_request,
+                select(CallRecord.id, CallRecord.call_ref, CallRecord.path, CallRecord.error_request,
                        CallRecord.error_response, ArchiveKey.req_url, ArchiveKey.req_body)
                 .outerjoin(ArchiveKey, ArchiveKey.key_hash == CallRecord.archive_key_hash)
                 .where(CallRecord.org_id == org_id, CallRecord.created_at >= since,
@@ -304,6 +306,8 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
         after = rows[-1].id
         scanned += len(rows)
         for row in rows:
+            if hit(row.path):
+                matched.setdefault(row.call_ref, set()).add("request_url")
             if hit(row.req_url, row.req_body):
                 matched.setdefault(row.call_ref, set()).add("archive_request")
             if hit(row.error_request, row.error_response):

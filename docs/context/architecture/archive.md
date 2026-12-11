@@ -289,8 +289,8 @@ and every call not named. `application/call_data_erasure.py` runs it in two step
 
 **Find.** `treg-worker admin find-call-data --org <id> [--days 30]` reads the values (an email, a
 phone, a profile URL) from stdin, one per line, and lists the team's calls in that window whose
-archived request shape (`ArchiveKey.req_url`, `req_body`), error evidence or comparison input
-carries one of them, lower-cased or URL-encoded. Read-only, one capped statement per page, and the
+upstream URL (`callrecord.path`, which holds a value an endpoint puts in its path), archived request
+shape (`ArchiveKey.req_url`, `req_body`), error evidence or comparison input carries one of them, lower-cased or URL-encoded. Read-only, one capped statement per page, and the
 values never reach the command line or the output: only call refs and where each matched.
 
 **Erase.** `treg-worker admin erase-call-data --org <id> --call <ref>... [--review <id>] [--mark <id>]`
@@ -303,6 +303,8 @@ call brings its child calls (`<ref>:…`: routed attempts, hub steps, polls). Fo
   column that held none stays NULL, so a successful call does not read as a failure;
 - the archive pointers on the rows go (`archive_*`, `served_content_hash`), so
   `GET /calls/{id}/result` reports nothing on file;
+- the stored upstream URL keeps only its origin and `params_hash` goes, as on a call recorded with
+  `forget_request`;
 - the archive keys behind the calls (their answers, and an async call's terminal answer) go with
   their snapshots through `erase_archive_keys`, so the running totals move by what was deleted;
   a key another team has also paid for stays, and only this team's `ArchiveKeyOrg` marks go;

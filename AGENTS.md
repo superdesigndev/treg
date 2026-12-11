@@ -131,7 +131,7 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
   the auto-top-up fields; the call runtime may persist an OAuth token refresh into `secret`; audit
   writes `callrecord`, domains only read it (`application/evidence_retention.py` also updates it,
   blanking the two evidence columns past retention or on an erasure request, with the erased
-  call's archive pointers).
+  call's archive pointers, params hash and the path part of its upstream URL).
 - **Named only-writers.** `domain/referrals.py` (the referral affiliate flag and its events),
   `application/showcase.py` (the `Showcase*` tables), `application/images.py` (the avatar keys),
   `application/lifecycle_email.py` (`LifecycleEmail` and the opt-out mark) and
