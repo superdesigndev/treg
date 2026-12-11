@@ -271,8 +271,10 @@ with no colon or `%3` takes the paid path with no other work.
   with `x:free` as its endpoint id. Such a path, with a `:` or `%3A` anywhere, is the 400
   `unrecognized_call_path`. Without one it is the paid call it always was, and an encoded character
   after a literal `/call/` (a `%2F` in a vendor path) changes nothing.
-- **Where it goes.** With `TREG_SPONSORED_FORWARD_URL` empty, `:free` is the 400
-  `sponsored_not_offered` (the `SPONSOR_NOT_OFFERED` message). Otherwise the request goes to
+- **Where it goes.** Unless this deployment offers daily free (`daily_free.offered`: a pool on the
+  main service's own extension opens an endpoint, and `TREG_SPONSORED_FORWARD_URL` is set), `:free`
+  is the 400 `sponsored_not_offered` (the `SPONSOR_NOT_OFFERED` message). Unsetting the URL is how
+  an operator turns daily free off; the catalog then offers none either (below). Otherwise the request goes to
   `<url>/call/<endpoint_id>` with its method, query string, body and headers as received; an
   octet of the path or query outside printable ASCII is percent-encoded, so the same octets
   arrive (`_ascii`). Dropped:
@@ -310,7 +312,8 @@ provider under them that the page does not already list (`daily_free.under_route
   `limit` from the balance (null when there are none), and `sponsored_by`, the pool's label (null for
   the deployment's own). `catalog get` adds `call_template` on `<id>:free` while `left` is not 0;
   at 0 it has none, so the call line goes back to the paid one. The endpoint's own `call_template`
-  stays the paid line. With no sponsor nothing changes, field or text. Numbers make
+  stays the paid line. Unless `daily_free.offered`, nothing changes, field or text, and `free`
+  lists nothing. Numbers make
   the answer `Cache-Control: private, no-store`.
 - **One balance per answer.** `daily_free.offers` asks `sponsor_balance` only when the answer lists a
   sponsored endpoint and the request names a team, once, after the route is done with its own
@@ -318,11 +321,12 @@ provider under them that the page does not already list (`daily_free.under_route
   credential seen in the last minute costs no read; a miss costs its one `require_member` and
   `read_sponsored_call`, and a refused or slow read shows no numbers. A failed or slow balance costs
   at most its 100 ms, then rests (above), and shows no numbers.
-- **Nothing for a request that cannot use it.** A request `call.sponsored.unsupported` refuses
-  whatever it names (the public demo team, `X-Treg-End-User`, `X-Treg-Meta` or a key's pinned tags)
-  is offered nothing: no marks, no `daily_free` or `daily_free_routed`, a paid call line, and no
-  balance asked (`daily_free.unsupported`, the same rules). Its headers decide before any read; the
-  team and key are judged from the caller `offers` already reads for a sponsored row, so a page whose
+- **Nothing for a request that cannot use it.** `daily_free.unsupported` says why a request can
+  never make a sponsored call here: the deployment does not offer them (`offered`), or
+  `call.sponsored.unsupported`, the call's own rules, refuses whatever it names (the public demo
+  team, `X-Treg-End-User`, `X-Treg-Meta` or a key's pinned tags). Such a request is offered
+  nothing: no marks, no `daily_free` or `daily_free_routed`, a paid call line, and no balance
+  asked. Its headers decide before any read; the team and key are judged from the caller `offers` already reads for a sponsored row, so a page whose
   only link to daily free is `daily_free_routed` still names it for a demo or pinned key (its
   `--free` search explains). A `free` search answers an empty page with `daily_free_unsupported`,
   the reason. The answer is `Cache-Control: private, no-store`.
@@ -345,6 +349,6 @@ provider under them that the page does not already list (`daily_free.under_route
   `call_template`s on `"<id>:free"` until used up; its search takes the
   numbers from the `/catalog/endpoints/access` lookup it already makes, which also says
   `daily_free_unsupported`; the connection's `X-Treg-Meta` goes with that lookup and with
-  `catalog_get`'s. While any pool opens an endpoint, its instructions end with how to call one,
-  unless the connection's headers rule it out; the team and key are not read at `initialize`. The Python CLI builds the same text with
-  these builders, so a release older than them shows the field only under `--json`.
+  `catalog_get`'s. While `daily_free.offered`, its instructions end with how to call one, unless
+  the connection's headers rule it out; the team and key are not read at `initialize`. The Python
+  CLI builds the same text with these builders, so a release older than them shows the field only under `--json`.

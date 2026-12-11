@@ -436,23 +436,18 @@ class _SkillsGate:
         return result
 
 
-def _offers_daily_free() -> bool:
-    return any(pool.endpoints for pool in policy.registry.sponsor_pools)
-
-
 class _DailyFreeInstructions:
     """While this deployment has tools a team may try at no cost (`policy.on_sponsor`), the
-    instructions end with how to call one, unless the connection's own headers rule its sponsored
-    calls out (`daily_free.unsupported`). Outermost, so it sees the instructions every other gate
+    instructions end with how to call one, unless the deployment or the connection's own headers
+    rule its sponsored calls out (`daily_free.unsupported`). Outermost, so it sees the instructions every other gate
     left."""
 
     async def __call__(
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method not in ("initialize", "server/discover") or not _offers_daily_free():
-            return result
-        if daily_free.unsupported(getattr(ctx.request, "headers", None) or {}):
+        if ctx.method not in ("initialize", "server/discover") or daily_free.unsupported(
+                getattr(ctx.request, "headers", None) or {}):
             return result
         if isinstance(result, dict):
             return {**result, "instructions": f"{result.get('instructions') or ''} {_DAILY_FREE_INSTRUCTION}".lstrip()}

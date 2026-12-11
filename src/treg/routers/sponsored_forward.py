@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
 from .. import call_variant, client_ip, policy
+from ..application import daily_free
 from ..application.call import sponsored as sponsored_call
 from ..config import get_settings
 from .sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER
@@ -81,10 +82,10 @@ class SponsoredForwardMiddleware:
             return await _refuse(scope, receive, send, 400, "unknown_call_variant", str(exc), rest)
         if variant is None:
             return await self.app(scope, receive, send)
-        base = get_settings().sponsored_forward_url.rstrip("/")
-        if not base:
+        if not daily_free.offered():
             return await _refuse(scope, receive, send, 400, "sponsored_not_offered",
                                  policy.SPONSOR_NOT_OFFERED.message, endpoint_id)
+        base = get_settings().sponsored_forward_url.rstrip("/")
         await _forward(scope, receive, send, f"{base}{PREFIX}{endpoint_id}", endpoint_id)
 
 

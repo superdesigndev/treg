@@ -68,7 +68,7 @@ def _forward_to(monkeypatch, transport: httpx.AsyncBaseTransport) -> None:
 
 
 @pytest.fixture
-def target(clients, forwarding, monkeypatch):
+def target(clients, forwarding, sponsor, monkeypatch):
     t = _Target()
     _forward_to(monkeypatch, ASGITransport(app=t))
     yield t
@@ -251,10 +251,18 @@ async def test_without_a_forward_url_the_deployment_offers_no_sponsored_calls(cl
     await _no_call_record()
 
 
+async def test_a_forward_url_on_a_deployment_with_no_sponsor_offers_no_sponsored_calls(clients, target, monkeypatch):
+    monkeypatch.setattr(policy, "registry", policy.PolicyRegistry())
+    r = await clients.get(f"/call/{EP}:free", params=QUERY)
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"] == {"error": "sponsored_not_offered", "endpoint_id": EP, "message": NOT_OFFERED}
+    assert target.seen == []
+
+
 @pytest.mark.parametrize("failure", [httpx.ConnectError("refused"), httpx.ConnectTimeout("slow"),
                                      httpx.PoolTimeout("busy")])
 async def test_a_sponsored_service_that_cannot_be_reached_is_a_503_that_offers_the_paid_call(
-        clients, forwarding, monkeypatch, failure):
+        clients, forwarding, sponsor, monkeypatch, failure):
     """Nothing reached it, so nothing ran: paying for the call instead is safe."""
     def fail(request: httpx.Request) -> httpx.Response:
         raise failure
@@ -271,7 +279,7 @@ async def test_a_sponsored_service_that_cannot_be_reached_is_a_503_that_offers_t
                                      httpx.ReadError("reset"), httpx.WriteError("reset"),
                                      httpx.WriteTimeout("slow")])
 async def test_a_forward_that_fails_once_sent_is_a_503_that_never_offers_the_paid_call(
-        clients, forwarding, monkeypatch, failure):
+        clients, forwarding, sponsor, monkeypatch, failure):
     """The sponsored call may still be running, and counted: paying for it again would pay twice."""
     def fail(request: httpx.Request) -> httpx.Response:
         raise failure

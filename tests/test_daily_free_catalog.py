@@ -14,6 +14,7 @@ from httpx import AsyncClient
 from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
 from treg import mcp, policy
+from treg.config import get_settings
 from treg.domain.catalog import sponsored as sponsored_scope
 from treg.domain.catalog import store
 from treg.routers.views import catalog as catalog_views
@@ -72,7 +73,11 @@ def sponsor(monkeypatch):
                                policy.SponsorPool(id="acme", endpoints=[FETCHIN, TEMPLATED], label="Acme")],
                         admission=admission, finish=finish, balance=balance)
     monkeypatch.setattr(policy, "registry", registry)
-    return state
+    monkeypatch.setenv("TREG_SPONSORED_FORWARD_URL", "http://sponsored.internal")
+    monkeypatch.setenv("TREG_SPONSORED_FORWARD_TOKEN", "forward-secret")
+    get_settings.cache_clear()
+    yield state
+    get_settings.cache_clear()
 
 
 async def _search(c: AsyncClient, *, headers: dict | None = None, **params) -> dict:
@@ -498,3 +503,30 @@ async def test_the_team_instructions_leave_daily_free_out_for_a_connection_that_
     async with paired_mcp_session() as client:
         said = (await _rpc(client, "initialize", INIT, token, headers, path="/mcp/")).json()["result"]["instructions"]
     assert said == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
+
+
+# ---- a deployment with no sponsored service to forward to ----------------------------------------
+
+async def test_without_a_forward_url_nothing_offers_daily_free(clients, sponsor, monkeypatch):
+    monkeypatch.delenv("TREG_SPONSORED_FORWARD_URL")
+    get_settings.cache_clear()
+    from treg.routers import sponsored
+    read = []
+    monkeypatch.setattr(sponsored, "remembered_caller", lambda request: read.append(1))
+    search = (await clients.get("/catalog/search", params={"q": SEARCH}, headers=VIEW)).json()
+    routed = (await clients.get("/catalog/search", params={"q": QUERY, "engine": "agent"}, headers=VIEW)).json()
+    free = (await clients.get("/catalog/search", params={"free": 1}, headers=VIEW)).json()
+    get = (await clients.get(f"/catalog/endpoints/{SERP}", headers=VIEW)).json()
+    for answer in (search, routed, get):
+        assert "daily free" not in answer["text"] and "daily_free" not in answer["text"] and ":free" not in answer["text"]
+    assert "daily_free_routed" not in routed["data"]
+    assert free["data"]["results"] == [] and "this registry offers no tool with daily free" in free["text"]
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        said = (await _rpc(client, "initialize", INIT, token, path="/mcp/")).json()["result"]["instructions"]
+        mcp_search = await _call_tool(client, "catalog_search", {"query": QUERY}, token, path="/mcp/")
+        mcp_get = await _call_tool(client, "catalog_get", {"endpoint_id": TEMPLATED}, token, path="/mcp/")
+    assert said == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
+    assert all("daily_free" not in row for row in mcp_search["results"]) and "daily_free_note" not in mcp_search
+    assert "daily_free" not in mcp_get and json.loads(mcp_get["call_template"])["endpoint_id"] == TEMPLATED
+    assert read == [] and sponsor["asked"] == []

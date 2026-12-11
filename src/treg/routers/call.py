@@ -17,7 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import analytics
 from .. import audit
 from .. import hints
-from .. import policy
 from ..application import agent_payments, daily_free
 from ..application.call import call_errors
 from ..application.call import reserve as call_reserve
@@ -359,8 +358,7 @@ async def catalog_endpoints_access(
     request is offered none."""
     from .sponsored import remembered_caller   # sponsored imports this module
     results = await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)
-    if policy.registry.offers_sponsored_calls and (
-            why := daily_free.unsupported(request.headers, CallerSnapshot.capture(caller))):
+    if why := daily_free.unsupported(request.headers, CallerSnapshot.capture(caller)):
         return {"results": results, "daily_free_unsupported": why}
 
     async def who():

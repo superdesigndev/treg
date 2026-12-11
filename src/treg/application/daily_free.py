@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Container, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from .. import policy
+from ..config import get_settings
 from .call import sponsored as sponsored_call
 from .call.intake import META_HEADER
 from .call.resolve import END_USER_HEADER
@@ -25,8 +26,17 @@ class Offers:
     unsupported: str | None = None
 
 
+def offered() -> bool:
+    """Whether this deployment offers daily free at all: a pool that opens an endpoint, and a
+    sponsored service to forward `:free` to (`TREG_SPONSORED_FORWARD_URL`, which an operator unsets
+    to turn daily free off)."""
+    registry = policy.registry
+    return (registry.offers_sponsored_calls and any(pool.endpoints for pool in registry.sponsor_pools)
+            and bool(get_settings().sponsored_forward_url))
+
+
 def is_sponsored(endpoint: dict) -> bool:
-    return policy.registry.is_sponsored_endpoint(endpoint.get("id") or "")
+    return offered() and policy.registry.is_sponsored_endpoint(endpoint.get("id") or "")
 
 
 def under_routed(endpoint: dict, shown: Container[str] = ()) -> bool:
@@ -34,8 +44,8 @@ def under_routed(endpoint: dict, shown: Container[str] = ()) -> bool:
     already in `shown`, the page's own rows. The routed row itself is never sponsored: a call through
     it is always paid."""
     registry = policy.registry
-    return any(registry.is_sponsored_endpoint(child) and child not in shown
-               for child in endpoint.get("routed_children") or ())
+    return offered() and any(registry.is_sponsored_endpoint(child) and child not in shown
+                             for child in endpoint.get("routed_children") or ())
 
 
 def used_up(offer: dict) -> bool:
@@ -56,7 +66,10 @@ def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.Spon
 
 
 def unsupported(headers: Mapping[str, str], caller: CallerSnapshot | None = None) -> str | None:
-    """`call.sponsored.unsupported` for a request with these headers, from `caller` when known."""
+    """Why a request with these headers can never make a sponsored call here, from `caller` when
+    known: this deployment does not offer them (`offered`), or `call.sponsored.unsupported`."""
+    if not offered():
+        return policy.SPONSOR_NOT_OFFERED.message
     named = {k.lower(): v for k, v in headers.items()}
     return sponsored_call.unsupported(caller, end_user=END_USER_HEADER.lower() in named,
                                       tags=bool(str(named.get(META_HEADER) or "").strip()))
@@ -69,7 +82,7 @@ async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known 
     `who()` names no team or the balance has no numbers for the endpoint's pool, and `sponsored_by`
     is None for the deployment's own pool."""
     registry = policy.registry
-    if not registry.offers_sponsored_calls:
+    if not offered():
         return Offers()
     if why := unsupported(headers):
         return Offers(unsupported=why)
