@@ -305,6 +305,9 @@ call brings its child calls (`<ref>:…`: routed attempts, hub steps, polls). Fo
   `GET /calls/{id}/result` reports nothing on file;
 - the stored upstream URL keeps only its origin and `params_hash` goes, as on a call recorded with
   `forget_request`;
+- a finished async task's settlement basis keeps its price rule and amounts but loses the request
+  it froze (`asynctasks.erase_requests`); a task that has not finished still settles from that
+  request, so the plan refuses the call until it has;
 - the archive keys behind the calls (their answers, and an async call's terminal answer) go with
   their snapshots through `erase_archive_keys`, so the running totals move by what was deleted;
   a key another team has also paid for stays, and only this team's `ArchiveKeyOrg` marks go;

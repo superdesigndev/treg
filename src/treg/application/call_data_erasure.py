@@ -33,7 +33,7 @@ from ..domain.governance.teams import (
 from ..infra.db import session_maker
 from ..models import ArchiveKey, CallComparison, CallRecord, IdempotentCall
 from ..timeutil import utcnow_naive
-from . import evidence_retention
+from . import asynctasks, evidence_retention
 from .call import idempotency
 
 _log = logging.getLogger("treg.call_data_erasure")
@@ -58,6 +58,7 @@ class Plan:
     marks: list[int] = field(default_factory=list)
     comparisons: int = 0
     replays: int = 0
+    async_requests: list[str] = field(default_factory=list)
     archive_key_ids: list[int] = field(default_factory=list)
     archive_keys_shared: int = 0
     archive_snapshots: int = 0
@@ -71,6 +72,7 @@ class Plan:
         out["calls_found"] = len(self.call_refs)
         out["archive_keys_found"] = len(self.archive_key_ids)
         out["archive_marks"] = len(self.archive_marks)
+        out["async_requests"] = len(self.async_requests)
         return out
 
 
@@ -82,6 +84,7 @@ class ExecuteResult:
     calls_scrubbed: int = 0
     calls_unlinked: int = 0
     calls_trimmed: int = 0
+    async_requests_erased: int = 0
     reviews_deleted: int = 0
     marks_deleted: int = 0
     comparisons_deleted: int = 0
@@ -189,6 +192,10 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             if archive_bodies.uses_r2():
                 plan.archive_objects = sorted(await archive_bodies_only_under(db, plan.archive_key_ids))
             plan.comparisons = await comparisons.count_for_calls(db, org_id, all_refs)
+            # A task that has not finished still settles from the request it froze.
+            plan.async_requests, running = await asynctasks.requests_kept_for(db, org_id, all_refs)
+            plan.errors += [f"call {ref}: its async task has not finished; erase it once it has"
+                            for ref in running]
         plan.reviews = sorted(set(plan.review_ids) | set(await reviews.ids_for_calls(db, org_id, all_refs)))
         plan.marks = sorted(set(plan.mark_ids) | set(await marks.ids_for_calls(db, org_id, all_refs)))
     plan.fingerprint = _fingerprint(plan)
@@ -251,6 +258,7 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.replays_erased = await idempotency.erase_replays(db, org_id, refs)
         (result.calls_scrubbed, result.calls_unlinked,
          result.calls_trimmed) = await evidence_retention.erase_for_calls(db, org_id, refs)
+        result.async_requests_erased = await asynctasks.erase_requests(db, org_id, refs)
         result.comparisons_deleted = await comparisons.delete_for_calls(db, org_id, refs)
         result.reviews_deleted = await reviews.delete_ids(db, org_id, plan.reviews)
         result.marks_deleted = await marks.delete_ids(db, org_id, plan.marks)

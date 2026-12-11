@@ -817,3 +817,50 @@ async def settle_due(*, limit: int = DEFAULT_LIMIT, client: httpx.AsyncClient | 
         released=outcomes.count(asynctasks.RELEASED),
         backed_off=outcomes.count("backed_off"), timed_out=outcomes.count(asynctasks.TIMED_OUT),
     )
+
+
+def _kept_request(basis: dict) -> bool:
+    return bool(((basis.get("amount") or {}).get("request"))
+                or ((basis.get("terms") or {}).get("request")))
+
+
+def _without_request(basis: dict) -> dict:
+    out = dict(basis)
+    for part in ("amount", "terms"):
+        if isinstance(out.get(part), dict) and out[part].get("request"):
+            out[part] = {**out[part], "request": {}}
+    return out
+
+
+async def requests_kept_for(db, org_id: int, call_refs: list[str]) -> tuple[list[str], list[str]]:
+    """An erasure request (application/call_data_erasure.py) -> (finished tasks among `call_refs`
+    whose settlement basis still holds the request, tasks not finished yet)."""
+    if not call_refs:
+        return [], []
+    rows = (await db.execute(
+        select(AsyncTaskRecord.call_id, AsyncTaskRecord.status, AsyncTaskRecord.settlement_basis)
+        .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(call_refs)))).all()
+    kept = sorted(c for c, status, basis in rows
+                  if status in asynctasks.TERMINAL_STATUSES and _kept_request(basis or {}))
+    running = sorted(c for c, status, _ in rows if status not in asynctasks.TERMINAL_STATUSES)
+    return kept, running
+
+
+async def erase_requests(db, org_id: int, call_refs: list[str]) -> int:
+    """Blank the request a finished task's settlement basis froze, in `db` (no commit) -> rows
+    changed. The price rule and every amount stay; a finished task never settles again."""
+    if not call_refs:
+        return 0
+    rows = (await db.execute(
+        select(AsyncTaskRecord.call_id, AsyncTaskRecord.settlement_basis)
+        .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(call_refs),
+               AsyncTaskRecord.status.in_(asynctasks.TERMINAL_STATUSES)))).all()
+    changed = 0
+    for call_id, basis in rows:
+        if not _kept_request(basis or {}):
+            continue
+        await db.execute(update(AsyncTaskRecord).where(AsyncTaskRecord.call_id == call_id)
+                         .values(settlement_basis=_without_request(basis))
+                         .execution_options(synchronize_session=False))
+        changed += 1
+    return changed

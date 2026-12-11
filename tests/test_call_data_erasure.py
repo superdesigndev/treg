@@ -13,11 +13,13 @@ from conftest import verified_signup
 from treg import archive, archive_bodies, audit, worker
 from treg.application import call_data_erasure, evidence_retention
 from treg.infra.db import session_maker
+from treg.timeutil import utcnow_naive
 from treg.models import (
     ArchiveEndpointStat,
     ArchiveKey,
     ArchiveKeyOrg,
     ArchiveSnapshot,
+    AsyncTaskRecord,
     CallComparison,
     CallMark,
     CallRecord,
@@ -324,6 +326,45 @@ async def test_a_value_in_the_upstream_path_is_found_and_cut_to_the_origin(
     assert after.path == "https://upstream.example"
     assert after.params_hash is None and after.error_request is None
     assert (await call_data_erasure.find_calls(org_id, ["person@example.com"]))["call_refs"] == []
+
+
+async def _task(org_id: int, ref: str, status: str) -> None:
+    async with session_maker() as s:
+        s.add(AsyncTaskRecord(
+            call_id=ref, org_id=org_id, provider="tikhub", endpoint_id=EP, reserved_micro=500,
+            next_check_at=utcnow_naive(), status=status, settled_micro=400,
+            settlement_basis={"when": "terminal", "reserve_micro": 500, "amount": {
+                "kind": "table", "unit_micro": 1, "request": {"body": {"prompt": "person@example.com"}}},
+                "terms": {"method": "POST", "request": {"prompt": "person@example.com"}}}))
+        await s.commit()
+
+
+async def test_a_finished_async_tasks_request_goes_and_its_price_stays(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7")
+    await _task(org_id, ref, "settled")
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    assert plan.async_requests == [ref]
+    result = await _erase(org_id, [ref])
+    assert result.async_requests_erased == 1
+    async with session_maker() as s:
+        task = await s.get(AsyncTaskRecord, ref)
+    assert "person@example.com" not in json.dumps(task.settlement_basis)
+    assert task.settlement_basis["amount"]["kind"] == "table" and task.settled_micro == 400
+    assert task.settlement_basis["reserve_micro"] == 500
+
+
+async def test_an_unfinished_async_task_refuses_the_erase(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    ref = await _call(clients, monkeypatch, "7")
+    await _task(org_id, ref, "pending")
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    assert plan.errors and "has not finished" in plan.errors[0]
+    result = await call_data_erasure.execute(org_id, [ref], plan.fingerprint)
+    assert result.errors and result.async_requests_erased == 0
+    async with session_maker() as s:
+        task = await s.get(AsyncTaskRecord, ref)
+    assert "person@example.com" in json.dumps(task.settlement_basis)
 
 
 async def test_worker_commands(clients, serve, monkeypatch, capsys):
