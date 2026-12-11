@@ -1296,7 +1296,7 @@ adapters:
     accepts: [[title, company_domain], [company_domain], [title]]
     in:  {title: body.filters.contacts.include.jobTitles, company_domain: body.filters.companies.include.domains}
     in_expr: {body.filters.contacts.include.jobTitles: "list(title)", body.filters.companies.include.domains: "list(company_domain)",
-              body.filters.contacts.include.locations: "choose(country, list(obj('country', country_name(country_code(country)))), null)",
+              body.filters.contacts.include.locations: "list(obj('country', country_name(country_code(country))))",
               body.pagination.size: "at_least(limit, 10)", body.pagination.page: "0"}
     out: {people: results, count: pagination.total}
     position: {page0: body.pagination.page}

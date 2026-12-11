@@ -2421,7 +2421,8 @@ def test_country_code_turns_a_name_or_code_into_the_iso_code(country, sent):
 
 
 @pytest.mark.parametrize("country, sent", [
-    ("United Kingdom", "GBR"), ("de", "DEU"), ("uk", "GBR"), ("UNITED STATES", "USA"), ("Narnia", "Narnia"), (None, None)])
+    ("United Kingdom", "GBR"), ("de", "DEU"), ("uk", "GBR"), ("UNITED STATES", "USA"), ("Narnia", "Narnia"), (None, None),
+    ("Czechia", "CZE"), ("Turkey", "TUR"), ("USA", "USA")])
 def test_country_alpha3_turns_a_name_or_code_into_the_three_letter_code(country, sent):
     assert P.evaluate("country_alpha3(country)", {"country": country}) == sent
 

@@ -529,14 +529,15 @@ def country_names() -> frozenset[str]:
 def country_code(v: Any) -> Any:
     """`country_code('United Kingdom')` → 'gb': the ISO 3166 alpha-2 code, lowercase, for providers that
     take only a code. A value that names no ISO country passes through, so the provider still says why."""
-    return _country_code(v) or v
+    code = country_alpha2(v)
+    return code.lower() if code else v
 
 
 def country_alpha3(v: Any) -> Any:
     """`country_alpha3('uk')` → 'GBR': the ISO 3166 alpha-3 code, for providers that take only that. A
     value that names no ISO country passes through, so the provider still says why."""
-    code = _country_code(v)
-    return _table("country_alpha3.json")[code] if code else v
+    code = country_alpha2(v)
+    return _table("country_alpha3.json")[code.lower()] if code else v
 
 
 def country_name(v: Any) -> str | None:
