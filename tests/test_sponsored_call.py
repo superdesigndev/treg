@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import event, update
+from sqlalchemy import event
 from sqlmodel import select
 
 from treg import archive, audit, crypto, mcp, policy
@@ -24,7 +24,7 @@ from treg.application.call import keyslots, service as call_service, sponsored a
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import PRIMARY_SLOT, get_settings
 from treg.infra.db import _engines, session_maker
-from treg.models import CallRecord, Feedback, Hold, IdempotentCall, LedgerEntry, Membership, Org, User
+from treg.models import CallRecord, Feedback, Hold, IdempotentCall, LedgerEntry, Membership, User
 from treg.routers.sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER
 
 from test_call_events import _flushed, events_on  # noqa: F401 - fixture reuse
@@ -365,16 +365,6 @@ async def test_an_end_user_or_tagged_call_is_a_400(clients, free, platform_on, s
     assert r.status_code == 400, r.text
     assert r.json()["detail"]["error"] == "sponsored_unsupported"
     assert sponsor["asked"] == []
-
-
-async def test_the_public_demo_team_is_a_400(clients, free, platform_on, sponsor):
-    org_id = await _org_id(clients)
-    async with session_maker() as db:
-        await db.execute(update(Org).where(Org.id == org_id).values(public_demo=True))
-        await db.commit()
-    r = await free.get(f"/call/{EP}", params=QUERY)
-    assert r.status_code == 400, r.text
-    assert "public demo" in r.json()["detail"]["message"] and sponsor["asked"] == []
 
 
 async def test_a_team_deny_rule_still_applies(clients, free, platform_on, sponsor):

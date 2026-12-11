@@ -70,7 +70,7 @@ finalization. `application.call.resolve` selects the target and credential;
 upstream API. AGENTS.md non-negotiable 4 states the contract and names each change treg may make;
 this fragment holds each one's exact rules, bounds and switches, and maps them to code.
 
-Which team-level control (pause, flow limits, suspension, SSO, public demo, tool access, deny rules,
+Which team-level control (pause, flow limits, suspension, SSO, tool access, deny rules,
 member cap, capability pin, endpoint allowance, `call_admission`, end user, tags, the opt-outs)
 applies to which way into a call (`/call/`, the MCP tools, `:free`, a routed child, the own-key
 fallback, a hub step, an arena leg, a provider read) is one table, with a reason per cell:

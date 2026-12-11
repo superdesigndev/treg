@@ -393,7 +393,7 @@ async def test_the_team_instructions_say_how_while_a_sponsor_offers_tools(client
 
 # ---- a request that can never make a sponsored call ----------------------------------------------
 
-NEVER = {"public_demo": "public demo", "end_user": "end user", "meta": "tags", "pinned": "tags"}
+NEVER = {"end_user": "end user", "meta": "tags", "pinned": "tags"}
 
 
 @pytest.fixture(params=sorted(NEVER))
@@ -402,11 +402,7 @@ async def never(request, clients, sponsor):
     request carries, the words its refusal names)."""
     token, headers = clients.headers["X-Treg-Token"], {}
     org_id, _ = await _signed_in_ids(clients)
-    if request.param == "public_demo":
-        r = await clients.post(f"/orgs/{org_id}/public-token")
-        assert r.status_code == 200, r.text
-        token = r.json()["token"]
-    elif request.param == "end_user":
+    if request.param == "end_user":
         headers = {"X-Treg-End-User": "eu-1"}
     elif request.param == "meta":
         headers = {"X-Treg-Meta": "customer=c1"}

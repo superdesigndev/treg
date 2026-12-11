@@ -196,8 +196,8 @@ differences, and the paid path is untouched:
 
 - Refused with 400 before anything else when no sponsor is registered (`sponsored_not_offered`, the
   `SPONSOR_NOT_OFFERED` message), when the endpoint is not a sponsored endpoint
-  (`sponsored_not_offered`), or when the call acts for an end user, carries tags, or comes from the
-  public demo team (`sponsored_unsupported`, the reason from `call.sponsored.unsupported`, which the
+  (`sponsored_not_offered`), or when the call acts for an end user or carries tags
+  (`sponsored_unsupported`, the reason from `call.sponsored.unsupported`, which the
   catalog shares). Every message tells the caller to call the endpoint without the variant to pay its
   normal price.
 - Resolution goes straight to the platform tier: no tool or secret read, no anonymous offer, and no
@@ -331,11 +331,11 @@ provider under them that the page does not already list (`daily_free.under_route
   at most its 100 ms, then rests (above), and shows no numbers.
 - **Nothing for a request that cannot use it.** `daily_free.unsupported` says why a request can
   never make a sponsored call here: the deployment does not offer them (`offered`), or
-  `call.sponsored.unsupported`, the call's own rules, refuses whatever it names (the public demo
-  team, `X-Treg-End-User`, `X-Treg-Meta` or a key's pinned tags). Such a request is offered
+  `call.sponsored.unsupported`, the call's own rules, refuses whatever it names
+  (`X-Treg-End-User`, `X-Treg-Meta` or a key's pinned tags). Such a request is offered
   nothing: no marks, no `daily_free` or `daily_free_routed`, a paid call line, and no balance
   asked. Its headers decide before any read; the team and key are judged from the caller `offers` already reads for a sponsored row, so a page whose
-  only link to daily free is `daily_free_routed` still names it for a demo or pinned key (its
+  only link to daily free is `daily_free_routed` still names it for a pinned key (its
   `--free` search explains). A `free` search answers an empty page with `daily_free_unsupported`,
   the reason. The answer is `Cache-Control: private, no-store`.
 - **The filter.** `free` on `GET /catalog/search` and on the team MCP `catalog_search`

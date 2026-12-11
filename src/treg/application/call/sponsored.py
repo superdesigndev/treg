@@ -50,8 +50,6 @@ def unsupported(caller: CallerSnapshot | None, *, end_user: bool, tags: bool) ->
     """Why a request can never make a sponsored call, whatever endpoint it names, or None. `tags` is
     whether the request carries tags of its own; a key's pinned tags count too. With no `caller`
     (not known yet, or anonymous) only the request decides."""
-    if caller is not None and caller.org.public_demo:
-        return "The public demo team cannot make sponsored calls: sign up for a team of your own."
     if end_user:
         return f"A sponsored call cannot act for an end user: send it without {END_USER_HEADER}."
     if tags or (caller is not None and caller.membership.pinned_tags):
