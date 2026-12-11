@@ -14,7 +14,7 @@ from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 
 from ... import plugins
 from .. import outcome
-from ..params import takes_list, wire
+from ..params import list_only, wire
 from ..schema.v2 import is_v2
 from . import paths as P
 from . import row_filters
@@ -1033,7 +1033,7 @@ def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -
            "pathParams": tr.get("pathParams") or {}}
     for field_name, target in adapter.in_map.items():
         v = P.get_path(doc, target)
-        if isinstance(v, list) and len(v) == 1 and not takes_list(contract.identity_specs.get(field_name)):
+        if isinstance(v, list) and len(v) == 1 and not list_only(contract.identity_specs.get(field_name)):
             v = v[0]  # `domains: ["stripe.com"]` in the fixture is the scalar `company_domain`
         if v not in (None, ""):
             ident[field_name] = v

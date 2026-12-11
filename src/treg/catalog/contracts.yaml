@@ -427,13 +427,13 @@ contracts:
     identity:
       - {q: string}
       - {company_domain: string}
-      - {title: string, company_domain: string}
-      - {title: string}
+      - {title: {type: [string, array], items: {type: string}}, company_domain: string}
+      - {title: {type: [string, array], items: {type: string}}}
       - {full_name: string}
     identity_notes:
       q: "describe the people in words, as a profile would: role, seniority, industry, place, audience ('B2B sales coaches on Instagram with a mostly US audience'). A semantic search over profiles answers it, so creators and influencers too, not only employees. For a niche's best-known creators, also find list articles with treg.web.search"
       company_domain: "the employer's website domain ('stripe.com'): everyone treg's providers list there; with q, the people q describes there (q 'executives')"
-      title: "a job title ('Head of Tax'); with company_domain, that role at that company"
+      title: "a job title ('Head of Tax'), or a list of them, any of which matches; with company_domain, that role at that company"
       full_name: "one person's name, to find their profile"
     filters:
       country: {type: string, default: null, note: "ISO country code, where the provider supports it", analytics: value}

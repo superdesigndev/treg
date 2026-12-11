@@ -3875,6 +3875,21 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
     get_settings.cache_clear()
 
 
+async def test_people_search_takes_a_list_of_titles(clients: AsyncClient, platform_on, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LUSHA", "PLATFORM-LUSHA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "lusha")
+    monkeypatch.setenv("TREG_PARAM_CHECK", "refuse")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "lusha": [(200, {"results": [{"firstName": "Ann"}], "pagination": {"total": 1}})]}, seen))
+    r = await clients.post("/call/treg.people.search", json={"title": ["CEO", "CTO"], "country": "USA"})
+    assert r.status_code == 200, r.text
+    assert seen[0][3]["filters"]["contacts"]["include"] == {
+        "jobTitles": ["CEO", "CTO"], "locations": [{"country": "United States"}]}
+    get_settings.cache_clear()
+
+
 def _example(eid: str) -> dict:
     from pathlib import Path
     return json.loads((Path(catalog_store.__file__).parents[2] / "catalog" / "examples" / f"{eid}.json").read_text())

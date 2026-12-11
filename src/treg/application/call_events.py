@@ -43,7 +43,7 @@ from .. import call_events as sink
 from ..config import get_settings
 from ..domain.arena import safe_output
 from ..domain.catalog import store as catalog_store
-from ..domain.catalog.params import takes_list, types_of
+from ..domain.catalog.params import list_only, types_of
 from ..domain.catalog.routing import paths as P
 from ..domain.catalog.routing.contracts import Adapter, Contract, canonical_identity
 from ..domain.catalog.routing.segments import SEGMENTERS
@@ -199,7 +199,7 @@ def field_paths(adapter: Adapter, contract: Contract) -> tuple[tuple[str, str, t
     marks: dict[str, Any] = {}
     for i, k in enumerate(fields):
         text = "ZQX%d QZX%d WXQ%d" % (i, i, i)
-        marks[k] = 900 + i if "integer" in kinds[k] else [text] if "array" in kinds[k] else text
+        marks[k] = 900 + i if "integer" in kinds[k] else [text] if kinds[k] == ("array",) else text
     out = []
     for field_name in fields:
         if "boolean" in kinds[field_name]:
@@ -343,7 +343,7 @@ def vendor_identity(adapter: Adapter, contract: Contract, query_items: Iterable[
     given: dict = {}
     for field_name, target in adapter.in_map.items():
         v = P.get_path(doc, target)
-        if isinstance(v, list) and len(v) == 1 and not takes_list(contract.identity_specs.get(field_name)):
+        if isinstance(v, list) and len(v) == 1 and not list_only(contract.identity_specs.get(field_name)):
             v = v[0]
         if isinstance(v, dict) and "object" not in types_of(contract.identity_specs.get(field_name)):
             continue  # the field sits inside this object (`{v: title, s: i}`): read by its path below
