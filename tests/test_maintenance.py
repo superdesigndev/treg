@@ -223,6 +223,7 @@ def _boot_raw_asgi(env: dict[str, str], tmp_path: Path) -> tuple[bool, str]:
             text=True,
             stdout=stdout,
             stderr=stderr,
+            start_new_session=True,
         )
         try:
             deadline = time.monotonic() + 30
@@ -239,12 +240,21 @@ def _boot_raw_asgi(env: dict[str, str], tmp_path: Path) -> tuple[bool, str]:
                 time.sleep(0.1)
         finally:
             if process.poll() is None:
-                process.terminate()
+                try:
+                    os.killpg(process.pid, 15)  # SIGTERM to process group
+                except (OSError, ProcessLookupError):
+                    pass
                 try:
                     process.wait(timeout=10)
                 except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=10)
+                    try:
+                        os.killpg(process.pid, 9)  # SIGKILL to process group
+                    except (OSError, ProcessLookupError):
+                        pass
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
 
     return ready, stderr_path.read_text()
 
@@ -268,6 +278,7 @@ def test_real_serve_path_can_query_database_after_pre_serve_maintenance(tmp_path
             text=True,
             stdout=stdout,
             stderr=stderr,
+            start_new_session=True,
         )
         try:
             deadline = time.monotonic() + 30
@@ -299,12 +310,21 @@ def test_real_serve_path_can_query_database_after_pre_serve_maintenance(tmp_path
                     request_detail = repr(exc)
         finally:
             if process.poll() is None:
-                process.terminate()
+                try:
+                    os.killpg(process.pid, 15)  # SIGTERM to process group
+                except (OSError, ProcessLookupError):
+                    pass
                 try:
                     process.wait(timeout=10)
                 except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=10)
+                    try:
+                        os.killpg(process.pid, 9)  # SIGKILL to process group
+                    except (OSError, ProcessLookupError):
+                        pass
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
 
     server_stderr = stderr_path.read_text()
     assert ready, f"server never became ready\nserver stderr:\n{server_stderr}"
