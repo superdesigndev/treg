@@ -2299,7 +2299,8 @@ SOCIAHIVE = OAuthProvider(
     setup_steps=(
         "Sign in to SociaHive and open Settings, then API Keys.",
         "Create a key with the scopes accounts:read, posts:read, posts:write, uploads:write, "
-        "analytics:read and flows:read.",
+        "analytics:read, flows:read, flows:write, contacts:read, contacts:write and "
+        "broadcasts:read.",
         "Copy the key (it starts with sk_); it is shown once.",
     ),
     setup_note=(
@@ -2311,8 +2312,8 @@ SOCIAHIVE = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="Social media",
     summary=(
-        "Schedule posts to your social accounts, read how they performed, and see what your "
-        "comment and DM automations collected."
+        "Run comment and DM automations, see the contacts and answers they collect, and "
+        "schedule posts to your social accounts with their analytics."
     ),
     base_url="https://www.sociahive.com/api/v1",
     docs_url="https://www.sociahive.com/api/v1/docs",

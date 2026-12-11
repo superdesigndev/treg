@@ -1,17 +1,20 @@
 # Every endpoint acts on the connected SociaHive account, so each one needs the team's own
 # SociaHive API key (scope: own_account).
 #
-# One SociaHive account holds many connected social accounts (Instagram, Facebook, X, LinkedIn,
-# TikTok, YouTube, Threads, Bluesky, Pinterest and more) and the chat automations ("flows") that
-# answer comments and DMs on Instagram, Facebook, Messenger, WhatsApp and Telegram. A connected
-# account's `id` from sociahive.accounts.list is what a post target and the slot finder take; its
-# `platform_user_id` is what sociahive.flows.list takes.
-# The usual posting flow: list accounts, upload media from a URL, find the next free slot, create
-# the post.
+# SociaHive is a chat-automation and social publishing platform. One account holds many connected
+# social accounts (Instagram, Facebook, X, LinkedIn, TikTok, YouTube, Threads, Bluesky, Pinterest
+# and more), the chat automations ("flows") that answer comments and DMs on Instagram, Facebook,
+# Messenger, WhatsApp and Telegram, and the contacts those automations have talked to.
 #
-# DELIBERATELY ABSENT: editing a flow's graph, sending inbox messages, contacts, broadcasts and
-# sequences, webhooks, AI flow and image generation (they spend the account's AI credits), and the
-# routes that serve only the SociaHive mobile app. The pull request lists every route.
+# A connected account's `id` from sociahive.accounts.list is what a post target, the slot finder and
+# the automation drafter take; its `platform_user_id` is what sociahive.flows.list takes.
+# The usual posting flow: list accounts, upload media from a URL, find the next free slot, create
+# the post. The usual comment-to-DM flow: draft the automation (sociahive.automation.draft.create),
+# attach it to the post (sociahive.post.automation.attach), and a person turns it on in SociaHive.
+#
+# DELIBERATELY ABSENT: editing a flow's steps one by one, sending inbox messages, creating
+# broadcasts and sequences, webhooks, AI image generation, and the routes that serve only the
+# SociaHive mobile app. The pull request lists every route.
 provider: sociahive
 source:
   docs: https://www.sociahive.com/api/v1/docs
@@ -26,23 +29,33 @@ defaults:
 
 proposed_capabilities:
   sociahive.accounts.list: "List your connected social accounts"
-  sociahive.platforms.list: "List the platforms you can schedule to and their rules"
   sociahive.posts.list: "List your posts by status"
   sociahive.post.detail: "Get one of your posts"
   sociahive.post.create: "Schedule or publish a post to your accounts"
-  sociahive.post.cancel: "Send a scheduled post back to draft"
   sociahive.post.delete: "Delete one of your posts"
   sociahive.media.upload: "Upload an image or video from a URL for your posts"
-  sociahive.media.list: "List your media library"
   sociahive.slot.find: "Find your accounts' next free posting time"
   sociahive.analytics.overview: "Get your posting analytics over a date range"
   sociahive.post.insights: "Get a published post's analytics"
   sociahive.flows.list: "List an account's chat automations"
   sociahive.flow.stats: "Get a chat automation's run statistics"
   sociahive.flow.leads: "List the answers a chat automation collected"
+  sociahive.flow.detail: "Get a chat automation with its steps"
+  sociahive.flow.update: "Turn a chat automation on or off"
+  sociahive.automation.templates.list: "List the comment-to-DM automation templates"
+  sociahive.automation.draft.create: "Draft a comment-to-DM automation from a keyword, a template or a prompt"
+  sociahive.post.automation.attach: "Attach a drafted automation to one of your posts"
+  sociahive.contacts.list: "List or search the contacts your automations have talked to"
+  sociahive.contact.detail: "Get one of your contacts"
+  sociahive.contact.create: "Add a contact to your account"
+  sociahive.tags.list: "List your contact tags"
+  sociahive.broadcasts.list: "List your broadcasts and their results"
 
 proposed_people_data:
   sociahive.flow.leads: true
+  sociahive.contacts.list: true
+  sociahive.contact.detail: true
+  sociahive.contact.create: true
 
 endpoints:
   - id: sociahive.sociahive.accounts.list
@@ -59,19 +72,6 @@ endpoints:
       queryParams:
         platform: {type: string, required: false, note: "only accounts on this platform: instagram, messenger, whatsapp, linkedin, twitter, tiktok, telegram, threads, youtube, bluesky, pinterest or facebook", example: "instagram"}
       note: "an account's `id` is the `account_id` of a post target and of sociahive.slot.find; its `platform_user_id` is what sociahive.flows.list takes"
-    test_request: {queryParams: {}}
-    docs_url: https://www.sociahive.com/api/v1/docs
-
-  - id: sociahive.sociahive.platforms.list
-    added: '2026-12-11'
-    kind: utility
-    capability: sociahive.platforms.list
-    platform: sociahive
-    scope: own_account
-    method: GET
-    path: /scheduler/platforms
-    name: "SociaHive scheduling platforms — limits and media rules"
-    summary: "List the platforms your account can schedule to, each with its text limits, media rules, option fields and destination rules"
     test_request: {queryParams: {}}
     docs_url: https://www.sociahive.com/api/v1/docs
 
@@ -141,22 +141,6 @@ endpoints:
     unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
     docs_url: https://www.sociahive.com/api/v1/docs
 
-  - id: sociahive.sociahive.post.cancel
-    added: '2026-12-11'
-    kind: action
-    capability: sociahive.post.cancel
-    platform: sociahive
-    scope: own_account
-    method: POST
-    path: /posts/{id}/cancel
-    name: "Cancel a scheduled SociaHive post by id"
-    summary: "Cancel a scheduled post and return it to draft, keeping its content and targets"
-    input:
-      pathParams:
-        id: {type: string, required: true, note: "a scheduled post's id (24 hex characters) from sociahive.posts.list", example: "507f1f77bcf86cd799439011"}
-    unverified: "write action: changes a post in the connected account"
-    docs_url: https://www.sociahive.com/api/v1/docs
-
   - id: sociahive.sociahive.post.delete
     added: '2026-12-11'
     kind: action
@@ -188,26 +172,6 @@ endpoints:
         url: {type: string, required: true, maxLength: 2048, note: "a public http or https URL of a JPEG, PNG, WebP, MP4 or MOV file", example: "https://images.example.com/slide-1.jpg"}
       note: "30 uploads an hour. A file over the plan's upload size answers 413 and another file type 415"
     unverified: "write action: stores a file in the connected account's uploads"
-    docs_url: https://www.sociahive.com/api/v1/docs
-
-  - id: sociahive.sociahive.media.list
-    added: '2026-12-11'
-    capability: sociahive.media.list
-    platform: sociahive
-    scope: own_account
-    method: GET
-    path: /media-library
-    name: "Your SociaHive media library — images and videos"
-    summary: "List the images and videos in your SociaHive media library, newest first, filtered by kind, tag or a search of file names"
-    input:
-      queryParams:
-        kind: {type: string, required: false, enum: [image, video], example: "image"}
-        tag: {type: string, required: false, maxLength: 40}
-        q: {type: string, required: false, maxLength: 100, note: "searches file names and tags"}
-        limit: {type: integer, required: false, min: 1, max: 100, default: 30, example: 10}
-        cursor: {type: string, required: false, note: "the cursor from the previous page"}
-    test_request:
-      queryParams: {limit: 1}
     docs_url: https://www.sociahive.com/api/v1/docs
 
   - id: sociahive.sociahive.slot.find
@@ -305,4 +269,187 @@ endpoints:
       pathParams:
         id: {type: string, required: true, note: "a flow id (24 hex characters) from sociahive.flows.list", example: "507f1f77bcf86cd799439011"}
     unverified: "the path takes a flow id from the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.flow.detail
+    added: '2026-12-11'
+    capability: sociahive.flow.detail
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /flows/{id}
+    name: "A SociaHive chat automation by flow id, with its steps"
+    summary: "Get a chat automation with its status, trigger and every step (node) and connection (edge) of its conversation"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a flow id (24 hex characters) from sociahive.flows.list", example: "507f1f77bcf86cd799439011"}
+    miss: {status: [404], means: "no flow with this id in the connected account"}
+    unverified: "the path takes a flow id from the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.flow.update
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.flow.update
+    platform: sociahive
+    scope: own_account
+    method: PATCH
+    path: /flows/{id}
+    name: "Turn a SociaHive chat automation on or off by flow id"
+    summary: "Change a chat automation's status: published turns it on for real comments and DMs, draft turns it off; also renames it"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a flow id (24 hex characters) from sociahive.flows.list", example: "507f1f77bcf86cd799439011"}
+      body:
+        status: {type: string, required: false, enum: [published, draft], note: "published turns the automation on; draft turns it off", example: "draft"}
+        name: {type: string, required: false, example: "Free guide by DM"}
+        description: {type: string, required: false}
+      note: "turning a flow on runs SociaHive's own checks first: a flow with unfilled steps is refused with a 400 that lists them, and one over the plan's limits with a 403"
+    unverified: "write action: a published flow answers real people on the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.automation.templates.list
+    added: '2026-12-11'
+    kind: utility
+    capability: sociahive.automation.templates.list
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /automation/templates
+    name: "SociaHive comment-to-DM automation templates"
+    summary: "List the ready-made automations that start from an Instagram comment, each with its id, name, outcome and the inputs it asks for"
+    input:
+      note: "a template's `id` and its `input_fields` keys are what sociahive.automation.draft.create takes with door template"
+    test_request: {queryParams: {}}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.automation.draft.create
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.automation.draft.create
+    platform: sociahive
+    scope: own_account
+    method: POST
+    path: /automation/drafts
+    name: "Draft a SociaHive comment-to-DM automation"
+    summary: "Build a draft automation that sends a DM to people who comment on an Instagram post, from a keyword and link, a template or a plain-language prompt, and get its flow id"
+    input:
+      body:
+        door: {type: string, required: true, enum: [funnel, template, prompt], note: "funnel: a keyword and a link; template: a template from sociahive.automation.templates.list; prompt: a description in plain words. Send only the fields of the door you chose", example: "funnel"}
+        account_id: {type: string, required: true, note: "an Instagram account `id` (24 hex characters) from sociahive.accounts.list", example: "507f1f77bcf86cd799439011"}
+        keyword: {type: string, required: false, minLength: 1, maxLength: 60, note: "door funnel, required there: the comment word that starts the automation", example: "GUIDE"}
+        link: {type: string, required: false, maxLength: 500, note: "door funnel: the URL the DM delivers", example: "https://example.com/guide"}
+        template_id: {type: string, required: false, minLength: 1, maxLength: 80, note: "door template, required there"}
+        inputs: {type: object, required: false, note: "door template: values for the template's input fields"}
+        prompt: {type: string, required: false, minLength: 1, maxLength: 500, note: "door prompt, required there", example: "When someone comments PRICE, DM them our price list and ask for their email"}
+      note: "the draft does nothing until it is attached to a post with sociahive.post.automation.attach. Doors funnel and template answer state ready; door prompt answers state building while the steps are written"
+    unverified: "write action: creates a draft flow in the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.post.automation.attach
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.post.automation.attach
+    platform: sociahive
+    scope: own_account
+    method: POST
+    path: /posts/{id}/automation
+    name: "Attach a drafted automation to a SociaHive post"
+    summary: "Link a draft comment-to-DM automation to one of your Instagram posts, so it is ready to answer that post's comments"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id (24 hex characters) from sociahive.posts.list or sociahive.post.create", example: "507f1f77bcf86cd799439011"}
+      body:
+        flow_id: {type: string, required: true, note: "the flow id (24 hex characters) from sociahive.automation.draft.create", example: "507f1f77bcf86cd799439012"}
+        replace: {type: boolean, required: false, note: "true replaces the post's existing draft automation", example: false}
+      note: "the automation stays off until a person turns it on in SociaHive: an API key can attach a draft and cannot switch it on. Instagram feed posts, reels and carousels only"
+    unverified: "write action: links a flow to a post in the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.contacts.list
+    added: '2026-12-11'
+    capability: sociahive.contacts.list
+    platform: sociahive
+    scope: own_account
+    people_data: true
+    domain: contacts
+    method: GET
+    path: /contacts
+    name: "Your SociaHive contacts — name, platforms, tags, activity"
+    summary: "List or search the people your automations have talked to, with display name, platform identities, tags, status, source and last activity"
+    input:
+      queryParams:
+        search: {type: string, required: false, note: "matches name, email or username", example: "anna"}
+        platform: {type: string, required: false, note: "only contacts on this platform: instagram, messenger, whatsapp, telegram or facebook", example: "instagram"}
+        platform_user_id: {type: string, required: false, note: "exact match on one of the contact's platform ids"}
+        limit: {type: integer, required: false, min: 1, max: 100, example: 10}
+    test_request:
+      queryParams: {limit: 1}
+    miss: {when: {path: response.data.contacts, op: empty}}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.contact.detail
+    added: '2026-12-11'
+    capability: sociahive.contact.detail
+    platform: sociahive
+    scope: own_account
+    people_data: true
+    domain: contacts
+    method: GET
+    path: /contacts/{id}
+    name: "A SociaHive contact by id"
+    summary: "Get one contact with display name, platform identities, tags, custom fields, source, status and interaction count"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a contact id (24 hex characters) from sociahive.contacts.list", example: "507f1f77bcf86cd799439011"}
+    miss: {status: [404], means: "no contact with this id in the connected account"}
+    unverified: "the path takes a contact id from the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.contact.create
+    added: '2026-12-11'
+    kind: action
+    capability: sociahive.contact.create
+    platform: sociahive
+    scope: own_account
+    people_data: true
+    domain: contacts
+    method: POST
+    path: /contacts
+    name: "Add a contact to your SociaHive account"
+    summary: "Create a contact from a person's platform and platform user id, with an optional email and phone"
+    input:
+      body:
+        platform: {type: string, required: true, note: "the platform the person is on: instagram, messenger, whatsapp, telegram or facebook", example: "instagram"}
+        platform_user_id: {type: string, required: true, note: "the person's user id on that platform", example: "17841400000000000"}
+        email: {type: string, required: false, example: "support@sociahive.com"}
+        phone: {type: string, required: false}
+      note: "a person already saved on that platform is refused with a 409"
+    unverified: "write action: saves a contact in the connected account"
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.tags.list
+    added: '2026-12-11'
+    kind: utility
+    capability: sociahive.tags.list
+    platform: sociahive
+    scope: own_account
+    domain: contacts
+    method: GET
+    path: /tags
+    name: "Your SociaHive contact tags — name, colour, contact count"
+    summary: "List the tags on your contacts, each with its name, colour and number of contacts"
+    test_request: {queryParams: {}}
+    docs_url: https://www.sociahive.com/api/v1/docs
+
+  - id: sociahive.sociahive.broadcasts.list
+    added: '2026-12-11'
+    capability: sociahive.broadcasts.list
+    platform: sociahive
+    scope: own_account
+    method: GET
+    path: /broadcasts
+    name: "Your SociaHive broadcasts — channel, status, results"
+    summary: "List your broadcast messages, newest first, up to 100, each with its channel, audience, status and delivery statistics, plus the month's quota"
+    test_request: {queryParams: {}}
     docs_url: https://www.sociahive.com/api/v1/docs
