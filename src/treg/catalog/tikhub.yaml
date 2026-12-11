@@ -203,6 +203,7 @@ endpoints:
     method: GET
     path: /api/v1/instagram/v1/fetch_user_info_by_username
     summary: "Public Instagram profile by username"
+    note: "Timeline post count and highlight_reel_count are 0 for public accounts that have posts: treat those two fields as absent; followers and biography are populated."
     name: "Instagram profile by username"
     input:
       queryParams:
