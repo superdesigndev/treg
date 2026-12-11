@@ -442,7 +442,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        searchParams: {type: object, required: false, note: "typed people filters. `jobs.anyOf` matches a company and a title in the same job; seniority groups (founder, c-suite, vp, director, …) go in `seniority`. Full schema at the docs URL"}
+        searchParams: {type: object, required: false, note: "typed people filters. `jobs.anyOf` matches a company and a title in the same job; `seniority.anyOf` takes Executive, Director, Mid-Senior level, Associate, Entry level or Internship. Full schema at the docs URL"}
         currentCompanies: {type: array, items: {type: object}, required: false, note: "pin to current employers by domain or LinkedIn slug/URL — top-level, not inside searchParams", example: [{domain: "stripe.com"}]}
         pageSize: {type: integer, required: false, note: "1-1000, default 25 — 1 credit per profile returned", example: 1}
         cursor: {type: string, required: false}
