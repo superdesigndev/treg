@@ -32,6 +32,7 @@ from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Protocol
 
 from . import analytics
+from .infra import kv
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -167,6 +168,14 @@ def _failed(point: str, error: str, fallback):
         _failed_logged[(point, error)] = (last, held + 1)
     analytics.capture_fault(component="policy", fault_type="PolicyFailed", value=f"{point} {error}")
     return fallback
+
+
+async def count_use(key: str, window_s: int) -> int | None:
+    """Count one use of an extension's `key` in a window that starts at the key's first use and
+    lasts `window_s`, shared by every process through the key-value store (per process when none
+    is configured). The uses in the window, this one included; None when the store cannot answer,
+    for the extension to decide what that means. Keys never meet treg's own."""
+    return await kv.store().use(f"policy:{key}", window_s)
 
 
 class Extension(Protocol):

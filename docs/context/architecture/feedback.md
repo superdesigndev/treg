@@ -259,7 +259,9 @@ writes; a fault can only lose the header. Sampling rates default to 0.
   budgets in order until one has room, in one script) **fail closed**: a store that cannot answer is a
   spent budget, so an outage withholds review invitations rather than flooding a team; `hint_attached`
   dropping to zero is the signal. Counter calls have their own short outer deadline because the router
-  awaits them before returning, and must not inherit the money lease budget.
+  awaits them before returning, and must not inherit the money lease budget. `use` is the same count
+  returned as a number, or `None` when the store cannot answer; `take` is built on it, and
+  [policy extensions](policy-extensions.md) reach it only through `policy.count_use`.
 - [Money admission](money.md#optional-admission-before-the-settlement-session) leases
   (`acquire_lease`, `renew_lease`, `release_lease`) report contention, lost ownership, unavailable and
   `deadline_expired` distinctly and fall back to database protection on store failure. Acquisition
