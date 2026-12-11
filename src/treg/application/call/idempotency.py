@@ -775,6 +775,42 @@ class IdempotencyTrimResult:
     stopped: str = ""
 
 
+# One trim page can hold a thousand answers of up to `archive_max_body_bytes` each, so their number
+# does not bound the worker's memory; their size does.
+_TRIM_READ_BYTES = 16 * 1024 * 1024
+
+
+async def _rows_matching_archive(db: AsyncSession, wanted: dict[int, str], left,
+                                 ) -> tuple[list[tuple[int, int]], set[int]]:
+    """`(id, size)` of each row in `wanted` (id -> archived sha256) whose own bytes have that hash,
+    and the ids not read because `left()`, the seconds still allowed, ran out between groups.
+
+    Sizes are read first (`length` of a stored value reads no body), then the bodies at most
+    `_TRIM_READ_BYTES` at a time, or one at a time when a single answer is larger. Each group is
+    dropped before the next is read."""
+    sizes = (await db.execute(select(IdempotentCall.id, func.length(IdempotentCall.response_body)).where(
+        IdempotentCall.id.in_(wanted), IdempotentCall.response_body.is_not(None),
+    ).order_by(IdempotentCall.id))).all()
+    groups: list[list[int]] = []
+    room = 0
+    for row_id, size in sizes:
+        if not groups or size > room:
+            groups.append([])
+            room = _TRIM_READ_BYTES
+        groups[-1].append(row_id)
+        room -= size
+    same: list[tuple[int, int]] = []
+    for n, ids in enumerate(groups):
+        if left() <= 0:
+            return same, {i for group in groups[n:] for i in group}
+        bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
+                                   .where(IdempotentCall.id.in_(ids)))).all()
+        same += sorted((b.id, len(b.response_body)) for b in bodies
+                       if b.response_body is not None and archive.content_hash(b.response_body) == wanted[b.id])
+        del bodies
+    return same, set()
+
+
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
@@ -789,7 +825,8 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
 
     `min_age_s`: the archive records a moment after the call and can shed a recording under load,
     so a row is looked at only once it is ten minutes old. Paged like `prune_expired_idempotency`:
-    a fixed upper id, id pages without bodies first, bodies read only for qualifying rows.
+    a fixed upper id, id pages without bodies first, bodies read only for qualifying rows and at
+    most `_TRIM_READ_BYTES` at a time.
 
     `after` starts the walk past an id an earlier pass already decided; `resume_after` is the last id
     up to which every row was decided here, so the next pass starts there instead of re-reading the
@@ -892,11 +929,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                     on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
             if wanted:
-                bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
-                                           .where(IdempotentCall.id.in_(wanted)))).all()
-                same = sorted((b.id, len(b.response_body)) for b in bodies
-                              if b.response_body is not None
-                              and archive.content_hash(b.response_body) == wanted[b.id][1])
+                same, unread = await _rows_matching_archive(
+                    db, {i: pair[1] for i, pair in wanted.items()}, left)
+                if unread:
+                    undecided |= unread
+                    out_of_time = True
                 if same and not dry_run:
                     # Hold the keys only for the updates below, after the bodies are read and
                     # hashed, so row retention cannot delete an answer between the check above and
