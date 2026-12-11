@@ -1,5 +1,5 @@
 {
- "version": 29,
+ "version": 30,
  "providers": [
   {
    "provider": "Google Ads",
@@ -770,6 +770,17 @@
     "param": "apiId"
    },
    "probe": "api/ingress/v1/mine"
+  },
+  {
+   "provider": "Reverse Contact",
+   "tokens": [
+    "REVERSECONTACT"
+   ],
+   "base_url": "https://api.reversecontact.com",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "v2/usage"
   },
   {
    "provider": "Crustdata",
