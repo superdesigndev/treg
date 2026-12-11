@@ -307,3 +307,737 @@ endpoints:
     added: '2026-09-30'
     example_response: examples/search1api.web.deepcrawl.status.json
     docs_url: https://s1.dev/docs/advanced/deepcrawl
+
+  - id: search1api.x.search.posts
+    added: '2026-12-11'
+    capability: x.search.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /social/x/search
+    name: "Search X posts"
+    summary: "Posts matching a keyword query, about 20 a page, newest or top first, with text, counts, media and author."
+    people_data: true
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "note": "keywords; X search operators pass through", "example": "openai"}
+        sort: {"type": "string", "required": false, "enum": ["latest", "top"], "default": "latest"}
+        cursor: {"type": "string", "required": false, "note": "pagination.next_cursor from the previous answer; omit for the first page"}
+    test_request: {queryParams: {"query": "openai", "sort": "top"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no post matches the query"}
+    docs_url: https://s1.dev/docs/social/x
+
+  - id: search1api.x.user.profile
+    added: '2026-12-11'
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /social/x/profile
+    name: "Get an X profile"
+    summary: "One public X account: name, bio, links, location, verified flag, follower, following and post counts, join date."
+    people_data: true
+    input:
+      queryParams:
+        handle: {"type": "string", "required": false, "note": "the account's @handle; send handle or url", "example": "nasa"}
+        url: {"type": "string", "required": false, "note": "the profile's x.com URL; send handle or url"}
+    test_request: {queryParams: {"handle": "nasa"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no account with this handle"}
+    docs_url: https://s1.dev/docs/social/x
+
+  - id: search1api.x.user.posts
+    added: '2026-12-11'
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /social/x/user/posts
+    name: "List an X account's posts"
+    summary: "An account's recent posts, newest first, with text, counts, media and pagination."
+    people_data: true
+    input:
+      queryParams:
+        handle: {"type": "string", "required": false, "note": "the account's @handle; send handle or url", "example": "nasa"}
+        url: {"type": "string", "required": false, "note": "the profile's x.com URL; send handle or url"}
+        cursor: {"type": "string", "required": false, "note": "pagination.next_cursor from the previous answer; omit for the first page"}
+    test_request: {queryParams: {"handle": "nasa"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no account with this handle, or it has no posts"}
+    docs_url: https://s1.dev/docs/social/x
+
+  - id: search1api.x.post.detail
+    added: '2026-12-11'
+    capability: x.post.detail
+    platform: x
+    scope: any_account
+    method: GET
+    path: /social/x/post
+    name: "Get an X post"
+    summary: "One post by id or URL: text, counts, media, quoted post and author."
+    people_data: true
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the post id; send id or url", "example": "20"}
+        url: {"type": "string", "required": false, "note": "the post's x.com URL; send id or url"}
+    test_request: {queryParams: {"id": "20"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such post (deleted, private or never existed)"}
+    docs_url: https://s1.dev/docs/social/x
+
+  - id: search1api.x.post.comments
+    added: '2026-12-11'
+    capability: x.post.comments
+    platform: x
+    scope: any_account
+    method: GET
+    path: /social/x/post/replies
+    name: "List replies to an X post"
+    summary: "The replies to one post, with text, counts and author, paged by cursor."
+    people_data: true
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the post id; send id or url", "example": "20"}
+        url: {"type": "string", "required": false, "note": "the post's x.com URL; send id or url"}
+        cursor: {"type": "string", "required": false, "note": "pagination.next_cursor from the previous answer; omit for the first page"}
+    test_request: {queryParams: {"id": "20"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no such post, or it has no replies"}
+    docs_url: https://s1.dev/docs/social/x
+
+  - id: search1api.instagram.user.profile
+    added: '2026-12-11'
+    capability: instagram.user.profile
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /social/instagram/profile
+    name: "Get an Instagram profile"
+    summary: "One public Instagram account: name, bio, external links, verified and private flags, follower and following counts."
+    input:
+      queryParams:
+        handle: {"type": "string", "required": false, "note": "the username; send handle or url", "example": "nasa"}
+        url: {"type": "string", "required": false, "note": "the instagram.com profile URL; send handle or url"}
+    test_request: {queryParams: {"handle": "nasa"}}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no account with this username"}
+    docs_url: https://s1.dev/docs/social/instagram
+
+  - id: search1api.instagram.user.posts
+    added: '2026-12-11'
+    capability: instagram.user.posts
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /social/instagram/user/posts
+    name: "List an Instagram account's posts"
+    summary: "An account's recent posts and reels, 12 a page, with caption, type, media, hashtags and timestamp."
+    input:
+      queryParams:
+        handle: {"type": "string", "required": false, "note": "the username; send handle or url", "example": "nasa"}
+        url: {"type": "string", "required": false, "note": "the instagram.com profile URL; send handle or url"}
+        cursor: {"type": "string", "required": false, "note": "pagination.next_cursor from the previous answer; omit for the first page"}
+    test_request: {queryParams: {"handle": "nasa"}}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no account with this username, or it has no posts"}
+    docs_url: https://s1.dev/docs/social/instagram
+
+  - id: search1api.instagram.post.detail
+    added: '2026-12-11'
+    capability: instagram.post.detail
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /social/instagram/post
+    name: "Get an Instagram post or reel"
+    summary: "One post or reel by shortcode or URL: caption, type, counts, hashtags, timestamp and author."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the post shortcode; send id or url", "example": "CyEDTFqLC6Z"}
+        url: {"type": "string", "required": false, "note": "the instagram.com/p/ or /reel/ URL; send id or url"}
+    test_request: {queryParams: {"id": "CyEDTFqLC6Z"}}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such post"}
+    docs_url: https://s1.dev/docs/social/instagram
+
+  - id: search1api.instagram.post.comments
+    added: '2026-12-11'
+    capability: instagram.post.comments
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /social/instagram/post/comments
+    name: "List comments on an Instagram post"
+    summary: "The comments on one post or reel with text, author, likes and timestamp, plus the total comment count."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the post shortcode; send id or url", "example": "CyEDTFqLC6Z"}
+        url: {"type": "string", "required": false, "note": "the instagram.com/p/ or /reel/ URL; send id or url"}
+    test_request: {queryParams: {"id": "CyEDTFqLC6Z"}}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no such post, or it has no comments"}
+    docs_url: https://s1.dev/docs/social/instagram
+
+  - id: search1api.facebook.page.profile
+    added: '2026-12-11'
+    capability: facebook.page.profile
+    platform: facebook
+    scope: any_account
+    method: GET
+    path: /social/facebook/profile
+    name: "Get a Facebook page profile"
+    summary: "One public Facebook page: name, category, about text, follower and like counts, contact links."
+    input:
+      queryParams:
+        handle: {"type": "string", "required": false, "note": "the page username; send handle, id or url", "example": "nasa"}
+        id: {"type": "string", "required": false, "note": "the numeric page id"}
+        url: {"type": "string", "required": false, "note": "the facebook.com page URL"}
+    test_request: {queryParams: {"handle": "nasa"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no page with this name"}
+    docs_url: https://s1.dev/docs/social/facebook
+
+  - id: search1api.facebook.page.posts
+    added: '2026-12-11'
+    capability: facebook.page.posts
+    platform: facebook
+    scope: any_account
+    method: GET
+    path: /social/facebook/profile/posts
+    name: "List a Facebook page's posts"
+    summary: "A page's recent posts, 3 a page, with text, media, reaction, comment and share counts."
+    input:
+      queryParams:
+        handle: {"type": "string", "required": false, "note": "the page username; send handle, id or url", "example": "nasa"}
+        id: {"type": "string", "required": false, "note": "the numeric page id"}
+        url: {"type": "string", "required": false, "note": "the facebook.com page URL"}
+        cursor: {"type": "string", "required": false, "note": "pagination.next_cursor from the previous answer; omit for the first page"}
+    test_request: {queryParams: {"handle": "nasa"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no page with this name, or it has no posts"}
+    docs_url: https://s1.dev/docs/social/facebook
+
+  - id: search1api.tiktok.user.profile
+    added: '2026-12-11'
+    capability: tiktok.user.profile
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /social/tiktok/profile
+    name: "Get a TikTok profile"
+    summary: "One public TikTok account: name, bio, links, verified flag, follower, following, like and video counts."
+    input:
+      queryParams:
+        handle: {"type": "string", "required": false, "note": "the username; send handle or url", "example": "nasa"}
+        url: {"type": "string", "required": false, "note": "the tiktok.com/@ profile URL; send handle or url"}
+    test_request: {queryParams: {"handle": "nasa"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no account with this username"}
+    docs_url: https://s1.dev/docs/social/tiktok
+
+  - id: search1api.tiktok.video.detail
+    added: '2026-12-11'
+    capability: tiktok.video.detail
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /social/tiktok/video
+    name: "Get a TikTok video"
+    summary: "One video: description, view, like, comment, share and save counts, duration, music, hashtags, subtitle tracks and author with follower count."
+    input:
+      queryParams:
+        url: {"type": "string", "required": false, "note": "the tiktok.com video URL; send url, or id with handle", "example": "https://www.tiktok.com/@diegooatx/video/7365612100707814698"}
+        id: {"type": "string", "required": false, "note": "the video id"}
+        handle: {"type": "string", "required": false, "note": "the author's username, sent with id"}
+    test_request: {queryParams: {"url": "https://www.tiktok.com/@diegooatx/video/7365612100707814698"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such video"}
+    docs_url: https://s1.dev/docs/social/tiktok
+
+  - id: search1api.youtube.search.videos
+    added: '2026-12-11'
+    capability: youtube.search.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /social/youtube/search
+    name: "Search YouTube videos"
+    summary: "Videos matching a query, about 20, with title, channel, views, duration, publish date and thumbnail."
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "note": "keywords", "example": "sony xm5 review"}
+        time: {"type": "string", "required": false, "enum": ["day", "week", "month", "year"], "note": "only videos uploaded within this window"}
+    test_request: {queryParams: {"query": "sony xm5 review"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no video matches the query"}
+    docs_url: https://s1.dev/docs/social/youtube
+
+  - id: search1api.youtube.channel.profile
+    added: '2026-12-11'
+    capability: youtube.channel.profile
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /social/youtube/channel
+    name: "Get a YouTube channel"
+    summary: "One channel: title, description, subscriber, video and view counts, links and avatar."
+    input:
+      queryParams:
+        handle: {"type": "string", "required": false, "note": "the @handle; send handle, id or url", "example": "NASA"}
+        id: {"type": "string", "required": false, "note": "the channel id (UC...)"}
+        url: {"type": "string", "required": false, "note": "the youtube.com channel URL"}
+    test_request: {queryParams: {"handle": "NASA"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such channel"}
+    docs_url: https://s1.dev/docs/social/youtube
+
+  - id: search1api.youtube.video.detail
+    added: '2026-12-11'
+    capability: youtube.video.detail
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /social/youtube/video
+    name: "Get a YouTube video"
+    summary: "One video: title, description, view, like and comment counts, duration, publish date, tags and channel."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the video id; send id or url", "example": "dQw4w9WgXcQ"}
+        url: {"type": "string", "required": false, "note": "the youtube.com or youtu.be URL; send id or url"}
+    test_request: {queryParams: {"id": "dQw4w9WgXcQ"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such video"}
+    docs_url: https://s1.dev/docs/social/youtube
+
+  - id: search1api.youtube.video.captions
+    added: '2026-12-11'
+    capability: youtube.video.captions
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /social/youtube/video/transcript
+    name: "Get a YouTube video transcript"
+    summary: "The transcript of one video in one language: full text plus timed segments."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the video id; send id or url", "example": "dQw4w9WgXcQ"}
+        url: {"type": "string", "required": false, "note": "the youtube.com or youtu.be URL; send id or url"}
+        language: {"type": "string", "required": false, "default": "en", "note": "transcript language code, such as en or pt-BR"}
+    test_request: {queryParams: {"id": "dQw4w9WgXcQ"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such video, or no transcript in that language"}
+    docs_url: https://s1.dev/docs/social/youtube
+
+  - id: search1api.youtube.video.comments
+    added: '2026-12-11'
+    capability: youtube.video.comments
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /social/youtube/video/comments
+    name: "List comments on a YouTube video"
+    summary: "Top-level comments on one video with text, author, likes, reply count and a replies cursor, plus the total comment count."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the video id; send id or url", "example": "dQw4w9WgXcQ"}
+        url: {"type": "string", "required": false, "note": "the youtube.com or youtu.be URL; send id or url"}
+        cursor: {"type": "string", "required": false, "note": "pagination.next_cursor for the next page, or a comment's replies_cursor for its replies"}
+    test_request: {queryParams: {"id": "dQw4w9WgXcQ"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no such video, or comments are off"}
+    docs_url: https://s1.dev/docs/social/youtube
+
+  - id: search1api.reddit.search.posts
+    added: '2026-12-11'
+    capability: reddit.search.posts
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /social/reddit/search
+    name: "Search Reddit posts"
+    summary: "Posts across Reddit matching a query, 25 a page, with title, text, subreddit, score, comment count and author."
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "note": "keywords", "example": "sony xm5"}
+        sort: {"type": "string", "required": false, "enum": ["relevance", "hot", "top", "new", "comments"], "default": "relevance"}
+        time: {"type": "string", "required": false, "enum": ["hour", "day", "week", "month", "year", "all"], "note": "window for sort top; sent alone it selects top"}
+        cursor: {"type": "string", "required": false, "note": "pagination.next_cursor from the previous answer; omit for the first page"}
+    test_request: {queryParams: {"query": "sony xm5"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no post matches the query"}
+    docs_url: https://s1.dev/docs/social/reddit
+
+  - id: search1api.reddit.subreddit.posts
+    added: '2026-12-11'
+    capability: reddit.subreddit.posts
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /social/reddit/subreddit
+    name: "List a subreddit's posts"
+    summary: "A subreddit's posts, 25 a page, hot, new, top or rising, with title, text, score, comment count and author."
+    input:
+      queryParams:
+        name: {"type": "string", "required": false, "note": "the subreddit name, with or without r/; send name or url", "example": "headphones"}
+        url: {"type": "string", "required": false, "note": "the reddit.com/r/ URL; send name or url"}
+        sort: {"type": "string", "required": false, "enum": ["hot", "new", "top", "rising"], "default": "hot"}
+        time: {"type": "string", "required": false, "enum": ["hour", "day", "week", "month", "year", "all"], "note": "window for sort top"}
+        cursor: {"type": "string", "required": false, "note": "pagination.next_cursor from the previous answer; omit for the first page"}
+    test_request: {queryParams: {"name": "headphones"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no such subreddit, or it has no posts"}
+    docs_url: https://s1.dev/docs/social/reddit
+
+  - id: search1api.reddit.post.detail
+    added: '2026-12-11'
+    capability: reddit.post.detail
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /social/reddit/post
+    name: "Get a Reddit post with comments"
+    summary: "One post with title, text, score, comment count, author and its top comment tree."
+    input:
+      queryParams:
+        url: {"type": "string", "required": true, "note": "the reddit.com post URL", "example": "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}
+    test_request: {queryParams: {"url": "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such post"}
+    docs_url: https://s1.dev/docs/social/reddit
+
+  - id: search1api.reddit.post.comments
+    added: '2026-12-11'
+    capability: reddit.post.comments
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /social/reddit/post/comments
+    name: "List comments on a Reddit post"
+    summary: "The comments on one post, sorted and paged, with text, score, author and replies."
+    input:
+      queryParams:
+        url: {"type": "string", "required": true, "note": "the reddit.com post URL", "example": "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}
+        sort: {"type": "string", "required": false, "enum": ["best", "top", "new", "controversial", "old", "qa"], "default": "best"}
+        cursor: {"type": "string", "required": false, "note": "pagination.next_cursor from the previous answer; omit for the first page"}
+    test_request: {queryParams: {"url": "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no such post, or it has no comments"}
+    docs_url: https://s1.dev/docs/social/reddit
+
+  - id: search1api.amazon.search.products
+    added: '2026-12-11'
+    capability: amazon.search.products
+    platform: amazon
+    scope: any_account
+    method: GET
+    path: /ecommerce/amazon/search
+    name: "Search Amazon products"
+    summary: "Products matching a query on one Amazon marketplace, with ASIN, title, price, rating, review count and image."
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "note": "keywords", "example": "sony wh-1000xm5"}
+        country: {"type": "string", "required": false, "default": "us", "note": "marketplace: us, gb, ca, de, fr, it, es, nl, be, se, pl, tr, jp, in, au, mx, br, ae, sa or eg"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 20}
+        sort: {"type": "string", "required": false, "enum": ["relevance", "price_asc", "price_desc", "rating", "newest", "best_sellers"], "default": "relevance"}
+    test_request: {queryParams: {"query": "sony wh-1000xm5"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no product matches the query"}
+    docs_url: https://s1.dev/docs/ecommerce/amazon
+
+  - id: search1api.amazon.product.detail
+    added: '2026-12-11'
+    capability: amazon.product.detail
+    platform: amazon
+    scope: any_account
+    method: GET
+    path: /ecommerce/amazon/product
+    name: "Get an Amazon product"
+    summary: "One product by ASIN or URL: title, brand, price, rating, images, features, specifications, variants, best-seller rank and top reviews."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the ASIN; send id or url", "example": "B09XS7JWHH"}
+        url: {"type": "string", "required": false, "note": "the amazon product URL; send id or url"}
+        country: {"type": "string", "required": false, "note": "marketplace code, as in search; default us"}
+    test_request: {queryParams: {"id": "B09XS7JWHH"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such product"}
+    docs_url: https://s1.dev/docs/ecommerce/amazon
+
+  - id: search1api.amazon.product.sellers
+    added: '2026-12-11'
+    capability: amazon.product.sellers
+    platform: amazon
+    scope: any_account
+    method: GET
+    path: /ecommerce/amazon/product/offers
+    name: "List an Amazon product's seller offers"
+    summary: "The seller offers for one product: price, condition, shipping, seller name and rating."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the ASIN; send id or url", "example": "B09XS7JWHH"}
+        url: {"type": "string", "required": false, "note": "the amazon product URL; send id or url"}
+        country: {"type": "string", "required": false, "note": "marketplace code, as in search; default us"}
+    test_request: {queryParams: {"id": "B09XS7JWHH"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no such product, or it has no offers"}
+    docs_url: https://s1.dev/docs/ecommerce/amazon
+
+  - id: search1api.amazon.bestsellers.list
+    added: '2026-12-11'
+    capability: amazon.bestsellers.list
+    platform: amazon
+    scope: any_account
+    method: GET
+    path: /ecommerce/amazon/bestsellers
+    name: "List Amazon best sellers"
+    summary: "An Amazon ranking (best sellers, new releases, movers and shakers, most wished for, most gifted) for a category, with rank, ASIN, title, price and rating."
+    input:
+      queryParams:
+        category: {"type": "string", "required": false, "note": "category slug such as electronics; send category or url", "example": "electronics"}
+        url: {"type": "string", "required": false, "note": "a best-sellers page URL"}
+        country: {"type": "string", "required": false, "note": "marketplace code, as in search; default us"}
+        type: {"type": "string", "required": false, "enum": ["bestsellers", "new_releases", "movers_and_shakers", "most_wished_for", "most_gifted"], "default": "bestsellers"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 2}
+    test_request: {queryParams: {"category": "electronics"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no such category"}
+    docs_url: https://s1.dev/docs/ecommerce/amazon
+
+  - id: search1api.walmart.search.products
+    added: '2026-12-11'
+    capability: walmart.search.products
+    platform: walmart
+    scope: any_account
+    method: GET
+    path: /ecommerce/walmart/search
+    name: "Search Walmart products"
+    summary: "Products matching a query on walmart.com, with id, title, price, rating, review count and seller."
+    input:
+      queryParams:
+        query: {"type": "string", "required": false, "note": "keywords; send query or url", "example": "headphones"}
+        url: {"type": "string", "required": false, "note": "a walmart.com search URL"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 25}
+    test_request: {queryParams: {"query": "headphones"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no product matches the query"}
+    docs_url: https://s1.dev/docs/ecommerce/walmart
+
+  - id: search1api.walmart.product.detail
+    added: '2026-12-11'
+    capability: walmart.product.detail
+    platform: walmart
+    scope: any_account
+    method: GET
+    path: /ecommerce/walmart/product
+    name: "Get a Walmart product"
+    summary: "One walmart.com product: title, brand, price, rating, review count, images, description and specifications."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the item id; send id or url", "example": "5113183757"}
+        url: {"type": "string", "required": false, "note": "the walmart.com /ip/ URL; send id or url"}
+    test_request: {queryParams: {"id": "5113183757"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such product"}
+    docs_url: https://s1.dev/docs/ecommerce/walmart
+
+  - id: search1api.walmart.product.reviews
+    added: '2026-12-11'
+    capability: walmart.product.reviews
+    platform: walmart
+    scope: any_account
+    method: GET
+    path: /ecommerce/walmart/product/reviews
+    name: "List a Walmart product's reviews"
+    summary: "Customer reviews of one walmart.com product, 10 a page, with rating, title, text and date, plus rating counts."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the item id; send id or url", "example": "5113183757"}
+        url: {"type": "string", "required": false, "note": "the walmart.com /ip/ URL; send id or url"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 500}
+        sort: {"type": "string", "required": false, "enum": ["relevance", "newest"], "default": "relevance"}
+    test_request: {queryParams: {"id": "5113183757"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no such product, or it has no reviews"}
+    docs_url: https://s1.dev/docs/ecommerce/walmart
+
+  - id: search1api.ebay.search.products
+    added: '2026-12-11'
+    capability: ebay.search.products
+    platform: ebay
+    scope: any_account
+    method: GET
+    path: /ecommerce/ebay/search
+    name: "Search eBay listings"
+    summary: "Listings matching a query on one eBay site, with price, condition, buying format, shipping, location and seller feedback."
+    input:
+      queryParams:
+        query: {"type": "string", "required": false, "note": "keywords; send query or url", "example": "iphone 13"}
+        url: {"type": "string", "required": false, "note": "an ebay search URL"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 50}
+        country: {"type": "string", "required": false, "default": "us", "note": "eBay site: us, uk, de, fr, it, es, au, ca, ie, at, ch, nl, be, pl, hk, sg, my or ph"}
+    test_request: {queryParams: {"query": "iphone 13"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no listing matches the query"}
+    docs_url: https://s1.dev/docs/ecommerce/ebay
+
+  - id: search1api.ebay.product.detail
+    added: '2026-12-11'
+    capability: ebay.product.detail
+    platform: ebay
+    scope: any_account
+    method: GET
+    path: /ecommerce/ebay/product
+    name: "Get an eBay listing"
+    summary: "One eBay listing: title, price, condition, images, item specifics, shipping and seller."
+    input:
+      queryParams:
+        id: {"type": "string", "required": false, "note": "the item number; send id or url", "example": "198078560570"}
+        url: {"type": "string", "required": false, "note": "the ebay.com/itm/ URL; send id or url"}
+        country: {"type": "string", "required": false, "default": "us", "note": "eBay site, as in search"}
+    test_request: {queryParams: {"id": "198078560570"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], means: "no such listing"}
+    docs_url: https://s1.dev/docs/ecommerce/ebay
+
+  - id: search1api.google.serp.shopping
+    added: '2026-12-11'
+    capability: google.serp.shopping
+    platform: google
+    scope: any_account
+    method: GET
+    path: /ecommerce/google_shopping/search
+    name: "Search Google Shopping"
+    summary: "Google Shopping products for a query, with title, price, merchant, rating, review count and link."
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "note": "keywords", "example": "sony wh-1000xm5"}
+        country: {"type": "string", "required": false, "default": "us", "note": "two-letter country code"}
+        language: {"type": "string", "required": false, "note": "language code, such as en"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 20}
+    test_request: {queryParams: {"query": "sony wh-1000xm5"}}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "Errors and empty lists are not charged; credits_used states the charge."}
+    provenance: {source: observed, source_url: 'https://s1.dev/docs/essentials/credits-and-limits', checked: '2026-12-11', confidence: verified}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {status: [404], ok_when: {path: response.data.items, op: empty}, means: "no product matches the query"}
+    docs_url: https://s1.dev/docs/ecommerce/google-shopping
+
+  - id: search1api.google.serp.maps
+    added: '2026-12-11'
+    capability: google.serp.maps
+    platform: google
+    scope: any_account
+    method: POST
+    path: /maps
+    body_allowlist: true
+    name: "Search Google Maps places"
+    summary: "Local businesses and places on one Google Maps page (up to 20) with name, place id, Maps link, address, phone, website, rating, review count, coordinates and hours."
+    input:
+      bodyType: json
+      body:
+        query: {"type": "string", "required": true, "note": "what and where, such as coffee in Manhattan", "example": "coffee in Manhattan"}
+        country: {"type": "string", "required": false, "default": "us", "note": "two-letter country code"}
+        language: {"type": "string", "required": false, "default": "en", "note": "result language, such as en, de or zh-CN"}
+        location: {"type": "object", "required": false, "note": "search origin {latitude, longitude, zoom}; zoom 3-30, default 14; required for page above 1"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 6, "note": "page above 1 needs location"}
+        max_results: {"type": "integer", "required": false, "default": 20, "min": 1, "max": 20, "note": "truncates the page; the price stays per page"}
+    test_request: {body: {"query": "coffee in Manhattan", "max_results": 1}}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "Per page; a confirmed empty page is charged, a technical failure is not."}
+    provenance: {source: docs, source_url: 'https://s1.dev/docs/basic/maps', checked: '2026-12-11', confidence: documented}
+    bill: {miss: charged}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://s1.dev/docs/basic/maps
