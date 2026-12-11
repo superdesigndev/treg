@@ -1684,6 +1684,7 @@ endpoints:
         required: true
   capability: x.dm.event.detail
 - id: x.x.stream-likes-compliance
+  people_data: true
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -1720,6 +1721,7 @@ endpoints:
         required: false
         note: YYYY-MM-DDTHH:mm:ssZ. The latest UTC timestamp from which the Likes Compliance events will be provided.
 - id: x.x.stream-likes-firehose
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: x
@@ -1784,6 +1786,7 @@ endpoints:
         required: false
         note: A comma separated list of Tweet fields to display.
 - id: x.x.stream-likes-sample10
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: x
@@ -4316,6 +4319,7 @@ endpoints:
         required: true
   capability: x.user.profile
 - id: x.x.stream-users-compliance
+  people_data: true
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -4378,6 +4382,7 @@ endpoints:
   docs_url: https://docs.x.com/x-api
   capability: x.trending.personalized
 - id: x.x.get-users-public-keys
+  people_data: true
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -5431,6 +5436,7 @@ endpoints:
         required: true
   capability: x.list.pin
 - id: x.x.get-users-public-key
+  people_data: true
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -5459,6 +5465,7 @@ endpoints:
         type: string
         required: true
 - id: x.x.add-user-public-key
+  people_data: true
   added: '2026-07-28'
   kind: utility
   tier: extended

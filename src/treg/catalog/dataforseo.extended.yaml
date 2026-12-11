@@ -17261,6 +17261,7 @@ endpoints:
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.serp-youtube-video-comments-live-advanced
+  people_data: true
   platform: youtube
   method: POST
   path: /serp/youtube/video_comments/live/advanced

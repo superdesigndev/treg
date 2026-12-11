@@ -1780,6 +1780,7 @@ endpoints:
   example_response: examples/scrapecreators.x.v1-instagram-search-profiles.json
   observed_time: 9.03
 - id: scrapecreators.x.v1-instagram-user-embed
+  people_data: true
   platform: instagram
   method: GET
   path: /v1/instagram/user/embed
@@ -1913,6 +1914,7 @@ endpoints:
       url: https://kick.com/xqc/clips/clip_01JGJHB6CEVFCQRYTVPM8DW892
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-komi
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -1989,6 +1991,7 @@ endpoints:
   example_response: examples/scrapecreators.x.v1-kwai-profile.json
   observed_time: 5.84
 - id: scrapecreators.x.v1-kwai-user-posts
+  people_data: true
   platform: kuaishou
   method: GET
   path: /v1/kwai/user/posts
@@ -2026,6 +2029,7 @@ endpoints:
   example_response: examples/scrapecreators.x.v1-kwai-user-posts.json
   observed_time: 4.88
 - id: scrapecreators.x.v1-linkbio
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -2264,6 +2268,7 @@ endpoints:
   example_response: examples/scrapecreators.x.v1-linkedin-search-posts.json
   observed_time: 17.75
 - id: scrapecreators.x.v1-linkme
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -2289,6 +2294,7 @@ endpoints:
       url: https://link.me/danucd
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-linktree
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -2314,6 +2320,7 @@ endpoints:
       url: https://linktr.ee/miguelangeles
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-pillar
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -2707,6 +2714,7 @@ endpoints:
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: rumble.video.transcript
 - id: scrapecreators.x.v1-snapchat-profile
+  people_data: true
   added: '2026-07-28'
   platform: snapchat
   method: GET
@@ -2747,6 +2755,7 @@ endpoints:
       url: https://www.snapchat.com/@lilah4823/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYY2pvZnd0ZXVmAZ8fgG8pAZ8ff-_IAAAAAQ
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-snapchat-spotlight-comments
+  people_data: true
   added: '2026-07-28'
   platform: snapchat
   method: GET
@@ -3190,6 +3199,7 @@ endpoints:
       query: Anysphere
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-tiktok-creators-popular
+  people_data: true
   added: '2026-07-28'
   platform: tiktok
   method: GET
@@ -3607,6 +3617,7 @@ endpoints:
       clipId: '7439295283975702544'
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-tiktok-user-audience
+  people_data: true
   added: '2026-07-28'
   platform: tiktok
   method: GET
@@ -3826,6 +3837,7 @@ endpoints:
       url: https://truthsocial.com/@realDonaldTrump/posts/114315219437063160
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-truthsocial-profile
+  people_data: true
   added: '2026-07-28'
   platform: truthsocial
   method: GET
@@ -3846,6 +3858,7 @@ endpoints:
       handle: realDonaldTrump
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-truthsocial-user-posts
+  people_data: true
   added: '2026-07-28'
   platform: truthsocial
   method: GET
@@ -4161,6 +4174,7 @@ endpoints:
       channelId: UCX6OQ3DkcsbYNE6H8uQQuVA
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-youtube-channel-lives
+  people_data: true
   added: '2026-07-28'
   platform: youtube
   method: GET
@@ -4191,6 +4205,7 @@ endpoints:
       channelId: UCWsDFcIhY2DBi3GB5uykGXA
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
 - id: scrapecreators.x.v1-youtube-channel-playlists
+  people_data: true
   added: '2026-07-28'
   platform: youtube
   method: GET

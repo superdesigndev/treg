@@ -932,6 +932,7 @@ endpoints:
   unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
   capability: ai-search.doubao.answer
 - id: justoneapi.x.douyin-get-user-detail-v3
+  people_data: true
   added: '2026-07-28'
   platform: douyin
   method: GET
@@ -2227,6 +2228,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-video-distribution-v1.json
 - id: justoneapi.x.douyin-xingtu-gwdata-sp-check-author-display-v1
+  people_data: true
   platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/check_author_display/v1
@@ -4267,6 +4269,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.kuaishou-get-user-detail-v1.json
 - id: justoneapi.x.kuaishou-get-user-video-list-v2
+  people_data: true
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -4290,6 +4293,7 @@ endpoints:
       userId: '1159110565'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
 - id: justoneapi.x.kuaishou-get-video-comment-v1
+  people_data: true
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -5523,6 +5527,7 @@ endpoints:
         note: The unique identifier of the Toutiao article.
   untestable: no test value for required param(s) id — none of the verified responses in this provider carries one
 - id: justoneapi.x.toutiao-get-user-detail-v1
+  people_data: true
   added: '2026-07-28'
   platform: toutiao
   method: GET
@@ -5539,7 +5544,7 @@ endpoints:
         note: The unique identifier of the Toutiao user.
   untestable: no test value for required param(s) userId — none of the verified responses in this provider carries one
 - id: justoneapi.x.toutiao-get-user-id-v1
-  people_data: false
+  people_data: true
   added: '2026-07-28'
   kind: utility
   platform: toutiao
@@ -5679,6 +5684,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.weixin-channels-get-account-videos-v1.json
 - id: justoneapi.x.weixin-channels-get-bound-channel-v1
+  people_data: true
   added: '2026-07-28'
   platform: wechat-channels
   method: GET
@@ -9341,6 +9347,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.zhihu-get-user-followers-v1.json
 - id: justoneapi.x.zhihu-get-user-included-articles-v1
+  people_data: true
   platform: zhihu
   method: GET
   path: /api/zhihu/get-user-included-articles/v1
