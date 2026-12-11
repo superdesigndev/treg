@@ -143,6 +143,12 @@ def test_expression_language():
     jobs = {"jobs": [{"n": "a", "now": True}, {"n": "b", "hit": True}]}
     assert P.evaluate("get(flagged(jobs, 'hit', 'now'), 'n')", jobs) == "b"
     assert P.evaluate("get(flagged(jobs, 'missing', 'now'), 'n')", jobs) == "a"
+    roles = {"roles": [{"n": "a", "end": "2020"}, {"n": "b"}, {"n": "c", "end": None}]}
+    assert [r["n"] for r in P.evaluate("where(roles, 'end', null)", roles)] == ["b", "c"]
+    assert P.evaluate("where(missing, 'end', null)", roles) == []
+    marks = {"rows": [{"f": 1}, {"f": True}, {"f": 0}, {"f": False}]}
+    assert P.evaluate("where(rows, 'f', true)", marks) == [{"f": True}]
+    assert P.evaluate("where(rows, 'f', 0)", marks) == [{"f": 0}]
     socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
     assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
     assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None
@@ -2391,6 +2397,16 @@ def test_a_title_search_drops_a_child_that_cannot_send_the_title():
     assert unscoped(cat.adapters["leadsforge.people.search"], contract, domain_only) == ()
 
 
+@pytest.mark.parametrize("occupation, headline, company", [
+    ("Director at AWS", "Director at Amazon Web Services", "Amazon Web Services"),
+    ("Member at Beta", "Director at Amazon Web Services", "Beta"),
+    ("Director at AWS", "Builder", "Acme"), (None, "Director at Beta", "Beta")])
+def test_main_role_tries_each_headline_in_order(occupation, headline, company):
+    doc = {"roles": [{"co": "Acme"}, {"co": "Beta"}, {"co": "Amazon Web Services"}],
+           "occupation": occupation, "headline": headline}
+    assert P.evaluate("get(main_role(roles, occupation, 'co', null, headline), 'co')", doc) == company
+
+
 @pytest.mark.parametrize("headline, company", [
     ("Chairman and CEO at Microsoft", "Microsoft Corporation"), ("Investor", "University of Chicago"),
     (None, "University of Chicago")])
@@ -2400,6 +2416,7 @@ def test_main_role_is_the_current_position_the_headline_names(headline, company)
              {"co": "Sun", "now": False}]
     doc = {"roles": roles, "headline": headline}
     assert P.evaluate("get(main_role(roles, headline, 'co', 'now'), 'co')", doc) == company
+    assert P.evaluate("get(main_role(roles, headline, 'missing|co', 'now'), 'co')", doc) == company
     dated = [{"co": "Arc", "end": {"text": "Present"}}, {"co": "Stripe", "end": "Present"}, {"co": "Sun", "end": "2009"}]
     assert P.evaluate("get(main_role(roles, headline, 'co', 'end'), 'co')", {"roles": dated, "headline": "Stripe CEO, ex Sun"}) == "Stripe"
 

@@ -822,7 +822,7 @@ adapters:
     out: {full_name: "coalesce(person.name, join(person.first_name, person.last_name))",
           first_name: person.first_name, last_name: person.last_name, title: person.title,
           company: person.organization_name, company_domain: person.organization_domain,
-          linkedin_url: person.linkedin_url, location: "join(person.city, person.country)"}
+          linkedin_url: person.linkedin_url, location: "place(person.city, person.state, person.country)"}
     miss: "person == null"
   # GetLeads.io takes an `items` list and answers one result per item; treg sends one item.
   # Enrich answers name the employer and place differently from search rows.
@@ -871,9 +871,10 @@ adapters:
          last_name: body.data.last_name, domain: body.data.company_website}
     const: {body.only_verified_email: false, body.enrich_mobile: false, body.only_verified_mobile: false}
     out: {full_name: person.full_name, first_name: person.first_name, last_name: person.last_name,
-          title: person.current_job_title, company: company.name, company_domain: company.domain,
+          title: person.current_job_title, company: company.name, 
+          company_domain: "coalesce(company.domain, host(company.website))",
           linkedin_url: person.linkedin_url,
-          location: "join(person.location.city, person.location.state, person.location.country)"}
+          location: "place(person.location.city, person.location.state, person.location.country)"}
     miss: "person == null"
   aiark.people.enrich:
     accepts: [[email]]
@@ -903,7 +904,7 @@ adapters:
     in: {linkedin_handle: body.linkedin_public_identifier}
     out: &forager-person {full_name: full_name, first_name: first_name, last_name: last_name,
           title: "get(flagged(roles, 'is_current'), 'role_title')",
-          company: "get(flagged(roles, 'is_current'), 'organization.name')",
+          company: "coalesce(get(flagged(roles, 'is_current'), 'organization.name'), get(flagged(roles, 'is_current'), 'organization_name'))",
           company_domain: "get(flagged(roles, 'is_current'), 'organization.domain')",
           linkedin_url: linkedin_info.public_profile_url, location: location.name}
   # Not a router candidate: almost no email it is sent matches a person, so it only adds a wait.
@@ -934,15 +935,17 @@ adapters:
   leadmagic.people.enrich:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.profile_url}
-    out: {full_name: full_name, first_name: first_name, last_name: last_name, title: professional_title,
-          company: company_name, company_domain: company_website, linkedin_url: profile_url, location: location}
+    out: {full_name: full_name, first_name: first_name, last_name: last_name, 
+          title: "coalesce(current_position.position_title, professional_title)",
+          company: company_name, company_domain: "host(company_website)", linkedin_url: profile_url, location: location}
     miss: "full_name == null"
   icypeas.people.enrich:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {full_name: "join(result.firstname, result.lastname)", first_name: result.firstname, last_name: result.lastname,
-          title: result.headline, company: "result.worksFor[0].name", linkedin_url: result.url,
-          location: result.address.addressLocality}
+          title: "get(main_role(result.worksFor, result.headline, 'name'), 'jobTitle')",
+          company: "get(main_role(result.worksFor, result.headline, 'name'), 'name')", company_domain: "host(get(main_role(result.worksFor, result.headline, 'name'), 'company.website'))", linkedin_url: result.url,
+          location: "place(result.address.addressLocality, result.address.addressRegion, result.address.addressCountry)"}
     miss: "result == null"
   pdl.people.enrich:
     accepts: [[email], [linkedin_url], [full_name, domain]]
@@ -954,20 +957,26 @@ adapters:
   companyenrich.people.lookup:
     accepts: [[email]]
     in:  {email: body.email}
-    out: {full_name: name, first_name: firstName, last_name: lastName, title: position,
+    out: {full_name: name, first_name: firstName, last_name: lastName, title: "choose(len(where(experiences, 'isCurrent', true)) == 1, coalesce(get(flagged(where(experiences, 'isCurrent', true), 'isMatched', 'isCurrent'), 'position'), position), get(flagged(where(experiences, 'isCurrent', true), 'isMatched', 'isCurrent'), 'position'))",
+          company: "coalesce(get(flagged(where(experiences, 'isCurrent', true), 'isMatched', 'isCurrent'), 'company.name'), get(flagged(where(experiences, 'isCurrent', true), 'isMatched', 'isCurrent'), 'companyName'))",
+          company_domain: "get(flagged(where(experiences, 'isCurrent', true), 'isMatched', 'isCurrent'), 'company.domain')",
           linkedin_url: socials.linkedinUrl, location: location.address}
   aviato.people.enrich:
     accepts: [[linkedin_url], [email]]
     in:  {linkedin_url: queryParams.linkedinURL, email: queryParams.email}
-    out: {full_name: fullName, linkedin_url: URLs.linkedin}
+    out: {full_name: fullName, first_name: firstName, last_name: lastName,
+          title: "get(where(get(main_role(where(experienceList, 'endDate', null), headline, 'companyName|company.name'), 'positionList'), 'endDate', null), '[0].title')",
+          company: "coalesce(get(main_role(where(experienceList, 'endDate', null), headline, 'companyName|company.name'), 'companyName'), get(main_role(where(experienceList, 'endDate', null), headline, 'companyName|company.name'), 'company.name'))",
+          company_domain: "host(get(main_role(where(experienceList, 'endDate', null), headline, 'companyName|company.name'), 'company.URLs.website'))",
+          linkedin_url: "linkedin_url(URLs.linkedin)", location: location}
     miss: "fullName == null"
   moltsets.people.enrich.name:
     accepts: [[full_name, domain], [first_name, last_name, domain]]
     in: {full_name: body.name, first_name: body.first_name, last_name: body.last_name,
          domain: body.company_domain}
     out: {full_name: results.full_name, first_name: results.first_name, last_name: results.last_name,
-          title: results.title, company: results.company, company_domain: results.company_domain,
-          linkedin_url: results.linkedin_url}
+          title: results.title, company: results.company.name, company_domain: "host(results.company.website_url)",
+          linkedin_url: results.linkedin_url, location: "place(results.city, results.state, results.country)"}
     miss: "status != 'ok'"
   moltsets.people.enrich.email:
     accepts: [[email]]
@@ -982,7 +991,7 @@ adapters:
     in: {linkedin_url: body.linkedin_url}
     out: {full_name: results.full_name, first_name: results.first_name, last_name: results.last_name,
           title: results.title, company: results.company.name, company_domain: results.company.website_url,
-          linkedin_url: results.linkedin_url, location: results.country}
+          linkedin_url: results.linkedin_url, location: "place(results.city, results.state, results.country)"}
     miss: "status != 'ok'"
   sixtyfour.people.email.reverse:
     accepts: [[email]]
@@ -1332,7 +1341,7 @@ adapters:
     in:  {email: queryParams.email, linkedin_url: queryParams.linkedin_url, full_name: queryParams.name, domain: queryParams.domain}
     out: {full_name: person.name, first_name: person.first_name, last_name: person.last_name, title: person.title,
           company: person.organization.name, company_domain: person.organization.primary_domain,
-          linkedin_url: person.linkedin_url, location: "join(person.city, person.country)"}
+          linkedin_url: person.linkedin_url, location: "place(person.city, person.state, person.country)"}
     # a no-match is a 200 stub echoing the input with match_confidence "none"; Apollo draws no credit
     miss: "coalesce(null_if(person.match_confidence, 'none'), person.email, null) == null"
 
@@ -1371,8 +1380,9 @@ adapters:
     const: {body.reveal: [emails]}
     test_identity: {first_name: Jane, last_name: Doe, domain: lusha.com}
     out: {full_name: "results[0].fullName", first_name: "results[0].firstName", last_name: "results[0].lastName",
-          title: "results[0].jobTitle", company: "results[0].company.name", linkedin_url: "results[0].socialLinks.linkedin",
-          location: "results[0].location.raw"}
+          title: "results[0].jobTitle.title", company: "results[0].company.name",
+          company_domain: "host(results[0].company.domain)", linkedin_url: "results[0].socialLinks.linkedin",
+          location: "place(results[0].location.city, results[0].location.state, results[0].location.country)"}
   # ---- companies.enrich (batch 5, 2026-08-28) --------------------------------------------------
   getleadsio.companies.enrich:
     accepts: [[domain], [name]]
@@ -3231,21 +3241,22 @@ adapters:
     in_expr: {body.profileIdentifier: "obj('identifier', 'linkedinUrl', 'value', linkedin_url)"}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/williamhgates"}
     out: {full_name: "output.data[0].name", first_name: "output.data[0].first_name", last_name: "output.data[0].last_name",
-          title: "output.data[0].headline", location: "output.data[0].locality", linkedin_url: "output.data[0].url"}
+          title: "output.data[0].current_job.title", company: "output.data[0].current_job.company_name",
+          location: "output.data[0].locality", linkedin_url: "output.data[0].url"}
     miss: "output.data == []"
   tomba.people.enrich.profile:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {full_name: data.name.fullName, first_name: data.name.givenName, last_name: data.name.familyName,
           title: data.employment.title, company: data.employment.name, company_domain: data.employment.domain,
-          location: data.location}
+          linkedin_url: "linkedin_url(data.linkedin.handle)", location: data.location}
     miss: "data.name.fullName == null"
   tomba.people.enrich.combined:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {full_name: data.person.name.fullName, first_name: data.person.name.givenName, last_name: data.person.name.familyName,
           title: data.person.employment.title, company: data.company.name, company_domain: data.company.domain,
-          location: data.person.location}
+          linkedin_url: "linkedin_url(data.person.linkedin.handle)", location: data.person.location}
     miss: "data.person.name.fullName == null"
   hunter.x.combined-find:
     accepts: [[email]]
@@ -3253,7 +3264,7 @@ adapters:
     in:  {email: queryParams.email}
     out: {full_name: data.person.name.fullName, first_name: data.person.name.givenName, last_name: data.person.name.familyName,
           title: data.person.employment.title, company: data.company.name, company_domain: data.company.domain,
-          location: data.person.location}
+          linkedin_url: "linkedin_url(data.person.linkedin.handle)", location: "coalesce(data.person.location, data.person.geo.country)"}
 
   fiber-ai.people.contacts.turbo:
     accepts: [[linkedin_url]]
@@ -3291,8 +3302,10 @@ adapters:
   quickenrich.people.enrich:
     accepts: [[email]]
     in: {email: queryParams.email}
-    out: {full_name: "join(null_if(data.first_name, '', 'n/a'), null_if(data.last_name, '', 'n/a'))", first_name: data.first_name, last_name: data.last_name,
-          title: data.title, company: data.company_name, company_domain: data.company_url, linkedin_url: data.employee_linkedin, location: data.city}
+    out: {full_name: "join(null_if(data.first_name, '', 'n/a'), null_if(data.last_name, '', 'n/a'))", 
+          first_name: "null_if(data.first_name, '', 'n/a')", last_name: "null_if(data.last_name, '', 'n/a')",
+          title: "null_if(data.title, '', 'n/a')", company: "null_if(data.company_name, '', 'n/a')",
+          company_domain: "host(null_if(data.company_url, '', 'n/a'))", linkedin_url: "null_if(data.employee_linkedin, '', 'n/a')"}
     miss: "join(null_if(data.first_name, '', 'n/a'), null_if(data.last_name, '', 'n/a')) == null"
   quickenrich.people.search.domain:
     accepts: [[title, company_domain], [company_domain]]
@@ -4173,7 +4186,8 @@ adapters:
     in: {linkedin_url: queryParams.profile_url}
     const: {queryParams.use_cache: if-present}
     out: {full_name: full_name, first_name: first_name, last_name: last_name,
-          title: occupation, company: "experiences[0].company", location: location_str,
+          title: "coalesce(get(main_role(where(experiences, 'ends_at', null), occupation, 'company', null, headline), 'title'), occupation)",
+          company: "get(main_role(where(experiences, 'ends_at', null), occupation, 'company', null, headline), 'company')", location: location_str,
           linkedin_url: "fmt('https://www.linkedin.com/in/{}', public_identifier)"}
     miss: "full_name == null"
   enrichlayer.company.profile:
@@ -4593,23 +4607,23 @@ adapters:
          full_name: queryParams.name, domain: queryParams.domain}
     out: {full_name: data.name, first_name: data.first_name, last_name: data.last_name, title: data.title,
           company: data.company.name, company_domain: data.company.domain, linkedin_url: data.linkedin_url,
-          location: "join(data.location.city, data.location.country_code)"}
+          location: "place(null_if(data.location.city, 'n/a'), null_if(data.location.country_code, 'n/a'))"}
     miss: "data == null"
   blitzapi.people.enrich:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.person_linkedin_url}
     out: {full_name: person.full_name, first_name: person.first_name, last_name: person.last_name,
-          title: "person.experiences[0].job_title", company: "person.experiences[0].company_name",
-          company_domain: "person.experiences[0].company_domain", linkedin_url: person.linkedin_url,
-          location: "join(person.location.city, person.location.country_code)"}
+          title: "get(flagged(person.experiences, 'job_is_current'), 'job_title')", company: "get(flagged(person.experiences, 'job_is_current'), 'company_name')",
+          company_domain: "get(flagged(person.experiences, 'job_is_current'), 'company_domain')", linkedin_url: person.linkedin_url,
+          location: "place(person.location.city, person.location.state_code, person.location.country_code)"}
     miss: "found == false"
   blitzapi.people.email.reverse:
     accepts: [[email]]
     in: {email: body.email}
     out: {full_name: person.full_name, first_name: person.first_name, last_name: person.last_name,
-          title: "person.experiences[0].job_title", company: "person.experiences[0].company_name",
-          company_domain: "person.experiences[0].company_domain", linkedin_url: person.linkedin_url,
-          location: "join(person.location.city, person.location.country_code)"}
+          title: "get(flagged(person.experiences, 'job_is_current'), 'job_title')", company: "get(flagged(person.experiences, 'job_is_current'), 'company_name')",
+          company_domain: "get(flagged(person.experiences, 'job_is_current'), 'company_domain')", linkedin_url: person.linkedin_url,
+          location: "place(person.location.city, person.location.state_code, person.location.country_code)"}
     miss: "found == false"
   blitzapi.companies.enrich:
     accepts: [[linkedin_url]]
@@ -4662,12 +4676,13 @@ adapters:
   leadocean.people.enrich:
     accepts: [[linkedin_url], [email]]
     in: {linkedin_url: body.linkedin_url, email: body.email}
+    const: {body.reveal_email: true}
     out: {full_name: data.profile_data.profile_full_name, first_name: data.profile_data.profile_first_name,
           last_name: data.profile_data.profile_last_name, title: "data.contact_data.contact_current_experiences[0].job_title",
           company: "data.contact_data.contact_current_experiences[0].company_name",
           company_domain: "data.contact_data.contact_current_experiences[0].company_domain",
           linkedin_url: data.profile_data.profile_url,
-          location: "join(data.profile_data.profile_address.city, data.profile_data.profile_address.country)"}
+          location: "place(data.profile_data.profile_address.city, data.profile_data.profile_address.state, data.profile_data.profile_address.country)"}
     miss: "data.profile_data.profile_full_name == null"
   leadocean.companies.enrich:
     accepts: [[domain], [linkedin_url]]
