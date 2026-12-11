@@ -4148,8 +4148,8 @@ adapters:
     in: {linkedin_url: queryParams.profile_url}
     const: {queryParams.use_cache: if-present}
     out: {full_name: full_name, first_name: first_name, last_name: last_name,
-          title: "coalesce(get(main_role(where(experiences, 'ends_at', null), headline, 'company'), 'title'), occupation)",
-          company: "get(main_role(where(experiences, 'ends_at', null), headline, 'company'), 'company')", location: location_str,
+          title: "coalesce(get(main_role(where(experiences, 'ends_at', null), coalesce(occupation, headline), 'company'), 'title'), occupation)",
+          company: "get(main_role(where(experiences, 'ends_at', null), coalesce(occupation, headline), 'company'), 'company')", location: location_str,
           linkedin_url: "fmt('https://www.linkedin.com/in/{}', public_identifier)"}
     miss: "full_name == null"
   enrichlayer.company.profile:
