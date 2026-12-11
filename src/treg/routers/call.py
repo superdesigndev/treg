@@ -633,8 +633,8 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
     """One sponsored call (`CallInput.sponsored`), for the entry point that serves them: it reads
     `caller` and `sponsored` (`application.call.sponsored.read_sponsored_call`) and may keep both a
     minute, and it alone knows the caller's address. No exit writes a call record, so the refusal
-    fallback stands down; the team's concurrency and flow limits and the review invitation do not
-    apply."""
+    fallback stands down. Of the team's flow control only an operator's pause applies; its
+    concurrency and rate limits and the review invitation do not."""
     org_traffic.identify(request.scope, caller.org_id, enter=True, api_key_id=caller.api_key_id)
     request.state.call_audited = True
     raw_path = request.scope.get("raw_path")
@@ -660,11 +660,21 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
         raise _translate_call_failure(exc) from exc
     request.state.call_ref = context.call_ref
     try:
+        # The pause alone, from the shared store's cached snapshot: it is the operator's switch for
+        # a team whoever pays. The team's concurrency and rate limits are left to the extension,
+        # which counts sponsored calls in its own store (`sponsor_admission`).
+        await org_flow_control.check(caller.org_id, context.call_ref)
         upstream = await execute_call(context, request.app.state.http)
         response = _http_upstream_response(upstream)
         for name in (*_INVITATION_HEADERS, "X-Treg-Routed-Tool"):
             del response.headers[name]
         return response
+    except org_flow_control.PauseRejected as exc:
+        call_errors.emit(exc.status_code, org_id=caller.org_id, call_ref=context.call_ref, road="catalog",
+                         endpoint_id=context.endpoint_id, refused_by=_refusal_kind(exc.status_code),
+                         failure=exc, answered=False)
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail,
+                            headers={"Retry-After": str(exc.retry_after_s)}) from exc
     except CallFailure as exc:
         if not context.audited:
             call_errors.emit(exc.status_code, org_id=caller.org_id, call_ref=context.call_ref,

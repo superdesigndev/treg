@@ -16,6 +16,7 @@ sources:
   - tests/test_org_concurrency.py
   - tests/test_org_concurrency_redis.py
   - tests/test_org_flow_control_default.py
+  - tests/test_sponsored_service.py
   - tests/fixtures/org-flow-control/generate.ts
 related:
   - architecture/org-endpoint-quota.md
@@ -40,6 +41,11 @@ durable cap or a billing quota. Exact one-time org/endpoint call allowances are 
 body consumption or upstream work. It covers `/call/`, `/catalog/call/`, `/table/`, a `/tasks/`
 poll and the MCP adapters that use them,
 on every credential tier (own-key calls included, billing unchanged).
+
+A sponsored call (`routers.call.run_sponsored_call`, on the sponsored service) applies the pause
+alone, at the same point: an operator's pause stops a team whoever pays. It acquires no slot and
+takes no rate token, since the policy extension counts sponsored calls in its own store
+([policy extensions](policy-extensions.md), "The sponsored service").
 
 - Routed, verification, overflow and hub children call the application directly and consume no
   extra root slot or token; a hub run through `/call/` holds one root slot.

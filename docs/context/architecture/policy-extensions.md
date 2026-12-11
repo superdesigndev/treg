@@ -238,7 +238,11 @@ call to it with the variant already stripped from the endpoint id ("Forwarding",
 - **No record.** No exit writes a call record. A refusal before the call (no forward, a bad key, an
   unknown route) still carries `X-Treg-Error` and an `sf1_` call id.
 - **Shared state.** Of the shared key-value store a sponsored call reads only the published route
-  rules. The operator's org/endpoint allowance and the account capacity state and lock apply as on
+  rules and the team's published flow-control snapshot, both from per-process copies refreshed in the
+  background or every few seconds, never from the database. Of that snapshot only an operator's pause
+  applies, as on a paid call: the 429 `org_traffic_paused` with `Retry-After`, before the sponsor is
+  asked. Its concurrency and rate limits do not: the extension counts sponsored calls in its own
+  store. The operator's org/endpoint allowance and the account capacity state and lock apply as on
   a paid call.
 
 **Forwarding** (`routers/sponsored_forward.py`, `call_variant.py`). The main service reads the call

@@ -93,7 +93,8 @@ uvicorn --factory treg.bootstrap_sponsored:create_sponsored_app --host 0.0.0.0 -
 
 It runs no release phase, so deploy it after the main service's `python -m treg upgrade`; its
 lifespan's `verify_db()` refuses a database behind its build. Give it the main service's settings
-(database, platform keys, extensions and their configuration, call events), plus
+(database, platform keys, extensions and their configuration, call events, the shared key-value
+store and `TREG_ORG_FLOW_CONTROL_ENABLED`, without which an operator's pause misses sponsored calls), plus
 `TREG_SPONSORED_FORWARD_TOKEN`, the secret the main service forwards with, and
 `TREG_DATABASE_APPLICATION_NAME`. Keep it off the public internet: only the main service should
 reach it. `GET /healthz` answers without the secret and reads nothing.

@@ -21,13 +21,15 @@ from treg import audit, crypto
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import get_settings
 from treg.infra import db as infra_db
-from treg.infra import kv
+from treg.infra import kv, org_flow_control
 from treg.infra.db import session_maker
 from treg.domain.identity import api_keys
 from treg.models import ApiKey, CallRecord, Membership, Org, User
 from treg.routers import sponsored as sponsored_routes
 from treg.routers.sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER
 
+from test_org_concurrency import _upstream, gate  # noqa: F401 - fixture reuse
+from test_org_flow_control import NOW as PAUSE_NOW, PAUSED_30_S
 from test_sponsored_call import (  # noqa: F401 - fixture reuse
     CLIENT_ASN, CLIENT_IP, EP, EP_MICRO, FORWARD_TOKEN, QUERY, SPONSORED_ID, _org_id, _statements, forwarding, free,
     platform_on, sponsor,
@@ -303,7 +305,8 @@ class _Recording:
         return getattr(self.inner, name)
 
 
-async def test_a_sponsored_call_uses_no_team_state_in_the_shared_store(clients, free, platform_on, sponsor, monkeypatch):
+async def test_a_sponsored_call_uses_no_team_state_in_the_shared_store_but_the_pause(
+        clients, free, platform_on, sponsor, monkeypatch):
     for name, value in {"TREG_KV_URL": "redis://kv.invalid:6379", "TREG_ROUTE_RULES_ENABLED": "true",
                         "TREG_ORG_FLOW_CONTROL_ENABLED": "true", "TREG_EMPTY_BALANCE_MARK_S": "30"}.items():
         monkeypatch.setenv(name, value)
@@ -311,10 +314,44 @@ async def test_a_sponsored_call_uses_no_team_state_in_the_shared_store(clients, 
     store = _Recording()
     monkeypatch.setattr(kv, "_store", store)
     assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
-    assert set(store.used) <= {"read_route_rules"}, store.used
-    assert (await clients.get(f"/call/{EP}", params=QUERY)).status_code == 200
-    assert set(store.used) - {"read_route_rules"}, "the paid call on the main app does use it"
+    assert "read_org_flow_control" in store.used, store.used
+    assert set(store.used) <= {"read_route_rules", "read_org_flow_control"}, store.used
     get_settings.cache_clear()
+
+
+async def test_an_operator_pause_refuses_a_sponsored_call_before_the_sponsor_is_asked(
+        clients, free, platform_on, sponsor, gate, monkeypatch):
+    """The pause is the operator's switch for a team in an incident, whoever pays for its calls."""
+    org_id, store = await _org_id(clients), gate[1]
+    monkeypatch.setattr(org_flow_control, "_utcnow", lambda: PAUSE_NOW)
+    seen = _upstream(monkeypatch)
+    assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
+    store.publish(org_id, None, 7, pause_until=PAUSED_30_S)
+    with _statements() as reads:
+        r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 429, r.text
+    assert r.headers["Retry-After"] == "30"
+    assert r.json()["detail"] == r.json()["detail"] | {
+        "error": "org_traffic_paused", "retry_after_s": 30, "config_version": 7}
+    assert r.headers["X-Treg-Error"] == "1" and SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    assert len(sponsor["asked"]) == len(seen) == 1 and store.reads == 2
+    assert reads == [], "a known caller is refused on the shared store's pause alone"
+    await _no_call_record()
+    store.publish(org_id, None, 8, pause_until=None)
+    assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
+
+
+async def test_the_teams_published_concurrency_and_rate_limits_do_not_apply(
+        clients, free, platform_on, sponsor, gate, monkeypatch):
+    """Those are the extension's to apply on this path (`sponsor_admission`)."""
+    org_id, store = await _org_id(clients), gate[1]
+    store.publish(org_id, 1, 7, rate={"rps": 0.5, "burst": 1})
+    store.admit_result = kv.OrgAdmissionResult("rate_limited", retry_after_s=3)
+    _upstream(monkeypatch)
+    for _ in range(3):
+        assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
+    assert store.admissions == [] and store.acquires == 0 and store.reads == 1
+    assert len(sponsor["asked"]) == 3
 
 
 # ---- the database ----------------------------------------------------------------------------------
