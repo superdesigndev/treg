@@ -735,7 +735,7 @@ def where(items: Any, path: Any, value: Any) -> list:
     """`where(experienceList, 'endDate', null)` — the objects whose value at `path` is `value`; `null`
     keeps those that lack it."""
     rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
-    return [r for r in rows if get_path(r, str(path)) == value]
+    return [r for r in rows if _same(get_path(r, str(path)), value)]
 
 
 def past_titles(history: Any) -> list | None:
@@ -1124,6 +1124,10 @@ def _literal(tok: str):
         return _MISSING
 
 
+def _same(a: Any, b: Any) -> bool:
+    return a == b and isinstance(a, bool) is isinstance(b, bool)
+
+
 def evaluate(expr: str, doc: Any) -> Any:
     """Evaluate one adapter expression against `doc` (the provider body, or the contract input)."""
     e = expr.strip()
@@ -1134,7 +1138,7 @@ def evaluate(expr: str, doc: Any) -> Any:
         rv = _literal(right)
         if rv is _MISSING:
             rv = evaluate(right, doc)
-        same = lv == rv and (isinstance(lv, bool) is isinstance(rv, bool))
+        same = _same(lv, rv)
         return same if op == "==" else not same
     m = _DIV.match(e)
     if m and not _CALL.match(e):
