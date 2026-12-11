@@ -13,34 +13,31 @@ from ...domain.governance import usage as usage_policy
 from ...domain.identity.access import Caller
 from ...models import Tool
 from ...timeutil import seconds_to_midnight, utcnow_naive
+from . import controls
+from .controls import Control, Entry
 from .types import AuthorizationFailed
 
 log = logging.getLogger("treg.call")
 
 
 async def authorize_call(
-    *, caller: Caller, tool: Tool, upstream_url: str, method: str,
+    *, caller: Caller, tool: Tool, upstream_url: str, method: str, entry: Entry,
     headers: tuple[tuple[bytes, bytes], ...] = (), query: tuple[tuple[str, str], ...] = (),
+    deny_rules: Iterable[access_policy.DenyRuleView] | None = None,
 ) -> date | None:
-    """Run the no-money gates in their frozen path, ACL, deny, member-cap order. Returns the UTC
-    day the member's call slot was taken on, or None when no slot was taken. `headers` and `query`
-    are the request's own: a method override in them is matched by deny rules too."""
+    """Run the no-money gates in their frozen path, ACL, deny, member-cap order, each where
+    `controls.TABLE` has `entry` run it. Returns the UTC day the member's call slot was taken on, or
+    None when no slot was taken. `headers` and `query` are the request's own: a method override in
+    them is matched by deny rules too. `deny_rules` already read (a sponsored call's) are checked as
+    they are, with no session."""
     _check_path(upstream_url)
-    async with session_maker() as db:
+    if controls.enforces(Control.TOOL_ACCESS, entry):
         _check_tool_use(caller, tool)
-        # Policy deny is evaluated on the RESOLVED upstream, so it sees the real host/path/method
-        # whichever shape the caller used. The relay never follows redirects, so a blocked host
-        # cannot be reached through a 3xx bounce.
-        overrides = access_policy.method_overrides(headers, query)
-        try:
-            for url in [upstream_url, *oauth_providers.legacy_aliases(upstream_url)]:
-                await access_policy.enforce_deny(caller, url, method, db, tool.project_id,
-                                                 overrides=overrides)
-        except access_policy.AccessPolicyError as exc:
-            raise AuthorizationFailed(
-                "policy_denied", status_code=403, detail=exc.detail) from exc
+    if controls.enforces(Control.DENY_RULES, entry):
+        await _check_deny(caller, tool, upstream_url, method, headers, query, deny_rules)
     slot_day = None
-    if caller.membership.daily_call_cap >= 0:  # per-user daily cap; unmetered members skip it
+    # Per-user daily cap; unmetered members skip it.
+    if controls.enforces(Control.MEMBER_DAILY_CAP, entry) and caller.membership.daily_call_cap >= 0:
         try:
             async with autocommit_connection() as connection:
                 slot_day = await usage_policy.enforce_daily_cap(caller, connection)
@@ -52,20 +49,23 @@ async def authorize_call(
     return slot_day
 
 
-def authorize_sponsored_call(
-    *, caller: Caller, tool: Tool, upstream_url: str, method: str,
-    deny_rules: Iterable[access_policy.DenyRuleView],
-    headers: tuple[tuple[bytes, bytes], ...] = (), query: tuple[tuple[str, str], ...] = (),
-) -> None:
-    """`authorize_call`'s path, ACL and deny gates for a sponsored call, on the caller's deny rules
-    already read (`SponsoredCall`), so no session. The member call cap is not taken: a sponsored
-    call is not recorded, and the policy extension limits these calls instead."""
-    _check_path(upstream_url)
-    _check_tool_use(caller, tool)
+async def _check_deny(caller: Caller, tool: Tool, upstream_url: str, method: str,
+                      headers: tuple[tuple[bytes, bytes], ...], query: tuple[tuple[str, str], ...],
+                      deny_rules: Iterable[access_policy.DenyRuleView] | None) -> None:
+    """Policy deny on the RESOLVED upstream, so it sees the real host/path/method whichever shape the
+    caller used. The relay never follows redirects, so a blocked host cannot be reached through a
+    3xx bounce."""
     overrides = access_policy.method_overrides(headers, query)
+    urls = [upstream_url, *oauth_providers.legacy_aliases(upstream_url)]
     try:
-        for url in [upstream_url, *oauth_providers.legacy_aliases(upstream_url)]:
-            access_policy.check_deny(deny_rules, url, method, tool.project_id, overrides=overrides)
+        if deny_rules is not None:
+            for url in urls:
+                access_policy.check_deny(deny_rules, url, method, tool.project_id, overrides=overrides)
+            return
+        async with session_maker() as db:
+            for url in urls:
+                await access_policy.enforce_deny(caller, url, method, db, tool.project_id,
+                                                 overrides=overrides)
     except access_policy.AccessPolicyError as exc:
         raise AuthorizationFailed("policy_denied", status_code=403, detail=exc.detail) from exc
 

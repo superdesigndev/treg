@@ -8,6 +8,7 @@ sources:
   - src/treg/infra/kv.py
   - src/treg/config.py
   - src/treg/routers/call.py
+  - src/treg/application/call/controls.py
   - src/treg/mcp.py
   - tests/test_org_flow_control.py
   - tests/test_org_flow_control_reader.py
@@ -42,10 +43,11 @@ body consumption or upstream work. It covers `/call/`, `/catalog/call/`, `/table
 poll and the MCP adapters that use them,
 on every credential tier (own-key calls included, billing unchanged).
 
-A sponsored call (`routers.call.run_sponsored_call`, on the sponsored service) applies the pause
-alone, at the same point: an operator's pause stops a team whoever pays. It acquires no slot and
-takes no rate token, since the policy extension counts sponsored calls in its own store
-([policy extensions](policy-extensions.md), "The sponsored service").
+Both read which of the three apply from the controls table (`application/call/controls.py`,
+`routers.call._admit_team_flow`). A sponsored call (`routers.call.run_sponsored_call`, on the
+sponsored service) applies the pause alone, at the same point: an operator's pause stops a team
+whoever pays. It acquires no slot and takes no rate token, since the policy extension counts
+sponsored calls in its own store ([policy extensions](policy-extensions.md), "The sponsored service").
 
 - Routed, verification, overflow and hub children call the application directly and consume no
   extra root slot or token; a hub run through `/call/` holds one root slot.

@@ -2692,11 +2692,13 @@ async def _resolve_catalog_tier(
     skip_own_key: bool = False,
     end_user: tuple[int, str] | None = None,
     sponsored: bool = False,
+    capability_pin: bool = True,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
-    `sponsored` resolves on treg's key or not at all, reading none of the team's tools, connections
-    or pins: a sponsored call never runs on the team's own credential.
+    `sponsored` resolves on treg's key or not at all, reading none of the team's tools or
+    connections: a sponsored call never runs on the team's own credential. `capability_pin` is
+    whether the team's pins apply (`controls.TABLE`).
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2709,7 +2711,7 @@ async def _resolve_catalog_tier(
             "method_mismatch", status_code=400,
             detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
-    capability_pinned = False if sponsored else await _enforce_capability_pin(ep, caller, db)
+    capability_pinned = await _enforce_capability_pin(ep, caller, db) if capability_pin else False
     _enforce_catalog_status(ep)
     service = ep["provider"]
     provider = oauth_providers.get(service)
@@ -3071,6 +3073,7 @@ async def resolve_marketplace_target(
     skip_own_key: bool = False,
     end_user: tuple[int, str] | None = None,
     sponsored: bool = False,
+    capability_pin: bool = True,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -3096,6 +3099,7 @@ async def resolve_marketplace_target(
             skip_own_key=skip_own_key,
             end_user=end_user,
             sponsored=sponsored,
+            capability_pin=capability_pin,
         )
 
 

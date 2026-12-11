@@ -45,8 +45,10 @@ from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
 from . import admission, call_errors, keyslots, suppression, suppression_rehearse, trial
+from . import controls
 from . import sponsored as sponsored_call
-from .authorize import authorize_call, authorize_sponsored_call, return_daily_slot, take_end_user_slot
+from .authorize import authorize_call, return_daily_slot, take_end_user_slot
+from .controls import Control
 from .evidence import (
     _ERROR_BODY_SLICE,
     _ERROR_CALLER_BODY_MAX,
@@ -1183,6 +1185,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     db = request.db
     end_user_ref = request.headers.get(END_USER_HEADER)
     sponsored = request.context.input.sponsored
+    entry = controls.entry_of(request.context.input)
     sponsored_ep = (sponsored_call.sponsored_endpoint(
         rest, caller, tags=bool(meta.tags), end_user=end_user_ref is not None)
                     if sponsored is not None else None)
@@ -1246,7 +1249,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.claim:
         # Keeps the claim's lease fresh while this call runs; `execute_call` cancels it on exit.
         request.lease = asyncio.create_task(_hold_claim_lease(request.state))
-    if end_user is not None and end_user.calls_per_day is not None and ":" not in call_ref:
+    if (end_user is not None and end_user.calls_per_day is not None
+            and controls.enforces(Control.END_USER, entry)):
         await take_end_user_slot(end_user)
 
     drop_params: set[str] = set()
@@ -1468,6 +1472,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 skip_own_key=request.context.input.own_key_fallback,
                 end_user=end_user,
                 sponsored=sponsored is not None,
+                capability_pin=controls.enforces(Control.CAPABILITY_PIN, entry),
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must
@@ -1518,25 +1523,20 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         mk.deferred = request.context.deferred_settles
         mk.routed_allowance = bool(request.context.routed_allowance)
     try:
-        if sponsored is not None:
-            slot_day = None
-            authorize_sponsored_call(
-                caller=caller, tool=tool, upstream_url=upstream_url, method=request.method,
-                deny_rules=sponsored.deny_rules, headers=request.headers.raw,
-                query=request.query_params.items)
-        else:
-            slot_day = await _await_before_reserve(
-                authorize_call(
-                    caller=caller,
-                    tool=tool,
-                    upstream_url=upstream_url,
-                    method=request.method,
-                    headers=request.headers.raw,
-                    query=request.query_params.items,
-                ),
-                request,
-                call_ref,
-            )
+        slot_day = await _await_before_reserve(
+            authorize_call(
+                caller=caller,
+                tool=tool,
+                upstream_url=upstream_url,
+                method=request.method,
+                entry=entry,
+                headers=request.headers.raw,
+                query=request.query_params.items,
+                deny_rules=sponsored.deny_rules if sponsored is not None else None,
+            ),
+            request,
+            call_ref,
+        )
     except CallFailure as exc:
         # The router audits this refusal; the root request log names it the same way.
         request.context.refused_by = _refusal_kind(exc.status_code)
@@ -1811,7 +1811,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by="sponsor", answered=False, failure=exc)
             raise
-    elif mk is not None and mk.metered:
+    if mk is not None and mk.metered and controls.enforces(Control.CALL_ADMISSION, entry):
         # Before anything reaches the provider on treg's account: the public-resource check below,
         # the direct reserve and an overflow-only attempt all spend it.
         try:

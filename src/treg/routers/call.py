@@ -18,10 +18,11 @@ from .. import analytics
 from .. import audit
 from .. import hints
 from ..application import agent_payments, daily_free
-from ..application.call import call_errors
+from ..application.call import call_errors, controls
 from ..application.call import reserve as call_reserve
 from ..application.call import sponsored as sponsored_call
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
+from ..application.call.controls import Control, Entry
 from ..application.call.access import MAX_ACCESS_ENDPOINTS
 from ..application.call.access import catalog_endpoints_access as get_catalog_endpoints_access
 from ..application.call.idempotency import (
@@ -638,8 +639,8 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
     """One sponsored call (`CallInput.sponsored`), for the entry point that serves them: it reads
     `caller` and `sponsored` (`application.call.sponsored.read_sponsored_call`) and may keep both a
     minute, and it alone knows the caller's address. No exit writes a call record, so the refusal
-    fallback stands down. Of the team's flow control only an operator's pause applies; its
-    concurrency and rate limits and the review invitation do not. The call is stopped at
+    fallback stands down. The team's flow control applies as `controls.TABLE` has it, and the
+    review invitation does not. The call is stopped at
     `sponsored.deadline_s`, a 504, so it never outlasts the forward that brought it."""
     org_traffic.identify(request.scope, caller.org_id, enter=True, api_key_id=caller.api_key_id)
     request.state.call_audited = True
@@ -666,18 +667,22 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
         raise _translate_call_failure(exc) from exc
     request.state.call_ref = context.call_ref
     deadline = asyncio.timeout(sponsored_call.deadline_s())
+    slot = upstream = None
+    streaming = False
     try:
-        # The pause alone, from the shared store's cached snapshot: it is the operator's switch for
-        # a team whoever pays. The team's concurrency and rate limits are left to the extension,
-        # which counts sponsored calls in its own store (`sponsor_admission`).
-        await org_flow_control.check(caller.org_id, context.call_ref)
+        slot = await _admit_team_flow(controls.entry_of(call_input), caller.org_id, context.call_ref)
         async with deadline:
             upstream = await execute_call(context, request.app.state.http)
+        if slot is not None:
+            upstream.close = org_concurrency.cleanup_once(upstream.close)
         response = _http_upstream_response(upstream)
         for name in (*_INVITATION_HEADERS, "X-Treg-Routed-Tool"):
             del response.headers[name]
+        if slot is not None:
+            response = _LeasedStreamingResponse(response, slot, upstream.close)
+            streaming = True
         return response
-    except org_flow_control.PauseRejected as exc:
+    except (org_concurrency.AdmissionRejected, org_flow_control.PauseRejected) as exc:
         call_errors.emit(exc.status_code, org_id=caller.org_id, call_ref=context.call_ref, road="catalog",
                          endpoint_id=context.endpoint_id, refused_by=_refusal_kind(exc.status_code),
                          failure=exc, answered=False)
@@ -702,6 +707,24 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
                              endpoint_id=context.endpoint_id, replay_of=None,
                              provider=context.provider, credential_tier=context.credential_tier,
                              refused_by=context.refused_by)
+        if slot is not None and not streaming:
+            await slot.finish(upstream.close if upstream is not None else None)
+
+
+async def _admit_team_flow(entry: Entry, org_id: int, call_ref: str) -> org_concurrency.Slot | None:
+    """The team's flow control for a root call through `entry`, as `controls.TABLE` has it: the
+    operator's pause, then one admission for its concurrency and rate limits. Returns the slot the
+    caller releases, if one was taken."""
+    pause, concurrency, rate = (controls.enforces(control, entry) for control in (
+        Control.ORG_PAUSE, Control.ORG_CONCURRENCY, Control.ORG_RATE))
+    if not (pause or concurrency or rate):
+        return None
+    snapshot = await org_flow_control.check(org_id, call_ref, pause=pause)
+    if snapshot is None:
+        return None
+    return await org_concurrency.acquire(
+        org_id, limit=snapshot.max_in_flight if concurrency else None, version=snapshot.version,
+        rate_limit=snapshot.rate_limit if rate else None)
 
 
 def enter_call(request: Request, caller: Caller) -> None:
@@ -738,11 +761,7 @@ async def run_call_input(request: Request, caller: Caller, call_input: CallInput
     streaming = False
     try:
         # Caller is trusted; every root HTTP/MCP call enters here, routing children do not.
-        snapshot = await org_flow_control.check(caller.org_id, context.call_ref)
-        slot = await org_concurrency.acquire(
-            caller.org_id, limit=snapshot.max_in_flight if snapshot else None,
-            version=snapshot.version if snapshot else 0,
-            rate_limit=snapshot.rate_limit if snapshot else None)
+        slot = await _admit_team_flow(controls.entry_of(call_input), caller.org_id, context.call_ref)
         upstream = await execute_call(context, request.app.state.http)
         if slot is not None:
             upstream.close = org_concurrency.cleanup_once(upstream.close)

@@ -75,6 +75,9 @@ Everything else in this file is guidance; these are the contract, and they win o
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
    There is no adjustment entry; an ops correction is a grant.
+6. Every new way into a call and every new team-level control fills its column or row of
+   `src/treg/application/call/controls.py`, a reason per cell, and `tests/test_call_controls.py`
+   passes.
 
 **Changing an invariant means editing this file in the same PR.** Routed endpoints once shipped
 while this file still said "no router", and agents built against a constitution that was wrong.
