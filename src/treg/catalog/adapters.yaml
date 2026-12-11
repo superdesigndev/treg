@@ -3941,7 +3941,7 @@ adapters:
     in: {url: body.url}
     const: {body.formats: [markdown], body.parsers: []}
     out: {pages: "list(data)", count: "len(list(data))"}
-    miss: "choose(wall_page(data.markdown), true, coalesce(data.markdown, '') == '')"
+    miss: "choose(wall_page(data.markdown), true, pages_miss(list(data), 'markdown', 'html', 'links'))"
   branddev.web.scrape:
     accepts: [[url]]
     in: {url: body.url}

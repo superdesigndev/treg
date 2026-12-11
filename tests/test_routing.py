@@ -2724,6 +2724,16 @@ def test_pages_miss_treats_whitespace_and_empty_string_lists_as_empty():
     assert P.pages_miss([{"url": url, "text": "", "highlights": [" " * 300_000]}], "text", "highlights") is False
     assert time.perf_counter() - started < 0.5
 
+    expr = "choose(wall_page(data.markdown), true, pages_miss(list(data), 'markdown', 'html', 'links'))"
+    wall = "Checking your browser before accessing shop.example. Please verify you are human."
+    assert P.evaluate(expr, {"data": {"html": f"<!DOCTYPE html><html><body>{_ARTICLE}</body></html>"}}) is False
+    assert P.evaluate(expr, {"data": {"html": "   \n ", "metadata": {"title": "Example"}}}) is True
+    assert P.evaluate(expr, {"data": {"links": [url]}}) is False
+    assert P.evaluate(expr, {"data": {"links": []}}) is True
+    assert P.evaluate(expr, {"data": {"links": ["", "   "]}}) is True
+    assert P.evaluate(expr, {"data": {"markdown": "  \n\t "}}) is True
+    assert P.evaluate(expr, {"data": {"markdown": wall, "html": "<html>" + "x" * 260_000 + "</html>"}}) is True
+
 
 def test_exa_contents_accepts_highlights_and_summary_and_keeps_wall_and_billing_semantics():
     from treg.application.call import settle as call_settle
