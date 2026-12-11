@@ -290,8 +290,9 @@ with no colon or `%3` takes the paid path with no other work.
   `<url>/call/<endpoint_id>` with its method, query string, body and headers as received; an
   octet of the path or query outside printable ASCII is percent-encoded, so the same octets
   arrive (`_ascii`). Dropped:
-  hop-by-hop headers and any client-sent `X-Treg-Sponsored-Forward`, `X-Treg-Client-Ip` or
-  `X-Treg-Client-Asn`. Added: the forward secret, the client address as `client_ip.of` resolves it,
+  hop-by-hop headers, any client-sent `X-Treg-Sponsored-Forward`, `X-Treg-Client-Ip` or
+  `X-Treg-Client-Asn`, and the edge's own address and ASN headers (`client_ip.edge_headers`), which
+  the sponsored service, configured without them, would otherwise relay to the vendor. Added: the forward secret, the client address as `client_ip.of` resolves it,
   and the ASN from the header `TREG_CLIENT_ASN_HEADER` names (digits only, else empty, and empty when
   the setting is). Neither service honors an `X-Treg-Free` header, and a paid call never carries the
   three forward headers past the relay. An MCP `call` reaches the forward with the MCP request's

@@ -91,7 +91,9 @@ class SponsoredForwardMiddleware:
 
 async def _forward(scope, receive, send, url: str, endpoint_id: str) -> None:
     request = Request(scope)
-    headers = [(name, value) for name, value in scope["headers"] if name.lower() not in _NOT_SENT_ON]
+    edge = {name.encode("latin-1") for name in client_ip.edge_headers()}
+    headers = [(name, value) for name, value in scope["headers"]
+               if name.lower() not in _NOT_SENT_ON and name.lower() not in edge]
     headers += [(FORWARD_HEADER.encode(), get_settings().sponsored_forward_token.encode()),
                 (CLIENT_IP_HEADER.encode(), client_ip.of(request).encode("ascii", "replace")),
                 (CLIENT_ASN_HEADER.encode(), client_ip.asn_of(request.headers).encode())]

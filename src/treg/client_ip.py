@@ -105,6 +105,13 @@ def of(request) -> str:
     return from_headers(request.headers, request.client.host if request.client else None)
 
 
+def edge_headers() -> frozenset[str]:
+    """The headers only the edge sets, as configured and lowercased: `TREG_CLIENT_IP_HEADER` and
+    `TREG_CLIENT_ASN_HEADER`. They describe the caller to treg and never go on to another service."""
+    s = get_settings()
+    return frozenset({s.client_ip_header.strip().lower(), s.client_asn_header.strip().lower()} - {""})
+
+
 def asn_of(headers: Mapping[str, str]) -> str:
     """The client's autonomous system number from `TREG_CLIENT_ASN_HEADER`; "" when that is unset,
     absent or not digits."""
@@ -140,9 +147,7 @@ def pin_forwarding(headers: MutableMapping[str, str], ip: str, asn: str = "") ->
     """Make an in-process relay's `headers` resolve to `ip` and `asn`, or to the peer and no ASN
     when they are unknown, whatever address, ASN or sponsored-forward headers (any casing) they
     already carry."""
-    settings = get_settings()
-    names = {"x-forwarded-for", settings.client_ip_header.strip().lower(),
-             settings.client_asn_header.strip().lower(), *(name.lower() for name in FORWARD_HEADERS)} - {""}
+    names = {"x-forwarded-for", *edge_headers(), *(name.lower() for name in FORWARD_HEADERS)}
     for key in [k for k in headers if k.lower() in names]:
         headers.pop(key, None)
     headers.update(forwarding_headers(ip, asn))

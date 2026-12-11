@@ -194,6 +194,34 @@ async def _raw_get(app, path: bytes, query: bytes, token: str) -> tuple[int, dic
     return sent[0]["status"], json.loads(body)
 
 
+async def test_the_forward_leaves_the_edges_own_address_and_asn_headers_behind(clients, target, monkeypatch):
+    monkeypatch.setenv("TREG_CLIENT_IP_HEADER", "Fly-Client-Ip")
+    get_settings.cache_clear()
+    r = await clients.get(f"/call/{EP}:free", params=QUERY,
+                          headers={"fly-client-ip": "203.0.113.50", "X-Edge-ASN": "64501"})
+    assert r.status_code == 200, r.text
+    [seen] = target.seen
+    assert target.header(seen, "fly-client-ip") == [] and target.header(seen, EDGE_ASN) == []
+    assert target.header(seen, CLIENT_IP_HEADER) == ["203.0.113.50"]
+    assert target.header(seen, CLIENT_ASN_HEADER) == ["64501"]
+
+
+@pytest.mark.parametrize("spell", [str, str.lower, str.upper])
+async def test_the_edges_address_and_asn_headers_reach_no_vendor_on_a_paid_or_free_call(
+        clients, sponsored_service, platform_on, sponsor, monkeypatch, spell):
+    monkeypatch.setenv("TREG_CLIENT_IP_HEADER", "X-Edge-Ip")
+    get_settings.cache_clear()
+    edge = {spell("X-Edge-Ip"): "203.0.113.50", spell("X-Edge-Asn"): "64501"}
+    paid = await clients.get(f"/call/{EP}", params=QUERY, headers=edge)
+    free = await clients.get(f"/call/{EP}:free", params=QUERY, headers=edge)
+    for r in (paid, free):
+        assert r.status_code == 200, r.text
+        seen = r.json()["headers"]
+        assert "x-edge-ip" not in seen and "x-edge-asn" not in seen, seen
+        assert "64501" not in json.dumps(seen)
+    assert SPONSORED_ID.match(free.headers["X-Treg-Call-Id"]) and not SPONSORED_ID.match(paid.headers["X-Treg-Call-Id"])
+
+
 @pytest.mark.parametrize("query", [
     b"engine=google&q=caf%C3%A9%20cr%C3%A8me",
     b"engine=google&q=a+b%2Bc%26d%3De&x=1",
