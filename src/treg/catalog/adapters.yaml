@@ -3198,7 +3198,8 @@ adapters:
     in_expr: {body.profileIdentifier: "obj('identifier', 'linkedinUrl', 'value', linkedin_url)"}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/williamhgates"}
     out: {full_name: "output.data[0].name", first_name: "output.data[0].first_name", last_name: "output.data[0].last_name",
-          title: "output.data[0].headline", location: "output.data[0].locality", linkedin_url: "output.data[0].url"}
+          title: "output.data[0].current_job.title", company: "output.data[0].current_job.company_name",
+          location: "output.data[0].locality", linkedin_url: "output.data[0].url"}
     miss: "output.data == []"
   tomba.people.enrich.profile:
     accepts: [[email]]
