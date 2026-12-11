@@ -4202,6 +4202,38 @@ ATLY = OAuthProvider(
     probe_path="/keys/me",  # free, uses no quota; a bad key gets HTTP 401 (verified live 2026-10-27)
 )
 
+SHELFDEPTH = OAuthProvider(
+    service="shelfdepth",
+    display_name="ShelfDepth",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ShelfDepth API key (sd_live_…)",
+    # ShelfDepth also accepts `Authorization: Bearer <key>`.
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://shelfdepth.com/dashboard/developers",
+    setup_action_label="Get your ShelfDepth API key",
+    setup_steps=(
+        "Sign up free at shelfdepth.com, then open Developers in the dashboard.",
+        "Create an API key and copy it (it starts with sd_live_).",
+    ),
+    setup_note=(
+        "Paid plans meter rolling 5-hour and 7-day allowances in three buckets: catalog records, "
+        "change events and live verifications. Searches and feeds count the rows they return, a "
+        "product, history, benchmark or store profile counts one record, and empty answers count "
+        "nothing. Product counts, the store list and the key check are free. Free accounts get a "
+        "one-time grant of 1,000 records and 25 live verifications."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search products, prices, stock and variants across public Shopify and WooCommerce stores, with price history, price-drop and restock feeds, and store profiles.",
+    base_url="https://api.shelfdepth.com",
+    docs_url="https://shelfdepth.com/docs",
+    probe_path="/v1/account/pace",  # free, not counted; a bad key gets HTTP 401 {"error": "unauthorized", ...}
+)
+
 
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
@@ -4902,6 +4934,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Commerce: product data from public Shopify and WooCommerce stores
+        SHELFDEPTH,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
