@@ -171,7 +171,7 @@ most once a minute, for an operator's alert.
   never blocked. A path that matches no row on a people vendor host is checked. An unknown host is
   not checked. Legacy base URLs of a vendor count as that vendor.
 - A routed call (`treg.<capability>`) is checked twice: its own request against the routed row's
-  label before any child is tried, then each child on its own row. Hub steps and the route-verify
+  label (true when its capability or any child it can route to is labelled) before any child is tried, then each child on its own row. Hub steps and the route-verify
   child are ordinary calls, so each is checked as itself. An idempotent replay of a catalog tool is
   checked again.
 - Other tools are never refused. A listed identifier in their query or path only sets
