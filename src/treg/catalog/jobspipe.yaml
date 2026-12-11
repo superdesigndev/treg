@@ -48,6 +48,7 @@ endpoints:
         min_salary_usd: {type: integer, required: false, note: "posted annual pay; jobs without posted pay never match"}
         company_name_or: {type: array, items: {type: string}, required: false, note: "matches every company whose name starts with the text; use company_key_or for one company"}
         company_key_or: {type: array, items: {type: string}, required: false, note: "keys from jobspipe.companies.suggest"}
+        employer_type_not: {type: array, items: {type: string}, required: false, note: "agency (a staffing or recruitment firm posting for a client) and broker (a job board reposting another company's role); [agency, broker] keeps direct employers and employers not classified yet", example: [agency, broker]}
         source_or: {type: array, items: {type: string}, required: false, note: "linkedin, indeed, cvlibrary, resumelibrary, ycombinator, arbeitnow, himalayas, jobicy, themuse, remoteok, workingnomads, landingjobs, remotive, rise, bayt, eures, jobtech, greenhouse, workday, ashby, lever, workable, recruitee, personio, smartrecruiters, breezy, paylocity, manatal, jobscore, teamtailor, pinpoint, hirehive. A value outside this list returns no jobs and no error.", example: [greenhouse]}
         posted_at_max_age_days: {type: integer, required: false, max: 365, example: 7}
         include_technologies: {type: boolean, required: false, default: false, note: "adds the technologies each job names, one more credit per job that names any"}
