@@ -99,7 +99,8 @@ adapters:
     in: {linkedin_url: queryParams.profile}
     const: {queryParams.email_type: work, queryParams.include_phone: false}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/routing-fixture"}
-    out: {email: "profile.work_email[0]"}
+    out: {email: "profile.work_email[0]",
+          verified: "key(profile.work_email_status, profile.work_email[0]) == 'Verified'"}
     miss: "at_least(status_code != 200, coalesce(profile.work_email, []) == [])"
   dropleads.people.email.find:
     accepts: [[first_name, last_name, domain]]
