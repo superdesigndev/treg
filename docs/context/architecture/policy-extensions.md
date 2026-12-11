@@ -334,7 +334,8 @@ from `routed_children`), so the text can say the filter finds them.
   only when it offers a sponsored endpoint to a known team, once, after the route is done with its
   own session. The team facts come from the sponsored service's caller store (`remembered_caller`), so a
   credential seen in the last minute costs no read; a miss costs its one `require_member` and
-  `read_sponsored_call`, and a refused or slow read shows no numbers. A failed or slow balance costs
+  `read_sponsored_call`, and a refused, slow or failed read (a database that refuses connections,
+  a full pool) shows no numbers; a failed one logs `event=sponsored_caller_unread` with its type. A failed or slow balance costs
   at most its 100 ms, then rests (above), and shows no numbers.
 - **Nothing for a request that cannot use it.** `daily_free.unsupported` says why a request can
   never make a sponsored call here: the deployment does not offer them (`offered`), or

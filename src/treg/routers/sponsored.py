@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import logging
 import re
 import time
 from collections import OrderedDict
@@ -33,6 +34,7 @@ CLIENT_IP_HEADER = FORWARDED_IP_HEADER
 CLIENT_ASN_HEADER = FORWARDED_ASN_HEADER
 NOT_FORWARDED = "this service answers only requests the main service forwards"
 _ASN = re.compile(r"[0-9]{1,10}")
+_log = logging.getLogger("treg")
 
 KEEP_S = 60.0
 KEEP_REFUSAL_S = 5.0
@@ -63,7 +65,8 @@ async def sponsored_call(rest: str, request: Request):
 async def remembered_caller(request: Request) -> Known | None:
     """The request's caller as `sponsored_call` knows it, kept the same minute, for what the catalog
     shows of sponsored endpoints: None when the request names no credential, it is refused, or the
-    read takes too long."""
+    read takes too long or fails (a database that refuses connections, a full pool), which is
+    logged once with its type: the page then answers without numbers, as it does without a caller."""
     credential = _Credential.of(request)
     if not (credential.token or credential.session):
         return None
@@ -73,6 +76,9 @@ async def remembered_caller(request: Request) -> Known | None:
     try:
         return await callers.get(request)
     except (HTTPException, TimeoutError):
+        return None
+    except Exception as exc:  # noqa: BLE001 - what the catalog shows never fails the page
+        _log.warning("event=sponsored_caller_unread error=%s", type(exc).__name__)
         return None
 
 

@@ -10,6 +10,7 @@ import time
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.exc import OperationalError
 
 from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
@@ -138,6 +139,26 @@ async def test_a_known_caller_is_remembered_for_the_next_search(clients, sponsor
     monkeypatch.setattr(sponsored, "require_member", no_read)
     body = await _search(clients)
     assert _rows(body)[SERP]["daily_free"]["left"] == 221 and len(sponsor["asked"]) == 2
+
+
+@pytest.mark.parametrize("error", [ConnectionRefusedError(61, "Connection refused"),
+                                   OperationalError("SELECT 1", {}, Exception("pool exhausted"))])
+async def test_a_caller_read_that_fails_shows_no_numbers_and_search_and_get_still_answer(
+        clients, sponsor, monkeypatch, caplog, error):
+    from treg.routers import sponsored
+
+    async def database_down(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(sponsored, "require_member", database_down)
+    with caplog.at_level("WARNING", logger="treg"):
+        body = await _search(clients)
+        got = await clients.get(f"/catalog/endpoints/{SERP}")
+    assert _rows(body)[SERP]["daily_free"] == {"left": None, "limit": None, "sponsored_by": None}
+    assert got.status_code == 200, got.text
+    assert got.json()["endpoint"]["daily_free"]["left"] is None
+    lines = [r.getMessage() for r in caplog.records if "sponsored_caller_unread" in r.getMessage()]
+    assert lines == [f"event=sponsored_caller_unread error={type(error).__name__}"] * 2
+    assert sponsor["asked"] == []
 
 
 @pytest.mark.parametrize("mode", ["partial", "raise", "slow", "invalid"])
