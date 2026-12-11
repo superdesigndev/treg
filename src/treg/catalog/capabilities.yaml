@@ -1421,7 +1421,7 @@ capability_people_data:
   linkedin.ad.detail: false
   linkedin.company.profile: false
   linkedin.job.detail: false
-  linkedin.post.detail: false
+  linkedin.post.detail: true
   linkedin.search.jobs: false
-  linkedin.search.posts: false
-  creators.profile: false
+  linkedin.search.posts: true
+  creators.profile: true

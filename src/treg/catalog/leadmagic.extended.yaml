@@ -284,6 +284,7 @@ endpoints:
     docs_url: https://leadmagic.io/docs/api-reference/competitors-search
 
   - id: leadmagic.x.company-funding
+    people_data: true
     domain: other
     tier: extended
     platform: companies

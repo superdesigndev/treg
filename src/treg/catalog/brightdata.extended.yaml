@@ -335,6 +335,7 @@ endpoints:
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok-shop/quickstart
   example_response: examples/brightdata.x.tiktok-shop-products.json
 - id: brightdata.x.linkedin-company-info
+  people_data: true
   added: '2026-07-28'
   capability: linkedin.company.profile
   platform: linkedin

@@ -2041,7 +2041,7 @@ endpoints:
   example_response: examples/anyapi.instagram.profile.json
   observed_time: 2.52
 - id: anyapi.instagram.profile_contact
-  people_data: false
+  people_data: true
   platform: instagram
   domain: profile
   method: POST
@@ -2614,7 +2614,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.ads_search.json
   observed_time: 6.47
 - id: anyapi.linkedin.article
-  people_data: false
+  people_data: true
   platform: linkedin
   domain: article
   method: POST
@@ -4486,7 +4486,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.photos.json
   observed_time: 0.98
 - id: anyapi.tiktok.profile_contact
-  people_data: false
+  people_data: true
   platform: tiktok
   domain: profile
   method: POST
@@ -6127,7 +6127,7 @@ endpoints:
   example_response: examples/anyapi.youtube.channel_community_posts.json
   observed_time: 1.14
 - id: anyapi.youtube.channel_contact
-  people_data: false
+  people_data: true
   platform: youtube
   domain: channel
   method: POST
