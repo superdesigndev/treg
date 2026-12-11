@@ -1131,9 +1131,8 @@ adapters:
   # ---- people.search ------------------------------------------------------------------------
   datalegion.people.search:
     accepts: [[company_domain, title], [company_domain], [title]]
-    in: {company_domain: body.filters.company_domain, title: body.filters.job_title,
-         country: body.filters.country_code}
-    in_expr: {body.limit: limit}
+    in: {company_domain: body.filters.company_domain, title: body.filters.job_title}
+    in_expr: {body.limit: limit, body.filters.country_code: "upper(country_code(country))"}
     max: {limit: 100}
     out: {people: matches, count: total, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
@@ -1148,7 +1147,7 @@ adapters:
     in_expr:
       body.filters.companyDomains: "list(company_domain)"
       body.filters.jobTitles: "list(title)"
-      body.filters.countries: "list(country_name(country))"
+      body.filters.countries: "list(country_name(country_code(country)))"
       body.filters.cities: "list(location)"
       body.filters.keywords: "list(keywords)"
       body.pagination.limit: limit
@@ -1165,7 +1164,7 @@ adapters:
     in_expr:
       body.filters.domains: "list(company_domain)"
       body.filters.job_titles: "list(title)"
-      body.filters.countries: "list(country_name(country))"
+      body.filters.countries: "list(country_name(country_code(country)))"
       body.limit: limit
     # Only contacts with a checked email: a search row an agent cannot reach is not a lead.
     const: {body.offset: 0, body.filters.email_status: [VALID]}
@@ -1186,7 +1185,7 @@ adapters:
       body.filters.company.websites.include: "list(company_domain)"
       body.filters.person_job_title.include: "list(title)"
       body.filters.person_job_title.match_mode: "choose(title, 'CONTAINS', null)"
-      body.filters.person_location_search.include: "list(country_name(country))"
+      body.filters.person_location_search.include: "list(country_name(country_code(country)))"
     const: {body.page: 1}
     # Prospeo fixes pages at 25, so there is no honest `limit` input to forward. Return its total.
     out: {people: results, count: pagination.total_count}
@@ -1258,7 +1257,7 @@ adapters:
     accepts: [[company_domain, title], [company_domain], [title]]
     in:  {company_domain: body.query.currentCompanyWebsite.include, title: body.query.currentJobTitle.include}
     in_expr: {body.query.currentCompanyWebsite.include: "list(company_domain)", body.query.currentJobTitle.include: "list(title)",
-              body.query.location.include: "list(coalesce(location, country_name(country)))", body.pagination.size: limit,
+              body.query.location.include: "list(coalesce(location, country_name(country_code(country))))", body.pagination.size: limit,
               body.query.keyword.include: "list(keywords)"}
     out: {people: leads, count: total, next_cursor: pagination.token}
     paging: {cursor: body.pagination.token}
@@ -3119,7 +3118,7 @@ adapters:
     # `country` takes NAMES: live 2026-09-04, `country=Guatemala` → 84,145 rows, `country=GT` → 0
     # rows (a silent empty, not an error). The only full_name candidate that can honour the filter
     # — before this it was ignored and a GT search answered New York (voice-ai-outbound).
-    in_expr: {queryParams.perPage: limit, queryParams.country: "country_name(country)"}
+    in_expr: {queryParams.perPage: limit, queryParams.country: "country_name(country_code(country))"}
     const: {queryParams.page: "1", queryParams.enrich: "false"}
     out: {people: items, count: totalResults}
     miss: "items == []"
@@ -3299,7 +3298,7 @@ adapters:
     in_expr:
       body.company_url: "obj('include', list(company_domain), 'exclude', choose(company_domain, [], null))"
       body.title: "obj('include', list(title), 'exclude', choose(title, [], null))"
-      body.country_code: "obj('include', list(upper(country)), 'exclude', choose(country, [], null))"
+      body.country_code: "obj('include', list(upper(country_code(country))), 'exclude', choose(country, [], null))"
       body.locality: "obj('include', list(location), 'exclude', choose(location, [], null))"
       body.per_page: limit
     out: {people: data, count: "len(data)", next_cursor: meta.next_cursor}
@@ -3451,7 +3450,7 @@ adapters:
   harvestapi.linkedin.leads.search:
     accepts: [[title]]
     in: {title: queryParams.currentJobTitles}
-    in_expr: {queryParams.locations: "coalesce(location, country_name(country))", queryParams.search: "csv(keywords)"}
+    in_expr: {queryParams.locations: "coalesce(location, country_name(country_code(country)))", queryParams.search: "csv(keywords)"}
     out: {people: elements, count: pagination.totalElements}
     miss: "coalesce(elements, []) == []"
     row: {name: "join(firstName, lastName)", title: "currentPositions[0].title", company: "currentPositions[0].companyName", location: location.linkedinText, profile_url: linkedinUrl, summary: summary}
@@ -4591,7 +4590,7 @@ adapters:
     accepts: [[title]]
     in: {title: body.people.job_title.include}
     in_expr: {body.people.job_title.include: "list(title)",
-              body.people.location.country_code: "list(country)",
+              body.people.location.country_code: "list(upper(country_code(country)))",
               body.max_results: "at_most(limit, 50)"}
     out: {people: results, count: total_results, next_cursor: cursor}
     paging: {cursor: body.cursor}
