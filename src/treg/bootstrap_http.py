@@ -36,7 +36,8 @@ _REDIRECT_EXACT_PATHS: frozenset[str] = frozenset({
     "/start", "/sheets", "/people-search", "/leads-signals", "/jobs-api", "/local-business",
     "/reviews", "/recruit", "/web-access", "/doomscroll", "/grokbot", "/fable", "/gpt6",
     "/ugc", "/aigc", "/aeo", "/rea-growth", "/rea-marketing", "/rea-seo", "/social", "/jev",
-    "/follower-analysis", "/gtm-engineering", "/ai-ads", "/ai-seo", "/enrich-arena", "/web-arena",
+    "/follower-analysis", "/gtm-engineering", "/ai-ads", "/ai-seo", "/enrich-arena",
+    "/enrich-arena/leaderboard", "/enrich-arena/people-search-bench", "/web-arena",
 })
 _REDIRECT_PREFIXES: tuple[str, ...] = (
     "/catalog/",
@@ -60,6 +61,7 @@ _REDIRECT_PREFIX_EXCLUSIONS: tuple[str, ...] = (
     "/catalog/endpoints",
     "/catalog/examples",
     "/catalog/call",
+    "/tools/by-name",
     "/docs/api",
     "/docs/oauth2-redirect",
     "/rankings/data/",

@@ -463,20 +463,23 @@ real `http.disconnect`. The CLI and local proxy use it automatically on a WAF 40
 
 **Legacy hosts** (`config.LEGACY_PUBLIC_HOSTS`: `treg.superdesign.dev`, `treg.io`, `www.treg.io`,
 `www.treg.to`, never `treg.to`): `_LegacyHostRedirectMiddleware` 301s GET/HEAD public web pages
-matching `_is_public_web_redirect_path` (`_REDIRECT_EXACT_PATHS` plus public prefixes
+matching `_is_public_web_redirect_path` (`_REDIRECT_EXACT_PATHS`, including `/enrich-arena`,
+`/enrich-arena/leaderboard`, and `/enrich-arena/people-search-bench`, plus public prefixes
 `/catalog/`, `/tools/`, `/compare/`, `/use-cases/`, `/workflows/`, `/agents/`, `/blog/`, `/docs/`,
 `/connectors/`, `/plugins/`) to `public_url` with full path and query string preserved, only for
 anonymous visitors (`treg_session` is host-scoped). The auth entries in `_REDIRECT_ALWAYS`
 redirect unconditionally with a 302, because each parks a host-scoped cookie the continuation must
 read and one-shot OAuth parameters must not be cached. Everything else is served in place forever:
 any `.md` path, catalog JSON/API paths (`/catalog/search`, `/catalog/find`, `/catalog/platforms`,
-`/catalog/providers`, `/catalog/endpoints`, `/catalog/examples`, `/catalog/call`), `/docs/api`,
-`/docs/oauth2-redirect`, `/rankings/data/`, `/rankings/badge/`, `/call/`, `/mcp*`, `/llms.txt`,
-`/.well-known/*`, OAuth callbacks, webhooks, and `curl {BASE}/install.sh | sh` without `-L` (HTTP
-clients strip `Authorization` on cross-host redirects). `PUBLIC_HOST_ALIASES` stays scoped to
-`treg.superdesign.dev` and `treg.to` (excluding `treg.io`), so MCP transport allow-lists and OAuth
-token audiences keep honoring pre-move grants without widening audiences to `treg.io`. Never retire
-`treg.superdesign.dev`.
+`/catalog/providers`, `/catalog/endpoints`, `/catalog/examples`, `/catalog/call`),
+`/tools/by-name` (excluded from `/tools/` so authenticated `GET /tools/by-name/{name}` calls with
+`X-Treg-Token` keep working on legacy hosts), `/docs/api`, `/docs/oauth2-redirect`,
+`/rankings/data/`, `/rankings/badge/`, `/enrich-arena/{asset}` static assets, `/call/`, `/mcp*`,
+`/llms.txt`, `/.well-known/*`, OAuth callbacks, webhooks, and `curl {BASE}/install.sh | sh`
+without `-L` (HTTP clients strip `Authorization` on cross-host redirects). `PUBLIC_HOST_ALIASES`
+stays scoped to `treg.superdesign.dev` and `treg.to` (excluding `treg.io`), so MCP transport
+allow-lists and OAuth token audiences keep honoring pre-move grants without widening audiences to
+`treg.io`. Never retire `treg.superdesign.dev`.
 
 **Security headers**: `_SecurityHeadersMiddleware` uses `setdefault`, so the `/call` proxy's
 stricter CSP wins. An HTML answer that carries no CSP of its own gets

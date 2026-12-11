@@ -44,10 +44,12 @@ _EXCLUDED_IN_PLACE_PATHS = (
     "/catalog/endpoints/foo",
     "/catalog/examples/foo",
     "/catalog/call/x",
+    "/tools/by-name/example",
     "/docs/api",
     "/docs/oauth2-redirect",
     "/rankings/data/tools",
     "/rankings/badge/apollo.svg",
+    "/enrich-arena/arena.js",
     "/compare/treg-vs-clay.md",
     "/use-cases/x.md",
     "/workflows/x.md",
@@ -350,3 +352,32 @@ async def test_treg_io_not_in_mcp_or_oauth_audiences(raw_client):
         assert origins.count(f"https://{host}") == 0, host
         assert origins.count(f"https://{host}:443") == 0, host
         assert all(host not in aud for aud in audiences), (host, audiences)
+
+
+async def test_tools_by_name_stays_in_place_while_public_tool_pages_redirect(raw_client):
+    assert len(LEGACY_PUBLIC_HOSTS) == 4
+    assert not _is_public_web_redirect_path("/tools/by-name")
+    assert not _is_public_web_redirect_path("/tools/by-name/example")
+    for host in LEGACY_PUBLIC_HOSTS:
+        r = await raw_client.get("/tools/by-name/example", headers={"host": host})
+        assert r.status_code not in OFF_HOST_CODES, (host, r.status_code)
+        assert "treg.to" not in r.headers.get("location", ""), host
+
+        pub = await raw_client.get("/tools/crawl4ai", headers={"host": host})
+        assert pub.status_code == 301, host
+        assert pub.headers["location"] == "https://treg.to/tools/crawl4ai", host
+
+
+async def test_enrich_arena_pages_redirect_while_assets_stay_in_place(raw_client):
+    assert len(LEGACY_PUBLIC_HOSTS) == 4
+    for host in LEGACY_PUBLIC_HOSTS:
+        for path in ("/enrich-arena/leaderboard", "/enrich-arena/people-search-bench"):
+            for method in ("GET", "HEAD"):
+                r = await raw_client.request(method, path, headers={"host": host})
+                assert r.status_code == 301, (host, method, path)
+                assert r.headers["location"] == f"https://treg.to{path}", (host, method, path)
+
+        for asset in ("/enrich-arena/arena.js", "/enrich-arena/arena.css", "/enrich-arena/bench.js"):
+            r = await raw_client.get(asset, headers={"host": host})
+            assert r.status_code not in OFF_HOST_CODES, (host, asset, r.status_code)
+            assert "treg.to" not in r.headers.get("location", ""), (host, asset)
