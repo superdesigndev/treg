@@ -1,0 +1,148 @@
+provider: entergram
+source:
+  docs: https://api.entergram.com/docs
+  openapi: https://api.entergram.com/openapi.json
+  curated: '2026-12-06'
+limits: "Workspace-scoped API keys need a Pro workspace and always expire. Calls are not metered per request."
+pricing_url: https://entergram.com/pricing
+
+# OWN-KEY-ONLY: Entergram is a Telegram CRM. Every route below reads the caller's OWN workspace
+# (their connected Telegram accounts, chats, messages, contacts and tickets), so there is no shared
+# key and no public target. The rows carry no test_request: a live capture would publish a real
+# workspace's private chats and contacts in this public repo (Security rule 1 and 3). They are
+# verified by replay against a live connection (`--via-treg`), like the first-party OAuth rows.
+# Auth: X-API-Key header, raw key. A bad or expired key answers 401 with a JSON problem body
+# (`code: API_KEY_EXPIRED` for an expired one). Paths transcribed from the published OpenAPI.
+defaults:
+  provenance: {source: docs, source_url: 'https://api.entergram.com/docs', checked: '2026-12-06', confidence: documented}
+
+proposed_capabilities:
+  telegram.account.list: "List the Telegram accounts connected to your CRM"
+  telegram.chat.list: "List your Telegram chats with CRM fields"
+  telegram.chat.messages: "Read the message history of one of your Telegram chats"
+  telegram.chat.search: "Search messages inside one of your Telegram chats"
+  telegram.contact.list: "List and search your Telegram CRM contacts"
+  telegram.ticket.list: "List CRM tickets linked to your Telegram chats"
+
+endpoints:
+  - id: entergram.telegram.account.list
+    domain: crm
+    capability: telegram.account.list
+    platform: telegram
+    scope: own_account
+    kind: account
+    method: GET
+    path: /v1/accounts
+    name: "Your connected Telegram accounts (Entergram)"
+    summary: "List the Telegram accounts connected to your Entergram workspace that the key's member can use, with each account's id for the chat and message routes."
+    untestable: "returns the caller's own connected Telegram accounts; a captured example would publish private account identities"
+    price: {value: '0', currency: USD, per: 1, unit: call, note: "included in the Entergram plan; no per-call charge"}
+    added: '2026-12-06'
+    docs_url: https://api.entergram.com/docs
+
+  - id: entergram.telegram.chat.list
+    domain: crm
+    capability: telegram.chat.list
+    platform: telegram
+    scope: own_account
+    method: GET
+    path: /v1/workspace/chats
+    name: "Your Telegram chats with CRM fields (Entergram)"
+    summary: "List the shared CRM chats of your Entergram workspace: Telegram chat id, title, type, last message date, assignee, custom fields and linked tickets, paged."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, note: "rows per page", example: 20}
+        offset: {type: integer, required: false, note: "zero-based offset for paging"}
+        updated_since: {type: string, required: false, note: "RFC3339 lower bound; only chats updated or messaged after it", example: "2026-12-01T00:00:00Z"}
+        connection_state: {type: string, required: false, note: "online: reachable through a connected account; offline: CRM records without one"}
+    untestable: "reads the caller's own CRM chats; no public target exists and a capture would publish private chats"
+    price: {value: '0', currency: USD, per: 1, unit: call, note: "included in the Entergram plan; no per-call charge"}
+    added: '2026-12-06'
+    docs_url: https://api.entergram.com/docs
+
+  - id: entergram.telegram.chat.messages
+    domain: crm
+    capability: telegram.chat.messages
+    platform: telegram
+    scope: own_account
+    method: GET
+    path: /v1/chats/{chat_id}/messages
+    name: "Message history of one of your Telegram chats"
+    summary: "Read recent messages of one Telegram chat through one of your connected accounts, newest first, paging back with before_message_id."
+    input:
+      pathParams:
+        chat_id: {type: string, required: true, note: "Telegram chat id from the chat list route"}
+      queryParams:
+        account_id: {type: string, required: false, note: "connected account id from the account list route; picks whose history is read"}
+        limit: {type: integer, required: false, note: "messages to return", example: 20}
+        before_message_id: {type: integer, required: false, note: "return messages older than this Telegram message id"}
+    untestable: "reads private Telegram messages of the caller's own accounts; no public target exists"
+    price: {value: '0', currency: USD, per: 1, unit: call, note: "included in the Entergram plan; no per-call charge"}
+    added: '2026-12-06'
+    docs_url: https://api.entergram.com/docs
+
+  - id: entergram.telegram.chat.search
+    domain: crm
+    capability: telegram.chat.search
+    platform: telegram
+    scope: own_account
+    method: GET
+    path: /v1/chats/{chat_id}/messages/search
+    name: "Search messages in one of your Telegram chats"
+    summary: "Search one Telegram chat's messages and captions by text, optionally only one sender's messages, paging with offset_id."
+    input:
+      pathParams:
+        chat_id: {type: string, required: true, note: "Telegram chat id from the chat list route"}
+      queryParams:
+        account_id: {type: string, required: false, note: "connected account id that runs the search"}
+        query: {type: string, required: false, note: "text to match, as Telegram's in-chat search matches it", example: "invoice"}
+        from_user_id: {type: integer, required: false, note: "Telegram user id of the sender to keep"}
+        limit: {type: integer, required: false, note: "results to return", example: 20}
+        offset_id: {type: integer, required: false, note: "the previous page's nextOffsetId"}
+    untestable: "searches private Telegram messages of the caller's own accounts; no public target exists"
+    price: {value: '0', currency: USD, per: 1, unit: call, note: "included in the Entergram plan; no per-call charge"}
+    added: '2026-12-06'
+    docs_url: https://api.entergram.com/docs
+
+  - id: entergram.telegram.contact.list
+    domain: crm
+    capability: telegram.contact.list
+    platform: telegram
+    scope: own_account
+    method: GET
+    path: /v1/contacts
+    name: "Your Telegram CRM contacts (Entergram)"
+    summary: "List or search the Telegram contacts your workspace knows, by user id, name, username or bio, optionally only those known by one member or account."
+    input:
+      queryParams:
+        search: {type: string, required: false, note: "case-insensitive match on Telegram user id, names, username and bio"}
+        limit: {type: integer, required: false, note: "rows per page", example: 20}
+        offset: {type: integer, required: false, note: "zero-based offset for paging"}
+        account_id: {type: string, required: false, note: "only contacts known by this connected account"}
+    untestable: "lists private individuals from the caller's own CRM; no captured person response may be stored"
+    price: {value: '0', currency: USD, per: 1, unit: call, note: "included in the Entergram plan; no per-call charge"}
+    added: '2026-12-06'
+    docs_url: https://api.entergram.com/docs
+
+  - id: entergram.telegram.ticket.list
+    domain: crm
+    capability: telegram.ticket.list
+    platform: telegram
+    scope: own_account
+    method: GET
+    path: /v1/tickets
+    name: "CRM tickets on your Telegram chats (Entergram)"
+    summary: "List your workspace's tickets with status, priority, assignee and linked Telegram chats, filtered by status, assignee, linked chat or text, paged."
+    input:
+      queryParams:
+        status: {type: string, required: false, note: "exact status filter"}
+        priority: {type: string, required: false, note: "exact priority filter"}
+        assigned_to_id: {type: string, required: false, note: "workspace member id of the assignee"}
+        linked_chat_id: {type: string, required: false, note: "only tickets linked to this Telegram chat id"}
+        search: {type: string, required: false, note: "text across title, description and comment"}
+        limit: {type: integer, required: false, note: "rows per page", example: 20}
+        offset: {type: integer, required: false, note: "zero-based offset for paging"}
+    untestable: "reads the caller's own CRM tickets; no public target exists and a capture would publish private data"
+    price: {value: '0', currency: USD, per: 1, unit: call, note: "included in the Entergram plan; no per-call charge"}
+    added: '2026-12-06'
+    docs_url: https://api.entergram.com/docs

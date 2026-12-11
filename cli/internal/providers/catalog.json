@@ -1,5 +1,5 @@
 {
- "version": 29,
+ "version": 30,
  "providers": [
   {
    "provider": "Google Ads",
@@ -1253,6 +1253,17 @@
    "auth": {
     "shape": "api_key_header",
     "header": "X-Api-Key"
+   }
+  },
+  {
+   "provider": "Entergram",
+   "tokens": [
+    "ENTERGRAM"
+   ],
+   "base_url": "https://api.entergram.com",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "X-API-Key"
    }
   },
   {
