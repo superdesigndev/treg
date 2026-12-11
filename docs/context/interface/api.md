@@ -461,15 +461,22 @@ Pydantic routes and the relay see plaintext; malformed is a clean 400. After del
 decoded body it delegates later `receive()` calls to the original channel and forwards only a
 real `http.disconnect`. The CLI and local proxy use it automatically on a WAF 403.
 
-**Legacy hosts** (`config.LEGACY_PUBLIC_HOSTS`): `_LegacyHostRedirectMiddleware` 301s GET/HEAD
-marketing pages to `public_url` only for anonymous visitors (`treg_session` is host-scoped). The
-auth entries in `_REDIRECT_ALWAYS` redirect unconditionally with a 302, because each parks a
-host-scoped cookie the continuation must read and one-shot OAuth parameters must not be cached.
-Everything else is served in place on both hosts forever: installed CLIs and skills point at the
-legacy host, HTTP clients strip `Authorization` on cross-host redirects, and
-`curl {BASE}/install.sh | sh` runs without `-L`. The legacy names also stay in MCP's transport
-allow-lists and the OAuth token-audience set (old grants keep their audience for life). Never
-retire the legacy host.
+**Legacy hosts** (`config.LEGACY_PUBLIC_HOSTS`: `treg.superdesign.dev`, `treg.io`, `www.treg.io`,
+`www.treg.to`, never `treg.to`): `_LegacyHostRedirectMiddleware` 301s GET/HEAD public web pages
+matching `_is_public_web_redirect_path` (`_REDIRECT_EXACT_PATHS` plus public prefixes
+`/catalog/`, `/tools/`, `/compare/`, `/use-cases/`, `/workflows/`, `/agents/`, `/blog/`, `/docs/`,
+`/connectors/`, `/plugins/`) to `public_url` with full path and query string preserved, only for
+anonymous visitors (`treg_session` is host-scoped). The auth entries in `_REDIRECT_ALWAYS`
+redirect unconditionally with a 302, because each parks a host-scoped cookie the continuation must
+read and one-shot OAuth parameters must not be cached. Everything else is served in place forever:
+any `.md` path, catalog JSON/API paths (`/catalog/search`, `/catalog/find`, `/catalog/platforms`,
+`/catalog/providers`, `/catalog/endpoints`, `/catalog/examples`, `/catalog/call`), `/docs/api`,
+`/docs/oauth2-redirect`, `/rankings/data/`, `/rankings/badge/`, `/call/`, `/mcp*`, `/llms.txt`,
+`/.well-known/*`, OAuth callbacks, webhooks, and `curl {BASE}/install.sh | sh` without `-L` (HTTP
+clients strip `Authorization` on cross-host redirects). `PUBLIC_HOST_ALIASES` stays scoped to
+`treg.superdesign.dev` and `treg.to` (excluding `treg.io`), so MCP transport allow-lists and OAuth
+token audiences keep honoring pre-move grants without widening audiences to `treg.io`. Never retire
+`treg.superdesign.dev`.
 
 **Security headers**: `_SecurityHeadersMiddleware` uses `setdefault`, so the `/call` proxy's
 stricter CSP wins. An HTML answer that carries no CSP of its own gets
