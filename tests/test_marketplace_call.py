@@ -1231,6 +1231,8 @@ _CRUSTDATA = ("crustdata", {"endpoint_id": "crustdata.companies.search"}, b'{"ro
 # AI Ark reports a debit as a NEGATIVE X-Credit value; the sign rule is provider-specific.
 _AIARK = ("aiark", {"endpoint_id": "aiark.people.phone.find", "cost_type": "per_success",
                     "unit_micro": 26_335}, b'{"data": {"data": [["+15550101000"]]}}')
+_AIARK_SEARCH = ("aiark", {"endpoint_id": "aiark.people.search", "cost_type": "per_result",
+                           "unit_micro": 5_267}, b'{"error": "unavailable"}')
 # cloro's X-Credits-Charged is absent on free routes and failed extractions (neither is billed),
 # which settles as unreported rather than as zero.
 _CLORO = ("cloro", {"endpoint_id": "cloro.ai-search.chatgpt.scrape"}, b'{"success": true}')
@@ -1243,6 +1245,8 @@ _CREDIT_HEADERS = [
     (_AIARK, {"X-Credit": "5"}, None),
     (_AIARK, {"X-Credit": "NaN"}, None),
     (_AIARK, {}, None),
+    (_AIARK_SEARCH, {}, 0),
+    (_AIARK_SEARCH, {"X-Credit": "-0.5"}, 2_634),
     (_CLORO, {"X-Credits-Charged": "7", "X-Credits-Remaining": "37493"}, 2_800),
     (_CLORO, {"X-Credits-Charged": "?"}, None),
 ]
