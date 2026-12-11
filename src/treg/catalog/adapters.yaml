@@ -4662,7 +4662,7 @@ adapters:
   leadocean.people.phone.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.linkedin_url}
-    out: {phone: data.best.phone}
+    out: {phone: data.best.phone, line_type: "null_if(data.best.type, 'unknown')"}
     miss: "data.best.phone == null"
   leadocean.people.enrich:
     accepts: [[linkedin_url], [email]]
