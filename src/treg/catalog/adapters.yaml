@@ -923,8 +923,9 @@ adapters:
   leadmagic.people.enrich:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.profile_url}
-    out: {full_name: full_name, first_name: first_name, last_name: last_name, title: professional_title,
-          company: company_name, company_domain: company_website, linkedin_url: profile_url, location: location}
+    out: {full_name: full_name, first_name: first_name, last_name: last_name, 
+          title: "coalesce(current_position.position_title, professional_title)",
+          company: company_name, company_domain: "host(company_website)", linkedin_url: profile_url, location: location}
     miss: "full_name == null"
   icypeas.people.enrich:
     accepts: [[linkedin_url]]
