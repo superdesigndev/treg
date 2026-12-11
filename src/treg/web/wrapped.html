@@ -2204,19 +2204,26 @@
 
   function renderReceiptBody(d, hide) {
     var s = d.savings || {}, t = d.totals || {};
-    var items = s.itemized || [];
-    var priced = items.filter(function (i) { return i.entry_plan_usd_month != null || i.has_monthly_plan === true; });
+    var items = hide ? [] : (s.itemized || []);
+    var priced = items.filter(function (i) { return i.entry_plan_usd_month != null; });
     var subs = Number(s.subscriptions_avoided_usd_month || 0);
     var subsRounded = Math.round(subs);
+    var pricedCount = Number(s.priced_providers_count || priced.length || 0);
+    var keysCount = Number(s.keys_consolidated || t.distinct_providers || 0);
 
     var listHtml;
-    if (!priced.length) {
+    if (hide) {
+      var totalFinalHide = n(pricedCount) + ' monthly plan' + (pricedCount === 1 ? '' : 's') + ' skipped';
+      listHtml =
+        '<div class="receipt-feed-edge" aria-hidden="true"></div>' +
+        '<div class="receipt-top m m-rise" data-receipt-row="1" style="--my:6px;--i:3"><span>treg gateway receipt</span><span>spend &amp; plan breakdown hidden</span></div>' +
+        '<div class="emptybox">Itemized vendor plans are hidden when Hide spend is on. ' + n(keysCount) + ' vendor key' + (keysCount === 1 ? '' : 's') + ' consolidated onto one account.</div>' +
+        '<div class="rtot m m-rise" data-receipt-row="1" style="--my:6px;--i:7"><b>Subscriptions skipped</b><span class="rm" data-tot-final="' + esc(totalFinalHide) + '">' + esc(totalFinalHide) + '</span></div>';
+    } else if (!priced.length) {
       listHtml = '<div class="receipt-feed-edge" aria-hidden="true"></div><div class="emptybox">No monthly-plan vendors called on platform keys yet.</div>';
     } else {
       var rows = priced.map(function (i, idx) {
-        var amt = (hide || i.entry_plan_usd_month == null)
-          ? '<span class="badge">Monthly plan</span>'
-          : monthly(i.entry_plan_usd_month) + '/mo';
+        var amt = monthly(i.entry_plan_usd_month) + '/mo';
         var img = i._img || monogram(i.display_name || i.provider);
         return '<div class="rrow m m-rise" data-receipt-row="1" style="--my:6px;--i:' + Math.min(8, idx + 4) + '">' +
           '<img src="' + esc(img) + '" alt="">' +
@@ -2225,18 +2232,16 @@
           '<div class="ramt">' + amt + '</div>' +
           '</div>';
       }).join('');
-      var totalFinal = hide ? (n(s.priced_providers_count) + ' monthly plans skipped') : (monthly(subsRounded) + '/mo avoided');
-      var totalHtml = hide
-        ? '<span class="rm" data-tot-final="' + esc(totalFinal) + '">' + esc(totalFinal) + '</span>'
-        : '<span class="rm mcount-r" data-tot-count="' + esc(subsRounded) + '" data-tot-final="' + esc(totalFinal) + '" aria-label="' + esc(totalFinal) + '"><span class="mc-ghost" aria-hidden="true">' + esc(totalFinal) + '</span><span class="mc-live" aria-hidden="true">' + esc(totalFinal) + '</span></span>';
-      var totalSub = (!hide && typeof t.total_spend_usd === 'number')
+      var totalFinal = monthly(subsRounded) + '/mo avoided';
+      var totalHtml = '<span class="rm mcount-r" data-tot-count="' + esc(subsRounded) + '" data-tot-final="' + esc(totalFinal) + '" aria-label="' + esc(totalFinal) + '"><span class="mc-ghost" aria-hidden="true">' + esc(totalFinal) + '</span><span class="mc-live" aria-hidden="true">' + esc(totalFinal) + '</span></span>';
+      var totalSub = (typeof t.total_spend_usd === 'number')
         ? '<div class="rs">All-time treg spend: ' + money(t.total_spend_usd) + (typeof s.savings_pct === 'number' ? ' (' + s.savings_pct.toFixed(1) + '% saved vs monthly plans)' : '') + '</div>'
         : '';
       listHtml =
         '<div class="receipt-feed-edge" aria-hidden="true"></div>' +
         '<div class="receipt-top m m-rise" data-receipt-row="1" style="--my:6px;--i:3"><span>treg gateway receipt</span><span>' + n(priced.length) + ' plan' + (priced.length === 1 ? '' : 's') + ' listed</span></div>' +
         '<div class="receipt-list">' + rows + '</div>' +
-        '<div class="rtot m m-rise" data-receipt-row="1" style="--my:6px;--i:7"><b>' + (hide ? 'Subscriptions skipped' : 'Total subscriptions avoided') + '</b>' + totalHtml + totalSub + '</div>';
+        '<div class="rtot m m-rise" data-receipt-row="1" style="--my:6px;--i:7"><b>Total subscriptions avoided</b>' + totalHtml + totalSub + '</div>';
     }
     return { priced: priced, subs: subs, body: listHtml };
   }
@@ -2859,7 +2864,7 @@
         '<span class="mc-live" aria-hidden="true" data-w="0.08,0.34" data-e="out4" data-m="count" data-fmt="int" data-count="' + esc(keysNum) + '" data-final="' + esc(keysFinal) + '">' + esc(keysFinal) + '</span>' +
       '</div>';
       bigLabelHtml = '<div class="hero-label m m-rise" data-w="0.22,0.30" data-e="out3" style="--my:20px;--i:3">keys consolidated onto one account</div>';
-      if (rec.priced.length) savingsSubParts.push(n(rec.priced.length) + ' monthly vendor plans skipped');
+      if (s.priced_providers_count) savingsSubParts.push(n(s.priced_providers_count) + ' monthly vendor plan' + (s.priced_providers_count === 1 ? '' : 's') + ' skipped');
     }
     if (s.unpriced_providers_count) {
       savingsSubParts.push(n(s.unpriced_providers_count) + ' pay-as-you-go vendor' + (s.unpriced_providers_count === 1 ? '' : 's') + ' excluded');
@@ -3855,18 +3860,24 @@
   /* ---------- methodology drawer ---------- */
   function renderMethod() {
     var d = data || {}, s = d.savings || {}, hide = hideSpend();
-    var items = s.itemized || [];
-    var priced = items.filter(function (i) { return i.entry_plan_usd_month != null || i.has_monthly_plan === true; });
-    var nulls = items.filter(function (i) { return !(i.entry_plan_usd_month != null || i.has_monthly_plan === true); });
+    var items = hide ? [] : (s.itemized || []);
+    var priced = items.filter(function (i) { return i.entry_plan_usd_month != null; });
+    var nulls = items.filter(function (i) { return i.entry_plan_usd_month == null; });
     function line(i, isNull) {
-      var amt = isNull ? '<span class="badge">Not counted</span>' : (hide || i.entry_plan_usd_month == null ? '<span class="badge">Monthly plan</span>' : '<span class="amt">' + monthly(i.entry_plan_usd_month) + '/mo</span>');
+      var amt = isNull ? '<span class="badge">Not counted</span>' : '<span class="amt">' + monthly(i.entry_plan_usd_month) + '/mo</span>';
       var src = safeSourceLink(i.source_url);
       var plan = isNull ? 'Pay-as-you-go or unpriced, so it adds nothing to the total' : esc(i.plan_name || 'Entry plan');
-      return '<div class="rc' + (isNull ? ' null' : '') + '"><div class="l1"><b>' + esc(i.display_name || i.provider) + '</b>' + amt + '</div><div class="l2">' + plan + (i.calls != null ? ' · ' + n(i.calls) + ' calls' : '') + '<br>' + (i.billing_note && !hide ? esc(i.billing_note) + '<br>' : '') + src + (i.verified_date ? ' · checked ' + esc(shortDay(i.verified_date)) : '') + '</div></div>';
+      return '<div class="rc' + (isNull ? ' null' : '') + '"><div class="l1"><b>' + esc(i.display_name || i.provider) + '</b>' + amt + '</div><div class="l2">' + plan + (i.calls != null ? ' · ' + n(i.calls) + ' calls' : '') + '<br>' + (i.billing_note ? esc(i.billing_note) + '<br>' : '') + src + (i.verified_date ? ' · checked ' + esc(shortDay(i.verified_date)) : '') + '</div></div>';
     }
     var html = '<p>We list every vendor you used on treg’s own platform keys, then look up its cheapest public monthly plan in <span class="mono">provider_plans.json</span>, with the page we read it from. Only vendors with a listed monthly price are added up. Vendors that are pay-as-you-go, credit-only or contact-sales are shown below and add nothing.</p>';
     html += '<p>Calls on your own vendor keys are not counted, because you already pay that vendor.</p>';
-    if (!items.length) html += '<div class="emptybox">No platform-key vendor calls yet, so nothing is counted.</div>';
+    if (hide) {
+      var kCnt = Number(s.keys_consolidated || 0);
+      var pCnt = Number(s.priced_providers_count || 0);
+      html += '<div class="emptybox">Spend and itemized vendor plans are hidden for this view. ' + n(kCnt) + ' vendor key' + (kCnt === 1 ? '' : 's') + ' consolidated (' + n(pCnt) + ' monthly plan' + (pCnt === 1 ? '' : 's') + ' skipped).</div>';
+    } else if (!items.length) {
+      html += '<div class="emptybox">No platform-key vendor calls yet, so nothing is counted.</div>';
+    }
     html += priced.map(function (i) { return line(i, false); }).join('');
     html += '<div class="tot"><span>Subscriptions avoided</span><span class="mono">' + (hide ? n(s.priced_providers_count) + ' plans' : monthly(Number(s.subscriptions_avoided_usd_month || 0)) + '/mo') + '</span></div>';
     if (!hide && typeof s.savings_pct === 'number') html += '<p style="margin-top:10px">Your all-time treg spend, spread over the months since your first call, is ' + s.savings_pct.toFixed(1) + '% below what those plans would cost each month.</p>';
