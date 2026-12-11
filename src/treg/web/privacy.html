@@ -29,7 +29,7 @@
   <div class="eyebrow">Legal</div>
   <h1>Treg Privacy Policy</h1>
   <div class="stamp">
-    <span>Last updated: 1 December 2026</span>
+    <span>Last updated: 3 December 2026</span>
     <span>Effective: 22 July 2026</span>
   </div>
 
@@ -85,9 +85,11 @@
       path, status code, and timestamp.</li>
   </ul>
   <div class="note">
-    <p>We may keep a copy of a provider's answer so the same question can be answered without a new
-    call, and, for a call that fails, the request and error for a short time to investigate it. A team
-    admin can turn storing answers off.</p>
+    <p>We may keep a copy of a call's question and the provider's answer so the same question can be
+    answered without a new call, and, for a call that fails, the request and error for a short time to
+    investigate it. A team admin can turn storing questions and answers off. A call whose price is
+    settled later keeps its request for billing; it is cleared 30 days after the call settles, or
+    when it settles if the team turned storing off.</p>
   </div>
 
   <h3>Content you create</h3>
@@ -280,7 +282,8 @@
     <tr><td>Credentials and OAuth tokens</td><td>Until you delete them, disconnect the provider, or delete the team</td></tr>
     <tr><td>Skills and tool definitions</td><td>Until deleted by you or a team admin</td></tr>
     <tr><td>Call records</td><td>While the owning team exists; deleted with it</td></tr>
-    <tr><td>Copies of answers kept to serve a repeat question</td><td>Until no longer needed, or earlier on request. A team admin can stop the storing at any time in the team's settings</td></tr>
+    <tr><td>Copies of questions and answers kept to serve a repeat question</td><td>Until no longer needed, or earlier on request. A team admin can stop the storing at any time in the team's settings</td></tr>
+    <tr><td>Requests kept to price a call settled later</td><td>30 days after the call settles</td></tr>
     <tr><td>Sign-in codes, rate-limit counters</td><td>Minutes — expired rows are swept automatically</td></tr>
     <tr><td>Invitations</td><td>Until accepted, revoked, or expired</td></tr>
     <tr><td>Hosting server logs</td><td>Our provider's default window (short)</td></tr>
@@ -295,7 +298,7 @@
   of these are formal legal rights; we honour all of them for everyone regardless.</p>
   <ul>
     <li><b>Self-serve:</b> the dashboard lets you delete credentials, tools, skills, and whole teams,
-      revoke all your tokens, and stop answers being stored for a team.</li>
+      revoke all your tokens, and stop questions and answers being stored for a team.</li>
     <li><b>Everything else:</b> email <a href="mailto:privacy@treg.to">privacy@treg.to</a>.
       We'll respond within 30 days and won't charge you or treat you differently for asking.</li>
   </ul>
