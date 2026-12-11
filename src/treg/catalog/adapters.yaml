@@ -3189,6 +3189,7 @@ adapters:
     accepts: [[company_domain, title]]
     in:  {company_domain: body.website, title: body.job_titles}
     in_expr: {body.job_titles: "list(title)", body.count: "at_most(limit, 3)"}
+    cost_units: "at_most(limit, 3)"
     out: {people: ".", count: "len(.)"}
     miss: ". == []"
     row: {name: name, title: jobTitle, company: companyName, company_domain: "host(companyWebsite)", profile_url: linkedinUrl}
