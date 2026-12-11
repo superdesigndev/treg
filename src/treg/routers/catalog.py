@@ -362,7 +362,9 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
     Absent, the route is the plain keyword search it always was.
 
     `free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or
-    without words. Whatever the page, a sponsored row carries `daily_free` (`_daily_free`)."""
+    without words. Whatever the page, a sponsored row carries `daily_free` (`_daily_free`), and
+    `daily_free_routed` names the routed rows with a sponsored provider under them that the page
+    does not already list."""
     out = await _search(request, response, q, limit, added_within_days, sort, engine, free, observations, db)
     token = request.headers.get("x-treg-token", "")
     if out["results"] and (row := client_notice.legacy_search_row(
@@ -395,6 +397,10 @@ async def _search(request: Request, response: Response, q: str, limit: int, adde
     for row in out["results"]:
         if row.get("kind") != "hub" and row["id"] in offers:
             row["daily_free"] = offers[row["id"]]
+    shown = {r["id"] for r in out["results"]}
+    if routed := [r["id"] for r in out["results"] if r.get("kind") == "routed"
+                  and daily_free.under_routed(cat.by_id.get(r["id"]) or {}, shown)]:
+        out["daily_free_routed"] = routed
     return out
 
 
@@ -870,7 +876,8 @@ async def catalog_endpoint(
                                                      "_treg.decision {decided, decided_by, ordered_by}"} if contract and contract.verdict_decisive else {})},
         }
     if offer := (await _daily_free(request, response, db, [endpoint_id])).get(endpoint_id):
-        view["daily_free"] = offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
+        view["daily_free"] = offer if daily_free.used_up(offer) else \
+            offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
     return {
         "endpoint": view | ({"routed_children": ep.get("routed_children")} if ep.get("kind") == "routed" else {}),

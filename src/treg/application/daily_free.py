@@ -4,7 +4,7 @@ at most once per answer, only when the answer lists a sponsored endpoint and its
 team (docs/context/architecture/policy-extensions.md, "In the catalog")."""
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Container, Iterable, Mapping
 
 from .. import policy
 from .call.types import CallerSnapshot, SponsoredCall
@@ -14,6 +14,20 @@ Known = tuple[CallerSnapshot, SponsoredCall]
 
 def is_sponsored(endpoint: dict) -> bool:
     return policy.registry.is_sponsored_endpoint(endpoint.get("id") or "")
+
+
+def under_routed(endpoint: dict, shown: Container[str] = ()) -> bool:
+    """A routed endpoint (`treg.<job>`) with a sponsored provider among its children that is not
+    already in `shown`, the page's own rows. The routed row itself is never sponsored: a call through
+    it is always paid."""
+    registry = policy.registry
+    return any(registry.is_sponsored_endpoint(child) and child not in shown
+               for child in endpoint.get("routed_children") or ())
+
+
+def used_up(offer: dict) -> bool:
+    """This team has no sponsored calls left today, so the call line goes back to the paid one."""
+    return offer.get("left") == 0
 
 
 def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.SponsorBalanceContext:

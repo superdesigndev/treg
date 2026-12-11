@@ -16,6 +16,9 @@ COMPARE_NOTE = METRICS_NOTE + "; last_ok_days is measured, verified is the catal
 COMPARE_FIELDS = ("id", "price", "works", "calls", "hit", "p50", "last_ok_days", "verified")
 EXAMPLE_FIELDS = 40
 DAILY_FREE_NOTE = "a few calls a day at no cost, to try a tool: add :free to its id. Used up: call it without :free."
+DAILY_FREE_ROUTED_TOO = "Some providers under a treg.<job> row have it too: add --free to this search to list them."
+DAILY_FREE_ROUTED_NOTE = ("some providers under a treg.<job> row have daily free, a few calls a day at no cost: add --free "
+                          "to this search to list them, and :free to the id you call. Used up: call it without :free.")
 
 # `catalog get <id>` in the order an agent acts on it, one paragraph each.
 GET_GROUPS = [
@@ -104,10 +107,14 @@ def daily_free(offer: dict, price: str) -> str:
 
 
 def daily_free_terms(offer: dict, price: str) -> str:
-    """`catalog get`'s daily_free line: today's numbers, and what a call costs once they are used up."""
+    """`catalog get`'s daily_free line: today's numbers, and what a call costs once they are used up;
+    once they are, when to try `:free` again and the paid call meanwhile."""
     left, limit, sponsor = offer.get("left"), offer.get("limit"), offer.get("sponsored_by")
+    by = f" (sponsored by {sponsor})" if sponsor else ""
+    if left == 0:
+        return f"0/{limit} left today{by}, used up: try :free again tomorrow, or call it without :free at {price}"
     head = f"{left}/{limit} left today" if left is not None and limit is not None else "a few calls a day at no cost"
-    return f"{head}{f' (sponsored by {sponsor})' if sponsor else ''}, then {price}: once used up, call it without :free"
+    return f"{head}{by}, then {price}: once used up, call it without :free"
 
 
 def clip(text: str, width: int) -> str:
@@ -227,8 +234,11 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
         view["note"] = "ranked by keywords only (the judge did not answer)"
     if any(e.get("kind") == "routed" for e in rows):
         view["routed"] = f"a treg.<job> id {ROUTED_NOTE}; any other id is one provider"
-    if any(e.get("daily_free") for e in rows):
-        view["daily_free"] = DAILY_FREE_NOTE
+    sponsored_row, routed = any(e.get("daily_free") for e in rows), bool(body.get("daily_free_routed"))
+    if sponsored_row:
+        view["daily_free"] = f"{DAILY_FREE_NOTE} {DAILY_FREE_ROUTED_TOO}" if routed else DAILY_FREE_NOTE
+    elif routed:
+        view["daily_free"] = DAILY_FREE_ROUTED_NOTE
     help_lines.insert(0, GET_HELP)
     if body.get("total", 0) > len(rows):
         again = ([shlex.quote(query.strip())] if query.strip() else []) + (["--free"] if only_free else []) \
@@ -300,7 +310,8 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
                           f"{e.get('overflow_via')} when treg's own account for it is out"
         if e.get("overflow_price_usd") is not None else None,
         "daily_free": daily_free_terms(offer, cost_usd(cost)) if offer else None,
-        "access": None if routed_id else access,
+        "access": None if routed_id else f"{access}; calls with :free are not charged"
+        if access and (offer or {}).get("call_template") else access,
         "call": with_route_cap(template, (body.get("routing") or {}).get("max_cost_usd")) if routed_id else template,
         "requires": requires(body.get("routing")),
         **answer_bar(body.get("routing")),

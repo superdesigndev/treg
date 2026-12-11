@@ -242,7 +242,9 @@ its catalog price because a fallback can be metered. V2 (`directory_mcp`) keeps 
 
 Team `catalog_search` takes `free` (only sponsored endpoints, words optional) and, with the access
 lookup's `daily_free`, marks each sponsored row (`daily_free`, `daily_free_note`, a `call_template` on
-`"<id>:free"`); team `catalog_get` says the same, and the team instructions end with one sentence on
+`"<id>:free"` until used up) and names routed rows with a sponsored provider under them
+(`daily_free_routed`, never marked themselves); team `catalog_get` says the same, on the paid id once
+used up, and the team instructions end with one sentence on
 `<id>:free` while any pool opens an endpoint. V2 shows none of it
 ([policy-extensions](policy-extensions.md) "In the catalog").
 

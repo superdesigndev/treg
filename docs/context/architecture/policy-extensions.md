@@ -277,12 +277,15 @@ with no colon or `%3` takes the paid path with no other work.
 **In the catalog** (`application/daily_free.py`). Search and `catalog get` mark each sponsored
 endpoint so an agent learns to write `:free` where it picks a tool; nothing else shows the numbers
 (no call response, home page, balance or dashboard). Routed rows are never marked, since they are
-never sponsored.
+never sponsored, but a search answer names in `daily_free_routed` the routed rows with a sponsored
+provider under them that the page does not already list (`daily_free.under_routed`, from
+`routed_children`), so the text can say the filter finds them.
 
 - **The facts.** A sponsored row, and `catalog get`'s `endpoint`, carry `daily_free`: `left` and
   `limit` from the balance (null when there are none), and `sponsored_by`, the pool's label (null for
-  the deployment's own). `catalog get` adds `call_template` on `<id>:free`; the endpoint's own
-  `call_template` stays the paid line. With no sponsor nothing changes, field or text. Numbers make
+  the deployment's own). `catalog get` adds `call_template` on `<id>:free` while `left` is not 0;
+  at 0 it has none, so the call line goes back to the paid one. The endpoint's own `call_template`
+  stays the paid line. With no sponsor nothing changes, field or text. Numbers make
   the answer `Cache-Control: private, no-store`.
 - **One balance per answer.** `daily_free.offers` asks `sponsor_balance` only when the answer lists a
   sponsored endpoint and the request names a team, once, after the route is done with its own
@@ -299,9 +302,14 @@ never sponsored.
 - **The text.** Server views ([cli-binary](../interface/cli-binary.md)) print a sponsored row's price
   as `221/300 daily free left (sponsored by X), then $0.002/call`, or `daily free, then ...` without
   numbers, the price formatted as everywhere else, and end the page with a `daily_free` line on how
-  to use `:free`. `catalog get` prints a `daily_free` line (today's numbers, the price once used up)
-  and its `call` line on `<id>:free`. The team MCP says the same in `daily_free` on rows and on
-  `catalog_get`, `daily_free_note`, and `call_template`s on `"<id>:free"`; its search takes the
+  to use `:free`, which also says, when `daily_free_routed` is set, that `--free` lists the providers
+  under a routed row (or only that, when no row is sponsored). Search rows keep `0/N` once used up.
+  `catalog get` prints a `daily_free` line (today's numbers, the price once used up), its `call` line
+  on `<id>:free`, and an `access` line ending "calls with :free are not charged". At `left == 0` the
+  `daily_free` line says they are used up today (try `:free` again tomorrow, or call without it),
+  and `call` and `access` are the paid ones. The team MCP says the same in `daily_free` on rows and on
+  `catalog_get`, `daily_free_note` (with `free=true` for routed rows), `daily_free_routed`, and
+  `call_template`s on `"<id>:free"` until used up; its search takes the
   numbers from the `/catalog/endpoints/access` lookup it already makes. While any pool opens an
   endpoint, its instructions end with how to call one. The Python CLI builds the same text with
   these builders, so a release older than them shows the field only under `--json`.

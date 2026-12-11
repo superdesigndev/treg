@@ -511,7 +511,8 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   and a capability pin hides the providers it refuses in `catalog get`. Each is best-effort
   (`view.quietly`), as the extra requests the CLI made for them were.
 - A sponsored endpoint's `daily_free` is printed into a search row's price, a closing `daily_free`
-  line, and `catalog get`'s `daily_free` and `call` lines
+  line (which also points routed rows' sponsored providers to `--free`), and `catalog get`'s
+  `daily_free`, `access` and `call` lines
   ([policy-extensions](../architecture/policy-extensions.md) "In the catalog").
 - What the CLI asked for in a second request, a view asks the router for in process (`view.get`:
   same headers, no view). `catalog get <job>` 404s as an endpoint; with the header it answers 200,

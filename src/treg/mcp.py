@@ -599,6 +599,14 @@ _DAILY_FREE_NOTE = (
     "\"<id>:free\" (a call_template on such a row already does). Once used up, call the same id "
     "without :free at its listed price."
 )
+_DAILY_FREE_ROUTED_TOO = (
+    " Some providers under a treg.<job> row have it too: catalog_search with free=true lists them."
+)
+_DAILY_FREE_ROUTED_NOTE = (
+    "Some providers under a treg.<job> row have daily free, a few calls a day at no cost: "
+    "catalog_search with free=true lists them; call one with endpoint_id \"<id>:free\", and once "
+    "used up, without :free at its listed price."
+)
 _REVIEW_INSTRUCTION = (
     "If a call result invites a review, rate that one call with review(call_id, usefulness, "
     "reason?) after using it, then continue. If you later learn a result was wrong (a bounce, "
@@ -684,6 +692,7 @@ class TeamSearchOut(SearchOut, total=False):
     results: list[TeamSearchResult] | None
     daily_free_only: bool | None  # free=true: only tools the team may try at no cost
     daily_free_note: str | None   # how to call a row marked daily_free
+    daily_free_routed: list[str] | None  # routed rows with a provider marked daily free under them
 
 
 class RequestOut(TypedDict, total=False):
@@ -1534,22 +1543,35 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str) -> tuple[str | No
 
 def _mark_daily_free(out: TeamSearchOut, offers: dict[str, dict]) -> None:
     """`daily_free` on each row the team may try at no cost, with today's numbers where the access
-    lookup brought them, and the row's call_template on `<id>:free`."""
+    lookup brought them, and the row's call_template on `<id>:free` until they are used up. A routed
+    row is never marked; one with a sponsored provider under it that the page does not list is named
+    in `daily_free_routed`."""
     cat = catalog_store.load()
-    marked = False
+    marked, routed = False, []
+    shown = {row["endpoint_id"] for row in out.get("results") or ()}
     for row in out.get("results") or ():
-        pool = None if row.get("kind") == "hub" else policy.registry.sponsor_pool(row["endpoint_id"])
+        ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
+        if ep is None:
+            continue
+        if ep.get("kind") == "routed":
+            if daily_free.under_routed(ep, shown):
+                routed.append(row["endpoint_id"])
+            continue
+        pool = policy.registry.sponsor_pool(row["endpoint_id"])
         if pool is None:
             continue
-        ep = cat.by_id[row["endpoint_id"]]
         offer = offers.get(row["endpoint_id"]) or {"sponsored_by": pool.label}
         row["daily_free"] = catalog_views.daily_free(
             offer, catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
-        if row.get("call_template"):
+        if row.get("call_template") and not daily_free.used_up(offer):
             row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
         marked = True
+    if routed:
+        out["daily_free_routed"] = routed
     if marked:
-        out["daily_free_note"] = _DAILY_FREE_NOTE
+        out["daily_free_note"] = _DAILY_FREE_NOTE + (_DAILY_FREE_ROUTED_TOO if routed else "")
+    elif routed:
+        out["daily_free_note"] = _DAILY_FREE_ROUTED_NOTE
 
 
 def _capture_catalog_search(
@@ -2489,7 +2511,7 @@ async def _catalog_get_impl(
         if raw_ep is not None:
             out["call_template"] = _mcp_call_template(
                 raw_ep, ep.get("your_values") if isinstance(ep, dict) else None,
-                variant=call_variant.SPONSORED if isinstance(offer, dict) else "",
+                variant=call_variant.SPONSORED if isinstance(offer, dict) and not daily_free.used_up(offer) else "",
             )
         if (out.get("routing") or {}).get("plan"):
             out.pop("siblings", None)
@@ -2497,7 +2519,10 @@ async def _catalog_get_impl(
         elif isinstance(out.get("siblings"), list):
             out["siblings"] = _compact_siblings(out["siblings"], cat)
         hints = _mcp_catalog_hints(out, raw_ep, surface=surface) if raw_ep is not None else []
-        if isinstance(offer, dict):
+        if isinstance(offer, dict) and daily_free.used_up(offer):
+            hints.append("Its daily free calls are used up today, so its call_template is the paid call: "
+                         f'try endpoint_id "{raw_ep["id"]}:free" again tomorrow.')
+        elif isinstance(offer, dict):
             hints.append(f'Its call_template says endpoint_id "{raw_ep["id"]}:free": a few calls a day at no '
                          "cost. Once used up, call the same id without :free at its listed price.")
         siblings = out.get("siblings") or []
