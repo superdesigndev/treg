@@ -676,13 +676,15 @@ async def drain_background_writes():
     # And overflow's budget corrections: one still being retried belongs to the test that made it.
     from treg.application.call import overflow_budget
     await overflow_budget.drain()
-    writer, overflow_budget._current = overflow_budget._current, None
-    if writer is not None and writer.flusher is not None and not writer.flusher.done():
-        writer.flusher.cancel()
-        try:
-            await writer.flusher
-        except asyncio.CancelledError:
-            pass
+    writers = list(overflow_budget._writers.values())
+    overflow_budget._writers.clear()
+    for writer in writers:
+        if writer.flusher is not None and not writer.flusher.done():
+            writer.flusher.cancel()
+            try:
+                await writer.flusher
+            except asyncio.CancelledError:
+                pass
 
 
 @pytest.fixture

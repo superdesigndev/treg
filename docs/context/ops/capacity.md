@@ -421,7 +421,8 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   prepaid spend. Both writes (`application/call/overflow_budget.py`) are short transactions of their
   own, never part of the child's settle.
 - **The budget row is shared by every team**, so a burst must not queue for it. Each process writes
-  it one transaction at a time, which bounds the connections waiting for it to one per process;
+  each aggregator's row one transaction at a time, which bounds the connections waiting for it to
+  one per aggregator per process, and a lock on one aggregator's row holds up nothing of another's;
   other attempts wait their turn without a connection. A claim waits at most `TAKE_WAIT_S` for the
   turn and `TAKE_LOCK_WAIT_MS` for the row, then gives up: the caller gets the provider's own answer
   (or, on a skip-direct call, the capacity 503). A spent budget is refused by a plain read, with no

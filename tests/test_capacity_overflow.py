@@ -517,14 +517,43 @@ async def test_another_process_sees_an_overspend_once_the_row_frees(clients: Asy
         overflow_budget.close(claim)
         await asyncio.sleep(1.25)  # longer than any short lock wait
     # Worker B claims the moment the row frees: A's correction is already in the row's queue.
-    worker_a = overflow_budget._current
-    overflow_budget._current = overflow_budget._Writer(asyncio.get_running_loop())  # worker B
+    worker_a = dict(overflow_budget._writers)
+    overflow_budget._writers.clear()  # worker B
     try:
         assert await overflow_budget.take("orthogonal", 18_000, 0, 36_000) is None
     finally:
-        overflow_budget._current = worker_a
+        overflow_budget._writers.clear()
+        overflow_budget._writers.update(worker_a)
     [spend] = await _rows(OverflowSpend)
     assert (spend.calls, spend.cost_micro) == (1, 36_000)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_lock_on_one_aggregators_row_holds_up_nothing_of_another(clients: AsyncClient):
+    """Monid's claims and corrections go on while only Orthogonal's row is locked."""
+    async with session_maker() as db:
+        await add_in_transaction(db, "orthogonal", 0, 0, calls=0)
+        await db.commit()
+    stuck = await overflow_budget.take("orthogonal", 1_000, 0, 100_000)
+    monid = await overflow_budget.take("monid", 18_000, 0, 36_000)
+    monid.outbound, monid.actual_micro = True, 36_000
+    async with session_maker() as db:
+        await db.execute(select(OverflowSpend).where(OverflowSpend.aggregator == "orthogonal")
+                         .with_for_update())
+        overflow_budget.close(stuck)  # its correction waits for orthogonal's row
+        await asyncio.sleep(0.1)
+        overflow_budget.close(monid)
+        async with asyncio.timeout(1):
+            while True:
+                async with session_maker() as reader:
+                    row = await reader.get(OverflowSpend, ("monid", monid.day),
+                                           populate_existing=True)
+                if row.cost_micro == 36_000:
+                    break
+                await asyncio.sleep(0.02)
+        async with asyncio.timeout(1):
+            assert await overflow_budget.take("monid", 1, 0, 100_000) is not None
+            assert await overflow_budget.take("monid", 18_000, 0, 36_000) is None
 
 
 async def test_a_correction_that_cannot_be_written_is_retried_until_it_is(

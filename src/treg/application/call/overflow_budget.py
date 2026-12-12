@@ -47,7 +47,8 @@ class BudgetClaim:
 
 
 class _Writer:
-    """This process's turn at the budget rows, and the corrections waiting for it."""
+    """This process's turn at one aggregator's budget rows, and the corrections waiting for it.
+    One per aggregator: a lock on one aggregator's row must not hold up another's."""
 
     def __init__(self, loop: asyncio.AbstractEventLoop):
         self.loop = loop
@@ -59,15 +60,15 @@ class _Writer:
         self.passes = 0
 
 
-_current: _Writer | None = None
+_writers: dict[str, _Writer] = {}
 
 
-def _writer() -> _Writer:
-    global _current
+def _writer(aggregator: str) -> _Writer:
     loop = asyncio.get_running_loop()
-    if _current is None or _current.loop is not loop:
-        _current = _Writer(loop)
-    return _current
+    writer = _writers.get(aggregator)
+    if writer is None or writer.loop is not loop:
+        writer = _writers[aggregator] = _Writer(loop)
+    return writer
 
 
 async def take(aggregator: str, estimate_micro: int, direct_micro: int, cap_micro: int,
@@ -76,7 +77,7 @@ async def take(aggregator: str, estimate_micro: int, direct_micro: int, cap_micr
     `before_claim` runs once the day is known to have room, before anything is written: a call
     it refuses never writes the row, and a spent budget is still the answer it gets."""
     claim = BudgetClaim(aggregator, estimate_micro, direct_micro)
-    writer = _writer()
+    writer = _writer(aggregator)
     turn = writer.turn
     try:
         async with asyncio.timeout(TAKE_WAIT_S):
@@ -140,7 +141,7 @@ def close(claim: BudgetClaim) -> None:
     if claim.closed:
         return
     claim.closed = True
-    writer = _writer()
+    writer = _writer(claim.aggregator)
     _queue(writer, (claim.aggregator, claim.day), _correction(claim))
     # The flusher's last check for work and its end happen in one step, so one that is still
     # running will see this correction.
@@ -151,11 +152,12 @@ def close(claim: BudgetClaim) -> None:
 async def drain() -> None:
     """Wait until every correction waiting now is written or the flusher has tried it once more
     (tests)."""
-    writer = _writer()
-    target = writer.passes + 1
-    while (writer.flusher is not None and not writer.flusher.done()
-           and writer.passes < target and (writer.corrections or writer.turn.locked())):
-        await asyncio.sleep(0.005)
+    loop = asyncio.get_running_loop()
+    for writer in [w for w in _writers.values() if w.loop is loop]:
+        target = writer.passes + 1
+        while (writer.flusher is not None and not writer.flusher.done()
+               and writer.passes < target and (writer.corrections or writer.turn.locked())):
+            await asyncio.sleep(0.005)
 
 
 async def _write_corrections(writer: _Writer) -> None:
