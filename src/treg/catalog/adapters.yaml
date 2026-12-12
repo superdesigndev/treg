@@ -3461,12 +3461,12 @@ adapters:
     row: {name: "join(first_name, last_name)", title: title, company: company_name, company_domain: "host(company_url)", location: "place(city, region_code, country_code)", profile_url: employee_linkedin}
     paging: {cursor: body.cursor}
   quickenrich.companies.search:
-    # Its industry list mixes current and older LinkedIn labels, so both spellings go.
+    # Its industry list is closed and holds LinkedIn's current labels; a value outside it is a 422.
     accepts: [[domain], [name], [industry], [keywords], [country]]
     in: {domain: body.company_url, name: body.company_name.include, industry: body.industry.include}
     in_expr:
       body.company_name: "obj('include', list(name), 'exclude', choose(name, [], null))"
-      body.industry: "choose(coalesce(industry, exclude_industry), obj('include', coalesce(union(list(industry), industry_v1(industry)), []), 'exclude', coalesce(union(list(exclude_industry), industry_v1(exclude_industry)), [])), null)"
+      body.industry: "choose(coalesce(industry, exclude_industry), obj('include', coalesce(list(industry), []), 'exclude', coalesce(list(exclude_industry), [])), null)"
       body.country_code: "choose(country, obj('include', upper(country_code(list(country))), 'exclude', []), null)"
       body.city: "choose(city, obj('include', list(city), 'exclude', []), null)"
       body.number_of_employees: "choose(coalesce(employees_min, employees_max), obj('include', size_bands(employees_min, employees_max, 'quickenrich'), 'exclude', []), null)"
