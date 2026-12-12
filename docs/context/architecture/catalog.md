@@ -1635,7 +1635,8 @@ an invalid extra never disables the primary.
   dropped; icypeas answers `{q, title}` through `{title}` and stays.
   companies.search builds `q` with `company_text`: "<industries> companies in <city, state,
   country> with <a to b> employees, about <keywords>", so exa and parallel answer a structured
-  company search; a list of countries is not said by the text, so strict filters drop them.
+  company search. Their adapters declare those conditions `soft` (words, never enforced), so
+  `_treg.ignored_filters` names them and strict filters drop exa and parallel.
 - **A company search is any one condition**: companies.search takes `industry` (LinkedIn's current
   labels), `keywords` and `country`, each a string or a list any of which matches, as identity, so
   any one of them is a search, and again as filters, beside `state`, `city`, `employees_min`,

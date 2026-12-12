@@ -1868,6 +1868,8 @@ adapters:
     in:  {q: body.query}
     in_expr: {body.numResults: limit}
     const: {body.category: company}
+    # The conditions reach it only as words in the sentence, so none is enforced.
+    soft: [industry, keywords, country, state, city, employees_min, employees_max]
     out: {companies: results, count: "len(results)"}
     miss: "results == []"
   parallel.companies.search:
@@ -1875,6 +1877,8 @@ adapters:
     in: {q: body.objective}
     in_expr: {body.match_limit: "at_least(at_most(limit, 100), 5)"}
     const: {body.entity_type: companies}
+    # The conditions reach it only as words in the sentence, so none is enforced.
+    soft: [industry, keywords, country, state, city, employees_min, employees_max]
     out: {companies: entities, count: "len(entities)"}
     miss: "coalesce(entities, []) == []"
   oceanio.companies.search:
