@@ -228,6 +228,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         return f'<a href="{href}"{cur}{extra}>{label}</a>'
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
+    rankings_link = "\n    " + navlink("/rankings", "Rankings") if _hosted() else ""
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
                  '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
@@ -266,7 +267,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
   <div class="links">
     {navlink("/catalog", "Catalog")}
     {navlink("/tutorial", "Tutorial")}
-    {navlink("/docs", "API")}
+    {navlink("/docs", "API")}{rankings_link}
     <a class="hidem" href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a>
     <a class="candy" href="/app?ref={ref}">Start free</a>
   </div>

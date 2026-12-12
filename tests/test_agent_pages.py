@@ -58,6 +58,23 @@ async def test_hosted_only_pages_404_on_a_self_hosted_registry(monkeypatch, path
         get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("path", ["/", "/docs"])
+async def test_rankings_nav_link_is_hosted_only(clients: AsyncClient, monkeypatch, path: str):
+    """The landing page and the shared page shell link /rankings from the top nav on treg.to, and a
+    self-hosted registry renders the nav without it."""
+    nav = '<a href="/rankings">Rankings</a>'
+    assert nav in (await clients.get(path)).text.split("</nav>")[0]
+    monkeypatch.setenv("TREG_PUBLIC_URL", "https://registry.example.internal")
+    get_settings.cache_clear()
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
+            r = await c.get(path)
+            assert r.status_code == 200
+            assert "/rankings" not in r.text.split("</nav>")[0]
+    finally:
+        get_settings.cache_clear()
+
+
 @pytest.mark.parametrize("field", ["label", "related"])
 def test_no_dead_internal_link(field: str):
     """A spoke's label and every `related` label must match a job in USE_CASES exactly, or the
