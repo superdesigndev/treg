@@ -1797,15 +1797,22 @@ adapters:
     max: {limit: 100}
     out: {companies: data}
   dropleads.companies.search:
-    accepts: [[domain], [name], [industry], [technology]]
+    # Industries are older LinkedIn labels, lower case with `&` ("computer software", "food & beverages").
+    accepts: [[domain], [name], [industry], [technology], [keywords], [country]]
     in: {domain: body.filters.companyDomains, name: body.filters.companyNames,
-         industry: body.filters.industries, technology: body.filters.technologies}
+         technology: body.filters.technologies}
     in_expr:
       body.filters.companyDomains: "list(domain)"
       body.filters.companyNames: "list(name)"
-      body.filters.industries: "list(industry)"
+      body.filters.industries: "lower(ampersand(industry_v1(industry)))"
+      body.filters.industriesExclude: "lower(ampersand(industry_v1(exclude_industry)))"
       body.filters.technologies: "list(technology)"
-      body.filters.countries: "obj('include', list(country_name(country)))"
+      body.filters.keywords: "list(keywords)"
+      body.filters.keywordsExclude: "list(exclude_keywords)"
+      body.filters.countries: "obj('include', country_name(country_code(list(country))))"
+      body.filters.states: "obj('include', list(state))"
+      body.filters.cities: "obj('include', list(city))"
+      body.filters.customEmployeeRange: "obj('min', employees_min, 'max', employees_max)"
       body.pagination.limit: limit
     const: {body.pagination.page: 1}
     out: {companies: data.companies, count: data.total}
