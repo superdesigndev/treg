@@ -1450,6 +1450,7 @@ adapters:
     in: {domain: body.domains, name: body.companyNames}
     in_expr: {body.domains: "list(domain)", body.companyNames: "list(name)"}
     out: {name: "data.companies[0].name",
+          technologies: "strings(data.companies[0].technologyNames)",
           keywords: "strings(data.companies[0].keywords)",
           domain: "coalesce(data.companies[0].domain, host(data.companies[0].websiteUrl))",
           website: "coalesce(data.companies[0].websiteUrl, fmt('https://{}', null_if(data.companies[0].domain, '')))",
@@ -1467,6 +1468,7 @@ adapters:
     in: {domain: body.data.company_website, name: body.data.company_name,
          linkedin_url: body.data.company_linkedin_url}
     out: {name: company.name,
+          technologies: "strings(company.technology.technology_names)",
           keywords: "strings(company.keywords)",
           domain: "coalesce(company.domain, host(company.website))",
           website: "coalesce(company.website, fmt('https://{}', null_if(company.domain, '')))",
@@ -1512,6 +1514,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: pathParams.domain}
     out: {name: about.name, domain: domain.domain, industry: about.industry, description: "coalesce(descriptions.primary, descriptions.website)",
+          technologies: "strings(technologies.active)",
           employees: "coalesce(about.totalEmployeesExact, about.totalEmployees)", founded: about.yearFounded,
           location: "join(locations.headquarters.city.name, locations.headquarters.country.name)",
           linkedin_url: socials.linkedin.url,
@@ -1548,6 +1551,7 @@ adapters:
     accepts: [[domain], [linkedin_url], [linkedin_handle], [name]]
     in:  {domain: queryParams.domain, linkedin_url: queryParams.linkedin, linkedin_handle: queryParams.linkedin, name: queryParams.name}
     out: {name: data.name, domain: data.domain, description: data.description, industry: data.industry,
+          technologies: "strings(data.tech)",
           employees: data.people_count, location: "place(coalesce(data.address, data.city), data.country)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)",
           phone: "data.phones[0]",
@@ -1559,6 +1563,7 @@ adapters:
     in:  {domain: queryParams.domain}
     # clearbit_format=true answers the same fields at the top level instead of under `data`.
     out: {name: "coalesce(data.name, name)", domain: "coalesce(data.domain, domain)",
+          technologies: "strings(data.tech)",
           keywords: "strings(data.tags)",
           description: "coalesce(data.description, description)",
           industry: "coalesce(data.category.industry, category.industry)",
@@ -1574,6 +1579,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: data.name, domain: data.domain, description: data.description,
+          technologies: "strings(data.tech)",
           keywords: "strings(data.tags)",
           industry: "coalesce(data.category.industry, data.category.sector)", employees: data.metrics.employees,
           founded: "year(data.foundedYear)", location: "coalesce(join(data.geo.city, data.geo.country), data.location)",
@@ -1618,6 +1624,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: organization.name,
+          technologies: "strings(organization.technology_names)",
           keywords: "strings(organization.keywords)",
           domain: "coalesce(organization.primary_domain, host(organization.website_url))",
           website: "coalesce(organization.website_url, fmt('https://{}', null_if(organization.primary_domain, '')))",
@@ -1722,6 +1729,7 @@ adapters:
     in:  {domain: queryParams.website}
     # The catalog example is a preview answer (name and URLs); the full record adds the rest.
     out: {name: name, website: URLs.website, linkedin_url: URLs.linkedin, description: description,
+          technologies: "strings(techStackList, 'productName')",
           industry: "industryList[0]", employees: headcount, founded: "year(founded)",
           location: "join(locality, country)",
           revenue: revenue.bucket, company_type: ownershipStatus,
@@ -1733,6 +1741,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: body.companyDomain.value}
     out: {name: "output.data[0].preferred_name",
+          technologies: "strings(output.data[0].technologies_used, 'name')",
           keywords: "strings(coalesce(output.data[0].alt_keywords, output.data[0].li_specialties))",
           domain: "coalesce(output.data[0].domains[0], host(output.data[0].websites[0]))",
           website: "coalesce(output.data[0].websites[0], fmt('https://{}', null_if(output.data[0].domains[0], '')))",
@@ -3467,6 +3476,7 @@ adapters:
     in: {domain: body.domains}
     in_expr: {body.domains: "list(domain)"}
     out:
+      technologies: "strings(get(values(companies), '[0].technologies'))"
       keywords: "strings(get(values(companies), '[0].specialties'))"
       name: "get(values(companies), '[0].name')"
       domain: "coalesce(get(values(companies), '[0].domain'), host(get(values(companies), '[0].website')))"
@@ -4731,6 +4741,7 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: body.domain, linkedin_url: body.linkedin_url}
     out: {name: data.company_data.company_name,
+          technologies: "strings(data.company_detected_technologies, 'technology_product.name')",
           keywords: "strings(coalesce(data.company_data.company_specialties, data.company_data.company_tags))",
           domain: "coalesce(data.company_data.company_domain, host(data.company_data.company_web_address.url))",
           website: "coalesce(data.company_data.company_web_address.url, fmt('https://{}', null_if(data.company_data.company_domain, '')))",

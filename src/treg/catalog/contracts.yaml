@@ -529,6 +529,7 @@ contracts:
       phone: {type: string, note: "a contact number for the company, as the provider formats it; where it lists several (numbers found on the company's pages), the first, which may be a department's rather than the main line"}
       company_type: {type: string, note: "ownership or legal type as the provider states it: private, public, nonprofit, partnership, education, government…", analytics: value}
       keywords: {type: array, items: {type: string}, note: "what the company does, as the provider's own tags, specialties or keywords: their wording, not one vocabulary"}
+      technologies: {type: array, items: {type: string}, note: "software the company uses, mostly what its website shows (analytics, hosting, CMS); names as the provider spells them"}
       funding_total: {type: integer, note: "total funding raised, in whole USD; absent when the provider reports none or 0", analytics: value}
     miss: "name == null"
     idempotent: true
