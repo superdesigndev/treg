@@ -505,6 +505,37 @@ HUB_DESC = ("treg is like OpenRouter for tools. Honest comparisons with Composio
             "RapidAPI, AnyAPI and more.")
 
 
+def _hub_md(base: str) -> str:
+    out = [
+        "# How treg compares",
+        "",
+        "treg is like OpenRouter for tools. Honest, side-by-side comparisons that say where the other product is the better choice.",
+        "",
+        f"Facts last checked {cp.checked_label()}. HTML page: {base}/compare",
+        "",
+    ]
+    for gid, title, lede in cp.GROUPS:
+        keys = [k for k, c in cp.COMPETITORS.items() if c["group"] == gid]
+        out += [f"## {title}", "", lede, ""]
+        for k in keys:
+            c = cp.COMPETITORS[k]
+            slug = cp.page_slug(k)
+            out.append(f"- [treg vs {cp.short(k)}]({base}/compare/{slug}.md) "
+                       f"([HTML]({base}/compare/{slug})): {c['sub']}")
+        out.append("")
+    out += [
+        "## How these comparisons are made",
+        "",
+        "- **Their words, their pages.** Every fact about another product comes from its own site, docs, or pricing page, and is linked.",
+        '- **"Not published" is not "no".** When a page says nothing, we say so, rather than guess that a feature is missing.',
+        f"- **Dated, and open to fixes.** Prices change. Each page says when we read it; send corrections to {cp.CORRECTIONS}.",
+        "",
+        f"Catalog: {base}/catalog | Pricing: {base}/pricing",
+        "",
+    ]
+    return "\n".join(out)
+
+
 @router.get("/compare", include_in_schema=False)
 async def compare_hub(request: Request):
     """The hub every comparison hangs from, grouped by the job each product does."""
@@ -525,6 +556,16 @@ async def compare_hub(request: Request):
                   ld=ld, ref="compare", modified=cp.modified(), them_color="#118453",
                   nav='<a href="#per-call">Paid tools</a><a href="#apps">App actions</a>')
     return _respond(html, request)
+
+
+@router.get("/compare.md", include_in_schema=False)
+async def compare_hub_md():
+    """Markdown twin of the comparison hub, listing every comparison page and its `.md` twin."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    base = get_settings().public_url.rstrip("/")
+    return PlainTextResponse(_fill_headline(_hub_md(base)), media_type="text/markdown; charset=utf-8",
+                             headers={"X-Robots-Tag": "noindex", "Cache-Control": "no-cache"})
 
 
 @router.get("/compare/{slug}", include_in_schema=False)
