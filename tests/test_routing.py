@@ -1068,14 +1068,16 @@ def test_a_profile_lookup_carries_the_name_only_when_it_is_a_full_name(eid):
     cat = catalog_store.load()
     adapter, contract = cat.adapters[eid], cat.contracts[cat.by_id[eid]["capability"]]
     url = "https://www.linkedin.com/in/p"
-    for sent, names in (({"last_name": "Ng"}, False), ({"last_name": "de la Cruz"}, False),
-                        ({"first_name": "Mary Ann"}, False), ({"first_name": "Pat", "last_name": "Ng"}, True),
-                        ({"full_name": "Pat Ng"}, True)):
+    fallback = {"first_name": "Pat", "last_name": "Ng", "domain": "acme.example"}
+    for sent, expected in (({"first_name": "Pat", "last_name": "Ng"}, fallback), ({"full_name": "Pat Ng"}, fallback),
+                           ({}, {}), ({"first_name": "Pat"}, {}), ({"last_name": "Ng"}, {}),
+                           ({"last_name": "de la Cruz"}, {}), ({"first_name": "Mary Ann"}, {}),
+                           ({"first_name": "John", "last_name": "Doe", "full_name": "John Q. Doe"}, {})):
         ident, _ = canonical_identity(contract, {"linkedin_url": url, "domain": "acme.example", **sent})
         query, body = adapter.to_upstream(ident, adapter_accepts(adapter, ident))
-        sent_values = {**query, **body}
-        assert ("Pat" in sent_values.values() and "Ng" in sent_values.values()) is names
-        assert ("acme.example" in sent_values.values()) is names
+        names = {k: v for k, v in {**query, **body}.items() if v in ("Pat", "Ng", "acme.example")}
+        got = {{"company_url": "domain"}.get(k, k): v for k, v in names.items()}
+        assert got == expected, sent
 
 
 def test_cost_at_and_ranking_math():
