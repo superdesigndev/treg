@@ -410,3 +410,31 @@ async def test_two_providers_confirm_another_subject_only_when_they_name_the_sam
     if field is not None:
         assert r.json()["output"][field[0]] == field[1], r.text
     get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("ask, status, asked", [
+    ({"domain": "example.org"}, 502, ["orbisearch", "apollo"]),   # another company: never the thin fallback
+    ({"domain": "microsoft.com"}, 200, ["orbisearch"]),          # the company asked: full enough, Apollo not paid
+], ids=["another-company", "the-company-asked"])
+async def test_a_company_answer_is_checked_for_its_subject_before_its_fullness(
+        clients, platform_on, monkeypatch, ask, status, asked):
+    """OrbiSearch's answer fills 8 of the 15 fields the bar counts: it ends the route when it is the
+    company asked, and is never returned when it names another, however thin."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "orbisearch,apollo")
+    for p in ("orbisearch", "apollo"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper()}", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    apollo = copy.deepcopy(_example("apollo.companies.enrich"))
+    apollo["organization"].update(name="Other Co", primary_domain="other.example", website_url="https://other.example",
+                                  linkedin_url="https://www.linkedin.com/company/other-co")
+    script = {"orbisearch": [(200, _example("orbisearch.companies.enrich"))] * 2, "apollo": [(200, apollo)] * 2}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(script, seen))
+    r = await clients.post(COMPANY, json=ask, headers={"X-Treg-Route-Complete": "1",
+                                                       "X-Treg-Route-Prefer": "orbisearch,apollo"})
+    assert r.status_code == status, r.text
+    assert [s[0] for s in seen] == asked, r.text
+    if status == 200:
+        assert r.json()["output"]["name"] == "Microsoft"
+    get_settings.cache_clear()

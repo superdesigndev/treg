@@ -187,7 +187,7 @@ def test_complete_order_keeps_the_teams_own_key_ahead_of_a_fuller_platform_call(
     assert ordered == [own_thin, platform_full, platform_thin]
 
 
-def test_a_companys_keyword_lists_do_not_raise_the_completeness_bar():
+def test_fields_few_providers_fill_do_not_raise_the_completeness_bar():
     import json
 
     import yaml
@@ -199,3 +199,5 @@ def test_a_companys_keyword_lists_do_not_raise_the_completeness_bar():
     core = adapter.from_upstream(json.load(open("src/treg/catalog/examples/findymail.search.company.json")))
     assert _can_answer_fully(contract, adapter)
     assert _thin(contract, core) is None
+    orbi = parse_adapters(yaml.safe_load(open("src/treg/catalog/adapters.yaml")))["orbisearch.companies.enrich"]
+    assert _thin(contract, orbi.from_upstream(json.load(open("src/treg/catalog/examples/orbisearch.companies.enrich.json")))) is None

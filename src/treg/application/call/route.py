@@ -328,15 +328,15 @@ def _free_on_failure(cand: Candidate) -> bool:
 
 def _describes_subject(contract, field_name: str) -> bool:
     """An optional list of strings in the output (a company's keywords, technologies or listed
-    emails): it describes the one subject, so it is neither a result row nor a field the generic
-    completeness bar counts, and adding one to a contract does not raise that bar."""
+    emails): it describes the one subject, so it is not a result row."""
     spec = (getattr(contract, "output", None) or {}).get(field_name) or {}
     return not spec.get("required") and (spec.get("items") or {}).get("type") == "string"
 
 
 def _bar_fields(contract) -> list[str]:
-    """The output fields the generic completeness bar counts."""
-    return [k for k in contract.output if not _describes_subject(contract, k)]
+    """The output fields the generic completeness bar counts (`complete_skips` left out)."""
+    skips = set(getattr(contract, "complete_skips", ()) or ())
+    return [k for k in contract.output if k not in skips]
 
 
 def _filled(contract, core: dict) -> int:
@@ -2231,11 +2231,12 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # the same subject (`_confirms`): a renamed profile is confirmed, a match on someone else is not.
         thin = other = None
         if options.complete and options.waterfall and not weak:
-            thin = _thin(plan.contract, core)
+            # Subject first: a thin answer about another subject must never become the fullest
+            # weak answer that wins when nothing better turns up.
+            other = _other_subject(plan.contract, plan.identity, given, core)
+            thin = None if other else _thin(plan.contract, core)
             if thin:
                 n_rows = _filled(plan.contract, core)   # the fullest weak answer wins
-            else:
-                other = _other_subject(plan.contract, plan.identity, given, core)
         detail = (f"{have} < min_results {options.min_results}" if weak else f"thin answer: {thin}" if thin
                   else "reports another subject; needs a second provider" if other else "")
         tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "weak" if weak or thin or other else "hit",

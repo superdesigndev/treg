@@ -1114,10 +1114,12 @@ hands back the nested call's own), so the archived answer can be read later by e
   turns up, at most `MAX_WEAK_FALLBACKS` extra providers); an adapter that cannot map them all is
   asked after every adapter of its credential tier that can, so a team's own key still goes before
   a platform call that maps more. When the list is empty, under half the contract's output is
-  the thin bar, not counting optional lists of strings (a company's keywords, technologies or
-  listed emails), so adding one does not raise it. An answer whose subject identity differs from the one asked (a company homepage or
-  domain matches any page on its host and port; two pages on one host stay apart) waits for another
-  provider to report the same subject. A value the caller sent must be matched; one the router
+  the thin bar, leaving out the fields `complete_skips` names (fields few providers fill, so
+  adding them does not send a full answer on to a paid fallback). An answer whose subject
+  identity differs from the one asked (a company homepage or domain matches any page on its host
+  and port; two pages on one host stay apart) waits for another provider to report the same
+  subject; this is checked before thinness, so a thin answer about another subject is never the
+  fullest answer that wins when nothing better turns up. A value the caller sent must be matched; one the router
   derived from it only has to fit (a name split is a guess; a full name joined from the name parts
   the caller sent must start with the whole first name it sent and end with the whole last name it
   sent, other words only between or past them). Two such answers agree when no identifier both

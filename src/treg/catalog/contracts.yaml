@@ -534,6 +534,8 @@ contracts:
       keywords: {type: array, items: {type: string}, note: "what the company does, as the provider's own tags, specialties or keywords: their wording, not one vocabulary"}
       technologies: {type: array, items: {type: string}, note: "software the company uses, mostly what its website shows (analytics, hosting, CMS); names as the provider spells them"}
       funding_total: {type: integer, note: "total funding raised, in whole USD; absent when the provider reports none or 0", analytics: value}
+    # X-Treg-Route-Complete: fields few providers fill stay out of the "more than half" bar.
+    complete_skips: [address, headcount_growth, emails, keywords, technologies]
     miss: "name == null"
     idempotent: true
 
