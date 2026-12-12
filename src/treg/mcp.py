@@ -1297,7 +1297,7 @@ async def _run_call(token: str, slug: str | None, request: httpx.Request, *, cat
     return await mcp_calls.call(
         request, credential=grant.credential, org=slug or grant.team,
         client=_client_info(token, client_name=client_name, invites=invites), end_user=_caller_end_user.get(),
-        origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), catalog_only=catalog_only)
+        origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), catalog_only=catalog_only, app=_app())
 
 
 _UNSAFE_SEGMENTS = frozenset({".", ".."})
@@ -2334,8 +2334,8 @@ async def _hub_publish_impl(ctx: Context, body: dict, tool_id: str | None = None
         hub_routes.refuse_end_user(_caller_end_user.get() is not None)
         async with session_maker() as db:
             payload = await hub_routes.publish(
-                valid, caller, db, maker_headers={"x-treg-token": grant.credential, "x-treg-org": caller.org.slug},
-                app=_app(), tool_id=tool_id)
+                valid, caller, db, origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), app=_app(),
+                tool_id=tool_id)
     except ValidationError as exc:
         return {"error": "http_422", "detail": _invalid(exc)["detail"]}
     except HTTPException as exc:

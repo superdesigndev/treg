@@ -23,9 +23,9 @@ related:
 
 `org_traffic.RequestLogMiddleware` emits one application-owned `request` JSON line per `/call/`,
 `/catalog/call/` and `/table/` root, and each all/dataplane worker emits an `org_traffic_top`
-summary per window. MCP's call tools run the call road without a request to these routes, so
-`mcp_calls` emits the same line through `org_traffic.adapter_call`, with `surface` `call` or
-`catalog_call` and `adapter` the tool. The Uvicorn access log cannot replace either: it has no
+summary per window. MCP's call tools and a hub tool's check run take the call road without a
+request to these routes, so `mcp_calls` emits the same line through `org_traffic.adapter_call`, with
+`surface` `call` or `catalog_call` and `adapter` the MCP tool (null for a check run). The Uvicorn access log cannot replace either: it has no
 resolved Caller and never sees an MCP call.
 
 ## Logging setup
