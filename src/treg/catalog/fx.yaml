@@ -27,6 +27,7 @@
 # NOTE: this block must stay ABOVE `rates_to_usd:` -- catalog_fx_update.py rewrites the file
 # from the text before that key, so anything below it is discarded on the next FX refresh.
 credit_rates_usd:
+  realtyapi: {usd: 0.005, basis: "One-time credits, the pay-as-you-go option: $0.005 per request credit, bought from 1,000 credits ($5) and never expiring", source: "https://www.realtyapi.io/pricing", checked: "2026-12-07"}
   upspring: {usd: 0.0745, basis: "Starter monthly: $149 / 2,000 credits", source: "https://www.upspring.ai/pricing", checked: "2026-12-06"}
   airscale: {usd: 0.01225, basis: "Starter monthly: $49 / 4,000 credits", source: "https://airscale.io/pricing", checked: "2026-11-29"}
   orbisearch: {usd: 0.0062, basis: "Purchased 10,000 credits for $62 = $0.0062 per credit; 0.2 credits per verification and one per finder search or company enrichment", source: "Account owner supplied purchase and https://orbisearch.com/docs/concepts/credits", checked: "2026-10-28"}
