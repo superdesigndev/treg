@@ -173,3 +173,15 @@ async def test_catalog_get_shows_both_answer_bars_over_the_api_and_the_cli(clien
     out = decode(capsys.readouterr().out)
     assert out["stops_at"] == "the first answer unless full_name == null"
     assert out["complete"].startswith("full_name, headline, location (X-Treg-Route-Complete: 1")
+
+
+def test_complete_order_keeps_the_teams_own_key_ahead_of_a_fuller_platform_call():
+    from types import SimpleNamespace as NS
+
+    from treg.application.call.route import _complete_order
+    contract = NS(complete=(), output={k: {} for k in "abcd"})
+    own_thin = NS(tier="credential", adapter=NS(out_map={"a": ""}))
+    platform_full = NS(tier="platform", adapter=NS(out_map={"a": "", "b": "", "c": ""}))
+    platform_thin = NS(tier="platform", adapter=NS(out_map={"a": ""}))
+    ordered = _complete_order(contract, [own_thin, platform_thin, platform_full])
+    assert ordered == [own_thin, platform_full, platform_thin]

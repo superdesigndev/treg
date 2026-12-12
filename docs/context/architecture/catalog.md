@@ -1112,7 +1112,8 @@ hands back the nested call's own), so the archived answer can be read later by e
 - `complete` (opt-in via `X-Treg-Route-Complete`) lists the output fields a full answer carries. An
   answer missing any is weak (the waterfall keeps looking; the fullest so far wins if nothing fuller
   turns up, at most `MAX_WEAK_FALLBACKS` extra providers); an adapter that cannot map them all is
-  asked after every adapter that can. When the list is empty, under half the contract's output is
+  asked after every adapter of its credential tier that can, so a team's own key still goes before
+  a platform call that maps more. When the list is empty, under half the contract's output is
   the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
   domain matches any page on its host and port; two pages on one host stay apart) waits for another
   provider to report the same subject. A value the caller sent must be matched; one the router

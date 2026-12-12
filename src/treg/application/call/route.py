@@ -349,6 +349,15 @@ def _can_answer_fully(contract, adapter) -> bool:
     return 2 * len(set(adapter.out_map) & set(contract.output)) >= len(contract.output)
 
 
+def _complete_order(contract, ranked: list) -> list:
+    """`X-Treg-Route-Complete` order: within each credential tier, adapters that can answer fully
+    first. A team's own key stays ahead of a platform call that maps more fields, as `rank` put it;
+    the sort is stable, so price order holds inside each group."""
+    def tier(c) -> int:
+        return 0 if c.tier in ("tool", "credential") else 1 if c.tier == "anonymous" else 2
+    return sorted(ranked, key=lambda c: (tier(c), not _can_answer_fully(contract, c.adapter)))
+
+
 _UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
 _DEFAULT_PORT = {"http": "80", "https": "443"}
 
@@ -1180,10 +1189,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
         out = rank(cands, prefer=prefer, exclude=options.exclude,
                    given=given, derive=contract.derive, one_subject=contract.one_subject,
                    caller_prefer=bool(options.prefer), last=contract.ask_last)
-        if options.complete:  # stable: price order within each group
-            out = [c for c in out if _can_answer_fully(contract, c.adapter)] + \
-                  [c for c in out if not _can_answer_fully(contract, c.adapter)]
-        return out
+        return _complete_order(contract, out) if options.complete else out
 
     orders: dict[str, list[str]] = {}
     if options.prefer:
