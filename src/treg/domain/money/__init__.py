@@ -511,22 +511,22 @@ def _queued_unbacked(org_id: int):
     return select(queued.c.outright + beyond_hold).scalar_subquery()
 
 
-async def _free_of_claims(db: AsyncSession, org_id: int) -> int:
-    """The team's credit no call has a claim on: the balance plus its allowance hold, less every
-    queued charge. A call's own hold is a claim; what the allowance hold has beyond the queue is
-    not, since only the allowance counter offers it and an overrun stops that counter. Read
-    under the Org row lock (after the blocks, settlement's order), so no reserve debits the
-    balance between the read and its use."""
-    with money_stage(db, "lock_balance"):
-        await db.execute(select(Org.id).where(Org.id == org_id).with_for_update(key_share=True))
-    allowance_held = func.coalesce(select(Hold.amount_micro).where(
-        Hold.id == f"allowance:{org_id}").scalar_subquery(), 0)
-    queued = func.coalesce(select(func.sum(CallCharge.amount_micro)).where(
-        CallCharge.org_id == org_id).scalar_subquery(), 0)
+async def _draw_beside_queue(
+    db: AsyncSession, org_id: int, amount_micro: int, blocks: list[CreditBlock] | None,
+) -> tuple[int, list[CreditBlock] | None]:
+    """How much of `amount_micro` a settlement may draw from the org's blocks: what they hold
+    beyond every queued call charge, each of which was answered with what it cost before the
+    fold takes its credit. Locks the blocks first when the caller has not."""
+    if amount_micro <= 0:
+        return 0, blocks
+    if blocks is None:
+        blocks = await _lock_blocks(db, {org_id})
     with money_stage(db, "reserve_queue"):
-        return int((await db.execute(
-            select(Org.balance_micro + allowance_held - queued).where(Org.id == org_id)
-        )).scalar() or 0)
+        queued = int((await db.execute(
+            select(func.coalesce(func.sum(CallCharge.amount_micro), 0))
+            .where(CallCharge.org_id == org_id))).scalar() or 0)
+    held = sum(b.remaining_micro for b in blocks if b.org_id == org_id)
+    return min(amount_micro, max(0, held - queued)), blocks
 
 
 async def _purchased_gate(db: AsyncSession, org_id: int, charged: int) -> None:
@@ -641,13 +641,7 @@ async def _settle_claimed(
     # ONE instant for this settlement — shared by the ledger entry and the tag rows below.
     settled_at = _now()
     settled = reserved if actual_micro is None else max(0, with_margin(int(actual_micro)))
-    draw = settled
-    if settled > reserved and not hold.purchased_only:
-        # The part beyond the hold leaves every other call's hold and every queued charge its
-        # credit (`_free_of_claims`).
-        if blocks is None:
-            blocks = await _lock_blocks(db, {hold.org_id})
-        draw = min(settled, reserved + max(0, await _free_of_claims(db, hold.org_id)))
+    draw, blocks = await _draw_beside_queue(db, hold.org_id, settled, blocks)
     consumed, shortfall = await _consume_blocks(
         db, hold.org_id, draw, call_id, hold.endpoint_id, blocks=blocks,
         purchased_only=hold.purchased_only)
@@ -709,8 +703,10 @@ async def settle_to_in_transaction(
     amount = hold.amount_micro
     pay = amount if actual_micro is None else min(amount, max(0, int(actual_micro)))
     settled_at = _now()
-    consumed, shortfall = await _consume_blocks(db, hold.org_id, pay, call_id, hold.endpoint_id,
-                                                purchased_only=hold.purchased_only)
+    draw, blocks = await _draw_beside_queue(db, hold.org_id, pay, None)
+    consumed, shortfall = await _consume_blocks(db, hold.org_id, draw, call_id, hold.endpoint_id,
+                                                blocks=blocks, purchased_only=hold.purchased_only)
+    shortfall += pay - draw
     spent_delta = consumed - (amount if hold.created_at >= _day_start() else 0)
     # A refund and a seller credit update two existing balances. Acquire those locks in the same
     # order as multi-org batches, AFTER consuming blocks. Exact-cost payments only update the
