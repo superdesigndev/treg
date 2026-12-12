@@ -2139,8 +2139,9 @@ still pay the provider twice.
   yet is money in flight (409): its amount is what the team owes, and the fold may take less when
   the credit runs short, so the receipt waits for the settle. What a folded charge still owes
   (`{call_id}:owed:{n}`) is not in flight: it waits for the team's credit, not the call, so the
-  claim is answered and its receipt counts it as charged, along with every part of it already
-  collected: past the owner's lifetime by exact id (`_late_collections`), `:owed:1` onward.
+  claim is answered. Its receipt is the charge's own settle entry, what it took plus the
+  `owed_micro` it names (written with the debt row, in one transaction), and never adds a
+  collection's entry, so a fold or collection between the claim's reads cannot change it.
   The ledger read is bounded to the owner's lifetime, except by exact id (the `call_id` index):
   the owner's own entries, its queued charges', its async tasks' and those of every id a routed
   child of it could carry (`_routed_child_ids`: `rN` below its plan's widest possible size, `v`,

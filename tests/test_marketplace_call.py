@@ -2176,28 +2176,28 @@ async def test_what_an_abandoned_call_owed_and_was_collected_after_its_lifetime_
     assert r.json()["detail"]["charged_micro"] == 300
 
 
-async def test_a_late_collection_already_read_by_its_queued_id_is_not_read_again(
-        clients: AsyncClient, platform_on):
-    """A collection still queued when the queue was read is read by that id with the owner's
-    late entries; reading the call's collections after does not count it a second time."""
+async def test_a_charge_folded_with_a_debt_while_its_claim_is_read_is_charged_whole(
+        clients: AsyncClient, platform_on, monkeypatch):
+    """The queue was read before a fold that took 100 of a 300 charge and queued 200 as owed: the
+    claim sees the charge's settle but not the debt row. The settle entry names what it still
+    owed, so the receipt is the whole charge."""
     import uuid
-    from datetime import timedelta
 
     from treg.application.call import idempotency
     from treg.infra.db import session_maker
-    from treg.models import LedgerEntry, _now
+    from treg.models import LedgerEntry
 
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    until, later = _now(), _now() + timedelta(days=1)
+    await _seed_answer(clients, "mid-fold-label", status="pending")
+    await _set_claim("mid-fold-label", call_ref="mid-fold-owner")
     async with session_maker() as db:
-        for n, amount in ((1, 150), (2, 50)):
-            db.add(LedgerEntry(id=uuid.uuid4().hex, org_id=org_id, kind="settle",
-                               amount_micro=-amount, call_id=f"read-owner:owed:{n}",
-                               endpoint_id=EP, meta={}, created_at=later))
+        db.add(LedgerEntry(id=uuid.uuid4().hex, org_id=org_id, kind="settle", amount_micro=-100,
+                           call_id="mid-fold-owner", endpoint_id=EP, meta={"owed_micro": 200}))
         await db.commit()
-        rows = [("settle", -100, "read-owner"), ("settle", -150, "read-owner:owed:1")]
-        late = await idempotency._late_collections(db, rows, until)
-    assert late == [("settle", -50, "read-owner:owed:2")]
+    monkeypatch.setattr(idempotency, "IDEMPOTENCY_STALE_PENDING_S", 0)
+    r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "mid-fold-label"})
+    assert r.status_code == 410, r.text
+    assert r.json()["detail"]["charged_micro"] == 300
 
 
 async def test_a_routed_child_s_charge_folded_after_its_owner_s_lifetime_is_still_found(
