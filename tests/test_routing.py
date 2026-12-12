@@ -149,6 +149,9 @@ def test_expression_language():
     marks = {"rows": [{"f": 1}, {"f": True}, {"f": 0}, {"f": False}]}
     assert P.evaluate("where(rows, 'f', true)", marks) == [{"f": True}]
     assert P.evaluate("where(rows, 'f', 0)", marks) == [{"f": 0}]
+    names = {"a": [" x", "y", "x", ""], "b": [{"n": {"v": "x"}}, {"n": {}}, "y"], "c": "x, y,, x", "d": 3}
+    assert [P.evaluate(e, names) for e in ("strings(a)", "strings(b, 'n.v')", "strings(c)", "strings(d)", "strings(e)")] \
+        == [["x", "y"], ["x", "y"], ["x", "y"], None, None]
     socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
     assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
     assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None

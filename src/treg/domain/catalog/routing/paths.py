@@ -749,6 +749,23 @@ def where(items: Any, path: Any, value: Any) -> list:
     return [r for r in rows if _same(get_path(r, str(path)), value)]
 
 
+def strings(v: Any, path: Any = None) -> list[str] | None:
+    """`strings(technologies, 'name')` — a provider's list of names as a list of text: a list of
+    strings, a list of objects read at `path`, or one comma-separated string. Blanks and repeats are
+    dropped; nothing left gives None."""
+    if isinstance(v, str):
+        v = v.split(",")
+    if not isinstance(v, list):
+        return None
+    out: list[str] = []
+    for item in v:
+        if isinstance(item, dict) and path is not None:
+            item = get_path(item, str(path))
+        if isinstance(item, str) and (t := item.strip()) and t not in out:
+            out.append(t)
+    return out or None
+
+
 def past_titles(history: Any) -> list | None:
     """`past_titles(workHistory)` — the titles of the roles a person has left (items whose `dates`
     carry a `to`), latest ended first, each once, at most five: what a profile matched on when its
@@ -1112,7 +1129,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
-              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "past_titles": past_titles}
+              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")
 _DIV = re.compile(r"^(.+?)\s*/\s*(\d+(?:\.\d+)?)$")
