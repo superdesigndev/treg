@@ -4795,9 +4795,19 @@ adapters:
                            coalesce(profile_data.profile_address.country, profile_data.profile_address.country_code))",
           summary: profile_data.profile_headline}
   leadocean.companies.search:
-    accepts: [[domain], [name], [industry], [q]]
-    in: {domain: queryParams.domain, name: queryParams.name, industry: queryParams.industry, q: queryParams.q}
-    in_expr: {queryParams.limit: "at_most(limit, 25)"}
+    # Query values are comma-separated, so a comma inside an industry label becomes a semicolon.
+    accepts: [[domain], [name], [industry], [q], [keywords], [country]]
+    in: {domain: queryParams.domain, name: queryParams.name, q: queryParams.q}
+    in_expr: {queryParams.limit: "at_most(limit, 25)",
+              queryParams.industry: "csv(semicolons(list(industry)))",
+              queryParams.excludeIndustry: "csv(semicolons(list(exclude_industry)))",
+              queryParams.keywords: "csv(keywords)",
+              queryParams.excludeKeywords: "csv(exclude_keywords)",
+              queryParams.hqCountry: "csv(upper(country_code(list(country))))",
+              queryParams.hqState: state,
+              queryParams.hqCity: city,
+              queryParams.minEmployees: employees_min,
+              queryParams.maxEmployees: employees_max}
     out: {companies: data, count: meta.total, next_cursor: meta.nextCursor}
     paging: {cursor: queryParams.cursor}
     miss: "data == []"
