@@ -4203,6 +4203,38 @@ ATLY = OAuthProvider(
 )
 
 
+REWUU = OAuthProvider(
+    service="rewuu",
+    display_name="Rewuu",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Rewuu API key (rwu_…)",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://rewuu.com/docs/api#getting-started",
+    setup_action_label="Get your Rewuu API key",
+    setup_steps=(
+        "In Rewuu, open Settings › Integrations › API keys.",
+        "Make a key and copy it; it is shown once.",
+    ),
+    setup_note=(
+        "The key acts for one business and draws on that business's own Rewuu plan. "
+        "A read-only key covers the reads; making a form or sending an event needs full access."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary=(
+        "Make feedback forms, send events that can start a conversation, and read the original "
+        "conversations customers had, for one business."
+    ),
+    base_url="https://rewuu.com/api/rest/v1",
+    docs_url="https://rewuu.com/docs/api",
+    # Free: 200 with the business and the key's scopes for a good key; 401 unauthorized for a bad one.
+    probe_path="/me",
+)
+
+
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
     display_name="influencers.club",
@@ -4902,6 +4934,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Customer feedback: own-key APIs
+        REWUU,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
