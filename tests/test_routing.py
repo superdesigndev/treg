@@ -4849,17 +4849,20 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert "do:" not in free_row["cost"]["note"]
 
 
-def test_routed_jobs_note_names_the_child_that_bills_a_miss():
-    """A routed jobs call that finds no jobs can still pay a per-call child; the routed price note
-    names that child instead of only counting it."""
+def test_every_routed_note_names_the_children_that_bill_a_miss():
+    """A routed price note names the children that bill a miss instead of only counting them. Checked
+    against each loaded row's own miss_billed_by, so the test holds whichever providers bill."""
     from treg.domain.catalog import store
 
-    cat = store.load()
-    for rid in ("treg.companies.jobs", "treg.companies.jobs.search"):
-        row = cat.by_id[rid]
-        assert row["miss_billed_by"] == ["predictleads.companies.job_openings"]
-        n = len(row["routed_children"])
-        assert f"(1 of {n} do: predictleads.companies.job_openings)" in row["cost"]["note"]
+    routed = [row for row in store.load().by_id.values() if row.get("kind") == "routed"]
+    assert any(row["miss_billed_by"] for row in routed)
+    for row in routed:
+        billed = row["miss_billed_by"]
+        note = row["cost"]["note"]
+        if billed:
+            assert f"({len(billed)} of {len(row['routed_children'])} do: {', '.join(billed)})" in note, row["id"]
+        else:
+            assert "do:" not in note, row["id"]
 
 
 # ---- a provider first by the domain's suffix (`prefer_by_domain_suffix`) ---------------------------
