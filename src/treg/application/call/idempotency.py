@@ -335,6 +335,7 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
     rows += (await db.execute(select(
         LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id).where(
         LedgerEntry.call_id.in_(late_ids), LedgerEntry.created_at > until))).all()
+    rows += await _late_collections(db, rows, until)
     settled = {cid for kind, _, cid in rows if kind == "settle"}
     # What a call still owes after its charge was folded (`{call_id}:owed:{n}`) waits for the
     # team's credit, not for the call: it is part of the charge, not money in flight.
@@ -352,6 +353,30 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
     return {"in_flight": open_hold,
             "charged": -sum(amount for kind, amount, _ in rows if kind == "settle")
             + sum(queued_rows[cid] for cid in owed)}
+
+
+_COLLECTIONS_READ = 16
+
+
+async def _late_collections(db: AsyncSession, rows: list, until: datetime) -> list:
+    """The settle entries, written past the owner's lifetime, of what each settled charge among
+    `rows` still owed (`{call_id}:owed:{n}`, numbered from 1 with no gap): read by exact id, a
+    bounded batch at a time, for as long as a charge's batch is full."""
+    bases = {cid for kind, _, cid in rows if kind == "settle" and OWED_INFIX not in cid}
+    found: list = []
+    first = 1
+    while bases:
+        ids = [f"{base}{OWED_INFIX}{n}" for base in bases
+               for n in range(first, first + _COLLECTIONS_READ)]
+        batch = (await db.execute(select(
+            LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id).where(
+            LedgerEntry.call_id.in_(ids), LedgerEntry.created_at > until))).all()
+        found += batch
+        seen = {cid for _, _, cid in batch}
+        last = first + _COLLECTIONS_READ - 1
+        bases = {base for base in bases if f"{base}{OWED_INFIX}{last}" in seen}
+        first += _COLLECTIONS_READ
+    return found
 
 
 def _routed_child_ids(call_ref: str) -> list[str]:

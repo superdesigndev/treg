@@ -2147,6 +2147,35 @@ async def test_a_routed_child_s_queued_charge_keeps_its_parent_s_stale_claim(
     assert r.json()["detail"]["charged_micro"] == 700
 
 
+async def test_what_an_abandoned_call_owed_and_was_collected_after_its_lifetime_is_charged(
+        clients: AsyncClient, platform_on, monkeypatch):
+    """Its charge was folded in its owner's lifetime and what it still owed collected long after:
+    the receipt counts both."""
+    import uuid
+    from datetime import timedelta
+
+    from treg.application.call import idempotency
+    from treg.infra.db import session_maker
+    from treg.models import LedgerEntry, _now
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    await _seed_answer(clients, "late-owing-label", status="pending")
+    await _set_claim("late-owing-label", call_ref="late-owing-owner")
+    later = _now() + timedelta(days=1)
+    async with session_maker() as db:
+        db.add(LedgerEntry(id=uuid.uuid4().hex, org_id=org_id, kind="settle", amount_micro=-100,
+                           call_id="late-owing-owner", endpoint_id=EP, meta={"owed_micro": 200}))
+        for n, amount in ((1, 150), (2, 50)):
+            db.add(LedgerEntry(id=uuid.uuid4().hex, org_id=org_id, kind="settle",
+                               amount_micro=-amount, call_id=f"late-owing-owner:owed:{n}",
+                               endpoint_id=EP, meta={}, created_at=later))
+        await db.commit()
+    monkeypatch.setattr(idempotency, "IDEMPOTENCY_STALE_PENDING_S", 0)
+    r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "late-owing-label"})
+    assert r.status_code == 410, r.text
+    assert r.json()["detail"]["charged_micro"] == 300
+
+
 async def test_a_routed_child_s_charge_folded_after_its_owner_s_lifetime_is_still_found(
         clients: AsyncClient, platform_on, monkeypatch):
     """The fold deletes the queued row and writes the settle when it runs, which a backlog can
