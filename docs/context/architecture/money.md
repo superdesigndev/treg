@@ -501,7 +501,8 @@ past the bound do not make every new team scan them.
 - **refill.** Under the money admission lease, like a reserve but with a `priority` turn (§ Money
   admission): calls wait on a refill, so the team's own exact-path traffic must not shut it out
   until its deadline lapses. A frozen counter's refill, which folds the whole queue under the
-  lease, waits in line. Then: reap stale holds, then
+  lease, waits in line, and reads the counter again once it has its turn: a freeze that landed
+  during the wait is one its transaction can account for, and it may thaw that one too. Then: reap stale holds, then
   `refill_allowance_in_transaction` brings the counter up to `money_allowance_chunk_micro`
   (or further, for a team that spends faster: the next bullet);
   after the commit, `store.allowance_add`. A refill does not fold: calls wait on it, and the
@@ -621,7 +622,37 @@ past the bound do not make every new team scan them.
 - **A call that cost more than it set aside.** The charge row keeps that part apart
   (`callcharge.overrun_micro`, revision 0111). A fold takes from the hold only what calls set
   aside; an overrun comes out of the balance, as at `settle`, so the hold keeps what other calls
-  in flight set aside and a later give-back is still backed. The balance may not have it, so the
+  in flight set aside and a later give-back is still backed. While the balance covers it, nothing
+  else happens to the counter: it stays open. The call itself folds the queue and answers with
+  what its fold took, as a frozen call does, since only what it set aside is held for it and
+  anything else that draws on the blocks may come first; so does every call written in the same
+  batch, since another writer's charge may be folded before theirs. "Covers" is
+  `allowance.balance_covers_queue`, read in the transaction that writes the charge, after the
+  insert: the balance less all the queue owes it is at least one refill chunk, and the team has
+  no daily cap. A capped team freezes on every overrun, as before: an exact reserve still open
+  beside the read counts toward the day, and nothing reads the day again once it commits, so
+  only a refill, which reads the day under the team's row lock, may judge it. The chunk is the
+  margin for a debit or an overrun another transaction has not committed.
+  The writer reads it once more after its commit, so of two writers that commit overruns side
+  by side the later reader sees both. The read takes no
+  lock, because one writer serves every team and must not wait for a busy team's balance row;
+  what it cannot see is met when the overrun is folded: a fold that applied one reads the cover
+  again in its own transaction, which holds the team's credit blocks, so a settlement or a
+  refund that drew on them has committed or waits; when the balance falls short the counter is
+  frozen before the folding call answers (`left_unbacked`). A fold in another process freezes
+  in that process until the store takes it, so an overrunning call answered from an entry it
+  did not apply itself (its own fold applied nothing of it, or it read the entry while another
+  process held the lease) reads the cover again and freezes before answering
+  (`_stop_if_unbacked`). Freezing for every overrun instead shut a busy
+  team out of its own money: every frozen call goes to the one-at-a-time exact path, the frozen
+  refill waits in the same queue, and a tool that often costs more than its estimate freezes
+  the counter again before that refill can thaw it, until admission times out and the team's
+  calls are refused.
+
+  A refund's revoke is bounded by the balance less what the queue owes it (§ Refunds revoke
+  unspent credit).
+
+  When the balance may not cover it, the
   counter is frozen, and only a refill that has applied that charge and read the balance
   afterwards may let calls spend again. Three things make that hold. The charge writer, not the
   call, freezes the counter, after the charge is committed and before the call is told: a refill
@@ -663,10 +694,11 @@ past the bound do not make every new team scan them.
   path's balance gate decides: the stop the next reserve is after an overrun there. Each refill
   also compares the counter with the hold it just committed and takes back anything above it.
 - **A settlement outside the allowance that took more than its hold** (a tagged call, a routed
-  child on its own hold, an async task) freezes the counter the same way, after its commit: it may have used
+  child on its own hold, an async task) freezes the counter the same way, on the same condition, after its commit: it may have used
   the team's last credit, and calls admitted from the counter would not meet the balance gate
   its own next reserve does. Whether to freeze is read in the settlement's own transaction,
-  after its ledger write: the team has an allowance hold (`allowance.has_allowance`). The hold
+  after its ledger write: the team has an allowance hold (`allowance.has_allowance`) and the
+  balance may not cover the overrun. The hold
   row decides, not the process's list of teams, which two processes can read differently
   while a setting rolls out; and a refill that has not committed yet waits for the same
   balance row, so it reads the balance after the overrun. The freeze is owed from the line
@@ -683,9 +715,10 @@ past the bound do not make every new team scan them.
   (overruns, and what was set aside beyond the hold), so a call on the exact path cannot set
   that money aside again while the fold is pending.
 - **What a call is told it was charged.** Normally the charge: its money was set aside, so the
-  ledger will take exactly that. While the counter is frozen that may not be true, because the
-  team's credit may not cover every queued charge. A call that ends then (the one that overran,
-  and any other that reads the counter frozen once its charge is written) folds the team's queue
+  ledger will take exactly that. A call that cost more than it set aside has no such backing
+  for the rest, and while the counter is frozen the team's credit may not cover every queued
+  charge. A call that ends then (any that overran, and any other that reads the counter frozen
+  once its charge is written) folds the team's queue
   at once and answers with what its `settle` entry took, which is less than the charge when the
   blocks ran out (`block_shortfall_micro`). When another process holds the team's lease it is
   folding too, and the call waits a bounded time for its entry; past that, or when the entry
@@ -1669,7 +1702,8 @@ cumulative target per block (the bonus target is `bonus * refunded // paid`).
   UPDATE`), the order settle takes them in, and never touches another block, so a refunded $20
   refill leaves the $10 top-up beside it whole.
 - **Never below zero.** A take is bounded by the block's remaining credit and by the balance read
-  under the Org lock. What is not taken is `shortfall_micro` and is logged; the part still on the
+  under the Org lock, less what queued call charges will take from it (`_queued_unbacked`): a
+  charge answered with its cost and not yet folded keeps that credit. What is not taken is `shortfall_micro` and is logged; the part still on the
   block, held by calls in flight, is `held_micro`, which the operator's re-run takes once they
   finish. Rare: it needs more in flight than the rest of the balance at the moment of refund.
 - **Cumulative, so idempotent.** What each block has given up is read from its own `revoke` entries

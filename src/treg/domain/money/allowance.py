@@ -104,13 +104,14 @@ async def record_charges(db: AsyncSession, charges: Sequence[Charge]) -> set[str
 
 class Folded(NamedTuple):
     """One fold: `calls` settle entries written for `charged_micro`, `consumed_micro` of it drawn
-    from blocks, and `orphaned` charges dropped because the team they were admitted for is
-    gone."""
+    from blocks, `orphaned` charges dropped because the team they were admitted for is gone, and
+    whether any of them `overran`."""
 
     calls: int = 0
     charged_micro: int = 0
     consumed_micro: int = 0
     orphaned: int = 0
+    overran: bool = False  # a charge it applied cost more than its call set aside
 
     @property
     def claimed(self) -> int:
@@ -219,7 +220,8 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
     counted = covered if hold is not None and hold.created_at >= _day_start() else 0
     if covered != consumed or consumed != counted:
         await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted)
-    return Folded(len(charges), charged, consumed, orphaned)
+    return Folded(len(charges), charged, consumed, orphaned,
+                  any(row.overrun_micro > 0 for row in charges))
 
 
 async def _lock_team(db: AsyncSession, org_id: int) -> bool:
@@ -379,6 +381,21 @@ async def unheld_free(db: AsyncSession, org_id: int) -> int:
     return int((await db.execute(
         select(Org.balance_micro - _queued_unbacked(org_id)).where(Org.id == org_id)
     )).scalar() or 0)
+
+
+async def balance_covers_queue(db: AsyncSession, org_id: int, *, cushion_micro: int,
+                               daily_cap_micro: int = 0) -> bool:
+    """Whether the balance pays everything the team's queued charges owe it with `cushion_micro`
+    to spare, and the team has no daily cap. Asked after an overrun is written: True says calls
+    may go on spending the allowance. A capped team's day is checked only by a refill, so every
+    overrun of one sends calls back to a refill: an exact reserve still open beside this read
+    counts toward the day, and nothing reads the day again once it commits.
+
+    Plain reads, no lock: the charge writer asks, and it serves every team in turn, so it must
+    not wait for the one whose balance row is busy. A debit or an overrun another transaction
+    has not committed is not seen. The cushion is for those; a larger one is met by the next
+    refill, which asks the same of the balance under the row's lock."""
+    return daily_cap_micro <= 0 and await unheld_free(db, org_id) >= cushion_micro
 
 
 async def spendable(db: AsyncSession, org_id: int, *, counter_micro: int = 0,

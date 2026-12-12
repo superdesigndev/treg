@@ -9,6 +9,7 @@ Opt in with TREG_TEST_DB_URL and TREG_TEST_KV_URL naming disposable local instan
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import os
 import time
@@ -17,7 +18,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from treg.application import allowance_sweep
 from treg.application.call import allowance as runtime
@@ -307,3 +308,73 @@ async def test_a_give_back_that_cannot_have_the_teams_admission_in_time_changes_
         released = [entry for entry in await ledger.entries_of(db, team, limit=100)
                     if entry.kind == "release"]
     assert released == []
+
+
+async def _drain(team: int, within_s: float = 30.0) -> int:
+    """Fold until the team has nothing queued. A pass can fold nothing while
+    a lease of the worker the test just stopped is still being given back, so an empty pass
+    does not end the wait; what is still queued at the deadline is returned."""
+    deadline = asyncio.get_running_loop().time() + within_s
+    while True:
+        await allowance_sweep.fold_queued_once(session_maker)
+        async with session_maker() as db:
+            queued = (await db.execute(select(func.count()).select_from(CallCharge).where(
+                CallCharge.org_id == team))).scalar_one()
+        if not queued or asyncio.get_running_loop().time() >= deadline:
+            return queued
+        await asyncio.sleep(0.05)
+
+
+async def test_a_burst_of_calls_that_overrun_stays_on_the_allowance(store, monkeypatch):
+    """Every call costs three times what it set aside, and the balance covers them all, while
+    the team's money transactions are slow. None is refused, and the calls do not fall to the
+    one-at-a-time exact path, which could not serve them at this rate."""
+    real, teams = store
+    admit = money_admission.admit
+
+    @contextlib.asynccontextmanager
+    async def slow(*args, **kwargs):
+        async with admit(*args, **kwargs) as lease:
+            await asyncio.sleep(0.4)
+            yield lease
+
+    monkeypatch.setattr(money_admission, "admit", slow)
+    team, caller = await _team(monkeypatch, teams, "overrunning")
+    folding = asyncio.create_task(allowance_sweep.worker(fold_every_s=0.25))
+
+    async def one(index: int) -> tuple[bool, bool]:
+        mk = _call(team)
+        mk.estimate_micro = 1_000
+        mk.settlement_basis = {"amount": {"kind": "observed"}, "fallback_micro": 1_000}
+        try:
+            await call_reserve._platform_reserve(
+                mk, caller, call_ref=f"over-{index}", allow_allowance=True)
+        except ReservationFailed:
+            return False, False
+        served = bool(mk.allowance_epoch)
+        await asyncio.sleep(0.2)
+        charged, _ = await call_settle._platform_settle(mk, 200, observed_override=3_000)
+        assert charged == 3_000
+        return True, served
+
+    calls = []
+    try:
+        for index in range(1_200):
+            await asyncio.sleep(0.005)
+            calls.append(asyncio.create_task(one(index)))
+        results = await asyncio.gather(*calls)
+    finally:
+        folding.cancel()
+        await asyncio.gather(folding, return_exceptions=True)
+    refused = sum(not admitted for admitted, _ in results)
+    served = sum(served for _, served in results)
+    assert (refused, served >= 0.95 * len(results)) == (0, True), f"{refused=} {served=}"
+    queued = await _drain(team)
+    async with session_maker() as db:
+        balance = await ledger.balance_of(db, team)
+        held = sum(hold.amount_micro for hold in await ledger.open_holds_of(db, team))
+        settles = [entry for entry in await ledger.entries_of(db, team, limit=5_000)
+                   if entry.kind == "settle"]
+    shortfall = sum(int((entry.meta or {}).get("block_shortfall_micro") or 0)
+                    for entry in settles)
+    assert balance + held == GRANT - 3_000 * len(results), f"{queued=} {shortfall=}"

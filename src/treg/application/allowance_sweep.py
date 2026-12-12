@@ -38,7 +38,14 @@ from ..infra.db import background_session_maker
 from ..infra.money_session import bound_lock_wait, lock_timed_out, money_session
 from ..infra.structured_logging import get_logger
 from . import allowance_backpressure
-from .call.allowance import acquire_money_lease, fold_claim_key, money_key, money_lock
+from .call.allowance import (
+    acquire_money_lease,
+    fold_claim_key,
+    freeze,
+    left_unbacked,
+    money_key,
+    money_lock,
+)
 from ..timeutil import utcnow_naive
 
 log = logging.getLogger("treg.money_allowance")
@@ -598,8 +605,11 @@ async def _visit_team(session_maker, org_id: int, oldest=None,
                                 await bound_lock_wait(db, (until - loop.time()) * 1000)
                             folded = await allowance.fold_charges_in_transaction(
                                 db, org_id, limit=_FOLD_BATCH)
+                            stops = await left_unbacked(db, org_id, folded)
                             await db.commit()
                             committed = True
+                            if stops:
+                                freeze(org_id)
                             allowance_backpressure.note_folded(org_id)
                     finally:
                         lock.release()

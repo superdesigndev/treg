@@ -308,8 +308,8 @@ async def revoke_in_transaction(
 
     Each target is cumulative: what has been revoked from that block is read from its own `revoke`
     entries under the block lock, so a redelivered or out-of-order refund event takes nothing twice.
-    A take is bounded by the block's remaining credit and by the org's unheld balance, so neither
-    ever goes negative; what cannot be taken is reported as a shortfall, and `held_micro` says how
+    A take is bounded by the block's remaining credit and by the org's unheld balance less what
+    its queued call charges will take from it (`_queued_unbacked`), so neither ever goes negative; what cannot be taken is reported as a shortfall, and `held_micro` says how
     much of it a later run can still take once calls in flight let go of it.
     """
     mark_money(db, "revoke", org_id=org_id)
@@ -324,8 +324,11 @@ async def revoke_in_transaction(
         )).scalars().all()}
     # Org after the blocks: the order settlement takes them in.
     with money_stage(db, "lock_balance"):
+        await db.execute(
+            select(Org.id).where(Org.id == org_id).with_for_update(key_share=True))
+    with money_stage(db, "reserve_queue"):
         balance = int((await db.execute(
-            select(Org.balance_micro).where(Org.id == org_id).with_for_update(key_share=True)
+            select(Org.balance_micro - _queued_unbacked(org_id)).where(Org.id == org_id)
         )).scalar() or 0)
     with money_stage(db, "revoke_history"):
         history = (await db.execute(
