@@ -1420,6 +1420,8 @@ an invalid extra never disables the primary.
     answer `weak` and continues at most `MAX_WEAK_FALLBACKS` times, returning the fullest answer:
     unbounded, it would pay the whole ladder on lookups whose honest answer is one row.
     A complete scalar answer satisfies the default minimum of one even when its citations are empty.
+    A hit's row count is its longest list output; an optional list of strings (a company's
+    keywords, technologies or listed emails) describes the one subject and is not counted.
     Under `X-Treg-Route-Merge` the distinct rows of every answer so far, not the latest answer
     alone, are compared with `N`, so the walk stops once the union reaches it.
   - **The routed read is bounded.** The router parses each child's answer, so it reads at most

@@ -5634,3 +5634,15 @@ def test_harvest_company_posts_sends_a_page_it_cannot_name_as_its_url():
     ident, variant = canonical_identity(contract, {"linkedin_id": "1441"})
     query, _ = ad.to_upstream(ident, variant)
     assert {k: v for k, v in query.items() if k != "page"} == {"companyId": "1441"}
+
+
+def test_a_company_hit_is_one_result_however_many_keywords_it_lists():
+    import yaml
+    doc = yaml.safe_load(open("src/treg/catalog/contracts.yaml"))
+    contracts = parse_contracts(doc)
+    enrich = contracts["companies.enrich"]
+    core = {"name": "Stripe", "keywords": ["payments"] * 7, "technologies": ["nginx"] * 38, "emails": ["a@b.c"] * 3}
+    assert call_route._rows(enrich, core) == 1
+    assert call_route._rows(contracts["companies.search"], {"companies": [{}, {}, {}]}) == 3
+    assert call_route._rows(contracts["people.contact.get"], {"emails": ["a@b.c", "d@b.c"]}) == 2
+

@@ -358,6 +358,16 @@ def _complete_order(contract, ranked: list) -> list:
     return sorted(ranked, key=lambda c: (tier(c), not _can_answer_fully(contract, c.adapter)))
 
 
+def _rows(contract, core: dict) -> int:
+    """How many results a hit holds: the length of its longest list output. An optional list of
+    strings (a company's keywords, technologies or listed emails) describes the one subject, so a
+    hit with only such lists is one result."""
+    def counts(k: str) -> bool:
+        spec = (getattr(contract, "output", None) or {}).get(k) or {}
+        return bool(spec.get("required")) or (spec.get("items") or {}).get("type") != "string"
+    return max((len(v) for k, v in core.items() if isinstance(v, list) and counts(k)), default=1)
+
+
 _UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
 _DEFAULT_PORT = {"http": "80", "https": "443"}
 
@@ -667,8 +677,7 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
         return ChildOutcome(
             "miss", why=why, doc=doc, core=core if off_question else {},
             detail=f"provider reported failure: {upstream_failed}" if upstream_failed else "")
-    rows = max((len(v) for v in core.values() if isinstance(v, list)), default=1)
-    return ChildOutcome("hit", doc=doc, core=core, rows=rows)
+    return ChildOutcome("hit", doc=doc, core=core, rows=_rows(contract, core))
 
 
 CURSOR_MAX = 512  # chars of a provider cursor `output.next_cursor` carries; longer stays in `raw`
