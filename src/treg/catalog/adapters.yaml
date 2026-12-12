@@ -1501,7 +1501,7 @@ adapters:
           founded: company.founded_year, linkedin_url: company.linkedin.url,
           location: "place(get(flagged(company.locations, 'is_hq'), 'city'), get(flagged(company.locations, 'is_hq'), 'country'))",
           revenue: company.revenue.range, naics: "company.categories.naics_codes[0]",
-          company_type: company.type,
+          company_type: "coalesce(company.type, company.attributes.legal_type[0])",
           country: "country_alpha2(get(flagged(company.locations, 'is_hq'), 'country'))"}
     miss: "company == null"
   thecompaniesapi.companies.enrich:
