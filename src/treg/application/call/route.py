@@ -1792,6 +1792,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # Route-Verify is its own charge inside the same ceiling. Keep that charge back before
         # asking a finder, so a hit is not billed when the check the caller asked for cannot fit.
         check_hold = verify_hold if options.verify and check is not None else 0
+        if check_hold and "name_lookup" in person:
+            # The name lookup runs once a call: once it has, only the check itself is still to pay.
+            check_hold = await _check_hold(parent, check, person)
         if options.max_cost_micro is not None and spent + checks_held + (cand.price_micro or 0) + check_hold > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
             not_sent.add(id(tried[-1]))
@@ -1818,7 +1821,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         ignored = cand.ignored
         remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
         if remaining is not None and options.verify and check is not None:
-            remaining = max(0, remaining - verify_hold)
+            remaining = max(0, remaining - check_hold)
         child = CallContext(input=_child_input(parent, cand.endpoint, query, body, remaining), call_ref=f"{parent.call_ref}:r{n}",
                             meta=parent.meta, deferred_settles=pending,
                             routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
@@ -2738,7 +2741,8 @@ async def _check_hold(parent: CallContext, check, person: dict | None) -> int:
         hold = min(prices) if prices else _check_price(cat, ep)
     else:
         hold = _check_price(cat, ep)
-    if check.name_from and not _whole_name((person or {}).get("full_name")):
+    if (check.name_from and "name_lookup" not in (person or {})
+            and not _whole_name((person or {}).get("full_name"))):
         name_ep = cat.by_id.get(check.name_from)
         if name_ep is not None:
             hold += min(NAME_MAX_COST_MICRO, _check_price(cat, name_ep))

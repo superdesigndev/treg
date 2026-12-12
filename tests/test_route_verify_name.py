@@ -268,3 +268,19 @@ async def test_a_checker_with_no_key_is_not_held_back_from_the_cost_ceiling(
     assert seen == ["quickenrich"] and r.json()["output"]["phone"] == "+14155550142"
     assert v["reason"] == reason and v["checked"] is False and v["cost_micro"] == 0
 
+
+
+async def test_a_name_looked_up_once_is_not_held_back_from_later_finders(clients: AsyncClient, name_on, monkeypatch):
+    answers = {"quickenrich": [_quickenrich("4155550142", "US")], "tomba": [_tomba("+14155550199")],
+               "dropleads": [PERSON], "trestle": [_trestle(False), _trestle(True)]}
+    r, seen = await _ask(clients, monkeypatch, {k: list(v) for k, v in answers.items()}, body=URL)
+    whole = r.json()["_treg"]["charged_micro"]
+    assert seen == ["quickenrich", "dropleads", "trestle", "tomba", "trestle"]
+    # A ceiling that covers the first attempt, its one name lookup and check, and the second finder and
+    # its check still asks the second finder: the lookup is already paid and is not looked up again.
+    r, seen = await _ask(clients, monkeypatch, {k: list(v) for k, v in answers.items()}, body=URL,
+                         **{"X-Treg-Route-Max-Cost": f"{whole / 1_000_000:.6f}", "Cache-Control": "no-cache"})
+    d = r.json()
+    assert seen == ["quickenrich", "dropleads", "trestle", "tomba", "trestle"]
+    assert d["_treg"]["outcome"] == "hit" and d["output"]["phone"] == "+14155550199"
+    assert d["_treg"]["verification"]["verdict"] == "match" and d["_treg"]["charged_micro"] == whole
