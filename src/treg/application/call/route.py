@@ -789,7 +789,10 @@ class Attempt:
 
 
 def _above(value: object, cap: int) -> bool:
-    """A filter value above a provider's cap: a number, or a string of ASCII digits."""
+    """A value above a provider's cap: a number, a string of ASCII digits, or a list of more than
+    `cap` values (`max: {title: 10}`)."""
+    if isinstance(value, list):
+        return len(value) > cap
     if isinstance(value, str) and value.isascii() and value.isdigit():
         digits = value.lstrip("0")
         return len(digits) > len(str(cap)) or int(digits or "0") > cap
@@ -1050,12 +1053,12 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                        + " | ".join("{" + ", ".join(v) + "}" for v in contract.identity),
             "variants": [list(v) for v in contract.identity]})
     raw, dropped = candidates_for(contract, cat.for_capability(ep["capability"]), cat.adapters, identity)
-    # A provider that caps a filter (`max: {limit: 8}`) is skipped for a request above the cap
-    # rather than answering less than was asked; the drop says so.
+    # A provider that caps a filter (`max: {limit: 8}`) or the values of a list (`max: {title: 10}`)
+    # is skipped for a request above the cap rather than answering less than was asked; the drop says so.
     capped = []
     for e, ad, v in raw:
-        over = [f"{k} <= {m}" for k, m in (getattr(ad, "filter_max", None) or {}).items()
-                if _above(identity.get(k), m)]
+        over = [f"at most {m} {k}" if isinstance(identity.get(k), list) else f"{k} <= {m}"
+                for k, m in (getattr(ad, "filter_max", None) or {}).items() if _above(identity.get(k), m)]
         if over:
             dropped.append({"endpoint_id": e["id"], "why": "needs " + ", ".join(over)})
         else:
