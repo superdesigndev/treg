@@ -152,10 +152,16 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
         if k not in stand_in and variant & set(by):
             used.add(k)
     missing = tuple(k for k in contract.scoping if identity.get(k) not in (None, "") and k not in used)
-    # A variant whose every value this adapter cannot send (`long_words('AI')` for a provider that
-    # takes 3 characters or more) asks the provider nothing: its answer is a search for anything.
+    # A request whose every identity value this adapter cannot send (`long_words('AI')` for a
+    # provider that takes 3 characters or more) asks the provider nothing: its answer is a search
+    # for anything. Any other identity value it does send (a country beside the keyword) keeps it.
     if variant and all(_unmappable(adapter, k, identity) for k in variant):
-        missing += tuple(k for k in sorted(variant) if k not in missing)
+        def sends(k):
+            return k in adapter.in_map or any(re.search(rf"\b{re.escape(k)}\b", e) for e in (adapter.in_expr or {}).values())
+        others = [k for k in contract.identity_specs
+                  if k not in variant and identity.get(k) not in (None, "", []) and sends(k)]
+        if not any(not _unmappable(adapter, k, identity) for k in others):
+            missing += tuple(k for k in sorted(variant) if k not in missing)
     return missing
 
 

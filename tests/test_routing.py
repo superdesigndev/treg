@@ -5786,6 +5786,9 @@ def test_prospeo_is_sent_only_keywords_it_accepts():
     assert "exclude_keywords" in plan_mod.ignored_filters(prospeo, con, ident, {"country", "exclude_keywords"})
     ident, variant = canonical_identity(con, {"keywords": "AI"})
     assert plan_mod.unscoped(prospeo, con, ident)  # a search for anything: dropped
+    ident, variant = canonical_identity(con, {"keywords": "AI", "country": "US"})
+    assert not plan_mod.unscoped(prospeo, con, ident)  # still a search by country, the keyword disclosed
+    assert "keywords" in plan_mod.ignored_filters(prospeo, con, ident, {"keywords", "country"})
     ident, variant = canonical_identity(con, {"keywords": ["payroll software"]})
     assert not plan_mod.unscoped(prospeo, con, ident)
 
