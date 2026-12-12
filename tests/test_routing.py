@@ -5687,3 +5687,17 @@ def test_harvest_company_posts_sends_a_page_it_cannot_name_as_its_url():
     ident, variant = canonical_identity(contract, {"linkedin_id": "1441"})
     query, _ = ad.to_upstream(ident, variant)
     assert {k: v for k, v in query.items() if k != "page"} == {"companyId": "1441"}
+
+
+@pytest.mark.parametrize("given", [{"country": []}, {"industry": ["", " "]}, {"keywords": [], "limit": 5}])
+def test_an_empty_list_is_no_company_search(given):
+    contract = catalog_store.load().contracts["companies.search"]
+    assert canonical_identity(contract, given)[1] is None
+
+
+def test_employee_bounds_sent_as_digits_read_as_numbers():
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"],
+                                        {"country": "DE", "employees_min": "51", "employees_max": "500"})
+    _, body = cat.adapters["hunter.x.discover-companies"].to_upstream(ident, variant)
+    assert body["headcount"] == ["51-200", "201-500"]

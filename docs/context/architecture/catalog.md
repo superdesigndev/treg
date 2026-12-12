@@ -1637,6 +1637,10 @@ an invalid extra never disables the primary.
   country> with <a to b> employees, about <keywords>", so exa and parallel answer a structured
   company search. Their adapters declare those conditions `soft` (words, never enforced), so
   `_treg.ignored_filters` names them and strict filters drop exa and parallel.
+- **An empty list names nothing**: an identity value that is an empty list, or a list of blank
+  strings, is not sent (`{country: []}` matches no variant, so the call is refused as before), and
+  an integer filter sent as ASCII digits (up to 18) reaches the adapter as a number, as the
+  parameter check already reads it, so transforms such as `size_bands` see `"51"` as 51.
 - **A company search is any one condition**: companies.search takes `industry` (LinkedIn's current
   labels), `keywords` and `country`, each a string or a list any of which matches, as identity, so
   any one of them is a search, and again as filters, beside `state`, `city`, `employees_min`,
