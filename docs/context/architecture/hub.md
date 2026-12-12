@@ -194,7 +194,10 @@ run (`price_usd` or `max_price_usd`; 402 `hub_price_unaffordable` before any ste
 `settle_to_in_transaction` settles a recipe's price in full or a script's sum of `ctx.charge`
 lines, refunds the rest to the caller, and in the same transaction credits the maker an `earned`
 block (a `settle` on the payer naming the payee, a `grant` on the payee naming the payer's run).
-This is the only cross-team money movement in treg. Any failure releases the whole hold. An answer
+This is the only cross-team money movement in treg. A step that costs more than its own hold
+draws its overrun only from what the caller has beyond the price hold and the queued allowance
+charges, so the seller is paid in full ([money](money.md), "A call that cost more than it set
+aside"). Any failure releases the whole hold. An answer
 whose every declared output field is empty settles the seller price at 0 (`_empty_answer`). No
 seller price when the caller is the maker. `earned` spends after the free kinds and before
 purchased money (`money._KIND_ORDER`). The earnings view excludes the maker's own runs and never

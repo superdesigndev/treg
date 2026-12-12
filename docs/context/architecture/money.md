@@ -653,7 +653,10 @@ past the bound do not make every new team scan them.
   charges (`_draw_beside_queue`); the rest is that settlement's `block_shortfall_micro`. No
   other open hold is set aside for: one that later gives back part of its hold leaves that
   credit to the team, so a bound for it would charge less in one settlement order than the other.
-  With an empty queue the draw is what it always was. And
+  One exception: a hub step (`{run}:s{n}`) that costs more than its own hold also leaves its
+  run's seller price hold (`{run}:price`) what it holds, so the seller is paid the price the
+  caller was admitted for and the step takes the shortfall (`_held_for_sellers`). With an empty
+  queue and no run the draw is what it always was. And
   a refund's revoke is bounded by the balance less what the queue owes it (§ Refunds revoke
   unspent credit).
 

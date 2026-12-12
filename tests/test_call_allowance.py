@@ -534,6 +534,33 @@ async def test_an_overrun_written_beside_a_settlement_in_flight_waits_for_its_fo
     assert answered == 1_000_000
 
 
+async def test_a_hub_step_that_overruns_leaves_the_seller_its_price_and_the_queue_its_credit(
+        org_id, store):
+    """A 0.8M charge is queued. A hub run holds a 1M seller price and a 2M step that costs 4M.
+    The step takes what is left beside both; the seller earns its price and the queue folds whole."""
+    caller = await _caller(org_id)
+    epoch = await runtime.take(org_id, 800_000)
+    assert await _finish(org_id, "a", epoch, 800_000, billable=True, actual_micro=800_000) == 800_000
+    for call_ref, estimate in (("run:price", 1_000_000), ("run:s0", 2_000_000)):
+        await call_reserve._platform_reserve(
+            _call(org_id, estimate=estimate), caller, CallMeta(tags={"user": "u"}), call_ref)
+    async with session_maker() as db:
+        seller = Org(id=org_id + 7, name="seller", slug=uuid4().hex)
+        db.add(seller)
+        await db.flush()
+        assert await ledger.close_holds_in_transaction(
+            db, [ledger.HoldClose("run:s0", True, 4_000_000)]) == [3_200_000]
+        assert await ledger.settle_to_in_transaction(db, "run:price", seller.id) == 1_000_000
+        await db.commit()
+    await _fold(org_id)
+    async with session_maker() as db:
+        settled = {e.call_id: -e.amount_micro for e in await ledger.entries_of(db, org_id)
+                   if e.kind == "settle"}
+        earned = await ledger.balance_of(db, org_id + 7)
+    assert settled == {"a": 800_000, "run:s0": 3_200_000, "run:price": 1_000_000}
+    assert earned == 1_000_000
+
+
 async def test_a_refund_leaves_a_queued_charge_the_credit_it_was_answered_with(org_id, store):
     epoch = await runtime.take(org_id, 500_000)
     assert await _finish(org_id, "a", epoch, 500_000, billable=True,

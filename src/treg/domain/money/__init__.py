@@ -43,6 +43,7 @@ to strand in the first place.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
@@ -513,10 +514,12 @@ def _queued_unbacked(org_id: int):
 
 async def _draw_beside_queue(
     db: AsyncSession, org_id: int, amount_micro: int, blocks: list[CreditBlock] | None,
+    *, kept_micro: int = 0,
 ) -> tuple[int, list[CreditBlock] | None]:
     """How much of `amount_micro` a settlement may draw from the org's blocks: what they hold
     beyond every queued call charge, each of which was answered with what it cost before the
-    fold takes its credit. Locks the blocks first when the caller has not."""
+    fold takes its credit, and beyond `kept_micro`. Locks the blocks first when the caller has
+    not."""
     if amount_micro <= 0:
         return 0, blocks
     if blocks is None:
@@ -526,7 +529,22 @@ async def _draw_beside_queue(
             select(func.coalesce(func.sum(CallCharge.amount_micro), 0))
             .where(CallCharge.org_id == org_id))).scalar() or 0)
     held = sum(b.remaining_micro for b in blocks if b.org_id == org_id)
-    return min(amount_micro, max(0, held - queued)), blocks
+    return min(amount_micro, max(0, held - queued - kept_micro)), blocks
+
+
+_HUB_STEP = re.compile(r":s\d+(?:\.\d+)?(?=:|$)")
+
+
+async def _held_for_sellers(db: AsyncSession, org_id: int, call_id: str) -> int:
+    """What the seller price holds of the hub runs a step `call_id` belongs to (`{run}:s{n}`
+    under `{run}:price`) still hold: a step that costs more than its own hold leaves the seller
+    the price the caller was admitted for."""
+    prices = [f"{call_id[:step.start()]}:price" for step in _HUB_STEP.finditer(call_id)]
+    if not prices:
+        return 0
+    return int((await db.execute(
+        select(func.coalesce(func.sum(Hold.amount_micro), 0))
+        .where(Hold.id.in_(prices), Hold.org_id == org_id))).scalar() or 0)
 
 
 async def _purchased_gate(db: AsyncSession, org_id: int, charged: int) -> None:
@@ -645,7 +663,8 @@ async def _settle_claimed(
         # A charge writer judging an overrun cannot see this draw until it commits
         # (`allowance.balance_covers_queue`).
         await team_guard.exclusive(db, hold.org_id, guard=team_guard.OVERRUN_GUARD)
-    draw, blocks = await _draw_beside_queue(db, hold.org_id, settled, blocks)
+    kept = await _held_for_sellers(db, hold.org_id, call_id) if settled > reserved else 0
+    draw, blocks = await _draw_beside_queue(db, hold.org_id, settled, blocks, kept_micro=kept)
     consumed, shortfall = await _consume_blocks(
         db, hold.org_id, draw, call_id, hold.endpoint_id, blocks=blocks,
         purchased_only=hold.purchased_only)
