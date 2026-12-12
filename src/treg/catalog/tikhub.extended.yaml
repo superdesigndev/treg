@@ -7332,7 +7332,7 @@ endpoints:
   example_response: examples/tikhub.x.douyin-web-fetch-user-live-videos-by-room-id-v2.json
   capability: douyin.live.room
 - id: tikhub.x.douyin-web-fetch-user-live-videos-by-sec-uid
-  people_data: false
+  people_data: true
   platform: douyin
   method: GET
   path: /api/v1/douyin/web/fetch_user_live_videos_by_sec_uid
@@ -21572,7 +21572,7 @@ endpoints:
   example_response: examples/tikhub.x.tiktok-shop-web-fetch-product-detail.json
   capability: tiktok-shop.product.detail
 - id: tikhub.x.tiktok-shop-web-fetch-product-reviews
-  people_data: true
+  people_data: false
   status: retired
   status_note: "TikHub replaced this route with fetch_product_reviews_v2 (OpenAPI snapshot fetched 2026-09-27)."
   superseded_by: tikhub.x.tiktok-shop-web-fetch-product-reviews-v2
@@ -23420,7 +23420,7 @@ endpoints:
   example_response: examples/tikhub.x.weibo-web-fetch-hot-search.json
   capability: weibo.trending.hot_search
 - id: tikhub.x.weibo-web-fetch-post-comments
-  people_data: true
+  people_data: false
   status: retired
   status_note: "TikHub removed weibo/web in favour of weibo/web_v2 (OpenAPI snapshot fetched 2026-09-27)."
   superseded_by: tikhub.x.weibo-web-v2-fetch-post-comments
@@ -23461,7 +23461,7 @@ endpoints:
   example_response: examples/tikhub.x.weibo-web-fetch-post-comments.json
   capability: weibo.post.comments
 - id: tikhub.x.weibo-web-fetch-post-detail
-  people_data: true
+  people_data: false
   status: retired
   status_note: "TikHub removed weibo/web in favour of weibo/web_v2 (OpenAPI snapshot fetched 2026-09-27)."
   superseded_by: tikhub.x.weibo-web-v2-fetch-post-detail
@@ -23486,7 +23486,7 @@ endpoints:
   example_response: examples/tikhub.x.weibo-web-fetch-post-detail.json
   capability: weibo.post.detail
 - id: tikhub.x.weibo-web-fetch-search
-  people_data: true
+  people_data: false
   status: retired
   status_note: "TikHub removed weibo/web in favour of weibo/web_v2 (OpenAPI snapshot fetched 2026-09-27)."
   superseded_by: tikhub.x.weibo-web-v2-fetch-advanced-search
@@ -23596,7 +23596,7 @@ endpoints:
   example_response: examples/tikhub.x.weibo-web-fetch-user-info.json
   capability: weibo.user.profile
 - id: tikhub.x.weibo-web-fetch-user-posts
-  people_data: true
+  people_data: false
   status: retired
   status_note: "TikHub removed weibo/web in favour of weibo/web_v2 (OpenAPI snapshot fetched 2026-09-27)."
   superseded_by: tikhub.x.weibo-web-v2-fetch-user-posts
