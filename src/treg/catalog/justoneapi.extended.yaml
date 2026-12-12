@@ -239,6 +239,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.amazon-get-product-detail-v1.json
 - id: justoneapi.x.amazon-get-product-top-reviews-v1
+  people_data: false
   added: '2026-07-28'
   platform: amazon
   method: GET
@@ -932,6 +933,7 @@ endpoints:
   unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
   capability: ai-search.doubao.answer
 - id: justoneapi.x.douyin-get-user-detail-v3
+  people_data: true
   added: '2026-07-28'
   platform: douyin
   method: GET
@@ -2227,6 +2229,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-video-distribution-v1.json
 - id: justoneapi.x.douyin-xingtu-gwdata-sp-check-author-display-v1
+  people_data: false
   platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/check_author_display/v1
@@ -2633,6 +2636,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-get-author-spread-info-v1.json
 - id: justoneapi.x.douyin-xingtu-gwdata-sp-item-report-detail-v1
+  people_data: false
   capability: douyin-xingtu.video.report
   platform: douyin-xingtu
   method: GET
@@ -4267,6 +4271,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.kuaishou-get-user-detail-v1.json
 - id: justoneapi.x.kuaishou-get-user-video-list-v2
+  people_data: false
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -4290,6 +4295,7 @@ endpoints:
       userId: '1159110565'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
 - id: justoneapi.x.kuaishou-get-video-comment-v1
+  people_data: false
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -5523,6 +5529,7 @@ endpoints:
         note: The unique identifier of the Toutiao article.
   untestable: no test value for required param(s) id — none of the verified responses in this provider carries one
 - id: justoneapi.x.toutiao-get-user-detail-v1
+  people_data: true
   added: '2026-07-28'
   platform: toutiao
   method: GET
@@ -5679,6 +5686,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.weixin-channels-get-account-videos-v1.json
 - id: justoneapi.x.weixin-channels-get-bound-channel-v1
+  people_data: true
   added: '2026-07-28'
   platform: wechat-channels
   method: GET
@@ -5889,6 +5897,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.weixin-channels-get-video-title-v1.json
 - id: justoneapi.x.weixin-channels-search-account-v1
+  people_data: true
   added: '2026-07-28'
   platform: wechat-channels
   method: POST
@@ -9341,6 +9350,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.zhihu-get-user-followers-v1.json
 - id: justoneapi.x.zhihu-get-user-included-articles-v1
+  people_data: false
   platform: zhihu
   method: GET
   path: /api/zhihu/get-user-included-articles/v1

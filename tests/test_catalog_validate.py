@@ -292,6 +292,9 @@ def test_async_descriptor_bounded_by_max_age_may_have_no_failure_word():
     ("max_age", 86401, "async.max_age must be a positive number"),
     ("max_age", True, "async.max_age must be a positive number"),
     ("terminal_on_submission", False, "terminal_on_submission must be true"),
+    ("answered_on_submission", {"path": "status"}, "answered_on_submission requires exactly"),
+    ("answered_on_submission", {"path": "status", "in": []}, "answered_on_submission requires exactly"),
+    ("answered_on_submission", {"path": "a b", "in": ["x"]}, "answered_on_submission requires exactly"),
 ])
 def test_async_descriptor_rejects_invalid_bounds(key, value, message):
     descriptor = _valid_async()

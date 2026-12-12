@@ -534,6 +534,21 @@ async def test_a_new_social_address_passes_the_check_with_credit(login, social_w
     assert [f["response"] for f in social_widget["forms"]] == ["real-token"]
 
 
+async def test_oauth_signups_stamp_person_email_in_posthog(login, posthog_events):
+    provider, client = login
+    r = await _through_provider(client, provider)
+    assert r.status_code == 302
+    signups = await posthog_events("signup_completed")
+    assert len(signups) == 1
+    expected = _EMAILS[provider]
+    assert signups[0]["distinct_id"] == expected
+    props = signups[0]["properties"]
+    assert props["signup_method"] == provider
+    assert props["$process_person_profile"] is True
+    assert props["$geoip_disable"] is True
+    assert props["$set"] == {"email": expected}
+
+
 @pytest.mark.parametrize("token,answer", [
     ("", None),
     ("forged", {"success": False, "error-codes": ["invalid-input-response"]}),

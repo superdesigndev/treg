@@ -228,6 +228,7 @@ endpoints:
   example_response: examples/anyapi.facebook.ads_search.json
   observed_time: 5.07
 - id: anyapi.facebook.comment_replies
+  people_data: false
   added: '2026-09-19'
   platform: facebook
   domain: comment
@@ -488,6 +489,7 @@ endpoints:
   example_response: examples/anyapi.facebook.events_search.json
   observed_time: 3.53
 - id: anyapi.facebook.followers
+  people_data: true
   platform: facebook
   domain: followers
   method: POST
@@ -643,6 +645,7 @@ endpoints:
   example_response: examples/anyapi.facebook.marketplace.json
   observed_time: 2.74
 - id: anyapi.facebook.marketplace_item
+  people_data: true
   platform: facebook
   domain: marketplace
   method: POST
@@ -715,7 +718,7 @@ endpoints:
   example_response: examples/anyapi.facebook.marketplace_location_search.json
   observed_time: 1.05
 - id: anyapi.facebook.page_contact
-  people_data: false
+  people_data: true
   platform: facebook
   domain: page
   method: POST
@@ -793,6 +796,7 @@ endpoints:
   example_response: examples/anyapi.facebook.photos.json
   observed_time: 1.53
 - id: anyapi.facebook.post_comments
+  people_data: false
   platform: facebook
   domain: post
   method: POST
@@ -869,6 +873,7 @@ endpoints:
   example_response: examples/anyapi.facebook.post_transcript.json
   observed_time: 5.76
 - id: anyapi.facebook.profile
+  people_data: true
   platform: facebook
   domain: profile
   method: POST
@@ -945,6 +950,7 @@ endpoints:
   example_response: examples/anyapi.facebook.profile_events.json
   observed_time: 1.83
 - id: anyapi.facebook.profile_reels
+  people_data: false
   platform: facebook
   domain: profile
   method: POST
@@ -1063,6 +1069,7 @@ endpoints:
   example_response: examples/anyapi.facebook.search_pages.json
   observed_time: 50.34
 - id: anyapi.facebook.search_posts
+  people_data: false
   platform: facebook
   domain: search
   method: POST
@@ -1511,7 +1518,7 @@ endpoints:
   observed_time: 23.91
 - id: anyapi.maps.contacts
   platform: google
-  people_data: false
+  people_data: true
   domain: contacts
   method: POST
   path: /v1/run/maps.contacts
@@ -1592,6 +1599,7 @@ endpoints:
   example_response: examples/anyapi.maps.contacts.json
   observed_time: 32.48
 - id: anyapi.instagram.audio_reels
+  people_data: false
   platform: instagram
   domain: audio
   method: POST
@@ -1630,6 +1638,7 @@ endpoints:
   example_response: examples/anyapi.instagram.audio_reels.json
   observed_time: 1.99
 - id: anyapi.instagram.basic_profile
+  people_data: true
   platform: instagram
   domain: basic
   method: POST
@@ -1664,6 +1673,7 @@ endpoints:
   example_response: examples/anyapi.instagram.basic_profile.json
   observed_time: 0.94
 - id: anyapi.instagram.comment_replies
+  people_data: false
   platform: instagram
   domain: comment
   method: POST
@@ -1708,6 +1718,7 @@ endpoints:
   example_response: examples/anyapi.instagram.comment_replies.json
   observed_time: 2.67
 - id: anyapi.instagram.embed
+  people_data: false
   platform: instagram
   domain: embed
   method: POST
@@ -1784,6 +1795,7 @@ endpoints:
   example_response: examples/anyapi.instagram.hashtag_analytics.json
   observed_time: 10.97
 - id: anyapi.instagram.hashtag_recent_posts
+  people_data: false
   platform: instagram
   domain: hashtag
   method: POST
@@ -1822,6 +1834,7 @@ endpoints:
   example_response: examples/anyapi.instagram.hashtag_recent_posts.json
   observed_time: 2.1
 - id: anyapi.instagram.hashtag_top_posts
+  people_data: false
   platform: instagram
   domain: hashtag
   method: POST
@@ -1860,6 +1873,7 @@ endpoints:
   example_response: examples/anyapi.instagram.hashtag_top_posts.json
   observed_time: 9.97
 - id: anyapi.instagram.highlight_detail
+  people_data: false
   platform: instagram
   domain: highlight
   method: POST
@@ -1973,6 +1987,7 @@ endpoints:
   example_response: examples/anyapi.instagram.media_transcript.json
   observed_time: 7.57
 - id: anyapi.instagram.post_likers
+  people_data: true
   platform: instagram
   domain: post
   method: POST
@@ -2007,6 +2022,7 @@ endpoints:
   example_response: examples/anyapi.instagram.post_likers.json
   observed_time: 10.78
 - id: anyapi.instagram.profile
+  people_data: true
   platform: instagram
   domain: profile
   method: POST
@@ -2041,7 +2057,7 @@ endpoints:
   example_response: examples/anyapi.instagram.profile.json
   observed_time: 2.52
 - id: anyapi.instagram.profile_contact
-  people_data: false
+  people_data: true
   platform: instagram
   domain: profile
   method: POST
@@ -2117,6 +2133,7 @@ endpoints:
   example_response: examples/anyapi.instagram.reel_transcript.json
   observed_time: 8.59
 - id: anyapi.instagram.search
+  people_data: true
   platform: instagram
   domain: search
   method: POST
@@ -2200,6 +2217,7 @@ endpoints:
   example_response: examples/anyapi.instagram.search_locations.json
   observed_time: 5.43
 - id: anyapi.instagram.search_profiles
+  people_data: true
   platform: instagram
   domain: search
   method: POST
@@ -2238,6 +2256,7 @@ endpoints:
   example_response: examples/anyapi.instagram.search_profiles.json
   observed_time: 8.86
 - id: anyapi.instagram.similar_profiles
+  people_data: true
   platform: instagram
   domain: similar
   method: POST
@@ -2272,6 +2291,7 @@ endpoints:
   example_response: examples/anyapi.instagram.similar_profiles.json
   observed_time: 3.19
 - id: anyapi.instagram.stories_full
+  people_data: false
   platform: instagram
   domain: stories
   method: POST
@@ -2306,6 +2326,7 @@ endpoints:
   example_response: examples/anyapi.instagram.stories_full.json
   observed_time: 5.57
 - id: anyapi.instagram.stories_thin
+  people_data: false
   platform: instagram
   domain: stories
   method: POST
@@ -2340,6 +2361,7 @@ endpoints:
   example_response: examples/anyapi.instagram.stories_thin.json
   observed_time: 4.45
 - id: anyapi.instagram.tagged_posts
+  people_data: false
   platform: instagram
   domain: tagged
   method: POST
@@ -2401,6 +2423,7 @@ endpoints:
     confidence: verified
   docs_url: https://getanyapi.com/api/instagram/trending-reels
 - id: anyapi.instagram.user_highlights
+  people_data: false
   platform: instagram
   domain: user
   method: POST
@@ -2439,6 +2462,7 @@ endpoints:
   example_response: examples/anyapi.instagram.user_highlights.json
   observed_time: 3.45
 - id: anyapi.instagram.user_reposts
+  people_data: false
   platform: instagram
   domain: user
   method: POST
@@ -2614,7 +2638,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.ads_search.json
   observed_time: 6.47
 - id: anyapi.linkedin.article
-  people_data: false
+  people_data: true
   platform: linkedin
   domain: article
   method: POST
@@ -2824,7 +2848,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.company_thin.json
   observed_time: 3.81
 - id: anyapi.linkedin.post
-  people_data: false
+  people_data: true
   platform: linkedin
   domain: post
   method: POST
@@ -3557,6 +3581,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.search_profiles_thin.json
   observed_time: 1.53
 - id: anyapi.reddit.post
+  people_data: false
   platform: reddit
   domain: post
   method: POST
@@ -3591,6 +3616,7 @@ endpoints:
   example_response: examples/anyapi.reddit.post.json
   observed_time: 1.39
 - id: anyapi.reddit.post_comments
+  people_data: false
   platform: reddit
   domain: post
   method: POST
@@ -3667,6 +3693,7 @@ endpoints:
   example_response: examples/anyapi.reddit.post_transcript.json
   observed_time: 2.58
 - id: anyapi.reddit.profile
+  people_data: true
   platform: reddit
   domain: profile
   method: POST
@@ -3701,6 +3728,7 @@ endpoints:
   example_response: examples/anyapi.reddit.profile.json
   observed_time: 3.74
 - id: anyapi.reddit.search
+  people_data: false
   platform: reddit
   domain: search
   method: POST
@@ -3794,6 +3822,7 @@ endpoints:
   example_response: examples/anyapi.reddit.subreddit_details.json
   observed_time: 1.04
 - id: anyapi.reddit.subreddit_posts
+  people_data: false
   platform: reddit
   domain: subreddit
   method: POST
@@ -3865,6 +3894,7 @@ endpoints:
   example_response: examples/anyapi.reddit.subreddit_posts.json
   observed_time: 2.6
 - id: anyapi.reddit.subreddit_search
+  people_data: false
   platform: reddit
   domain: subreddit
   method: POST
@@ -3917,6 +3947,7 @@ endpoints:
   example_response: examples/anyapi.reddit.subreddit_search.json
   observed_time: 1.92
 - id: anyapi.reddit.trending_posts
+  people_data: false
   platform: reddit
   domain: trending
   method: POST
@@ -3958,6 +3989,7 @@ endpoints:
   example_response: examples/anyapi.reddit.trending_posts.json
   observed_time: 1.52
 - id: anyapi.reddit.user_comments
+  people_data: false
   platform: reddit
   domain: user
   method: POST
@@ -4012,6 +4044,7 @@ endpoints:
   example_response: examples/anyapi.reddit.user_comments.json
   observed_time: 1.35
 - id: anyapi.reddit.user_posts
+  people_data: false
   platform: reddit
   domain: user
   method: POST
@@ -4218,6 +4251,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.ad_transparency_search.json
   observed_time: 2.35
 - id: anyapi.tiktok.audience_demographics
+  people_data: false
   platform: tiktok
   domain: audience
   method: POST
@@ -4252,6 +4286,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.audience_demographics.json
   observed_time: 8.96
 - id: anyapi.tiktok.comment_replies
+  people_data: false
   platform: tiktok
   domain: comment
   method: POST
@@ -4296,6 +4331,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.comment_replies.json
   observed_time: 0.75
 - id: anyapi.tiktok.followers
+  people_data: true
   platform: tiktok
   domain: followers
   method: POST
@@ -4334,6 +4370,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.followers.json
   observed_time: 2.28
 - id: anyapi.tiktok.following
+  people_data: true
   platform: tiktok
   domain: following
   method: POST
@@ -4372,6 +4409,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.following.json
   observed_time: 2.56
 - id: anyapi.tiktok.hashtag_videos
+  people_data: false
   platform: tiktok
   domain: hashtag
   method: POST
@@ -4418,6 +4456,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.hashtag_videos.json
   observed_time: 3.29
 - id: anyapi.tiktok.live
+  people_data: false
   platform: tiktok
   domain: live
   method: POST
@@ -4486,7 +4525,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.photos.json
   observed_time: 0.98
 - id: anyapi.tiktok.profile_contact
-  people_data: false
+  people_data: true
   platform: tiktok
   domain: profile
   method: POST
@@ -4521,6 +4560,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.profile_contact.json
   observed_time: 7.78
 - id: anyapi.tiktok.profile_region
+  people_data: false
   platform: tiktok
   domain: profile
   method: POST
@@ -4555,6 +4595,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.profile_region.json
   observed_time: 2.69
 - id: anyapi.tiktok.search_hashtag
+  people_data: false
   platform: tiktok
   domain: search
   method: POST
@@ -4627,6 +4668,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.song.json
   observed_time: 1.16
 - id: anyapi.tiktok.song_videos
+  people_data: false
   platform: tiktok
   domain: song
   method: POST
@@ -4779,6 +4821,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.top_ads_search.json
   observed_time: 2.83
 - id: anyapi.tiktok.trending_feed
+  people_data: false
   platform: tiktok
   domain: trending
   method: POST
@@ -5065,6 +5108,7 @@ endpoints:
   example_response: examples/anyapi.tiktok_shop.categories.json
   observed_time: 0.55
 - id: anyapi.tiktok_shop.creator
+  people_data: true
   platform: tiktok-shop
   domain: creator
   method: POST
@@ -5142,6 +5186,7 @@ endpoints:
   example_response: examples/anyapi.tiktok_shop.product.json
   observed_time: 1.94
 - id: anyapi.tiktok_shop.product_reviews
+  people_data: false
   platform: tiktok-shop
   domain: product
   method: POST
@@ -5344,6 +5389,7 @@ endpoints:
   example_response: examples/anyapi.tiktok_shop.shop_products.json
   observed_time: 2.0
 - id: anyapi.tiktok_shop.user_showcase
+  people_data: false
   platform: tiktok-shop
   domain: user
   method: POST
@@ -5630,6 +5676,7 @@ endpoints:
   example_response: examples/anyapi.web.screenshot.json
   observed_time: 6.82
 - id: anyapi.twitter.article
+  people_data: false
   platform: x
   domain: article
   method: POST
@@ -5664,6 +5711,7 @@ endpoints:
   example_response: examples/anyapi.twitter.article.json
   observed_time: 2.38
 - id: anyapi.twitter.community
+  people_data: false
   platform: x
   domain: community
   method: POST
@@ -5698,6 +5746,7 @@ endpoints:
   example_response: examples/anyapi.twitter.community.json
   observed_time: 0.88
 - id: anyapi.twitter.community_tweets
+  people_data: false
   platform: x
   domain: community
   method: POST
@@ -5732,6 +5781,7 @@ endpoints:
   example_response: examples/anyapi.twitter.community_tweets.json
   observed_time: 3.18
 - id: anyapi.twitter.followers
+  people_data: true
   platform: x
   domain: followers
   method: POST
@@ -5779,6 +5829,7 @@ endpoints:
   example_response: examples/anyapi.twitter.followers.json
   observed_time: 3.06
 - id: anyapi.twitter.following
+  people_data: true
   platform: x
   domain: following
   method: POST
@@ -5864,6 +5915,7 @@ endpoints:
   example_response: examples/anyapi.twitter.search_communities.json
   observed_time: 0.78
 - id: anyapi.twitter.search_users
+  people_data: true
   platform: x
   domain: search
   method: POST
@@ -5902,6 +5954,7 @@ endpoints:
   example_response: examples/anyapi.twitter.search_users.json
   observed_time: 1.29
 - id: anyapi.twitter.thread
+  people_data: false
   platform: x
   domain: thread
   method: POST
@@ -5979,6 +6032,7 @@ endpoints:
   example_response: examples/anyapi.twitter.trends.json
   observed_time: 0.55
 - id: anyapi.twitter.tweet
+  people_data: false
   platform: x
   domain: tweet
   method: POST
@@ -6047,6 +6101,7 @@ endpoints:
   example_response: examples/anyapi.twitter.tweet_transcript.json
   observed_time: 7.25
 - id: anyapi.youtube.channel
+  people_data: true
   platform: youtube
   domain: channel
   method: POST
@@ -6085,6 +6140,7 @@ endpoints:
   example_response: examples/anyapi.youtube.channel.json
   observed_time: 6.21
 - id: anyapi.youtube.channel_community_posts
+  people_data: false
   platform: youtube
   domain: channel
   method: POST
@@ -6127,7 +6183,7 @@ endpoints:
   example_response: examples/anyapi.youtube.channel_community_posts.json
   observed_time: 1.14
 - id: anyapi.youtube.channel_contact
-  people_data: false
+  people_data: true
   platform: youtube
   domain: channel
   method: POST
@@ -6166,6 +6222,7 @@ endpoints:
   example_response: examples/anyapi.youtube.channel_contact.json
   observed_time: 19.29
 - id: anyapi.youtube.channel_lives
+  people_data: false
   platform: youtube
   domain: channel
   method: POST
@@ -6208,6 +6265,7 @@ endpoints:
   example_response: examples/anyapi.youtube.channel_lives.json
   observed_time: 1.36
 - id: anyapi.youtube.channel_playlists
+  people_data: false
   platform: youtube
   domain: channel
   method: POST
@@ -6250,6 +6308,7 @@ endpoints:
   example_response: examples/anyapi.youtube.channel_playlists.json
   observed_time: 1.08
 - id: anyapi.youtube.channel_shorts
+  people_data: false
   platform: youtube
   domain: channel
   method: POST
@@ -6302,6 +6361,7 @@ endpoints:
   example_response: examples/anyapi.youtube.channel_shorts.json
   observed_time: 6.05
 - id: anyapi.youtube.channel_videos
+  people_data: false
   platform: youtube
   domain: channel
   method: POST
@@ -6351,6 +6411,7 @@ endpoints:
   example_response: examples/anyapi.youtube.channel_videos.json
   observed_time: 4.35
 - id: anyapi.youtube.comment_replies
+  people_data: false
   platform: youtube
   domain: comment
   method: POST
@@ -6663,6 +6724,7 @@ endpoints:
   example_response: examples/anyapi.youtube.video.json
   observed_time: 4.24
 - id: anyapi.youtube.video_comments
+  people_data: false
   platform: youtube
   domain: video
   method: POST

@@ -1222,18 +1222,15 @@ def _platform_offer(ep: dict, provider, org: Org) -> dict | None:
     """May tier 4 serve `ep` for this org, and at what price? The cost view when yes, None when no.
 
     Every clause is a refusal we WANT to be boring: an unpriced/unknown-confidence price
-    (`platform_eligible`), a provider nobody enabled (`platform_key_for` — key AND allow-list), an
-    OAuth provider (a platform key is meaningless for one: the credential is a user's own account),
-    or the public demo org (it must never be able to spend real money: anyone with the URL can
-    reach it)."""
+    (`platform_eligible`), a provider nobody enabled (`platform_key_for` - key AND allow-list), or
+    an OAuth provider (a platform key is meaningless for one: the credential is a user's own
+    account)."""
     if ep.get("platform_auth") == "anonymous" or not provider.uses_pasted_secret:
         return None
     cat = catalog_store.load()
     if not cat.platform_eligible(ep):
         return None
     if not get_settings().platform_key_for(ep["provider"]):
-        return None
-    if org.public_demo:
         return None
     return cat.cost_view(ep.get("cost"), ep["provider"]) or None
 
@@ -1276,10 +1273,7 @@ def _anonymous_offer(ep: dict, org: Org) -> dict | None:
     own-key precedence remains intact. The deployment provider allow-list is still the kill switch.
     Catalog validation confines this mode to verified, free, read-only endpoints.
     """
-    cost = anonymous_served(ep)
-    if cost is None or org.public_demo:
-        return None
-    return cost
+    return anonymous_served(ep)
 
 
 def _anonymous_refusal(ep: dict | None, org: Org | None) -> str:
@@ -1287,8 +1281,6 @@ def _anonymous_refusal(ep: dict | None, org: Org | None) -> str:
     as `_anonymous_offer`: only an un-allow-listed provider is "not enabled"."""
     if ep is None or not get_settings().platform_provider_enabled(ep["provider"]):
         return "is a keyless public API that this server has not enabled"
-    if org is not None and org.public_demo:
-        return "is a keyless public API, but the public demo team does not call it: use a signed-up team"
     return ("is a keyless public API, but this tool is not served keyless here: only a verified, "
             "free, read-only catalog tool is")
 
@@ -1353,10 +1345,8 @@ def _marketplace_no_credential(
         lines.extend(_capability_alternatives(ep, org=org) if ep is not None else [])
         # attributed in `_anonymous_refusal`'s order, so the log names the reason the caller reads
         ours = ep is not None and _platform_key_missing(ep, provider)  # not allow-listed: treg's side
-        demo = not ours and org is not None and org.public_demo
         return ResolutionFailed("credential_missing", status_code=404, detail="\n".join(lines),
-                                log_kind="platform_key_missing" if ours
-                                else "admission_denied" if demo else None)  # treg's demo policy
+                                log_kind="platform_key_missing" if ours else None)
     lines = [f"no {service} credential in this org — {ep_id} is a marketplace endpoint"]
     if ep is not None and ep.get("platform_blocked"):
         lines.append(f"  treg's own key cannot serve it: {ep['platform_blocked']}")
@@ -2705,6 +2695,12 @@ async def _resolve_catalog_tier(
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
     ambiguous same-host tools without teaching the faithful relay about Instagram or Meta.
     """
+    want = (ep.get("method") or "GET").upper()
+    if method.upper() != want:
+        how = ": send the fields as query parameters, with no body" if want in ("GET", "HEAD", "DELETE") else ""
+        raise ResolutionFailed(
+            "method_mismatch", status_code=400,
+            detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
     capability_pinned = await _enforce_capability_pin(ep, caller, db)
     _enforce_catalog_status(ep)
@@ -2714,10 +2710,6 @@ async def _resolve_catalog_tier(
         raise ResolutionFailed(
             "injection_failed", status_code=502,
             detail=f"{ep['id']} is cataloged but {service!r} isn't proxy-callable yet")
-    if method.upper() != (ep.get("method") or "GET").upper():
-        raise ResolutionFailed(
-            "method_mismatch", status_code=400,
-            detail=f"{ep['id']} is {ep['method']} — add --method {ep['method']}")
     # A form-only upstream answers a JSON body with an opaque 415; refuse it here with the fix
     # instead. Nothing is rewritten, and a row whose upstream also takes JSON declares `json`.
     if (has_body and (ep.get("input") or {}).get("bodyType") == "form"
@@ -2914,7 +2906,7 @@ async def _resolve_catalog_tier(
     key_slot = None
     if cost is not None:
         # None: any of treg's accounts may serve it; the call path picks one before the relay.
-        key_slot = keyslots.pinned(service, owners=async_owners + resource_owners)
+        key_slot = keyslots.pinned(service, owners=async_owners + resource_owners, endpoint_id=ep["id"])
     metered = cost is not None and capacity_marks.spends_balance(str(cost.get("type") or "per_call"))
     if cost is not None and (keyslots.exhausted(service, ep["id"], key_slot, metered=metered)
                              if key_slot is not None
@@ -2923,8 +2915,8 @@ async def _resolve_catalog_tier(
         # Either admits one probe a minute so a recovered account is noticed. Otherwise never
         # relay a call we know will 402: with an enabled overflow route the ladder skips straight
         # to the child cycle; else refuse BEFORE reserve with a typed 503 naming when and what
-        # else. With every account out, the probe goes to the primary.
-        key_slot = key_slot or keyslots.PRIMARY_SLOT
+        # else. With every account out, the probe goes to the first account serving the endpoint.
+        key_slot = key_slot or keyslots.probe_slot(service, ep["id"])
         cap_slot = keyslots.capacity_slot(key_slot)
         lock = capacity_view.active_lock(service, ep["id"], cap_slot, metered=metered)
         state = capacity_view.get(service, cap_slot) if lock is None and metered else None

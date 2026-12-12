@@ -34,13 +34,11 @@ from ..domain.governance.budgets import (
     _effective_daily_cap,
     _primary_dim_of,
 )
-from ..domain.governance.publicdemo import PUBLIC_DEMO_RATE_MAX, PUBLIC_DEMO_RATE_WINDOW_S
 from ..domain.connections import end_users as end_user_rules
 from ..domain.governance import teams
 from ..domain.governance.teams import _slugify
 from ..domain.identity.access import (
     AGENT_DOMAIN,
-    PUBLIC_DEMO_DOMAIN,
     NoTeam,
     Caller,
     _is_agent_email,
@@ -1008,17 +1006,12 @@ async def delete_org(
     return {"deleted_org": org_id}
 
 
-# Machine identities (the publishable demo token, and agents) are both Users on an UNROUTABLE
-# domain, which is what makes them machines rather than people: no login door can ever resolve one
-# (guarded in `_find_or_create_user`) and neither may act as a USER (guarded in `require_identity`).
-# Everything else they inherit from Membership for free.
-# NOTE: "agent" here is an IDENTITY — a coding agent / automation that calls treg. It is NOT the
+# Agent identities are Users on an UNROUTABLE domain, which is what makes them machines rather than
+# people: no login door can ever resolve one (guarded in `_find_or_create_user`) and none may act
+# as a USER (guarded in `require_identity`). Everything else they inherit from Membership for free.
+# NOTE: "agent" here is an IDENTITY - a coding agent / automation that calls treg. It is NOT the
 # skill-directory table in `agents.py` (which answers "where does each coding agent keep its skills").
 # The words collide, the concepts don't; kept apart deliberately.
-
-
-def _public_demo_email(org: Org) -> str:
-    return f"pub-{org.slug}@{PUBLIC_DEMO_DOMAIN}"
 
 
 def _agent_email(org: Org, name: str) -> str:
@@ -1029,7 +1022,7 @@ def _agent_email(org: Org, name: str) -> str:
 
 
 def _agent_name(org: Org, email: str) -> str:
-    """The friendly name back out of the address (the name isn't stored — the address IS the id)."""
+    """The friendly name back out of the address (the name isn't stored - the address IS the id)."""
     local = email.split("@", 1)[0]
     for slug in (org.slug, org.previous_slug):  # agents minted before a rename carry the old slug
         prefix = f"agent-{slug}-"
@@ -1040,66 +1033,6 @@ def _agent_name(org: Org, email: str) -> str:
 
 app = APIRouter()
 machine_identity_router = app
-
-
-@app.post("/orgs/{org_id}/public-token")
-async def create_public_token(
-    org_id: int, response: Response, caller: Caller = Depends(require_member),
-    db: AsyncSession = Depends(get_session),
-) -> dict:
-    """Mint (or ROTATE) the org's publishable token: flips the org to `public_demo` and returns a
-    viewer-role token bound to a dedicated can't-log-in identity. Safe to print on a web page:
-    the lockdown in require_member/require_identity limits it to /call + reads, /call is per-IP
-    rate-limited, and calling this endpoint again replaces the token (instant revocation of the
-    old one). Owner-only — publishing a credential is an org-level decision."""
-    _require_owner_of(org_id, caller)
-    org = caller.org
-    email = _public_demo_email(org)
-    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
-    if user is None:
-        user = User(email=email, demo=True)  # demo: excluded from stats; the domain can't receive mail
-        db.add(user)
-        await db.flush()
-    token = crypto.new_token()
-    membership = (await db.execute(select(Membership).where(
-        Membership.user_id == user.id, Membership.org_id == org_id))).scalar_one_or_none()
-    if membership is None:
-        membership = Membership(
-            user_id=user.id, org_id=org_id, role="viewer", token_hash=crypto.hash_token(token),
-        )
-        db.add(membership)
-        await db.flush()
-        await managed_keys.register_membership_token(
-            db, membership, user, token, created_by=caller.email, name="Public demo key",
-        )
-    else:
-        await managed_keys.replace_membership_token(
-            db, membership, user, token, actor_email=caller.email, name="Public demo key",
-        )
-    org.public_demo = True
-    await db.commit()
-    response.headers["Cache-Control"] = "no-store"
-    return {"token": token, "org": org.slug, "role": "viewer", "email": email,
-            "rate_limit": f"{PUBLIC_DEMO_RATE_MAX} calls per {PUBLIC_DEMO_RATE_WINDOW_S}s per IP",
-            "note": "this token can only call this org's tools and read — safe to publish; POST again to rotate"}
-
-
-@app.delete("/orgs/{org_id}/public-token")
-async def delete_public_token(
-    org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
-) -> dict:
-    """Revoke the publishable token and lift the org's public_demo lockdown."""
-    _require_owner_of(org_id, caller)
-    org = caller.org
-    user = (await db.execute(select(User).where(User.email == _public_demo_email(org)))).scalar_one_or_none()
-    if user is not None:
-        membership = (await db.execute(select(Membership).where(
-            Membership.user_id == user.id, Membership.org_id == org_id))).scalar_one_or_none()
-        if membership is not None:
-            await teams.delete_membership(db, membership, actor_email=caller.email)
-    org.public_demo = False
-    await db.commit()
-    return {"public_token_revoked": True, "org": org.slug}
 
 
 # An agent is JUST a Membership whose user lives on AGENT_DOMAIN, which is why this needs no new

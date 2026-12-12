@@ -54,9 +54,6 @@ _DATAPLANE_DERIVED_WRITES = {
         (service._execute_call, "take_end_user_slot"),
         (authorize.take_end_user_slot, "end_user_rules.take_call_slot"),
     ),
-    "public_demo_ratestore_hit": (
-        (authorize.authorize_call, "publicdemo_policy.enforce_public_demo_ip_cap"),
-    ),
     "first_call_adconversion_outbox": (
         (settle._record_first_call, "adsconv.queue"),
     ),
@@ -258,7 +255,6 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "archive_body_object",
     "auto_topup_task",
     "end_user_call_slot",
-    "public_demo_ratestore_hit",
     "first_call_adconversion_outbox",
     "lazy_stale_hold_reap",
     "holdless_tag_rows",
@@ -292,7 +288,7 @@ _DERIVED_WRITE_FILES = {
     _SRC / "archive_bodies.py": {"_store.put"},
     _SRC / "application" / "billing.py": {"loop.create_task"},
     _SRC / "application" / "call" / "authorize.py": {
-        "publicdemo_policy.enforce_public_demo_ip_cap", "usage_policy.enforce_daily_cap",
+        "usage_policy.enforce_daily_cap",
         "usage_policy.return_daily_slot",
     },
     _SRC / "domain" / "governance" / "usage.py": {"take_daily_slot"},
@@ -364,9 +360,6 @@ _DERIVED_WRITE_FILES = {
     },
     _SRC / "application" / "call" / "route.py": {"async_task_app.remember_routed_task"},
     _SRC / "domain" / "capacity" / "marks.py": {"ratestore.kv_put", "ratestore.kv_pop"},
-    _SRC / "domain" / "governance" / "publicdemo.py": {
-        "ratestore.sweep", "ratestore.rate_check",
-    },
     _SRC / "domain" / "money" / "__init__.py": {
         "reap_stale_holds", "release", "MemberSpend", "empty_balance.credited",
     },
@@ -441,8 +434,6 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("archive.py", "_store", "archive_bodies.prepare"),
     ("archive_bodies.py", "prepare", "_store.put"),
     ("application/billing.py", "maybe_schedule_autotopup", "loop.create_task"),
-    ("application/call/authorize.py", "authorize_call",
-     "publicdemo_policy.enforce_public_demo_ip_cap"),
     ("application/call/authorize.py", "authorize_call", "usage_policy.enforce_daily_cap"),
     ("domain/governance/usage.py", "enforce_daily_cap", "take_daily_slot"),
     ("application/call/service.py", "_execute_call", "return_daily_slot"),
@@ -513,8 +504,6 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("domain/capacity/marks.py", "strike", "ratestore.kv_put"),
     ("domain/capacity/marks.py", "clear", "ratestore.kv_pop"),
     ("domain/capacity/marks.py", "clear_sweep_state", "ratestore.kv_put"),
-    ("domain/governance/publicdemo.py", "enforce_public_demo_ip_cap", "ratestore.rate_check"),
-    ("domain/governance/publicdemo.py", "enforce_public_demo_ip_cap", "ratestore.sweep"),
     ("domain/money/__init__.py", "reap_stale_holds", "release"),
     ("domain/money/__init__.py", "reserve_in_transaction", "reap_stale_holds"),
     ("application/call/reserve.py", "_enforce_member_spend_cap", "ledger.reap_stale_holds"),

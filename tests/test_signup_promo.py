@@ -199,6 +199,16 @@ async def test_aliases_of_one_inbox_share_one_grant(clients, concurrent):
     assert [(c.inbox, c.user_id) for c in claims] == [('farmer@gmail.com', entries[0].meta['user_id'])]
 
 
+@pytest.mark.parametrize('address', ['"farmer"@gmail.com', '"far mer"@gmail.com', '" farmer "@gmail.com',
+                                     'far mer@gmail.com', 'farmer@gma il.com', 'farmer@', '@gmail.com'])
+async def test_the_email_door_refuses_an_address_that_is_not_plain(clients, address):
+    r = await clients.post('/auth/email/start', json={'email': address})
+    assert r.status_code == 400, r.text
+    assert r.json()['detail'] == 'Use a plain email address, like name@example.com.'
+    async with session_maker() as db:
+        assert (await db.execute(select(User).where(User.email == _norm_email(address)))).first() is None
+
+
 async def test_distinct_inboxes_on_one_domain_each_get_a_grant(clients):
     teams = [await _team(clients, await verified_identity(clients, email), email)
              for email in ('first@example.org', 'second@example.org')]

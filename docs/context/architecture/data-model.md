@@ -413,7 +413,7 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 **Failure evidence.** `error_request` / `error_response` hold redacted, truncated failure evidence
 on every tier; `/calls` never fetches them, `GET /admin/errors` reads them, and
 `application/evidence_retention.py` (the `treg-worker admin purge-evidence` cron) blanks them past
-retention. Purging never runs on a request. Captured provider headers use an allowlist. Unmetered
+retention, and marks them `<erased>` on an erasure request (archive.md, "Erasing specific call data"). Purging never runs on a request. Captured provider headers use an allowlist. Unmetered
 uploads are buffered for evidence only with a declared `Content-Length` up to 64 KiB; a failed
 streaming response keeps at most the first 8 KiB while all bytes reach the caller.
 
@@ -456,6 +456,8 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The row keeps `archive_key_hash` /
   `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` after its session
   closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.
+  The trim reads a page's bodies in groups of at most `_TRIM_READ_BYTES` (one answer alone when it is
+  larger), sized before any body is read, so the worker's memory does not grow with the answers' size.
   On PostgreSQL only one run goes at a time (`infra.db.only_one_run`). The trim does not re-read the
   live day each run: it starts after `resume_after`, the last id up to which every row was decided,
   which the worker saves in `Ephemeral` after each committed page. A row stays undecided while it
@@ -464,7 +466,7 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   before its update; a dead claim is passed over and kept. The walk stops at the first page whose
   rows were all claimed less than `min_age_s` ago (the claim time is `expires_at` less the window:
   a lease renewal rewrites `created_at`, never `expires_at`), and at the budget, checked before
-  every update. A row passed over before its archive link existed keeps its own copy until it
+  every group of bodies and every update. A row passed over before its archive link existed keeps its own copy until it
   expires.
 
 ## Caller tags (`X-Treg-Meta`)
@@ -612,6 +614,10 @@ never raises (call sites sit inside the Stripe webhook, where an exception would
 already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-batches. An empty
 `posthog_key` turns the module off. Server events disable GeoIP and keep person-profile processing
 on for lifecycle and grouped events, because PostHog drops group associations on personless events.
+When person-profile processing is on and `distinct_id` is a real user email (excluding internal
+`*.treg.local` and non-email identifiers), `capture()` also attaches `$set.email` so PostHog
+populates `person.properties.email` without requiring a browser `identify` call or extra database
+lookups.
 Every event carries `build` and `archive_config` (a digest of the archive settings that change what
 a call does) so an analysis can be bounded to one version or configuration. It drains last in the
 lifespan, after `audit.drain()` and `archive.drain()`, because those report their losses into it.

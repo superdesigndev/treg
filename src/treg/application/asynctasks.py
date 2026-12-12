@@ -103,12 +103,18 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
 
 
 async def remember_relayed_task(call_id: str, org_id: int, endpoint_id: str, descriptor: dict,
-                                submission: bytes, tags: dict | None) -> None:
+                                submission: bytes, tags: dict | None,
+                                *, accepted: bool = True) -> None:
     """Write the `CallTask` for an async answer treg relayed: the task it names, read with the
-    descriptor (none when it names none), and the answer's digest."""
+    descriptor (none when it names none, or when the answer is not an `accepted` submission: an
+    id beside a failed `expect` names no job treg recorded ownership of, and an
+    `answered_on_submission` answer started no job), and the answer's digest."""
+    task_id = poll_url = None
     try:
-        found = asynctasks.extract_submission(descriptor or {}, json.loads(submission))
-        task_id, poll_url = found.task_id, found.poll_url
+        document = json.loads(submission)
+        if accepted and asynctasks.answered_on_submission(descriptor, document) is None:
+            found = asynctasks.extract_submission(descriptor or {}, document)
+            task_id, poll_url = found.task_id, found.poll_url
     except (ValueError, asynctasks.ExtractionError):
         task_id = poll_url = None
     await _write_call_task(call_id, org_id, endpoint_id, descriptor, task_id, poll_url,
@@ -234,7 +240,8 @@ def jobs_named(mk, document: object) -> set[tuple[str, str]]:
             jobs |= {(item["kind"], str(v)) for v in found
                      if isinstance(v, (str, int)) and not isinstance(v, bool) and v != ""}
     descriptor = mk.async_descriptor or {}
-    if descriptor:
+    # A submission that started no job names none, whatever id stands beside its answer.
+    if descriptor and asynctasks.answered_on_submission(descriptor, document) is None:
         try:
             task_id = asynctasks.extract_submission(descriptor, document).task_id
         except asynctasks.ExtractionError:
@@ -637,7 +644,7 @@ def terminal_judgement(endpoint_id: str, outcome: str, status_code: int,
     checkout's catalog."""
     # A confirmed terminal failure produced no contact for this attempt. Count it in
     # routing's P(hit); pending and timed-out jobs still have no known verdict.
-    hit = (classify(endpoint_id, status_code, body).hit if outcome == "success" else
+    hit = (classify(endpoint_id, status_code, body, terminal=True).hit if outcome == "success" else
            False if has_result_rules(endpoint_id) else None)
     # Only a finished answer carries a verdict word; a failure has nothing to judge.
     word = verdict(endpoint_id, status_code, body) if outcome == "success" else None
@@ -817,3 +824,50 @@ async def settle_due(*, limit: int = DEFAULT_LIMIT, client: httpx.AsyncClient | 
         released=outcomes.count(asynctasks.RELEASED),
         backed_off=outcomes.count("backed_off"), timed_out=outcomes.count(asynctasks.TIMED_OUT),
     )
+
+
+def _kept_request(basis: dict) -> bool:
+    return bool(((basis.get("amount") or {}).get("request"))
+                or ((basis.get("terms") or {}).get("request")))
+
+
+def _without_request(basis: dict) -> dict:
+    out = dict(basis)
+    for part in ("amount", "terms"):
+        if isinstance(out.get(part), dict) and out[part].get("request"):
+            out[part] = {**out[part], "request": {}}
+    return out
+
+
+async def requests_kept_for(db, org_id: int, call_refs: list[str]) -> tuple[list[str], list[str]]:
+    """An erasure request (application/call_data_erasure.py) -> (finished tasks among `call_refs`
+    whose settlement basis still holds the request, tasks not finished yet)."""
+    if not call_refs:
+        return [], []
+    rows = (await db.execute(
+        select(AsyncTaskRecord.call_id, AsyncTaskRecord.status, AsyncTaskRecord.settlement_basis)
+        .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(call_refs)))).all()
+    kept = sorted(c for c, status, basis in rows
+                  if status in asynctasks.TERMINAL_STATUSES and _kept_request(basis or {}))
+    running = sorted(c for c, status, _ in rows if status not in asynctasks.TERMINAL_STATUSES)
+    return kept, running
+
+
+async def erase_requests(db, org_id: int, call_refs: list[str]) -> int:
+    """Blank the request a finished task's settlement basis froze, in `db` (no commit) -> rows
+    changed. The price rule and every amount stay; a finished task never settles again."""
+    if not call_refs:
+        return 0
+    rows = (await db.execute(
+        select(AsyncTaskRecord.call_id, AsyncTaskRecord.settlement_basis)
+        .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(call_refs),
+               AsyncTaskRecord.status.in_(asynctasks.TERMINAL_STATUSES)))).all()
+    changed = 0
+    for call_id, basis in rows:
+        if not _kept_request(basis or {}):
+            continue
+        await db.execute(update(AsyncTaskRecord).where(AsyncTaskRecord.call_id == call_id)
+                         .values(settlement_basis=_without_request(basis))
+                         .execution_options(synchronize_session=False))
+        changed += 1
+    return changed

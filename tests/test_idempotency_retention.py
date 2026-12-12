@@ -492,6 +492,45 @@ async def test_a_dead_pending_claim_does_not_hold_the_trim_place(clients, platfo
         assert (await db.get(IdempotentCall, claim)).status == "pending"   # passed over, not removed
 
 
+def _watch_body_reads(on_read):
+    """Call `on_read(row_ids)` after every query that fetches response bodies."""
+    def after(conn, cursor, statement, params, context, executemany):
+        head = statement.upper().split("FROM", 1)[0]
+        if head.split() == ["SELECT", "IDEMPOTENTCALL.ID,", "IDEMPOTENTCALL.RESPONSE_BODY"]:
+            on_read(list(params))
+    engine = session_maker.kw["bind"].sync_engine
+    event.listen(engine, "after_cursor_execute", after)
+    return lambda: event.remove(engine, "after_cursor_execute", after)
+
+
+async def _sized_answers(clients, sizes) -> dict[int, int]:
+    """Archived retry rows with bodies of the given sizes -> {row id: size}."""
+    seeded = {}
+    for n, size in enumerate(sizes):
+        body = bytes([65 + n]) * size
+        row_id = await _seed_answer(clients, f"sized-{n}", body=body)
+        await _link(row_id, call_ref=f"call-sized-{n}", archived=body)
+        seeded[row_id] = size
+    return seeded
+
+
+@pytest.mark.parametrize("room, reads", [(1, 5), (40, 3), (10_000, 1)])
+async def test_the_trim_reads_a_pages_bodies_in_groups_bounded_by_size(
+        clients, platform_on, monkeypatch, room, reads):
+    seeded = await _sized_answers(clients, (20, 20, 20, 15, 100))      # at 40: 20+20, 20+15, 100
+    monkeypatch.setattr(idempotency, "_TRIM_READ_BYTES", room)
+    groups = []
+    stop = _watch_body_reads(groups.append)
+    try:
+        result = await idempotency.trim_archived_answers(pause_s=0)
+    finally:
+        stop()
+    assert sorted(i for ids in groups for i in ids) == sorted(seeded) and len(groups) == reads
+    for ids in groups:
+        assert len(ids) == 1 or sum(seeded[i] for i in ids) <= room
+    assert (result.trimmed, result.bytes_freed, result.resume_after) == (5, 175, max(seeded))
+
+
 async def _linked_answers(clients, prefix: str, count: int) -> list[int]:
     ids = []
     for n in range(count):
@@ -547,6 +586,34 @@ async def test_the_time_budget_stops_inside_a_slow_page_and_resumes_at_the_first
         assert (await db.get(IdempotentCall, ids[2])).response_body is not None   # committed up to the stop
     rest = await idempotency.trim_archived_answers(pause_s=0, after=result.resume_after)
     assert (rest.trimmed, rest.resume_after) == (1, ids[2])
+
+
+@pytest.mark.parametrize("spent_on_read", [1, 2])
+async def test_the_time_budget_stops_between_body_reads_and_resumes_at_the_first_row_undecided(
+        clients, platform_on, monkeypatch, spent_on_read):
+    seeded = await _sized_answers(clients, (20, 20, 20))
+    different = min(seeded)                        # its bytes differ from the archive's: decided once read
+    async with session_maker() as db:
+        (await db.get(IdempotentCall, different)).response_body = b"changed"
+        await db.commit()
+    monkeypatch.setattr(idempotency, "_TRIM_READ_BYTES", 1)
+    clock, reads = _Clock(), []
+
+    def on_read(ids):
+        reads.append(ids)
+        if len(reads) == spent_on_read:
+            clock.now += 11
+
+    stop = _watch_body_reads(on_read)
+    try:
+        result = await idempotency.trim_archived_answers(pause_s=0, max_seconds=10, clock=clock)
+    finally:
+        stop()
+    assert len(reads) == spent_on_read
+    assert (result.stopped, result.complete, result.trimmed) == ("budget", False, 0)
+    assert result.resume_after == different
+    rest = await idempotency.trim_archived_answers(pause_s=0, after=result.resume_after)
+    assert (rest.trimmed, rest.resume_after) == (2, max(seeded))
 
 
 async def test_a_renewed_pending_claim_neither_ends_the_trim_nor_is_passed_over(clients, platform_on):

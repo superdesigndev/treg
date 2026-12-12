@@ -379,8 +379,6 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/orgs/{org_id}/leave', ('POST',), 'leave_org'),
     ('/orgs/{org_id}', ('DELETE',), 'delete_org'),
     ('/orgs/{org_id}', ('PATCH',), 'rename_org'),
-    ('/orgs/{org_id}/public-token', ('POST',), 'create_public_token'),
-    ('/orgs/{org_id}/public-token', ('DELETE',), 'delete_public_token'),
     ('/orgs/{org_id}/agents', ('POST',), 'create_agent'),
     ('/orgs/{org_id}/agents', ('GET',), 'list_agents'),
     ('/orgs/{org_id}/agents/{user_id}/connection', ('GET',), 'agent_connection'),

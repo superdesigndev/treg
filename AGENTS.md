@@ -47,7 +47,7 @@ Everything else in this file is guidance; these are the contract, and they win o
    [proxy-model](docs/context/architecture/proxy-model.md), and a new case goes there and is named
    here.
    - To the request: the injected credential (on treg's shared key, one of treg's accounts for the
-     provider, fixed for anything that account created; with companions such as Meta's
+     provider, among those serving the endpoint and fixed for anything that account created; with companions such as Meta's
      `appsecret_proof` or a credential path segment); the transport headers listed in
      `src/treg/infra/upstream/relay.py`; on treg's shared key only, the re-scoped
      `Idempotency-Key`, treg's own `User-Agent` and the `client_header` and `partner_header` values
@@ -130,7 +130,8 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
   exceptions: only money writes `org.balance_micro`, the daily-spend counter (`spent_today_*`) and
   the auto-top-up fields; the call runtime may persist an OAuth token refresh into `secret`; audit
   writes `callrecord`, domains only read it (`application/evidence_retention.py` also updates it,
-  blanking the two evidence columns past retention).
+  blanking the two evidence columns past retention or on an erasure request, with the erased
+  call's archive pointers, params hash and the path part of its upstream URL).
 - **Named only-writers.** `domain/referrals.py` (the referral affiliate flag and its events),
   `application/showcase.py` (the `Showcase*` tables), `application/images.py` (the avatar keys),
   `application/lifecycle_email.py` (`LifecycleEmail` and the opt-out mark) and

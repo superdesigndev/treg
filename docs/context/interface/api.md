@@ -55,7 +55,6 @@ sources:
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/access.py
   - src/treg/domain/governance/budgets.py
-  - src/treg/domain/governance/publicdemo.py
   - src/treg/domain/governance/usage.py
   - src/treg/domain/identity/mcp_oauth.py
   - src/treg/domain/identity/session.py
@@ -101,14 +100,10 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
 - Each identity dependency commits its read-only transaction before the handler runs, so a use
   case can open its own session without waiting behind the request's pool slot. This relies on
   every session maker setting `expire_on_commit=False`.
-- The landing sandbox is removed, but its visitor users and tokens may remain in a deployment. They
-  are refused centrally in `domain/identity/access.py` (`_refuse_sandbox_visitor`, 403) until those
-  rows are deleted; never re-add per-route exceptions.
-- **Public demo tokens** (`POST /orgs/{id}/public-token`, owner-only; re-POST rotates) are
-  viewer-role tokens on a can't-log-in identity. Lockdown is centralized in the auth deps: below
-  admin on a `public_demo` org, `require_member` allows only `/call/*` and GET/HEAD/OPTIONS, so
-  routes added later stay frozen, and `require_identity` refuses the token entirely. Its calls are
-  metered per client IP (`_enforce_public_demo_ip_cap`).
+- The landing sandbox and public demo tokens are removed, but their users and tokens
+  (`@sandbox.treg.local`, `@public-demo.treg.local`) may remain in a deployment. They are refused
+  centrally in `domain/identity/access.py` (`_refuse_sandbox_visitor`, 403) until those rows are
+  deleted; never re-add per-route exceptions.
 - An agent token is refused by `require_identity` (so it cannot mint an org it owns), but
   `GET /auth/me` returns its `org_id`/`org`/`role` so `/orgs/{id}/...` commands work for it.
 - Token audiences are not interchangeable: sessions carry `aud=session` and expiry, identity keys
@@ -208,8 +203,8 @@ one indexed row.
   autocommit connection (`infra.db.autocommit_connection`), after the ACL and deny session has
   closed: every call of a busy capped member waits on that one row, and inside a longer
   transaction the lock lasted until the process got back to the connection to send `COMMIT`.
-  Unmetered members open no connection for it. Because the slot has committed by then, a
-  public-demo IP check behind it that fails to run gives the slot back (`return_daily_slot`).
+  Unmetered members open no connection for it. Because the slot has committed by then, a spend-cap
+  or overflow refusal before upstream execution gives the slot back (`return_daily_slot`).
   `-1` skips it; a database error fails open (a courtesy limit, not a money gate), but a refusal
   the UPDATE already decided stands even when the count for its message cannot be read. `used_today` (the members list and `/usage/me`) reads the
   usage rollup and the rows after its cursor; `set_member_cap` copies the journal count
@@ -246,8 +241,7 @@ binding's grant readiness, whether treg meters that credential, and whether a me
 fallback is offered (`fallback: true`). Team deny rules remain evaluated at call time.
 
 `POST /catalog/endpoints/access` checks the default authorization for up to 50 IDs in
-`{"endpoint_ids": [...]}` for an authenticated team member (public-demo non-admins receive 403
-under the POST lockdown). It deduplicates IDs and returns
+`{"endpoint_ids": [...]}` for an authenticated team member. It deduplicates IDs and returns
 `{"results": {endpoint_id: {"tier": ..., "metered": ...}}}` plus `fallback: true` on unmetered
 direct own-key rows that can fall back to a metered platform call, and `own_key` on routed rows
 when a planned child can use the team's credential. Unknown, paused and ambiguous endpoints

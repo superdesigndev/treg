@@ -119,9 +119,11 @@ def people_text(full_name: Any, title: Any, company_domain: Any, location: Any, 
     stripe.com in Dublin, Ireland": who (the name, the title, both, or "people" when only the
     company is known), at the company, in the place, as a profile search reads a brief. The country
     follows the location unless the location already says it. A title listing several roles stays
-    as written. None when it names no person, role or company; a part not a string is left out."""
+    as written; a list of titles reads "CTO or CIO". None when it names no person, role or company; a part not a string is left out."""
     said = lambda v: v.strip() if isinstance(v, str) and v.strip() else None  # noqa: E731
-    name, role, domain = said(full_name), said(title), said(company_domain)
+    roles = [title] if isinstance(title, str) else title if isinstance(title, list) else []
+    role = " or ".join(r for r in map(said, roles) if r)
+    name, domain = said(full_name), said(company_domain)
     if not (name or role or domain):
         return None
     text = ", ".join(w for w in (name, role) if w) or "people"
@@ -438,7 +440,7 @@ _TABLES: dict[str, dict[str, str]] = {}
 
 def _table(name: str) -> dict[str, str]:
     """An ISO 3166 table keyed by lowercase alpha-2 code, generated from pycountry: `countries.json`
-    (common names), `country_numeric.json` (the numeric code)."""
+    (common names), `country_numeric.json` (the numeric code), `country_alpha3.json`."""
     if name not in _TABLES:
         from pathlib import Path
         _TABLES[name] = json.loads((Path(__file__).resolve().parents[3] / "catalog" / name).read_text())
@@ -514,7 +516,8 @@ def country_alpha2(v: Any) -> str | None:
     names = _table("countries.json")
     if not _COUNTRY_NAMES:
         _COUNTRY_NAMES.update({_fold(name): code for code, name in names.items()})
-    code = _COUNTRY_ALIASES.get(key) or (key if key in names else _COUNTRY_NAMES.get(key))
+    code = _COUNTRY_ALIASES.get(key) or (key if key in names else _COUNTRY_NAMES.get(key)) or next(
+        (alpha2 for alpha2, alpha3 in _table("country_alpha3.json").items() if alpha3.lower() == key), None)
     return code.upper() if code else None
 
 
@@ -526,7 +529,15 @@ def country_names() -> frozenset[str]:
 def country_code(v: Any) -> Any:
     """`country_code('United Kingdom')` → 'gb': the ISO 3166 alpha-2 code, lowercase, for providers that
     take only a code. A value that names no ISO country passes through, so the provider still says why."""
-    return _country_code(v) or v
+    code = country_alpha2(v)
+    return code.lower() if code else v
+
+
+def country_alpha3(v: Any) -> Any:
+    """`country_alpha3('uk')` → 'GBR': the ISO 3166 alpha-3 code, for providers that take only that. A
+    value that names no ISO country passes through, so the provider still says why."""
+    code = country_alpha2(v)
+    return _table("country_alpha3.json")[code.lower()] if code else v
 
 
 def country_name(v: Any) -> str | None:
@@ -698,12 +709,13 @@ def current_role(history: Any) -> dict | None:
 _LEGAL_SUFFIX = re.compile(r"[\s,]+(?:inc|corp|corporation|co|company|ltd|limited|llc|plc|gmbh|ag|sa)\.?$", re.I)
 
 
-def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dict | None:
+def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None, *headlines: Any) -> dict | None:
     """`main_role(currentPosition, headline, 'companyName')` — of a person's current positions, the
     one whose company their headline names (`Microsoft` says `Microsoft Corporation`), else the
     first: a chief executive with a board seat lists both as current. With a flag, only the items
     it marks current count: `'is_current'` true, or an end date that reads `Present` (`'endDate'`,
-    as text or as `{text}`)."""
+    as text or as `{text}`). A name under either of two keys: `'companyName|company.name'`. Any
+    further headlines are tried in order, each when the ones before it name no position."""
     rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
     def now(r: dict) -> bool:
         mark = get_path(r, str(flag))
@@ -711,13 +723,12 @@ def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dic
         return mark is True or isinstance(mark, str) and mark.strip().lower() == "present"
     if flag is not None:
         rows = [r for r in rows if now(r)]
-    said = headline if isinstance(headline, str) else ""
-    def named(r: dict) -> bool:
-        name = get_path(r, str(name_key))
-        if not isinstance(name, str) or not name.strip():
-            return False
-        return _says(said, name.strip()) or _says(said, _LEGAL_SUFFIX.sub("", name.strip()) or name.strip())
-    return next((r for r in rows if named(r)), rows[0] if rows else None)
+    def named(r: dict, said: str) -> bool:
+        names = [get_path(r, k) for k in str(name_key).split("|")]
+        return any(_says(said, n) or _says(said, _LEGAL_SUFFIX.sub("", n) or n)
+                   for n in (v.strip() for v in names if isinstance(v, str)) if n)
+    said = [h for h in (headline, *headlines) if isinstance(h, str)]
+    return next((r for h in said for r in rows if named(r, h)), rows[0] if rows else None)
 
 
 def flagged(items: Any, *flags: Any) -> dict | None:
@@ -729,6 +740,13 @@ def flagged(items: Any, *flags: Any) -> dict | None:
         if hit is not None:
             return hit
     return None
+
+
+def where(items: Any, path: Any, value: Any) -> list:
+    """`where(experienceList, 'endDate', null)` — the objects whose value at `path` is `value`; `null`
+    keeps those that lack it."""
+    rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
+    return [r for r in rows if _same(get_path(r, str(path)), value)]
 
 
 def past_titles(history: Any) -> list | None:
@@ -1091,10 +1109,10 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
-              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2,
+              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
-              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "past_titles": past_titles}
+              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")
 _DIV = re.compile(r"^(.+?)\s*/\s*(\d+(?:\.\d+)?)$")
@@ -1117,6 +1135,10 @@ def _literal(tok: str):
         return _MISSING
 
 
+def _same(a: Any, b: Any) -> bool:
+    return a == b and isinstance(a, bool) is isinstance(b, bool)
+
+
 def evaluate(expr: str, doc: Any) -> Any:
     """Evaluate one adapter expression against `doc` (the provider body, or the contract input)."""
     e = expr.strip()
@@ -1127,7 +1149,7 @@ def evaluate(expr: str, doc: Any) -> Any:
         rv = _literal(right)
         if rv is _MISSING:
             rv = evaluate(right, doc)
-        same = lv == rv and (isinstance(lv, bool) is isinstance(rv, bool))
+        same = _same(lv, rv)
         return same if op == "==" else not same
     m = _DIV.match(e)
     if m and not _CALL.match(e):

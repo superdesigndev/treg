@@ -3,7 +3,6 @@ import asyncio
 from collections import Counter
 import hashlib
 from pathlib import Path
-import time
 
 import pytest
 from sqlalchemy import event, select
@@ -320,7 +319,7 @@ async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkey
     from treg import analytics, worker
     from treg.application import arena_insights
     from treg.infra import object_store
-    await db.reset_db()                                       # the worker reads a migrated database
+    await db.reset_db()
     steps = []
     @asynccontextmanager
     async def opened(settings):
@@ -415,21 +414,11 @@ async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monke
 async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_work(
         clients, r2, monkeypatch):
     monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', 1.2)
-    full, freed = asyncio.Semaphore(0), asyncio.Event()       # every write slot is taken
-    monkeypatch.setattr(archive, '_get_sem', lambda: full)
-    admitted_write = archive._admitted_write
-
-    def free_a_slot():
-        full.release()
-        freed.set()
-
-    def frees_a_slot_late(budget_s, *gates):
-        # After the wait's share (two thirds) of the recording's own budget, before its end.
-        loop = asyncio.get_running_loop()
-        loop.call_at(loop.time() + budget_s * 5 / 6, free_a_slot)
-        return admitted_write(budget_s, *gates)
-
-    monkeypatch.setattr(archive, '_admitted_write', frees_a_slot_late)
+    sem = archive._get_sem()
+    loop = asyncio.get_running_loop()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        await sem.acquire()
+        loop.call_later(1.0, sem.release)
     started = []
     real_ignored_matches, real_store_locked = archive._ignored_matches, archive._store_locked
     async def ignored_matches(*args, **kwargs):
@@ -446,7 +435,6 @@ async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_
                         if name == 'archive_body_stored' else None)
     response = await clients.get(URL)
     assert response.status_code == 200 and response.content == RAW
-    await freed.wait()
     await archive.drain()
     assert started == []
     assert await snapshots() == []
@@ -1128,28 +1116,18 @@ async def test_terminal_upload_budget_leaves_time_for_db(clients, r2, monkeypatc
 
 
 async def test_upload_wait_is_not_transfer_timeout(r2, monkeypatch):
-    budget_s = 0.01
-    monkeypatch.setattr(get_settings(), 'archive_r2_timeout_s', budget_s)
-    waiting = asyncio.Event()
-
-    class FullQueue(asyncio.Semaphore):                       # every upload slot is taken
-        async def acquire(self):
-            waiting.set()
-            return await super().acquire()
-
-    queue = FullQueue(0)
-    monkeypatch.setattr(archive_bodies, '_upload_sem', lambda: queue)
+    monkeypatch.setattr(get_settings(), 'archive_r2_timeout_s', 0.01)
+    sem = archive_bodies._upload_sem()
+    for _ in range(get_settings().archive_r2_upload_concurrency):
+        await sem.acquire()
     observation = archive_bodies.StorageReport()
     task = asyncio.create_task(archive_bodies.prepare(RAW, archive.content_hash(RAW), mode="both", observation=observation))
-    await waiting.wait()
-    began = time.monotonic()
-    await asyncio.sleep(3 * budget_s)
+    await asyncio.sleep(0.03)
     assert not task.done()
-    waited_s = time.monotonic() - began
-    queue.release()
-    assert (await task).storage == 'both', "a wait longer than the transfer budget is no timeout"
-    assert waited_s > budget_s
-    assert observation.props['archive_body_queue_wait_ms'] >= waited_s * 1000
+    for _ in range(get_settings().archive_r2_upload_concurrency):
+        sem.release()
+    assert (await task).storage == 'both'
+    assert observation.props['archive_body_queue_wait_ms'] >= 20
 
 async def test_terminal_reads_are_bounded_and_do_not_load_db_body(clients, r2, monkeypatch):
     from sqlalchemy import inspect

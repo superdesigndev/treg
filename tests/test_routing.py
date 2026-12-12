@@ -143,6 +143,12 @@ def test_expression_language():
     jobs = {"jobs": [{"n": "a", "now": True}, {"n": "b", "hit": True}]}
     assert P.evaluate("get(flagged(jobs, 'hit', 'now'), 'n')", jobs) == "b"
     assert P.evaluate("get(flagged(jobs, 'missing', 'now'), 'n')", jobs) == "a"
+    roles = {"roles": [{"n": "a", "end": "2020"}, {"n": "b"}, {"n": "c", "end": None}]}
+    assert [r["n"] for r in P.evaluate("where(roles, 'end', null)", roles)] == ["b", "c"]
+    assert P.evaluate("where(missing, 'end', null)", roles) == []
+    marks = {"rows": [{"f": 1}, {"f": True}, {"f": 0}, {"f": False}]}
+    assert P.evaluate("where(rows, 'f', true)", marks) == [{"f": True}]
+    assert P.evaluate("where(rows, 'f', 0)", marks) == [{"f": 0}]
     socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
     assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
     assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None
@@ -415,6 +421,7 @@ def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
     ({"company_domain": "stripe.com", "title": "Head of Tax", "country": "ie"}, "Head of Tax at stripe.com in Ireland"),
     ({"title": "CTO", "location": "Cambridge", "country": "us"}, "CTO in Cambridge, United States"),
     ({"company_domain": ["stripe.com"], "title": "CTO"}, "CTO"),
+    ({"company_domain": "stripe.com", "title": ["CTO", "CIO"]}, "CTO or CIO at stripe.com"),
 ])
 def test_the_people_search_stand_in_says_who_at_which_company_where(sent, text):
     """The stand-in `q` is a sentence a profile search reads: who, at the company, in the place."""
@@ -673,6 +680,8 @@ def test_rows_rank_holders_of_the_asked_role_now_ahead_of_past_holders():
     out = c.rank_rows({cfg["asked"]: "Developer Evangelists"}, [left, retired, other, now])
     assert [r["name"] for r in out] == ["A", "C", "B", "D"], "now, then unknown, then past, provider order within"
     assert out[0][cfg["flag"]] == "current" and out[2][cfg["flag"]] == "past" and cfg["flag"] not in out[1]
+    for titles in (["Developer Evangelist"], ["CTO", "Developer Evangelist"]):
+        assert c.rank_rows({cfg["asked"]: titles}, [left, retired, other, now]) == out, "any asked title counts"
     held_then_left = {"name": "E", cfg["now"]: "Developer Evangelist", cfg["ended"]: "2025-12"}
     assert c.rank_rows({cfg["asked"]: "developer evangelist"}, [held_then_left])[0][cfg["flag"]] == "past"
     rows = [left, now]
@@ -2388,6 +2397,16 @@ def test_a_title_search_drops_a_child_that_cannot_send_the_title():
     assert unscoped(cat.adapters["leadsforge.people.search"], contract, domain_only) == ()
 
 
+@pytest.mark.parametrize("occupation, headline, company", [
+    ("Director at AWS", "Director at Amazon Web Services", "Amazon Web Services"),
+    ("Member at Beta", "Director at Amazon Web Services", "Beta"),
+    ("Director at AWS", "Builder", "Acme"), (None, "Director at Beta", "Beta")])
+def test_main_role_tries_each_headline_in_order(occupation, headline, company):
+    doc = {"roles": [{"co": "Acme"}, {"co": "Beta"}, {"co": "Amazon Web Services"}],
+           "occupation": occupation, "headline": headline}
+    assert P.evaluate("get(main_role(roles, occupation, 'co', null, headline), 'co')", doc) == company
+
+
 @pytest.mark.parametrize("headline, company", [
     ("Chairman and CEO at Microsoft", "Microsoft Corporation"), ("Investor", "University of Chicago"),
     (None, "University of Chicago")])
@@ -2397,13 +2416,14 @@ def test_main_role_is_the_current_position_the_headline_names(headline, company)
              {"co": "Sun", "now": False}]
     doc = {"roles": roles, "headline": headline}
     assert P.evaluate("get(main_role(roles, headline, 'co', 'now'), 'co')", doc) == company
+    assert P.evaluate("get(main_role(roles, headline, 'missing|co', 'now'), 'co')", doc) == company
     dated = [{"co": "Arc", "end": {"text": "Present"}}, {"co": "Stripe", "end": "Present"}, {"co": "Sun", "end": "2009"}]
     assert P.evaluate("get(main_role(roles, headline, 'co', 'end'), 'co')", {"roles": dated, "headline": "Stripe CEO, ex Sun"}) == "Stripe"
 
 
 @pytest.mark.parametrize("written, code", [
     ("us", "US"), ("United Kingdom", "GB"), ("Turkey", "TR"), ("The Netherlands", "NL"), ("U.K.", "GB"),
-    ("Reunion", "RE"), ("Hong Kong S.A.R.", "HK"), ("Myanmar (Burma)", "MM"), ("Côte d’Ivoire", "CI"),
+    ("Reunion", "RE"), ("DEU", "DE"), ("Hong Kong S.A.R.", "HK"), ("Myanmar (Burma)", "MM"), ("Côte d’Ivoire", "CI"),
     ("California", None), ("EMEA", None), ("", None), (None, None), (["US"], None)])
 def test_country_alpha2_reads_a_providers_country_field(written, code):
     """A company answer's country comes out as one code however the provider spells it, and a
@@ -2417,6 +2437,13 @@ def test_country_code_turns_a_name_or_code_into_the_iso_code(country, sent):
     """A provider that takes only a two-letter code answers 400 to a country name; a value that names
     no country passes through so the provider still says why."""
     assert P.evaluate("country_code(country)", {"country": country}) == sent
+
+
+@pytest.mark.parametrize("country, sent", [
+    ("United Kingdom", "GBR"), ("de", "DEU"), ("uk", "GBR"), ("UNITED STATES", "USA"), ("Narnia", "Narnia"), (None, None),
+    ("Czechia", "CZE"), ("Turkey", "TUR"), ("USA", "USA")])
+def test_country_alpha3_turns_a_name_or_code_into_the_three_letter_code(country, sent):
+    assert P.evaluate("country_alpha3(country)", {"country": country}) == sent
 
 
 @pytest.mark.parametrize("status, error", [
@@ -3853,27 +3880,52 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
     """`people.search` declares `scoping: [company_domain]`. A title-only provider asked for
     `{company_domain, title}` answers with the same strangers for every company and bills them as
     a hit, so it leaves the plan instead of ranking last — and still serves a title-only search."""
-    for p in ("LUSHA", "COMPANYENRICH"):
+    for p in ("BLITZAPI", "COMPANYENRICH"):
         monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "lusha,companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "blitzapi,companyenrich")
     get_settings.cache_clear()
     cat = catalog_store.load()
     for eid in cat.by_id["treg.people.search"]["routed_children"]:
-        if eid not in ("lusha.people.search", "companyenrich.people.search"):
+        if eid not in ("blitzapi.people.search", "companyenrich.people.search"):
             monkeypatch.delitem(cat.adapters, eid, raising=False)
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "lusha": [(200, {"results": [{"name": "Some CEO"}], "pagination": {"total": 1}})],
+        "blitz-api": [(200, {"results": [{"full_name": "Some CEO"}]})],
         "companyenrich": [(200, {"items": []})]}, seen))
     r = await clients.post("/call/treg.people.search", json={"company_domain": "example.com", "title": "CEO"})
     assert [s[0] for s in seen] == ["companyenrich"], seen
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "miss", r.text
-    assert any(d["endpoint_id"] == "lusha.people.search" and "company_domain" in d["why"]
+    assert any(d["endpoint_id"] == "blitzapi.people.search" and "company_domain" in d["why"]
                for d in r.json()["_treg"]["dropped"]), r.json()["_treg"]
     seen.clear()
     r = await clients.post("/call/treg.people.search", json={"title": "CEO"})
-    assert [s[0] for s in seen] == ["lusha"] and r.json()["_treg"]["served_by"] == "lusha.people.search", r.text
+    assert [s[0] for s in seen] == ["blitz-api"] and r.json()["_treg"]["served_by"] == "blitzapi.people.search", r.text
     get_settings.cache_clear()
+
+
+async def test_people_search_takes_a_list_of_titles(clients: AsyncClient, platform_on, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LUSHA", "PLATFORM-LUSHA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "lusha")
+    monkeypatch.setenv("TREG_PARAM_CHECK", "refuse")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "lusha": [(200, {"results": [{"firstName": "Ann"}], "pagination": {"total": 1}})]}, seen))
+    r = await clients.post("/call/treg.people.search", json={"title": ["CEO", "CTO"], "country": "USA"})
+    assert r.status_code == 200, r.text
+    assert seen[0][3]["filters"]["contacts"]["include"] == {
+        "jobTitles": ["CEO", "CTO"], "locations": [{"country": "United States"}]}
+    get_settings.cache_clear()
+
+
+def test_a_provider_of_one_title_is_not_asked_for_several():
+    from treg.domain.catalog.routing.contracts import adapter_accepts
+    cat = catalog_store.load()
+    ad = cat.adapters["leadmagic.x.role-finder"]
+    ident = lambda title: canonical_identity(cat.contracts["people.search"], {"title": title, "company_domain": "acme.com"})[0]  # noqa: E731
+    assert adapter_accepts(ad, ident(["CEO", "CTO"])) is None
+    for one in ("CEO", ["CEO"]):
+        assert ad.to_upstream(ident(one), adapter_accepts(ad, ident(one)))[1]["job_title"] == "CEO"
 
 
 def _example(eid: str) -> dict:
@@ -5356,11 +5408,10 @@ async def test_a_main_host_tool_does_not_hide_the_team_s_own_key_on_a_second_hos
     assert tiers.get("crawl4ai.people.email.find") == "credential", (tiers, plan.dropped)
 
 
-async def test_a_demo_team_s_routed_keyless_refusal_is_treg_policy_not_capacity(
-        clients: AsyncClient, monkeypatch, call_error_lines):
+async def test_an_unenabled_routed_keyless_child_answers_503_capacity(
+        clients: AsyncClient, monkeypatch):
     import dataclasses
     from treg import oauth_providers
-    from treg.models import Org
     monkeypatch.setitem(oauth_providers.REGISTRY, "financialdatasets", dataclasses.replace(
         oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
     cat = catalog_store.load()
@@ -5372,50 +5423,9 @@ async def test_a_demo_team_s_routed_keyless_refusal_is_treg_policy_not_capacity(
     row = cat.by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(row, "platform_auth", "anonymous")
     monkeypatch.setitem(row, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    monkeypatch.setattr(get_settings(), "platform_providers", "financialdatasets")
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    async with session_maker() as db:
-        org = await db.get(Org, org_id)
-        org.public_demo = True
-        await db.commit()
-    r = await clients.post("/call/treg.stocks.quote.live", json={"symbol": "AAPL"})
-    assert r.status_code == 422 and "demo" in r.text, (r.status_code, r.json()["detail"]["dropped"])
-    line = call_error_lines()[-1]
-    assert line["kind"] == "admission_denied" and line["error_class"] == "treg_policy", line
-    # not enabled on this server: that is the reason given, so it is not demo policy
     monkeypatch.setattr(get_settings(), "platform_providers", "")
     r = await clients.post("/call/treg.stocks.quote.live", json={"symbol": "AAPL"})
     assert r.status_code == 503 and "has not enabled" in r.text, (r.status_code, r.text[:300])
-
-
-async def test_a_strict_drop_beside_a_demo_policy_drop_keeps_its_own_message(monkeypatch):
-    """Demo policy speaks for the refusal only when it took every candidate."""
-    plan = SimpleNamespace(candidates=[], variant=("symbol",), route_rule=None, health=None, dropped=[
-        {"endpoint_id": "a.keyless", "why": "a is a keyless public API, but the public demo team does not call it",
-         "policy": True},
-        {"endpoint_id": "b.paid", "why": "ignores country", "strict": True}])
-
-    ep = catalog_store.load().by_id["treg.stocks.quote.live"]
-    options = call_route.RouteOptions.from_headers(lambda key: None)
-    mixed = call_route._no_candidate_refusal(ep, plan, options)
-    assert mixed.log_kind is None and "Strict-Filters" in mixed.detail["message"], mixed.detail
-    plan.dropped = plan.dropped[:1]
-    alone = call_route._no_candidate_refusal(ep, plan, options)
-    assert alone.log_kind == "admission_denied" and alone.status_code == 422, alone.detail
-    # children that never take this identity were never open to the call: policy still speaks alone
-    only_policy = plan.dropped
-    plan.dropped = only_policy + [{"endpoint_id": "c.other", "why": "needs {domain}"}]
-    with_needs = call_route._no_candidate_refusal(ep, plan, options)
-    assert with_needs.log_kind == "admission_denied", with_needs.detail
-    # a child that takes the identity but caps a filter was open to the call: not demo policy alone
-    plan.dropped = only_policy + [{"endpoint_id": "e.other", "why": "needs limit <= 100"}]
-    capped = call_route._no_candidate_refusal(ep, plan, options)
-    assert capped.log_kind is None, capped.detail
-    plan.dropped = only_policy
-    # the caller's own exclude may have taken a provider open to the team: not demo policy alone
-    excluded = call_route._no_candidate_refusal(
-        ep, plan, call_route.RouteOptions.from_headers(lambda key: "b" if key.lower() == "x-treg-route-exclude" else None))
-    assert excluded.log_kind is None, excluded.detail
 
 
 async def test_a_host_the_provider_does_not_approve_does_not_move_the_router_s_tool_check(clients: AsyncClient, monkeypatch):

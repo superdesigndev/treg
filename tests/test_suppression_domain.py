@@ -257,13 +257,33 @@ def test_deep_json_does_not_raise():
 @pytest.mark.parametrize("field", ["identifier", "publicIdentifier", "profile", "profile_url",
                                    "profileUrlOrUrn", "username", "handle", "urn", "slug", "linkedin-id"])
 def test_a_checked_request_reads_a_bare_slug_under_an_identity_name(field):
-    assert ("linkedin", "jane-doe") in request_identifiers([(field, "Jane-Doe")], "", b"", "")
+    assert ("linkedin", "jane-doe") in request_identifiers([(field, "Jane-Doe")], "", b"", "", linkedin_tool=True)
+
+
+@pytest.mark.parametrize("field", ["identifier", "publicIdentifier", "profile", "profile_url",
+                                   "profileUrlOrUrn", "username", "handle", "urn", "slug"])
+def test_a_generic_name_is_no_slug_on_a_tool_that_is_not_linkedin(field):
+    assert ("linkedin", "jane-doe") not in request_identifiers([(field, "Jane-Doe")], "", b"", "")
+    assert ("linkedin", "jane-doe") in request_identifiers([(field, "Jane-Doe")], "", b"", "",
+                                                         frozenset({sup.field_key(field)}))
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [(field, "https://www.linkedin.com/in/jane-doe")], "", b"", "")
 
 
 def test_a_bare_slug_is_read_by_its_full_json_key_path():
     body = b'{"profileIdentifier": {"value": "jane-doe"}, "companyDomain": {"value": "acme-co"}}'
-    got = request_identifiers([], "", body, "application/json")
+    got = request_identifiers([], "", body, "application/json", linkedin_tool=True)
     assert ("linkedin", "jane-doe") in got and ("linkedin", "acme-co") not in got
+    assert ("linkedin", "jane-doe") not in request_identifiers([], "", body, "application/json")
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [], "", body, "application/json", frozenset({"profileidentifier.value"}))
+
+
+def test_a_linkedin_tool_is_named_by_its_platform():
+    assert sup.linkedin_tool({"id": "treg.linkedin.user.profile", "platform": "linkedin"})
+    assert sup.linkedin_tool({"platform": "LinkedIn"})
+    assert not sup.linkedin_tool({"id": "acme.instagram.user", "platform": "instagram"})
+    assert not sup.linkedin_tool({"people_data": True})
 
 
 def test_a_bare_slug_is_read_from_the_adapters_own_field():
@@ -277,9 +297,13 @@ def test_a_bare_slug_is_read_from_the_adapters_own_field():
 def test_a_path_segment_is_a_slug_where_the_template_names_an_identity():
     tpl = "/employee_multi_source/collect/{identifier}"
     assert ("linkedin", "jane-doe") in request_identifiers(
+        [], "coresignal/employee_multi_source/collect/jane-doe", b"", "", frozenset(), tpl, linkedin_tool=True)
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [], "coresignal/employee_multi_source/collect/jane-doe", b"", "", frozenset({"identifier"}), tpl)
+    assert ("linkedin", "jane-doe") not in request_identifiers(
         [], "coresignal/employee_multi_source/collect/jane-doe", b"", "", frozenset(), tpl)
     assert ("linkedin", "jane-doe") not in request_identifiers(
-        [], "coresignal/other/collect/jane-doe", b"", "", frozenset(), tpl)
+        [], "coresignal/other/collect/jane-doe", b"", "", frozenset(), tpl, linkedin_tool=True)
     assert ("linkedin", "jane-doe") not in request_identifiers(
         [], "x/companies/jane-doe", b"", "", frozenset(), "/companies/{company_id}")
 
@@ -312,7 +336,8 @@ ESCAPED = '{"term":{"emails.address":"jane\\u002edoe@acme.com"}}'
 
 def test_a_json_query_value_is_walked_like_a_body():
     assert ("email", "jane.doe@acme.com") in request_identifiers([("query", ESCAPED)], "", b"", "")
-    got = request_identifiers([("q", '{"person": {"publicIdentifier": "jane-doe"}}')], "", b"", "")
+    got = request_identifiers([("q", '{"person": {"publicIdentifier": "jane-doe"}}')], "", b"", "",
+                              linkedin_tool=True)
     assert ("linkedin", "jane-doe") in got, "the key path inside the value names the field"
 
 
@@ -426,7 +451,7 @@ def test_plain_utf8_bodies_are_read():
     ("john-roe;@jane-doe", "username"),
 ])
 def test_more_linkedin_spellings_are_read(value, field):
-    assert ("linkedin", "jane-doe") in request_identifiers([(field, value)], "", b"", "")
+    assert ("linkedin", "jane-doe") in request_identifiers([(field, value)], "", b"", "", linkedin_tool=True)
 
 
 @pytest.mark.parametrize("value", ["/v1/in/jane-doe", "https://example.com/files/in/jane-doe", "a.in/jane-doe"])
@@ -438,12 +463,13 @@ def test_in_inside_another_path_is_not_a_profile(value):
                                    "in/jane-doe?trk=x", "john-roe jane-doe", "john-roe | jane-doe",
                                    "john-roe\tjane-doe", "john-roe|in/jane-doe"])
 def test_a_slug_field_reads_a_relative_path_a_query_and_any_list(value):
-    assert ("linkedin", "jane-doe") in request_identifiers([("username", value)], "", b"", "")
+    assert ("linkedin", "jane-doe") in request_identifiers([("username", value)], "", b"", "", linkedin_tool=True)
 
 
 @pytest.mark.parametrize("value", ["/v1/in/jane-doe", "v1/in/jane-doe", "a.in/jane-doe"])
 def test_in_inside_another_path_is_not_a_slug_either(value):
-    assert ("linkedin", "jane-doe") not in request_identifiers([("username", value)], "", b"", "")
+    assert ("linkedin", "jane-doe") not in request_identifiers([("username", value)], "", b"", "",
+                                                             linkedin_tool=True)
 
 
 def test_hostless_profile_paths_scan_fast():

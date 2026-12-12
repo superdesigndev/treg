@@ -34,6 +34,7 @@ from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import (
     _is_machine_email,
     _membership_by_token,
+    is_plain_address,
     _norm_email,
     _resolve_org,
     sso_team_allowed,
@@ -264,6 +265,8 @@ async def start_email_login(
 ) -> dict:
     """Issue and deliver an email OTP, committing its rate and one-time state atomically."""
     email = _norm_email(email)
+    if not is_plain_address(email):
+        raise EmailAuthError("invalid_email")
     if email.endswith("@" + demo_seed.DEMO_DOMAIN):
         raise EmailAuthError("demo_address")
     if _is_machine_email(email):

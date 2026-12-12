@@ -253,9 +253,9 @@ def _phones(text: str) -> set[str]:
     return out
 
 
-# Field names under which a bare value is a LinkedIn profile slug on a checked endpoint (compared
+# Field names under which a bare value is a LinkedIn profile slug on a checked LinkedIn tool (compared
 # lowercase with `-` and `_` removed, against every segment of the field's key path); a name holding
-# `linkedin` counts too.
+# `linkedin` counts on any tool.
 SLUG_WORDS = frozenset({"identifier", "publicidentifier", "profileidentifier", "profile", "profileurl",
                         "profileurlorurn", "username", "handle", "urn", "slug"})
 
@@ -265,9 +265,10 @@ def field_key(name: str) -> str:
     return name.lower().replace("-", "").replace("_", "")
 
 
-def _slug_field(path: tuple[str, ...], slug_fields: frozenset[str] | None) -> bool:
+def _slug_field(path: tuple[str, ...], slug_fields: frozenset[str] | None, words: bool) -> bool:
     """Whether a value at this key path is read as a bare LinkedIn slug. `slug_fields` is None off a
-    checked endpoint: only a name holding `linkedin` then counts. An object's key is never one."""
+    checked endpoint: only a name holding `linkedin` then counts. A name in `SLUG_WORDS` counts only
+    when `words` (a LinkedIn tool). An object's key is never one."""
     if path[-1:] == (KEY,):
         return False
     keys = [field_key(p) for p in path]
@@ -275,7 +276,7 @@ def _slug_field(path: tuple[str, ...], slug_fields: frozenset[str] | None) -> bo
         return True
     if slug_fields is None:
         return False
-    return any(k in SLUG_WORDS for k in keys) or ".".join(keys) in slug_fields
+    return (words and any(k in SLUG_WORDS for k in keys)) or ".".join(keys) in slug_fields
 
 
 def _after_each_plus(emails: list[str]) -> list[str]:
@@ -384,7 +385,8 @@ def _read(value: str, field: str, *, slug: bool | None, phones: bool) -> set[tup
     return out
 
 
-def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0) -> set[tuple[str, str]]:
+def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0, *,
+          words: bool = False) -> set[tuple[str, str]]:
     """Identifiers in (key path, value) pairs. A value that is itself JSON is walked like a body,
     its keys added to the path, up to `JSON_DEPTH` levels; other text has its JSON escapes undone.
     Distinct values are read together, joined by `APART`, which ends every identifier pattern, once
@@ -398,19 +400,20 @@ def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0) -> set[tup
             except (ValueError, RecursionError):
                 pass
             else:
-                out |= _scan(json_leaves(root, path, keys=naming_keys), slug_fields, depth + 1)
+                out |= _scan(json_leaves(root, path, keys=naming_keys), slug_fields, depth + 1, words=words)
                 continue
         by_path.setdefault(path, {})[value] = None
     texts: tuple[list[str], list[str]] = ([], [])
     for path, seen in by_path.items():
-        texts[_slug_field(path, slug_fields)].extend(seen)
+        texts[_slug_field(path, slug_fields, words)].extend(seen)
     for slug, joined in enumerate(texts):
         if joined:
             out |= identifiers(unescape(APART.join(joined)), slug=bool(slug))
     return out
 
 
-def _template_slugs(path: str, template: str, slug_fields: frozenset[str]) -> set[tuple[str, str]]:
+def _template_slugs(path: str, template: str, slug_fields: frozenset[str],
+                    words: bool) -> set[tuple[str, str]]:
     """Slugs in the path segments that the endpoint's path template names as an identity parameter
     (`/collect/{identifier}`). The template is matched against the tail of the request path."""
     tpl = [s for s in (template or "").split("/") if s]
@@ -420,7 +423,7 @@ def _template_slugs(path: str, template: str, slug_fields: frozenset[str]) -> se
     out: set[tuple[str, str]] = set()
     for want, got in zip(tpl, segs[-len(tpl):]):
         if want.startswith("{") and want.endswith("}"):
-            if _slug_field((want[1:-1],), slug_fields) and (n := normalize("linkedin", unquote(got))):
+            if _slug_field((want[1:-1],), slug_fields, words) and (n := normalize("linkedin", unquote(got))):
                 out.add(("linkedin", n))
         elif want != got:
             return set()
@@ -440,14 +443,16 @@ def raw_query_pairs(raw_query: str) -> list[tuple[str, str]]:
 
 def query_path_identifiers(query: list[tuple[str, str]], path: str, *,
                            slug_fields: frozenset[str] | None = None,
-                           template: str = "") -> set[tuple[str, str]]:
+                           template: str = "", linkedin_tool: bool = False) -> set[tuple[str, str]]:
     """Identifiers in each query value (its name is the field) and each unquoted path segment.
-    With `slug_fields` (a checked endpoint), a bare value is a slug under any name in `SLUG_WORDS` or
-    `slug_fields`, and in a path segment the endpoint's `template` names that way."""
+    With `slug_fields` (a checked endpoint), a bare value is a slug under a name in `slug_fields`, on
+    a `linkedin_tool` under any name in `SLUG_WORDS` too, and in a path segment the endpoint's
+    `template` names that way."""
     out = _scan([*(((name,), value) for name, value in query),
-                 *(((), unquote(segment)) for segment in (path or "").split("/") if segment)], slug_fields)
+                 *(((), unquote(segment)) for segment in (path or "").split("/") if segment)], slug_fields,
+                words=linkedin_tool)
     if slug_fields is not None:
-        out |= _template_slugs(path, template, slug_fields)
+        out |= _template_slugs(path, template, slug_fields, linkedin_tool)
     return out
 
 
@@ -474,7 +479,7 @@ def body_text(body: bytes) -> str | None:
 
 
 def _body_identifiers(body: bytes, content_type: str,
-                      slug_fields: frozenset[str] | None) -> set[tuple[str, str]]:
+                      slug_fields: frozenset[str] | None, words: bool) -> set[tuple[str, str]]:
     if not body:
         return set()
     text = body_text(body)
@@ -483,24 +488,27 @@ def _body_identifiers(body: bytes, content_type: str,
     kind = (content_type or "").split(";", 1)[0].strip().lower()
     if kind == "application/x-www-form-urlencoded":
         return _scan((((name,), value) for name, value in
-                      (*parse_qsl(text, keep_blank_values=True), *raw_query_pairs(text))), slug_fields)
+                      (*parse_qsl(text, keep_blank_values=True), *raw_query_pairs(text))), slug_fields,
+                     words=words)
     if kind.endswith("json") or text.lstrip()[:1] in ("{", "["):
         try:
             root = loads(text)
         except (ValueError, RecursionError):
             return identifiers(unescape(text))
-        return _scan(json_leaves(root, keys=naming_keys), slug_fields, 1)
+        return _scan(json_leaves(root, keys=naming_keys), slug_fields, 1, words=words)
     return identifiers(unescape(text))
 
 
 def request_identifiers(query: list[tuple[str, str]], path: str, body: bytes, content_type: str,
                         slug_fields: frozenset[str] = frozenset(),
-                        template: str = "") -> set[tuple[str, str]]:
+                        template: str = "", linkedin_tool: bool = False) -> set[tuple[str, str]]:
     """Every identifier a checked endpoint's request names: query, path and body. `slug_fields` are
-    the endpoint's own LinkedIn identity fields (from its routing adapter), as `field_key` keys;
-    `template` is its catalog path."""
-    return (query_path_identifiers(query, path, slug_fields=slug_fields, template=template)
-            | _body_identifiers(body, content_type, slug_fields))
+    the endpoint's own LinkedIn identity fields (from its routing adapter and its `linkedin: true`
+    parameters), as `field_key` keys; `template` is its catalog path; `linkedin_tool` (see
+    `linkedin_tool`) also reads every name in `SLUG_WORDS` as one."""
+    return (query_path_identifiers(query, path, slug_fields=slug_fields, template=template,
+                                   linkedin_tool=linkedin_tool)
+            | _body_identifiers(body, content_type, slug_fields, linkedin_tool))
 
 
 # A date or time is not a phone number: `2026-12-02`, `02/12/2026`, `14:30`.
@@ -517,3 +525,9 @@ def note_names_someone(note: str) -> bool:
 def applies(endpoint: dict) -> bool:
     """Whether a catalog endpoint is labelled `people_data`, and so is checked."""
     return bool(endpoint.get("people_data", False))
+
+
+def linkedin_tool(endpoint: dict) -> bool:
+    """Whether a catalog endpoint is a LinkedIn tool, by its `platform`: only there is a bare value
+    under a generic name (`SLUG_WORDS`: `username`, `handle`, ...) a LinkedIn slug."""
+    return str(endpoint.get("platform") or "").strip().lower() == "linkedin"

@@ -102,9 +102,13 @@ func (w *taskWaiter) follow(sub *api.Response, timeout float64) error {
 			fmt.Fprintf(stderr, "resume: %s\n", first.Resume)
 		}
 	}
-	if reserved := strings.TrimSpace(sub.Header.Get("X-Treg-Cost-Micro")); reserved != "" {
-		if micro, err := strconv.ParseInt(reserved, 10, 64); err == nil {
-			fmt.Fprintf(stderr, "async task reservation: %s\n", output.USD(micro))
+	if cost := strings.TrimSpace(sub.Header.Get("X-Treg-Cost-Micro")); cost != "" {
+		if micro, err := strconv.ParseInt(cost, 10, 64); err == nil {
+			label := "charged"
+			if output.IsHold(sub.Header) {
+				label = "reservation"
+			}
+			fmt.Fprintf(stderr, "async task %s: %s\n", label, output.USD(micro))
 		}
 	}
 	if first.State != "pending" {

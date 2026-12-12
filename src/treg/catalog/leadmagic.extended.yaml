@@ -93,7 +93,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        profile_url: {type: string, required: true, note: "full profile URL or just the username", example: "https://www.linkedin.com/in/example"}
+        profile_url: {type: string, linkedin: true, required: true, note: "full profile URL or just the username", example: "https://www.linkedin.com/in/example"}
     test_request:
       bodyType: json
       body: {profile_url: "https://www.linkedin.com/in/example"}
@@ -226,7 +226,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        profile_url: {type: string, required: true, example: "https://www.linkedin.com/in/example"}
+        profile_url: {type: string, linkedin: true, required: true, example: "https://www.linkedin.com/in/example"}
         company_domain: {type: string, required: false, note: "the previously known employer", example: "leadmagic.io"}
         company_name: {type: string, required: false}
       note: "profile_url is required; at least one of company_domain | company_name is also required"
@@ -284,6 +284,7 @@ endpoints:
     docs_url: https://leadmagic.io/docs/api-reference/competitors-search
 
   - id: leadmagic.x.company-funding
+    people_data: true
     domain: other
     tier: extended
     platform: companies

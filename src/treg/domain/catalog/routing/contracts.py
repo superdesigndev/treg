@@ -14,7 +14,7 @@ from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 
 from ... import plugins
 from .. import outcome
-from ..params import takes_list, wire
+from ..params import list_only, wire
 from ..schema.v2 import is_v2
 from . import paths as P
 from . import row_filters
@@ -203,10 +203,11 @@ class Contract:
         ('Former Developer Evangelist'), so it stays unmarked. The provider's order stands within
         each group, and a row is never dropped: the caller paid for it."""
         cfg = self.row_rank
-        asked = _title_words((identity or {}).get(cfg["asked"])) if cfg else set()
+        titles = (identity or {}).get(cfg["asked"]) if cfg else None
+        asked = [w for t in (titles if isinstance(titles, list) else [titles]) if (w := _title_words(t))]
         if not asked:
             return rows
-        holds = lambda v: isinstance(v, str) and asked <= _title_words(v)  # noqa: E731
+        holds = lambda v: isinstance(v, str) and any(a <= _title_words(v) for a in asked)  # noqa: E731
         ranked = []
         for r in rows:
             if not isinstance(r, dict) or not any(r.get(cfg[k]) for k in ("since", "past", "ended")):
@@ -242,6 +243,7 @@ class Adapter:
     cost_units: str = ""                      # optional upper-bound chargeable units for a routed request
     filter_max: dict[str, int] = field(default_factory=dict)  # `max:` a filter this provider caps (`limit: 8`); a request above it skips the provider
     work_email: bool = False                  # the provider refuses a personal `email` (gmail.com); one counts as not given
+    single: tuple[str, ...] = ()              # identity keys the provider takes one value of; a list of several counts as not given
     additional_capabilities: tuple[str, ...] = ()  # opt-in reuse of the same request/output mapping
     route: bool = True                        # False: hit/miss evidence only, never a router candidate
     # Caller keys the provider takes only as a hint (a place folded into a semantic query, a domain
@@ -428,7 +430,7 @@ def retired_contract_keys(doc: dict) -> list[str]:
 ADAPTER_KEYS = frozenset({
     "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
     "additional_capabilities", "route", "const", "out", "miss", "verdict", "verdicts", "row", "paging",
-    "position", "soft", "work_email"})
+    "position", "soft", "work_email", "single"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
@@ -778,6 +780,14 @@ def _work_email(eid: str, a: dict) -> bool:
     return True
 
 
+def _single(eid: str, a: dict) -> tuple[str, ...]:
+    """`single: [title]`, each a key the adapter accepts."""
+    raw = a.get("single") or []
+    if not isinstance(raw, list) or any(not any(k in v for v in _variants(a.get("accepts"))) for k in raw):
+        raise ValueError(f"adapter {eid}: single lists keys the adapter accepts, got {raw!r}")
+    return tuple(raw)
+
+
 def parse_adapters(doc: dict) -> dict[str, Adapter]:
     out = {}
     for eid, a in (doc.get("adapters") or {}).items():
@@ -793,6 +803,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
             cost_units=str(a.get("cost_units") or ""),
             filter_max={str(k): int(v) for k, v in (a.get("max") or {}).items()},
             work_email=_work_email(eid, a),
+            single=_single(eid, a),
             additional_capabilities=tuple(a.get("additional_capabilities") or ()),
             route=a.get("route", True) is not False,
             soft=_soft(eid, a.get("soft")),
@@ -993,6 +1004,8 @@ def adapter_accepts(adapter: Adapter, identity: dict[str, Any]) -> tuple[str, ..
     caller's own fields fit none does a contract stand-in (`q` built from them) get a turn."""
     if getattr(adapter, "work_email", False) and P.personal_email(identity.get("email")):
         identity = {**identity, "email": None}
+    if several := [k for k in getattr(adapter, "single", ()) if isinstance(identity.get(k), list) and len(identity[k]) != 1]:
+        identity = {**identity, **dict.fromkeys(several)}
 
     def first(ident):
         return next((v for v in adapter.accepts if all(ident.get(k) not in (None, "") for k in v)), None)
@@ -1033,7 +1046,7 @@ def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -
            "pathParams": tr.get("pathParams") or {}}
     for field_name, target in adapter.in_map.items():
         v = P.get_path(doc, target)
-        if isinstance(v, list) and len(v) == 1 and not takes_list(contract.identity_specs.get(field_name)):
+        if isinstance(v, list) and len(v) == 1 and not list_only(contract.identity_specs.get(field_name)):
             v = v[0]  # `domains: ["stripe.com"]` in the fixture is the scalar `company_domain`
         if v not in (None, ""):
             ident[field_name] = v

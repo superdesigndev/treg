@@ -8,9 +8,8 @@ from ... import oauth_providers
 from ...infra.db import autocommit_connection, session_maker
 from ...domain.connections import end_users as end_user_rules
 from ...domain.governance import access as access_policy
-from ...domain.governance import publicdemo as publicdemo_policy
 from ...domain.governance import usage as usage_policy
-from ...domain.identity.access import Caller, _role_at_least
+from ...domain.identity.access import Caller
 from ...models import Tool
 from ...timeutil import seconds_to_midnight, utcnow_naive
 from .types import AuthorizationFailed
@@ -19,12 +18,12 @@ log = logging.getLogger("treg.call")
 
 
 async def authorize_call(
-    *, caller: Caller, tool: Tool, upstream_url: str, method: str, client_ip: str,
+    *, caller: Caller, tool: Tool, upstream_url: str, method: str,
     headers: tuple[tuple[bytes, bytes], ...] = (), query: tuple[tuple[str, str], ...] = (),
 ) -> date | None:
-    """Run the no-money gates in their frozen path, ACL, deny, member-cap, public-demo order. Returns
-    the UTC day the member's call slot was taken on, or None when no slot was taken. `headers`
-    and `query` are the request's own: a method override in them is matched by deny rules too."""
+    """Run the no-money gates in their frozen path, ACL, deny, member-cap order. Returns the UTC
+    day the member's call slot was taken on, or None when no slot was taken. `headers` and `query`
+    are the request's own: a method override in them is matched by deny rules too."""
     if access_policy.has_dot_segment(urlsplit(upstream_url).path):
         raise AuthorizationFailed(
             "invalid_target", status_code=400,
@@ -58,22 +57,6 @@ async def authorize_call(
                 "daily_cap_reached", status_code=429, detail=exc.detail) from exc
         except Exception as exc:  # noqa: BLE001 - a courtesy limit fails open (enforce_daily_cap)
             log.warning("daily-cap check failed for membership %s: %s", caller.membership.id, exc)
-    if caller.org.public_demo and not _role_at_least(caller.role, "admin"):
-        # A shared token must be metered by client IP, not by its one synthetic user.
-        try:
-            async with session_maker() as db:
-                try:
-                    await publicdemo_policy.enforce_public_demo_ip_cap(client_ip, db)
-                except publicdemo_policy.PublicDemoLimitError as exc:
-                    await db.commit()
-                    raise AuthorizationFailed(
-                        "public_demo_rate_limited", status_code=429, detail=exc.detail) from exc
-                await db.commit()
-        except AuthorizationFailed:
-            raise
-        except Exception:
-            await return_daily_slot(caller, slot_day)
-            raise
     return slot_day
 
 

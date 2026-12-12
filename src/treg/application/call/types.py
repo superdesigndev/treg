@@ -49,7 +49,6 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "admission_denied": ("caller", "treg_policy"),
     "daily_cap_reached": ("caller", "caller_balance_or_cap"),
     "org_endpoint_quota_exceeded": ("caller", "treg_policy"),
-    "public_demo_rate_limited": ("caller", "treg_policy"),
     "trial_allowance_unavailable": ("treg", "treg_capacity"),
     "trial_allowance_reached": ("caller", "caller_balance_or_cap"),
     "platform_cap_unavailable": ("treg", "treg_capacity"),
@@ -250,7 +249,6 @@ class OrgSnapshot:
     id: int | None
     slug: str
     demo: bool
-    public_demo: bool
     platform_overflow_disabled: bool
     budget_dims: list | None
     primary_dim: str
@@ -321,7 +319,6 @@ class CallerSnapshot:
                 id=org.id,
                 slug=org.slug,
                 demo=org.demo,
-                public_demo=org.public_demo,
                 platform_overflow_disabled=bool(getattr(org, "platform_overflow_disabled", False)),
                 budget_dims=list(org.budget_dims) if org.budget_dims is not None else None,
                 primary_dim=org.primary_dim,

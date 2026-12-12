@@ -78,7 +78,8 @@ reads it refilled returns it to rotation. A reading below the provider's `_DRAIN
 its own unit) is `low`: the account still serves, but calls go to the provider's other accounts
 while any is not low, so an account leaves the rotation before it runs dry. Size a mark to outlast
 the gap between two sweeps at the provider's busiest burn. With every account out, a call is
-refused or probes the primary as before.
+refused or probes the first account serving the endpoint (the primary, unless the row names
+its account; see [proxy model](../architecture/proxy-model.md)).
 
 Provider-specific facts (meter quirks, rate sources, exhaustion bodies) live on the provider's
 collector, its `_KNOWN` / `_RATE_LIMITS` entry, its signature row or its catalog file, not here.

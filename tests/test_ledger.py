@@ -878,11 +878,11 @@ def test_cli_balance_renders_credit_holds_and_ledger(monkeypatch, capsys):
 
 
 async def test_demo_orgs_get_no_promo_credit(c: AsyncClient):
-    """A published demo token must not be able to spend real money."""
+    """A demo team must not receive real signup promo credit."""
     org_id, _ = await _org(c)
     async with session_maker() as db:
         org = await db.get(Org, org_id)
-        org.public_demo = True
+        org.demo = True
         db.add(org)
         await db.commit()
         await ledger._add_balance(db, org_id, -org.balance_micro)  # zero it as a demo org would be

@@ -159,7 +159,7 @@ async def grant_signup_promo_on_proof(user_id: int) -> None:
         org = (await db.execute(
             select(Org).join(Membership, Membership.org_id == Org.id)
             .where(Membership.user_id == user_id, Membership.role == "owner",
-                   Org.demo.is_(False), Org.public_demo.is_(False), Org.suspended.is_(False))
+                   Org.demo.is_(False), Org.suspended.is_(False))
             .order_by(Org.created_at, Org.id).limit(1)
         )).scalar_one_or_none()
         if org is not None:
@@ -175,7 +175,7 @@ async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conve
     Unverified and legacy accounts get no automatic credit. Ads remain per-team and
     independent of eligibility. Demo teams never receive real funding or conversions.
     """
-    if org is None or org.id is None or org.demo or org.public_demo:
+    if org is None or org.id is None or org.demo:
         return
     org_id = org.id
     amount = get_settings().promo_grant_micro

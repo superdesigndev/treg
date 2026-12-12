@@ -58,6 +58,7 @@ endpoints:
   name: Resolve an Instagram hashtag name to its id
   kind: utility
 - id: instagram.x.comment-delete
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -83,6 +84,7 @@ endpoints:
   name: Delete a comment on your Instagram media
   kind: action
 - id: instagram.x.comment
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -109,6 +111,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: One Instagram comment — text, username, likes
 - id: instagram.x.comment-replies
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -136,6 +139,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Replies under an Instagram comment
 - id: instagram.x.comment-reply-create
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -163,6 +167,7 @@ endpoints:
   name: Reply to a comment as your Instagram account
   kind: action
 - id: instagram.x.comment-hide
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -325,6 +330,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Images and videos inside an Instagram carousel post
 - id: instagram.x.media-comment-create
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -381,6 +387,7 @@ endpoints:
   scope_gap: treg's OAuth app does not request this; needs instagram_shopping_tag_products
   name: Search your commerce catalog for products to tag
 - id: instagram.x.user-content-publishing-limit
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -408,6 +415,7 @@ endpoints:
   name: Your remaining Instagram daily posting quota
   kind: utility
 - id: instagram.x.user-live-media
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -434,6 +442,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Your Instagram live broadcasts now running
 - id: instagram.x.user-mentioned-comment
+  people_data: false
   added: '2026-07-28'
   authorization_method: facebook-page
   authorization_methods: [facebook-page]
@@ -461,6 +470,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: A comment that @-mentions your Instagram account
 - id: instagram.x.user-mentioned-media
+  people_data: false
   added: '2026-07-28'
   authorization_method: facebook-page
   authorization_methods: [facebook-page]
@@ -539,6 +549,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Hashtags your Instagram account searched recently
 - id: instagram.x.user-stories
+  people_data: false
   added: '2026-07-28'
   authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
@@ -565,6 +576,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Your Instagram stories from the last 24 hours
 - id: instagram.x.user-tags
+  people_data: false
   added: '2026-07-28'
   authorization_method: facebook-page
   authorization_methods: [facebook-page]
@@ -592,6 +604,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Posts where your Instagram account is tagged
 - id: instagram.x.user-business-discovery
+  people_data: true
   added: '2026-07-28'
   authorization_method: facebook-page
   authorization_methods: [facebook-page]

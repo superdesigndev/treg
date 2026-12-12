@@ -118,6 +118,16 @@ def test_the_endpoints_own_identity_field_names_a_profile():
     assert _found({"vendor_field": "jane-doe"}, "linkedin", slug_fields=frozenset({"vendorfield"})) == {"jane-doe"}
 
 
+@pytest.mark.parametrize("key", ["username", "handle", "publicIdentifier", "vanity"])
+def test_a_generic_name_is_a_handle_only_in_a_linkedin_tools_answer(key):
+    answer = {"data": {key: "jane-doe"}}
+    assert _found(answer, "linkedin") == set()
+    assert _found(answer, "linkedin", linkedin_tool=True) == {"jane-doe"}
+    text = json.dumps({"data": [{key: "jane-doe", "email": "jane@example.com"}]})
+    assert ("linkedin", "jane-doe") not in answers.sure_identifiers(text)
+    assert ("linkedin", "jane-doe") in answers.sure_identifiers(text, linkedin_tool=True)
+
+
 def test_an_email_is_read_anywhere():
     assert _found({"a": [{"b": "write to <Jane.Example@example.com>"}]}, "email") == {"jane.example@example.com"}
     assert _found({"script": "jane\\u0040example.com"}, "email") == {"jane@example.com"}

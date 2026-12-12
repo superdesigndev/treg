@@ -244,17 +244,6 @@ async def test_concurrent_review_retries_share_one_receipt(clients):
     assert len(await rows()) == 1
 
 
-async def test_public_demo_cannot_submit_reviews(clients):
-    from test_public_demo import _mint_public, _org_with_stripe_tool
-
-    org_id = await _org_with_stripe_tool(clients)
-    token = await _mint_public(clients, org_id)
-    response = await clients.post('/reviews', headers={'X-Treg-Token': token},
-                                  json={'call_id': 'id', 'usefulness': 'useful'})
-    assert response.status_code == 403
-    assert await rows() == []
-
-
 async def marks_for(call_id='review-call'):
     from treg.models import CallMark
     async with session_maker() as db:

@@ -211,6 +211,7 @@ async def test_call_emits_one_tool_called_event(env, posthog_events):
     assert p["own_tool"] is True and p["tool_name"] == "alpha"
     assert p["provider"] == "upstream"  # own tool → vendor falls back to the upstream host
     assert p["$groups"] == {"team": "team"}
+    assert p["$set"] == {"email": "m@x.dev"}
     assert p["outcome"] == "ok" and p["refused_by"] is None
     assert p["call_ref"] == r.headers["X-Treg-Call-Id"]
     assert p["cached"] is False and p["smoothed"] is None and p["hit"] is None
@@ -226,6 +227,18 @@ async def test_no_key_no_tool_called_events(env):
     analytics._queue.clear()  # default settings: no key
     assert (await env.c.get("/call/alpha/ok", headers=_h(env.member, "codex"))).status_code == 200
     assert analytics._queue == []
+
+
+async def test_machine_identity_tool_called_keeps_group_without_person_email(env, posthog_events):
+    made = await env.c.post(f"/orgs/{env.org_id}/agents", headers=_h(env.owner), json={"name": "ph-bot"})
+    assert made.status_code == 200, made.text
+    r = await env.c.get("/call/alpha/ok", headers=_h(made.json()["token"], "codex"))
+    assert r.status_code == 200
+    (e,) = await posthog_events()
+    assert e["distinct_id"].endswith("@agents.treg.local")
+    assert e["properties"]["$groups"] == {"team": "team"}
+    assert e["properties"]["$process_person_profile"] is True
+    assert "$set" not in e["properties"]
 
 
 # ---- the check-in handshake ---------------------------------------------------------------------

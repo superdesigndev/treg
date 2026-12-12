@@ -226,7 +226,7 @@ endpoints:
     summary: "Retrieve raw platform data for a creator profile using their social media handle."
     input:
       body:
-        handle: {type: string, required: true, note: "username, profile URL, or for YouTube an @handle (channel ids get lower-cased and fail)", example: "nasa"}
+        handle: {type: string, required: true, linkedin: true, note: "username, profile URL, or for YouTube an @handle (channel ids get lower-cased and fail)", example: "nasa"}
         platform: {type: string, required: true, note: "instagram | youtube | tiktok | onlyfans | twitter | snapchat | discord | pinterest | facebook | linkedin | twitch", example: "instagram"}
       note: "returns {result: {<platform>: {...}}} — unprocessed platform-native fields (username, full_name, follower/following/media counts, bio, recent posts) with no influencers.club scoring. The 0.03 tier: use it to confirm a handle exists before spending 0.2-1 on the scored tiers"
     test_request:
@@ -261,7 +261,7 @@ endpoints:
     summary: "Enrich by handle profile"
     input:
       body:
-        handle: {type: string, required: true, note: "username, profile URL, or a YouTube @handle", example: "nasa"}
+        handle: {type: string, required: true, linkedin: true, note: "username, profile URL, or a YouTube @handle", example: "nasa"}
         platform: {type: string, required: true, note: "instagram | youtube | tiktok | onlyfans | twitter | snapchat | discord | pinterest | facebook | linkedin | twitch", example: "instagram"}
         email_required: {type: string, required: false, note: "must_have rejects the match when no validated email is found — and charges nothing; preferred (default) returns the profile regardless", example: "preferred"}
       note: "returns {result: {<platform>: {userid, full_name, followers, engagement_percent, bio, emails, location, language, category, uses_link_in_bio, …}}}. The identity + contact tier (0.2); pair with email_required=must_have for a pay-only-for-reachable-creators outreach list"
@@ -333,7 +333,7 @@ endpoints:
     summary: "Enrich by handle full"
     input:
       body:
-        handle: {type: string, required: true, note: "username, profile URL, or a YouTube @handle", example: "nasa"}
+        handle: {type: string, required: true, linkedin: true, note: "username, profile URL, or a YouTube @handle", example: "nasa"}
         platform: {type: string, required: true, note: "instagram | youtube | tiktok | onlyfans | twitter | snapchat | discord | pinterest | facebook | linkedin | twitch", example: "instagram"}
         email_required: {type: string, required: false, note: "must_have rejects (free) when no validated email exists; preferred is the default", example: "preferred"}
         include_lookalikes: {type: boolean, required: false, note: "append lookalike creators", example: false}

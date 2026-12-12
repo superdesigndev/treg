@@ -329,7 +329,7 @@ endpoints:
       body:
         size: 2
         companiesFilters: {includeDomains: ["stripe.com"]}
-        peopleFilters: {seniorities: ["C-Level"]}
+        peopleFilters: {jobTitleKeywords: {anyOf: ["Chief"]}}
     price: {value: '0.2', currency: credit, unit: record, note: "0.2 credit per person returned, not per person asked for in size; an empty search costs nothing. Each page and each repeat is billed again"}
     provenance: {source: observed, checked: '2026-11-25', confidence: verified}
     reserve: {rows: {param: body.size, max: 10000, platform_max: 100}}

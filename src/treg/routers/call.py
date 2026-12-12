@@ -55,7 +55,6 @@ from ..config import get_settings
 from ..ids import new_id
 from ..domain.catalog import store as catalog_store
 from ..domain.governance import access as access_policy
-from ..domain.governance import publicdemo as publicdemo_policy
 from ..domain.governance import usage as usage_policy
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import Caller, require_member
@@ -169,15 +168,6 @@ def _require_tool_use_http(caller: Caller, tool: Tool) -> None:
         access_policy._require_tool_use(caller, tool)
     except access_policy.AccessPolicyError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
-
-
-async def _enforce_public_demo_ip_cap(request: Request, db: AsyncSession) -> None:
-    try:
-        await publicdemo_policy.enforce_public_demo_ip_cap(_client_ip(request), db)
-    except publicdemo_policy.PublicDemoLimitError as exc:
-        await db.commit()
-        raise HTTPException(status_code=429, detail=exc.detail) from exc
-    await db.commit()
 
 
 async def _enforce_daily_cap(caller: Caller, db: AsyncSession) -> None:

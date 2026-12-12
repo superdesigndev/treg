@@ -9,6 +9,7 @@ import json
 import re
 from datetime import timedelta
 
+import httpx
 import pytest
 from httpx import AsyncClient, ReadTimeout
 from sqlalchemy import event
@@ -869,6 +870,89 @@ async def test_apollo_platform_phone_validation_reserves_plan_ceiling_and_settle
             assert await db.get(Hold, call_id) is None
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("status", ["not_attempted", "skipped"])
+async def test_apollo_phone_without_a_job_is_a_terminal_miss(
+    clients: AsyncClient, monkeypatch, status: str,
+):
+    """Apollo answers `not_attempted` or `skipped` beside a `request_id_str`, but creates no phone
+    lookup, so there is nothing to poll: the
+    submission is the terminal answer, a miss, with no phone credits and no task to follow.
+    Before, `--await` polled the id into a 403 `async_resource_not_owned`."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APOLLO", "PLATFORM-APOLLO-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apollo")
+    get_settings.cache_clear()
+    relayed = []
+    try:
+        async def answered(*args, **kwargs):
+            relayed.append(args)
+            return _response(200, {
+                "person": {"id": "example-person-id"},
+                "phone_enrichment": {"status": status},
+                "request_id_str": "-1039995589705121900",
+            })
+
+        monkeypatch.setattr(call_service, "relay", answered)
+        sent = await clients.post(
+            "/call/apollo.people.phone.find?linkedin_url=https%3A%2F%2Fwww.linkedin.com%2Fin%2Fexample"
+            "&reveal_phone_number=true&poll_only=true")
+        assert sent.status_code == 200, sent.text
+        assert sent.headers["X-Treg-Cost-Micro"] == "0"
+        call_id = sent.headers["X-Treg-Call-Id"]
+        await audit.drain()
+        async with session_maker() as db:
+            assert await db.get(AsyncTaskRecord, call_id) is None
+            assert await db.get(Hold, call_id) is None
+            record = (await db.execute(select(CallRecord).where(
+                CallRecord.call_ref == call_id))).scalar_one()
+            assert record.hit is False and record.cost_charged_micro == 0
+
+        view = (await clients.post(f"/tasks/{call_id}", content=sent.content)).json()
+        assert view["state"] == "succeeded" and view["error"] is None, view
+        assert view["status"] == status and view["result"] is None
+        assert view["task_id"] is None and view["resume"] is None
+        assert view["response"]["body"] == sent.text
+        unpollable = await clients.get(f"/tasks/{call_id}")
+        assert unpollable.status_code == 409, unpollable.text
+        assert unpollable.json()["detail"]["error"] == "task_not_pollable"
+        assert len(relayed) == 1
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("status", ["not_attempted", "skipped"])
+def test_cli_await_returns_apollo_answer_without_a_job(status: str):
+    """`treg call --await` (the Python CLI) prints Apollo's own answer and exits 0, polling
+    nothing."""
+    from treg import cli
+
+    descriptor = catalog_store.load().by_id["apollo.people.phone.find"]["async"]
+    submission = httpx.Response(200, json={"phone_enrichment": {"status": status},
+                                           "request_id_str": "1039995589705121900"})
+
+    def never(*args, **kwargs):
+        raise AssertionError("polled a lookup Apollo never started")
+
+    outcome = cli.await_async_task(descriptor, submission, never, None, 30)
+    assert outcome == {"code": 0, "response": submission, "status": status}
+
+
+def test_apollo_phone_terminal_answer_records_hit_or_miss():
+    """The row's `expect` reads the submission (`phone_enrichment.status`); the terminal poll
+    answer is judged by the adapter instead, so a found number is a hit and none is a miss."""
+    found = json.loads((catalog_store.CATALOG_DIR / catalog_store.EXAMPLES_DIRNAME
+                        / "apollo.people.phone.result.json").read_text())
+    empty = json.loads(json.dumps(found))
+    empty["webhook_result"]["people"][0]["phone_numbers"] = []
+    nobody = json.loads(json.dumps(found))
+    nobody["webhook_result"]["people"] = []
+    ep = "apollo.people.phone.find"
+    assert catalog_store.load().adapters[ep].verified
+    assert task_app.terminal_judgement(ep, "success", 200, json.dumps(found).encode())[0] is True
+    assert task_app.terminal_judgement(ep, "success", 200, json.dumps(empty).encode())[0] is False
+    assert task_app.terminal_judgement(ep, "success", 200, json.dumps(nobody).encode())[0] is False
+    assert task_app.terminal_judgement(ep, "failure", 200, b"{}")[0] is False
 
 
 async def test_firecrawl_crawl_poll_settles_reported_credits_once(clients: AsyncClient, monkeypatch):

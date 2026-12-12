@@ -124,6 +124,8 @@ endpoints:
         format: {type: string, required: false, enum: [both, md, html], default: both, example: md}
         proxy: {type: string, required: false, enum: [none, isp, residential], default: none, note: "Costs more: isp 0.30 credits, residential 0.60 (plain page 0.15). Use only for a site that blocked a plain request, and try isp before residential."}
         country: {type: string, required: false, note: "Two-letter exit country for isp or residential, e.g. us, gb. A country without isp addresses is served through residential at 0.60."}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true fetches the page now and skips the provider's stored copy. Without it a page fetched recently can be answered from that copy (data.cache says which: archive, miss or bypass); a stored copy costs 0.15 credits, a page fetched now 0.25."}
+        engine: {type: string, required: false, enum: [auto, browser-light, browser], default: auto, note: "auto picks the cheapest engine that works. browser-light or browser forces a real browser for a page that needs JavaScript."}
         parse: {type: object, required: false, note: "true for all, or pick {links, media, metadata, tables}"}
         timeout: {type: number, required: false, min: 5, max: 120, example: 25, note: "Seconds, 5 to 120: answer within this time. Send a little less than your client's limit (25 for a 30 s client): the answer is the page, 403 blocked or 504 timeout, never a dropped call. Neither failure is charged."}
       note: "Most pages answer in 1-2 s; a page that needs a real browser takes 10-30 s. Without timeout a hard page can take up to 90 s; with it the answer comes within that time. A PDF URL returns the PDF's text as Markdown. Images and other binary files answer 422 binary-body within about a second, free. Blocked (403), unreachable (502) and fleet-busy (503) answers are free; retry a 503 after a few seconds."
@@ -136,10 +138,10 @@ endpoints:
       unit: page
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-11-12'
+      checked: '2026-12-11'
       confidence: verified
       display: {unit: success, variable: true}
-      note: "treg's account price: 0.25 credits per page at the archived, plain, PDF and browser efforts, 3.70 at the hard effort; proxy prices (isp, residential) as before. Blocked and failed pages are free. The quoted $0.00025 is the floor. The hold is one page at 0.25; the x-c4-cost header settles the actual charge, a hard page included."
+      note: "treg's account price: 0.15 credits for a page answered from the provider's stored copy (data.cache archive), 0.25 per page at the plain, PDF and browser efforts, 3.70 at the hard effort; proxy prices (isp, residential) as before. Blocked and failed pages are free. The quoted $0.00025 is a plain page fetched now. The hold is one page at 0.25; the x-c4-cost header settles the actual charge, a hard page included."
     verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt

@@ -24,6 +24,7 @@ sources:
   - tests/test_suppression_staff.py
   - tests/test_suppression_call.py
   - tests/test_suppression_rehearse.py
+  - tests/test_suppression_catalog_coverage.py
 related:
   - architecture/proxy-model.md
   - architecture/catalog-schema.md
@@ -165,13 +166,17 @@ most once a minute, for an operator's alert.
 ## Which calls are checked
 
 - A catalog row with `people_data: true` (the label, [catalog-schema](catalog-schema.md)), on every
-  key, treg's or the team's own.
+  key, treg's or the team's own. The validator fails a row whose example answer shows a person but
+  is not labelled, and a bare LinkedIn slug parameter the check would not read;
+  `tests/test_suppression_catalog_coverage.py` puts a made-up listed person in each identity input
+  of every labelled row and in its example answer, and fails when the request check or the answer
+  prefilter misses them.
 - An own tool or a full-URL call is matched to the vendor's catalog row by host and path; that
   row's label decides. Removal and data-subject-request rows are labelled `false`, so they are
-  never blocked. A path that matches no row on a people vendor host is checked. An unknown host is
-  not checked. Legacy base URLs of a vendor count as that vendor.
+  never blocked. A path that matches no row on a people vendor host is checked (host only): its
+  query and path always, its body when treg can read it. An unknown host is not checked. Legacy base URLs of a vendor count as that vendor.
 - A routed call (`treg.<capability>`) is checked twice: its own request against the routed row's
-  label before any child is tried, then each child on its own row. Hub steps and the route-verify
+  label (true when its capability or any child it can route to is labelled) before any child is tried, then each child on its own row. Hub steps and the route-verify
   child are ordinary calls, so each is checked as itself. An idempotent replay of a catalog tool is
   checked again.
 - Other tools are never refused. A listed identifier in their query or path only sets
@@ -207,8 +212,8 @@ pattern that runs only on text that is not ASCII, after NFC, so a letter written
 letter. The answer check reads the same way. A
 bare value is read as a LinkedIn slug only on a checked row, and only under a LinkedIn identity
 field; there `@handle`, a profile path without its leading `/` (`in/jane-doe`), a slug followed by
-a query or fragment (`jane-doe?trk=x`), and a list split on `,`, `;`, `|` or whitespace are read too. The identity fields are: a name with `linkedin` in it, a
-name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,
+a query or fragment (`jane-doe?trk=x`), and a list split on `,`, `;`, `|` or whitespace are read too. The identity fields are: a name with `linkedin` in it, on a
+LinkedIn tool a name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,
 `profileUrlOrUrn`, `username`, `handle`, `urn`, `slug`; compared lowercase without `-` and `_`, on
 every segment of a JSON key path, so `profileIdentifier.value` counts), a field the endpoint's
 routing adapter fills from `linkedin_url` or `linkedin_handle`, a parameter the row declares
@@ -217,6 +222,16 @@ items adding no segment), or a path segment the
 row's path template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name
 counts. Like the adapter's, a declared field counts under its name wherever it appears in that row's
 request, and in its answer (`slug_fields`, which the answer rule and rehearse read too).
+
+**A LinkedIn tool** is a row whose `platform` is `linkedin` (`domain.suppression.linkedin_tool`).
+Every catalog row has a platform, the routed `treg.linkedin.*` rows included, so this needs no list
+of providers. Elsewhere a generic name means the tool's own platform (an Instagram `username`, an X
+`handle`), and a value there is never read as a LinkedIn slug, so it cannot refuse someone whose
+LinkedIn slug is the same word. A row on another platform that takes a LinkedIn profile under a
+generic name declares that parameter `linkedin: true` (an object's member by `properties`,
+such as `profileIdentifier.value`). A full LinkedIn URL is read in any field on every checked row.
+An own tool or full-URL call that matches no row is a LinkedIn tool when every people row on its host
+is one, or when its URL path holds `linkedin`.
 A phone is read with no library, from runs of digits and the separators people write between
 them. Digits of any script (Arabic-Indic `٤١٥`, fullwidth `４１５`) are read as ASCII digits first. An
 ISO date or timestamp (`2026-12-03`, `2026/12/03`, `2026-12-03T10:15:00.123+02:00`, a space in
@@ -246,7 +261,11 @@ target is resolved: when the target is a catalog id, `<provider>/<path>` or a fu
 knows the row then, and that read is the same bounded read, refused before the label is claimed. A
 compressed body is refused 415 `suppression_body_compressed`. So is a body that has no byte order mark
 and is not valid UTF-8, or holds a NUL byte (UTF-16 or UTF-32 sent without a mark): treg cannot
-read its identifiers, so it is never sent. A listed person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
+read its identifiers, so it is never sent. A host-only call (a path no catalog row matches) is the
+exception: a body over the limit, compressed or unreadable is sent on unscanned, since such a path
+is not a known people lookup and uploads to it are binary; its query and path are still checked.
+Only a body whose read stopped part way (no declared length, over the limit) is refused 413 there,
+because the rest can no longer be sent. A listed person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
 hold, token refresh, archive serve or provider call: nothing is charged, the provider is not
 called, and the member's daily call slot is given back. A hub run has already taken its price hold
 when a step is refused; the stop releases it, so nothing is charged there either.
@@ -268,7 +287,8 @@ not in it, or why the answer would have to be withheld whole. It reads structure
 vendor's field path. Only rehearse mode (below) uses it; no answer is changed.
 
 **What is read.** An email or a LinkedIn profile URL in any value. A bare LinkedIn name only as one
-word under an identity field, with no organisation key above it. A phone in any form when a key on
+word under an identity field, with no organisation key above it; as in the request check, a generic
+identity name (`SLUG_WORDS` and `vanity`) is one only in a LinkedIn tool's answer. A phone in any form when a key on
 its path names one (`phone`, `mobile`, `fax`, `tel`, ...), when a `type`, `kind` or `label` beside it
 does, when the tool's capability contains `.phone`, or when the answer is not JSON; elsewhere only a
 number written as a phone: after a phone word (`Tel:415...`), with a `+`, in groups, or in a sentence.
