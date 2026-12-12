@@ -124,7 +124,10 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
   membership's Default key (the same deterministic key the dashboard shows, so disable and rotation
   apply to CLI use). The email-code login uses the response's HttpOnly browser session for that
   exchange, never the bootstrap credential. `org use` writes the new team and token only after the
-  exchange succeeds; an Additional or Agent key cannot switch memberships. The token is what people
+  exchange succeeds. It moves only the CLI, so after a successful switch it lists this account's MCP
+  OAuth grants, and the treg MCP entries `mcp install` wrote into this machine's agent configs with a
+  team key, that are still on another team, with `mcp use-team` or `mcp install` to align them; this
+  check is best-effort and never fails the switch; an Additional or Agent key cannot switch memberships. The token is what people
   copy out of the CLI (curl, an MCP client, an agent env), so it must carry its team: unpinned, it
   fails there with `choose an org`. A typed key's signed team is authoritative; a conflicting
   `X-Treg-Org` does not override it. The MCP installer refuses a bootstrap credential before writing

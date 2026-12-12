@@ -2,14 +2,19 @@ package commands
 
 import (
 	"cmp"
+	"encoding/base64"
 	"encoding/json/v2"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/BurntSushi/toml"
 
 	"github.com/superdesigndev/treg/cli/internal/api"
 	"github.com/superdesigndev/treg/cli/internal/ojson"
@@ -144,9 +149,199 @@ func orgUseCmd(env *Env) *cobra.Command {
 			return err
 		}
 		outln("active org: " + slug)
+		env.noteMCPTeamSplit(slug)
 		return nil
 	}
 	return cmd
+}
+
+// tokenTeamClaim is the team slug a signed team key names, or "" when it names none by slug.
+func tokenTeamClaim(token string) string {
+	payload, _, _ := strings.Cut(token, ".")
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(payload, "="))
+	if err != nil {
+		return ""
+	}
+	var claims map[string]any
+	if json.Unmarshal(raw, &claims) != nil {
+		return ""
+	}
+	org, _ := claims["org"].(string)
+	return org
+}
+
+func envDirOr(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
+}
+
+// mcpHeaderTeams lists (agent, server name, team slug) for each treg MCP entry `treg mcp install`
+// wrote on this machine that carries a team key in its Authorization header. The server name is
+// the one `treg mcp install --name` rewrites. URL-only (OAuth) entries are left to the grants.
+//
+// An entry is treg's when its name starts with `treg`, or when its URL path is `/mcp/`, the path
+// `mcp install` writes: `--name` accepts any server name.
+func mcpHeaderTeams() [][3]string {
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	files := []struct{ agent, path, root string }{
+		{"Claude Code", filepath.Join(h, ".claude.json"), "mcpServers"},
+		{"Cursor", filepath.Join(h, ".cursor", "mcp.json"), "mcpServers"},
+		{"Codex", filepath.Join(h, ".codex", "config.toml"), ""},
+		{"opencode", filepath.Join(envDirOr("XDG_CONFIG_HOME", filepath.Join(h, ".config")), "opencode", "opencode.json"), "mcp"},
+		{"GitHub Copilot", filepath.Join(envDirOr("COPILOT_HOME", filepath.Join(h, ".copilot")), "mcp-config.json"), "mcpServers"},
+	}
+	var found [][3]string
+	for _, f := range files {
+		raw, err := os.ReadFile(f.path)
+		if err != nil {
+			continue
+		}
+		var servers map[string]any
+		if f.root == "" {
+			var doc map[string]any
+			if toml.Unmarshal(raw, &doc) != nil {
+				continue
+			}
+			servers, _ = doc["mcp_servers"].(map[string]any)
+		} else {
+			v, err := ojson.Decode(raw)
+			doc, _ := v.(*ojson.Object)
+			if err != nil || doc == nil {
+				continue
+			}
+			servers = objectMap(doc.Value(f.root))
+		}
+		for name, entry := range servers {
+			e := objectMap(entry)
+			if e == nil {
+				continue
+			}
+			u, err := url.Parse(ojson.Text(e["url"]))
+			if !strings.HasPrefix(name, "treg") && (err != nil || strings.TrimRight(u.Path, "/") != "/mcp") {
+				continue
+			}
+			headers := objectMap(e["headers"])
+			if headers == nil {
+				headers = objectMap(e["http_headers"])
+			}
+			auth := ""
+			for k, v := range headers {
+				if strings.EqualFold(k, "authorization") {
+					auth, _ = v.(string)
+				}
+			}
+			if len(auth) < 7 || !strings.EqualFold(auth[:7], "bearer ") {
+				continue
+			}
+			if team := tokenTeamClaim(strings.TrimSpace(auth[7:])); team != "" {
+				found = append(found, [3]string{f.agent, name, team})
+			}
+		}
+	}
+	return found
+}
+
+func objectMap(v any) map[string]any {
+	switch o := v.(type) {
+	case *ojson.Object:
+		m := map[string]any{}
+		for _, k := range o.Keys() {
+			m[k] = o.Value(k)
+		}
+		return m
+	case map[string]any:
+		return o
+	}
+	return nil
+}
+
+// noteMCPTeamSplit says when an MCP connection still runs in another team after `treg org use`.
+// `org use` changes only this CLI's team and key. An MCP OAuth grant stays on the team it was
+// authorised with, and a header-installed MCP entry keeps the key it was written with, so MCP
+// balance, my_tools and call can keep using the previous team without saying so. Best-effort: the
+// switch has already happened, so nothing here may fail it.
+func (e *Env) noteMCPTeamSplit(slug string) {
+	var lines []string
+	if r, err := e.Client().Do(api.Request{Path: "/oauth/grants"}); err == nil && r.Status == 200 {
+		for _, item := range responseList(r) {
+			g, _ := item.(*ojson.Object)
+			if g == nil {
+				continue
+			}
+			team := ojson.Text(g.Value("team"))
+			if team != "" && team != slug {
+				grant := ojson.Text(g.Value("grant"))
+				client := ojson.Text(g.Value("client"))
+				if client == "" {
+					client = "client"
+				}
+				lines = append(lines, fmt.Sprintf("  MCP connection %s (%s) still uses team %s; move it: treg mcp use-team %s %s",
+					grant, client, quote(team), grant, slug))
+			}
+		}
+	}
+	agentSets, teamSets := map[string]map[string]bool{}, map[string]map[string]bool{}
+	var names []string
+	for _, entry := range mcpHeaderTeams() {
+		agent, name, team := entry[0], entry[1], entry[2]
+		if team == slug {
+			continue
+		}
+		if agentSets[name] == nil {
+			agentSets[name], teamSets[name] = map[string]bool{}, map[string]bool{}
+			names = append(names, name)
+		}
+		agentSets[name][agent] = true
+		teamSets[name][team] = true
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		var stale, teams []string
+		for a := range agentSets[name] {
+			stale = append(stale, a)
+		}
+		for t := range teamSets[name] {
+			teams = append(teams, quote(t))
+		}
+		slices.Sort(stale)
+		slices.Sort(teams)
+		// `mcp install` rewrites only the entry named by --name (default treg).
+		repair := "treg mcp install"
+		if name != "treg" {
+			repair += " --name " + shellWord(name)
+		}
+		lines = append(lines, fmt.Sprintf("  the treg MCP entry %s in %s still uses a key for team %s; rewrite it for %s: %s",
+			quote(name), strings.Join(stale, ", "), strings.Join(teams, ", "), quote(slug), repair))
+	}
+	if len(lines) > 0 {
+		outln("note: MCP does not follow `treg org use`; these MCP connections are not on " + slug + ":")
+		for _, l := range lines {
+			outln(l)
+		}
+	}
+}
+
+// shellWord quotes s the way Python's shlex.quote does, so a printed command can be pasted as is.
+func shellWord(s string) string {
+	if s == "" {
+		return "''"
+	}
+	safe := true
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_@%+=:,./-", r)) {
+			safe = false
+			break
+		}
+	}
+	if safe {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
 func orgMembersCmd(env *Env) *cobra.Command {

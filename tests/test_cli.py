@@ -1563,3 +1563,93 @@ def test_onboard_catalog_calls_a_served_keyless_route(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "free, no key needed" in out and "not yet" not in out
     assert any(s.startswith("GET /call/") for s in c.seen)
+
+
+def test_org_use_names_mcp_connections_left_on_another_team(monkeypatch, tmp_path, capsys):
+    """`org use` moves only the CLI. An MCP grant and a header-installed MCP entry stay on the team
+    they were set up with, so the switch must say which of them are now on another team."""
+    import base64
+
+    class Response:
+        def __init__(self, status_code, body):
+            self.status_code, self.body = status_code, body
+
+        def json(self):
+            return self.body
+
+    class Client:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def get(self, path, **kwargs):
+            if path == "/orgs":
+                return Response(200, [{"slug": "team-one"}, {"slug": "team-two"}])
+            if path == "/oauth/grants":
+                return Response(200, [
+                    {"grant": "grant-one", "client": "Agent", "team": "team-one"},
+                    {"grant": "grant-two", "client": "Agent", "team": "team-two"},
+                ])
+            return Response(200, {"org": "team-two", "token": "team-two-default",
+                                  "default_key_state": "active"})
+
+    def key(team):
+        payload = base64.urlsafe_b64encode(json.dumps({"aud": "identity", "org": team}).encode())
+        return payload.decode().rstrip("=") + ".sig"
+
+    home = tmp_path / "home"
+    (home / ".cursor").mkdir(parents=True)
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {"treg": {
+        "url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-one')}"}}}}))
+    (home / ".codex").mkdir()
+    (home / ".codex" / "config.toml").write_text(
+        '[mcp_servers.treg]\nurl = "http://x/mcp/"\n'
+        f'http_headers = {{ "Authorization" = "Bearer {key("team-two")}" }}\n')
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setattr(cli, "_client", lambda cfg, auth=True: Client())
+    cfg = {"base_url": "http://x", "token": "team-one-default",
+           "active_org": "team-one", "identity": True}
+    cli.cmd_org_use(type("A", (), {"slug": "team-two"})(), cfg)
+    out = capsys.readouterr().out
+    assert "active org: team-two" in out
+    assert "MCP connection grant-one (Agent) still uses team \"team-one\"" in out
+    assert "treg mcp use-team grant-one team-two" in out
+    assert "grant-two" not in out, "a grant already on the new team is not a split"
+    assert 'treg MCP entry "treg" in Cursor' in out and "Codex" not in out
+    assert "rewrite it for \"team-two\": treg mcp install\n" in out
+
+    # An entry installed under another name is rewritten only by `mcp install --name <name>`.
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
+        "treg": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-one')}"}},
+        "treg-work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-one')}"}}}}))
+    cli.cmd_org_use(type("A", (), {"slug": "team-two"})(), cfg)
+    out = capsys.readouterr().out
+    assert 'treg MCP entry "treg" in Cursor' in out
+    assert ('treg MCP entry "treg-work" in Cursor still uses a key for team "team-one"; '
+            'rewrite it for "team-two": treg mcp install --name treg-work') in out
+
+    # `--name` accepts any server name; an entry pointing at the treg MCP path is treg's whatever
+    # its name. Another server's entry is not, even with a team key in its header.
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
+        "work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-one')}"}},
+        "other": {"url": "http://x/sse", "headers": {"Authorization": f"Bearer {key('team-one')}"}}}}))
+    cli.cmd_org_use(type("A", (), {"slug": "team-two"})(), cfg)
+    out = capsys.readouterr().out
+    assert ('treg MCP entry "work" in Cursor still uses a key for team "team-one"; '
+            'rewrite it for "team-two": treg mcp install --name work') in out
+    assert '"other"' not in out
+
+    # Switched back, and with MCP aligned, nothing is said.
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
+        "treg": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}},
+        "treg-work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}},
+        "work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}}}}))
+
+    class Aligned(Client):
+        def get(self, path, **kwargs):
+            if path == "/oauth/grants":
+                return Response(200, [{"grant": "grant-two", "client": "Agent", "team": "team-two"}])
+            return super().get(path, **kwargs)
+
+    monkeypatch.setattr(cli, "_client", lambda cfg, auth=True: Aligned())
+    cli.cmd_org_use(type("A", (), {"slug": "team-two"})(), cfg)
+    assert capsys.readouterr().out == "active org: team-two\n"
