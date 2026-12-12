@@ -1,0 +1,23 @@
+{
+  "data": [
+    {
+      "title": "Treg Guide & News: The Tool Catalog for AI Agents",
+      "link": "https://tregguides.com/",
+      "snippet": "Independent guide and news for treg (treg.to): one token for 4,200+ agent tools across 141 providers, pay-per-call pricing with no markup, setup, referrals and security."
+    },
+    {
+      "title": "Tool catalog — 4,313 API endpoints your agent can call | treg",
+      "link": "https://treg.to/catalog",
+      "snippet": "Browse 4,313 endpoints across 119 platforms and 147 providers — SEO, social, enrichment, ads and scraping data. One key, priced per call, no provider signup."
+    },
+    {
+      "title": "Tool rankings: the APIs AI agents call most | treg.to",
+      "link": "https://treg.to/rankings",
+      "snippet": "Live rankings of the tools and APIs AI agents call through treg: most used, trending, top by category, most reliable and fastest."
+    }
+  ],
+  "cost_usd": 0.001,
+  "usage_count": 1,
+  "service": "Web Search",
+  "currency": "USD"
+}
