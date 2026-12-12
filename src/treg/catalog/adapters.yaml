@@ -1632,6 +1632,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: organization.name,
+          headcount_growth: organization.organization_headcount_twelve_month_growth,
           address: "coalesce(organization.raw_address, organization.street_address)",
           technologies: "strings(organization.technology_names)",
           keywords: "strings(organization.keywords)",
@@ -1741,6 +1742,7 @@ adapters:
     in:  {domain: queryParams.website}
     # The catalog example is a preview answer (name and URLs); the full record adds the rest.
     out: {name: name, website: URLs.website, linkedin_url: URLs.linkedin, description: description,
+          headcount_growth: yearlyHeadcountPercent,
           address: "get(flagged(officeLocations, 'headquarter'), 'address.line1')",
           technologies: "strings(techStackList, 'productName')",
           industry: "industryList[0]", employees: headcount, founded: "year(founded)",
@@ -1754,6 +1756,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: body.companyDomain.value}
     out: {name: "output.data[0].preferred_name",
+          headcount_growth: "get(output.data[0].historical_headcount.growth, '12m.percent')",
           technologies: "strings(output.data[0].technologies_used, 'name')",
           keywords: "strings(coalesce(output.data[0].alt_keywords, output.data[0].li_specialties))",
           domain: "coalesce(output.data[0].domains[0], host(output.data[0].websites[0]))",

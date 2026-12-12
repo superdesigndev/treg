@@ -520,6 +520,7 @@ contracts:
       description: {type: string}
       industry: {type: string, analytics: value}
       employees: {type: string, note: "headcount or a range, as the provider states it", analytics: value}
+      headcount_growth: {type: number, note: "change in headcount over the last 12 months as a fraction of the headcount a year earlier: 0.05 is 5% more people, -0.2 is 20% fewer"}
       founded: {type: integer, analytics: value}
       location: {type: string, analytics: value}
       address: {type: string, note: "headquarters street address as the provider writes it: a street line, or a full postal address where the provider gives one"}
