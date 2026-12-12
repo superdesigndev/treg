@@ -1140,14 +1140,14 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0007'
+    value: '0.002'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0007 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: Two sources serve this, each at a flat $0.002 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: observed
     source_url: https://api.getanyapi.com/v1/apis/google.ai_mode
-    checked: '2026-10-02'
+    checked: '2026-12-12'
     confidence: verified
   docs_url: https://getanyapi.com/api/google/ai-mode
   test_request:
