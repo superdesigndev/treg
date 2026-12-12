@@ -5701,3 +5701,56 @@ def test_employee_bounds_sent_as_digits_read_as_numbers():
                                         {"country": "DE", "employees_min": "51", "employees_max": "500"})
     _, body = cat.adapters["hunter.x.discover-companies"].to_upstream(ident, variant)
     assert body["headcount"] == ["51-200", "201-500"]
+
+
+_COMPANY_SEARCH_PROVIDERS = ("hunter,icypeas,blitzapi,companyenrich,crustdata,leadmagic,leadocean,aiark,fiber-ai,"
+                             "oceanio,lusha,dropleads,prospeo,tomba,quickenrich,wiza,thecompaniesapi,exa,parallel,"
+                             "theirstack,contactout,datalegion,enrichlayer,akta,aviato,pdl")
+
+
+async def _company_search_plan(monkeypatch, given: dict, headers: dict | None = None):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", _COMPANY_SEARCH_PROVIDERS)
+    for p in _COMPANY_SEARCH_PROVIDERS.split(","):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper().replace('-', '_')}", "TEST-KEY")
+    get_settings.cache_clear()
+
+    class _Org:
+        id = 1
+        platform_overflow_disabled = False
+
+    class _Caller:
+        org_id = 1
+        org = _Org()
+
+    ep = catalog_store.load().by_id["treg.companies.search"]
+    options = call_route.RouteOptions.from_headers(lambda key: (headers or {}).get(key.lower()))
+    return await call_route.build_plan(ep, given, _Caller(), options)
+
+
+def _sent_text(candidate, plan) -> str:
+    q, b = candidate.adapter.to_upstream(plan.identity, candidate.variant)
+    return json.dumps([q, b], ensure_ascii=False)
+
+
+@pytest.mark.parametrize("given, subject", [
+    ({"domain": "stripe.com", "country": "DE"}, "stripe.com"),
+    ({"q": "Fintech startups", "country": "DE"}, "Fintech startups"),
+    ({"name": "Stripe", "industry": "Software Development"}, "Stripe")])
+async def test_a_company_search_never_drops_its_subject_for_a_condition(clients, monkeypatch, given, subject):
+    """A description, name or domain is the search's subject: every provider the plan may call sends
+    it, and one that can send only the country or industry beside it is dropped, not asked about
+    Germany's companies instead."""
+    plan = await _company_search_plan(monkeypatch, given)
+    assert plan.candidates
+    for c in plan.candidates:
+        assert subject.lower() in _sent_text(c, plan).lower(), c.endpoint["id"]
+
+
+async def test_a_preferred_provider_that_cannot_send_the_subject_is_still_dropped(clients, monkeypatch):
+    plan = await _company_search_plan(monkeypatch, {"q": "Fintech startups", "country": "DE"},
+                                      {"x-treg-route-prefer": "icypeas,hunter"})
+    ids = [c.endpoint["id"] for c in plan.candidates]
+    assert "icypeas.companies.search" not in ids
+    assert any(d["endpoint_id"] == "icypeas.companies.search" for d in plan.dropped)
+    assert ids[0] == "hunter.x.discover-companies"
+    assert "Fintech startups" in _sent_text(plan.candidates[0], plan)

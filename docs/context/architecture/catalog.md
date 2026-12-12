@@ -1647,7 +1647,9 @@ an invalid extra never disables the primary.
   labels), `keywords` and `country`, each a string or a list any of which matches, as identity, so
   any one of them is a search, and again as filters, beside `state`, `city`, `employees_min`,
   `employees_max`, `exclude_industry` and `exclude_keywords`, so a provider that drops one ranks
-  below one that applies it.
+  below one that applies it. `q`, `name`, `domain` and `technology` are its subject (`scoping`): a
+  provider that cannot send one the caller gave is dropped, even when preferred, so
+  `{domain, country}` never becomes a search for the country alone.
 - **Company conditions in each provider's spelling**: `industry_v1` names LinkedIn's current (v2)
   industry labels in its legacy (v1) vocabulary, by LinkedIn's shared id or the nearest v2 ancestor
   with one (`catalog/linkedin_industries_v1.json`, generated from LinkedIn's two public code

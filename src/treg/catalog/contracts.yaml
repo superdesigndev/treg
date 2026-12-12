@@ -573,6 +573,10 @@ contracts:
       exclude_keywords: {type: [string, array], items: {type: string}, default: null, note: "words whose companies to leave out"}
       limit: {type: integer, default: 10, min: 1, note: "rows to return — THE price dial: most providers bill per row"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
+    # A description, name, domain or technology the caller gave is the search's subject: a provider
+    # that cannot send it answers a different question (Germany's companies for stripe.com), so it is
+    # dropped, not ranked down.
+    scoping: [q, name, domain, technology]
     # exa and parallel take only {q}: a sentence from the caller's conditions lets them answer the rest.
     stand_in: {q: "company_text(industry, keywords, country_name(country_code(country)), state, city, employees_min, employees_max)"}
     stand_in_carries: {q: [industry, keywords, country, state, city, employees_min, employees_max]}
