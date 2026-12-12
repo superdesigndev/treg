@@ -1,0 +1,57 @@
+provider: grep
+source:
+  docs: https://dev.grep.com/api/search/v1/docs
+  openapi: null
+  curated: '2026-12-11'
+limits: "Free: 200 searches a day per person across all their keys; resets 00:00 UTC"
+pricing_url: https://dev.grep.com/api/search/v1/docs
+
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://dev.grep.com/api/search/v1/prices', checked: '2026-12-11', confidence: documented}
+
+endpoints:
+  - id: grep.reddit.search.posts
+    added: '2026-12-11'
+    capability: reddit.search.posts
+    platform: reddit
+    scope: any_account
+    method: POST
+    path: /reddit_search
+    name: "Search Reddit posts"
+    summary: "Search posts across every subreddit by keyword: title, subreddit, score, comment count, date, link and a text preview, with a cursor for the next page"
+    input:
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 512, example: "openai"}
+        sort: {type: string, required: false, enum: [relevance, hot, top, new, comments], example: "relevance"}
+        timeframe: {type: string, required: false, enum: [hour, day, week, month, year, all], example: "all"}
+        cursor: {type: string, required: false, minLength: 1, maxLength: 200, note: "next_cursor from the previous answer"}
+        detail: {type: string, required: false, enum: [short, full], default: short, note: "short returns a text preview; full returns each post's whole text", example: "short"}
+    test_request:
+      body: {query: "openai", sort: "relevance"}
+    price: {value: '0', currency: USD, unit: call}
+    # Nothing found answers 200 with no posts; nonsense keywords still matched posts on 2026-12-11.
+    miss: {when: {path: response.posts, op: empty}}
+    docs_url: https://dev.grep.com/api/search/v1/docs
+    domain: search
+
+  - id: grep.reddit.post.comments
+    added: '2026-12-11'
+    capability: reddit.post.comments
+    platform: reddit
+    scope: any_account
+    method: POST
+    path: /reddit_comments
+    name: "List a Reddit thread's comments"
+    summary: "List the comments on one Reddit thread: text preview, score, date, parent comment and link, with a cursor for the next page"
+    input:
+      body:
+        url: {type: string, required: true, maxLength: 2048, note: "a reddit.com /comments/ link or a redd.it link", example: "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}
+        cursor: {type: string, required: false, minLength: 1, maxLength: 200, note: "next_cursor from the previous answer"}
+        detail: {type: string, required: false, enum: [short, full], default: short, note: "short returns a text preview; full returns each comment's whole text", example: "short"}
+    test_request:
+      body: {url: "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}
+    price: {value: '0', currency: USD, unit: call}
+    # A thread that does not exist answers 200 with no comments.
+    miss: {when: {path: response.comments, op: empty}}
+    docs_url: https://dev.grep.com/api/search/v1/docs
+    domain: search
