@@ -326,9 +326,22 @@ def _free_on_failure(cand: Candidate) -> bool:
     return cand.price_micro <= CHEAP_RETRY_MICRO
 
 
+def _describes_subject(contract, field_name: str) -> bool:
+    """An optional list of strings in the output (a company's keywords, technologies or listed
+    emails): it describes the one subject, so it is neither a result row nor a field the generic
+    completeness bar counts, and adding one to a contract does not raise that bar."""
+    spec = (getattr(contract, "output", None) or {}).get(field_name) or {}
+    return not spec.get("required") and (spec.get("items") or {}).get("type") == "string"
+
+
+def _bar_fields(contract) -> list[str]:
+    """The output fields the generic completeness bar counts."""
+    return [k for k in contract.output if not _describes_subject(contract, k)]
+
+
 def _filled(contract, core: dict) -> int:
-    """How many of the contract's output fields an answer carries."""
-    return sum(1 for k in contract.output if core.get(k) not in (None, "", [], {}))
+    """How many of the fields the completeness bar counts an answer carries."""
+    return sum(1 for k in _bar_fields(contract) if core.get(k) not in (None, "", [], {}))
 
 
 def _thin(contract, core: dict) -> str | None:
@@ -338,7 +351,8 @@ def _thin(contract, core: dict) -> str | None:
         missing = [k for k in contract.complete if core.get(k) in (None, "", [], {})]
         return f"no {', '.join(missing)}" if missing else None
     n = _filled(contract, core)
-    return f"{n} of {len(contract.output)} output fields" if 2 * n < len(contract.output) else None
+    total = len(_bar_fields(contract))
+    return f"{n} of {total} output fields" if 2 * n < total else None
 
 
 def _can_answer_fully(contract, adapter) -> bool:
@@ -346,7 +360,8 @@ def _can_answer_fully(contract, adapter) -> bool:
     can only ever give a thin one, so it is asked after every adapter that can do better."""
     if contract.complete:
         return all(k in adapter.out_map for k in contract.complete)
-    return 2 * len(set(adapter.out_map) & set(contract.output)) >= len(contract.output)
+    fields = _bar_fields(contract)
+    return 2 * len(set(adapter.out_map) & set(fields)) >= len(fields)
 
 
 def _complete_order(contract, ranked: list) -> list:
@@ -359,13 +374,10 @@ def _complete_order(contract, ranked: list) -> list:
 
 
 def _rows(contract, core: dict) -> int:
-    """How many results a hit holds: the length of its longest list output. An optional list of
-    strings (a company's keywords, technologies or listed emails) describes the one subject, so a
-    hit with only such lists is one result."""
-    def counts(k: str) -> bool:
-        spec = (getattr(contract, "output", None) or {}).get(k) or {}
-        return bool(spec.get("required")) or (spec.get("items") or {}).get("type") != "string"
-    return max((len(v) for k, v in core.items() if isinstance(v, list) and counts(k)), default=1)
+    """How many results a hit holds: the length of its longest list output, leaving out lists that
+    describe the one subject (`_describes_subject`)."""
+    return max((len(v) for k, v in core.items()
+                if isinstance(v, list) and not _describes_subject(contract, k)), default=1)
 
 
 _UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")

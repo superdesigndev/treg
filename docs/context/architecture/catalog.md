@@ -1114,7 +1114,8 @@ hands back the nested call's own), so the archived answer can be read later by e
   turns up, at most `MAX_WEAK_FALLBACKS` extra providers); an adapter that cannot map them all is
   asked after every adapter of its credential tier that can, so a team's own key still goes before
   a platform call that maps more. When the list is empty, under half the contract's output is
-  the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
+  the thin bar, not counting optional lists of strings (a company's keywords, technologies or
+  listed emails), so adding one does not raise it. An answer whose subject identity differs from the one asked (a company homepage or
   domain matches any page on its host and port; two pages on one host stay apart) waits for another
   provider to report the same subject. A value the caller sent must be matched; one the router
   derived from it only has to fit (a name split is a guess; a full name joined from the name parts
