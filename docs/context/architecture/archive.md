@@ -29,6 +29,7 @@ sources:
   - tests/test_archivekeyorg_natural_key_migration.py
   - scripts/backfill_call_archive_links.py
   - src/treg/api.py
+  - src/treg/application/call_history.py
   - src/treg/bootstrap.py
   - src/treg/routers/admin.py
   - src/treg/application/asynctasks.py

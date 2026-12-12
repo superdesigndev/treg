@@ -158,37 +158,7 @@ async def my_hub_tools(
     """Every version of the team's tools, newest first, each with its derived health and the
     tool's last-30-day numbers (runs by others, earned) so the dashboard list needs one call."""
     _require_hub(caller)
-    from datetime import timedelta
-    from sqlalchemy import func
-    from ..application.hub import health as hub_health
-    from ..models import HubRun
-    from ..timeutil import utcnow_naive
-    rows = (await db.execute(
-        select(HubTool).where(HubTool.org_id == caller.org_id)
-        .order_by(HubTool.tool_id, HubTool.version.desc()))).scalars().all()
-    since = utcnow_naive() - timedelta(days=30)
-    stats = {tid: {"runs_30d": int(n), "earned_30d_micro": int(e or 0)} for tid, n, e in (await db.execute(
-        select(HubRun.tool_id, func.count(HubRun.id), func.coalesce(func.sum(HubRun.price_micro), 0))
-        .where(HubRun.maker_org_id == caller.org_id, HubRun.caller_org_id != caller.org_id,
-               HubRun.version > 0, HubRun.started_at >= since).group_by(HubRun.tool_id))).all()}
-    newest: dict[str, dict] = {}
-    for r in rows:
-        newest.setdefault(r.tool_id, r.manifest)
-    # The price range belongs to the version callers get (the newest live one), not to a version
-    # waiting for review.
-    serving: dict[str, dict] = {}
-    for r in rows:
-        if r.status == "live":
-            serving.setdefault(r.tool_id, r.manifest)
-    ranges = await hub_app.price_ranges(db, serving)
-    listings = await hub_app.listings_of(db, list(newest))
-    out = []
-    for r in rows:
-        h = await hub_health.health_of(db, r.tool_id, r.version, r.check_result)
-        out.append({**hub_app.view(r, listings.get(r.tool_id)), "health": h.state, "fails_in_a_row": h.fails_in_a_row,
-                    "last_run_at": h.last_run_at, **hub_app.with_range(r.manifest, ranges.get(r.tool_id)),
-                    **stats.get(r.tool_id, {"runs_30d": 0, "earned_30d_micro": 0})})
-    return out
+    return await hub_app.mine(db, caller)
 
 
 @app.get("/hub/runs/{run_id}")

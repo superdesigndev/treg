@@ -58,6 +58,8 @@ from ..config import get_settings
 from ..infra import stripe as stripe_adapter
 from ..models import CreditBlock, EnterpriseSSO, EnterpriseSSOIdentity, EnterpriseDirectoryUser, LedgerEntry, Membership, Org, User
 from ..infra.db import session_maker
+from ..domain.identity.access import Caller, _role_at_least
+from .call import allowance as call_allowance
 from . import affiliate_bonus, affiliates, enterprise_sso
 
 
@@ -2881,3 +2883,52 @@ async def cleanup_canceled_workos(org_id: int) -> dict:
         await db.commit()
     return {"org_id": org_id, "directories_deleted": len(directories) if organization else 0,
             "connections_deleted": len(connections) if organization else 0}
+
+
+async def balance_of(db: AsyncSession, caller: Caller, *, limit: int = 20, offset: int = 0) -> dict:
+    """The caller's team's prepaid balance, as `GET /orgs/{id}/balance` answers it: the funding
+    detail (credit blocks and ledger) only for admin+."""
+    detailed = _role_at_least(caller.role, "admin")
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    balance = await call_allowance.spendable(db, caller.org_id)
+    # An auto-top-up trigger point besides `reserve`. Fire-and-forget by contract (see billing.maybe_schedule_autotopup): it starts a background task at most, so no
+    # Stripe latency lands in this response, and reading a balance can therefore never be slow.
+    maybe_schedule_autotopup(caller.org)
+    blocks = await ledger.blocks_of(db, caller.org_id)
+    holds = await ledger.open_holds_of(db, caller.org_id)
+    entries = await ledger.entries_of(db, caller.org_id, limit=limit, offset=offset)
+    return {
+        "org_id": caller.org_id,
+        "balance_micro": balance,
+        "balance_usd": ledger.usd(balance),
+        "promo_grant_micro": get_settings().promo_grant_micro,
+        # admin+ only — see the docstring: the wallet is everyone's, the purchase history is not
+        "blocks": [] if not detailed else [
+            {"id": b.id, "kind": b.kind, "amount_micro": b.amount_micro,
+             "remaining_micro": b.remaining_micro, "remaining_usd": ledger.usd(b.remaining_micro),
+             "currency": b.currency, "expires_at": b.expires_at.isoformat() if b.expires_at else None,
+             "created_at": b.created_at.isoformat() if b.created_at else None}
+            for b in blocks
+        ],
+        # Calls in flight on holds of their own. The allowance hold is not one: what it has not
+        # spent is in `balance_micro`.
+        "holds": [
+            {"call_id": h.id, "endpoint_id": h.endpoint_id, "amount_micro": h.amount_micro,
+             "created_at": h.created_at.isoformat() if h.created_at else None}
+            for h in holds if not h.allowance
+        ],
+        "entries": {
+            "limit": limit, "offset": offset,
+            # True when `items` is empty because the caller is below admin, so a client never reads a
+            # withheld ledger as "nothing has been spent"
+            "withheld": not detailed,
+            "items": [] if not detailed else [
+                {"id": e.id, "kind": e.kind, "amount_micro": e.amount_micro,
+                 "amount_usd": ledger.usd(e.amount_micro), "block_id": e.block_id,
+                 "call_id": e.call_id, "endpoint_id": e.endpoint_id, "meta": e.meta,
+                 "created_at": e.created_at.isoformat() if e.created_at else None}
+                for e in entries
+            ],
+        },
+    }

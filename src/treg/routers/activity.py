@@ -14,6 +14,7 @@ from sqlalchemy.orm import defer
 from sqlmodel import select
 
 from ..application import asynctasks as async_task_app
+from ..application.call_history import call_row
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.identity.access import Caller, require_member
 from ..infra.db import get_session
@@ -28,63 +29,6 @@ NOT_A_CALL = ("async_poll", "local_run")
 # The feed's order is (created_at, rank, id), newest first. Rank breaks a timestamp tie between
 # sources, whose ids share no space; the letter is the prefix a run's id already carries.
 _RANK = {"c": 2, "l": 1, "s": 0}
-
-
-def async_charged(c: CallRecord, task: dict | None) -> int | None:
-    """What hit the balance, once the task record is known: nothing yet while pending, the settled
-    figure at a terminal state. Without a task record the audit row's own column stands."""
-    if task is None:
-        return c.cost_charged_micro
-    return None if task["status"] == "pending" else task["settled_micro"]
-
-
-def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) -> dict:
-    return {
-        "id": c.id,
-        "user_email": c.user_email,
-        "tool_name": c.tool_name,
-        "method": c.method,
-        "path": c.path,
-        "status_code": c.status_code,
-        "kind": c.kind,
-        "client": c.client,
-        "api_key_id": c.api_key_id,
-        "api_key_name": c.api_key_name,
-        "api_key_prefix": c.api_key_prefix,
-        # Marketplace telemetry — all null for a plain tool call (see models.CallRecord). Kept in
-        # the same row a caller already reads, so "what did this cost me" needs no second endpoint.
-        "endpoint_id": c.endpoint_id,
-        "provider": c.provider,
-        "credential_tier": c.credential_tier,
-        # The archive answered instead of the vendor; the money columns are still identical to
-        # a live call on purpose (docs/context/architecture/archive.md).
-        "cached": c.cached,
-        # The archive holds this call's answer: `GET /calls/{id}/result` can show it. False
-        # for own-key/own-tool calls (never stored), failures, and calls made while recording
-        # was off.
-        "has_result": c.archive_key_hash is not None or (
-            has_terminal and c.credential_tier == "platform" and 200 <= c.status_code < 300
-        ),
-        "cost_estimated_micro": c.cost_estimated_micro,
-        "cost_observed_micro": c.cost_observed_micro,
-        "cost_charged_micro": async_charged(c, task),
-        "duration_ms": c.duration_ms,
-        "response_bytes": c.response_bytes,
-        "params_hash": c.params_hash,
-        # non-null = treg said no before anything went upstream (see models.CallRecord) — the
-        # one field that tells "the provider failed" apart from "we refused" in `treg audit`.
-        "refused_by": c.refused_by,
-        # The caller's own tags (X-Treg-Meta), for a builder reconciling this row against their
-        # records. Money is NOT invoiced from here — see the ledger-backed usage endpoint.
-        "call_ref": c.call_ref,
-        "budget_dim": c.budget_dim,
-        "budget_val": c.budget_val,
-        "tags": c.tags,
-        "created_at": c.created_at.isoformat(),
-        # Present only on a metered async submission: settlement state, and the artifact once the
-        # task succeeded (a time-limited URL, or the CLI command that retrieves it).
-        "async_task": task,
-    }
 
 
 def server_run_row(r: RunRecord) -> dict:

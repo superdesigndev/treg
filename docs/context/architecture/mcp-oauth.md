@@ -18,6 +18,7 @@ sources:
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
   - tests/test_mcp_call_origin.py
+  - tests/test_mcp_direct.py
   - tests/test_jsonshape.py
   - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
@@ -309,8 +310,12 @@ credential proves (for an OAuth bearer, the identity it is exchanged for) and fr
 own address and ASN. Only the request's method, path, query, body and non-`x-treg-*` headers reach
 the call, so a tool's `headers` argument can ask for routing (`X-Treg-Route-*`) and reach the
 provider, never set the caller, its address or its attribution. A call variant goes to the
-sponsored service through the same forward `/call/` uses. The other tools reach treg's own app
-through `httpx.ASGITransport`: a real request through the real routes. The call tools refuse an
+sponsored service through the same forward `/call/` uses. The account, feedback and history tools
+(`balance`, `my_tools`, `resources_list`, `call_result`, `review`, `mark`, `feedback`,
+`catalog_request`, `hub_mine`) call the application functions their HTTP routes call, as the member
+the credential proves (`_member`, `require_member` without a request), and answer that route's
+refusals with its bodies. The catalog reads and hub publishing still reach treg's own app through
+`httpx.ASGITransport`: a real request through the real routes. The call tools refuse an
 `endpoint_id` with a `.` or `..` segment at any depth of percent-encoding (a trailing
 slash and a mid-path empty segment excepted — percent-encoded URLs inside one segment must still
 reach the upstream encoded): httpx collapses dot segments, so `../orgs/...` would otherwise leave

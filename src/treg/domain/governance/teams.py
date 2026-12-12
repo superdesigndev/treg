@@ -262,6 +262,15 @@ async def make_payer_team(db: AsyncSession, network: str, address: str) -> Org:
     return org
 
 
+async def visible_orgs(user_id: int, x_treg_token: str, x_treg_org: str, treg_session: str,
+                       db: AsyncSession) -> list[dict]:
+    """The caller's memberships, narrowed to its one team when it signed in through that team's SSO."""
+    orgs = await list_user_orgs(user_id=user_id, x_treg_token=x_treg_token, x_treg_org=x_treg_org, db=db)
+    sso_org_id = ((sess.read_identity_claims(x_treg_token) or {}).get("sso_org_id")
+                  if x_treg_token else (sess.read_session_claims(treg_session) or {}).get("sso_org_id"))
+    return orgs if sso_org_id is None else [org for org in orgs if org["org_id"] == sso_org_id]
+
+
 async def list_user_orgs(
     *, user_id: int, x_treg_token: str, x_treg_org: str, db: AsyncSession,
 ) -> list[dict]:

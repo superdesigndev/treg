@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request
@@ -173,6 +174,19 @@ async def require_identity(
     db: AsyncSession = Depends(get_session),
 ) -> User:
     """Just *who* the caller is (no org): a token's user, or a session user. 401 otherwise."""
+    user, sso_org_id = await identify(x_treg_token, x_treg_org, treg_session, db,
+                                      scope_allows=lambda org_id: _sso_scope_allows(request, org_id))
+    request.state.sso_org_id = sso_org_id
+    return user
+
+
+async def identify(
+    x_treg_token: str, x_treg_org: str, treg_session: str, db: AsyncSession, *,
+    scope_allows: Callable[[int], bool],
+) -> tuple[User, int | None]:
+    """Who the caller is, and the team its sign-in is limited to when it came through that team's
+    SSO. `scope_allows(org_id)` says whether the act at hand is one such a sign-in may do. Raises
+    the 401 or 403 `require_identity` answers."""
     if x_treg_token:
         m, key = await _membership_and_key_by_token(x_treg_token, db)
         user = await db.get(User, m.user_id) if m else await _user_from_identity_token(x_treg_token, db)
@@ -183,7 +197,7 @@ async def require_identity(
         if user is not None and not user.suspended:
             claims = sess.read_identity_claims(x_treg_token)
             sso_org_id = (claims or {}).get("sso_org_id", key.sso_org_id if key else None)
-            if sso_org_id is not None and not _sso_scope_allows(request, sso_org_id):
+            if sso_org_id is not None and not scope_allows(sso_org_id):
                 raise HTTPException(status_code=403, detail="sign in normally for account-wide actions")
             oauth_bridge = bool(
                 claims
@@ -216,17 +230,15 @@ async def require_identity(
             # holding this pool slot while waiting for a second one can deadlock a bounded pool.
             await db.commit()
             managed_keys.touch(key)
-            request.state.sso_org_id = sso_org_id
-            return user
+            return user, sso_org_id
         raise HTTPException(status_code=401, detail="invalid token")
     user = await _user_from_session(treg_session, db)
     if user is not None:
         sso_org_id = (sess.read_session_claims(treg_session) or {}).get("sso_org_id")
-        if sso_org_id is not None and not _sso_scope_allows(request, sso_org_id):
+        if sso_org_id is not None and not scope_allows(sso_org_id):
             raise HTTPException(status_code=403, detail="sign in normally for account-wide actions")
         await db.commit()
-        request.state.sso_org_id = sso_org_id
-        return user
+        return user, sso_org_id
     raise HTTPException(status_code=401, detail="not authenticated")
 
 

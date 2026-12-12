@@ -191,7 +191,7 @@ async def test_client_info_controls_openai_mcp_gates(clients, monkeypatch, clien
     result = mcp_text_result("call", called)
     assert result["status"] == 200
     assert ("review(" in result.get("hint", "")) is not gated
-    assert [call.api_headers["X-Treg-Hints"] for call in calls] == ["" if gated else mcp._accepted_hints(token)]
+    assert [call.client.hints for call in calls] == ["" if gated else mcp._accepted_hints(token)]
     assert prior_calls == ([] if gated else ["call_previous"])
 
 
@@ -2977,21 +2977,22 @@ async def _record_mcp_result(clients, monkeypatch, source: str | bytes, *, statu
 
 @pytest.fixture
 def archive_page_reads(monkeypatch):
+    from treg.application import call_history
+
     pages = []
-    get = AsyncClient.get
+    result = call_history.result
 
-    async def record(client, url, **kwargs):
-        if str(url).startswith("/calls/") and str(url).endswith("/result"):
-            pages.append(kwargs.get("params"))
-        return await get(client, url, **kwargs)
+    async def record(db, caller, call_id, *, offset=None, limit=None, **kwargs):
+        pages.append({"offset": offset, "limit": limit})
+        return await result(db, caller, call_id, offset=offset, limit=limit, **kwargs)
 
-    monkeypatch.setattr(AsyncClient, "get", record)
+    monkeypatch.setattr(call_history, "result", record)
     return pages
 
 
 async def test_call_result_outlines_only_the_first_raw_page_and_tracks_aggregate_use(
         clients, shadow, monkeypatch, posthog_events, archive_page_reads):
-    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.application.call_history import RESULT_PAGE_MAX_CHARS
     from treg.mcp import _SMALL_CLIENT_OUTLINE_MIN_CHARS
 
     rows = [{"name": "Lin", "markdown": "漢" * 300, "private_field": "private_value"} for _ in range(1_000)]
@@ -3115,7 +3116,7 @@ async def test_call_result_projection_requires_bounded_json(clients, shadow, mon
 
 
 async def test_call_result_does_not_project_a_partial_archive_read(clients, shadow, monkeypatch, archive_page_reads):
-    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.application.call_history import RESULT_PAGE_MAX_CHARS
     from treg.mcp import MCP_RESULT_PAGE_CHARS
     from treg.config import get_settings
 
@@ -3193,16 +3194,12 @@ async def test_call_result_offloads_medium_json_projection_and_outline(clients, 
 
 
 async def test_call_result_does_not_assume_the_receipt_is_a_dict(clients, monkeypatch):
-    from httpx import Response
+    from treg.application import call_history
 
-    get = AsyncClient.get
+    async def read(*args, **kwargs):
+        return ["receipt"]
 
-    async def read(client, url, **kwargs):
-        if str(url).startswith("/calls/") and str(url).endswith("/result"):
-            return Response(200, json=["receipt"])
-        return await get(client, url, **kwargs)
-
-    monkeypatch.setattr(AsyncClient, "get", read)
+    monkeypatch.setattr(call_history, "result", read)
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
         out = await _call_tool(client, "call_result", {"call_id": "receipt", "max_items": 1}, token)

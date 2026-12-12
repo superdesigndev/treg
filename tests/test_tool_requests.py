@@ -18,7 +18,8 @@ from sqlmodel import select
 
 from tests.test_catalog_find import _abstain, _fake_v2, _on
 from treg import audit
-from treg.api import TOOLREQ_RATE_MAX, app
+from treg.api import app
+from treg.application.tool_requests import TOOLREQ_RATE_MAX
 from treg.application import catalog_search as search_app
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store

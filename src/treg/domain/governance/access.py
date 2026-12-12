@@ -73,6 +73,12 @@ def usable_tools(caller: Caller, tools) -> list[Tool]:
     return [t for t in tools if _tool_usable(caller, t)]
 
 
+async def usable_tools_of(db: AsyncSession, caller: Caller) -> list[Tool]:
+    """The caller's team's tools it may use, read: what `/tools` and MCP's `my_tools` list."""
+    rows = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
+    return usable_tools(caller, rows)
+
+
 def _tool_usable(caller: Caller, tool: Tool) -> bool:
     """The two ACL axes compose as AND: the project scope AND the per-tool list must both allow it.
     `project_access=[X]` with `tool_access=NULL` therefore means "every tool in project X, including
