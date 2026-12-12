@@ -1633,6 +1633,14 @@ an invalid extra never disables the primary.
   only when the adapter's matched variant carries `q` or a key the contract's `carried_by` names
   (`{q: [title]}`). crawl4ai answers `{company_domain, q}` through `{company_domain}` and is
   dropped; icypeas answers `{q, title}` through `{title}` and stays.
+  companies.search builds `q` with `company_text`: "<industries> companies in <city, state,
+  country> with <a to b> employees, about <keywords>", so exa and parallel answer a structured
+  company search; a list of countries is not said by the text, so strict filters drop them.
+- **A company search is any one condition**: companies.search takes `industry` (LinkedIn's current
+  labels), `keywords` and `country`, each a string or a list any of which matches, as identity, so
+  any one of them is a search, and again as filters, beside `state`, `city`, `employees_min`,
+  `employees_max`, `exclude_industry` and `exclude_keywords`, so a provider that drops one ranks
+  below one that applies it.
 - **Company conditions in each provider's spelling**: `industry_v1` names LinkedIn's current (v2)
   industry labels in its legacy (v1) vocabulary, by LinkedIn's shared id or the nearest v2 ancestor
   with one (`catalog/linkedin_industries_v1.json`, generated from LinkedIn's two public code

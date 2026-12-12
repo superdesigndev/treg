@@ -544,17 +544,38 @@ contracts:
     idempotent: true
 
   companies.search:
-    summary: "Find companies by a free-text description, a name, an industry, a technology they use, or a domain — provider-native rows in `companies`"
+    summary: "Find companies by country, industry, size, place or keywords, or by a free-text description, a name, a technology they use, or a domain — provider-native rows in `companies`"
+    # Any one condition is enough. The structured ones (industry, keywords, country) are identity
+    # keys so a search may carry only them, and filters so a provider that has no place for one the
+    # caller sent is ranked below one that applies it (`_treg.ignored_filters` names it).
     identity:
       - {q: string}
       - {name: string}
-      - {industry: string}
+      - {industry: {type: [string, array], items: {type: string}}}
+      - {keywords: {type: [string, array], items: {type: string}}}
+      - {country: {type: [string, array], items: {type: string}}}
       - {technology: string}
       - {domain: string}
+    identity_notes:
+      q: "describe the companies in words ('B2B payments startups in Ireland'); a semantic search answers it"
+      industry: "a LinkedIn industry name, current (v2) labels ('Software Development', 'IT Services and IT Consulting'), or a list of them, any of which matches; treg sends each provider its own spelling"
+      keywords: "what the companies do or sell ('payroll', 'cold chain logistics'), or a list, any of which matches"
+      country: "the headquarters country: an ISO code or a name, or a list of them"
     filters:
-      country: {type: string, default: null, note: "ISO country code, where the provider supports it", analytics: value}
+      country: {type: [string, array], items: {type: string}, default: null, note: "headquarters country: ISO code or name, or a list of them", analytics: value}
+      industry: {type: [string, array], items: {type: string}, default: null, note: "LinkedIn industry name (v2 labels), or a list of them"}
+      keywords: {type: [string, array], items: {type: string}, default: null, note: "what the companies do or sell, any of which matches"}
+      state: {type: string, default: null, note: "headquarters state or region, spelled out ('California', 'Bavaria')"}
+      city: {type: string, default: null, note: "headquarters city ('Austin')"}
+      employees_min: {type: integer, default: null, note: "at least this many employees; a provider with size bands gets every band that overlaps the range"}
+      employees_max: {type: integer, default: null, note: "at most this many employees"}
+      exclude_industry: {type: [string, array], items: {type: string}, default: null, note: "LinkedIn industry names to leave out"}
+      exclude_keywords: {type: [string, array], items: {type: string}, default: null, note: "words whose companies to leave out"}
       limit: {type: integer, default: 10, min: 1, note: "rows to return — THE price dial: most providers bill per row"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
+    # exa and parallel take only {q}: a sentence from the caller's conditions lets them answer the rest.
+    stand_in: {q: "company_text(industry, keywords, country_name(country_code(country)), state, city, employees_min, employees_max)"}
+    stand_in_carries: {q: [industry, keywords, country, state, city, employees_min, employees_max]}
     output:
       companies: {type: array, items: {type: object}, required: true, note: "the provider's own company rows (name, domain, industry, size, location…) — shapes differ per provider; raw is the same body"}
       count: {type: integer}
