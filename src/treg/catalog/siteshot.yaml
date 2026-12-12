@@ -1,0 +1,56 @@
+provider: siteshot
+source:
+  docs: https://www.site-shot.com/llms-full.txt
+  openapi: https://www.site-shot.com/openapi-capture.json
+  curated: '2026-12-11'
+limits: "Parallel captures per key: 1 on the free plan, 10 to 100 on paid plans; a request over the limit answers 429 and is not counted"
+pricing_url: https://www.site-shot.com/pricing/
+defaults:
+  provenance: {source: docs, source_url: 'https://www.site-shot.com/pricing/', checked: '2026-12-11', confidence: documented}
+endpoints:
+  - id: siteshot.web.screenshot
+    added: '2026-12-11'
+    capability: web.screenshot
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /
+    strict_query: true
+    name: Capture a web page screenshot
+    summary: Render a public URL in Chromium and return a PNG, JPEG or WebP screenshot of the viewport or the full page, with the captured page's status code.
+    input:
+      queryParams:
+        url: {type: string, required: true, example: "https://www.wikipedia.org/", note: "Absolute URL of the page to capture."}
+        response_type: {type: string, required: true, enum: [json, url], example: json, note: "json returns the image inline in `image` as a data URL (data:image/png;base64,...); url (paid plans only; 403 on the free plan) returns `image_url`, a public link valid for 24 hours."}
+        width: {type: integer, required: false, default: 1024, min: 100, max: 8000, example: 1280, note: "Viewport width in pixels."}
+        height: {type: integer, required: false, default: 768, min: 100, max: 20000, example: 1024, note: "Viewport height in pixels."}
+        zoom: {type: integer, required: false, default: 100, min: 5, max: 1000, example: 200, note: "Page zoom in percent. For a 2x retina capture multiply width and height by 2 and send zoom=200."}
+        full_size: {type: integer, required: false, default: 0, enum: [0, 1], example: 1, note: "1 captures the whole page, up to max_height."}
+        max_height: {type: integer, required: false, default: 20000, min: 100, max: 20000, example: 5000, note: "Height cap in pixels, read only with full_size=1."}
+        scaled_width: {type: integer, required: false, min: 50, max: 10000, example: 400, note: "Scale the image to this width; the height keeps the proportion."}
+        format: {type: string, required: false, default: png, enum: [png, jpeg, webp], example: webp, note: "webp is lossless and keeps at most 16,383 px per side."}
+        delay_time: {type: integer, required: false, default: 500, min: 0, max: 60000, example: 2000, note: "Milliseconds to wait after load (and after javascript_code) before the capture."}
+        timeout: {type: integer, required: false, default: 60000, min: 0, max: 120000, example: 60000, note: "Milliseconds allowed for the whole capture."}
+        country: {type: string, required: false, example: DE, note: "ISO 3166-1 alpha-2 code; renders through an IP in that country and sets its language, time zone and geolocation. Paid plans; the free plan accepts only US. Without strict_country an unavailable country falls back to a US IP and the answer sets country_fallback: true."}
+        strict_country: {type: integer, required: false, default: 0, enum: [0, 1], example: 1, note: "1 answers error country_unavailable instead of falling back to a US IP."}
+        language: {type: string, required: false, default: en, example: de, note: "Browser language."}
+        time_zone: {type: string, required: false, default: America/New_York, example: Europe/Berlin, note: "IANA time zone for the browser."}
+        geolocation: {type: string, required: false, example: "48.8566,2.3522", note: "Simulated GPS position as lat,lng."}
+        no_cookie_popup: {type: integer, required: false, default: 0, enum: [0, 1], example: 1, note: "1 blocks cookie-consent banners."}
+        no_ads: {type: integer, required: false, default: 0, enum: [0, 1], example: 1, note: "1 blocks ads from common ad networks."}
+        webgl: {type: integer, required: false, default: 0, enum: [0, 1], example: 1, note: "1 gives the page a software WebGL context for maps, charts and 3D scenes."}
+        fresh_session: {type: integer, required: false, default: 0, enum: [0, 1], example: 1, note: "1 starts from a clean browser without cookies or storage from earlier captures."}
+        javascript_code: {type: string, required: false, example: "window.scrollTo(0, 800);", note: "JavaScript run once the page has loaded; script errors are not reported."}
+        user_agent: {type: string, required: false, note: "Custom User-Agent; the default is the renderer's desktop Chrome."}
+        request_header: {type: string, required: false, example: "Referer:https://www.wikipedia.org/", note: "One raw request header as Name:value, sent to the captured page's own origin only."}
+        markdown: {type: integer, required: false, default: 0, enum: [0, 1], example: 1, note: "1 adds Markdown of the rendered page in `markdown` (or `markdown_url`); read it only when markdown_status is ok."}
+        source_code: {type: integer, required: false, default: 0, enum: [0, 1], example: 1, note: "1 adds the rendered HTML in `source_code` (or `source_code_url`); check source_code_status first."}
+      note: "A failed capture answers HTTP 200 with a non-empty `error` and is charged. Unknown parameter names are refused here; Site-Shot would ignore them. On treg's key an answer over 8 MiB fails: for full pages use webp or jpeg, max_height, scaled_width or response_type=url."
+    test_request:
+      queryParams: {url: "https://www.wikipedia.org/", response_type: json, scaled_width: 400}
+    price: {value: '0.0025', currency: USD, per: 1, unit: call, note: "Each admitted capture is one screenshot, a failed capture included; 401 and 429 refusals are not counted."}
+    bill: {error: charged}
+    # A JSON envelope with a non-empty `error` is a failed capture; Site-Shot counts it.
+    expect: {any: [{path: response.error, op: absent}, {path: response.error, op: empty}]}
+    docs_url: https://www.site-shot.com/#documentation

@@ -3155,6 +3155,41 @@ LITESCRAPE = OAuthProvider(
     token_ok_value="active",
 )
 
+SITESHOT = OAuthProvider(
+    service="siteshot",
+    display_name="Site-Shot",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Site-Shot API key",
+    # The capture API reads the key only from the `userkey` query parameter.
+    token_location="query",
+    token_param="userkey",
+    token_format="{secret}",
+    setup_url="https://www.site-shot.com/start/",
+    setup_action_label="Get your Site-Shot API key",
+    setup_steps=(
+        "Sign up at Site-Shot and confirm your email address; the key starts on the free plan.",
+        "Copy the API key from the quickstart page or the dashboard and paste it here.",
+    ),
+    setup_note=(
+        "Every capture the API admits counts as one screenshot, failed captures included. "
+        "Connecting checks the key with one small capture because Site-Shot has no free "
+        "authenticated account route; an invalid key is refused with HTTP 401 and is not counted."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Capture website screenshots: viewport or full page, retina, PNG, JPEG or WebP, through a chosen country.",
+    base_url="https://api.site-shot.com",
+    docs_url="https://www.site-shot.com/#documentation",
+    # One 100x100 JSON capture; a missing or unknown userkey answers 401. A 403 (plan or monthly
+    # allowance used up) or 429 (parallel limit) still means the key itself is valid.
+    probe_path="/?url=https%3A%2F%2Fwww.wikipedia.org%2F&width=100&height=100&response_type=json",
+    probe_reject_statuses=(401,),
+    probe_cost_micro=2_500,
+)
+
 KEENABLE = OAuthProvider(
     service="keenable",
     display_name="Keenable",
@@ -4895,7 +4930,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, SITESHOT, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
