@@ -1,42 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: instagram-posts: @nasa · 12 posts · 2 fetch(es) · public"
-    ]
-  },
-  "recipe": "instagram-posts",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 179,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: instagram-posts: @nasa · 12 posts · 2 fetch(es) · public"
+      ]
     },
-    "units": 1
+    "recipe": "instagram-posts",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 179,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 3
   },
-  "version": 3,
+  "request_id": "req_…",
   "rows": [
     {
       "caption": "POV: you're watching the Earth set\n\nWe just released hundreds of new images and hours of new audio from our Artemis II mission around the Moon this spring. Check out our link in bio for the Artemis II Preliminary Lunar Science Report.\n\n#NASA #ArtemisII #Artemis",
@@ -62,5 +65,10 @@
       "url": "https://www.instagram.com/p/DeSM5CYPDfd/",
       "video_url": "https://scontent-lax3-1.cdninstagram.com/o1/v/t2/f2/m86/AQOAf_z0LWMPl7lYhs53AQL5qtLxHxKsLkikTz89urFzACBm77uJVtY_JYRIANCfdVekgYO1rwgnVG7HeY-GlQj4m7YbK3ETGuDggZs.mp4?_nc_cat=109&_nc_sid=5e9851&_nc_ht=scontent-lax3-1.cdninstagram.com&_nc_ohc=rFzbjejq5UAQ7kNvwF3Sv27&efg=eyJ2ZW5jb2RlX3RhZyI6Inhwdl9wcm9nc…"
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "instagram-posts",
+  "usage": {
+    "credits": 0.9
+  }
 }

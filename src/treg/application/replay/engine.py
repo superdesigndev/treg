@@ -21,7 +21,8 @@ from ..call import cost as call_cost
 from ..call.resolve import MarketplaceCall, QueryValues, _spool_evidence_paths, price_call
 from ..call.route import child_outcome
 from ..call.service import submission_state
-from ..call.settle import decide_settle, rejected_submission_charge_micro
+from ..call.settle import (
+    answered_submission_charge_micro, decide_settle, rejected_submission_charge_micro)
 from . import records
 
 GROUPS = ("reserve", "settle", "outcome", "adapter", "routing", "stats", "async")
@@ -103,6 +104,8 @@ def _settle(mk: MarketplaceCall, status: int, raw: bytes, headers: httpx.Headers
         decision = decide_settle(mk, status, raw, observed_override=reported, reason=rejected)
     else:
         decision = decide_settle(mk, status, raw, headers=headers,
+                                 observed_override=answered_submission_charge_micro(
+                                     mk, status, raw, headers),
                                  reason=f"provider_failed_{status}" if status >= 500 else "")
     return {"deferred": False, "billable": decision.billable, "reason": decision.reason,
             "observed_micro": decision.observed_micro, "actual_micro": decision.actual_micro,

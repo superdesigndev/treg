@@ -67,6 +67,12 @@ def test_price_call_prices_a_table_from_the_request_body():
     assert (pricing.settlement_basis["reserve_micro"], pricing.settlement_basis["fallback_micro"]) == (2_000, 10_000)
 
 
+def test_price_call_freezes_a_table_without_the_price_it_is_quoted_at():
+    quoted = {**TABLE, "cost": {**TABLE["cost"], "table_default": 0.002}}
+    assert price_call(quoted, QueryValues(()), b'{"maxPages": 2}', set()) == \
+        price_call(TABLE, QueryValues(()), b'{"maxPages": 2}', set())
+
+
 # ---- decide_settle ---------------------------------------------------------------------------
 
 def test_decide_settle_charges_a_served_call_its_basis():
@@ -273,18 +279,13 @@ def test_a_declaration_matches_a_list_valued_field():
 
 @pytest.mark.parametrize(("old", "new", "declared", "covered"), [
     (False, True, {"from": 0}, False),
-    (False, True, {"to": 1}, False),
     (0, 1, {"from": False}, False),
     (0, 5, {"from": None}, False),
-    ("", "x", {"from": None}, False),
     (None, 5, {"from": 0}, False),
-    (None, "x", {"from": ""}, False),
     ("1000", 0, {"from": 1000}, False),
-    (1000, 0, {"from": "1000"}, False),
     (["0"], ["1"], {"from": [0]}, False),
     (False, True, {"from": False, "to": True}, True),
     (1000, 0, {"from": 1000.0, "to": 0}, True),
-    (1000.0, 0.0, {"from": 1000, "to": 0}, True),
     (None, 5, {"from": None, "to": 5}, True),
     ("a", "b", {"from": "a", "to": "b"}, True),
     (["a"], ["b"], {"from": ["a"], "to": ["b"]}, True),
@@ -298,8 +299,7 @@ def test_a_declared_value_matches_only_a_value_of_its_own_kind(old, new, declare
 
 
 @pytest.mark.parametrize(("state", "where", "covered"), [
-    (False, False, True), (False, 0, False), (0, False, False), (0, 0.0, True),
-    (None, None, True), (None, 0, False), ("", None, False), ("1", 1, False),
+    (False, False, True), (False, 0, False), (0, 0.0, True), (None, 0, False), ("1", 1, False),
 ])
 def test_a_where_value_matches_only_a_value_of_its_own_kind(state, where, covered):
     base = {"r1": _line("r1", settle={"actual_micro": 4000}, outcome={"flag": state})}

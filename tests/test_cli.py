@@ -303,15 +303,6 @@ def test_pop_org_flag():
     assert cli._pop_org_flag(["x"]) is None
 
 
-def test_admin_client_prefers_admin_token():
-    cfg = {"base_url": "http://x", "admin_token": "ENV", "token": "USER"}
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "ENV"
-    del cfg["admin_token"]
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "USER"
-
-
 def test_org_delete_requires_matching_slug():
     cfg = {"base_url": "http://x", "token": "T", "active_org": "team-a"}
     args = type("A", (), {"slug": "wrong"})()
@@ -1384,7 +1375,7 @@ def test_show_prints_the_charge_and_call_id_for_a_metered_success(capsys):
 
     async_submission = httpx.Response(200, content=b'{"run_id":"r1"}', headers={
         "content-type": "application/json", "X-Treg-Cost-Micro": "2400000",
-        "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
+        "X-Treg-Reserved-Micro": "2400000", "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
     cli._show(async_submission)
     _, err = capsys.readouterr()
     assert err.strip() == "treg: reserved up to $2.4 for async settlement · call id async1"

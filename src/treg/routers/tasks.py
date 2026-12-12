@@ -1,7 +1,7 @@
 """HTTP adapter for `/tasks/{call_id}`: the task an async call started, for the team that made it.
 
 `POST` with the call's answer as the body reads the submission and makes no provider call; `GET`
-makes one poll through `run_call_input`, the call road `/call/` itself uses
+makes one poll through `run_call`, the call road `/call/` itself uses
 (docs/context/interface/api.md, "Async tasks").
 """
 
@@ -11,10 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from ..application import tasks as tasks_app
+from ..application.call.resolve import END_USER_HEADER
 from ..application.call.types import CallerSnapshot
 from ..domain.identity.access import Caller, require_member
-from .auth import _client_ip
-from .call import _stamp_call_exit, enter_call, run_call_input
+from . import call_request
+from .call import enter_call, run_call_input
 
 app = APIRouter()
 router = app
@@ -34,8 +35,9 @@ def _refused(status: int, error: str, call_id: str, message: str) -> Response:
                     headers={"X-Treg-Error": "1", "Cache-Control": "no-store"})
 
 
-async def _task(call_id: str, caller: Caller):
-    return await tasks_app.find(call_id, caller.org_id, caller.membership.pinned_tags)
+async def _task(call_id: str, request: Request, caller: Caller):
+    return await tasks_app.find(call_id, caller.org_id, caller.membership.pinned_tags,
+                                request.headers.get(END_USER_HEADER))
 
 
 def _not_found(call_id: str) -> Response:
@@ -47,7 +49,7 @@ def _not_found(call_id: str) -> Response:
 async def task_submission(call_id: str, request: Request,
                           caller: Caller = Depends(require_member)) -> Response:
     """Read the task an async call's answer names. The body is that answer, as received."""
-    task = await _task(call_id, caller)
+    task = await _task(call_id, request, caller)
     if task is None:
         return _not_found(call_id)
     body = await request.body()
@@ -61,7 +63,7 @@ async def task_submission(call_id: str, request: Request,
 async def task_look(call_id: str, request: Request,
                     caller: Caller = Depends(require_member)) -> Response:
     """Poll the task once, as the team, and read the answer with the task's descriptor."""
-    task = await _task(call_id, caller)
+    task = await _task(call_id, request, caller)
     if task is None:
         return _not_found(call_id)
     if not tasks_app.pollable(task):
@@ -70,16 +72,15 @@ async def task_look(call_id: str, request: Request,
     if tasks_app.expired(task):
         return _answer(tasks_app.expired_view(task))
     enter_call(request, caller)
-    poll = tasks_app.poll_input(task, tuple(request.headers.raw), CallerSnapshot.capture(caller),
-                                _client_ip(request))
+    relayed, client, options = call_request.split(request.headers.raw)
+    poll = tasks_app.poll_input(task, relayed, CallerSnapshot.capture(caller), call_request.origin(request),
+                                client, options)
 
-    async def finish(request, context, upstream, rest) -> Response:
-        raw, too_large = await tasks_app.read_poll_answer(upstream)
-        return _answer(tasks_app.poll_view(task, upstream, raw, too_large, context.call_ref))
+    async def finish(request, result) -> Response:
+        raw, too_large = await tasks_app.read_poll_answer(result.answer)
+        return _answer(tasks_app.poll_view(task, result.answer, raw, too_large, result.context.call_ref))
 
     try:
-        return await run_call_input(request, caller, poll, finish=finish, rest=poll.raw_rest)
+        return await run_call_input(request, poll, finish=finish)
     except HTTPException as exc:
-        await _stamp_call_exit(request, Response(), exc.status_code)
-        return _answer(tasks_app.refusal_view(task, exc.status_code, exc.detail,
-                                              getattr(request.state, "call_ref", None)))
+        return _answer(tasks_app.refusal_view(task, exc.status_code, exc.detail, request.state.call_ref))

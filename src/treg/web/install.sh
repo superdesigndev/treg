@@ -60,6 +60,8 @@ PH_HOST="{POSTHOG_HOST}"
 case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 0|false|off) PH_KEY="" ;; esac
 [ "${DO_NOT_TRACK:-}" = "1" ] && PH_KEY=""
 BINARY_PERCENT="{BINARY_PERCENT}"
+MIGRATE_PERCENT="{MIGRATE_PERCENT}"
+CHANNEL=stable
 BINARY_TRIED=""
 METHOD=""
 VERSION=""
@@ -76,13 +78,16 @@ new_uuid() {
       sed -E 's/^(.{8})(.{4})(.{4})(.{4})(.{12})$/\1-\2-\3-\4-\5/'
   fi
 }
-install_id() {
+config_file() {
   # shellcheck disable=SC2088 # a literal ~/ in TREG_CONFIG, which the CLI expands itself
   case "${TREG_CONFIG:-}" in
-    "") dir="$HOME/.treg" ;;
-    "~/"*) dir=$(dirname "$HOME/${TREG_CONFIG#"~/"}") ;;
-    *) dir=$(dirname "$TREG_CONFIG") ;;
+    "") printf '%s' "$HOME/.treg/config.json" ;;
+    "~/"*) printf '%s' "$HOME/${TREG_CONFIG#"~/"}" ;;
+    *) printf '%s' "$TREG_CONFIG" ;;
   esac
+}
+install_id() {
+  dir=$(dirname "$(config_file)")
   file="$dir/analytics-id"
   if [ ! -s "$file" ]; then
     mkdir -p "$dir" 2>/dev/null || return 0
@@ -118,7 +123,7 @@ install_binary() {  # install_binary [note]: the binary CLI's installer on its s
   case "$script" in "#!/bin/sh"*) ;; *) return 1 ;; esac
   [ -z "$note" ] || printf '\n%s\n\n' "$note"
   leave_ad_link
-  set -- --channel stable
+  set -- --channel "$CHANNEL"
   if [ -n "$TOKEN" ]; then set -- "$@" --token "$TOKEN"; fi
   if [ -n "$SKILLS" ]; then set -- "$@" --skills "$SKILLS"; fi
   if [ -n "$REF" ]; then set -- "$@" --ref "$REF"; fi
@@ -138,13 +143,21 @@ PRIOR_VERSION=$(treg_version || true)
 AD=false; [ -n "$AD_LINK" ] && AD=true
 TOK=false; [ -n "$TOKEN" ] && TOK=true
 ARM=python
-if [ -z "$PRIOR_VERSION" ] && [ "$BINARY_PERCENT" -gt 0 ] 2>/dev/null; then
+case "$PRIOR_VERSION" in
+  "") SHARE=$BINARY_PERCENT ;;
+  0.*) SHARE=$MIGRATE_PERCENT ;;
+  [1-9]*)
+    SHARE=100
+    grep -qE '"channel": *"beta"' "$(config_file)" 2>/dev/null && CHANNEL=beta ;;
+  *) SHARE=0 ;;
+esac
+if [ "$SHARE" -gt 0 ] 2>/dev/null; then
   if [ -n "$INSTALL_ID" ]; then
     slot=$(printf '%s' "$INSTALL_ID" | cksum | cut -d' ' -f1)
   else
     slot=$(od -An -N4 -tu4 /dev/urandom | tr -d ' \n')
   fi
-  if [ $((slot % 100)) -lt "$BINARY_PERCENT" ]; then ARM=binary; fi
+  if [ $((slot % 100)) -lt "$SHARE" ]; then ARM=binary; fi
 fi
 report started
 
@@ -152,6 +165,10 @@ printf '\n\033[38;5;173m▚ treg\033[0m - installing the treg CLI…\n\n'
 
 if [ "$ARM" = binary ]; then
   install_binary && exit 0
+  case "$PRIOR_VERSION" in [1-9]*)
+    printf '\nCould not update the treg binary; treg %s is unchanged.\n' "$PRIOR_VERSION" >&2
+    fail binary_install ;;
+  esac
   printf '\nInstalling the Python CLI instead…\n\n'
 fi
 

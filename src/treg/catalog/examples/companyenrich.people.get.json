@@ -1,43 +1,46 @@
 {
-  "id": 256474769,
-  "name": "Patrick Collison",
+  "id": 100000001,
+  "name": "Jane Doe",
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "imageUrl": "https://api.companyenrich.com/people/image/100000001",
+  "position": "Chief Executive Officer",
+  "seniority": "c-suite",
+  "department": "c-suite/executive",
   "location": {
     "country": {
       "code": "US",
-      "name": "United States",
-      "latitude": 38,
-      "longitude": -97
+      "name": "United States"
     },
-    "address": "San Francisco Bay Area"
+    "state": {
+      "id": 4845,
+      "name": "California",
+      "code": "CA"
+    },
+    "city": {
+      "id": 131186,
+      "name": "San Francisco"
+    },
+    "address": "San Francisco Bay Area, California, US"
   },
-  "first_name": "Patrick",
-  "last_name": "Collison",
   "socials": {
-    "linkedin_url": "https://www.linkedin.com/in/patrickcollison"
+    "linkedinUrl": "https://www.linkedin.com/in/janedoe"
   },
   "experiences": [
     {
-      "type": "company",
-      "company": {
-        "id": "01924f5c-60bc-7caa-821e-1b1b9f523908",
-        "name": "Arc Institute",
-        "domain": "arcinstitute.org",
-        "industry": null,
-        "logo_url": "https://api.companyenrich.com/companies/logo/01924f5c-60bc-7caa-821e-1b1b9f523908"
-      },
-      "startDate": "2021-01-01",
-      "endDate": null,
+      "startDate": "2020-01-01",
       "isCurrent": true,
-      "isMatched": false,
-      "position": "Co-founder",
-      "seniority": "founder",
-      "department": "c-suite/founder"
-    },
-    "... 2 more items truncated"
+      "isMatched": true,
+      "position": "Chief Executive Officer",
+      "seniority": "c-suite",
+      "department": "c-suite/executive",
+      "company": {
+        "id": "01900000-0000-7000-8000-000000000001",
+        "name": "Example Inc",
+        "domain": "example.com",
+        "logoUrl": "https://api.companyenrich.com/companies/logo/01900000-0000-7000-8000-000000000001"
+      }
+    }
   ],
-  "position": "Stripe CEO",
-  "seniority": "founder",
-  "department": "c-suite/founder",
-  "image_url": "https://api.companyenrich.com/people/image/256474769",
-  "updated_at": "2026-08-02T00:15:55.23512Z"
+  "updatedAt": "2026-11-03T00:00:00Z"
 }

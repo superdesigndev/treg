@@ -1,7 +1,7 @@
 """`/tasks/{call_id}`: the task an async call started, read and followed for the team that made it.
 
 The call runtime records the task when it relays the async answer (`CallTask`). A look at the task
-is one ordinary poll on the call road (`routers.call.run_call_input`), so its gates, credential,
+is one ordinary poll on the call road (`application.call.run.run_call`), so its gates, credential,
 hold, settle, audit row and owned-poll settlement are exactly a `/call/<poll endpoint>`'s; nothing
 here can charge, refund or hold anything. The descriptor is read with `domain.asynctasks` only.
 """
@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import shlex
+from dataclasses import replace
 from urllib.parse import urlencode
 
 from sqlalchemy import select
@@ -20,10 +21,11 @@ from .. import jsontext
 from ..domain import asynctasks
 from ..domain.governance.access import pinned_tag_predicates
 from ..infra.db import session_maker
-from ..models import CallTask
+from ..models import CallTask, EndUser, EndUserJob
 from ..timeutil import utcnow_naive
 from .call.evidence import _decompress_for_scan
-from .call.types import CallerSnapshot, CallInput, EmptyBody, UpstreamResponse
+from .call.types import (BytesBody, CallerSnapshot, CallInput, CallOptions, ClientInfo, EmptyBody, Origin,
+                         UpstreamResponse)
 
 MAX_POLL_ANSWER_BYTES = 8 * 1024 * 1024
 DEFAULT_INTERVAL_S = 10.0
@@ -31,17 +33,31 @@ TIMED_OUT = "timed out while waiting for the async task"
 
 _DROPPED_LOOK_HEADERS = frozenset({
     b"content-type", b"content-length", b"content-encoding", b"transfer-encoding", b"expect",
-    b"accept-encoding", b"x-treg-body-encoding", b"idempotency-key",
+    b"accept-encoding", b"idempotency-key",
 })
 
 
-async def find(call_id: str, org_id: int, pinned_tags: dict | None) -> CallTask | None:
-    """The team's task for `call_id`; a pinned caller sees only tasks made under its pin."""
+async def find(call_id: str, org_id: int, pinned_tags: dict | None,
+               end_user: str | None = None) -> CallTask | None:
+    """The team's task for `call_id`; a pinned caller sees only tasks made under its pin, and a
+    request for an end user only a task an answer gave to that end user."""
     async with session_maker() as db:
         row = (await db.execute(select(CallTask).where(
             CallTask.call_id == call_id, CallTask.org_id == org_id,
             *pinned_tag_predicates(CallTask.tags, pinned_tags)))).scalar_one_or_none()
-        return row.model_copy() if row is not None else None
+        if row is None or (end_user is not None and pollable(row)
+                           and not await _gave_to(db, row, end_user)):
+            return None
+        return row.model_copy()
+
+
+async def _gave_to(db, task: CallTask, end_user: str) -> bool:
+    poll = (task.descriptor or {}).get("poll") or {}
+    return (await db.execute(select(EndUserJob.id).join(
+        EndUser, EndUser.id == EndUserJob.end_user_id).where(
+        EndUser.org_id == task.org_id, EndUser.external_id == end_user.strip(),
+        EndUserJob.org_id == task.org_id, EndUserJob.kind == f"poll:{poll.get('endpoint')}",
+        EndUserJob.resource_id == task.task_id).limit(1))).first() is not None
 
 
 def same_submission(task: CallTask, body: bytes) -> bool:
@@ -76,8 +92,7 @@ def _resume(task: CallTask) -> str | None:
         return None
     poll = (task.descriptor or {}).get("poll") or {}
     if poll.get("endpoint"):
-        name = str((poll.get("param") or {}).get("name"))
-        return f"treg call {poll['endpoint']} -p {shlex.quote(name + '=' + str(task.task_id))}"
+        return asynctasks.poll_command(str(poll["endpoint"]), poll.get("param") or {}, task.task_id)
     if task.poll_url:
         return f"treg call {shlex.quote(task.poll_url)}"
     return None
@@ -121,7 +136,7 @@ def _terminal(task: CallTask, document: object, response: dict) -> dict:
     """One answer read with the descriptor: finished (with what to retrieve), failed, or pending."""
     descriptor = task.descriptor or {}
     rule = descriptor.get("status") or {}
-    status = str(asynctasks.json_path(document, str(rule.get("path") or "")))
+    status = asynctasks.terminal_status(descriptor, document)
     view = _base(task) | {"status": status, "status_shown": asynctasks.shown(status),
                           "response": response}
     outcome = asynctasks.classify_terminal(descriptor, document)
@@ -174,6 +189,9 @@ def submission_view(task: CallTask, body: bytes) -> dict:
         document = json.loads(body)
     except ValueError:
         return _error(view, "submission_not_json", "the async submission response is not JSON")
+    if asynctasks.answered_on_submission(task.descriptor, document) is not None:
+        # The provider started no job: its answer is the terminal one, whatever id it carries.
+        return _terminal(task, document, response)
     try:
         asynctasks.extract_submission(task.descriptor or {}, document)
     except asynctasks.ExtractionError as exc:
@@ -181,6 +199,10 @@ def submission_view(task: CallTask, body: bytes) -> dict:
         return _error(view, "submission_rejected", str(exc))
     if asynctasks.finished_on_submission(task.descriptor, document):
         return _terminal(task, document, response)
+    if not pollable(task):
+        view["response"] = response
+        return _error(view, "submission_rejected",
+                      "the provider did not accept the submission as a task")
     return view
 
 
@@ -189,20 +211,28 @@ def expired_view(task: CallTask) -> dict:
 
 
 def poll_input(task: CallTask, headers: tuple[tuple[bytes, bytes], ...], caller: CallerSnapshot,
-               client_ip: str) -> CallInput:
+               origin: Origin, client: ClientInfo, options: CallOptions) -> CallInput:
     """The poll a look makes, as `treg call` would send it: the catalog poll endpoint with the task
     id (a path parameter is filled from the query), or the provider's own poll URL."""
     poll = (task.descriptor or {}).get("poll") or {}
+    document = None
     if poll.get("endpoint"):
         target = str(poll["endpoint"])
-        query = ((str((poll.get("param") or {}).get("name")), str(task.task_id)),)
+        query, document = asynctasks.poll_inputs(poll.get("param") or {}, task.task_id)
     else:
         target, query = str(task.poll_url), ()
-    kept = tuple((k, v) for k, v in headers if k.lower() not in _DROPPED_LOOK_HEADERS)
-    return CallInput(method="GET", raw_rest=target,
-                     raw_headers=kept + ((b"accept-encoding", b"identity"),),
-                     query_items=query, raw_query=urlencode(query), body=EmptyBody(),
-                     caller=caller, client_ip=client_ip)
+    kept = tuple((k, v) for k, v in headers
+                 if k.lower() not in _DROPPED_LOOK_HEADERS | {b"content-type", b"content-length"})
+    extra: tuple[tuple[bytes, bytes], ...] = ((b"accept-encoding", b"identity"),)
+    body: object = EmptyBody()
+    if document is not None:
+        payload = json.dumps(document).encode()
+        extra += ((b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode()))
+        body = BytesBody(payload)
+    return CallInput(method="GET" if document is None else "POST", raw_rest=target,
+                     raw_headers=kept + extra, query_items=query, raw_query=urlencode(query),
+                     body=body, caller=caller, origin=origin, client=client,
+                     options=replace(options, idempotency_key=None))
 
 
 async def read_poll_answer(upstream: UpstreamResponse) -> tuple[bytes, bool]:

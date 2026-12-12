@@ -25,7 +25,7 @@ ERROR_500 = {"error": "internal error"}
 
 _STRING = re.compile(r"'[^']*'|\"[^\"]*\"")
 _PATH = re.compile(
-    r"(?<![\w.\]])(\.|[A-Za-z_]\w*(?:\[\d+\])?(?:\.[A-Za-z_]\w*(?:\[\d+\])?)*)(?!\s*\()")
+    r"(?<![\w.\]])(\.|(?:\[\d+\]|[A-Za-z_]\w*(?:\[\d+\])?)(?:\.[A-Za-z_]\w*(?:\[\d+\])?)*)(?!\s*\()")
 _KEYWORDS = {"null", "true", "false", "and", "or", "not", "in", "None", "True", "False"}
 _INDEXED = re.compile(r"(\w+)?\[(\d+)\]")
 _DELETE = object()
@@ -146,7 +146,8 @@ def synthetic_miss(adapter, example: object, endpoint: dict | None = None) -> ob
     if adapter.miss or endpoint is None:
         paths = _miss_paths(adapter.miss)
     else:
-        when = endpoint["miss"].get("when")
+        rule = endpoint["miss"]
+        when = rule.get("ok_when") if "status" in rule else rule.get("when")
         paths = [p for p in map(_adapter_path, leaf_paths(when) if when is not None else []) if p]
     tries: list[list[tuple[str, object]]] = []
     if example is not None:

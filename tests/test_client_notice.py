@@ -22,8 +22,9 @@ from treg.config import get_settings
     ("0.31.0.dev1", "0.32.0", "", None),
     ("", "0.31.0", "0.25.0", None),
     ("0.30.0", "not-a-version", "", None),
-    ("0.\u00b2", "0.31.0", "", None),
-    pytest.param("1" * 5000, "0.31.0", "", None, id="oversized"),
+    ("0.33.0", "1.0.0-beta.7", "", "treg 1.0.0-beta.7 is available (you have 0.33.0). Run `treg update`."),
+    ("1.0.0-beta.6", "1.0.0-beta.7", "", None),
+    ("1.0.0", "1.0.0-beta.7", "", None),
 ])
 def test_notice_wording(version, latest, minimum, expected):
     assert client_notice.notice(version, latest=latest, minimum=minimum) == expected
@@ -88,3 +89,43 @@ def test_the_cli_stays_silent_under_json_and_without_a_notice(fresh_cli, monkeyp
     monkeypatch.setattr(cli, "_JSON_OVERRIDE", True)
     cli._print_client_notice(_answer("treg 0.31.0 is available"))
     assert capsys.readouterr().err == ""
+
+
+LEGACY_CLI = {"User-Agent": "python-httpx/0.28.1", "ngrok-skip-browser-warning": "1",
+              "X-Treg-Key-Protocol": "1", "X-Treg-Client": "claude-code"}
+
+
+async def _search_ids(clients: AsyncClient, headers: dict, q: str = "tiktok comments") -> list[str]:
+    r = await clients.get("/catalog/search", params={"q": q}, headers=headers)
+    assert r.status_code == 200
+    return [row["id"] for row in r.json()["results"]]
+
+
+@pytest.mark.parametrize("version", [None, "0.30.0"])
+async def test_a_cli_before_the_header_notice_finds_the_update_row_last_in_its_search(
+        clients: AsyncClient, monkeypatch, version):
+    plain = await _search_ids(clients, {})
+    monkeypatch.setattr(get_settings(), "cli_legacy_search_notice_percent", 100)
+    headers = LEGACY_CLI | ({"X-Treg-Client-Version": version} if version else {})
+    assert plain and await _search_ids(clients, headers) == [*plain, "treg update"]
+
+
+@pytest.mark.parametrize(("percent", "headers", "q"), [
+    (0, LEGACY_CLI, "tiktok comments"),
+    (100, {**LEGACY_CLI, "X-Treg-Client-Version": "0.31.0"}, "tiktok comments"),
+    (100, {**LEGACY_CLI, "X-Treg-Client-Version": "1.0.0-beta.5"}, "tiktok comments"),
+    (100, {}, "tiktok comments"),
+    (100, {**LEGACY_CLI, "User-Agent": "treg-sdk-python/1.0.0"}, "tiktok comments"),
+    (100, LEGACY_CLI, "zzqx nonexistent wibble"),
+])
+async def test_no_update_row_otherwise(clients: AsyncClient, monkeypatch, percent, headers, q):
+    monkeypatch.setattr(get_settings(), "cli_legacy_search_notice_percent", percent)
+    assert "treg update" not in await _search_ids(clients, headers, q)
+
+
+def test_the_update_row_reaches_a_stable_share_of_callers():
+    headers = {k.lower(): v for k, v in LEGACY_CLI.items()}
+    shown = [client_notice.legacy_search_row(headers, f"token-{i}", 30) is not None for i in range(1000)]
+    assert 250 < sum(shown) < 350
+    assert shown == [client_notice.legacy_search_row(headers, f"token-{i}", 30) is not None
+                     for i in range(1000)]

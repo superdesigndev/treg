@@ -14,8 +14,8 @@ source:
 # one — which confirms the per_success unit, not the dollar figure. The $0.015 on each entry is the
 # Developer-tier rate transcribed from the pricing page; nobody has watched this account be charged
 # it, because this account is never charged anything. Upgrading these to `verified` therefore needs
-# a paid key, not another verification run — and until that happens SerpApi is NOT platform-eligible
-# (Catalog.platform_eligible requires confidence: verified), regardless of how green the file looks.
+# a paid key, not another verification run. `documented` is enough for Catalog.platform_eligible, so
+# every row in both SerpApi files is served on treg's key wherever a SerpApi platform key is set.
 #
 # House rules for this provider (they apply to EVERY endpoint below, so they are stated once):
 #
@@ -48,6 +48,9 @@ source:
 
 limits: "concurrency and hourly throughput scale with plan"
 pricing_url: https://serpapi.com/pricing  # One request = one billed search regardless of result count. No pay-as-you-go; unused searches reset monthly. Throughput capped at ~20% of monthly volume per hour.; free tier: 2
+defaults:
+  provenance: {source: docs, source_url: 'https://serpapi.com/pricing', checked: '2026-07-28', confidence: documented}
+  bill: {error: charged}
 endpoints:
   - id: serpapi.google.serp.organic
     capability: google.serp.organic
@@ -84,17 +87,14 @@ endpoints:
         `num` IS NOT DOCUMENTED for this engine — Google dropped it upstream and SerpApi's google
         parameter list does not include it. Page with `start`, not `num`; sending `num` is not a
         supported way to widen a page.
-    cost:
-      type: per_success
-      value: 0.015
+    price:
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      source: docs
-      source_url: https://serpapi.com/pricing
-      checked: '2026-07-28'
-      confidence: documented
       note: 1 search. $0.015 at the entry-level paid Developer plan ($75 / 5,000 searches); $0.010 on Production, $0.025 on Starter. Failed and cached searches are free.
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
     test_request:
       queryParams: {engine: "google", q: "coffee"}
     verified: 2026-07-28
@@ -111,10 +111,12 @@ endpoints:
     name: "Google advertiser's running ads — Ads Transparency Center"
     summary: "Ads a Google advertiser is running now, from the Ads Transparency Center"
     input:
+      # SerpApi takes advertiser_id as one comma-separated value; a list a caller passes is sent that way.
+      queryArrayEncoding: comma
       queryParams:
         engine: {type: string, required: true, example: "google_ads_transparency_center"}
         text: {type: string, required: false, note: "free-text advertiser or domain to search for. Supply either this OR advertiser_id — neither is individually mandatory but one is needed", example: "coffee"}
-        advertiser_id: {type: string, required: false, note: "a specific advertiser id, or several comma-separated"}
+        advertiser_id: {type: array, items: {type: string}, required: false, note: "a specific advertiser id, or several comma-separated"}
         region: {type: string, required: false, note: "geographic region the search originates from. REQUIRED when political_ads is true"}
         political_ads: {type: boolean, required: false, note: "restrict to political advertising; forces `region` to be set"}
         platform: {type: string, required: false, note: "where the ad ran: PLAY | MAPS | SEARCH | SHOPPING | YOUTUBE"}
@@ -124,16 +126,11 @@ endpoints:
         num: {type: integer, required: false, note: "results to return; default 40. Unlike engine=google, `num` IS documented here", example: 10}
         next_page_token: {type: string, required: false, note: "cursor from the previous response's serpapi_pagination"}
       note: "answers arrive in `ad_creatives`. This is the one endpoint in the file whose query param is `text` rather than `q` — and it is optional, because you may identify the advertiser by id instead."
-    cost:
-      type: per_success
-      value: 0.015
+    price:
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      source: docs
-      source_url: https://serpapi.com/pricing
-      checked: '2026-07-28'
-      confidence: documented
       note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
     test_request:
       queryParams: {engine: "google_ads_transparency_center", text: "coffee"}
@@ -158,17 +155,14 @@ endpoints:
         hl: {type: string, required: false, note: "interface language code, e.g. en", example: "en"}
         sp: {type: string, required: false, note: "YouTube's encoded filter/pagination token — carries sort order, upload date and result-type filters"}
       note: "answers arrive in `video_results`; the response may also carry `channel_results`, `movie_results`, `ads_results` and `serpapi_pagination`."
-    cost:
-      type: per_success
-      value: 0.015
+    price:
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      source: docs
-      source_url: https://serpapi.com/pricing
-      checked: '2026-07-28'
-      confidence: documented
       note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.video_results, op: present}, {path: response.video_results, op: empty}]}
     test_request:
       queryParams: {engine: "youtube", search_query: "coffee"}
     verified: 2026-07-28
@@ -200,16 +194,11 @@ endpoints:
         Answers arrive in `organic_results`.
         The engine slug `apple_app_store` is confirmed; note that the docs page is
         serpapi.com/apple-app-store — the /apple-app-store-api form 404s.
-    cost:
-      type: per_success
-      value: 0.015
+    price:
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      source: docs
-      source_url: https://serpapi.com/pricing
-      checked: '2026-07-28'
-      confidence: documented
       note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
     test_request:
       queryParams: {engine: "apple_app_store", term: "coffee"}
@@ -245,16 +234,11 @@ endpoints:
         optional — a bare engine=google_play call is a valid, BILLABLE request that returns the
         store's default browse content, so always send `q` or `chart` deliberately.
         For a single app's detail page SerpApi has a separate `google_play_product` engine.
-    cost:
-      type: per_success
-      value: 0.015
+    price:
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      source: docs
-      source_url: https://serpapi.com/pricing
-      checked: '2026-07-28'
-      confidence: documented
       note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
     test_request:
       queryParams: {engine: "google_play", q: "coffee"}
@@ -286,17 +270,14 @@ endpoints:
         implementing google.keywords.ideas returns metric-bearing keyword ideas from a research
         index. SerpApi is the right choice for discovering real user phrasings cheaply, and the
         wrong one when the next step needs volume — pair it with a keyword-metrics provider.
-    cost:
-      type: per_success
-      value: 0.015
+    price:
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      source: docs
-      source_url: https://serpapi.com/pricing
-      checked: '2026-07-28'
-      confidence: documented
       note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.suggestions, op: present}, {path: response.suggestions, op: empty}]}
     test_request:
       queryParams: {engine: "google_autocomplete", q: "coffee"}
     verified: 2026-07-28
@@ -323,12 +304,12 @@ endpoints:
         total_searches_left, this_month_usage, this_hour_searches and account_rate_limit_per_hour.
         Any captured example must have the account id, email and api_key fields masked before commit
         — this response echoes the key back.
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       unit: call
       note: FREE — the docs state that the Account API "is free of charge, and using it will not be counted toward your monthly quota". The correct liveness probe for a SerpApi key (which is what treg's registry probes) and the right call before a batch, since it reports total_searches_left.
+    provenance: null
     test_request:
       queryParams: {}
     verified: 2026-07-28

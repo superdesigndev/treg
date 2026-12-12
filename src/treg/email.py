@@ -9,6 +9,9 @@ creation (the code still exists server-side; the CLI/dashboard flows keep workin
 """
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
+
 import httpx
 
 from .config import get_settings
@@ -57,7 +60,10 @@ def _who(name: str) -> str:
     return f'<b style="{_B}">{v}</b>'
 
 
-def _wrap(body: str) -> str:
+_WHY = "You received this because someone used this address with treg. If that wasn't you, ignore it."
+
+
+def _wrap(body: str, footer: str = _WHY) -> str:
     base = get_settings().public_url.rstrip("/")
     return (
         f'<table {_T} width="100%" bgcolor="{_BOX}" style="background-color:{_BOX}"><tr>'
@@ -69,32 +75,47 @@ def _wrap(body: str) -> str:
         'style="display:inline-block;vertical-align:top;border:0;border-radius:6px;margin-right:8px">treg</div>'
         f'{body}</td></tr></table>'
         '<div style="max-width:460px;margin:14px auto 0;text-align:center;color:#6e6e6e;font-size:12px;line-height:1.6">'
-        "You received this because someone used this address with treg. If that wasn't you, ignore it.</div>"
+        f"{footer}</div>"
         '</td></tr></table>'
     )
 
 
-async def _send(to: str, subject: str, html: str, text: str) -> bool:
-    """POST one email to Resend. Returns True on 2xx; never raises."""
+async def _send(to: str, subject: str, html: str, text: str, *, sender: str = "", reply_to: str = "",
+                api_key: str = "") -> bool:
+    """POST one email to Resend. Returns True on 2xx; never raises. A Resend key sends only from the
+    domains it is allowed for, so a sender on another domain passes its own `api_key`."""
+    return await _deliver(to, subject, html, text, sender=sender, reply_to=reply_to, api_key=api_key) is not None
+
+
+async def _deliver(to: str, subject: str, html: str, text: str, *, sender: str = "", reply_to: str = "",
+                   api_key: str = "", headers: dict | None = None, idempotency_key: str = "") -> str | None:
+    """`_send` that returns Resend's id for the email, or None when it was not accepted."""
     s = get_settings()
-    if not s.resend_api_key:
+    key = api_key or s.resend_api_key
+    if not key:
         print(f"[email] no TREG_RESEND_API_KEY — skipping send to {to} ({subject!r})")
-        return False
-    payload = {"from": s.email_from, "to": [to], "subject": subject, "html": html, "text": text}
+        return None
+    payload = {"from": sender or s.email_from, "to": [to], "subject": subject, "html": html, "text": text}
+    if reply_to:
+        payload["reply_to"] = reply_to
+    if headers:
+        payload["headers"] = headers
+    request_headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    if idempotency_key:
+        request_headers["Idempotency-Key"] = idempotency_key
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            r = await client.post(
-                RESEND_URL,
-                headers={"Authorization": f"Bearer {s.resend_api_key}", "Content-Type": "application/json"},
-                json=payload,
-            )
+            r = await client.post(RESEND_URL, headers=request_headers, json=payload)
         if r.status_code >= 300:
             print(f"[email] Resend {r.status_code} sending to {to}: {r.text[:200]}")
-            return False
-        return True
+            return None
+        try:
+            return str(r.json().get("id") or "")
+        except ValueError:
+            return ""
     except Exception as e:  # noqa: BLE001 — mail must never break the calling flow
         print(f"[email] send to {to} failed: {e}")
-        return False
+        return None
 
 
 async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
@@ -216,6 +237,182 @@ async def send_autotopup_disabled(email: str, org_name: str, reason: str,
             f"will fail until it's funded. {fix}")
     return await _send(email, f"Action needed: auto top-up is off for {org_name}",
                        _wrap(body), text)
+
+
+_BLOCKED = {
+    "monthly_cap": ("Auto top-up reached its monthly cap", "raise the monthly cap, or add credit by hand"),
+    "per_hour": ("Auto top-up reached its hourly limit",
+                 "raise the top-up amount or the number of charges per hour"),
+    "card_failures": ("Auto top-up cannot charge your card",
+                      "update your card, or make one top-up by hand; auto top-up starts again after a "
+                      "payment goes through"),
+    "no_card": ("Auto top-up has no card to charge", "add a card"),
+    "no_consent": ("Auto top-up needs your confirmation", "switch auto top-up on again to confirm automatic charges"),
+    "off": ("Auto top-up is off", "check your card and switch auto top-up back on"),
+}
+_BLOCKED["retry_wait"] = _BLOCKED["card_failures"]
+
+
+def autotopup_blocked_covers(limit: str) -> bool:
+    return limit in _BLOCKED
+
+
+_SWITCHED_OFF = "so auto top-up was switched off"
+_OFF_REASONS = {
+    "authentication_required": (f"your bank asked to verify a charge, which cannot be done while you are away, "
+                                f"{_SWITCHED_OFF}",
+                                "make one top-up by hand to verify with your bank; auto top-up turns back on "
+                                "after that payment goes through"),
+    "stripe_unconfirmed": ("we could not confirm whether a charge went through, so auto top-up was paused "
+                           "to keep you from being charged twice",
+                           "check your billing history, and reply to this email before you switch auto top-up "
+                           "back on"),
+    "no_card": (f"the saved card can no longer be charged, {_SWITCHED_OFF}",
+                "add a card; auto top-up turns back on once it is saved"),
+    "payment_refunded": (f"a top-up was refunded, {_SWITCHED_OFF}",
+                         "switch auto top-up back on when you want refills to start again"),
+    "max_attempts:card_declined": (f"your card was declined, {_SWITCHED_OFF}",
+                                   "update your card and switch auto top-up back on"),
+    "max_attempts": (f"your card charge failed several times, {_SWITCHED_OFF}",
+                     "update your card and switch auto top-up back on"),
+}
+
+
+def _off_reason(reason: str) -> tuple[str, str]:
+    """Plain words for why treg switched auto top-up off: what happened, and the change that fixes
+    it. The stored code (`autotopup_disabled_reason`) is for operators and never reaches the team."""
+    if reason in _OFF_REASONS:
+        return _OFF_REASONS[reason]
+    if reason.startswith("max_attempts:"):
+        return _OFF_REASONS["max_attempts"]
+    return "auto top-up was switched off after a payment problem", "check your card and switch auto top-up back on"
+
+
+async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: str,
+                                 *, sender: str, reply_to: str = "", api_key: str = "",
+                                 disabled_reason: str = "") -> bool:
+    """A team's own auto top-up setting holds its refill while its calls are refused for balance.
+    Names the setting with the team's numbers and the one change that lets the refill run. When
+    treg switched auto top-up off, the reason is said in plain words instead of `detail`."""
+    headline, fix = _BLOCKED[limit]
+    if limit == "off":
+        detail, fix = _off_reason(disabled_reason)
+    url = f"{get_settings().public_url.rstrip('/')}/app#billing"
+    lead = (f'Calls on <b style="{_B}">{_esc(org_name)}</b> are being turned down because the balance '
+            'is low and auto top-up is not adding more. What holds it:')
+    body = (
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}">{lead}</p>'
+        + _box(f'<div style="color:{_INK};font-size:14px;line-height:1.5">{_esc(detail)}</div>', "padding:14px 16px") +
+        f'<p style="{_P};margin:18px 0">In billing, {fix}.</p>'
+        + _button(url, "Open billing →") +
+        f'<p style="{_FINE}">Questions? Reply to this email. We send this at most once every two days.</p>'
+    )
+    text = (f"{headline}.\n\nCalls on {org_name} are being turned down because the balance is low and "
+            f"auto top-up is not adding more. What holds it: {detail}.\n\n"
+            f"In billing, {fix}: {url}\n\n"
+            "Questions? Reply to this email. We send this at most once every two days.")
+    return await _send(email, f"{headline} for {org_name}", _wrap(body), text,
+                       sender=sender, reply_to=reply_to, api_key=api_key)
+
+
+def _about(n: int) -> str:
+    """A count said roughly: two significant figures from 100 up."""
+    if n >= 100:
+        step = 10 ** (len(str(n)) - 2)
+        n = n // step * step
+    return f"{n:,}"
+
+
+REFUSED_WORTH_SAYING = 10
+
+
+@dataclass(frozen=True)
+class FreeCreditUse:
+    """What a team's free credit did, for `send_free_credit_used_up`. Counts are settled charges."""
+
+    free_micro: int
+    calls: int
+    active_days: int
+    refused: int
+    topup_usd: int
+    calls_per_topup: int
+
+
+def _lasts(use: FreeCreditUse) -> str:
+    """How long `calls_per_topup` lasts at the team's own pace: calls per active day."""
+    if not (use.calls and use.active_days and use.calls_per_topup):
+        return ""
+    days = use.calls_per_topup * use.active_days // use.calls
+    if days >= 60:
+        return f"about {days // 30} months"
+    if days >= 14:
+        return f"about {days // 7} weeks"
+    return f"about {max(days, 1)} day{'s' if days > 1 else ''}"
+
+
+def _row(label: str, value: str, first: bool = False) -> str:
+    return (f'<div style="color:{_MUTED};font-size:12.5px{"" if first else ";margin-top:10px"}">{label}</div>'
+            f'<div style="color:{_INK};font-size:14px;line-height:1.5">{value}</div>')
+
+
+async def send_free_credit_used_up(email: str, org_name: str, use: FreeCreditUse, *, step: int,
+                                   unsubscribe_url: str, sender: str, reply_to: str = "", api_key: str = "",
+                                   idempotency_key: str = "") -> str | None:
+    """A team that never bought credit has spent its free credit and is being turned down. Step 1
+    says what the free credit did, in the team's own numbers, and how far a first top-up goes at its
+    pace; step 2, days later, says the calls are still on hold and that it is the last email about
+    it. Returns Resend's id, or None when the email was not accepted."""
+    url = f"{get_settings().public_url.rstrip('/')}/app#billing"
+    team = f'<b style="{_B}">{_esc(org_name)}</b>'
+    turned = f"{use.refused:,} calls from your agents" if use.refused >= REFUSED_WORTH_SAYING else ""
+    lasts = _lasts(use)
+    rate = (f"At your usual pace, ${use.topup_usd} of credit covers about {_about(use.calls_per_topup)} "
+            f"more calls{f', {lasts} of use' if lasts else ''}." if use.calls_per_topup else "")
+    rows: list[tuple[str, str]] = []
+    if step == 1:
+        subject = f"Your free credit on {org_name} is used up"
+        headline = "Your free credit is used up"
+        lead = (f"Your agents have used all the free credit on {team}. "
+                + (f"In the last day treg turned down {turned}, and will keep doing so until the team "
+                   "adds credit." if turned else "treg now turns their calls down until the team adds credit."))
+        if use.free_micro:
+            rows.append(("Free credit used", _money(use.free_micro)))
+        if use.calls:
+            span = f" over {use.active_days} day{'s' if use.active_days != 1 else ''}" if use.active_days else ""
+            rows.append(("What it covered", f"{_about(use.calls)} calls{span}"))
+        steady = "Nothing in your setup changes: the next call after a top-up goes through."
+        last = ""
+    else:
+        subject = f"Calls on {org_name} are still on hold"
+        headline = "Your calls are still on hold"
+        lead = (f"Since the free credit on {team} ran out, treg has turned down {turned}." if turned
+                else f"Calls on {team} have been on hold since the free credit ran out.")
+        steady = ""
+        last = "This is the last email we send about it. "
+    plain = re.sub(r"<[^>]+>", "", lead).replace("&amp;", "&")
+    command = (f'<code style="font-family:{_MONO};color:{_INK};background-color:{_BOX};border-radius:5px;'
+               'padding:1px 6px">treg topup</code>')
+    box = (_box("".join(_row(k, v, i == 0) for i, (k, v) in enumerate(rows)), "padding:14px 16px")
+           + '<div style="height:18px;line-height:18px">&nbsp;</div>') if rows else ""
+    body = (
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}">{lead}</p>'
+        + box
+        + (f'<p style="{_P}">{rate}{(" " + steady) if steady else ""}</p>' if rate or steady else "")
+        + _button(url, "Add credit →") +
+        f'<p style="{_FINE}">Or run {command} in your terminal. {last}Questions? Reply to this email.</p>'
+    )
+    footer = ("You get this because a team you own on treg ran out of free credit. "
+              f'<a href="{_esc(unsubscribe_url)}" style="color:#6e6e6e">Unsubscribe</a>')
+    facts = "".join(f"{k}: {v}\n" for k, v in rows)
+    text = (f"{headline}.\n\n{plain}\n\n" + (f"{facts}\n" if facts else "")
+            + (f"{rate}{(' ' + steady) if steady else ''}\n\n" if rate or steady else "")
+            + f"Add credit: {url}\nOr run `treg topup` in your terminal.\n\n{last}Questions? Reply to this "
+            f"email.\n\nUnsubscribe: {unsubscribe_url}")
+    headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
+    return await _deliver(email, subject, _wrap(body, footer), text, sender=sender, reply_to=reply_to,
+                          api_key=api_key, headers=headers, idempotency_key=idempotency_key)
 
 
 def _money(amount_micro: int) -> str:

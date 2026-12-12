@@ -1,9 +1,24 @@
 {
-  "age_s": 264006,
-  "cached": true,
-  "ms": 3,
-  "n": 10,
-  "results": [
+  "data": {
+    "age_s": 264006,
+    "cached": true,
+    "ms": 3,
+    "n": 10,
+    "source": "disk",
+    "usage": {
+      "boxes": [
+        "search"
+      ],
+      "remaining_before": {
+        "concurrent": 9,
+        "requests": 29,
+        "search": 119
+      },
+      "units": 1
+    }
+  },
+  "request_id": "req_…",
+  "rows": [
     {
       "snippet": "Spider is a concurrency-first crawling engine written in Rust. It streams pages as they arrive, renders JavaScript only on pages that need it, ...",
       "source": "gs",
@@ -65,16 +80,9 @@
       "url": "https://codereview.stackexchange.com/questions/238158/web-crawler-in-rust"
     }
   ],
-  "source": "disk",
+  "took_ms": 3,
+  "tool": "search",
   "usage": {
-    "boxes": [
-      "search"
-    ],
-    "remaining_before": {
-      "concurrent": 9,
-      "requests": 29,
-      "search": 119
-    },
-    "units": 1
+    "credits": 0.15
   }
 }

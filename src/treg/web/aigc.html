@@ -377,6 +377,7 @@
   .vis .fineprint { text-align: left; margin-top: 18px; }
   @media (max-width: 900px) { .pcgrid { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 600px) { .pcgrid, .vis .pcgrid { grid-template-columns: 1fr; } }
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 </style>
 <script src="/captcha.js" defer></script>
 </head>
@@ -392,7 +393,7 @@
 
 <header class="hero hero-video">
   <div class="hero-in">
-    <h1>Make AI video with <span class="hero-agents"><img src="media/people-search/claude-code.png" alt="Claude Code"><img src="media/people-search/codex.png" alt="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes"></span></h1>
+    <h1>Make AI video with <span class="vh">Claude Code, Codex, OpenClaw and Hermes</span><span class="hero-agents" aria-hidden="true"><img src="media/people-search/claude-code.png" alt="Claude Code"><img src="media/people-search/codex.png" alt="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes"></span></h1>
     <p class="sub"><strong>We made Higgsfield 3x cheaper.</strong> Your agent reaches every video model with <strong>one token</strong>, and you pay per finished clip, at the provider's rate.</p>
     <div class="ctas">
       <a class="pill dark" href="/app?ref=aigc" id="ctaHero">Set up treg</a>
@@ -594,7 +595,7 @@
       <div class="bf-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="bf-col"><div class="lab">Company</div>
-        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+        <a href="/ai-ads">AI ads playbook</a><a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
     </nav>
   </div>
   <div class="bf-tag">© 2026 treg — OpenRouter for agent tools. The people in these clips are generated and do not exist.</div>
@@ -764,7 +765,7 @@
 })();
 </script>
 <script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 <script src="/media/signin-sso.js" defer></script>
 </body>

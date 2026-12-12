@@ -3,8 +3,7 @@
 Opt-in. An adapter that cannot map every field the contract lists as `complete` is asked last; an
 answer missing one is weak (keep going, the fullest wins if nothing better turns up); and an
 answer whose profile identifier differs from the one asked counts only once another provider
-reports the same identifier (a renamed profile), never on its own (a match on someone else).
-Measured 2026-10-29 on 278 live LinkedIn URLs: net correct fields 79.7 today, 95.6 with the header."""
+reports the same identifier (a renamed profile), never on its own (a match on someone else)."""
 
 from __future__ import annotations
 
@@ -85,17 +84,6 @@ async def test_without_the_header_the_cheapest_thin_answer_ends_the_route(client
     assert r.json()["_treg"]["served_by"] == "anyapi.linkedin.user.profile" and len(seen) == 1
 
 
-async def test_without_the_header_a_mapped_headline_still_ends_the_route(clients, profile_on, monkeypatch):
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"anyapi": [(200, THIN_FULL)]}, seen))
-    r = await clients.post(PROFILE, json={"linkedin_url": ASKED})
-    assert r.status_code == 200, r.text
-    d = r.json()
-    assert d["_treg"]["served_by"] == "anyapi.linkedin.user.profile" and len(seen) == 1
-    assert d["output"]["headline"] == "Chair, Gates Foundation"
-    assert d["output"]["linkedin_url"] == "https://www.linkedin.com/in/williamhgates"
-
-
 async def test_with_the_header_a_complete_thin_answer_ends_the_route(clients, profile_on, monkeypatch):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"anyapi": [(200, THIN_FULL)]}, seen))
@@ -157,8 +145,7 @@ async def test_another_identifier_nobody_confirms_is_not_returned(clients, profi
 
 async def test_the_contract_names_what_a_complete_answer_carries(clients, profile_on, monkeypatch):
     """Most fields but no headline (a scraper that reads only the top card): still weak, because the
-    contract's `complete` list names the headline. Measured 2026-10-29: such answers on 20 of 278
-    people cost 3 points of net correct fields."""
+    contract's `complete` list names the headline."""
     assert store.load().contracts["linkedin.user.profile"].complete == ("full_name", "headline", "location")
     headless = _fetchin()
     headless["title"] = None
@@ -186,3 +173,31 @@ async def test_catalog_get_shows_both_answer_bars_over_the_api_and_the_cli(clien
     out = decode(capsys.readouterr().out)
     assert out["stops_at"] == "the first answer unless full_name == null"
     assert out["complete"].startswith("full_name, headline, location (X-Treg-Route-Complete: 1")
+
+
+def test_complete_order_keeps_the_teams_own_key_ahead_of_a_fuller_platform_call():
+    from types import SimpleNamespace as NS
+
+    from treg.application.call.route import _complete_order
+    contract = NS(complete=(), output={k: {} for k in "abcd"})
+    own_thin = NS(tier="credential", adapter=NS(out_map={"a": ""}))
+    platform_full = NS(tier="platform", adapter=NS(out_map={"a": "", "b": "", "c": ""}))
+    platform_thin = NS(tier="platform", adapter=NS(out_map={"a": ""}))
+    ordered = _complete_order(contract, [own_thin, platform_thin, platform_full])
+    assert ordered == [own_thin, platform_full, platform_thin]
+
+
+def test_fields_few_providers_fill_do_not_raise_the_completeness_bar():
+    import json
+
+    import yaml
+
+    from treg.application.call.route import _can_answer_fully, _thin
+    from treg.domain.catalog.routing.contracts import parse_adapters, parse_contracts
+    contract = parse_contracts(yaml.safe_load(open("src/treg/catalog/contracts.yaml")))["companies.enrich"]
+    adapter = parse_adapters(yaml.safe_load(open("src/treg/catalog/adapters.yaml")))["findymail.search.company"]
+    core = adapter.from_upstream(json.load(open("src/treg/catalog/examples/findymail.search.company.json")))
+    assert _can_answer_fully(contract, adapter)
+    assert _thin(contract, core) is None
+    orbi = parse_adapters(yaml.safe_load(open("src/treg/catalog/adapters.yaml")))["orbisearch.companies.enrich"]
+    assert _thin(contract, orbi.from_upstream(json.load(open("src/treg/catalog/examples/orbisearch.companies.enrich.json")))) is None

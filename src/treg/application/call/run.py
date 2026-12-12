@@ -1,0 +1,354 @@
+"""One root call through the whole call road, whichever entry it came through: the team's flow
+control, `execute_call`, and the same record on every exit. An entry turns the result into its own
+answer: HTTP into a response, MCP into a tool result."""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import TypeVar
+from urllib.parse import urlsplit
+
+import httpx
+
+from ... import analytics, audit, hints
+from ...client_identity import mcp_host_of
+from ...domain.catalog import store as catalog_store
+from ...ids import new_id, new_sponsored_call_id
+from ...infra import org_concurrency, org_flow_control, org_traffic
+from ...infra.db import answers_db_busy
+from . import call_errors, controls
+from . import reserve as call_reserve
+from . import sponsored as sponsored_call
+from .controls import Control, Entry
+from .idempotency import _release_idempotent_claim
+from .invite import catalog_endpoint, invitation, review_endpoint
+from .service import _refusal_kind, _tool_called_props, create_call_context, execute_call
+from .types import (
+    SUPPRESSION_REFUSALS,
+    CallContext,
+    CallFailure,
+    CallInput,
+    ClientInfo,
+    UpstreamResponse,
+)
+
+_log = logging.getLogger("treg")
+T = TypeVar("T")
+
+FlowRejected = (org_concurrency.AdmissionRejected, org_flow_control.PauseRejected)
+_ROUTED_FALLBACK_FAILURE_KINDS = frozenset({
+    "share_busy", "provider_rate_limited", "provider_capacity", "provider_paused", "upstream_busy",
+    "connect_failed", "read_timeout", "platform_account_retired", "platform_account_split",
+    "platform_account_unavailable",
+})
+
+
+class CallEnded(Exception):
+    """The call ended without an answer, and its exit is recorded. `__cause__` is what ended it."""
+
+    def __init__(self, call_ref: str, cost_micro: int | None, failure_kind: str | None = None) -> None:
+        super().__init__(call_ref)
+        self.call_ref = call_ref
+        self.cost_micro = cost_micro
+        self.failure_kind = failure_kind
+
+
+class CallRefused(CallEnded):
+    """treg answers instead of the provider: `failure` has the `status_code` and `detail`, a
+    `retry_after_s`, and a `kind` when it is a `CallFailure`."""
+
+    def __init__(self, call_ref: str, cost_micro: int | None, failure: Exception, *,
+                 routed_tool: str | None = None, failure_kind: str | None = None) -> None:
+        super().__init__(call_ref, cost_micro, failure_kind)
+        self.failure = failure
+        self.routed_tool = routed_tool
+
+
+class CallSaturated(CallEnded):
+    """treg's database refused it a connection."""
+
+
+class CallCrashed(CallEnded):
+    """An exception treg did not expect."""
+
+
+@dataclass
+class CallResult:
+    context: CallContext
+    # Whoever takes the result closes it, which also gives back the team's slot.
+    answer: UpstreamResponse
+    # The routed endpoint for the same capability, when the answer suggests trying it.
+    routed_tool: str | None
+
+
+@dataclass(frozen=True)
+class Hint:
+    kind: str
+    text: str | None
+
+
+async def run_call(call: CallInput, upstream_client: httpx.AsyncClient, *, exit_path: str,
+                   traffic: org_traffic.Observation | None,
+                   finish: Callable[[CallResult], Awaitable[T]]) -> T:
+    """Run `call` and return `finish(result)`. `finish` takes the answer: it closes it or hands it
+    to what will. A failure in `finish` is recorded like any other exit, and a call that ends
+    without an answer raises `CallEnded`. `exit_path` is the path an exit's audit row names."""
+    caller = call.caller
+    org_traffic.identify_on(traffic, caller.org_id, enter=True, api_key_id=caller.api_key_id)
+    exit = _Exit(call, exit_path)
+    try:
+        context = create_call_context(call)
+    except CallFailure as exc:
+        raise await exit.refused(exc) from exc
+    exit.context = context
+    sponsored = call.sponsored is not None
+    deadline = asyncio.timeout(sponsored_call.deadline_s()) if sponsored else None
+    slot = answer = None
+    handed = False
+    try:
+        slot = await admit_team_flow(controls.entry_of(call), caller.org_id, context.call_ref)
+        if deadline is None:
+            answer = await execute_call(context, upstream_client)
+        else:
+            async with deadline:
+                answer = await execute_call(context, upstream_client)
+        answer.close = org_concurrency.cleanup_once(
+            answer.close if slot is None else _releasing(slot, answer.close))
+        result = CallResult(context, answer, routed_alternative(
+            context, answer.status, result_state=_header(answer, "x-treg-result-state")))
+        handed = True
+        try:
+            return await finish(result)
+        except BaseException:
+            await answer.close()
+            raise
+    except FlowRejected as exc:
+        raise await exit.refused(exc) from exc
+    except CallFailure as exc:
+        routed = (routed_alternative(context, exc.status_code, availability_failure=True)
+                  if exc.kind in _ROUTED_FALLBACK_FAILURE_KINDS and not sponsored else None)
+        raise await exit.refused(exc, routed_tool=routed) from exc
+    except Exception as exc:
+        if answers_db_busy(exc):
+            raise await exit.ended(CallSaturated, 503, "db_pool") from exc
+        if deadline is not None and isinstance(exc, TimeoutError) and deadline.expired():
+            raise await exit.refused(sponsored_call.past_deadline(context.endpoint_id)) from exc
+        if not sponsored:
+            raise await exit.ended(CallCrashed, 500, "unexpected_exception") from exc
+        # A sponsored call answers even this in treg's error shape, not as a bare 500.
+        _log.exception("event=sponsored_call_failed call_ref=%s", context.call_ref)
+        await exit.ended(CallCrashed, 500, "unexpected_exception")
+        raise await exit.refused(sponsored_call.internal_error(context.endpoint_id),
+                                 failure_kind="unexpected_exception") from exc
+    finally:
+        org_traffic.describe_on(traffic, tool_name=context.tool_name, endpoint_id=context.endpoint_id,
+                                replay_of=None if sponsored else context.replay_of,
+                                provider=context.provider, credential_tier=context.credential_tier,
+                                refused_by=context.refused_by)
+        if not handed:
+            if answer is not None:
+                await answer.close()
+            elif slot is not None:
+                await slot.finish(None)
+
+
+def _releasing(slot: org_concurrency.Slot, close: Callable[[], Awaitable[None]]):
+    async def release() -> None:
+        await slot.finish(close)
+    return release
+
+
+def _header(answer: UpstreamResponse, name: str) -> str | None:
+    wanted = name.encode("latin-1")
+    return next((value.decode("latin-1") for key, value in answer.raw_headers if key.lower() == wanted), None)
+
+
+async def admit_team_flow(entry: Entry, org_id: int, call_ref: str) -> org_concurrency.Slot | None:
+    """The team's flow control for a root call through `entry`, as `controls.TABLE` has it: the
+    operator's pause, then one admission for its concurrency and rate limits. Returns the slot the
+    caller releases, if one was taken."""
+    pause, concurrency, rate = (controls.enforces(control, entry) for control in (
+        Control.ORG_PAUSE, Control.ORG_CONCURRENCY, Control.ORG_RATE))
+    if not (pause or concurrency or rate):
+        return None
+    snapshot = await org_flow_control.check(org_id, call_ref, pause=pause)
+    if snapshot is None:
+        return None
+    return await org_concurrency.acquire(
+        org_id, limit=snapshot.max_in_flight if concurrency else None, version=snapshot.version,
+        rate_limit=snapshot.rate_limit if rate else None)
+
+
+class _Exit:
+    """What every exit without an answer leaves: an audit row (none for a sponsored call), a call
+    error, and the idempotency label given back. A call the road already audited keeps its row."""
+
+    def __init__(self, call: CallInput, path: str) -> None:
+        self.call = call
+        self.path = path
+        self.context: CallContext | None = None
+        self.call_ref = ""
+
+    async def refused(self, failure: Exception, *, routed_tool: str | None = None,
+                      failure_kind: str | None = None) -> CallRefused:
+        await self._record(failure.status_code, failure=failure)
+        return CallRefused(self.call_ref, self._cost(), failure, routed_tool=routed_tool,
+                           failure_kind=failure_kind)
+
+    async def ended(self, kind: type[CallEnded], status_code: int, failure_kind: str) -> CallEnded:
+        await self._record(status_code, failure_kind=failure_kind)
+        return kind(self.call_ref, self._cost(), failure_kind)
+
+    def _cost(self) -> int | None:
+        return self.context.cost_micro if self.context is not None else None
+
+    async def _record(self, status_code: int, *, failure: Exception | None = None,
+                      failure_kind: str | None = None) -> None:
+        call, context = self.call, self.context
+        if not self.call_ref:
+            self.call_ref = (context.call_ref if context is not None
+                             else new_sponsored_call_id() if call.sponsored is not None else new_id())
+        if context is None or not context.audited:
+            self._write(status_code, failure, failure_kind)
+        if context is not None:
+            context.audited = True
+            claim, context.idempotency = context.idempotency, None
+            await _release_idempotent_claim(claim)
+
+    def _write(self, status_code: int, failure: Exception | None, failure_kind: str | None) -> None:
+        call, context, call_ref = self.call, self.context, self.call_ref
+        caller = call.caller
+        rest = call.raw_rest
+        kind = getattr(failure, "kind", None)
+        if call.sponsored is not None and failure is not None and context is not None:
+            call_errors.emit(status_code, org_id=caller.org_id, call_ref=call_ref, road="catalog",
+                             endpoint_id=context.endpoint_id, provider=context.provider,
+                             refused_by=_refusal_kind(status_code), failure=failure, answered=False)
+            return
+        refused_by = "capacity" if kind in call_reserve.LIMIT_CHECK_UNAVAILABLE else _refusal_kind(status_code)
+        if call.sponsored is None:
+            audit.record_call(
+                org_id=caller.org_id, user_email=caller.email, tool_name=rest.split("/", 1)[0] or "—",
+                method=call.method,
+                path="/call/" + rest.split("/", 1)[0] if kind in SUPPRESSION_REFUSALS else self.path,
+                status_code=status_code, client=call.client.name, refused_by=refused_by,
+                api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
+                api_key_prefix=caller.api_key_prefix,
+                telemetry={"call_ref": call_ref, "tags": dict(caller.membership.pinned_tags or {}) or None,
+                           "end_user_id": getattr(getattr(context, "meta", None), "end_user_id", None)})
+        marketplace = getattr(context, "marketplace", None)
+        target = getattr(context, "target", None)
+        call_errors.emit(
+            status_code, org_id=caller.org_id, call_ref=call_ref,
+            road="catalog" if marketplace is not None else "own_tool" if target is not None else "unresolved",
+            endpoint_id=getattr(marketplace, "endpoint_id", None),
+            provider=getattr(marketplace, "provider", None),
+            tier=getattr(marketplace, "tier", None), refused_by=refused_by,
+            failure=failure, kind=failure_kind,
+            billed_oauth=bool(getattr(marketplace, "billed_oauth", False)), answered=False)
+        if failure_kind:
+            capture_exceptional_call(call.method, call.client, rest, context, email=caller.email,
+                                     team_slug=caller.org.slug, call_ref=call_ref,
+                                     status_code=status_code, failure_kind=failure_kind)
+
+
+def capture_exceptional_call(method: str, client: ClientInfo, rest: str, context: CallContext | None, *,
+                             email: str, team_slug: str, call_ref: str, status_code: int,
+                             failure_kind: str) -> None:
+    """Mirror a call that never reached the normal audit funnel without leaking request data."""
+    marketplace = getattr(context, "marketplace", None)
+    target = getattr(context, "target", None)
+    tool_name = (
+        getattr(marketplace, "endpoint_id", None)
+        or getattr(getattr(target, "tool", None), "name", None)
+        or rest.split("/", 1)[0]
+        or "-"
+    )
+    props = _tool_called_props(
+        method, client, tool_name=tool_name, status_code=status_code, call_ref=call_ref,
+        own_tool=False if marketplace is not None else True if target is not None else None,
+        refused_by=None, answered=False,
+    ) | {"failure_kind": failure_kind, "provider": None, "endpoint_id": None}
+    if marketplace is not None:
+        props |= {"provider": marketplace.provider, "endpoint_id": marketplace.endpoint_id,
+                  "tier": marketplace.tier, "metered": marketplace.metered, "cost_type": marketplace.cost_type}
+    elif target is not None:
+        props["provider"] = urlsplit(target.upstream).hostname or ""
+    analytics.capture(email or "anonymous", "tool_called", props,
+                      groups={"team": team_slug} if team_slug else None)
+
+
+def async_descriptor(context: CallContext) -> bytes | None:
+    """The catalog's async descriptor for the endpoint the call answered, encoded for a header. An
+    idempotent replay returns before marketplace resolution, so the endpoint is then read from the
+    path itself: a `--await` retry of a stored submission must still learn how to poll the task
+    that is already running."""
+    marketplace = context.marketplace
+    endpoint_id = (marketplace.endpoint_id if marketplace is not None
+                   else context.input.raw_rest.split("?", 1)[0])
+    endpoint = catalog_store.load().by_id.get(endpoint_id)
+    descriptor = endpoint.get("async") if endpoint else None
+    if not descriptor:
+        return None
+    return json.dumps(descriptor, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+
+
+def routed_alternative(context: CallContext, status: int, *, result_state: str | None = None,
+                       availability_failure: bool = False) -> str | None:
+    if not catalog_store.routed_discovery_on():
+        return None
+    endpoint_id = context.endpoint_id
+    if not endpoint_id or endpoint_id.startswith("treg."):
+        return None
+    # A retired or split account can make a provider unavailable with a 409 or 410.
+    if not (availability_failure or 200 <= status < 300 or status == 429 or status >= 500
+            or result_state == "empty"):
+        return None
+    by_id = catalog_store.load().by_id
+    capability = (by_id.get(endpoint_id) or {}).get("capability")
+    route = by_id.get(f"treg.{capability}") if capability else None
+    if route is None or endpoint_id not in (route.get("routed_children") or ()):
+        return None
+    return route["id"]
+
+
+async def offer_hint(result: CallResult) -> Hint | None:
+    """The invitation this answer carries for its client, if any, decided before the body is read
+    (`invite.py`). A fault here can only lose the invitation."""
+    context, answer = result.context, result.answer
+    client = context.input.client
+    try:
+        if (_header(answer, "x-treg-upstream-failed") or context.result_error
+                or (_header(answer, "x-treg-served-via") or "").startswith("overflow:")):
+            return None
+        kind = await invitation(context, answer.status,
+                                replayed=bool(_header(answer, "x-treg-idempotent-replay")),
+                                accepts=hints.accepted_kinds(client.hints, client.name))
+        if kind is None:
+            return None
+        text = variant = None
+        # Words only for a client that declared what it shows: an older one prints its own line,
+        # and these name flags (`--rows`) its release may not have.
+        if kind == "mark" or client.hints is not None:
+            variant, text = hints.header_text(kind, context.call_ref)
+        _capture_hint(context, kind, variant)
+        return Hint(kind, text)
+    except Exception:  # noqa: BLE001 - a fault here can only lose the invitation
+        return None
+
+
+def _capture_hint(context: CallContext, kind: str, variant: int | None) -> None:
+    """One event per invitation actually sent, on every surface: the response-rate denominator.
+    Attachment is not display; the client's name says who was asked."""
+    slug = context.input.caller.org.slug
+    client = context.input.client
+    analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {
+        "kind": kind, "call_id": context.call_ref, "client": client.name, **mcp_host_of(client),
+        "endpoint_id": catalog_endpoint(context),
+        **({"variant": variant} if variant is not None else {}),
+        **({"budget": context.review_budget, "credited_endpoint": review_endpoint(context)}
+           if kind == "review" else {}),
+    }, groups={"team": slug} if slug else None)

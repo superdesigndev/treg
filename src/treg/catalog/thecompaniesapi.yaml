@@ -101,6 +101,7 @@ endpoints:
     docs_url: https://www.thecompaniesapi.com/api/search-companies
 
   - id: thecompaniesapi.companies.enrich_by_email
+    people_data: true
     added: '2026-07-28'
     test_request: {"queryParams": {"email": "patrick@stripe.com"}}
     domain: companies

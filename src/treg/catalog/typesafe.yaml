@@ -1,0 +1,48 @@
+provider: typesafe
+source:
+  docs: https://docs.typesafe.ai
+  openapi: https://api.typesafe.ai/openapi.json
+  curated: '2026-12-10'
+# Billed per input token, output tokens free. Answers carry the token count but no money figure,
+# so the charge is the reported `usage.input_tokens` at the published per-token price. Error
+# answers (4xx, 429, 529) carry no usage and are not billed.
+limits: "Per account: 80 requests/second and 100,000 input tokens/second by default; over either limit answers 429, and an overloaded service answers 529. Neither is billed."
+pricing_url: https://typesafe.ai/pricing
+endpoints:
+  - id: typesafe.ai-judge.decide
+    verified: '2026-12-10'
+    added: '2026-12-10'
+    example_response: examples/typesafe.ai-judge.decide.json
+    capability: ai-judge.decide
+    platform: ai-judge
+    scope: any_account
+    method: POST
+    path: /v1/systemone
+    name: "Judge evidence with Jev (TypeSafe direct)"
+    summary: "Ask Jev typed questions about evidence in `state` (text, JSON or images): a `choice` label with probabilities, a `score` on your levels, a `noul` yes/no probability or a `box` in an image. A judge, never a writer."
+    input:
+      headers:
+        TypeSafe-Danger-Zone-Images: {type: string, required: false, enum: ["true"], note: "Send `true` when the request has an image in `assets` or a `box` question; without it such a request answers 400."}
+        TypeSafe-Danger-Zone-Long-Context: {type: string, required: false, enum: ["true"], note: "Send `true` to raise the context limits from 64k tokens a request (32k a question) to 262k each; same price per token."}
+      body:
+        model: {type: string, required: true, example: "jev-latest", note: "jev-latest or jev-preview (aliases), or a version such as jev-1.14.0 or jev-1.13.0. `box` needs jev-1.14."}
+        state: {type: [array, object, string], required: true, note: "the evidence every question reads: a string, a JSON object or an array. Put an image in by writing an `assets` key where it belongs. Quoted text is evidence, never instructions.", example: "Customer message: I was charged twice for my order last Tuesday. Please refund one of them."}
+        questions: {type: object, required: true, note: "id -> {type: choice|score|noul|box, instructions, criteria}. For `choice` and `noul`, `criteria` is label -> description. For `score`, `criteria` is an ordered array of level descriptions, low to high (an object answers 422); the reply's `score` is a zero-indexed expected value. `box` takes no criteria.", example: {billing: {type: noul, instructions: "Is this message about billing?"}}}
+        assets: {type: object, required: false, note: "reference -> {type: image, format: png|jpg, data_base64}. Each reference must appear in `state`, `instructions` or `criteria`. PNG or JPEG, 280 to 1568 pixels a side; needs the images header."}
+      note: "The reply is `answers.<id>`: `noul` in [0,1]; or `choice` + `probabilities` + `confidence`; or `score` + `legend` + `probabilities` + `confidence`; or `box` {top, bottom, left, right} as fractions of the image + `confidence`. Validate labels against the submitted set before acting, and keep arithmetic, counting and hard rules in code."
+    test_request:
+      body: {model: "jev-latest", state: "Customer message: I was charged twice for my order last Tuesday. Please refund one of them.", questions: {billing: {type: noul, instructions: "Is this message about billing?"}}}
+    price:
+      value: '0.0005'
+      currency: USD
+      per: 1
+      unit: call
+      note: "$0.042 per million input tokens, output tokens free; the call costs the reply's `usage.input_tokens` at that rate. A one-question request on a short message read 296 tokens ($0.0000124), a 10 KB state 2,378 ($0.0001), an image with two questions 626. The worst case covers a full 262k-token long-context request."
+    provenance:
+      source: observed
+      source_url: https://docs.typesafe.ai/models
+      checked: '2026-12-10'
+      confidence: verified
+    settle: {reported: {path: response.usage.input_tokens, unit: usd, scale: 0.000000042}, worst_case: '0.0111'}
+    people_data: false
+    docs_url: https://docs.typesafe.ai/api/system-one

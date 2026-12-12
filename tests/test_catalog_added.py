@@ -156,6 +156,22 @@ def test_ingest_carries_reviewed_prices_rules_and_status_but_not_a_superseded_bl
     assert "platform_blocked" not in reader
 
 
+def test_ingest_carries_a_rows_people_data_decision_true_or_false(tmp_path, monkeypatch):
+    monkeypatch.setattr(ingest, "CATALOG", tmp_path)
+    (tmp_path / "example.extended.yaml").write_text(
+        "provider: example\nendpoints:\n"
+        "- id: example.x.person\n  method: GET\n  path: /person\n  added: '2026-08-02'\n  people_data: true\n"
+        "- id: example.x.page\n  method: GET\n  path: /page\n  added: '2026-08-02'\n  people_data: false\n")
+    endpoints = [
+        {"id": "example.x.person", "method": "GET", "path": "/person", "summary": "p"},
+        {"id": "example.x.page", "method": "GET", "path": "/page", "summary": "c"},
+    ]
+    ingest.carry_verification("example", endpoints)
+    person, page = endpoints
+    assert person["people_data"] is True
+    assert page["people_data"] is False
+
+
 def test_ingest_carries_a_v2_rows_reviewed_cost_and_outcome_rules(tmp_path, monkeypatch):
     """A row in the v2 spelling holds the miss its adapter used to, so a re-ingest that drops it
     would change how its answers are judged."""

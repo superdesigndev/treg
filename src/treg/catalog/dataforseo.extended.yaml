@@ -2436,6 +2436,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Amazon location codes by country"
   summary: You will receive the list of supported Amazon locations by this API call.
@@ -2608,6 +2609,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -2743,6 +2745,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -2788,8 +2791,8 @@ endpoints:
       depth:
         type: integer
         required: false
-        note: 'parsing depth optional field number of apps to be returned from the App Store SERP; we strongly recommend setting the parsing depth in the multiples of 100, because our system processes 100 results in a row; default value: 100 maximum value: 1000 Your account will be billed per each SERP containing '
-        example: 200
+        note: 'parsing depth optional field number of apps to be returned from the App Store SERP; default value: 100 maximum value: 100 Your account will be billed per each SERP containing up to 100 results; The cost can be calculated on the Pricing page.'
+        example: 100
       app_category:
         type: string
         required: false
@@ -2817,7 +2820,7 @@ endpoints:
     - app_collection: top_free_ios
       location_code: 2840
       language_code: en
-      depth: 200
+      depth: 100
       app_category: games
     bodyType: json
   verified: '2026-07-28'
@@ -2956,6 +2959,7 @@ endpoints:
     note: 'DataForSEO bills by apps returned, not per call: over the 14 days to 2026-10-02 real charges ran $0.60 median and $1.10 at the top (limit 1000), so keep `limit` small. The response `cost` is the exact charge and settles the call.'
   provenance: {source: observed, checked: '2026-10-02', confidence: verified}
 - id: dataforseo.x.app-data-apple-app-reviews-task-get-advanced
+  people_data: false
   added: '2026-10-15'
   platform: app-store
   kind: utility
@@ -2975,12 +2979,14 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
       kind: poll:dataforseo.x.app-data-apple-app-reviews-task-get-advanced
       param: id
 - id: dataforseo.x.app-data-apple-app-reviews-task-post
+  people_data: false
   platform: app-store
   method: POST
   path: /app_data/apple/app_reviews/task_post
@@ -3120,6 +3126,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -3517,6 +3524,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Baidu location codes by country"
   summary: You will receive the list of locations by this API call.
@@ -3542,6 +3550,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -3708,6 +3717,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Bing Ads industries for audience targeting"
   summary: By calling this API you will receive the list of industries with industry_id supported by Bing Ads Audience Estimation endpoint.
@@ -3724,6 +3734,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Bing Ads job functions for audience targeting"
   summary: By calling this API you will receive the list of job functions with job_function_id supported by Bing Ads Audience Estimation endpoint.
@@ -4217,6 +4228,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Bing location codes by country"
   summary: You will receive the list of locations by this API call.
@@ -4332,11 +4344,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-bing-organic-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: bing.serp.organic
 - id: dataforseo.x.serp-bing-organic-live-regular
   platform: bing
@@ -4432,11 +4447,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-bing-organic-live-regular.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: bing.serp.organic
 - id: dataforseo.x.ai-optimization-chat-gpt-llm-responses-live
   platform: ai-search
@@ -4547,6 +4565,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO documents this route as free ("Your account will not be charged for using this API")
+  settle: null
   expect: null
   name: "ChatGPT model names for LLM responses"
   summary: The ChatGPT models dataforseo.x.ai-optimization-chat-gpt-llm-responses-live accepts in `model_name`, with whether each supports web search and reasoning.
@@ -4631,6 +4650,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -4765,6 +4785,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "ChatGPT search location codes by country"
   summary: You will receive the list of locations by this API call.
@@ -4787,8 +4808,8 @@ endpoints:
       model_name:
         type: string
         required: false
-        note: <em>name of the AI model</em><br><strong>required field</strong><br>allowed names change over time — prefer a currently accepted name such as <code>claude-sonnet-4-5</code>; bare aliases (<code>claude</code>, <code>claude-sonnet</code>, <code>claude-opus</code>) and some older aliases (including <code>claude-opus-4-0</code> as of reports) return 40501 Invalid Field; list via DataForSEO Models GET <a href="https://docs.dataforseo.com/v3/ai_optimization/claude/llm_responses/models/">https://docs.dataforseo.com/v3/ai_optimization/claude/llm_responses/models/</a>
-        example: claude-sonnet-4-5
+        note: <em>name of the AI model</em><br><strong>required field</strong><br>allowed names change over time — prefer a currently accepted name such as <code>claude-sonnet-5-5</code>; bare aliases (<code>claude</code>, <code>claude-sonnet</code>, <code>claude-opus</code>) and some older aliases (including <code>claude-opus-4-0</code> as of reports) return 40501 Invalid Field; list via DataForSEO Models GET <a href="https://docs.dataforseo.com/v3/ai_optimization/claude/llm_responses/models/">https://docs.dataforseo.com/v3/ai_optimization/claude/llm_responses/models/</a>
+        example: claude-sonnet-5-5
       max_output_tokens:
         type: integer
         required: false
@@ -4854,13 +4875,13 @@ endpoints:
       - role: ai
         message: Hello! I’m doing well, thank you. How can I assist you today? Are there any specific topics or projects you’d like to discuss in our meeting?
       max_output_tokens: 200
-      model_name: claude-sonnet-4-5
+      model_name: claude-sonnet-5-5
       temperature: 0.3
       web_search: true
       web_search_country_iso_code: FR
       user_prompt: provide information on how relevant the amusement park business is in France now
     bodyType: json
-  unverified: "captured example_response was HTTP 200 with task status 40501 Invalid Field: 'model_name' for claude-opus-4-0, not a successful call. Catalog example and test_request now use claude-sonnet-4-5; a success payload was not recaptured (no live spend)."
+  unverified: "captured example_response was HTTP 200 with task status 40501 Invalid Field: 'model_name' for claude-opus-4-0, not a successful call. Catalog example and test_request now use claude-sonnet-5-5; a success payload was not recaptured (no live spend)."
   price:
     value: '0.0245'
     currency: USD
@@ -4883,6 +4904,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO documents this route as free ("Your account will not be charged for using this API")
+  settle: null
   expect: null
   name: "Claude model names for LLM responses"
   summary: The Claude models dataforseo.x.ai-optimization-claude-llm-responses-live accepts in `model_name`, with whether each supports web search and reasoning.
@@ -4985,6 +5007,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO documents this route as free ("Your account will not be charged for using this API")
+  settle: null
   expect: null
   name: "Gemini model names for LLM responses"
   summary: The Gemini models dataforseo.x.ai-optimization-gemini-llm-responses-live accepts in `model_name`, with whether each supports web search and reasoning.
@@ -5069,6 +5092,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -5193,6 +5217,7 @@ endpoints:
       ttl_note: 30 days
     interval: 20
 - id: dataforseo.x.business-data-google-extended-reviews-task-get
+  people_data: false
   added: '2026-10-15'
   platform: google
   kind: utility
@@ -5212,12 +5237,14 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
       kind: poll:dataforseo.x.business-data-google-extended-reviews-task-get
       param: id
 - id: dataforseo.x.business-data-google-extended-reviews-task-post
+  people_data: false
   platform: google
   method: POST
   path: /business_data/google/extended_reviews/task_post
@@ -5570,6 +5597,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Google Business location codes by country"
   summary: You will receive the list of locations by this API call.
@@ -5648,6 +5676,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -5825,6 +5854,7 @@ endpoints:
   price: {value: '0.0054', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.business-data-google-reviews-task-get
+  people_data: false
   added: '2026-10-15'
   platform: google
   kind: utility
@@ -5844,12 +5874,14 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
       kind: poll:dataforseo.x.business-data-google-reviews-task-get
       param: id
 - id: dataforseo.x.business-data-google-reviews-task-post
+  people_data: false
   platform: google
   method: POST
   path: /business_data/google/reviews/task_post
@@ -6132,6 +6164,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Available dates for domain metrics history"
   summary: By calling this endpoint, you will find obtain a list of dates available for setting in the first_date and second_date fields of the Domain Metrics by Categories endpoint.
@@ -6245,7 +6278,13 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.x.dataforseo-labs-google-bulk-keyword-difficulty-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
+  price:
+    value: '0.01236'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: '$0.012 per request + $0.00012 per requested keyword, so the quoted $0.01236 is the floor (the catalog example''s 3 keywords). A 200-keyword call is $0.036 and the 1000-keyword maximum is $0.132. The response `cost` is the exact charge and settles the call.'
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.dataforseo-labs-google-bulk-traffic-estimation-live
   platform: google
@@ -7364,7 +7403,13 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.x.dataforseo-labs-google-keyword-suggestions-live.json
-  price: {value: '0.01212', currency: USD, per: 1, unit: call}
+  price:
+    value: '0.01212'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: '$0.012 per request + $0.00012 per returned keyword, so the quoted $0.01212 is the floor: a full default page (limit 100) is $0.024 and limit 1000 is $0.132. The response `cost` is the exact charge and settles the call.'
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.dataforseo-labs-google-keywords-for-app-live
   platform: google
@@ -8394,6 +8439,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Google Ads location codes by country"
   summary: We use Google Geographical Targeting.
@@ -8498,6 +8544,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Google Trends location codes by country"
   summary: GoogleTrendsLocationsCountry
@@ -8514,6 +8561,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Google Shopping location codes by country"
   summary: MerchantGoogleLocationsCountry
@@ -8539,6 +8587,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -8690,6 +8739,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -8880,6 +8930,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -9095,6 +9146,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -9223,6 +9275,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -9460,6 +9513,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -10189,6 +10243,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -10393,11 +10448,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-google-local-finder-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
 - id: dataforseo.x.serp-google-locations-country
   added: '2026-07-28'
   kind: utility
@@ -10409,6 +10467,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Google SERP location codes by country"
   summary: You will receive the list of locations by this API call.
@@ -10502,11 +10561,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-google-maps-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
 - id: dataforseo.x.serp-google-maps-task-get-advanced
   added: '2026-11-16'
   platform: google
@@ -10528,6 +10590,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -10768,11 +10831,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-google-news-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
 - id: dataforseo.x.serp-google-organic-live-advanced
   capability: google.serp.organic
   platform: google
@@ -10921,11 +10987,14 @@ endpoints:
   note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. A breadcrumb that starts with https:// starts with the destination host; any other breadcrumb means the answer does not hold it."
   price: {value: '0.004', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
 - id: dataforseo.x.serp-google-organic-task-get-advanced
   added: '2026-11-16'
   platform: google
@@ -10947,6 +11016,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -11183,6 +11253,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -11397,6 +11468,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -11532,6 +11604,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -11742,6 +11815,7 @@ endpoints:
   price: {value: '0.11', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.app-data-google-app-reviews-task-get-advanced
+  people_data: false
   added: '2026-10-15'
   platform: google-play
   kind: utility
@@ -11761,12 +11835,14 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
       kind: poll:dataforseo.x.app-data-google-app-reviews-task-get-advanced
       param: id
 - id: dataforseo.x.app-data-google-app-reviews-task-post
+  people_data: false
   platform: google-play
   method: POST
   path: /app_data/google/app_reviews/task_post
@@ -11910,6 +11986,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -12042,6 +12119,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Google Play location codes by country"
   summary: By calling this endpoint you will receive the list of Google locations supported in App Data API.
@@ -12067,6 +12145,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -12307,6 +12386,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO documents this route as free ("Your account will not be charged for using this API")
+  settle: null
   expect: null
   name: "Perplexity model names for LLM responses"
   summary: The Perplexity models dataforseo.x.ai-optimization-perplexity-llm-responses-live accepts in `model_name`, with whether each supports web search and reasoning.
@@ -12323,6 +12403,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Seznam location codes by country"
   summary: You will receive the list of locations by this API call.
@@ -12348,6 +12429,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -12520,12 +12602,14 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Tripadvisor location codes by country"
   summary: You will receive the list of locations by this API call.
   docs_url: https://docs.dataforseo.com/v3/business_data/tripadvisor/locations/
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.x.business-data-tripadvisor-reviews-task-get
+  people_data: false
   added: '2026-10-15'
   platform: tripadvisor
   kind: utility
@@ -12545,6 +12629,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -12714,6 +12799,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -12823,6 +12909,7 @@ endpoints:
       ttl_note: 30 days
     interval: 20
 - id: dataforseo.x.business-data-trustpilot-reviews-task-get
+  people_data: false
   added: '2026-10-15'
   platform: trustpilot
   kind: utility
@@ -12842,6 +12929,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -12964,6 +13052,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO does not bill task_get; the submission paid for the task
+  settle: null
   expect: null
   resource_ownership:
     requires:
@@ -13701,6 +13790,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Backlink index totals"
   summary: This endpoint will provide you with the total number of backlinks, domains, and pages our database contains for the moment when you make a request.
@@ -14040,6 +14130,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO documents this route as free ("Your account will not be charged for using this API")
+  settle: null
   expect: null
   name: "Business Listings categories"
   summary: Every category the Business Listings API knows, with its business count; the values `categories` filters in dataforseo.x.business-data-business-listings-search-live accept.
@@ -15010,6 +15101,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Website technology list"
   summary: This endpoint will provide you with the full list of available technologies structured by technology groups and categories each particular technology belongs to.
@@ -15476,9 +15568,8 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
-    when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+    when: {path: response.tasks.0.result.0.items, op: empty}
+    means: "no items (null or empty list): an empty answer the provider still bills"
 - id: dataforseo.x.keywords-data-dataforseo-trends-locations-country
   added: '2026-07-28'
   kind: utility
@@ -15490,6 +15581,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Keyword trend location codes"
   summary: You will receive the list of DataForSEO Trends locations by calling this API.
@@ -15660,8 +15752,9 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.x.on-page-content-parsing.json
-  price: {value: '0', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price: {value: '0', currency: USD, per: 1, unit: call, note: "free; DataForSEO does not charge for parsing a crawled page, though the answer's `cost` is not zero"}
+  settle: null
+  provenance: {source: docs, source_url: 'https://docs.dataforseo.com/v3/on_page/content_parsing/', checked: '2026-11-26', confidence: documented}
   resource_ownership:
     requires:
       kind: on_page_task
@@ -15753,6 +15846,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Duplicate page content"
   summary: This endpoint returns a list of pages that have content similar to the page specified in the request.
@@ -15803,6 +15897,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Duplicate title or meta tags"
   summary: This endpoint returns a list of pages that contain duplicate title or description tags.
@@ -15854,6 +15949,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Page keyword density"
   summary: This endpoint will provide you with keyword density and keyword frequency data for terms appearing on the specified website or web page.
@@ -15916,12 +16012,14 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Available Lighthouse checks"
   summary: The OnPage Lighthouse API is based on Google’s open-source Lighthouse project and provides data on the quality of web pages.
   docs_url: https://docs.dataforseo.com/v3/on_page/lighthouse/audits/
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.x.on-page-lighthouse-live-json
+  people_data: false
   verified: '2026-11-16'
   example_response: examples/dataforseo.x.on-page-lighthouse-live-json.json
   added: '2026-07-28'
@@ -16023,6 +16121,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Crawl links"
   summary: This endpoint will provide you with a list of internal and external links detected on a target website.
@@ -16125,6 +16224,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Non-indexable pages"
   summary: This endpoint returns a list of pages that are blocked from being indexed by Google and other search engines through robots.txt, HTTP headers, or meta tags settings.
@@ -16243,6 +16343,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Crawled page checks"
   summary: This endpoint returns a list of crawled pages with on-page check-ups and other metrics related to the page performance.
@@ -16309,6 +16410,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Pages using a resource"
   summary: This endpoint will return the list of pages where a specific resource is located.
@@ -16365,6 +16467,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Crawled page HTML"
   summary: This endpoint returns the HTML of a page you indicate in the request.
@@ -16399,6 +16502,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Redirect chains"
   summary: Redirect chains occur when there are at least two redirects between the initial URL and the destination URL.
@@ -16450,6 +16554,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Crawl resources"
   summary: This endpoint will provide you with a list of resources, including images, scripts, stylesheets, and broken elements.
@@ -16525,6 +16630,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Site audit summary"
   summary: Using this function, you can get the overall information on a website as well as drill down into exact on-page issues of a website that has been scanned.
@@ -16766,6 +16872,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Uncrawlable resources"
   summary: This endpoint returns a list of resources detected on the target website that could not be crawled due to a content type inconsistency.
@@ -16821,6 +16928,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Page load waterfall"
   summary: This endpoint is designed to provide you with the page speed insights.
@@ -16860,6 +16968,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "Yahoo location codes by country"
   summary: You will receive the list of locations by this API call.
@@ -16963,11 +17072,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-yahoo-organic-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: yahoo.serp.organic
 - id: dataforseo.x.serp-yahoo-organic-live-regular
   platform: yahoo
@@ -17067,11 +17179,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-yahoo-organic-live-regular.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: yahoo.serp.organic
 - id: dataforseo.x.serp-youtube-locations-country
   added: '2026-07-28'
@@ -17084,6 +17199,7 @@ endpoints:
     currency: USD
     unit: call
     note: DataForSEO reports cost 0 for this route on our own account — reference/utility data, not metered
+  settle: null
   expect: null
   name: "YouTube location codes by country"
   summary: You will receive the list of locations by this API call.
@@ -17155,6 +17271,7 @@ endpoints:
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.serp-youtube-video-comments-live-advanced
+  people_data: false
   platform: youtube
   method: POST
   path: /serp/youtube/video_comments/live/advanced
@@ -17349,7 +17466,8 @@ endpoints:
     value: '0'
     currency: USD
     unit: call
-    note: free; the route is missing from DataForSEO's public docs, OpenAPI spec and rate card, so the response `cost` settles the call if that ever changes
+    note: free; the route is missing from DataForSEO's public docs, OpenAPI spec and rate card
+  settle: null
   expect: null
   name: "Resolve Google goto redirect URLs"
   summary: The real page behind each google.com/goto URL that Google SERP results carry, returned as `result[] = {goto, url}`; a URL it cannot resolve comes back with no `url`.

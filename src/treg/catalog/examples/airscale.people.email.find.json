@@ -1,0 +1,9 @@
+{
+  "status": "success",
+  "email": "example.person@example.org",
+  "email_status": "valid",
+  "provider": "A-Leads",
+  "verifier": "Bounceban",
+  "catch_all": "no",
+  "linkedin_profile_url": "https://www.linkedin.com/in/example-person-000000"
+}

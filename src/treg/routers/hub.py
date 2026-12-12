@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import hub as hub_app
+from ..application.call.resolve import END_USER_HEADER
 from ..config import get_settings
 from ..domain.hub import ManifestError
 from ..domain.identity.access import Caller, _require_can_register, require_member, require_superadmin
@@ -34,6 +35,15 @@ def _require_hub(caller: Caller | None = None) -> None:
     if not hub_app.enabled_for(caller.org.slug if caller is not None else None,
                                caller.email if caller is not None else None):
         raise HTTPException(status_code=404, detail="Not Found")
+
+
+def _refuse_end_user(request: Request) -> None:
+    """Publishing runs the recipe on the team's own accounts, and a test run is kept where the whole
+    team reads it, so neither may be asked for in an end user's name."""
+    if END_USER_HEADER in request.headers:
+        raise HTTPException(status_code=422, detail={
+            "error": "end_user_unsupported",
+            "message": f"{END_USER_HEADER} does not work on hub tools; call a catalog tool by its id"})
 
 
 class PublishIn(BaseModel):
@@ -121,6 +131,7 @@ async def publish_hub_tool(
     """Create (or add a version to) a hub tool: validate the four files, store the version, run
     check.json once for real on the maker's balance. Live on pass; `failed` with the reason on
     fail — the version is kept so the maker can read what happened."""
+    _refuse_end_user(request)
     return await _publish(body, request, caller, db, must_exist=False)
 
 
@@ -131,6 +142,7 @@ async def update_hub_tool(
 ) -> dict:
     """A new version of an existing tool of yours (the same body as POST). The newest live
     version serves by default; `<id>@N` pins an older one for 30 days after a newer one lands."""
+    _refuse_end_user(request)
     base, _ = hub_app.split_id(tool_id)
     if isinstance(body.manifest, dict) and body.manifest.get("name") != base.split(".", 1)[-1]:
         raise HTTPException(status_code=422, detail={
@@ -269,13 +281,14 @@ async def run_hub_folder(
     db: AsyncSession = Depends(get_session),
 ) -> Response:
     _require_hub(caller)
+    _refuse_end_user(request)
     _require_can_register(caller)
     from ..application.call.service import create_call_context, execute_call
     from ..application.call.types import CallFailure, CallInput, CallerSnapshot
     from ..application.hub import limits as hub_limits
     from ..application.hub import runner as hub_runner
-    from .auth import _client_ip
-    from .call import _http_upstream_response, _translate_call_failure
+    from . import call_request
+    from .call import AnswerResponse, _translate_call_failure
 
     try:
         row = await hub_app.transient(db, org=caller.org, maker_email=caller.email,
@@ -285,17 +298,19 @@ async def run_hub_folder(
         raise HTTPException(status_code=422, detail={
             "error": "manifest_invalid", "field": exc.field, "rule": exc.rule}) from None
     payload = json.dumps(body.inputs).encode()
+    relayed, client, options = call_request.split(
+        (k, v) for k, v in request.headers.raw if k.lower() not in (b"content-length", b"content-type"))
     call_input = CallInput(
-        method="POST", raw_rest=f"{row.tool_id}@0",
-        raw_headers=tuple((k, v) for k, v in request.headers.raw if k.lower() not in (b"content-length", b"content-type")),
+        method="POST", raw_rest=f"{row.tool_id}@0", raw_headers=relayed,
         query_items=(), raw_query="", body=_Bytes(payload),
-        caller=CallerSnapshot.capture(caller), client_ip=_client_ip(request), catalog_only=False)
+        caller=CallerSnapshot.capture(caller), origin=call_request.origin(request), client=client,
+        options=options, catalog_only=False)
     context = create_call_context(call_input)
     await db.commit()
     try:
         with hub_limits.slot(caller.org_id):
             response, charged = await hub_runner.run_hub_tool(
-                context, row, payload, request.headers.get, request.app.state.http, execute_call,
+                context, row, payload, request.app.state.http, execute_call,
                 audit_client="hub-run")
     except hub_limits.TeamBusy as busy:
         raise HTTPException(status_code=429, detail={
@@ -303,7 +318,7 @@ async def run_hub_folder(
             "retry_after_s": hub_limits.RETRY_AFTER_S}) from None
     except CallFailure as exc:
         raise _translate_call_failure(exc) from exc
-    out = _http_upstream_response(response)
+    out = AnswerResponse(response)
     out.headers["X-Treg-Cost-Micro"] = str(charged)
     out.headers["X-Treg-Call-Id"] = context.call_ref
     return out
@@ -331,6 +346,7 @@ async def hub_tool_earnings(
     _require_hub(caller)
     from datetime import timedelta
     from sqlalchemy import func
+    from ..application.hub import health as hub_health
     from ..models import HubRun
     from ..timeutil import utcnow_naive
     base, _ = hub_app.split_id(tool_id)
@@ -350,7 +366,7 @@ async def hub_tool_earnings(
         # would inflate the run count of a view that answers "what did this tool sell".
         .where(HubRun.tool_id == base, HubRun.maker_org_id == caller.org_id,
                HubRun.caller_org_id != caller.org_id,
-               HubRun.started_at >= since, HubRun.version > 0)
+               HubRun.started_at >= since, HubRun.version > 0, hub_health.counts_as_run())
         .group_by(day).order_by(day.desc()))).all()
     # avg_price_micro: what one successful run earned on average (earned / ok). With a variable
     # price (a script's ctx.charge lines) this is how the maker sees where the price lands.

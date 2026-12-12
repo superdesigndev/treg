@@ -1,5 +1,6 @@
 """The client address per-IP limits key on cannot be chosen by the client."""
 import logging
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -14,7 +15,7 @@ def ip_config(monkeypatch):
     def configure(header="", hops=1):
         monkeypatch.setattr(get_settings(), "client_ip_header", header)
         monkeypatch.setattr(get_settings(), "trusted_proxy_hops", hops)
-        monkeypatch.setattr(client_ip, "_last_missing_log", 0.0)
+        monkeypatch.setattr(client_ip, "_last_missing_log", float("-inf"))
         monkeypatch.setattr(client_ip, "_shape_reported", False)
     return configure
 
@@ -34,8 +35,10 @@ def test_forwarded_for_is_read_from_the_right(ip_config, headers, hops, expected
     assert client_ip.from_headers(headers, "10.0.0.9") == expected
 
 
-def test_the_edge_header_wins_and_is_validated(ip_config, caplog):
+def test_the_edge_header_wins_and_is_validated(ip_config, caplog, monkeypatch):
     ip_config(header="cf-connecting-ip")
+    # time.monotonic() counts from boot: a VM in its first minute must still log the first miss.
+    monkeypatch.setattr(client_ip, "time", SimpleNamespace(monotonic=lambda: 5.0))
     forged = {"X-Forwarded-For": "6.6.6.6, 203.0.113.5"}
     assert client_ip.from_headers({**forged, "CF-Connecting-IP": "198.51.100.7"}, "10.0.0.9") == "198.51.100.7"
     with caplog.at_level(logging.WARNING, logger="treg"):
@@ -118,7 +121,25 @@ async def test_every_mcp_internal_call_carries_the_callers_address(clients, ip_c
     assert set(seen) == {"203.0.113.9"}
 
 
-async def test_bearer_records_the_address_every_internal_call_forwards(ip_config):
+@pytest.fixture
+def internal_app(monkeypatch):
+    """Stands in for treg's API behind `_api`; returns the headers of each request it receives."""
+    from starlette.datastructures import Headers
+    from starlette.responses import Response
+
+    from treg import api
+
+    received = []
+
+    async def app(scope, receive, send):
+        received.append(Headers(scope=scope))
+        await Response()(scope, receive, send)
+
+    monkeypatch.setattr(api, "app", app)
+    return received
+
+
+async def test_bearer_records_the_address_every_internal_call_forwards(ip_config, internal_app):
     """Every tool calls `_bearer(ctx)` first; `_api` then forwards that caller's address on every
     in-process request, not just the one tool that used to forward it by hand."""
     from types import SimpleNamespace
@@ -129,14 +150,16 @@ async def test_bearer_records_the_address_every_internal_call_forwards(ip_config
     ctx = SimpleNamespace(headers={"authorization": "Bearer tok", "cf-connecting-ip": "203.0.113.9"})
     token = mcp._bearer(ctx)
     async with mcp._api(token) as client:
-        assert client.headers["cf-connecting-ip"] == "203.0.113.9"
-        assert client.headers["x-forwarded-for"] == "203.0.113.9"
+        await client.get("/x")
+    assert internal_app[-1]["cf-connecting-ip"] == "203.0.113.9"
+    assert internal_app[-1]["x-forwarded-for"] == "203.0.113.9"
     mcp._bearer(SimpleNamespace(headers=None))  # stdio: no address to forward
     async with mcp._api(token) as client:
-        assert "cf-connecting-ip" not in client.headers and "x-forwarded-for" not in client.headers
+        await client.get("/x")
+    assert "cf-connecting-ip" not in internal_app[-1] and "x-forwarded-for" not in internal_app[-1]
 
 
-async def test_concurrent_tool_calls_keep_their_own_address(ip_config):
+async def test_concurrent_tool_calls_keep_their_own_address(ip_config, internal_app):
     import asyncio
     from types import SimpleNamespace
 
@@ -148,13 +171,15 @@ async def test_concurrent_tool_calls_keep_their_own_address(ip_config):
         token = mcp._bearer(SimpleNamespace(headers={"authorization": "Bearer t", "cf-connecting-ip": ip}))
         await gate.wait()  # both calls have recorded an address before either forwards one
         async with mcp._api(token) as client:
-            return client.headers["cf-connecting-ip"]
+            await client.get("/x", headers={"X-Probe": ip})
 
     gate = asyncio.Event()
     calls = [asyncio.create_task(tool(ip, gate)) for ip in ("203.0.113.1", "203.0.113.2")]
     await asyncio.sleep(0)
     gate.set()
-    assert await asyncio.gather(*calls) == ["203.0.113.1", "203.0.113.2"]
+    await asyncio.gather(*calls)
+    assert sorted((h["x-probe"], h["cf-connecting-ip"]) for h in internal_app) == [
+        ("203.0.113.1", "203.0.113.1"), ("203.0.113.2", "203.0.113.2")]
 
 
 @pytest.mark.parametrize("header", ["cf-connecting-ip", "fly-client-ip"])
@@ -178,6 +203,42 @@ async def test_mcp_call_never_relays_the_edge_address_upstream(clients, ip_confi
     assert "203.0.113.9" not in str(seen)
 
 
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+@pytest.mark.parametrize("header", ["", "fly-client-ip"])
+@pytest.mark.parametrize("spell", [str, str.lower, str.upper])
+@pytest.mark.parametrize(("caller", "expected"), [("203.0.113.9", "203.0.113.9"), (None, "127.0.0.1")])
+async def test_a_tool_argument_cannot_choose_the_callers_address(
+        clients, ip_config, monkeypatch, tool, header, spell, caller, expected):
+    """`headers` is the model's to fill; the address every per-IP rule on `/call` keys on is not."""
+    from test_mcp_directory import _call_tool, paired_mcp_session
+
+    ip_config(header=header)
+    seen = []
+    original = client_ip.of
+
+    def recording(request):
+        resolved = original(request)
+        if request.url.path.startswith("/call/"):
+            seen.append(resolved)
+        return resolved
+
+    monkeypatch.setattr(client_ip, "of", recording)
+    sid = (await clients.post("/secrets", json={"name": "ip-k", "value": "SEK"})).json()["id"]
+    r = await clients.post("/tools", json={"name": "ipt", "base_url": "https://api.ipt.example",
+                                           "secret_id": sid})
+    assert r.status_code == 200, r.text
+    forged = {spell(name): "6.6.6.6" for name in ("X-Forwarded-For", header) if name}
+    caller_headers = {name: caller for name in ("X-Forwarded-For", header) if name and caller}
+    async with paired_mcp_session() as session:
+        out = await _call_tool(session, tool, {
+            "endpoint_id": "ipt/echo", "body": {},
+            "headers": {**forged, "login-customer-id": "1234567890"},
+        }, clients.headers["X-Treg-Token"], caller_headers, path="/mcp/")
+    assert out["status"] == 200, out
+    assert seen == [expected]
+    assert out["body"]["headers"]["login-customer-id"] == "1234567890"
+
+
 @pytest.mark.parametrize(("spec", "ip", "expected"), [
     ("", "3.6.34.81", False),
     ("3.6.34.81", "3.6.34.81", True),
@@ -197,3 +258,25 @@ def test_an_exempt_list_that_is_not_addresses_refuses_to_boot():
     from treg.config import Settings
     with pytest.raises(ValidationError):
         Settings(_env_file=None, rate_limit_exempt_ips="3.6.34.81, office")
+
+
+@pytest.mark.parametrize("spell", [str, str.lower, str.upper])
+@pytest.mark.parametrize(("ip", "asn", "expected"), [
+    ("203.0.113.9", "64500", {"x-forwarded-for": "203.0.113.9", "fly-client-ip": "203.0.113.9",
+                              "x-edge-asn": "64500"}),
+    ("203.0.113.9", "", {"x-forwarded-for": "203.0.113.9", "fly-client-ip": "203.0.113.9"}),
+    ("", "", {}),
+])
+def test_pin_forwarding_leaves_only_treg_s_address_asn_and_no_forward_headers(
+        ip_config, monkeypatch, spell, ip, asn, expected):
+    """Any casing of the address headers, the configured ASN header and the three headers only the
+    main service sets on a sponsored forward is dropped; treg's own values are set last."""
+    import httpx
+
+    ip_config(header="fly-client-ip")
+    monkeypatch.setattr(get_settings(), "client_asn_header", "X-Edge-Asn")
+    forged = ("X-Forwarded-For", "Fly-Client-Ip", "X-Edge-Asn", "X-Treg-Client-Ip", "X-Treg-Client-Asn",
+              "X-Treg-Sponsored-Forward")
+    headers = httpx.Headers({spell(name): "6.6.6.6" for name in forged} | {"Login-Customer-Id": "1"})
+    client_ip.pin_forwarding(headers, ip, asn)
+    assert {k.lower(): v for k, v in headers.items()} == expected | {"login-customer-id": "1"}

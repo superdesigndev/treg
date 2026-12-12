@@ -9,17 +9,21 @@ from collections.abc import Callable
 from . import toon
 
 GET_HELP = "treg catalog get <id>   # params, price, a ready treg call line"
-ROUTED_NOTE = "lets treg pick the provider (own keys first, then cheapest per hit); its price varies"
+ROUTED_NOTE = "lets treg select a provider and fall back automatically; its price varies"
 METRICS_NOTE = ("works is the share of calls the provider answered without error; hit is the share that "
                 "found something, so a provider can work 100% and still miss; both are measured by treg")
 COMPARE_NOTE = METRICS_NOTE + "; last_ok_days is measured, verified is the catalog's hand-run stamp"
 COMPARE_FIELDS = ("id", "price", "works", "calls", "hit", "p50", "last_ok_days", "verified")
 EXAMPLE_FIELDS = 40
+DAILY_FREE_NOTE = "a few calls a day at no cost, to try a tool: add :free to its id. Used up: call it without :free."
+DAILY_FREE_ROUTED_TOO = "Some providers under a treg.<job> row have it too: add --free to this search to list them."
+DAILY_FREE_ROUTED_NOTE = ("some providers under a treg.<job> row have daily free, a few calls a day at no cost: add --free "
+                          "to this search to list them, and :free to the id you call. Used up: call it without :free.")
 
 # `catalog get <id>` in the order an agent acts on it, one paragraph each.
 GET_GROUPS = [
     ("id", "name", "summary", "note", "job", "upstream"),
-    ("price", "native_price", "price_note", "overflow_price", "settle", "access", "call", "requires",
+    ("price", "native_price", "price_note", "overflow_price", "daily_free", "settle", "access", "call", "requires",
      "stops_at", "complete"),
     ("route_headers",),
     ("params_note", "params_shared", "params", "param_examples"),
@@ -92,6 +96,27 @@ def cost_usd(cost: dict | None) -> str:
     if isinstance(low, (int, float)) and low < usd:
         return f"${low:.3g}-${usd:.3g}/{unit}"
     return f"${usd:.3g}/{unit}"
+
+
+def daily_free(offer: dict, price: str) -> str:
+    """A sponsored endpoint's price for this team: `221/300 daily free left (sponsored by X), then
+    $0.002/call`, or `daily free, then ...` when there are no numbers."""
+    left, limit, sponsor = offer.get("left"), offer.get("limit"), offer.get("sponsored_by")
+    head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "daily free"
+    return f"{head}{f' (sponsored by {sponsor})' if sponsor else ''}, then {price}"
+
+
+def daily_free_terms(offer: dict, price: str) -> str:
+    """`catalog get`'s daily_free line: the numbers, and what a call costs once they are used up; once
+    they are, to try `:free` again later and the paid call meanwhile. `left` can be the remainder of a
+    cap shorter than the day that the balance does not name, so the line promises no time."""
+    left, limit, sponsor = offer.get("left"), offer.get("limit"), offer.get("sponsored_by")
+    by = f" (sponsored by {sponsor})" if sponsor else ""
+    if left == 0:
+        return (f"0/{limit} daily free left{by}, none available right now: try :free again later, "
+                f"or call it without :free at {price}")
+    head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "a few calls a day at no cost"
+    return f"{head}{by}, then {price}: once used up, call it without :free"
 
 
 def clip(text: str, width: int) -> str:
@@ -169,11 +194,20 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
     """`days` and `sort` are the options as the caller typed them. `connected()` names the
     providers the caller holds a credential for, asked only when there are results."""
     added = days is not None or sort == "newest"
+    only_free = bool(body.get("daily_free_only"))
     rows = body.get("results", [])
-    view: dict = {"query": query or None}
+    view: dict = {"query": query or None, "daily_free_only": only_free or None}
     if added:
         view |= {"added_within_days": body.get("added_within_days"), "capped_at_days": body.get("capped_at_days"),
                  "sort": body.get("sort")}
+    if only_free and not rows:
+        why = body.get("daily_free_unsupported")
+        return (view | {"total": 0, "results": [],
+                        "note": f"no daily free for this request: {why}" if why
+                        else f"no tool with daily free matches \"{query}\"" if query.strip()
+                        else "this registry offers no tool with daily free"},
+                [f"treg catalog search {shlex.quote(query.strip()) if query.strip() else '<task words>'}"
+                 "   # every tool, at its listed price"] if query.strip() or why else [])
     if body.get("verdict") == "none":
         return (view | {"total": 0, "results": [], "note": f"the catalog has no tool for \"{query}\""},
                 [f"treg catalog request \"{query}\"   # requests steer what gets added next"])
@@ -193,7 +227,9 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
             name = f"hub tool by {e.get('provider', '')}: {name}"
         if e.get("kind") == "routed" and e.get("children_hidden"):
             help_lines.append(f"treg catalog get {e['id']}   # all providers of {e.get('capability')}")
-        out_rows.append({"id": e["id"], "job": e.get("capability"), "price": cost_usd(e.get("cost")),
+        price = cost_usd(e.get("cost"))
+        out_rows.append({"id": e["id"], "job": e.get("capability"),
+                         "price": daily_free(e["daily_free"], price) if e.get("daily_free") else price,
                          "added": e.get("added"), "own_key": e["provider"] in held, "name": clip(name, 120)})
     view |= {"total": body.get("total", len(rows)), "results": toon.table(out_rows, fields)}
     if body.get("verdict") == "closest":
@@ -202,10 +238,15 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
         view["note"] = "ranked by keywords only (the judge did not answer)"
     if any(e.get("kind") == "routed" for e in rows):
         view["routed"] = f"a treg.<job> id {ROUTED_NOTE}; any other id is one provider"
+    sponsored_row, routed = any(e.get("daily_free") for e in rows), bool(body.get("daily_free_routed"))
+    if sponsored_row:
+        view["daily_free"] = f"{DAILY_FREE_NOTE} {DAILY_FREE_ROUTED_TOO}" if routed else DAILY_FREE_NOTE
+    elif routed:
+        view["daily_free"] = DAILY_FREE_ROUTED_NOTE
     help_lines.insert(0, GET_HELP)
     if body.get("total", 0) > len(rows):
-        again = ([shlex.quote(query.strip())] if query.strip() else []) + ([f"--new {days}"] if days is not None else []) \
-            + (["--sort newest"] if sort == "newest" else [])
+        again = ([shlex.quote(query.strip())] if query.strip() else []) + (["--free"] if only_free else []) \
+            + ([f"--new {days}"] if days is not None else []) + (["--sort newest"] if sort == "newest" else [])
         help_lines.append(" ".join(["treg catalog search", *again, f"--limit {min(body['total'], 100)}"]))
     return view, help_lines
 
@@ -255,7 +296,8 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     caller; `pinned(capability)` is the provider its team pinned, asked only where it matters."""
     e, prov = body["endpoint"], body.get("provider") or {}
     cost = e.get("cost") or {}
-    template = body["call_template"]
+    offer = e.get("daily_free")
+    template = (offer or {}).get("call_template") or body["call_template"]
     if e.get("async") and "--await" not in template:
         template += " --await --timeout 900"
     routed_id = e.get("kind") == "routed"
@@ -271,7 +313,9 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "overflow_price": f"${e['overflow_price_usd']:g}/{e.get('overflow_price_unit') or 'call'} through "
                           f"{e.get('overflow_via')} when treg's own account for it is out"
         if e.get("overflow_price_usd") is not None else None,
-        "access": None if routed_id else access,
+        "daily_free": daily_free_terms(offer, cost_usd(cost)) if offer else None,
+        "access": None if routed_id else f"{access}; calls with :free are not charged"
+        if access and (offer or {}).get("call_template") else access,
         "call": with_route_cap(template, (body.get("routing") or {}).get("max_cost_usd")) if routed_id else template,
         "requires": requires(body.get("routing")),
         **answer_bar(body.get("routing")),
@@ -465,8 +509,8 @@ def price_table_view(cost) -> dict:
             price += f" × {str(row['times']).split('.', 1)[-1]}"
             if row.get("times_min") is not None:
                 price += f" (from {row['times_min']})"
-        rows.append({"when": " · ".join(f"{k.split('.', 1)[-1]}={v}" for k, v in (row.get("when") or {}).items()),
-                     "price": price})
+        when = " · ".join(f"{k.split('.', 1)[-1]}={v}" for k, v in (row.get("when") or {}).items())
+        rows.append({"when": when or "any request", "price": price})
     fb = cost.get("fallback") or {}
     if isinstance(fb, dict) and fb.get("value") is not None:
         rows.append({"when": "fallback (ceiling)", "price": money(float(fb["value"]))})
@@ -488,7 +532,10 @@ def async_view(desc) -> dict | None:
     poll, status, result = desc.get("poll") or {}, desc.get("status") or {}, desc.get("result") or {}
     every = f"every ~{desc.get('interval', 10)} s"
     if poll.get("endpoint"):
-        poll_how = f"treg call {poll['endpoint']} -p {(poll.get('param') or {}).get('name')}=<task id>, {every}"
+        param = poll.get("param") or {}
+        how = (f"--data '{{\"{param.get('name')}\": \"<task id>\"}}'" if param.get("in") == "body"
+               else f"-p {param.get('name')}=<task id>")
+        poll_how = f"treg call {poll['endpoint']} {how}, {every}"
     elif poll.get("url_from"):
         poll_how = f"the URL in response field {poll['url_from']} (hosts: {', '.join(poll.get('url_hosts') or [])}), {every}"
     else:
@@ -510,8 +557,8 @@ def async_view(desc) -> dict | None:
 
 def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str | None], str | None]) -> dict:
     """The other ways to do this job. A routed id gets its plan and, on request (`limit`), the
-    providers it does not route to; any other id gets the job's providers, itself first, then the
-    measured ones by success rate and price, then the unmeasured, `limit` rows at most."""
+    providers it does not route to; any other id gets the job's providers, itself first, then
+    the alternatives in the server's order, up to `limit`."""
     routing = body.get("routing") or {}
     if routing.get("plan"):
         plan = [{"id": c["endpoint_id"], "price": plan_price(c),
@@ -532,7 +579,9 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
     if not sibs:
         return {"compare": f"no other provider does {e['capability']}"} if e.get("capability") else {}
     pin = pinned(e.get("capability"))
-    others = sorted((s for s in sibs if not pin or s["provider"] == pin), key=compare_rank)
+    others = [s for s in sibs if not pin or s["provider"] == pin]
+    if not body.get("siblings_ranked"):
+        others.sort(key=compare_rank)  # Older servers send the rows in ID order.
     # The routed id rides second, under any limit: it is the other way to do this job.
     routed = [s for s in others if s.get("kind") == "routed"]
     rows = [e, *routed, *(s for s in others if s.get("kind") != "routed")][:max(limit or 10, 1 + len(routed))]

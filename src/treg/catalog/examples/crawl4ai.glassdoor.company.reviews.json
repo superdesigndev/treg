@@ -1,42 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: glassdoor-reviews: Microsoft-Reviews-E1651 page 1 from www.glassdoor.com · 3 reviews on the page of 54850"
-    ]
-  },
-  "recipe": "glassdoor-reviews",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 193,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: glassdoor-reviews: Microsoft-Reviews-E1651 page 1 from www.glassdoor.com · 3 reviews on the page of 54850"
+      ]
     },
-    "units": 1
+    "recipe": "glassdoor-reviews",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 193,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 2
   },
-  "version": 2,
+  "request_id": "req_…",
   "rows": [
     {
       "advice": null,
@@ -66,5 +69,10 @@
       "title": "Friendly workplace but frequent organisational changes",
       "url": "https://www.glassdoor.com/Reviews/Employee-Review-Microsoft-E1651-RVW105902960.htm"
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "glassdoor-reviews",
+  "usage": {
+    "credits": 0.15
+  }
 }

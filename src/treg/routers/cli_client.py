@@ -62,6 +62,12 @@ _COMMON = {
     "channel": _text(r"stable|beta"),
 }
 _VERSION_FIELD = _text(r"[A-Za-z0-9._+-]{0,40}")
+
+
+def _cli_version(v):
+    return v if isinstance(v, str) and _VERSION.fullmatch(v) else None
+
+
 # Where a release's files came from, and why the first source failed when it did.
 _DOWNLOAD = {
     "source": _text(r"primary|mirror"),
@@ -80,7 +86,7 @@ _VOCABULARY: dict[str, dict[str, Any]] = {
         "duration_ms": _int(0, 86_400_000),
         "session": _text(r"[A-Za-z0-9._:-]{1,64}"),
         "agent": _text(r"[a-z0-9-]{1,32}"),
-        "cli_version": lambda v: v if isinstance(v, str) and _VERSION.fullmatch(v) else None,
+        "cli_version": _cli_version,
         "error": _text(r"[A-Za-z0-9_.:-]{1,64}"),
         "status_class": _text(r"[1-5]xx"),
         "tool": lambda v: v if isinstance(v, str) and len(v) <= 128 and _ENDPOINT_ID.fullmatch(v) else None,
@@ -101,6 +107,12 @@ _VOCABULARY: dict[str, dict[str, Any]] = {
         "reason": _text(r"[a-z_]{1,32}"),
         "from_version": _VERSION_FIELD,
         "to_version": _VERSION_FIELD,
+    },
+    "cli_telemetry_cleanup": _COMMON | {
+        "cli_version": _cli_version,
+        "files": _int(0, 10**9),
+        "bytes": _int(0, 10**15),
+        "queue_bytes": _int(0, 10**15),
     },
 }
 

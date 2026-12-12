@@ -18,7 +18,7 @@ async loadOrgAdmin(){ this.orgMembers=[]; this.orgMembersLoaded=false; this.orgI
       // there is told whom to ask instead of meeting a tab that is not theirs.
       this.memberFunds=!this.canAdmin && this.orgTab==='billing';
       if(this.memberFunds) this.loadTeamAdmins();
-      if(!this.canAdmin && !['keys','danger','sso'].includes(this.orgTab)) this.orgTab='keys';
+      if(!this.canAdmin && !['keys','auth','danger','sso'].includes(this.orgTab)) this.orgTab='keys';
       this.orgErr=''; this.confirmDel=''; this.confirmLeave=false; this.confirmRemove=null;
       if(!this.activeOrgId) return; const id=this.activeOrgId, live=this.ticket('orgAdmin');
       const keys=this.loadApiKeys(); this.loadApiKeySpend();

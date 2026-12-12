@@ -17,6 +17,23 @@ ship the whole repository. Never edit a generated `SKILL.md`; change `src/treg/w
 run `uv run python scripts/build_plugin.py` (`--check` is also a test). Bump `version` in
 `pyproject.toml` and every manifest together (`test_plugin_version_tracks_the_package`).
 
+## Skills from the team MCP connection
+
+With `TREG_MCP_SKILLS_ENABLED=true`, a client that supports Skills over MCP can discover
+`treg`, `lead-signals`, `web-access` and `recruit` on its team `/mcp/` connection (the same
+bearer gate as `tools/list`; skill Markdown is public). The server sends each skill's Markdown
+when the client reads it.
+See [MCP authentication and capabilities](context/architecture/mcp-oauth.md#skills-over-mcp).
+
+## Claude.ai custom connector
+
+In Claude.ai, add `https://treg.to/mcp/` as a custom connector and sign in to Treg with OAuth.
+See the [Claude.ai setup guide](https://treg.to/connectors/claude).
+
+The legacy bundle in `plugins/treg-claude/` still points to the deprecated `/mcp/v2/` endpoint
+and ships its six-tool connector skill (`CLAUDE_DIRECTORY_SKILL`). That endpoint is in
+maintenance-only compatibility mode for existing connections migrating to `/mcp/`.
+
 ## Listing runbook
 
 Self-serve listings first, review queues last.
@@ -26,11 +43,11 @@ Self-serve listings first, review queues last.
 `https://clawhub.ai/submit` 404s; publish through the npm CLI (`npm i -g clawhub`, `clawhub login`):
 
 ```bash
-clawhub skill publish "$PWD/skills/treg" \
+clawhub skill publish "$PWD/plugins/clawhub/skills/treg" --owner superdesigndev \
   --slug treg --name "treg" --version <version> --changelog "..." \
-  --topics "api,seo,serp,backlinks,enrichment,scraping,agent-tools,web-search" \
+  --topics "api,seo,enrichment,scraping,image-generation" \
   --source-repo superdesigndev/treg --source-commit "$(git rev-parse HEAD)" \
-  --source-ref main --source-path skills/treg \
+  --source-ref main --source-path plugins/clawhub/skills/treg \
   --dry-run                       # drop --dry-run to publish for real
 clawhub scan --slug treg --version <version> --update    # completes publication; can take a while
 ```
@@ -40,16 +57,22 @@ clawhub scan --slug treg --version <version> --update    # completes publication
   `skill publish` has no `--wait` and no progress endpoint. Check
   `GET https://clawhub.ai/api/v1/skills/treg/moderation` (bearer `clawhub token`):
   `legacyReason` moves from `pending.publication` to `scanner.llm.review`.
+- **Publish the marketplace build**, `plugins/clawhub/skills/treg/`, not the bare `skills/treg/`.
+  ClawHub scans the skill and rates an installer piped to a shell, a token in a command and paid
+  calls without a budget as high risk; the marketplace build carries none of them
+  ([skill.md fragment](context/interface/skill.md)).
 - **Pass an absolute path.** Paths resolve against `--workdir` + `--dir` (default `skills`), so a
-  relative `./skills/treg` looks for `skills/skills/treg`.
+  relative path is looked up under `skills/`.
+- `--owner superdesigndev` publishes as the organization; a publisher or admin member of it can.
 - Fill the `--source-*` flags: they are the only provenance signal on the listing.
-- `--categories` takes slugs the public API does not enumerate; use free-form `--topics`.
+- `--categories` takes slugs the public API does not enumerate; use free-form `--topics`. ClawHub
+  accepts at most five topics and refuses the whole publish (HTTP 400) past that.
 - Moderation is what hides a skill (only `isMalwareBlocked` hard-blocks). The `clawscan` rating is
   an advisory on the listing and does not change visibility.
 - ClawHub forces MIT-0 on every skill. Licensing the `SKILL.md` prose permissively is deliberate;
   it says nothing about the server code's licence.
 - After publishing, install it back into a scratch dir and confirm the delivered `SKILL.md` is
-  byte-identical to `skills/treg/SKILL.md`. ClawHub feeds Hermes' Skills Hub at `community` trust.
+  byte-identical to `plugins/clawhub/skills/treg/SKILL.md`. ClawHub feeds Hermes' Skills Hub at `community` trust.
 
 ### Skill Store and skills.sh
 

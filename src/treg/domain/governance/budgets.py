@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from sqlalchemy import func, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -158,5 +159,15 @@ async def _tag_budget(db: AsyncSession, org_id: int, dim: str, val: str,
                         f"dimension — tag by the unit you bill."),
         })
     row = TagBudget(org_id=org_id, dim=dim, val=val, auto=True)
-    db.add(row)
+    # Concurrent first sightings race on uq_tagbudget_org_dim_val; the loser reads the winner's row.
+    # The flush keeps the caller's other pending changes out of the savepoint a conflict rolls back.
+    await db.flush()
+    try:
+        async with db.begin_nested():
+            db.add(row)
+    except IntegrityError:
+        row = (await db.execute(select(TagBudget).where(
+            TagBudget.org_id == org_id, TagBudget.dim == dim,
+            TagBudget.val == val))).scalar_one()
+        return TagBudgetResult(row=row, created=False)
     return TagBudgetResult(row=row, created=True)

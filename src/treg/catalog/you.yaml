@@ -240,7 +240,7 @@ endpoints:
       bodyType: json
       body:
         input: {type: string, required: true, maxLength: 40000, example: "What is the purpose of example.com?"}
-        research_effort: {type: string, required: true, enum: [lite, standard], example: lite}
+        research_effort: {type: string, required: false, default: standard, enum: [lite, standard], example: lite}
         source_control: {type: object, required: false, note: "Provider-native source and recency controls."}
         output_schema: {type: object, required: false, note: "Structured output is supported on standard, not lite."}
     test_request: {body: {input: "What is the purpose of example.com?", research_effort: lite}}

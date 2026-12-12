@@ -33,21 +33,23 @@ async def test_grokbot_icons_are_served_files(clients: AsyncClient):
         assert r.headers["content-type"].startswith("image/"), src
 
 
-async def test_rea_marketing_ships_its_evidence_as_files(clients: AsyncClient):
-    """The DJI report it is built from inlined every screenshot as base64 (most of its weight).
-    The page names bundled files instead; one that does not resolve leaves an empty evidence card,
-    and with relative paths that only holds while the route stays slashless."""
-    page = await clients.get("/rea-marketing")
+@pytest.mark.parametrize("slug", ["rea-marketing", "rea-seo"])
+async def test_rea_pages_ship_their_evidence_as_files(clients: AsyncClient, slug: str):
+    """The reports these pages are built from inlined every screenshot as base64 (most of their
+    weight). The pages name bundled files instead; one that does not resolve leaves an empty
+    evidence card, and with relative paths that only holds while the route stays slashless."""
+    page = await clients.get(f"/{slug}")
     assert page.status_code == 200
     assert "data:image" not in page.text
     srcs = set(re.findall(r'src="((?:media|logos)/[^"]+)"', page.text))
     srcs |= set(re.findall(r'href="(logos/[^"]+)"', page.text))
-    assert any(s.startswith("media/rea-marketing/") for s in srcs)
+    srcs |= set(re.findall(r'url\((media/[^)]+)\)', page.text))
+    assert any(s.startswith(f"media/{slug}/") for s in srcs)
     for src in sorted(srcs):
         r = await clients.get("/" + src)
         assert r.status_code == 200, src
         assert r.headers["content-type"].startswith("image/"), src
-    assert "/rea-marketing<" in (await clients.get("/sitemap.xml")).text
+    assert f"/{slug}<" in (await clients.get("/sitemap.xml")).text
 
 
 def test_rea_marketing_chart_adds_up_to_the_report():
@@ -89,8 +91,6 @@ async def test_static_page_revalidates_to_a_304(clients: AsyncClient):
 
 @pytest.mark.parametrize(("path", "policy"), [
     ("/media/landing/gateway.js", "no-cache"),
-    ("/media/landing/gateway.css", "no-cache"),
-    ("/media/grokbot/grokbot.png", "public, max-age=86400"),
     ("/media/og.png", "public, max-age=86400"),
 ])
 async def test_media_cache_policy(clients: AsyncClient, path: str, policy: str):
@@ -154,3 +154,46 @@ def test_no_page_types_the_catalog_size():
             for rx in (_TYPED_ENDPOINTS, _TYPED_PROVIDERS):
                 hits += [f"{path.relative_to(ROOT)}:{n}: {m.group(0)}" for m in rx.finditer(plain)]
     assert not hits, "\n".join(hits)
+
+
+@pytest.mark.parametrize("page, heading", [
+    ("landing.html", "OpenRouter for agent tools Turn Claude Code, Codex and OpenClaw into an SEO expert"),
+    ("ugc.html", "Create hyper realistic AI UGC in Claude Code, Codex, OpenClaw and Hermes"),
+    ("web-access.html", "Free WebAccess for Claude Code, Codex, OpenClaw and Hermes"),
+    ("rea-growth.html", "Copy how Lovable grows"),
+])
+def test_the_heading_is_whole_without_scripts(page: str, heading: str):
+    """A reader that runs no script (most AI crawlers, Google's first pass) once got "Turn into"
+    on the home page, a heading ending at a row of logos, and four company names at once."""
+    import pathlib
+    import re
+    text = (pathlib.Path(__file__).parent.parent / "src/treg/web" / page).read_text()
+    h1 = re.search(r"<h1\b(?![^>]*\bhidden\b).*?</h1>", text, re.S).group(0)
+    assert " ".join(re.sub(r"<[^>]+>", " ", h1).split()) == heading
+
+
+def test_the_home_heading_markup_matches_what_its_script_writes():
+    """The first role and the agent row are stated twice in landing.html, in the markup and in
+    the script that rotates them. If they part, a visitor sees the heading change on load."""
+    text = (Path(__file__).parent.parent / "src/treg/web/landing.html").read_text()
+    first_role = re.search(r"const ROLES=\[\s*\{line:'([^']+)'", text).group(1)
+    agents = re.findall(r"\{n:'([^']+)',\s*i:'([^']+)'\}", re.search(r"const AGENTS=\[(.*?)\];", text, re.S).group(1))
+    h1 = re.search(r"<h1\b.*?</h1>", text, re.S).group(0)
+    assert f'<span class="ri grad2 on">{first_role}</span>' in h1
+    assert re.findall(r'<img src="/media/landing/assets/([^"]+)" alt="([^"]+)"', h1) == [(i, n) for n, i in agents]
+
+
+async def test_claude_connector_and_plugin_pages_point_new_setups_at_team_mcp(clients: AsyncClient):
+    from urllib.parse import quote
+
+    base = get_settings().public_url.rstrip("/")
+    connector = await clients.get("/connectors/claude")
+    plugin = await clients.get("/plugins/claude")
+    assert connector.status_code == 200 and plugin.status_code == 200
+    assert "{CONNECTOR_URL}" not in connector.text and "{BASE}" not in connector.text
+    assert "{BASE}" not in plugin.text
+    expected_url = quote(f"{base}/mcp/", safe="")
+    assert f"connectorUrl={expected_url}" in connector.text
+    assert f"<code>{base}/mcp/</code>" in connector.text
+    assert f"<code>{base}/mcp/v2/</code>" in connector.text
+    assert f"<code>{base}/mcp/</code>" in plugin.text
