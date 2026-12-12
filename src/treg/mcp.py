@@ -2331,7 +2331,7 @@ async def _hub_publish_impl(ctx: Context, body: dict, tool_id: str | None = None
     try:
         caller = await _member(grant)
         valid = hub_routes.PublishIn.model_validate(body)
-        hub_routes.refuse_end_user(bool(_caller_end_user.get()))
+        hub_routes.refuse_end_user(_caller_end_user.get() is not None)
         async with session_maker() as db:
             payload = await hub_routes.publish(
                 valid, caller, db, maker_headers={"x-treg-token": grant.credential, "x-treg-org": caller.org.slug},
