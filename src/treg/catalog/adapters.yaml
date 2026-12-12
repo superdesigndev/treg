@@ -2098,19 +2098,21 @@ adapters:
   dataforseo.x.serp-google-maps-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
-    in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
+    # Live Maps takes location_code or location_coordinate: coordinates replace the country.
+    in_expr: {body.location_code: "drop_if(dfs_location(country), maps_coordinate(coordinates))",
+              body.location_coordinate: "maps_coordinate(coordinates)", body.language_code: language}
     body_array: true
     out: {places: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
   serpapi.x.google-maps:
     accepts: [[q]]
     in:  {q: queryParams.q}
-    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
+    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language, queryParams.ll: "maps_ll(coordinates)"}
     const: {queryParams.engine: google_maps, queryParams.type: search}
     out: {places: local_results}
   apify.google.serp.maps:
     accepts: [[q]]
     in:  {q: body.searchStringsArray}
-    in_expr: {body.searchStringsArray: "list(q)", body.locationQuery: "country_name(country)", body.language: language}
+    in_expr: {body.searchStringsArray: "list(q)", body.locationQuery: "coalesce(location, country_name(country))", body.language: language}
     # treg's key needs the run's spend cap, timeout and memory; Arena compares ten places.
     const: {queryParams.maxTotalChargeUsd: "0.12", queryParams.timeout: "90", queryParams.memory: "1024",
             body.maxCrawledPlacesPerSearch: 10, body.maxCrawledPlaces: 10, body.scrapeContacts: false,
@@ -3802,7 +3804,7 @@ adapters:
     out: {results: output.data.items, count: "len(output.data.items)"}
   anyapi.google.serp.maps.place:
     accepts: [[q]]
-    in:  {q: body.query}
+    in:  {q: body.query, location: body.location}
     out: {places: output.data.items, count: "len(output.data.items)"}
   anyapi.google.keywords.ideas:
     accepts: [[keyword]]
@@ -4513,7 +4515,7 @@ adapters:
   # ---- Crawl4AI site tools (POST /tools/{name}: {rows: [...]}) -------------------------------
   crawl4ai.google.serp.maps:
     accepts: [[q]]
-    in: {q: body.query}
+    in: {q: body.query, location: body.location}
     out: {places: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
   crawl4ai.instagram.user.profile:
