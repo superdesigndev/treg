@@ -1957,9 +1957,13 @@ adapters:
     position: {page0: body.pagination.page}
     max: {limit: 100}
   fiber-ai.companies.search:
-    accepts: [[domain]]
+    # Industries go to `linkedinIndustries` (LinkedIn's labels); countries are ISO alpha-3 codes; the
+    # lower size bound is exclusive.
+    accepts: [[domain], [industry], [keywords], [country]]
     in:  {}
-    in_expr: {body.searchParams: "obj('exactCompanyV2', obj('anyOf', list(obj('identifier', 'domain', 'domain', domain))))", body.pageSize: limit}
+    in_expr:
+      body.searchParams: "obj('exactCompanyV2', choose(domain, obj('anyOf', list(obj('identifier', 'domain', 'domain', domain))), null), 'headquartersCountryCode', choose(country, obj('anyOf', country_alpha3(list(country))), null), 'headquartersStateName', choose(state, obj('anyOf', list(state)), null), 'linkedinIndustries', obj('anyOf', list(industry), 'noneOf', list(exclude_industry)), 'employeeCountV2', obj('lowerBoundExclusive', add(employees_min, -1), 'upperBoundInclusive', employees_max), 'keywords', obj('containsAny', list(keywords), 'containsNone', list(exclude_keywords)))"
+      body.pageSize: limit
     test_identity: {domain: stripe.com}
     out: {companies: output.data, next_cursor: output.nextCursor}
     paging: {cursor: body.cursor}
