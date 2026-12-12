@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlmodel import select
 
-from treg.application.call import service as call_service
+from treg.application.call import overflow_budget, service as call_service
 from treg.application.call.types import AuthorizationFailed
 from treg.config import get_settings
 from treg.infra.db import session_maker
@@ -144,6 +144,7 @@ async def test_skip_direct_local_admission_does_not_consume_allowance(
     assert attempts == used == {}
     outbound.assert_not_called()
     await _assert_released()
+    await overflow_budget.drain()
     async with session_maker() as db:
         assert all(row.cost_micro == 0 for row in (await db.execute(select(OverflowSpend))).scalars())
 
@@ -182,6 +183,7 @@ async def test_overflow_holds_follow_exhaustion_and_unavailability(
         outbound.assert_not_called()
         overflow_outbound.assert_not_called()
         await _assert_released(reserved=True)
+        await overflow_budget.drain()
         async with session_maker() as db:
             assert all(row.cost_micro == 0 for row in (await db.execute(select(OverflowSpend))).scalars())
 
@@ -200,6 +202,7 @@ async def test_cancellation_during_quota_releases_existing_hold_and_overflow_bud
         await clients.get(f"/call/{EP}?aweme_id=7")
     assert await _balance(clients) == before
     await _assert_released(reserved=True)
+    await overflow_budget.drain()
     async with session_maker() as db:
         assert all(row.cost_micro == 0 for row in (await db.execute(select(OverflowSpend))).scalars())
 
@@ -224,6 +227,7 @@ async def test_cancel_during_overflow_quota_refusal_cleanup_still_releases_budge
         await clients.get(f"/call/{EP}?aweme_id=7")
     assert await _balance(clients) == before
     await _assert_released(reserved=True)
+    await overflow_budget.drain()
     async with session_maker() as db:
         assert all(row.cost_micro == 0 for row in (await db.execute(select(OverflowSpend))).scalars())
 

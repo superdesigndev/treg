@@ -673,6 +673,18 @@ async def drain_background_writes():
     managed_keys._last_used_claims.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
+    # And overflow's budget corrections: one still being retried belongs to the test that made it.
+    from treg.application.call import overflow_budget
+    await overflow_budget.drain()
+    writers = list(overflow_budget._writers.values())
+    overflow_budget._writers.clear()
+    for writer in writers:
+        if writer.flusher is not None and not writer.flusher.done():
+            writer.flusher.cancel()
+            try:
+                await writer.flusher
+            except asyncio.CancelledError:
+                pass
 
 
 @pytest.fixture

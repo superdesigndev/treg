@@ -21,6 +21,7 @@ sources:
   - src/treg/domain/capacity/overflow_spend.py
   - src/treg/domain/capacity/routes_view.py
   - src/treg/application/call/overflow.py
+  - src/treg/application/call/overflow_budget.py
   - src/treg/alembic/versions/0007_overflow_spend.py
   - tests/test_capacity_overflow.py
   - tests/test_capacity_overflow_spend.py
@@ -417,11 +418,30 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   aggregator charged but treg cannot pass on; known no-charge failures return the estimate. Once
   network I/O started, any outcome without a known fee (timeout, cancellation, crash) keeps the
   estimate: deliberately conservative, since it reduces later service instead of allowing excess
-  prepaid spend.
-- **Caller ceiling.** Reservations also enforce `MarketplaceCall.max_cost_micro` at the
-  aggregator's estimate before any request (inherited from a direct caller's ceiling or a routed
-  child's remainder). A refusal releases the budget claim and leaves no child hold
-  (`architecture/money.md`).
+  prepaid spend. Both writes (`application/call/overflow_budget.py`) are short transactions of their
+  own, never part of the child's settle.
+- **The budget row is shared by every team**, so a burst must not queue for it. Each process writes
+  each aggregator's row one transaction at a time, which bounds the connections waiting for it to
+  one per aggregator per process, and a lock on one aggregator's row holds up nothing of another's;
+  other attempts wait their turn without a connection. A claim waits at most `TAKE_WAIT_S` for the
+  turn and `TAKE_LOCK_WAIT_MS` for the row, then gives up: the caller gets the provider's own answer
+  (or, on a skip-direct call, the capacity 503). A spent budget is refused by a plain read, with no
+  lock. Corrections run in a task of their own that nobody waits for (the answer is already
+  settled, and the router and the idempotency record need it at once); those that end together share
+  one write. The writer waits in the row's lock queue for up to `FLUSH_LOCK_WAIT_MS`
+  (nobody waits for it), so a correction is written before any claim another process makes once the
+  row frees: other processes cannot see this queue. One that still fails (no connection, a timeout)
+  waits in memory and is tried again until written, backing off to `RETRY_MAX_S`; only in that gap,
+  or in the moment between an answer and its correction, can another process admit against a total
+  that is too low, as concurrent attempts always could. A claim also writes it before reading the day's total, puts it back if
+  cancelled while writing it, and refuses while one that adds spend is still unwritten. A process that exits first
+  leaves the estimate in place. Nothing carries over between calls, so claims succeed again as soon
+  as the row is free.
+- **Caller ceiling.** `MarketplaceCall.max_cost_micro` (a direct caller's ceiling or a routed
+  child's remainder) is checked against the aggregator's estimate once the day is known to have
+  room and before the budget claim, so a call that cannot be served never writes the shared budget
+  row, and a spent budget is still answered with the capacity refusal. A refusal leaves no claim and no
+  child hold (`architecture/money.md`).
 - **Advisory.** An unexpected budget, adapter, mark or settlement failure is logged, any child hold
   is released, and the caller gets the direct vendor response (or, on a skip-direct call, the
   original `provider_capacity` 503). Cancellation and typed call failures still propagate.
