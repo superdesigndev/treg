@@ -619,9 +619,17 @@ async def test_a_call_written_with_an_overrun_is_answered_from_the_fold(
 
 
 async def test_a_refund_leaves_a_queued_charge_the_credit_it_was_answered_with(org_id, store):
+    """The refund runs while the 1M overrun is still queued, not folded: only what the queue
+    does not owe is revoked."""
     epoch = await runtime.take(org_id, 500_000)
-    assert await _finish(org_id, "a", epoch, 500_000, billable=True,
-                         actual_micro=1_500_000) == 1_500_000
+    async with session_maker() as db:
+        await allowance.record_charges(db, [allowance.Charge(
+            "a", org_id, "e.metered", actual_micro=1_500_000, reserved_micro=500_000,
+            epoch=epoch)])
+        await db.commit()
+        queued = (await db.execute(select(CallCharge.call_id, CallCharge.overrun_micro).where(
+            CallCharge.org_id == org_id))).all()
+    assert queued == [("a", 1_000_000)], "the overrun is still queued"
     async with session_maker() as db:
         block, = await ledger.blocks_of(db, org_id)
         revoked, = await ledger.revoke_in_transaction(
