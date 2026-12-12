@@ -5646,3 +5646,9 @@ def test_a_company_hit_is_one_result_however_many_keywords_it_lists():
     assert call_route._rows(contracts["companies.search"], {"companies": [{}, {}, {}]}) == 3
     assert call_route._rows(contracts["people.contact.get"], {"emails": ["a@b.c", "d@b.c"]}) == 2
 
+
+def test_a_company_linkedin_handle_becomes_its_company_page():
+    import yaml
+    enrich = parse_contracts(yaml.safe_load(open("src/treg/catalog/contracts.yaml")))["companies.enrich"]
+    url = P.evaluate(enrich.derive["linkedin_url"], {"linkedin_handle": "stripe"})
+    assert url == "https://www.linkedin.com/company/stripe"

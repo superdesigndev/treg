@@ -510,7 +510,7 @@ contracts:
       - {email: string}
     derive:
       domain: "coalesce(email_domain(email), host(website))"
-      linkedin_url: "linkedin_url(linkedin_handle)"
+      linkedin_url: "fmt('https://www.linkedin.com/company/{}', linkedin_handle)"
       linkedin_handle: "linkedin_handle(linkedin_url)"
     filters: {}
     output:
