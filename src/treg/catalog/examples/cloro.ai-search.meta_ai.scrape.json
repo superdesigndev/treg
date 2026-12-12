@@ -1,0 +1,48 @@
+{
+  "success": true,
+  "result": {
+    "text": "Short answer: HubSpot.\nIt's not close for small agencies in general. HubSpot leads by customer count in the SMB segment, even though Salesforce leads the overall CRM market by revenue at ~20.7%. …",
+    "sources": [
+      {
+        "position": 1,
+        "label": "Best CRM for Agencies 2026 - Client Management Compared",
+        "url": "https://leadspark.questo.media/articles/best-crm-for-agencies-2026"
+      },
+      {
+        "position": 2,
+        "label": "Best CRM for Marketing and Creative Agencies",
+        "url": "https://software.firstreviewers.com/best-crm-agencies/"
+      },
+      {
+        "position": 3,
+        "label": "HubSpot Market Share 2026: CRM Share, Revenue & Customers | Resonate Blog",
+        "url": "https://www.resonatehq.com/blog/hubspot-market-share"
+      }
+    ],
+    "citationPills": [
+      {
+        "position": 3,
+        "label": "HubSpot Market Share 2026: CRM Share, Revenue & Customers | Resonate Blog",
+        "url": "https://www.resonatehq.com/blog/hubspot-market-share",
+        "domain": "resonatehq.com",
+        "citationPillId": 1
+      },
+      {
+        "position": 1,
+        "label": "Best CRM for Agencies 2026 - Client Management Compared",
+        "url": "https://leadspark.questo.media/articles/best-crm-for-agencies-2026",
+        "domain": "leadspark.questo.media",
+        "citationPillId": 1
+      },
+      {
+        "position": 2,
+        "label": "Best CRM for Marketing and Creative Agencies",
+        "url": "https://software.firstreviewers.com/best-crm-agencies/",
+        "domain": "software.firstreviewers.com",
+        "citationPillId": 2
+      }
+    ],
+    "markdown": "Short answer: **HubSpot**.\n\nIt's not close for small agencies in general. …\n\n### The usual top 4 for small agencies\n\n- **HubSpot**: Best default. …",
+    "html": "https://cdn.cloro.dev/results/4d1c2a8e-9b7f-4f0e-8a51-2f6c3e9d7b10/page-1.html"
+  }
+}
