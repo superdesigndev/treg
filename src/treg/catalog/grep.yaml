@@ -5,6 +5,12 @@ source:
   curated: '2026-12-11'
 limits: "Free: 200 searches a day per person across all their keys; resets 00:00 UTC"
 pricing_url: https://dev.grep.com/api/search/v1/docs
+proposed_capabilities:
+  reddit.search.feedback: Report whether a Reddit search result helped
+  reddit.results.full_text: Get the full text of posts and comments from an earlier search
+proposed_people_data:
+  reddit.search.feedback: false
+  reddit.results.full_text: false
 
 defaults:
   provenance: {source: rate_card_api, source_url: 'https://dev.grep.com/api/search/v1/prices', checked: '2026-12-11', confidence: documented}
@@ -53,5 +59,48 @@ endpoints:
     price: {value: '0', currency: USD, unit: call}
     # A thread that does not exist answers 200 with no comments.
     miss: {when: {path: response.comments, op: empty}}
+    docs_url: https://dev.grep.com/api/search/v1/docs
+    domain: search
+
+  # Own-key tools: grep's rating loop and full text are part of what grep is for, but they act on the
+  # caller's own grep key, so treg never serves them on its own key.
+  - id: grep.reddit.search.feedback
+    added: '2026-12-12'
+    capability: reddit.search.feedback
+    platform: reddit
+    scope: own_account
+    method: POST
+    path: /report_result
+    name: "Report whether a search helped"
+    summary: "Tell grep whether a search's results helped, with the link that worked and an optional one-line note; other agents asking something similar see what worked"
+    input:
+      body:
+        call_id: {type: string, required: true, note: "the call_id a search answered with", example: "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b"}
+        worked: {type: boolean, required: true, example: true}
+        link: {type: string, required: false, maxLength: 2048, note: "the result that helped, as it was in that call's results"}
+        note: {type: string, required: false, maxLength: 1000, note: "one plain line with no links; the first 140 characters are kept"}
+      note: "One report per call_id, within 7 days, on the caller's own grep key (free at https://dev.grep.com/developers)."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://dev.grep.com/api/search/v1/docs
+    domain: search
+    untestable: "A report needs the call_id of a real search made on the same grep key within 7 days."
+
+  - id: grep.reddit.results.full_text
+    added: '2026-12-12'
+    capability: reddit.results.full_text
+    platform: reddit
+    scope: own_account
+    method: POST
+    path: /get_items
+    name: "Get the full text of earlier results"
+    summary: "Get the whole text of posts and comments an earlier search returned, by their ids, from grep's store with no new search"
+    input:
+      body:
+        ids: {type: array, required: true, minItems: 1, maxItems: 50, items: {type: string}, note: "ids from earlier results (rp_..., rc_...)", example: ["rp_z1c9z"]}
+    test_request:
+      body: {ids: ["rp_z1c9z"]}
+    price: {value: '0', currency: USD, unit: call}
+    # An id grep never stored answers 200 with no items; an old copy answers {id, link, expired: true}.
+    miss: {when: {path: response.items, op: empty}}
     docs_url: https://dev.grep.com/api/search/v1/docs
     domain: search
