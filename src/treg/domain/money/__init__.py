@@ -970,14 +970,14 @@ async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, sin
     when it matters; and `CallRecord` only carries the PRIMARY dimension, so a cap on any other
     declared dimension matched nothing and never fired at all.
 
-    Counts BILLABLE calls: a team calling on its own key writes no tag row, a released call has
-    its rows deleted, and a row collecting what a call still owed is that call's money, not a call. That is the right grain for a reseller's plan limit — say so in the docs.
+    Counts BILLABLE calls: a team calling on its own key writes no tag row, and a released call has
+    its rows deleted. That is the right grain for a reseller's plan limit — say so in the docs.
     """
     row = (await db.execute(select(
-        select(tag_rollup.a_call(TagSpend.hold_id)).where(
+        select(func.count()).select_from(TagSpend).where(
             TagSpend.org_id == org_id, TagSpend.dim == dim, TagSpend.val == val,
             TagSpend.created_at >= since).scalar_subquery(),
-        select(tag_rollup.a_call(CallCharge.call_id)).where(
+        select(func.count()).select_from(CallCharge).where(
             *_queued_tag(org_id, dim, val)).scalar_subquery(),
     ))).one()
     return int(row[0] or 0) + int(row[1] or 0)
@@ -995,7 +995,7 @@ def _queued_tag(org_id: int, dim: str, val: str) -> list:
 async def calls_by_tag(db: AsyncSession, org_id: int, dim: str, since: datetime) -> dict[str, int]:
     """Billable call counts for every value of one tag key, grouped in SQL over the same index."""
     rows = (await db.execute(
-        select(TagSpend.val, tag_rollup.a_call(TagSpend.hold_id)).where(
+        select(TagSpend.val, func.count()).where(
             TagSpend.org_id == org_id, TagSpend.dim == dim, TagSpend.created_at >= since)
         .group_by(TagSpend.val)
     )).all()
@@ -1103,20 +1103,14 @@ async def spend_by_tag(db: AsyncSession, org_id: int, dim: str, since: datetime)
     return {val: int(total) for val, total in rows}
 
 
-# A settle entry that collects what an earlier allowance charge still owed names that call here
-# (`allowance._owe`). It is money, not a call: counts of calls and provider observations skip it.
-OWED_FOR = "owed_for"
-
-
 async def spend_since(db: AsyncSession, org_id: int, since: datetime) -> dict:
     """What this org has actually SPENT on platform keys since `since`: total micro-USD and how many
-    calls it took (a collection of what a call still owed is its money, not another call). One aggregate over the settle entries — the ledger, not the audit table, is the
+    calls it took. One aggregate over the settle entries — the ledger, not the audit table, is the
     authority on money (audit rows are allowed to be lost; ledger rows are not)."""
     # Postgres uses the partial settle index only when the predicate is a constant in the
     # statement; a bound `kind` would let a cached generic plan fall back to the heap walk.
     row = (await db.execute(
-        select(func.coalesce(func.sum(LedgerEntry.amount_micro), 0),
-               tag_rollup.a_call(LedgerEntry.call_id)).where(
+        select(func.coalesce(func.sum(LedgerEntry.amount_micro), 0), func.count()).where(
             LedgerEntry.org_id == org_id, LedgerEntry.kind == literal_column("'settle'"),
             LedgerEntry.created_at >= since)
     )).first()
@@ -1133,26 +1127,6 @@ async def blocks_of(db: AsyncSession, org_id: int) -> list[CreditBlock]:
         select(CreditBlock).where(CreditBlock.org_id == org_id).order_by(CreditBlock.created_at.desc())
     )).scalars().all()
     return list(rows)
-
-
-_COLLECTIONS_READ = 16
-
-
-async def entries_of_call(db: AsyncSession, org_id: int, call_id: str) -> list[LedgerEntry]:
-    """One call's entries and those of every collection of what it still owed
-    (`{call_id}:owed:{n}`, numbered from 1 with no gap), oldest first, by exact ids on the
-    call-id index."""
-    found: list[LedgerEntry] = []
-    ids, first = [call_id], 1
-    while True:
-        batch = [f"{call_id}{tag_rollup.OWED_INFIX}{n}"
-                 for n in range(first, first + _COLLECTIONS_READ)]
-        rows = (await db.execute(select(LedgerEntry).where(
-            LedgerEntry.org_id == org_id, LedgerEntry.call_id.in_(ids + batch)))).scalars().all()
-        found.extend(rows)
-        if batch[-1] not in {row.call_id for row in rows}:
-            return sorted(found, key=lambda e: (e.created_at, e.id or 0))
-        ids, first = [], first + _COLLECTIONS_READ
 
 
 async def entries_of(db: AsyncSession, org_id: int, *, limit: int = 50, offset: int = 0) -> list[LedgerEntry]:

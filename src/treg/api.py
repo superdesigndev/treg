@@ -37,7 +37,6 @@ from .application.call.resolve import END_USER_HEADER
 from .caller_metadata import _client_of
 from .config import get_settings
 from .domain import asynctasks
-from .domain import money as ledger
 from .domain.catalog import store as catalog_store
 from .domain.connections.team_secrets import get_team_secret
 from .infra import team_guard
@@ -910,8 +909,7 @@ async def get_call(
     Also reports the LEDGER's view of the same reference, because that is the durable one: the audit
     row is fire-and-forget and may have been shed, while the money entries were written synchronously.
     A 404 here therefore means "no audit row", not "this call never happened" — check `ledger` in the
-    body before concluding anything about money. What a call still owed and a later fold
-    collected is part of its ledger and `charged_micro`.
+    body before concluding anything about money.
 
     With `X-Treg-End-User`, only a call made as that end user. Only the audit row names the end user,
     so without it the answer is a 404, ledger included.
@@ -941,7 +939,9 @@ async def get_call(
         ).limit(1))).scalar_one_or_none()
         if owned is None:
             raise HTTPException(status_code=404, detail="no call with that id")
-    entries = await ledger.entries_of_call(db, caller.org_id, call_ref)
+    entries = (await db.execute(select(LedgerEntry).where(
+        LedgerEntry.org_id == caller.org_id, LedgerEntry.call_id == call_ref)
+        .order_by(LedgerEntry.created_at))).scalars().all()
     if row is None and queued is None and not entries:
         raise HTTPException(status_code=404, detail="no call with that id")
     await db.close()

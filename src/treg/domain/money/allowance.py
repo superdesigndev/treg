@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 
-from sqlalchemy import delete, func, or_, text, true, update
+from sqlalchemy import delete, func, text, true, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -21,9 +21,8 @@ from sqlmodel import select
 from ...config import get_settings
 from ...infra import team_guard
 from ...infra.money_trace import mark_money, money_stage
-from ...models import CallCharge, CreditBlock, Hold, LedgerEntry, Org, TagSpend
+from ...models import CallCharge, Hold, LedgerEntry, Org, TagSpend
 from . import (
-    OWED_FOR,
     _add_balance,
     _charge_parts,
     _consume_blocks,
@@ -35,7 +34,6 @@ from . import (
     _spent_today_values,
     with_margin,
 )
-from .tag_rollup import OWED_INFIX
 
 FOLD_BATCH = 500
 log = logging.getLogger("treg.ledger")
@@ -149,21 +147,12 @@ async def fold_charges_in_transaction(db: AsyncSession, org_id: int, *,
     return await _fold(db, org_id, await _lock_allowance(db, org_id, keeps=True), limit)
 
 
-def _payable(org_id) -> object:
-    """A queued row a fold can do something with now: a charge, or what a call still owes while
-    the team has unheld credit to take it from. Owed rows wait, untouched, until it has."""
-    return or_(~CallCharge.call_id.contains(OWED_INFIX),
-               select(Org.balance_micro).where(Org.id == org_id).scalar_subquery() > 0)
-
-
 async def _claim_charges(db: AsyncSession, org_id: int, limit: int) -> list:
     with money_stage(db, "claim_charges"):
         return list((await db.execute(
             delete(CallCharge).where(CallCharge.call_id.in_(
-                select(CallCharge.call_id).where(
-                    CallCharge.org_id == org_id, _payable(org_id)).limit(limit)))
-            .returning(CallCharge.call_id, CallCharge.org_id, CallCharge.endpoint_id,
-                       CallCharge.amount_micro,
+                select(CallCharge.call_id).where(CallCharge.org_id == org_id).limit(limit)))
+            .returning(CallCharge.call_id, CallCharge.endpoint_id, CallCharge.amount_micro,
                        CallCharge.meta, CallCharge.created_at, CallCharge.overrun_micro,
                        CallCharge.hold_created_at))).all())
 
@@ -204,48 +193,20 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
                   "for has been deleted", org_id, orphaned)
     folded_at = _now()
     consumed = 0
-    # What a charge owes the balance outright is drawn only from credit no hold stands behind:
-    # the blocks also back the allowance hold and every open reserve, and calls the counter
-    # already admitted are paid from the hold. What is not there yet stays queued, owed, for a
-    # later fold to take once the balance has it (`_owe`).
-    unheld = (await _unheld_locked(db, org_id)
-              if charged > 0 and any(_outright(row, hold) for row in charges) else None)
-    if unheld and await _funded_since(db, org_id, blocks):
-        # Credit committed after the blocks were locked is in the balance but not in `blocks`,
-        # so it cannot be drawn here: all of it is owed, for the next fold to take.
-        unheld = 0
-    applied = []
     for row in charges:
-        asked, owed = row.amount_micro, 0
-        if unheld is not None:
-            outright = _outright(row, hold)
-            allowed = min(outright, max(0, unheld))
-            if not allowed and (row.meta or {}).get(OWED_FOR):
-                # Claimed while the team had credit (`_payable`) that is gone or out of reach
-                # now: it waits, behind the queue, and writes nothing.
-                db.add(CallCharge(**{**row._asdict(), "created_at": folded_at}))
-                continue
-            unheld -= allowed
-            owed = outright - allowed
-            asked -= owed
-        applied.append(row)
         drawn, shortfall = await _consume_blocks(
-            db, org_id, asked, row.call_id, row.endpoint_id, blocks=blocks)
+            db, org_id, row.amount_micro, row.call_id, row.endpoint_id, blocks=blocks)
         consumed += drawn
-        meta = {**(row.meta or {}), "allowance": True, "settled_micro": row.amount_micro,
-                "consumed_micro": drawn, "block_shortfall_micro": shortfall,
-                "charged_at": row.created_at.isoformat()}
-        if owed:
-            meta[_OWED] = owed
-            _owe(db, row, owed, folded_at)
         await _entry(
             db, org_id=org_id, kind="settle", amount_micro=-drawn, call_id=row.call_id,
-            endpoint_id=row.endpoint_id, created_at=folded_at, meta=meta)
+            endpoint_id=row.endpoint_id, created_at=folded_at,
+            meta={**(row.meta or {}), "allowance": True, "settled_micro": row.amount_micro,
+                  "consumed_micro": drawn, "block_shortfall_micro": shortfall,
+                  "charged_at": row.created_at.isoformat()})
         # A tagged call's tag rows, settled at once with the entry, as `settle` leaves them.
         for dim, val in ((row.meta or {}).get("tags") or {}).items():
             db.add(TagSpend(org_id=org_id, dim=dim, val=val, hold_id=row.call_id,
                             amount_micro=drawn, settled=True, created_at=folded_at))
-    charges = applied
     # The hold pays for what each of ITS calls set aside and no more. A call's overrun comes out
     # of the balance, as it does at `settle`, and so does all of a call that set its money aside
     # from an earlier hold: this one belongs to the calls it admitted.
@@ -259,54 +220,8 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
     counted = covered if hold is not None and hold.created_at >= _day_start() else 0
     if covered != consumed or consumed != counted:
         await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted)
-    return Folded(len(charges), sum(row.amount_micro for row in charges), consumed, orphaned,
+    return Folded(len(charges), charged, consumed, orphaned,
                   any(row.overrun_micro > 0 for row in charges))
-
-
-# A charge's settle entry names what it still owes (`_OWED`). The queued row that owes it names
-# the call (`OWED_FOR`) and how many such rows came before it (`_OWED_N`); its id is the call's
-# with `OWED_INFIX` and that count, so each part a fold takes has a settle entry of its own.
-_OWED, _OWED_N = "owed_micro", "owed_n"
-# What a collection keeps of its call's charge: who and what it is for, never what the provider
-# reported, which the call's own entry already counts.
-_OWED_KEEPS = ("provider", "tier", "tags", "margin")
-
-
-def _owe(db: AsyncSession, row, owed: int, at: datetime) -> None:
-    """Queue what a charge could not take yet as a charge of its own, owed whole by the balance,
-    behind the rest of the queue. A later fold takes what the unheld balance has toward it."""
-    meta = row.meta or {}
-    call, count = meta.get(OWED_FOR) or row.call_id, int(meta.get(_OWED_N) or 0) + 1
-    db.add(CallCharge(
-        call_id=f"{call}{OWED_INFIX}{count}", org_id=row.org_id, endpoint_id=row.endpoint_id,
-        amount_micro=owed, overrun_micro=owed, hold_created_at=row.hold_created_at,
-        created_at=at, meta={**{key: meta[key] for key in _OWED_KEEPS if key in meta},
-                             OWED_FOR: call, _OWED_N: count}))
-
-
-def _outright(row, hold: Hold | None) -> int:
-    """What a queued charge takes from the balance rather than the hold (`_charge_parts`)."""
-    if hold is not None and row.hold_created_at in (None, hold.created_at):
-        return row.overrun_micro
-    return row.amount_micro
-
-
-async def _funded_since(db: AsyncSession, org_id: int, blocks: list) -> bool:
-    """Whether the team has a funded block that `blocks`, locked earlier, does not hold."""
-    with money_stage(db, "funded_since"):
-        return (await db.execute(select(CreditBlock.id).where(
-            CreditBlock.org_id == org_id, CreditBlock.remaining_micro > 0,
-            CreditBlock.id.not_in([block.id for block in blocks])).limit(1))).first() is not None
-
-
-async def _unheld_locked(db: AsyncSession, org_id: int) -> int:
-    """The team's unheld balance, its row held until the transaction ends: the fold writes the
-    row anyway, and a reserve that commits between this read and that write would leave the
-    blocks short of what its hold promises."""
-    with money_stage(db, "lock_balance"):
-        return int((await db.execute(
-            select(Org.balance_micro).where(Org.id == org_id).with_for_update(key_share=True)
-        )).scalar() or 0)
 
 
 async def _lock_team(db: AsyncSession, org_id: int) -> bool:
@@ -391,14 +306,11 @@ async def drop_settled_charges(db: AsyncSession, call_ids: Sequence[str]) -> set
 
 
 async def settled_micro(db: AsyncSession, org_id: int, call_id: str) -> int | None:
-    """What a call's `settle` entry took from the team's credit, with what it still owes the
-    balance (queued, `_owe`), or None while it has none."""
-    entry = (await db.execute(select(LedgerEntry.amount_micro, LedgerEntry.meta).where(
+    """What a call's `settle` entry took from the team's credit, or None while it has none."""
+    amount = (await db.execute(select(LedgerEntry.amount_micro).where(
         LedgerEntry.call_id == call_id, LedgerEntry.org_id == org_id,
-        LedgerEntry.kind == "settle"))).first()
-    if entry is None:
-        return None
-    return -int(entry.amount_micro) + int((entry.meta or {}).get(_OWED) or 0)
+        LedgerEntry.kind == "settle"))).scalars().first()
+    return None if amount is None else -int(amount)
 
 
 class Allowance(NamedTuple):
@@ -790,9 +702,7 @@ WITH RECURSIVE teams(org_id) AS (
 SELECT org_id, oldest FROM (
     SELECT t.org_id,
            (SELECT min(c.created_at) FROM callcharge c
-            WHERE c.org_id = t.org_id AND c.created_at < :queued_before
-              AND (c.call_id NOT LIKE '%:owed:%'
-                   OR (SELECT o.balance_micro FROM org o WHERE o.id = t.org_id) > 0)) AS oldest
+            WHERE c.org_id = t.org_id AND c.created_at < :queued_before) AS oldest
     FROM teams t
     WHERE t.org_id IS NOT NULL AND t.org_id % :shard_count = :shard_index
 ) queued
@@ -811,9 +721,8 @@ QueuedTeam = tuple[int, Any]
 async def queued_teams(db: AsyncSession, queued_before: datetime, *, limit: int = 500,
                        shard: Shard | None = None,
                        after: QueuedTeam | None = None) -> list[QueuedTeam]:
-    """Teams with a charge queued before `queued_before` that a fold can take now (`_payable`:
-    what a call still owes waits, unlisted, until the team has unheld credit), the team whose
-    oldest charge has waited longest first, at most `limit` of them, starting after `after` (the last of the page before).
+    """Teams with a charge queued before `queued_before`, the team whose oldest charge has waited
+    longest first, at most `limit` of them, starting after `after` (the last of the page before).
 
     The queue is walked one team number at a time on `ix_callcharge_org_id_created_at` (each
     step the next number, one index probe), and a team's oldest charge is one more probe, taken

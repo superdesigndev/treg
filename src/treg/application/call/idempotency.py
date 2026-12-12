@@ -25,7 +25,6 @@ from ...domain.catalog import store as catalog_store
 from ...infra import kv
 from ...infra.db import is_db_busy, read_session_maker, session_maker
 from ...domain.identity.access import Caller
-from ...domain.money.tag_rollup import OWED_INFIX
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
 from .types import IdempotencyFailed, IdempotentReplay
 
@@ -304,8 +303,7 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
     fold turns it into its settle entry, deleting the row in the same transaction. Until then the
     amount is what the team owes, not what its credit paid, so a queued charge is money in flight.
     The row is read before the ledger, so a fold committing in between leaves the settle to be
-    found. What a folded charge still owes is queued too: not in flight, and charged, as its
-    settle entry's `owed_micro`. A backlog can push the fold past the owner's lifetime, so the owner's own entries are
+    found. A backlog can push the fold past the owner's lifetime, so the owner's own entries are
     also read past it, by exact id.
     """
     def mine(col):
@@ -319,7 +317,7 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
     queued = set((await db.execute(select(CallCharge.call_id).where(
         CallCharge.org_id == org_id, mine(CallCharge.call_id)))).scalars())
     rows = list((await db.execute(select(
-        LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id, LedgerEntry.meta).where(
+        LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id).where(
         LedgerEntry.org_id == org_id, LedgerEntry.created_at >= since, LedgerEntry.created_at <= until,
         mine(LedgerEntry.call_id)))).all())
     tasks = (await db.execute(select(AsyncTaskRecord.call_id, AsyncTaskRecord.status).where(
@@ -333,27 +331,20 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
     late_ids = list({call_ref, *queued, *(task_id for task_id, _ in tasks),
                      *_routed_child_ids(call_ref)})
     rows += (await db.execute(select(
-        LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id, LedgerEntry.meta).where(
+        LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id).where(
         LedgerEntry.call_id.in_(late_ids), LedgerEntry.created_at > until))).all()
-    settled = {cid for kind, _, cid, _ in rows if kind == "settle"}
-    # What a call still owes after its charge was folded (`{call_id}:owed:{n}`) waits for the
-    # team's credit, not for the call: it is part of the charge, not money in flight.
-    if {cid for cid in queued - settled if OWED_INFIX not in cid}:
+    settled = {cid for kind, _, cid in rows if kind == "settle"}
+    if queued - settled:
         open_hold = True
     # The mark matters only while the ledger cannot speak for the owner. An entry of its own (a
     # reserve: it took a hold; a settle: its allowance charge is folded) or of a hub child (a hub
     # run's steps never take the allowance) puts all its money in the database, so a store that
     # cannot answer does not keep its claim waiting. An overflow child's or a routed child's
     # entries do not: the parent's own charge, or another routed child's, may still be unwritten.
-    if marked is not False and not any(_speaks_for(call_ref, cid) for _, _, cid, _ in rows):
+    if marked is not False and not any(_speaks_for(call_ref, cid) for _, _, cid in rows):
         open_hold = True
-    # settle entries are negative (money leaving). A charge's own entry names what it still owed
-    # (`owed_micro`), written in the same transaction as the debt, so it and its amount are the
-    # whole charge however much has been collected since; a collection's entry is not added.
-    return {"in_flight": open_hold,
-            "charged": sum(-amount + int((meta or {}).get("owed_micro") or 0)
-                           for kind, amount, cid, meta in rows
-                           if kind == "settle" and OWED_INFIX not in cid)}
+    # settle entries are negative (money leaving)
+    return {"in_flight": open_hold, "charged": -sum(amount for kind, amount, _ in rows if kind == "settle")}
 
 
 def _routed_child_ids(call_ref: str) -> list[str]:

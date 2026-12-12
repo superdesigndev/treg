@@ -10,7 +10,6 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select, update
 
-from treg import reconcile
 from treg.config import get_settings
 from treg.domain import money as ledger
 from treg.domain.money import allowance
@@ -167,115 +166,6 @@ async def test_a_calls_overrun_comes_out_of_the_balance_and_leaves_the_hold_to_o
                                       overran=True)
     assert await _invariant(org_id) == GRANT - 1_500 - 400
     assert await _daily_counter_agrees(org_id) == 1_500 + 400
-
-
-async def test_an_overrun_the_unheld_balance_cannot_pay_is_owed_and_leaves_the_hold_alone(org_id):
-    """The hold stands behind calls the counter already admitted. An overrun larger than the
-    unheld balance takes what is unheld, never the hold, so the call beside it is still paid
-    from the hold. The rest stays queued, owed, and later folds take it as credit comes back:
-    in part when part is there, nothing written while nothing is."""
-    hold_id = await _open(org_id, 1_000)
-    async with session_maker() as db:
-        await allowance.record_charges(db, [
-            allowance.Charge("over", org_id, "e.metered", 2 * GRANT, reserved_micro=600,
-                             meta={"provider": "p", "observed_micro": 2 * GRANT,
-                                   "tags": {"customer": "c1"}}),
-            allowance.Charge("beside", org_id, "e.metered", 400, reserved_micro=400)])
-        await db.commit()
-        since = ledger._now()
-        folded = await allowance.fold_charges_in_transaction(db, org_id)
-        await db.commit()
-        assert (await db.get(Hold, hold_id)).amount_micro == 0
-        assert await allowance.settled_micro(db, org_id, "over") == 2 * GRANT
-    settles = await _settles(org_id)
-    assert -settles["beside"].amount_micro == 400
-    assert -settles["over"].amount_micro == GRANT - 400
-    assert settles["over"].meta["owed_micro"] == GRANT + 400
-    assert folded.consumed_micro == GRANT and await _invariant(org_id) == 0
-    assert await _queued_rows(org_id) == {"over:owed:1": GRANT + 400}
-    async with session_maker() as db:
-        assert await ledger.tag_calls_since(db, org_id, "customer", "c1", since) == 1, (
-            "what a call still owes is not another call")
-
-    waiting = await _queued_at(org_id)
-    for _ in range(3):
-        await _fold_now(org_id)
-    assert set(await _settles(org_id)) == {"over", "beside"}, "nothing to pay it with yet"
-    assert await _queued_at(org_id) == waiting, "a debt nothing can pay is left as it is"
-    async with session_maker() as db:
-        assert org_id not in await allowance.orgs_with_queued_charges(db, ledger._now()), (
-            "and no pass visits the team for it")
-    await _grant(org_id, 1_000)
-    async with session_maker() as db:
-        assert org_id in await allowance.orgs_with_queued_charges(db, ledger._now())
-    await _fold_now(org_id)
-    assert -(await _settles(org_id))["over:owed:1"].amount_micro == 1_000
-    assert await _queued_rows(org_id) == {"over:owed:2": GRANT - 600}
-    await _grant(org_id, GRANT)
-    await _fold_now(org_id)
-    assert -(await _settles(org_id))["over:owed:2"].amount_micro == GRANT - 600
-    assert await _queued_rows(org_id) == {} and await _invariant(org_id) == 600
-    collection = (await _settles(org_id))["over:owed:2"].meta
-    assert "observed_micro" not in collection and collection["provider"] == "p"
-    async with session_maker() as db:
-        assert (await ledger.spend_since(db, org_id, since))["billed_calls"] == 2
-        spend, = [row for row in (await reconcile.provider_spend(db, since))["providers"]
-                  if row["provider"] == "p"]
-    assert (spend["calls"], spend["provider_reported_micro"]) == (1, 2 * GRANT), (
-        "a collection of what a call owed is its money, not another call")
-    async with session_maker() as db:
-        assert await ledger.tag_calls_since(db, org_id, "customer", "c1", since) == 1
-        assert await ledger.calls_by_tag(db, org_id, "customer", since) == {"c1": 1}
-        assert await ledger.tag_spent_since(db, org_id, "customer", "c1", since) == 2 * GRANT
-
-
-async def _queued_rows(org_id: int) -> dict[str, int]:
-    async with session_maker() as db:
-        return {row.call_id: row.amount_micro for row in (await db.execute(
-            select(CallCharge).where(CallCharge.org_id == org_id))).scalars()}
-
-
-async def _queued_at(org_id: int) -> dict:
-    async with session_maker() as db:
-        return {row.call_id: row.created_at for row in (await db.execute(
-            select(CallCharge).where(CallCharge.org_id == org_id))).scalars()}
-
-
-async def test_credit_funded_after_the_blocks_were_locked_leaves_the_overrun_owed(
-        org_id, monkeypatch):
-    """A top-up commits after a fold locked the team's blocks and before it read the balance:
-    the balance has the credit, the locked blocks do not. The overrun stays owed instead of
-    being written off as a shortfall, and the next fold takes it from the new block."""
-    await _open(org_id, GRANT)
-    async with session_maker() as db:
-        await allowance.record_charges(db, [allowance.Charge(
-            "over", org_id, "e.metered", GRANT + 500, reserved_micro=GRANT)])
-        await db.commit()
-    read = allowance._unheld_locked
-
-    async def topped_up_meanwhile(db, org):
-        await ledger.grant(db, org, amount_micro=5_000, once=False)
-        return await read(db, org)
-    monkeypatch.setattr(allowance, "_unheld_locked", topped_up_meanwhile)
-    await _fold_now(org_id)
-    monkeypatch.setattr(allowance, "_unheld_locked", read)
-    over = (await _settles(org_id))["over"].meta
-    assert (over["block_shortfall_micro"], over["owed_micro"]) == (0, 500)
-    assert await _queued_rows(org_id) == {"over:owed:1": 500}
-    await _fold_now(org_id)
-    assert await _queued_rows(org_id) == {} and await _invariant(org_id) == 4_500
-
-
-async def _fold_now(org_id: int) -> None:
-    async with session_maker() as db:
-        await allowance.fold_charges_in_transaction(db, org_id)
-        await db.commit()
-
-
-async def _grant(org_id: int, amount: int) -> None:
-    async with session_maker() as db:
-        await ledger.grant(db, org_id, amount_micro=amount, once=False)
-        await db.commit()
 
 
 async def test_a_call_rewritten_after_its_fold_is_not_charged_twice(org_id):
@@ -819,10 +709,9 @@ async def test_a_reserve_refused_for_what_the_queue_owes_leaves_the_team_as_it_w
     await _invariant(org_id)
 
 
-async def test_a_reserve_of_nothing_is_refused_while_the_queue_owes_more_than_the_balance(org_id):
+async def test_a_reserve_of_nothing_is_refused_before_a_fold_as_it_is_after(org_id):
     """A call estimated at zero is still charged what it turns out to cost. A team whose queue
-    owes more than its balance cannot pay for it. Applied, the queue takes only the unheld
-    balance: the 600 the call in flight set aside is still there for it."""
+    owes more than its balance cannot pay for it, whether or not the queue has been applied."""
     async with session_maker() as db:
         await ledger.reserve(db, org_id, "e.metered", 600, call_id="in-flight")
     await _record(org_id, GRANT - 100)
@@ -833,10 +722,9 @@ async def test_a_reserve_of_nothing_is_refused_while_the_queue_owes_more_than_th
         await db.rollback()
         await allowance.fold_charges_in_transaction(db, org_id)
         await db.commit()
-    assert -(await _settles(org_id))["call-0"].amount_micro == GRANT - 600
-    assert await _invariant(org_id) == 0
-    async with session_maker() as db:
-        assert sum(b.remaining_micro for b in await ledger.blocks_of(db, org_id)) == 600
+        with pytest.raises(ledger.InsufficientBalance) as refused:
+            await ledger.reserve_in_transaction(db, org_id, "e.metered", 0, call_id="zero")
+        assert refused.value.balance_micro == -500
 
 
 @postgres_only
@@ -934,15 +822,3 @@ async def test_folds_racing_recordings_charge_every_call_once(org_id):
         assert [h.amount_micro for h in await ledger.open_holds_of(db, org_id)] == [98_000]
     assert await _invariant(org_id) == GRANT - 100_000
     assert await _daily_counter_agrees(org_id) == 100_000
-
-
-async def test_a_calls_entries_include_every_collection_of_what_it_owed(org_id):
-    """Collections are numbered from 1 with no gap; past one read's worth they are still found,
-    and a call whose id only starts the same is not one of them."""
-    async with session_maker() as db:
-        for call_id in ["c", *(f"c:owed:{n}" for n in range(1, 21)), "c2", "c2:owed:1"]:
-            await ledger._entry(db, org_id=org_id, kind="settle", amount_micro=-1,
-                                call_id=call_id, endpoint_id="e.metered")
-        await db.commit()
-        entries = await ledger.entries_of_call(db, org_id, "c")
-    assert [e.call_id for e in entries] == ["c", *(f"c:owed:{n}" for n in range(1, 21))]
