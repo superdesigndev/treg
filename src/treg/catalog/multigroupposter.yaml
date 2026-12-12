@@ -1,0 +1,191 @@
+# unverified: every endpoint acts on the connected MultiGroupPoster account, so it needs a treg
+# connection to a MultiGroupPoster account before it can be called.
+#
+# MultiGroupPoster is a Chrome extension that posts to the Facebook groups a person is a member of,
+# from their own Chrome and Facebook account. Its API is its MCP server: each call is one JSON-RPC
+# POST to /v2 answered with one JSON object (stateless: no session and no initialize first). The
+# server hands each post to the person's extension, so real posting needs Chrome open with the
+# extension signed in. The usual flow: account.status, lists.list, media.upload, post.create, then
+# post.status for the link in each group. "Try a demo account" on the sign-in page gives sample lists
+# and posts nothing.
+#
+# DELIBERATELY ABSENT: deleting lists and scheduled posts, pausing or stopping a running post, and
+# the group-search and list-editing tools, which change the person's saved lists.
+provider: multigroupposter
+source:
+  docs: https://multiplegroupposter.com/ai-assistant/
+  openapi: null
+  curated: 2026-12-09
+
+limits: "posting pace and the daily number of groups follow the person's MultiGroupPoster settings and plan"
+pricing_url: https://multiplegroupposter.com/pricing/
+defaults:
+  provenance: {source: docs, source_url: 'https://multiplegroupposter.com/pricing/', checked: '2026-12-09', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected MultiGroupPoster account; posting beyond the free posts needs a paid MultiGroupPoster plan"}
+
+proposed_capabilities:
+  multigroupposter.account.status: "Get your MultiGroupPoster setup and next step"
+  multigroupposter.lists.list: "List your saved Facebook group lists"
+  multigroupposter.list.groups: "List the groups in one saved list"
+  multigroupposter.posts.list: "List your recent posts and their status"
+  multigroupposter.schedules.list: "List your scheduled posts"
+  multigroupposter.post.status: "Get the result of a post in each group"
+  multigroupposter.media.upload: "Add a photo or video from a link for your posts"
+  multigroupposter.post.create: "Post or schedule a post to a saved list of your Facebook groups"
+
+endpoints:
+  - id: multigroupposter.multigroupposter.account.status
+    added: '2026-12-09'
+    capability: multigroupposter.account.status
+    platform: multigroupposter
+    scope: own_account
+    method: POST
+    path: /v2
+    name: "Your MultiGroupPoster setup and next step"
+    summary: "Get the setup stage (extension installed, signed in, Facebook signed in, lists saved), your plan and free posts left, your group lists, scheduled posts and the next step to take"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "always {name: get_started, arguments: {}}", example: {name: get_started, arguments: {}}}
+      note: "a JSON-RPC call to MultiGroupPoster's get_started tool; the answer is in result.structuredContent"
+    test_request:
+      body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: get_started, arguments: {}}}
+    docs_url: https://multiplegroupposter.com/ai-assistant/
+
+  - id: multigroupposter.multigroupposter.lists.list
+    added: '2026-12-09'
+    capability: multigroupposter.lists.list
+    platform: multigroupposter
+    scope: own_account
+    method: POST
+    path: /v2
+    name: "Your saved Facebook group lists"
+    summary: "List the group lists saved in MultiGroupPoster, each with its name, number of groups and how many are Buy and Sell groups"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "always {name: list_group_lists, arguments: {}}", example: {name: list_group_lists, arguments: {}}}
+      note: "a JSON-RPC call to MultiGroupPoster's list_group_lists tool; the answer is in result.structuredContent"
+    test_request:
+      body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: list_group_lists, arguments: {}}}
+    docs_url: https://multiplegroupposter.com/ai-assistant/
+
+  - id: multigroupposter.multigroupposter.list.groups
+    added: '2026-12-09'
+    capability: multigroupposter.list.groups
+    platform: multigroupposter
+    scope: own_account
+    method: POST
+    path: /v2
+    name: "The groups in one saved list"
+    summary: "Get the groups in one saved list, each with its name and link, 100 at a time. Chrome must be open with MultiGroupPoster signed in"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "{name: list_groups_in_list, arguments: {list_name: <a name from multigroupposter.lists.list>, offset: <optional, 100 for the next page>}}", example: {name: list_groups_in_list, arguments: {list_name: "Real estate"}}}
+      note: "a JSON-RPC call to MultiGroupPoster's list_groups_in_list tool; the answer is in result.structuredContent"
+    docs_url: https://multiplegroupposter.com/ai-assistant/
+
+  - id: multigroupposter.multigroupposter.posts.list
+    added: '2026-12-09'
+    capability: multigroupposter.posts.list
+    platform: multigroupposter
+    scope: own_account
+    method: POST
+    path: /v2
+    name: "Your recent posts and their status"
+    summary: "List the last posts created through the assistant, with their status. Check it before creating a post again after an unclear error, so nothing is posted twice"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "always {name: list_recent_posts, arguments: {}}", example: {name: list_recent_posts, arguments: {}}}
+      note: "a JSON-RPC call to MultiGroupPoster's list_recent_posts tool; the answer is in result.structuredContent"
+    test_request:
+      body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: list_recent_posts, arguments: {}}}
+    docs_url: https://multiplegroupposter.com/ai-assistant/
+
+  - id: multigroupposter.multigroupposter.schedules.list
+    added: '2026-12-09'
+    capability: multigroupposter.schedules.list
+    platform: multigroupposter
+    scope: own_account
+    method: POST
+    path: /v2
+    name: "Your scheduled posts"
+    summary: "List the scheduled posts saved in MultiGroupPoster: when each goes out next in your time zone, how often, the list and the start of the text"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "always {name: list_scheduled_posts, arguments: {}}", example: {name: list_scheduled_posts, arguments: {}}}
+      note: "a JSON-RPC call to MultiGroupPoster's list_scheduled_posts tool; the answer is in result.structuredContent"
+    test_request:
+      body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: list_scheduled_posts, arguments: {}}}
+    docs_url: https://multiplegroupposter.com/ai-assistant/
+
+  - id: multigroupposter.multigroupposter.post.status
+    added: '2026-12-09'
+    capability: multigroupposter.post.status
+    platform: multigroupposter
+    scope: own_account
+    method: POST
+    path: /v2
+    name: "The result of a post in each group"
+    summary: "Get the status of a post from multigroupposter.post.create: queued, draft ready, needs confirmation, posting or done, with the link in each group, the groups waiting for admin approval and why a group failed"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "{name: get_post_status, arguments: {job_id: <the job_id from multigroupposter.post.create>}}", example: {name: get_post_status, arguments: {job_id: "j_abc123"}}}
+      note: "a JSON-RPC call to MultiGroupPoster's get_post_status tool; the answer is in result.structuredContent"
+    docs_url: https://multiplegroupposter.com/ai-assistant/
+
+  - id: multigroupposter.multigroupposter.media.upload
+    added: '2026-12-09'
+    kind: action
+    capability: multigroupposter.media.upload
+    platform: multigroupposter
+    scope: own_account
+    method: POST
+    path: /v2
+    name: "Add a photo or video from a link"
+    summary: "Download a photo (JPG, PNG, GIF, WEBP) or a video (MP4, MOV) from a public https link into MultiGroupPoster and get its media id for a post. Files are deleted after 24 hours"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "{name: add_media_from_url, arguments: {url: <a public https link to the file>}}", example: {name: add_media_from_url, arguments: {url: "https://example.com/photo.jpg"}}}
+      note: "a JSON-RPC call to MultiGroupPoster's add_media_from_url tool; the answer is in result.structuredContent"
+    unverified: "write action: stores a file in the connected account for 24 hours, so it needs a deliberate manual test"
+    docs_url: https://multiplegroupposter.com/ai-assistant/
+
+  - id: multigroupposter.multigroupposter.post.create
+    added: '2026-12-09'
+    kind: action
+    capability: multigroupposter.post.create
+    platform: multigroupposter
+    scope: own_account
+    method: POST
+    path: /v2
+    name: "Post to a saved list of your Facebook groups"
+    summary: "Save a draft, publish now, or schedule (once or repeating) one post with optional photos or a video to a saved group list. Only after the person said yes to a summary of the text, the list and the number of groups"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "{name: create_post, arguments: {text, list_name, mode: draft|publish_now|schedule, media_ids: [<ids from multigroupposter.media.upload>], schedule: {date: YYYY-MM-DD, time: HH:MM, frequency: once|daily|weekly|monthly}}}. A draft waits in MultiGroupPoster until the person presses Publish there. If the status says needs_confirmation, show the warnings to the person", example: {name: create_post, arguments: {text: "Open house on Saturday, 10 to 2", list_name: "Real estate", mode: draft}}}
+      note: "a JSON-RPC call to MultiGroupPoster's create_post tool; the answer is in result.structuredContent"
+    unverified: "write action: posts to real Facebook groups from the person's own account, so it needs a deliberate manual test"
+    docs_url: https://multiplegroupposter.com/ai-assistant/

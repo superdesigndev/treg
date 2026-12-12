@@ -137,6 +137,7 @@ for _k in (
     "POSTHOG_KEY", "ADS_CONV_REFRESH_TOKEN",
     "INSTAGRAM_CLIENT_ID", "INSTAGRAM_CLIENT_SECRET",
     "POSTIZ_CLIENT_ID", "POSTIZ_CLIENT_SECRET",
+    "MULTIGROUPPOSTER_CLIENT_ID", "MULTIGROUPPOSTER_CLIENT_SECRET",
     # …and the tier-4 platform keys + their allow-list. A developer's .env carries real, FUNDED keys:
     # without this a suite run on their laptop could resolve tier 4 and spend actual money on the
     # in-process upstream's echo. Tests that exercise tier 4 set both halves via monkeypatch.

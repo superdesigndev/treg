@@ -1,0 +1,7 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="MultiGroupPoster">
+  <!-- The brand's own mark: four rounded squares in its brand colour. -->
+  <rect x="3.75" y="3.75" width="7.5" height="7.5" rx="1.125" fill="#6366F1"/>
+  <rect x="12.75" y="3.75" width="7.5" height="7.5" rx="1.125" fill="#6366F1"/>
+  <rect x="3.75" y="12.75" width="7.5" height="7.5" rx="1.125" fill="#6366F1"/>
+  <rect x="12.75" y="12.75" width="7.5" height="7.5" rx="1.125" fill="#6366F1"/>
+</svg>
