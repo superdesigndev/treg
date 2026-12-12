@@ -31,6 +31,7 @@ from treg.application.call import service as call_service
 from treg.routers import call as call_routes
 from treg import audit
 from treg.domain import money as ledger
+from treg.domain.identity import api_keys
 from treg.config import get_settings
 from treg.infra.db import _background_engine, _engine, answers_db_busy, is_db_busy, session_maker
 from treg.infra.upstream.relay import relay as upstream_relay
@@ -296,6 +297,7 @@ async def test_http_and_mcp_catalog_search_share_one_nonblocking_refresh(
             )
             assert http_response.status_code == 200, http_response.text
             assert mcp_response["results"]
+            await api_keys.drain_last_used()  # the key's last-used write, on the background pool
             # The refresh holds exactly one connection and it is NOT one of the API's. Before the
             # pool split this read `_engine.pool.checkedout() == 1`, because the refresh ran on the
             # request pool; now the same invariant is the stronger pair below. SQLite aliases all
