@@ -199,6 +199,17 @@ test("a call never leaves /call/", async () => {
   await assert.rejects(behindPath.call("%2\te%2\te/secrets"), TypeError);
 });
 
+test("search asks for free tools only when told, and a call variant stays in the path", async () => {
+  const { fetch, sent } = fake();
+  const treg = new Treg({ token: "t", baseUrl: "https://example.test", fetch });
+  await treg.catalog.search("serp", { limit: 5 });
+  await treg.catalog.search("serp", { free: true });
+  await treg.call("acme.search:free", { params: { q: "x" } });
+  assert.deepEqual(Object.fromEntries(sent[0].url.searchParams), { q: "serp", limit: "5" });
+  assert.deepEqual(Object.fromEntries(sent[1].url.searchParams), { q: "serp", free: "true" });
+  assert.equal(sent[2].url.pathname, "/call/acme.search:free");
+});
+
 test("an id of dots or no id is refused", () => {
   const treg = new Treg({ token: "t", fetch: fake().fetch });
   for (const id of [".", "..", "", undefined]) {
