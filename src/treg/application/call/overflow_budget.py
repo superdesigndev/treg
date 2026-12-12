@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ...domain.capacity import overflow_spend as overflow_spend_ledger
@@ -22,9 +23,6 @@ log = logging.getLogger("treg.overflow")
 # How long an attempt waits to claim: for this process's turn, then for another process's lock.
 TAKE_WAIT_S = 0.25
 TAKE_LOCK_WAIT_MS = 250
-# How long a finished attempt holds back its answer while its correction is written. The
-# correction itself goes on.
-CORRECTION_WAIT_S = 1.0
 
 
 @dataclass
@@ -60,9 +58,11 @@ def _writer() -> _Writer:
     return _current
 
 
-async def take(aggregator: str, estimate_micro: int, direct_micro: int,
-               cap_micro: int) -> BudgetClaim | None:
-    """Claim the estimate, or None: no room left today, or the budget row is too busy."""
+async def take(aggregator: str, estimate_micro: int, direct_micro: int, cap_micro: int,
+               before_claim: Callable[[], None] | None = None) -> BudgetClaim | None:
+    """Claim the estimate, or None: no room left today, or the budget row is too busy.
+    `before_claim` runs once the day is known to have room, before anything is written: a call
+    it refuses never writes the row, and a spent budget is still the answer it gets."""
     claim = BudgetClaim(aggregator, estimate_micro, direct_micro)
     writer = _writer()
     turn = writer.turn
@@ -76,12 +76,19 @@ async def take(aggregator: str, estimate_micro: int, direct_micro: int,
         # A correction still waiting may be what makes the day look spent: the claim, not only
         # the next correction, writes it first.
         await _write_waiting(writer, TAKE_LOCK_WAIT_MS)
+        unwritten = writer.corrections.get((aggregator, claim.day), (0, 0, 0))[1]
+        if unwritten > 0:
+            # Spent beyond its estimate and not yet on the row: the row's total is too low.
+            log.warning("overflow budget correction pending for %s", aggregator)
+            return None
         async with session_maker() as db:
             # A conflicting upsert locks the row even when its WHERE refuses, so a spent budget
             # is read first; a plain read waits for no lock.
             spent = await overflow_spend_ledger.spent_today(db, aggregator, day=claim.day)
             row = None
             if spent + estimate_micro <= cap_micro:
+                if before_claim is not None:
+                    before_claim()
                 await bound_lock_wait(db, TAKE_LOCK_WAIT_MS)
                 row = await overflow_spend_ledger.reserve_in_transaction(
                     db, aggregator, estimate_micro, cap_micro, day=claim.day)
@@ -114,10 +121,10 @@ def _queue(writer: _Writer, key: tuple[str, str], correction: tuple[int, int, in
     writer.corrections[key] = tuple(a + b for a, b in zip(waiting, correction))
 
 
-async def close(claim: BudgetClaim) -> None:
+def close(claim: BudgetClaim) -> None:
     """Return the claim of an attempt that never went out, or reconcile it to the actual spend.
-    Once; never raises an error, since the caller's answer does not depend on it. The write runs
-    in its own task, so neither a cancelled caller nor one that stops waiting loses it."""
+    Once. The write runs in a task of its own and nobody waits for it: the caller's answer,
+    already settled, must not wait for a row every team shares."""
     if claim.closed:
         return
     claim.closed = True
@@ -126,7 +133,13 @@ async def close(claim: BudgetClaim) -> None:
     task = asyncio.create_task(_write_corrections(writer))
     writer.tasks.add(task)
     task.add_done_callback(writer.tasks.discard)
-    await asyncio.wait({task}, timeout=CORRECTION_WAIT_S)
+
+
+async def drain() -> None:
+    """Wait for this process's correction writes in flight (tests, shutdown)."""
+    writer = _writer()
+    while writer.tasks:
+        await asyncio.gather(*writer.tasks)
 
 
 async def _write_corrections(writer: _Writer) -> None:
@@ -152,10 +165,12 @@ async def _write_waiting(writer: _Writer, lock_wait_ms: int | None = None) -> No
                     db, key[0], cost, delta, calls=calls, day=key[1])
                 committing = True
                 await db.commit()
-        except Exception:
+        except BaseException as exc:
             # A failed commit may still have landed: writing it twice could free budget
-            # that was spent.
+            # that was spent. A cancelled claim that was writing it puts it back too.
             if not committing:
                 _queue(writer, key, correction)
+            if not isinstance(exc, Exception):
+                raise
             log.warning("overflow budget correction failed for %s", key[0], exc_info=True)
             return

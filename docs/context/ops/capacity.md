@@ -425,14 +425,17 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   other attempts wait their turn without a connection. A claim waits at most `TAKE_WAIT_S` for the
   turn and `TAKE_LOCK_WAIT_MS` for the row, then gives up: the caller gets the provider's own answer
   (or, on a skip-direct call, the capacity 503). A spent budget is refused by a plain read, with no
-  lock. Corrections that end together share one write, held back from the answer for at most
-  `CORRECTION_WAIT_S`; one that fails waits in memory and is written by the next claim or correction
-  in that process (a claim writes it before reading the day's total), and a process that exits first
+  lock. Corrections run in a task of their own that nobody waits for (the answer is already
+  settled, and the router and the idempotency record need it at once); those that end together share
+  one write. One that fails waits in memory and is written by the next claim or correction in that
+  process: a claim writes it before reading the day's total, puts it back if cancelled while writing
+  it, and refuses while one that adds spend is still unwritten. A process that exits first
   leaves the estimate in place. Nothing carries over between calls, so claims succeed again as soon
   as the row is free.
 - **Caller ceiling.** `MarketplaceCall.max_cost_micro` (a direct caller's ceiling or a routed
-  child's remainder) is checked against the aggregator's estimate before the budget claim, so a
-  call that cannot be served never writes the shared budget row. A refusal leaves no claim and no
+  child's remainder) is checked against the aggregator's estimate once the day is known to have
+  room and before the budget claim, so a call that cannot be served never writes the shared budget
+  row, and a spent budget is still answered with the capacity refusal. A refusal leaves no claim and no
   child hold (`architecture/money.md`).
 - **Advisory.** An unexpected budget, adapter, mark or settlement failure is logged, any child hold
   is released, and the caller gets the direct vendor response (or, on a skip-direct call, the

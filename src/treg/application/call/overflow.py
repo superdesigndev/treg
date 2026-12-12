@@ -177,13 +177,13 @@ async def _maybe_overflow_attempt(
     key = settings.overflow_key_for(aggregator) or ""
     price = int(route.agg_price_micro or 0)
     child = _child(mk, route)
-    if mode == "on":
-        # The child's own reserve checks this too, but only after the budget claim, a row every
-        # team's overflow shares: a call that cannot be served must not write it.
-        enforce_cost_ceiling(child)
+    # The child's own reserve checks the caller's ceiling too, but only after the budget claim:
+    # checked before it, a call that cannot be served never writes that shared row.
+    ceiling = (lambda: enforce_cost_ceiling(child)) if mode == "on" else None
     # Claimed before any network call; closed by `maybe_overflow`.
     budget = await overflow_budget.take(aggregator, price, int(mk.estimate_micro or 0),
-                                        settings.overflow_daily_budget_micro)
+                                        settings.overflow_daily_budget_micro,
+                                        before_claim=ceiling)
     if budget is None:
         return None
     claims.append(budget)
@@ -291,7 +291,7 @@ async def maybe_overflow(
     finally:
         # After the child's settle, and on every path: a cancelled one included.
         for claim in claims:
-            await overflow_budget.close(claim)
+            overflow_budget.close(claim)
 
 
 def _audit_child(mk: MarketplaceCall, child: MarketplaceCall, caller, meta, call_ref: str, aggregator: str,
