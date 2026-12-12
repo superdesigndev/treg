@@ -176,10 +176,10 @@ func envDirOr(name, fallback string) string {
 	return fallback
 }
 
-// mcpHeaderTeams lists (agent, team slug) for each treg MCP entry `treg mcp install` wrote on this
-// machine that carries a team key in its Authorization header. URL-only (OAuth) entries are left
-// to the grants.
-func mcpHeaderTeams() [][2]string {
+// mcpHeaderTeams lists (agent, server name, team slug) for each treg MCP entry `treg mcp install`
+// wrote on this machine that carries a team key in its Authorization header. The server name is
+// the one `treg mcp install --name` rewrites. URL-only (OAuth) entries are left to the grants.
+func mcpHeaderTeams() [][3]string {
 	h, err := os.UserHomeDir()
 	if err != nil {
 		return nil
@@ -191,7 +191,7 @@ func mcpHeaderTeams() [][2]string {
 		{"opencode", filepath.Join(envDirOr("XDG_CONFIG_HOME", filepath.Join(h, ".config")), "opencode", "opencode.json"), "mcp"},
 		{"GitHub Copilot", filepath.Join(envDirOr("COPILOT_HOME", filepath.Join(h, ".copilot")), "mcp-config.json"), "mcpServers"},
 	}
-	var found [][2]string
+	var found [][3]string
 	for _, f := range files {
 		raw, err := os.ReadFile(f.path)
 		if err != nil {
@@ -231,7 +231,7 @@ func mcpHeaderTeams() [][2]string {
 				continue
 			}
 			if team := tokenTeamClaim(strings.TrimSpace(auth[7:])); team != "" {
-				found = append(found, [2]string{f.agent, team})
+				found = append(found, [3]string{f.agent, name, team})
 			}
 		}
 	}
@@ -277,25 +277,38 @@ func (e *Env) noteMCPTeamSplit(slug string) {
 			}
 		}
 	}
-	agentSet, teamSet := map[string]bool{}, map[string]bool{}
-	for _, pair := range mcpHeaderTeams() {
-		if pair[1] != slug {
-			agentSet[pair[0]] = true
-			teamSet[pair[1]] = true
+	agentSets, teamSets := map[string]map[string]bool{}, map[string]map[string]bool{}
+	var names []string
+	for _, entry := range mcpHeaderTeams() {
+		agent, name, team := entry[0], entry[1], entry[2]
+		if team == slug {
+			continue
 		}
+		if agentSets[name] == nil {
+			agentSets[name], teamSets[name] = map[string]bool{}, map[string]bool{}
+			names = append(names, name)
+		}
+		agentSets[name][agent] = true
+		teamSets[name][team] = true
 	}
-	if len(agentSet) > 0 {
+	slices.Sort(names)
+	for _, name := range names {
 		var stale, teams []string
-		for a := range agentSet {
+		for a := range agentSets[name] {
 			stale = append(stale, a)
 		}
-		for t := range teamSet {
+		for t := range teamSets[name] {
 			teams = append(teams, quote(t))
 		}
 		slices.Sort(stale)
 		slices.Sort(teams)
-		lines = append(lines, fmt.Sprintf("  the treg MCP entry in %s still uses a key for team %s; rewrite it for %s: treg mcp install",
-			strings.Join(stale, ", "), strings.Join(teams, ", "), quote(slug)))
+		// `mcp install` rewrites only the entry named by --name (default treg).
+		repair := "treg mcp install"
+		if name != "treg" {
+			repair += " --name " + shellWord(name)
+		}
+		lines = append(lines, fmt.Sprintf("  the treg MCP entry %s in %s still uses a key for team %s; rewrite it for %s: %s",
+			quote(name), strings.Join(stale, ", "), strings.Join(teams, ", "), quote(slug), repair))
 	}
 	if len(lines) > 0 {
 		outln("note: MCP does not follow `treg org use`; these MCP connections are not on " + slug + ":")
@@ -303,6 +316,24 @@ func (e *Env) noteMCPTeamSplit(slug string) {
 			outln(l)
 		}
 	}
+}
+
+// shellWord quotes s the way Python's shlex.quote does, so a printed command can be pasted as is.
+func shellWord(s string) string {
+	if s == "" {
+		return "''"
+	}
+	safe := true
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_@%+=:,./-", r)) {
+			safe = false
+			break
+		}
+	}
+	if safe {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
 func orgMembersCmd(env *Env) *cobra.Command {

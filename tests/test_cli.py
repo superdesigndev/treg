@@ -1614,12 +1614,23 @@ def test_org_use_names_mcp_connections_left_on_another_team(monkeypatch, tmp_pat
     assert "MCP connection grant-one (Agent) still uses team \"team-one\"" in out
     assert "treg mcp use-team grant-one team-two" in out
     assert "grant-two" not in out, "a grant already on the new team is not a split"
-    assert "treg MCP entry in Cursor" in out and "Codex" not in out
-    assert "treg mcp install" in out
+    assert 'treg MCP entry "treg" in Cursor' in out and "Codex" not in out
+    assert "rewrite it for \"team-two\": treg mcp install\n" in out
+
+    # An entry installed under another name is rewritten only by `mcp install --name <name>`.
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
+        "treg": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-one')}"}},
+        "treg-work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-one')}"}}}}))
+    cli.cmd_org_use(type("A", (), {"slug": "team-two"})(), cfg)
+    out = capsys.readouterr().out
+    assert 'treg MCP entry "treg" in Cursor' in out
+    assert ('treg MCP entry "treg-work" in Cursor still uses a key for team "team-one"; '
+            'rewrite it for "team-two": treg mcp install --name treg-work') in out
 
     # Switched back, and with MCP aligned, nothing is said.
-    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {"treg": {
-        "url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}}}}))
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
+        "treg": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}},
+        "treg-work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}}}}))
 
     class Aligned(Client):
         def get(self, path, **kwargs):

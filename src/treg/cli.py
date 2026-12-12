@@ -4876,9 +4876,10 @@ def _token_team_claim(token: str) -> str | None:
     return org if isinstance(org, str) and org else None
 
 
-def _mcp_header_teams() -> list[tuple[str, str]]:
-    """(agent, team slug) for each treg MCP entry `treg mcp install` wrote on this machine that
-    carries a team key in its Authorization header. URL-only (OAuth) entries are left to the grants."""
+def _mcp_header_teams() -> list[tuple[str, str, str]]:
+    """(agent, server name, team slug) for each treg MCP entry `treg mcp install` wrote on this
+    machine that carries a team key in its Authorization header. The server name is the one
+    `treg mcp install --name` rewrites. URL-only (OAuth) entries are left to the grants."""
     home = Path.home()
     xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     copilot = Path(os.environ.get("COPILOT_HOME") or home / ".copilot")
@@ -4889,7 +4890,7 @@ def _mcp_header_teams() -> list[tuple[str, str]]:
         ("opencode", xdg / "opencode" / "opencode.json", "mcp"),
         ("GitHub Copilot", copilot / "mcp-config.json", "mcpServers"),
     ]
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, str, str]] = []
     for agent, path, root in files:
         try:
             if not path.is_file():
@@ -4914,7 +4915,7 @@ def _mcp_header_teams() -> list[tuple[str, str]]:
                 continue
             team = _token_team_claim(auth.split(None, 1)[1].strip())
             if team:
-                found.append((agent, team))
+                found.append((agent, str(name), team))
     return found
 
 
@@ -4939,12 +4940,14 @@ def _note_mcp_team_split(cfg: dict, slug: str) -> None:
     except Exception:  # noqa: BLE001
         pass
     try:
-        entries = [(agent, team) for agent, team in _mcp_header_teams() if team != slug]
-        stale = sorted({agent for agent, _ in entries})
-        teams = sorted({team for _, team in entries})
-        if stale:
-            lines.append(f"  the treg MCP entry in {', '.join(stale)} still uses a key for team "
-                         f"{', '.join(json.dumps(t) for t in teams)}; rewrite it for {json.dumps(slug)}: treg mcp install")
+        entries = [(agent, name, team) for agent, name, team in _mcp_header_teams() if team != slug]
+        for name in sorted({name for _, name, _ in entries}):
+            stale = sorted({agent for agent, n, _ in entries if n == name})
+            teams = sorted({team for _, n, team in entries if n == name})
+            # `mcp install` rewrites only the entry named by --name (default treg).
+            repair = "treg mcp install" if name == "treg" else f"treg mcp install --name {shlex.quote(name)}"
+            lines.append(f"  the treg MCP entry {json.dumps(name)} in {', '.join(stale)} still uses a key for team "
+                         f"{', '.join(json.dumps(t) for t in teams)}; rewrite it for {json.dumps(slug)}: {repair}")
     except Exception:  # noqa: BLE001
         pass
     if lines:
