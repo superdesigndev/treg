@@ -1,0 +1,37 @@
+# PageParse documents three API routes. treg lists the JSON URL route: the multipart upload route
+# needs a file body, and the usage route is the caller's own account (it is the connect probe).
+provider: pageparse
+source:
+  docs: https://api.pageparse.dev/docs
+  openapi: https://api.pageparse.dev/openapi.json
+  curated: '2026-12-12'
+limits: "One document per request: up to 100 pages and 25 MB."
+pricing_url: https://pageparse.dev
+proposed_capabilities:
+  web.document.extract: "Read a PDF or image link as Markdown, with OCR"
+proposed_people_data:
+  web.document.extract: true
+defaults:
+  provenance: {source: docs, source_url: 'https://pageparse.dev', checked: '2026-12-12', confidence: documented}
+endpoints:
+  - id: pageparse.web.document.extract
+    added: '2026-12-12'
+    capability: web.document.extract
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /v1/parse/url
+    name: "Read a PDF or image as Markdown"
+    summary: "Download a PDF or image from a public link and return its text as Markdown with tables, using OCR for scanned pages and photos"
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, note: "a public http(s) link straight to a PDF, PNG, JPEG, TIFF, WebP, BMP or GIF file, not a viewer or login page", example: "https://arxiv.org/pdf/1706.03762"}
+        detail: {type: string, required: false, enum: [markdown, full], default: markdown, note: "full adds per-page lines with bounding boxes, table cells and layout blocks", example: "markdown"}
+      note: "HTML pages are refused with 415. A link that does not download answers 422 and is not billed. Documents over 100 pages answer 413."
+    test_request: {body: {url: "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"}}
+    # Billed per page parsed; the answer states the charge in cost_usd (and the pages in billed_pages).
+    price: {value: '0.001', currency: USD, per: 1, unit: page, note: "Every page of the document is billed; failed requests are free."}
+    settle: {reported: {path: response.cost_usd, unit: usd}}
+    docs_url: https://api.pageparse.dev/docs

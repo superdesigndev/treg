@@ -3339,6 +3339,36 @@ CRAWL4AI = OAuthProvider(
     ),
 )
 
+PAGEPARSE = OAuthProvider(
+    service="pageparse",
+    display_name="PageParse",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="pp_live_…",
+    # Bearer, as every PageParse doc example; `X-API-Key` is also accepted. A bogus or missing key
+    # answers 401 {"error": {"code": "invalid_api_key", ...}} on the probe.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://pageparse.dev",
+    setup_action_label="Get your PageParse API key",
+    setup_steps=(
+        "Open pageparse.dev and buy a page pack, or email hello@pageparse.dev for a free 100-page trial key.",
+        "Copy the key (it starts with pp_live_) from the email that delivers it.",
+    ),
+    setup_note=(
+        "Parsing is billed per page ($0.001 a page); failed requests are free. "
+        "Connecting checks the free usage endpoint."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Read a PDF or image link as clean Markdown, tables included, with OCR for scans and photos.",
+    base_url="https://api.pageparse.dev",
+    docs_url="https://api.pageparse.dev/docs",
+    probe_path="/v1/usage",  # free: reads the key's page usage, spends nothing
+)
+
 SPIDERCLOUD = OAuthProvider(
     service="spidercloud",
     display_name="Spider",
@@ -4995,7 +5025,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, PAGEPARSE, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
