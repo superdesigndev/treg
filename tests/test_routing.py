@@ -2182,6 +2182,23 @@ def test_a_per_success_miss_settles_at_zero_when_the_adapter_can_tell():
     assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.companies.emails.count", cost_type="per_success"), b'{"data": {}}') is None, "no adapter → no opinion"
 
 
+def test_an_overflow_answer_is_not_judged_a_tenant():
+    """An overflow child settles before the route classifies its answer, so a tenant miss would
+    leave the caller paying for it even when the route then fails: the rule is skipped there."""
+    cat = catalog_store.load()
+    raw = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club",
+        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
+    args = (cat.by_id["getleadsio.companies.enrich"], cat.contracts["companies.enrich"],
+            cat.adapters["getleadsio.companies.enrich"], 200, raw)
+    identity = {"domain": "hosting.example"}
+    assert call_route.child_outcome(*args, tier="platform", identity=identity).kind == "miss"
+    assert call_route.child_outcome(*args, tier="platform", identity=identity, judge_tenant=False).kind == "hit"
+    import inspect
+    walk = inspect.getsource(call_route)
+    assert 'judge_tenant=child.credential_tier != "platform-overflow"' in walk, "the walk passes the overflow tier"
+
+
 def test_a_child_looked_up_by_linkedin_alone_is_not_judged_by_its_website():
     """Icypeas is sent only the LinkedIn page, so the page it keeps as Stripe's website
     (`stripe.com/jobs`) says nothing about a domain the caller also sent."""

@@ -1214,7 +1214,9 @@ hands back the nested call's own), so the archived answer can be read later by e
   (notion.so answered with a team hosted there), not the company asked, so the walk goes on. Not
   judged: a caller who asked for the page itself, a child that cannot be sent a domain or website
   (Icypeas looks up by LinkedIn page, so the page it keeps as the website says nothing), and an
-  answer that names the company asked (its LinkedIn page, or the name the caller sent). Like
+  answer that names the company asked (its LinkedIn page, or the name the caller sent), and an
+  answer served through overflow (that child settles before the route classifies it, so a tenant
+  miss would leave the caller paying for it even when the route then fails). Like
   `question_miss`, it does not change the child's charge: the provider bills a tenant answer, and
   the routed row's cost note says so (`synthetic.py::_judges_tenants`).
 - `scoping` names identity keys that scope the answer (`company_domain`): a candidate whose adapter

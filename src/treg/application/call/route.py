@@ -695,8 +695,11 @@ def _tenant_answer(contract, adapter, identity: dict | None, core: dict) -> bool
 
 
 def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
-                  tier: str, identity: dict | None = None) -> ChildOutcome:
-    """Classify one routed child's answer. Pure: reads only this checkout's catalog."""
+                  tier: str, identity: dict | None = None, judge_tenant: bool = True) -> ChildOutcome:
+    """Classify one routed child's answer. Pure: reads only this checkout's catalog.
+    `judge_tenant=False` skips the tenant-page rule (`_tenant_answer`) for an answer served through
+    overflow: that child settles before the route classifies it, so a tenant miss would leave the
+    caller paying for it even when the route then fails."""
     if _declared_miss(endpoint, status, raw):
         return ChildOutcome("declared_miss")
     if declared_not_found(endpoint, status, raw):
@@ -748,7 +751,7 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
             off_question = bool(P.evaluate(rule, {**identity, **core}))
         except Exception as exc:  # noqa: BLE001 — a rule that cannot read this answer judges nothing
             log.debug("question_miss failed on %s: %s", endpoint.get("id"), exc)
-    tenant = _tenant_answer(contract, adapter, identity, core)
+    tenant = judge_tenant and _tenant_answer(contract, adapter, identity, core)
     if doc is None or is_miss or empty_core or upstream_failed or provider_error or off_question or tenant:
         why = tuple(name for name, on in (
             ("non_json", doc is None), ("adapter_miss", is_miss), ("empty_core", empty_core),
@@ -2129,7 +2132,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             winner = (cand, {}, {}, raw)
             break
         outcome = child_outcome(cand.endpoint, plan.contract, cand.adapter, response.status, raw,
-                                tier=cand.tier, identity=plan.identity)
+                                tier=cand.tier, identity=plan.identity,
+                                judge_tenant=child.credential_tier != "platform-overflow")
         if outcome.kind == "declared_miss":
             # The provider's declared "asked and answered: no result" status (`miss: {status, means}`
             # on the endpoint - aviato/hunter/leadmagic/... 404 a person they have no record of),
