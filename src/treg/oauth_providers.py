@@ -4202,6 +4202,22 @@ ATLY = OAuthProvider(
     probe_path="/keys/me",  # free, uses no quota; a bad key gets HTTP 401 (verified live 2026-10-27)
 )
 
+# Keyless: minhOS's public Agent API answers every read without a key or an account, so there is
+# nothing to connect or probe. Rows are `platform_auth: anonymous`. Its booking-hold write
+# (POST /bookings) and the hold-status read (a per-hold token) are not listed.
+MINHOS = OAuthProvider(
+    service="minhos",
+    display_name="minhOS",
+    auth_kind="public",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search the published tours and activities of travel operators on minhOS, and read one trip's details, upcoming departures with seats and prices, or an operator's profile. Free, no key.",
+    base_url="https://api.minhos.ai/v1",
+    docs_url="https://minhos.ai/developers/api",
+)
+
 
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
@@ -4900,8 +4916,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
-        # Places: intent-scored local search
-        ATLY,
+        # Places: intent-scored local search, tours and activities
+        ATLY, MINHOS,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
