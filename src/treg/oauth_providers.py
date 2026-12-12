@@ -3131,6 +3131,26 @@ LOCALFALCON = OAuthProvider(
     probe_path="/v1/grid/?lat=40.7484&lng=-73.9857&grid_size=3&radius=1&measurement=mi",
 )
 
+FLOWSERY = OAuthProvider(
+    service="flowsery",
+    display_name="Flowsery",
+    auth_uri="https://united-phantom-76.authkit.app/oauth2/authorize",
+    token_uri="https://united-phantom-76.authkit.app/oauth2/token",
+    scopes={"write": ["openid", "profile", "email", "offline_access"]},
+    client_id_setting="flowsery_client_id",
+    client_secret_setting="flowsery_client_secret",
+    pkce=True,
+    category="SEO",
+    summary=(
+        "Traffic, revenue and realtime visitors for your own websites, and the bugs Flowsery's AI "
+        "found in their session recordings."
+    ),
+    base_url="https://analytics.flowsery.com/analytics/api/v1",
+    docs_url="https://flowsery.com/docs/api-introduction",
+    resource_label="workspace",
+    probe_path="/websites",
+)
+
 LITESCRAPE = OAuthProvider(
     service="litescrape",
     display_name="Litescrape",
@@ -4895,7 +4915,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, FLOWSERY,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
