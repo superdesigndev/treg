@@ -297,8 +297,9 @@ adapters:
     accepts: [[linkedin_handle]]
     in: {linkedin_handle: body.linkedin_public_identifier}
     test_identity: {linkedin_handle: routing-fixture}
-    # Forager labels each address; it advises dropping the ones marked invalid.
-    out: {email: "coalesce(get(where(., 'validation_status', 'valid'), '[0].email'), get(where(., 'validation_status', 'risky'), '[0].email'), get(where(., 'validation_status', 'unknown'), '[0].email'), get(where(., 'validation_status', null), '[0].email'))",
+    # Forager labels each address and advises dropping invalid ones, but it bills an answer that has
+    # only invalid addresses, so that answer is an unverified hit rather than a miss.
+    out: {email: "coalesce(get(where(., 'validation_status', 'valid'), '[0].email'), get(where(., 'validation_status', 'risky'), '[0].email'), get(where(., 'validation_status', 'unknown'), '[0].email'), get(where(., 'validation_status', null), '[0].email'), [0].email)",
           verified: "get(where(., 'validation_status', 'valid'), '[0].email') != null"}
   contactout.people.contact.personal:
     accepts: [[linkedin_url]]
