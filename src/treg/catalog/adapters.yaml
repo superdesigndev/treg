@@ -1759,8 +1759,9 @@ adapters:
           country: "country_alpha2(country)"}
     miss: "name == null"
   fiber-ai.companies.enrich:
-    accepts: [[domain]]
-    in:  {domain: body.companyDomain.value}
+    accepts: [[domain], [linkedin_url], [name]]
+    in:  {domain: body.companyDomain.value, name: body.companyName.value}
+    in_expr: {body.companyIdentifier: "obj('identifier', choose(linkedin_url, 'linkedinUrl', null), 'value', linkedin_url)"}
     out: {name: "output.data[0].preferred_name",
           emails: "strings(output.data[0].emails)",
           headcount_growth: "get(output.data[0].historical_headcount.growth, '12m.percent')",
