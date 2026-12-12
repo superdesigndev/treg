@@ -2617,8 +2617,6 @@ async def _catalog_get_impl(
     return finish(out, "ok", r.status_code)
 
 
-# Everything below spends money or reads a team's data - all of it goes back through the API.
-
 @mcp.tool(
     description=(
         "Call something through treg. `params` is the request body for a POST (an object, or an "
