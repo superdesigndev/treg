@@ -1206,12 +1206,16 @@ hands back the nested call's own), so the archived answer can be read later by e
   settlement) calls it and keeps the charge. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
   same effect on reliability, but a row settled by `settle.reported` still bills the charge the
   provider reported for the wall (Context.dev consumes a credit), once the route answers.
-- A tenant page is a miss in any mode (`route.py::_tenant_of`, why `tenant_page`). A contract
-  that returns a `website` is asked by `domain` without a `website`, and the answer's website is a
-  page on that domain, past a leading locale segment and a trailing index page. Such an answer is
-  about a tenant of a hosting domain (notion.so answered with a team hosted there), not the
-  company asked, so the walk goes on. A name lookup and a caller who asked for that page keep it.
-  Like `question_miss`, it does not change the child's charge.
+- A tenant page is a miss in any mode (`route.py::_tenant_answer`, why `tenant_page`). The
+  contract returns a `website` and the caller asked for a site by its host alone (a `domain`, or a
+  `website` at its root). If the answer's website is a page on that host, past a leading locale
+  segment and a trailing index page, the answer is about a tenant of a hosting domain (notion.so
+  answered with a team hosted there), not the company asked, so the walk goes on. Not judged: a
+  caller who asked for the page itself, a child that cannot be sent a domain or website (Icypeas
+  looks up by LinkedIn page, so the page it keeps as the website says nothing), and an answer
+  whose LinkedIn page is the one asked. The caller does not pay for a tenant answer (its hold is
+  released, `_unbill`), so the route's "misses are free" quote holds; treg bears the provider's
+  charge.
 - `scoping` names identity keys that scope the answer (`company_domain`): a candidate whose adapter
   never sends a supplied one is dropped from the plan, not ranked down, because a title-only search
   asked for one company's CEO bills title-matched strangers as a hit.

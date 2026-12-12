@@ -186,9 +186,9 @@ CASES = [
     ("25 a homepage on the default port and a page on another port, one provider", COMPANY,
      {"website": "https://directory.example:443"},
      {"prospeo": _co("Other Company", None, "https://directory.example:8443/brand")}, 502, None),
-    ("25b a homepage with no port and a page on the default port, one provider", COMPANY,
+    ("25b a homepage with no port and the homepage on the default port, one provider", COMPANY,
      {"website": "https://directory.example"},
-     {"prospeo": _co("Other Company", None, "https://directory.example:443/brand")}, 200, ("name", "Other Company")),
+     {"prospeo": _co("Other Company", None, "https://directory.example:443/")}, 200, ("name", "Other Company")),
     ("26 a profile URL with and without www, one provider", FACEBOOK,
      {"url": "https://facebook.com/mantraindianfolsom"},
      {"scrapecreators": {"name": "Mantraindian", "url": "https://www.facebook.com/mantraindianfolsom"}},
@@ -235,7 +235,7 @@ CASES = [
     ("31c an escaped letter of the same case, one provider", COMPANY, {"website": "https://directory.example/Team"},
      {"prospeo": _co("Acme", None, "https://directory.example/%54eam")}, 200, ("name", "Acme")),
     ("32 the default port written with leading zeros, one provider", COMPANY, {"website": "https://directory.example"},
-     {"prospeo": _co("Other Company", None, "https://directory.example:00443/brand")}, 200, ("name", "Other Company")),
+     {"prospeo": _co("Other Company", None, "https://directory.example:00443")}, 200, ("name", "Other Company")),
     ("32b another port written with leading zeros, one provider", COMPANY, {"website": "https://directory.example"},
      {"prospeo": _co("Other Company", None, "https://directory.example:08443/brand")}, 502, None),
     ("34 a page on the hosting domain asked names a tenant: a miss, one provider", COMPANY, {"domain": "hosting.example"},
@@ -257,6 +257,13 @@ CASES = [
      {"website": "https://hosting.example/example-club-1ed8b"},
      {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b")},
      200, ("name", "Example Club")),
+    ("34h the host's homepage asked: the tenant is skipped for the company", COMPANY,
+     {"website": "https://hosting.example/"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b"),
+      "companyenrich": _co("Hosting", "hosting.example", "https://hosting.example")}, 200, ("name", "Hosting")),
+    ("34i a page on the host the caller's LinkedIn page names, one provider", COMPANY,
+     {"domain": "acme.example", "linkedin_url": ACME_LI},
+     {"prospeo": _co("Acme", "acme.example", "https://acme.example/jobs", ACME_LI)}, 200, ("name", "Acme")),
     ("33 a full name without the asked last name, one provider", PERSON,
      {"first_name": "Mary", "last_name": "Johnson", "domain": "acme.example"},
      {"apollo": _person("Mary", None, None, "https://www.linkedin.com/in/marysomeone")}, 502, None),
@@ -477,4 +484,30 @@ async def test_after_two_providers_confirm_a_company_the_full_answer_is_returned
     assert r.status_code == 200, r.text
     assert [s[0] for s in seen] == ["aviato", "apollo"], r.text
     assert r.json()["_treg"]["served_by"] == "apollo.companies.enrich", r.text
+    get_settings.cache_clear()
+
+
+async def test_a_tenant_answer_is_not_billed_to_the_caller(clients, platform_on, monkeypatch):
+    """A tenant page is a miss the provider still bills treg for; the caller pays only for the
+    company asked, so the route's "misses are free" quote holds."""
+    names = ["prospeo", "companyenrich"]
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(names))
+    for p in names:
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper()}", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    answers = {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b"),
+               "companyenrich": _co("Hosting", "hosting.example", "https://hosting.example")}
+    script = {PROVIDERS[p][0]: [(200, PROVIDERS[p][1](a))] * 2 for p, a in answers.items()}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(script, seen))
+    for headers in ({}, {"X-Treg-Route-Complete": "1"}):
+        seen.clear()
+        r = await clients.post(COMPANY, json={"domain": "hosting.example"},
+                               headers={"X-Treg-Route-Prefer": ",".join(names), **headers})
+        assert r.status_code == 200 and r.json()["output"]["name"] == "Hosting", r.text
+        tried = r.json()["_treg"]["tried"]
+        assert [t["outcome"] for t in tried] == ["miss", "hit"], r.text
+        assert tried[0]["charged_micro"] == 0, r.text   # prospeo bills 24500 for this answer without the rule
+        assert r.json()["_treg"]["charged_micro"] == tried[1]["charged_micro"], r.text
     get_settings.cache_clear()

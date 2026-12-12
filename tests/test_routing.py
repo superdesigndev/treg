@@ -2182,6 +2182,20 @@ def test_a_per_success_miss_settles_at_zero_when_the_adapter_can_tell():
     assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.companies.emails.count", cost_type="per_success"), b'{"data": {}}') is None, "no adapter → no opinion"
 
 
+def test_a_child_looked_up_by_linkedin_alone_is_not_judged_by_its_website():
+    """Icypeas is sent only the LinkedIn page, so the page it keeps as Stripe's website
+    (`stripe.com/jobs`) says nothing about a domain the caller also sent."""
+    cat = catalog_store.load()
+    ep = cat.by_id["icypeas.companies.enrich"]
+    adapter = cat.adapters["icypeas.companies.enrich"]
+    from pathlib import Path
+    raw = (Path(__file__).resolve().parents[1] / "src" / "treg" / "catalog" / "examples" / "icypeas.companies.enrich.json").read_bytes()
+    identity = {"domain": "stripe.com", "linkedin_url": "https://www.linkedin.com/company/stripe"}
+    outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
+                                       tier="platform", identity=identity)
+    assert outcome.kind == "hit", outcome
+
+
 def test_a_direct_getleadsio_name_lookup_of_a_hosted_company_still_bills():
     """The tenant rule is the router's, which sees the question: a direct call that finds a company
     whose website is a page on a hosting domain is a found answer, settled at the estimate."""
@@ -2605,6 +2619,7 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
     ({"domain": "example.com"}, "https://www.example.com/en-us/", "hit"),
     ({"domain": "hosting.example"}, "https://other.example/about", "hit"),
     ({"name": "Example Club"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"website": "https://hosting.example/"}, "hosting.example/example-club-1ed8b", "miss"),
     ({"website": "https://hosting.example/example-club-1ed8b", "domain": "hosting.example"},
      "hosting.example/example-club-1ed8b", "hit"),
 ])

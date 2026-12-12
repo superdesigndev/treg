@@ -649,6 +649,25 @@ class ChildOutcome:
     rows: int = 0
 
 
+def _tenant_answer(contract, adapter, identity: dict | None, core: dict) -> bool:
+    """Asked for a site by its host alone (a domain, or a website at its root), an answer whose
+    website is a page on that host is about a tenant of it (notion.so answered with a team hosted
+    there), not the company asked; in any mode. Not judged: a caller who asked for the page itself,
+    a child that cannot be sent the site (it looked the company up by another key, so its website
+    is whatever page the provider keeps), or an answer whose LinkedIn page is the one asked."""
+    identity = identity or {}
+    asked = identity.get("website") or identity.get("domain")
+    website = core.get("website")
+    if not asked or "website" not in contract.output or not isinstance(website, str):
+        return False
+    if not any({"domain", "website"} & set(v) for v in getattr(adapter, "accepts", ()) or ()):
+        return False
+    linkedin = identity.get("linkedin_url")
+    if linkedin and core.get("linkedin_url") and _same("linkedin_url", linkedin, core["linkedin_url"]):
+        return False
+    return _tenant_of(asked, website)
+
+
 def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
                   tier: str, identity: dict | None = None) -> ChildOutcome:
     """Classify one routed child's answer. Pure: reads only this checkout's catalog."""
@@ -703,12 +722,7 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
             off_question = bool(P.evaluate(rule, {**identity, **core}))
         except Exception as exc:  # noqa: BLE001 — a rule that cannot read this answer judges nothing
             log.debug("question_miss failed on %s: %s", endpoint.get("id"), exc)
-    # Asked by domain alone, an answer whose website is a page on that domain is about a tenant of
-    # it (notion.so answered with a team hosted there), not the company asked; in any mode. A caller
-    # who sent a website (the tenant's page, its domain derived from it) is not judged here.
-    tenant = bool(identity and "website" in contract.output and identity.get("domain")
-                  and identity.get("website") in (None, "") and isinstance(core.get("website"), str)
-                  and _tenant_of(identity["domain"], core["website"]))
+    tenant = _tenant_answer(contract, adapter, identity, core)
     if doc is None or is_miss or empty_core or upstream_failed or provider_error or off_question or tenant:
         why = tuple(name for name, on in (
             ("non_json", doc is None), ("adapter_miss", is_miss), ("empty_core", empty_core),
@@ -2208,6 +2222,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 break
             continue
         if outcome.kind == "miss":
+            if "tenant_page" in outcome.why and charged and _unbill(pending, child.call_ref):
+                # The provider found a company, but another one than asked: the caller does not
+                # pay for it, so the route's "misses are free" quote holds.
+                spent -= charged
+                charged = 0
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
                                  outcome.detail, ignored=ignored))
             if options.waterfall:
