@@ -27,10 +27,12 @@ from pydantic_settings import AWSSecretsManagerSettingsSource, BaseSettings, Set
 # them resolve to a self-hosted deployment.
 PUBLIC_HOST_ALIASES: tuple[str, ...] = ("treg.superdesign.dev", "treg.to")
 
-# The subset browsers are REDIRECTED AWAY FROM (marketing pages only; see api.py's middleware).
-# Deliberately one-way — only ever the pre-move name, never treg.to — so a browser that cached the
-# old→new 301 can never meet a new→old redirect and loop, even while a rollback is in effect.
-LEGACY_PUBLIC_HOSTS: tuple[str, ...] = ("treg.superdesign.dev",)
+# Legacy and secondary hostnames browsers are REDIRECTED AWAY FROM (public web pages only; see
+# bootstrap_http.py). Deliberately one-way (never treg.to) so a browser that cached a 301 to
+# treg.to can never meet a reverse redirect and loop, even while a rollback is in effect.
+# treg.io and www.* stay out of PUBLIC_HOST_ALIASES so MCP/OAuth audiences remain scoped to
+# the canonical and pre-move API hostnames only.
+LEGACY_PUBLIC_HOSTS: tuple[str, ...] = ("treg.superdesign.dev", "treg.io", "www.treg.io", "www.treg.to")
 
 
 PRIMARY_SLOT = "primary"

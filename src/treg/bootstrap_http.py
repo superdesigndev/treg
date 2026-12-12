@@ -15,30 +15,79 @@ from .config import LEGACY_PUBLIC_HOSTS, get_settings
 from .domain.identity import session as sess
 
 
-# The pre-treg.to hostnames must keep answering the API forever — every installed CLI, skill.md
+# The pre-treg.to hostnames must keep answering the API forever: every installed CLI, skill.md
 # and .mcp.json in the wild points here with a Bearer token, and most HTTP clients STRIP the
 # Authorization header when a redirect crosses hosts (and some MCP clients follow no redirects at
-# all). So only browser-facing marketing pages redirect to the canonical host; everything else —
-# /call/, /mcp/, auth flows, webhooks, agent-fetched pages like /vendor-listing, install scripts
-# fetched by `curl | sh` without -L — is served in place on both hosts.
+# all). So only browser-facing public web pages redirect to the canonical host; everything else
+# (/call/, /mcp*, auth callbacks, webhooks, agent-fetched pages like /vendor-listing and *.md,
+# catalog JSON routes, install scripts fetched by `curl | sh` without -L) stays served in place.
 _LEGACY_HOSTS = set(LEGACY_PUBLIC_HOSTS)
-# Marketing pages — but only for ANONYMOUS visitors. A session cookie is host-scoped, so bouncing a
+# Public web pages for ANONYMOUS visitors only. A session cookie is host-scoped, so bouncing a
 # signed-in browser to the canonical host silently logs it out mid-flow (the invite confirmation,
-# for one, sets a legacy-host session and then lands on `/?invite_org=…`).
+# for one, sets a legacy-host session and then lands on `/?invite_org=...`).
 # robots.txt and sitemap.xml join them for a search-engine reason rather than a marketing one: the
 # sitemap names canonical `public_url` URLs, and a sitemap whose own address is on a different host
-# than the URLs inside it is cross-submission — a crawler is entitled to ignore the lot. Redirecting
-# both means the legacy name resolves to one crawlable site, not a duplicate of it.
-_REDIRECT_PATHS = {"/", "/login", "/terms", "/privacy", "/support", "/contact", "/help",
-                   "/tutorial", "/robots.txt", "/sitemap.xml", "/catalog"}
+# than the URLs inside it is cross-submission, which a crawler may ignore. Redirecting both means
+# the legacy name resolves to one crawlable site, not a duplicate of it.
+_REDIRECT_EXACT_PATHS: frozenset[str] = frozenset({
+    "/", "/login", "/terms", "/privacy", "/support", "/contact", "/help", "/tutorial",
+    "/robots.txt", "/sitemap.xml", "/catalog", "/docs", "/pricing", "/rankings", "/compare",
+    "/use-cases", "/workflows", "/agents", "/blog", "/resources", "/showcase", "/search",
+    "/start", "/sheets", "/people-search", "/leads-signals", "/jobs-api", "/local-business",
+    "/reviews", "/recruit", "/web-access", "/doomscroll", "/grokbot", "/fable", "/gpt6",
+    "/ugc", "/aigc", "/aeo", "/rea-growth", "/rea-marketing", "/rea-seo", "/social", "/jev",
+    "/follower-analysis", "/gtm-engineering", "/ai-ads", "/ai-seo", "/enrich-arena",
+    "/enrich-arena/leaderboard", "/enrich-arena/people-search-bench", "/web-arena",
+})
+_REDIRECT_PREFIXES: tuple[str, ...] = (
+    "/catalog/",
+    "/tools/",
+    "/compare/",
+    "/use-cases/",
+    "/workflows/",
+    "/agents/",
+    "/blog/",
+    "/docs/",
+    "/connectors/",
+    "/plugins/",
+)
+# API/JSON subpaths under the public prefixes above that must stay served in place on legacy hosts.
+# Mirrors `_CATALOG_RESERVED` in `routers/web.py` without importing the router layer here.
+_REDIRECT_PREFIX_EXCLUSIONS: tuple[str, ...] = (
+    "/catalog/search",
+    "/catalog/find",
+    "/catalog/platforms",
+    "/catalog/providers",
+    "/catalog/endpoints",
+    "/catalog/examples",
+    "/catalog/call",
+    "/tools/by-name",
+    "/docs/api",
+    "/docs/oauth2-redirect",
+    "/rankings/data/",
+    "/rankings/badge/",
+)
 # The auth ENTRY points redirect unconditionally, and that is a correctness fix, not a marketing
-# one: each parks a host-scoped cookie and then continues on `public_url` — started on the legacy
+# one: each parks a host-scoped cookie and then continues on `public_url`; started on the legacy
 # host, the continuation never sees the cookie. /auth/github + /auth/google set the CSRF state
 # cookie the provider callback must find ("Bad state" otherwise); GET /oauth/authorize, signed out,
 # parks the whole authorization request in `treg_oauth_return` and sends the browser through `/` to
 # sign in. Exact paths only; the /callback routes (and POST /oauth/authorize, the consent approval)
-# must keep serving in place — the middleware only touches GET/HEAD.
+# must keep serving in place; the middleware only touches GET/HEAD.
 _REDIRECT_ALWAYS = {"/auth/github", "/auth/google", "/oauth/authorize"}
+
+
+def _is_public_web_redirect_path(path: str) -> bool:
+    if path.endswith(".md"):
+        return False
+    if path in _REDIRECT_EXACT_PATHS:
+        return True
+    if not path.startswith(_REDIRECT_PREFIXES):
+        return False
+    return not any(
+        path == excluded or path.startswith(excluded if excluded.endswith("/") else f"{excluded}/")
+        for excluded in _REDIRECT_PREFIX_EXCLUSIONS
+    )
 
 
 class _AdminPortMiddleware:
@@ -74,7 +123,7 @@ class _LegacyHostRedirectMiddleware:
         if request.method in ("GET", "HEAD") and host in _LEGACY_HOSTS:
             path = request.url.path
             always = path in _REDIRECT_ALWAYS
-            if always or (path in _REDIRECT_PATHS and sess.COOKIE not in request.cookies):
+            if always or (_is_public_web_redirect_path(path) and sess.COOKIE not in request.cookies):
                 canonical = get_settings().public_url.rstrip("/")
                 # hostname equality, not substring: a self-hoster whose public_url IS a legacy host
                 # must keep serving in place, but "not-treg.superdesign.dev" must not.
