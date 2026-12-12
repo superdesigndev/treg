@@ -125,18 +125,6 @@ def test_role_words_become_seniority_and_department_and_one_item_lists_unwrap():
     assert identity == {"company_domain": "acme.example", "title": "CMO"}
 
 
-def test_a_request_reads_back_through_in_read():
-    adapter = store.load().adapters["leadmagic.people.phone.find"]
-    for param, email in (("work_email", "pat@acme.example"), ("personal_email", "pat@gmail.com")):
-        assert rules.request_identity(adapter, {}, {param: email}) == {"email": email}
-
-
-def test_a_search_is_not_read_back_through_in_read():
-    adapter = store.load().adapters["fiber-ai.people.search"]
-    identity = rules.request_identity(adapter, {}, {"currentCompanies": [{"domain": "first.example"}], "pageSize": 1})
-    assert "company_domain" not in identity
-
-
 def test_a_hunter_answer_its_outcome_plugin_judges_unanswered_is_not_found(caplog):
     adapters = store.load().adapters
     finder, domain_search = adapters["hunter.people.email.find"], adapters["hunter.companies.emails"]

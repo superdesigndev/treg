@@ -28,9 +28,7 @@ cost. Nothing about the candidate is in the public catalog; it is described only
   uses (`application.arena_insights._evidence`). A team that opted out of the archive is therefore
   never paired.
 - `domain.catalog.shadow.request_identity` reads the served request back into the contract's fields
-  through the served adapter's plain `in` map, and through its `in_read` rules only where the
-  capability has no filters (a search's limit or country list could not come along, so the
-  candidate would be asked a wider question). Fields set only by other expressions are not read back.
+  through the served adapter's plain `in` map (fields set only by expressions cannot be read back).
   The candidate's adapter, from the setting, then builds its own request; an identity it does not
   accept is counted as not mappable and never sent.
 - The candidate is called from the worker with its own key (`shadow_provider_key`), at most

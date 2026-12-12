@@ -73,10 +73,8 @@ def parse(raw: str) -> Spec | None:
 
 
 def request_identity(adapter: Adapter, query: dict, body: Any) -> dict[str, Any]:
-    """Read a served request back into the contract's fields through its adapter's plain `in` map,
-    and through its `in_read` rules where the capability has no filters: a search's filter that
-    cannot be read back (a limit, a country list) would ask the candidate a wider question.
-    Fields set only by other expressions are left out."""
+    """Read a served request back into the contract's fields through its adapter's plain `in` map.
+    Fields set only by expressions cannot be read back and are left out."""
     doc = {"queryParams": query or {}, "body": body if isinstance(body, dict) else {}}
     out = {}
     for name, target in adapter.in_map.items():
@@ -88,7 +86,7 @@ def request_identity(adapter: Adapter, query: dict, body: Any) -> dict[str, Any]
             value = value[0]  # a one-domain list is that domain, not the text "['x.com']"
         if value not in (None, "", []):
             out[name] = value
-    return out if adapter._filter_keys else {**out, **adapter.read_back(doc)}
+    return out
 
 
 def shadow_request(target: Target, identity: dict[str, Any]) -> tuple[dict[str, str], Any] | None:
