@@ -197,9 +197,17 @@ async def test_an_overrun_the_unheld_balance_cannot_pay_is_owed_and_leaves_the_h
         assert await ledger.tag_calls_since(db, org_id, "customer", "c1", since) == 1, (
             "what a call still owes is not another call")
 
-    await _fold_now(org_id)
+    waiting = await _queued_at(org_id)
+    for _ in range(3):
+        await _fold_now(org_id)
     assert set(await _settles(org_id)) == {"over", "beside"}, "nothing to pay it with yet"
+    assert await _queued_at(org_id) == waiting, "a debt nothing can pay is left as it is"
+    async with session_maker() as db:
+        assert org_id not in await allowance.orgs_with_queued_charges(db, ledger._now()), (
+            "and no pass visits the team for it")
     await _grant(org_id, 1_000)
+    async with session_maker() as db:
+        assert org_id in await allowance.orgs_with_queued_charges(db, ledger._now())
     await _fold_now(org_id)
     assert -(await _settles(org_id))["over:owed:1"].amount_micro == 1_000
     assert await _queued_rows(org_id) == {"over:owed:2": GRANT - 600}
@@ -224,6 +232,12 @@ async def test_an_overrun_the_unheld_balance_cannot_pay_is_owed_and_leaves_the_h
 async def _queued_rows(org_id: int) -> dict[str, int]:
     async with session_maker() as db:
         return {row.call_id: row.amount_micro for row in (await db.execute(
+            select(CallCharge).where(CallCharge.org_id == org_id))).scalars()}
+
+
+async def _queued_at(org_id: int) -> dict:
+    async with session_maker() as db:
+        return {row.call_id: row.created_at for row in (await db.execute(
             select(CallCharge).where(CallCharge.org_id == org_id))).scalars()}
 
 
@@ -920,3 +934,4 @@ async def test_folds_racing_recordings_charge_every_call_once(org_id):
         assert [h.amount_micro for h in await ledger.open_holds_of(db, org_id)] == [98_000]
     assert await _invariant(org_id) == GRANT - 100_000
     assert await _daily_counter_agrees(org_id) == 100_000
+

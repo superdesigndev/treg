@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 
-from sqlalchemy import delete, func, text, true, update
+from sqlalchemy import delete, func, or_, text, true, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -149,11 +149,19 @@ async def fold_charges_in_transaction(db: AsyncSession, org_id: int, *,
     return await _fold(db, org_id, await _lock_allowance(db, org_id, keeps=True), limit)
 
 
+def _payable(org_id) -> object:
+    """A queued row a fold can do something with now: a charge, or what a call still owes while
+    the team has unheld credit to take it from. Owed rows wait, untouched, until it has."""
+    return or_(~CallCharge.call_id.contains(OWED_INFIX),
+               select(Org.balance_micro).where(Org.id == org_id).scalar_subquery() > 0)
+
+
 async def _claim_charges(db: AsyncSession, org_id: int, limit: int) -> list:
     with money_stage(db, "claim_charges"):
         return list((await db.execute(
             delete(CallCharge).where(CallCharge.call_id.in_(
-                select(CallCharge.call_id).where(CallCharge.org_id == org_id).limit(limit)))
+                select(CallCharge.call_id).where(
+                    CallCharge.org_id == org_id, _payable(org_id)).limit(limit)))
             .returning(CallCharge.call_id, CallCharge.org_id, CallCharge.endpoint_id,
                        CallCharge.amount_micro,
                        CallCharge.meta, CallCharge.created_at, CallCharge.overrun_micro,
@@ -213,8 +221,8 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
             outright = _outright(row, hold)
             allowed = min(outright, max(0, unheld))
             if not allowed and (row.meta or {}).get(OWED_FOR):
-                # Nothing to pay it with yet: it waits, behind the queue, so rows still waiting
-                # never fill the batch a fold claims, and writes nothing until there is.
+                # Claimed while the team had credit (`_payable`) that is gone or out of reach
+                # now: it waits, behind the queue, and writes nothing.
                 db.add(CallCharge(**{**row._asdict(), "created_at": folded_at}))
                 continue
             unheld -= allowed
@@ -782,7 +790,9 @@ WITH RECURSIVE teams(org_id) AS (
 SELECT org_id, oldest FROM (
     SELECT t.org_id,
            (SELECT min(c.created_at) FROM callcharge c
-            WHERE c.org_id = t.org_id AND c.created_at < :queued_before) AS oldest
+            WHERE c.org_id = t.org_id AND c.created_at < :queued_before
+              AND (c.call_id NOT LIKE '%:owed:%'
+                   OR (SELECT o.balance_micro FROM org o WHERE o.id = t.org_id) > 0)) AS oldest
     FROM teams t
     WHERE t.org_id IS NOT NULL AND t.org_id % :shard_count = :shard_index
 ) queued
@@ -801,8 +811,9 @@ QueuedTeam = tuple[int, Any]
 async def queued_teams(db: AsyncSession, queued_before: datetime, *, limit: int = 500,
                        shard: Shard | None = None,
                        after: QueuedTeam | None = None) -> list[QueuedTeam]:
-    """Teams with a charge queued before `queued_before`, the team whose oldest charge has waited
-    longest first, at most `limit` of them, starting after `after` (the last of the page before).
+    """Teams with a charge queued before `queued_before` that a fold can take now (`_payable`:
+    what a call still owes waits, unlisted, until the team has unheld credit), the team whose
+    oldest charge has waited longest first, at most `limit` of them, starting after `after` (the last of the page before).
 
     The queue is walked one team number at a time on `ix_callcharge_org_id_created_at` (each
     step the next number, one index probe), and a team's oldest charge is one more probe, taken
