@@ -1413,6 +1413,31 @@ AIRSCALE = OAuthProvider(
     probe_json={},
 )
 
+WRANGLE = OAuthProvider(
+    service="wrangle",
+    display_name="Wrangle",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="wrgl_…",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://app.usewrangle.com/developers",
+    setup_action_label="Get your Wrangle API key",
+    setup_steps=(
+        "Sign in to Wrangle and open Developers → API Keys.",
+        "Create a key with search, enrich_email, enrich_linkedin and read_usage capabilities.",
+        "Copy the key shown after creation.",
+    ),
+    setup_note="Search and enrichment spend credits; checking the credit snapshot is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Search people by natural-language criteria, find emails and enrich LinkedIn profiles.",
+    base_url="https://app.usewrangle.com",
+    docs_url="https://wrangle.ai/openapi.json",
+    probe_path="/api/developers/credit_snapshot",
+)
+
 HUNTER = OAuthProvider(
     service="hunter",
     display_name="Hunter",
@@ -4884,7 +4909,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, WRANGLE, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,

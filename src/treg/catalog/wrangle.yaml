@@ -1,0 +1,109 @@
+provider: wrangle
+source:
+  docs: https://wrangle.ai/developers
+  openapi: https://wrangle.ai/openapi.json
+  curated: '2026-12-10'
+pricing_url: https://wrangle.ai/pricing
+defaults:
+  people_data: true
+  provenance: {source: docs, source_url: 'https://wrangle.ai/openapi.json', checked: '2026-12-10', confidence: documented}
+  settle: {reported: {path: response.creditsUsed, unit: credit}}
+endpoints:
+  - id: wrangle.people.search
+    added: '2026-12-10'
+    capability: people.search
+    platform: people
+    domain: search
+    scope: any_account
+    method: POST
+    path: /api/developers/search
+    name: Search people
+    summary: Find people matching natural-language criteria, with profiles, employment history and match scores.
+    note: Cursor continuation and private connector searches are excluded from this tool. A response with paging.nextCursor contains only the first page of the completed search.
+    body_allowlist: true
+    platform_request: {body.excludeSavedOrHidden: false}
+    input:
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 20000, example: 'Find the CEO of Microsoft, Satya Nadella'}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 50, example: 1}
+        mode: {type: string, required: false, enum: [turbo, fast, normal, deep], default: fast, example: turbo}
+        excludeSavedOrHidden: {type: boolean, required: true, example: false, note: 'Send false on the shared key to search independently of the account saved and hidden lists.'}
+    test_request:
+      body: {query: 'Find the CEO of Microsoft, Satya Nadella', limit: 1, mode: turbo, excludeSavedOrHidden: false}
+    price:
+      table:
+        - {when: [{path: body.mode, op: equals, value: turbo}, {path: body.limit, op: equals, value: 1}], value: '1'}
+        - {when: [{path: body.mode, op: equals, value: turbo}], value: '0.5', times: body.limit, times_min: 2}
+        - {when: [{path: body.mode, op: equals, value: fast}], value: '1', times: body.limit}
+        - {when: [{path: body.mode, op: equals, value: normal}], value: '2', times: body.limit}
+        - {when: [{path: body.mode, op: equals, value: deep}], value: '3', times: body.limit}
+      fallback: {value: '600', note: 'Maximum 200 profiles at 3 credits each.'}
+      currency: credit
+      unit: call
+      note: 'Per returned profile: turbo 0.5 credits (rounded down, minimum 1 for a nonempty result), fast 1, normal 2, deep 3. The hold uses the requested limit; settlement uses creditsUsed for the complete search.'
+    miss: {when: {path: response.candidates, op: empty}}
+    docs_url: https://wrangle.ai/openapi.json
+
+  - id: wrangle.people.email.find
+    added: '2026-12-10'
+    capability: people.email.find
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /api/developers/enrich/email
+    name: Find a work email
+    summary: Find a person's work email from their LinkedIn profile URL.
+    body_allowlist: true
+    platform_request: {body.emailType: work}
+    input:
+      body:
+        linkedinUrl: {type: string, required: true, example: 'https://www.linkedin.com/in/aaronlevie'}
+        emailType: {type: string, required: true, enum: [work], example: work}
+        currentCompany: {type: string, required: false, maxLength: 300, example: Box, note: 'Omit to resolve the current company from profile data.'}
+    test_request: {body: {linkedinUrl: 'https://www.linkedin.com/in/aaronlevie', emailType: work, currentCompany: Box}}
+    price: {value: '5', currency: credit, unit: call, note: '5 credits for a usable email, including successful cache hits. No usable email costs zero.'}
+    error: {when: {path: response.status, op: in, value: [error, timeout, rate_limited]}}
+    miss: {when: {path: response.email, op: empty}}
+    docs_url: https://wrangle.ai/openapi.json
+
+  - id: wrangle.people.email.find.personal
+    added: '2026-12-10'
+    capability: people.email.find.personal
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /api/developers/enrich/email
+    name: Find a personal email
+    summary: Find a person's personal email from their LinkedIn profile URL.
+    body_allowlist: true
+    platform_request: {body.emailType: personal}
+    input:
+      body:
+        linkedinUrl: {type: string, required: true, example: 'https://www.linkedin.com/in/john-a-crown'}
+        emailType: {type: string, required: true, enum: [personal], example: personal}
+    test_request: {body: {linkedinUrl: 'https://www.linkedin.com/in/john-a-crown', emailType: personal}}
+    price: {value: '5', currency: credit, unit: call, note: '5 credits for a usable email, including successful cache hits. No usable email costs zero.'}
+    error: {when: {path: response.status, op: in, value: [error, timeout, rate_limited]}}
+    miss: {when: {path: response.email, op: empty}}
+    docs_url: https://wrangle.ai/openapi.json
+
+  - id: wrangle.people.enrich
+    added: '2026-12-10'
+    capability: people.enrich
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /api/developers/enrich/linkedin
+    name: Enrich a LinkedIn profile
+    summary: Retrieve a person's profile, employment history, education and location from their LinkedIn URL.
+    body_allowlist: true
+    input:
+      body:
+        linkedinUrl: {type: string, required: true, example: 'https://www.linkedin.com/in/satyanadella'}
+    test_request: {body: {linkedinUrl: 'https://www.linkedin.com/in/satyanadella'}}
+    price: {value: '5', currency: credit, unit: call, note: 'Single-profile lookup uses the 5-credit request minimum. A missing profile costs zero.'}
+    miss: {status: [404], means: 'No matching LinkedIn profile was found.'}
+    docs_url: https://wrangle.ai/openapi.json
