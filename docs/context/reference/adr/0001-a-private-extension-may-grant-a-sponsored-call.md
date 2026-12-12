@@ -13,20 +13,21 @@ related:
 Until now a policy extension could only restrict: `signup_credit` may defer a grant, `call_admission`
 may refuse a call treg's money would pay for, and a failing extension falls back to treg's public
 behavior. A deployment that wants to pay for some of its users' calls (a limited number a day, say, or
-calls a provider sponsors) needs limits that are only useful while private: per-team and per-address
-counts, a spending budget, which endpoints are open. Published, they are a target a farm script paces
+calls a provider sponsors) needs limits that are only useful while private, down to which endpoints are open. Published, they are a target a farm script paces
 under, like any other abuse threshold.
 
 ## Decision
 
 The deployment's private extension may grant a sponsored call, through three points in `treg.policy`
 registered together (`on_sponsor`): the endpoints it opens, listed one by one in a pool per payer
-(the deployment's own, or a sponsor's), how many calls a team has left in each pool today, admission of
+(the deployment's own, or a sponsor's), how many calls a team can make now in each pool, admission of
 one call, and its finish. treg keeps the parts every deployment shares public: the points and their failure
-behavior, and a scope rule that bounds what any extension may open (synchronous endpoints with a fixed
-price per call). treg checks the list against the catalog and that rule at startup and does not start
+behavior, and a scope rule that bounds what any extension may open (synchronous GET or POST endpoints with
+a fixed price per call, served on the deployment's own keys). treg checks the list against the catalog and that rule at startup and does not start
 when an id is unknown or out of scope, so a wrong list fails the deploy instead of leaving an endpoint
-silently closed.
+silently closed. The one exception is a provider with no key configured on the deployment: its
+endpoints are closed with an error line at startup, so a key removed from the settings cannot stop
+the paid service.
 
 Because these points spend the deployment's money, they fail closed: a failing admission refuses with a
 503. The restricting points keep

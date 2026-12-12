@@ -102,8 +102,7 @@ reach it. `GET /healthz` answers without the secret and reads nothing.
 On the main service, `TREG_SPONSORED_FORWARD_URL` is the sponsored service's base URL (private
 network address); it refuses to start without `TREG_SPONSORED_FORWARD_TOKEN` beside it. Unset, every
 `:free` call is a 400 with no call id, which is also how to stop forwarding. `TREG_CLIENT_ASN_HEADER` names a header
-only the edge sets with the client's ASN (behind Cloudflare, one a request header transform rule
-sets from `ip.src.asnum`); unset, the ASN is unknown.
+only the edge sets with the client's ASN; unset, the ASN is unknown.
 
 A pooled endpoint whose provider has no platform key on a service is not offered there: each
 service logs `event=sponsored_endpoints_closed reason=no_platform_key` at error level at startup,

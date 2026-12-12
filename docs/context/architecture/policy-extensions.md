@@ -142,8 +142,8 @@ that cannot be finished:
   pools, or pools with no endpoints, open nothing.
 - `sponsor_balance(SponsorBalanceContext) -> Mapping[pool id, PoolBalance(left, limit)]`, budget
   100 ms: how many sponsored calls this team can make now in each pool (`left`) of its daily `limit`,
-  for the catalog to show next to the price. An extension with a cap shorter than the day may answer
-  the fewer of the two remainders, so `left` 0 says nothing about when calls come back. The context
+  for the catalog to show next to the price. `left` may be lower than what is left of the day, so
+  `left` 0 says nothing about when calls come back. The context
   is the team facts alone (there is no endpoint yet). Asked at most once per request, never per row.
   A raise, a timeout, or anything but a mapping from registered pool ids to integer balances with
   `0 <= left <= limit` and `limit > 0` gives an empty mapping: no numbers, never a refusal. A pool
