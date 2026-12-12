@@ -173,3 +173,31 @@ async def test_catalog_get_shows_both_answer_bars_over_the_api_and_the_cli(clien
     out = decode(capsys.readouterr().out)
     assert out["stops_at"] == "the first answer unless full_name == null"
     assert out["complete"].startswith("full_name, headline, location (X-Treg-Route-Complete: 1")
+
+
+def test_complete_order_keeps_the_teams_own_key_ahead_of_a_fuller_platform_call():
+    from types import SimpleNamespace as NS
+
+    from treg.application.call.route import _complete_order
+    contract = NS(complete=(), output={k: {} for k in "abcd"})
+    own_thin = NS(tier="credential", adapter=NS(out_map={"a": ""}))
+    platform_full = NS(tier="platform", adapter=NS(out_map={"a": "", "b": "", "c": ""}))
+    platform_thin = NS(tier="platform", adapter=NS(out_map={"a": ""}))
+    ordered = _complete_order(contract, [own_thin, platform_thin, platform_full])
+    assert ordered == [own_thin, platform_full, platform_thin]
+
+
+def test_fields_few_providers_fill_do_not_raise_the_completeness_bar():
+    import json
+
+    import yaml
+
+    from treg.application.call.route import _can_answer_fully, _thin
+    from treg.domain.catalog.routing.contracts import parse_adapters, parse_contracts
+    contract = parse_contracts(yaml.safe_load(open("src/treg/catalog/contracts.yaml")))["companies.enrich"]
+    adapter = parse_adapters(yaml.safe_load(open("src/treg/catalog/adapters.yaml")))["findymail.search.company"]
+    core = adapter.from_upstream(json.load(open("src/treg/catalog/examples/findymail.search.company.json")))
+    assert _can_answer_fully(contract, adapter)
+    assert _thin(contract, core) is None
+    orbi = parse_adapters(yaml.safe_load(open("src/treg/catalog/adapters.yaml")))["orbisearch.companies.enrich"]
+    assert _thin(contract, orbi.from_upstream(json.load(open("src/treg/catalog/examples/orbisearch.companies.enrich.json")))) is None

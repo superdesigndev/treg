@@ -148,6 +148,10 @@ class Contract:
     # any is weak, and an adapter that cannot map them all is asked last. Empty = more than half of
     # the output fields, the generic rule. A profile without a headline is not a profile.
     complete: tuple[str, ...] = ()
+    # Output fields the generic `X-Treg-Route-Complete` bar (more than half of the output) leaves
+    # out: fields added later that few providers fill, so adding them does not move the bar and
+    # send a full answer on to a paid fallback. Ignored when `complete` names the fields.
+    complete_skips: tuple[str, ...] = ()
     # One row shape for a list output whose rows otherwise differ per provider (`people.search`):
     # `row_of` names the list field, `row_fields` the keys a row may carry, and every row an
     # adapter maps must fill at least one of `row_needs`. An adapter that declares `row:` returns
@@ -424,7 +428,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
     "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
-    "empty_is_failure", "one_subject", "complete", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
+    "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
     "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
 # providers by the keys a caller sent; an order for one kind of request is now a published route
@@ -562,6 +566,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             empty_is_failure=bool(c.get("empty_is_failure", False)),
             one_subject=bool(c.get("one_subject", False)),
             complete=_parse_complete(cap, c.get("complete"), c.get("output") or {}),
+            complete_skips=_parse_complete(cap, c.get("complete_skips"), c.get("output") or {}),
             stand_in={str(k): str(v) for k, v in (c.get("stand_in") or {}).items()},
             stand_in_carries=_parse_stand_in_carries(cap, c.get("stand_in_carries"), c.get("stand_in") or {},
                                                      {*types, *(c.get("filters") or {})}),

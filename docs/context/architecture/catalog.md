@@ -1119,10 +1119,16 @@ hands back the nested call's own), so the archived answer can be read later by e
 - `complete` (opt-in via `X-Treg-Route-Complete`) lists the output fields a full answer carries. An
   answer missing any is weak (the waterfall keeps looking; the fullest so far wins if nothing fuller
   turns up, at most `MAX_WEAK_FALLBACKS` extra providers); an adapter that cannot map them all is
-  asked after every adapter that can. When the list is empty, under half the contract's output is
-  the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
-  domain matches any page on its host and port; two pages on one host stay apart) waits for another
-  provider to report the same subject. A value the caller sent must be matched; one the router
+  asked after every adapter of its credential tier that can, so a team's own key still goes before
+  a platform call that maps more. When the list is empty, under half the contract's output is
+  the thin bar, leaving out the fields `complete_skips` names (fields few providers fill, so
+  adding them does not send a full answer on to a paid fallback). An answer whose subject
+  identity differs from the one asked (a company homepage or domain matches any page on its host
+  and port; two pages on one host stay apart) waits for another provider to report the same
+  subject; this is checked before thinness, so a thin answer about another subject is never the
+  fullest answer that wins when nothing better turns up. Once a second provider confirms the
+  subject, the earlier answer is returned when it is full enough, else the confirming one; when
+  both are thin the walk goes on with the fuller of the two kept as the fallback. A value the caller sent must be matched; one the router
   derived from it only has to fit (a name split is a guess; a full name joined from the name parts
   the caller sent must start with the whole first name it sent and end with the whole last name it
   sent, other words only between or past them). Two such answers agree when no identifier both
@@ -1430,6 +1436,8 @@ an invalid extra never disables the primary.
     answer `weak` and continues at most `MAX_WEAK_FALLBACKS` times, returning the fullest answer:
     unbounded, it would pay the whole ladder on lookups whose honest answer is one row.
     A complete scalar answer satisfies the default minimum of one even when its citations are empty.
+    A hit's row count is its longest list output; an optional list of strings (a company's
+    keywords, technologies or listed emails) describes the one subject and is not counted.
     Under `X-Treg-Route-Merge` the distinct rows of every answer so far, not the latest answer
     alone, are compared with `N`, so the walk stops once the union reaches it.
   - **The routed read is bounded.** The router parses each child's answer, so it reads at most

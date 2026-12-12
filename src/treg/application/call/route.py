@@ -326,9 +326,22 @@ def _free_on_failure(cand: Candidate) -> bool:
     return cand.price_micro <= CHEAP_RETRY_MICRO
 
 
+def _describes_subject(contract, field_name: str) -> bool:
+    """An optional list of strings in the output (a company's keywords, technologies or listed
+    emails): it describes the one subject, so it is not a result row."""
+    spec = (getattr(contract, "output", None) or {}).get(field_name) or {}
+    return not spec.get("required") and (spec.get("items") or {}).get("type") == "string"
+
+
+def _bar_fields(contract) -> list[str]:
+    """The output fields the generic completeness bar counts (`complete_skips` left out)."""
+    skips = set(getattr(contract, "complete_skips", ()) or ())
+    return [k for k in contract.output if k not in skips]
+
+
 def _filled(contract, core: dict) -> int:
-    """How many of the contract's output fields an answer carries."""
-    return sum(1 for k in contract.output if core.get(k) not in (None, "", [], {}))
+    """How many of the fields the completeness bar counts an answer carries."""
+    return sum(1 for k in _bar_fields(contract) if core.get(k) not in (None, "", [], {}))
 
 
 def _thin(contract, core: dict) -> str | None:
@@ -338,7 +351,8 @@ def _thin(contract, core: dict) -> str | None:
         missing = [k for k in contract.complete if core.get(k) in (None, "", [], {})]
         return f"no {', '.join(missing)}" if missing else None
     n = _filled(contract, core)
-    return f"{n} of {len(contract.output)} output fields" if 2 * n < len(contract.output) else None
+    total = len(_bar_fields(contract))
+    return f"{n} of {total} output fields" if 2 * n < total else None
 
 
 def _can_answer_fully(contract, adapter) -> bool:
@@ -346,7 +360,24 @@ def _can_answer_fully(contract, adapter) -> bool:
     can only ever give a thin one, so it is asked after every adapter that can do better."""
     if contract.complete:
         return all(k in adapter.out_map for k in contract.complete)
-    return 2 * len(set(adapter.out_map) & set(contract.output)) >= len(contract.output)
+    fields = _bar_fields(contract)
+    return 2 * len(set(adapter.out_map) & set(fields)) >= len(fields)
+
+
+def _complete_order(contract, ranked: list) -> list:
+    """`X-Treg-Route-Complete` order: within each credential tier, adapters that can answer fully
+    first. A team's own key stays ahead of a platform call that maps more fields, as `rank` put it;
+    the sort is stable, so price order holds inside each group."""
+    def tier(c) -> int:
+        return 0 if c.tier in ("tool", "credential") else 1 if c.tier == "anonymous" else 2
+    return sorted(ranked, key=lambda c: (tier(c), not _can_answer_fully(contract, c.adapter)))
+
+
+def _rows(contract, core: dict) -> int:
+    """How many results a hit holds: the length of its longest list output, leaving out lists that
+    describe the one subject (`_describes_subject`)."""
+    return max((len(v) for k, v in core.items()
+                if isinstance(v, list) and not _describes_subject(contract, k)), default=1)
 
 
 _UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
@@ -658,8 +689,7 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
         return ChildOutcome(
             "miss", why=why, doc=doc, core=core if off_question else {},
             detail=f"provider reported failure: {upstream_failed}" if upstream_failed else "")
-    rows = max((len(v) for v in core.values() if isinstance(v, list)), default=1)
-    return ChildOutcome("hit", doc=doc, core=core, rows=rows)
+    return ChildOutcome("hit", doc=doc, core=core, rows=_rows(contract, core))
 
 
 CURSOR_MAX = 512  # chars of a provider cursor `output.next_cursor` carries; longer stays in `raw`
@@ -1180,10 +1210,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
         out = rank(cands, prefer=prefer, exclude=options.exclude,
                    given=given, derive=contract.derive, one_subject=contract.one_subject,
                    caller_prefer=bool(options.prefer), last=contract.ask_last)
-        if options.complete:  # stable: price order within each group
-            out = [c for c in out if _can_answer_fully(contract, c.adapter)] + \
-                  [c for c in out if not _can_answer_fully(contract, c.adapter)]
-        return out
+        return _complete_order(contract, out) if options.complete else out
 
     orders: dict[str, list[str]] = {}
     if options.prefer:
@@ -2204,11 +2231,12 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # the same subject (`_confirms`): a renamed profile is confirmed, a match on someone else is not.
         thin = other = None
         if options.complete and options.waterfall and not weak:
-            thin = _thin(plan.contract, core)
+            # Subject first: a thin answer about another subject must never become the fullest
+            # weak answer that wins when nothing better turns up.
+            other = _other_subject(plan.contract, plan.identity, given, core)
+            thin = None if other else _thin(plan.contract, core)
             if thin:
                 n_rows = _filled(plan.contract, core)   # the fullest weak answer wins
-            else:
-                other = _other_subject(plan.contract, plan.identity, given, core)
         detail = (f"{have} < min_results {options.min_results}" if weak else f"thin answer: {thin}" if thin
                   else "reports another subject; needs a second provider" if other else "")
         tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "weak" if weak or thin or other else "hit",
@@ -2221,9 +2249,24 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 if len(other_subject) > MAX_WEAK_FALLBACKS:
                     break
                 continue
-            answers.append(agreed)
-            winner = agreed
-            break
+            # The subject is confirmed; fullness still decides which answer the caller gets: the
+            # earlier one when it is full enough, else this one, else neither ends the route and
+            # the fuller of the two is kept as the weak fallback while the waterfall goes on.
+            latest = (cand, doc, core, raw)
+            full = next((h for h in (agreed, latest) if _thin(plan.contract, h[2]) is None), None)
+            if full is not None:
+                answers.append(full)
+                winner = full
+                break
+            for h in (agreed, latest):
+                filled = _filled(plan.contract, h[2])
+                if best is None or filled > best[0]:
+                    best = (filled, h)
+            answers.append(latest)
+            weak_hits += 1
+            if weak_hits > MAX_WEAK_FALLBACKS:
+                break
+            continue
         weak = weak or thin is not None
         if weak:
             if best is None or n_rows > best[0]:

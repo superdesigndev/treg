@@ -150,6 +150,9 @@ def test_expression_language():
     marks = {"rows": [{"f": 1}, {"f": True}, {"f": 0}, {"f": False}]}
     assert P.evaluate("where(rows, 'f', true)", marks) == [{"f": True}]
     assert P.evaluate("where(rows, 'f', 0)", marks) == [{"f": 0}]
+    names = {"a": [" x", "y", "x", ""], "b": [{"n": {"v": "x"}}, {"n": {}}, "y"], "c": "x, y,, x", "d": 3}
+    assert [P.evaluate(e, names) for e in ("strings(a)", "strings(b, 'n.v')", "strings(c)", "strings(d)", "strings(e)")] \
+        == [["x", "y"], ["x", "y"], ["x", "y"], None, None]
     socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
     assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
     assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None
@@ -5688,6 +5691,28 @@ def test_harvest_company_posts_sends_a_page_it_cannot_name_as_its_url():
     ident, variant = canonical_identity(contract, {"linkedin_id": "1441"})
     query, _ = ad.to_upstream(ident, variant)
     assert {k: v for k, v in query.items() if k != "page"} == {"companyId": "1441"}
+
+
+def test_a_company_hit_is_one_result_however_many_keywords_it_lists():
+    import yaml
+    doc = yaml.safe_load(open("src/treg/catalog/contracts.yaml"))
+    contracts = parse_contracts(doc)
+    enrich = contracts["companies.enrich"]
+    core = {"name": "Stripe", "keywords": ["payments"] * 7, "technologies": ["nginx"] * 38, "emails": ["a@b.c"] * 3}
+    assert call_route._rows(enrich, core) == 1
+    assert call_route._rows(contracts["companies.search"], {"companies": [{}, {}, {}]}) == 3
+    assert call_route._rows(contracts["people.contact.get"], {"emails": ["a@b.c", "d@b.c"]}) == 2
+
+
+def test_a_company_linkedin_handle_becomes_its_company_page():
+    import yaml
+    enrich = parse_contracts(yaml.safe_load(open("src/treg/catalog/contracts.yaml")))["companies.enrich"]
+    def url(handle):
+        return P.evaluate(enrich.derive["linkedin_url"], {"linkedin_handle": handle})
+    assert url("stripe") == "https://www.linkedin.com/company/stripe"
+    assert url("https://www.linkedin.com/company/stripe/") == "https://www.linkedin.com/company/stripe/"
+    assert url("linkedin.com/company/stripe") == "https://linkedin.com/company/stripe"
+    assert url("N/A") is None and url("-") is None
 
 
 @pytest.mark.parametrize("given", [{"country": []}, {"industry": ["", " "]}, {"keywords": [], "limit": 5}])

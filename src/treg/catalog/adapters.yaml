@@ -1421,10 +1421,11 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: queryParams.domain, linkedin_url: queryParams.linkedin_url}
     out: {name: name,
+          keywords: "strings(specialties)",
           domain: "coalesce(domain, host(website))",
           website: "coalesce(website, fmt('https://{}', null_if(domain, '')))", description: description,
           industry: industry, employees: company_size.label, founded: founded_year,
-          location: "join(headquarters.city, headquarters.country)", linkedin_url: linkedin_url,
+          location: "coalesce(choose(headquarters.city, join(headquarters.city, headquarters.country), null), headquarters.text, headquarters.country)", linkedin_url: linkedin_url,
           company_type: company_type,
           country: "country_alpha2(headquarters.country)"}
     miss: "result == 'not_found'"
@@ -1449,6 +1450,8 @@ adapters:
     in: {domain: body.domains, name: body.companyNames}
     in_expr: {body.domains: "list(domain)", body.companyNames: "list(name)"}
     out: {name: "data.companies[0].name",
+          technologies: "strings(data.companies[0].technologyNames)",
+          keywords: "strings(data.companies[0].keywords)",
           domain: "coalesce(data.companies[0].domain, host(data.companies[0].websiteUrl))",
           website: "coalesce(data.companies[0].websiteUrl, fmt('https://{}', null_if(data.companies[0].domain, '')))",
           description: "data.companies[0].description",
@@ -1465,9 +1468,12 @@ adapters:
     in: {domain: body.data.company_website, name: body.data.company_name,
          linkedin_url: body.data.company_linkedin_url}
     out: {name: company.name,
+          address: company.location.raw_address,
+          technologies: "strings(company.technology.technology_names)",
+          keywords: "strings(company.keywords)",
           domain: "coalesce(company.domain, host(company.website))",
           website: "coalesce(company.website, fmt('https://{}', null_if(company.domain, '')))",
-          description: company.description, industry: company.industry,
+          description: "coalesce(company.description, company.description_ai, company.description_seo)", industry: company.industry,
           employees: company.employee_count, founded: company.founded,
           location: "join(company.location.city, company.location.state, company.location.country)",
           linkedin_url: company.linkedin_url,
@@ -1478,9 +1484,10 @@ adapters:
           country: "coalesce(country_alpha2(company.location.country_code), country_alpha2(company.location.country))"}
     miss: "company == null"
   wiza.companies.enrich:
-    accepts: [[domain], [name]]
-    in: {domain: body.company_domain, name: body.company_name}
+    accepts: [[domain], [name], [linkedin_handle]]
+    in: {domain: body.company_domain, name: body.company_name, linkedin_handle: body.company_linkedin_slug}
     out: {name: data.company_name,
+          address: data.company_street,
           domain: "coalesce(data.company_domain, host(data.domain))",
           website: "coalesce(data.domain, fmt('https://{}', null_if(data.company_domain, '')))",
           description: data.company_description, industry: data.company_industry,
@@ -1494,6 +1501,8 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: body.domain, linkedin_url: body.linkedin_url}
     out: {name: company.name,
+          address: "get(flagged(company.locations, 'is_hq'), 'street')",
+          keywords: "strings(coalesce(company.categories.keywords, company.categories.specialities))",
           domain: "coalesce(company.domain, host(company.website))",
           website: "coalesce(company.website, fmt('https://{}', null_if(company.domain, '')))",
           description: company.description, industry: company.categories.industry,
@@ -1501,13 +1510,15 @@ adapters:
           founded: company.founded_year, linkedin_url: company.linkedin.url,
           location: "place(get(flagged(company.locations, 'is_hq'), 'city'), get(flagged(company.locations, 'is_hq'), 'country'))",
           revenue: company.revenue.range, naics: "company.categories.naics_codes[0]",
-          company_type: company.type,
+          company_type: "coalesce(company.type, company.attributes.legal_type[0])",
           country: "country_alpha2(get(flagged(company.locations, 'is_hq'), 'country'))"}
     miss: "company == null"
   thecompaniesapi.companies.enrich:
     accepts: [[domain]]
     in:  {domain: pathParams.domain}
-    out: {name: about.name, domain: domain.domain, industry: about.industry, description: descriptions.primary,
+    out: {name: about.name, domain: domain.domain, industry: about.industry, description: "coalesce(descriptions.primary, descriptions.website)",
+          address: locations.headquarters.address.raw,
+          technologies: "strings(technologies.active)",
           employees: "coalesce(about.totalEmployeesExact, about.totalEmployees)", founded: about.yearFounded,
           location: "join(locations.headquarters.city.name, locations.headquarters.country.name)",
           linkedin_url: socials.linkedin.url,
@@ -1520,10 +1531,12 @@ adapters:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {name: company.about.name, domain: company.domain.domain, industry: company.about.industry,
-          description: company.descriptions.primary,
+          description: "coalesce(company.descriptions.primary, company.descriptions.website)",
           employees: "coalesce(company.about.totalEmployeesExact, company.about.totalEmployees)",
           founded: company.about.yearFounded,
           location: "join(company.locations.headquarters.city.name, company.locations.headquarters.country.name)",
+          address: company.locations.headquarters.address.raw,
+          technologies: "strings(company.technologies.active)",
           linkedin_url: company.socials.linkedin.url,
           revenue: company.finances.revenue, naics: "company.codes.naics[0]",
           phone: "company.contacts.phones[0].value", company_type: company.about.businessType,
@@ -1544,17 +1557,24 @@ adapters:
     accepts: [[domain], [linkedin_url], [linkedin_handle], [name]]
     in:  {domain: queryParams.domain, linkedin_url: queryParams.linkedin, linkedin_handle: queryParams.linkedin, name: queryParams.name}
     out: {name: data.name, domain: data.domain, description: data.description, industry: data.industry,
+          emails: "strings(data.emails)",
+          address: data.address,
+          technologies: "strings(data.tech)",
           employees: data.people_count, location: "place(coalesce(data.address, data.city), data.country)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)",
           phone: "data.phones[0]",
           website: "fmt('https://{}', data.domain)",
           country: "country_alpha2(data.country)", founded: data.founded}
-    miss: "data == null"
+    miss: "data.name == null"
   hunter.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     # clearbit_format=true answers the same fields at the top level instead of under `data`.
     out: {name: "coalesce(data.name, name)", domain: "coalesce(data.domain, domain)",
+          emails: "strings(data.site.emailAddresses)",
+          address: data.geo.streetAddress,
+          technologies: "strings(data.tech)",
+          keywords: "strings(data.tags)",
           description: "coalesce(data.description, description)",
           industry: "coalesce(data.category.industry, category.industry)",
           employees: "coalesce(data.metrics.employees, metrics.employees)",
@@ -1569,6 +1589,10 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: data.name, domain: data.domain, description: data.description,
+          emails: "strings(data.site.emailAddresses)",
+          address: data.geo.streetAddress,
+          technologies: "strings(data.tech)",
+          keywords: "strings(data.tags)",
           industry: "coalesce(data.category.industry, data.category.sector)", employees: data.metrics.employees,
           founded: "year(data.foundedYear)", location: "coalesce(join(data.geo.city, data.geo.country), data.location)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin.handle)",
@@ -1582,6 +1606,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: name,
+          address: location.address,
           domain: "coalesce(domain, host(website))",
           website: "coalesce(website, fmt('https://{}', null_if(domain, '')))", description: description,
           industry: "coalesce(reportedIndustry, after(industries[0], '/'), industry)",
@@ -1609,9 +1634,13 @@ adapters:
           country: "country_alpha2(country)"}
     miss: "name == null"
   apollo.companies.enrich:
-    accepts: [[domain]]
-    in:  {domain: queryParams.domain}
+    accepts: [[domain], [linkedin_url]]
+    in:  {domain: queryParams.domain, linkedin_url: queryParams.linkedin_url}
     out: {name: organization.name,
+          headcount_growth: organization.organization_headcount_twelve_month_growth,
+          address: "coalesce(organization.raw_address, organization.street_address)",
+          technologies: "strings(organization.technology_names)",
+          keywords: "strings(organization.keywords)",
           domain: "coalesce(organization.primary_domain, host(organization.website_url))",
           website: "coalesce(organization.website_url, fmt('https://{}', null_if(organization.primary_domain, '')))",
           description: organization.short_description, industry: organization.industry,
@@ -1623,9 +1652,10 @@ adapters:
           country: "country_alpha2(organization.country)"}
     miss: "organization.name == null"
   leadmagic.companies.enrich:
-    accepts: [[domain]]
-    in:  {domain: body.company_domain}
+    accepts: [[domain], [linkedin_url], [name]]
+    in:  {domain: body.company_domain, linkedin_url: body.profile_url, name: body.company_name}
     out: {name: companyName, website: websiteUrl, description: description, industry: industry,
+          keywords: "strings(specialities)",
           employees: employeeCount, founded: founded_year, location: "locations[0].description",
           linkedin_url: linkedin_url,
           revenue: revenue_formatted, company_type: ownership_status,
@@ -1648,9 +1678,12 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
+          emails: "strings(brand.email)",
+          address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
           location: "join(brand.address.city, brand.address.country)",
+          phone: brand.phone,
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
@@ -1659,9 +1692,12 @@ adapters:
     accepts: [[name]]
     in:  {name: queryParams.name}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
+          emails: "strings(brand.email)",
+          address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
           location: "join(brand.address.city, brand.address.country)",
+          phone: brand.phone,
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
@@ -1670,9 +1706,12 @@ adapters:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
+          emails: "strings(brand.email)",
+          address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
           location: "join(brand.address.city, brand.address.country)",
+          phone: brand.phone,
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
@@ -1707,10 +1746,13 @@ adapters:
           website: "fmt('https://{}', data[0].attributes.domain)",
           country: "country_alpha2(data[0].attributes.location_data[0].country)"}
   aviato.companies.enrich:
-    accepts: [[domain]]
-    in:  {domain: queryParams.website}
+    accepts: [[domain], [linkedin_url]]
+    in:  {domain: queryParams.website, linkedin_url: queryParams.linkedinURL}
     # The catalog example is a preview answer (name and URLs); the full record adds the rest.
     out: {name: name, website: URLs.website, linkedin_url: URLs.linkedin, description: description,
+          headcount_growth: yearlyHeadcountPercent,
+          address: "get(flagged(officeLocations, 'headquarter'), 'address.line1')",
+          technologies: "strings(techStackList, 'productName')",
           industry: "industryList[0]", employees: headcount, founded: "year(founded)",
           location: "join(locality, country)",
           revenue: revenue.bucket, company_type: ownershipStatus,
@@ -1719,9 +1761,14 @@ adapters:
           country: "country_alpha2(country)"}
     miss: "name == null"
   fiber-ai.companies.enrich:
-    accepts: [[domain]]
-    in:  {domain: body.companyDomain.value}
+    accepts: [[domain], [linkedin_url], [name]]
+    in:  {domain: body.companyDomain.value, name: body.companyName.value}
+    in_expr: {body.companyIdentifier: "obj('identifier', choose(linkedin_url, 'linkedinUrl', null), 'value', linkedin_url)"}
     out: {name: "output.data[0].preferred_name",
+          emails: "strings(output.data[0].emails)",
+          headcount_growth: "get(output.data[0].historical_headcount.growth, '12m.percent')",
+          technologies: "strings(output.data[0].technologies_used, 'name')",
+          keywords: "strings(coalesce(output.data[0].alt_keywords, output.data[0].li_specialties))",
           domain: "coalesce(output.data[0].domains[0], host(output.data[0].websites[0]))",
           website: "coalesce(output.data[0].websites[0], fmt('https://{}', null_if(output.data[0].domains[0], '')))",
           description: "output.data[0].li_description",
@@ -1757,6 +1804,8 @@ adapters:
     in_expr: {body.companies: "list(obj('domain', domain))"}
     test_identity: {domain: lusha.com}
     out: {name: "results[0].name",
+          emails: "strings(results[0].emails, 'email')",
+          keywords: "strings(coalesce(results[0].keywords, results[0].specialities))",
           domain: "coalesce(results[0].emailDomain, host(results[0].homepageUrl))",
           website: "coalesce(results[0].homepageUrl, fmt('https://{}', null_if(results[0].emailDomain, '')))",
           description: "results[0].description", industry: "results[0].industry",
@@ -1764,6 +1813,8 @@ adapters:
           location: "join(results[0].location.city, results[0].location.country)",
           linkedin_url: "results[0].socialLinks.linkedin",
           naics: "fmt('{}', results[0].naicsCodes[0].code)", company_type: "results[0].companyType",
+          phone: "results[0].phones[0].number",
+          revenue: "fmt('{}-{}', results[0].revenueRange.min, results[0].revenueRange.max)",
           funding_total: "choose(results[0].funding.currency == 'USD', usd(results[0].funding.totalRoundsAmount), null)",
           country: "coalesce(country_alpha2(results[0].location.countryIso2), country_alpha2(results[0].location.country))"}
   openmart.companies.enrich:
@@ -3540,6 +3591,9 @@ adapters:
     in: {domain: body.domains}
     in_expr: {body.domains: "list(domain)"}
     out:
+      address: "get(values(companies), '[0].headquarter')"
+      technologies: "strings(get(values(companies), '[0].technologies'))"
+      keywords: "strings(get(values(companies), '[0].specialties'))"
       name: "get(values(companies), '[0].name')"
       domain: "coalesce(get(values(companies), '[0].domain'), host(get(values(companies), '[0].website')))"
       website: "coalesce(get(values(companies), '[0].website'), fmt('https://{}', null_if(get(values(companies), '[0].domain'), '')))"
@@ -4810,6 +4864,8 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: body.domain, linkedin_url: body.linkedin_url}
     out: {name: data.company_data.company_name,
+          technologies: "strings(data.company_detected_technologies, 'technology_product.name')",
+          keywords: "strings(coalesce(data.company_data.company_specialties, data.company_data.company_tags))",
           domain: "coalesce(data.company_data.company_domain, host(data.company_data.company_web_address.url))",
           website: "coalesce(data.company_data.company_web_address.url, fmt('https://{}', null_if(data.company_data.company_domain, '')))",
           description: data.company_data.company_description,
