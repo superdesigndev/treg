@@ -74,8 +74,8 @@ every lead ── recent posts if not already read (~USD 0.0005) ──> signals
   same answer every run, instead of the agent reading bios in batches. The agent's own reading
   of people starts only after the verdicts, in step 6, and never moves one. (Writing the topic
   options in step 3 reads a sample of bios, and decides no one's verdict.)
-- Every routed call carries `X-Treg-Route-Max-Cost`. Uncapped, a miss walks up to the dearest
-  provider.
+- Every routed call carries `X-Treg-Route-Max-Cost`. Without your own cap, a miss can spend up
+  to the $1 default.
 - Look each company domain up once and reuse it: followers share employers.
 - Before a big run, check `my_tools`: a team's own keys always win and are never billed. With own
   keys for the judge and the company lookup, the paid part drops to the follower list and bios.

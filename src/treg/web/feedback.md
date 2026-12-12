@@ -139,5 +139,4 @@ HTTP: POST to `{BASE}/reviews` with your `X-Treg-Token` and JSON:
 The server attributes the endpoint and provider from your team's call record. Your own tools
 cannot be reviewed. If the call record is not written yet, retry shortly. A new review returns
 HTTP 201 with `review_id` and `status: "received"`; retrying the same call returns HTTP 200 with
-the original ID and `status: "already_reviewed"`. Ratings are private collection for registry
-administrators; phase 1 does not publish scores or change catalog ranking.
+the original ID and `status: "already_reviewed"`.
