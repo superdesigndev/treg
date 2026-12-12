@@ -626,8 +626,10 @@ past the bound do not make every new team scan them.
   else happens: the counter stays open and the call answers with its charge. "Covers" is
   `allowance.balance_covers_queue`, read in the transaction that writes the charge, after the
   insert: the balance less all the queue owes it is at least one refill chunk, and the day's
-  worst case (`committed_today`) is inside the team's daily cap when it has one. The chunk is
-  the margin for a debit or an overrun another transaction has not committed. The read takes no
+  worst case (`committed_today`) is at least one chunk inside the team's daily cap when it has
+  one. The chunk is the margin for a debit or an overrun another transaction has not committed.
+  The writer reads it once more after its commit, so of two writers that commit overruns side
+  by side the later reader sees both. The read takes no
   lock, because one writer serves every team and must not wait for a busy team's balance row;
   what it cannot see is met by the next refill, at most a lifetime of the counter away, which
   adds nothing when the balance is below zero. Freezing for every overrun instead shut a busy

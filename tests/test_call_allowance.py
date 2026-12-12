@@ -427,6 +427,25 @@ async def test_settlements_outside_the_allowance_stop_the_counter_only_when_unco
     assert store.counters[org_id]["frozen"] == 1
 
 
+async def test_an_overrun_another_writer_hid_is_read_again_once_committed(
+        org_id, store, monkeypatch):
+    """Two writers commit overruns side by side, each reading the day before the other's. The
+    one that reads again after its commit sees both, and stops the counter."""
+    epoch = await runtime.take(org_id, 600)
+    async with session_maker() as db:
+        await db.execute(update(Org).where(Org.id == org_id).values(daily_cap_micro=CHUNK))
+        await db.commit()
+    covers, asked = allowance.balance_covers_queue, []
+
+    async def before_the_other_committed(db, org, **kwargs):
+        asked.append(org)
+        return len(asked) == 1 or await covers(db, org, **kwargs)
+
+    monkeypatch.setattr(allowance, "balance_covers_queue", before_the_other_committed)
+    assert await _finish(org_id, "over", epoch, 600, billable=True, actual_micro=900) == 900
+    assert len(asked) == 2 and store.counters[org_id]["frozen"] == 1
+
+
 async def test_a_call_is_told_what_its_teams_credit_really_paid(org_id, store, monkeypatch):
     """All the team has is set aside; the call costs twice that. The ledger can take only what
     there is and records the rest as a shortfall, and the call is told the same figure."""

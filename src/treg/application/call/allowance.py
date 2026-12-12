@@ -1271,6 +1271,11 @@ class _ChargeWriter:
             if uses:
                 await archive.note_org_uses_in_transaction(db, uses)
             await db.commit()
+        if not stops and any(_overran(charge) for charge, _ in rows):
+            # Read again once committed: a writer in another process whose overrun was not
+            # visible above has committed by now or will read this one when it asks.
+            async with session_maker() as db:
+                stops = not await _balance_covers(db, org_id)
         return stops
 
 
