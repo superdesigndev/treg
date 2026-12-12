@@ -187,12 +187,8 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   when set and valid, else the `X-Forwarded-For` entry `TREG_TRUSTED_PROXY_HOPS` from the right, else
   the socket peer. Never the first `X-Forwarded-For` entry, which is the client's own claim. MCP's call
   tools run the call road with the MCP request's resolved address and ASN as the call's `Origin`
-  (`mcp_calls`), and `catalog_request` is limited by that address. Its catalog reads and hub
-  publishing call the API in process and forward that address and ASN (`TREG_CLIENT_ASN_HEADER`) so
-  MCP callers keep their own buckets. `client_ip.pin_forwarding` sets them last on every request,
-  after dropping any address, ASN or sponsored-forward header (`X-Treg-Sponsored-Forward`,
-  `X-Treg-Client-Ip`, `X-Treg-Client-Asn`) in any casing, so a tool's `headers` argument cannot
-  replace them; an unknown ASN is sent as none. Every per-IP window is built with `ratestore.ip_limit`, which
+  (`mcp_calls`), and `catalog_request` is limited by that address. No MCP tool sends a request to
+  treg's own HTTP API, so no tool argument can name an address or ASN. Every per-IP window is built with `ratestore.ip_limit`, which
   drops the address entry for an address `TREG_RATE_LIMIT_EXEMPT_IPS` names (`client_ip.exempt`);
   the per-email, per-user and deployment-wide entries beside it still decide, and no money cap is
   touched. The list is parsed at startup, so a malformed entry refuses to boot.

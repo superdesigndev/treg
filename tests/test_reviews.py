@@ -403,19 +403,13 @@ async def test_a_slow_prior_review_does_not_hold_the_call(clients, monkeypatch):
 
 async def test_the_real_submission_gives_up_after_its_timeout(clients, monkeypatch):
     import asyncio
-    from contextlib import asynccontextmanager
     from treg import mcp
 
     monkeypatch.setattr(mcp, 'PRIOR_TIMEOUT_S', 0.05)
 
-    class Slow:
-        async def post(self, *args, **kw):
-            await asyncio.sleep(3600)
-
-    @asynccontextmanager
-    async def slow_api(token, *, client_name='mcp'):
-        yield Slow()
-    monkeypatch.setattr(mcp, '_api', slow_api)
+    async def slow_member(*args, **kw):
+        await asyncio.sleep(3600)
+    monkeypatch.setattr(mcp, '_member', slow_member)
     await asyncio.wait_for(mcp._submit_prior(mcp.PriorReviewIn(call_id='c1', usefulness='useful'), 't'), 1)
 
 

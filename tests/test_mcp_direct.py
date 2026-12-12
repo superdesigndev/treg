@@ -1,4 +1,4 @@
-"""MCP's account, feedback and history tools run treg's application code as the member the bearer
+"""MCP's catalog, account, feedback and history tools run treg's own code as the member the bearer
 proves, without a request to treg's own HTTP API."""
 from __future__ import annotations
 
@@ -8,6 +8,9 @@ import pytest
 from test_mcp_directory import _call_tool, paired_mcp_session
 
 TOOLS = [
+    ("catalog_get", {"endpoint_id": "exa.web.search.deep"}, "endpoint"),
+    ("catalog_get", {"endpoint_id": "no.such.endpoint"}, "error"),
+    ("catalog_search", {"query": "find work email"}, "results"),
     ("balance", {}, "balance_micro"),
     ("my_tools", {}, "tools"),
     ("resources_list", {}, "resources"),

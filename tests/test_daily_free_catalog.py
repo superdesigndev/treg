@@ -205,7 +205,7 @@ async def test_without_a_sponsor_nothing_changes(clients, monkeypatch):
     monkeypatch.setattr(policy, "registry", policy.PolicyRegistry())
     called = []
     from treg.routers import sponsored
-    monkeypatch.setattr(sponsored, "remembered_caller", lambda request: called.append(1))
+    monkeypatch.setattr(sponsored, "remembered", lambda who_reads, callers: called.append(1))
     r = await clients.get("/catalog/search", params={"q": SEARCH}, headers=VIEW)
     assert "daily_free" not in r.text and "daily free" not in r.text and "cache-control" not in r.headers
     get = await clients.get(f"/catalog/endpoints/{SERP}", headers=VIEW)
@@ -617,12 +617,12 @@ async def test_the_free_filter_tells_a_caller_that_can_never_make_a_sponsored_ca
 async def test_headers_alone_rule_a_request_out_without_reading_its_caller(clients, sponsor, monkeypatch):
     from treg.routers import sponsored
     read = []
-    real = sponsored.remembered_caller
+    real = sponsored.remembered
 
-    async def remembered(request):
+    async def remembered(who_reads, callers):
         read.append(1)
-        return await real(request)
-    monkeypatch.setattr(sponsored, "remembered_caller", remembered)
+        return await real(who_reads, callers)
+    monkeypatch.setattr(sponsored, "remembered", remembered)
     for headers in ({"X-Treg-End-User": "eu-1"}, {"X-Treg-Meta": "customer=c1"}):
         await _search(clients, headers=headers)
         await clients.get(f"/catalog/endpoints/{SERP}", headers=headers)
@@ -670,7 +670,7 @@ async def test_without_a_forward_url_nothing_offers_daily_free(clients, sponsor,
     get_settings.cache_clear()
     from treg.routers import sponsored
     read = []
-    monkeypatch.setattr(sponsored, "remembered_caller", lambda request: read.append(1))
+    monkeypatch.setattr(sponsored, "remembered", lambda who_reads, callers: read.append(1))
     search = (await clients.get("/catalog/search", params={"q": SEARCH}, headers=VIEW)).json()
     routed = (await clients.get("/catalog/search", params={"q": QUERY, "engine": "agent"}, headers=VIEW)).json()
     free = (await clients.get("/catalog/search", params={"free": 1}, headers=VIEW)).json()

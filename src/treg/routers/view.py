@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from ..application.catalog_reader import CatalogReader
 from ..domain.identity.access import Caller, require_member
 from ..infra.db import session_maker
 
@@ -174,16 +175,16 @@ async def caller_of(request: Request) -> Caller | None:
 async def optional_caller(request: Request, db: AsyncSession) -> Caller | None:
     """Who is asking, when the request says and the registry accepts it; views of open routes
     add what only this caller may see."""
-    token = request.headers.get("x-treg-token", "")
-    authorization = request.headers.get("authorization", "")
-    if not token and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
-    cookie = request.cookies.get("treg_session", "")
-    if not token and not cookie:
+    return await optional_member(CatalogReader.of_headers(request.headers, request.cookies), db)
+
+
+async def optional_member(who_reads: CatalogReader, db: AsyncSession) -> Caller | None:
+    """The member `who_reads` is, when its credential says and the registry accepts it."""
+    if who_reads.anonymous:
         return None
     try:
-        return await require_member(request, x_treg_token=token, x_treg_org=request.headers.get("x-treg-org", ""),
-                                    treg_session=cookie, db=db)
+        return await require_member(None, x_treg_token=who_reads.credential, x_treg_org=who_reads.org,
+                                    treg_session=who_reads.session, db=db)
     except HTTPException:
         return None
 

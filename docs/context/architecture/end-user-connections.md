@@ -194,9 +194,10 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   `GET /calls/{id}/result` with the header keep only the calls made as that end user
   (`end_users.call_predicates`), child calls included; an unknown end user has none, and another's call
   answers as an unknown id does. The list covers the last 7 days (`CALL_LIST_DAYS`, because
-  `callrecord.end_user_id` has no index); a read by id has no limit. The MCP `call_result` sends the
-  session's header.
-- **MCP sessions** forward the header on every internal request (`mcp._api`). `balance`, `my_tools`,
+  `callrecord.end_user_id` has no index); a read by id has no limit. The MCP `call_result` reads as
+  the session's end user.
+- **MCP sessions** take the end user from the connection's header (`mcp._caller_end_user`), never
+  from a tool argument, and every tool acts as it. `balance`, `my_tools`,
   `resources_list` and `hub_mine` show the team's own account, so they refuse
   (`end_user_unsupported`). `review` and `mark` accept only that end user's calls, and `catalog_get`
   leaves out `your_values`.

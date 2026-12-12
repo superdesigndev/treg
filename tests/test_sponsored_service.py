@@ -432,7 +432,7 @@ async def test_without_the_setting_no_application_name_is_sent():
 
 async def _bridge(clients, ttl: int, *, team: str | None = None) -> dict:
     """The headers of a call as the team MCP makes it for an OAuth connection: a short-lived identity
-    token minted for this one call (`mcp._internal_auth`) at the user's current token version, and
+    token minted for this one call (`mcp._grant`) at the user's current token version, and
     the team the consent chose."""
     from treg.domain.identity import session as identity_session
     async with session_maker() as db:

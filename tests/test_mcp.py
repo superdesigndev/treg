@@ -1333,19 +1333,9 @@ async def test_catalog_query_arrays_use_the_endpoints_declared_wire_encoding(mon
 
     import httpx
 
-    class _Client:
-        headers: dict = {}
-
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def _api(_token, **_kwargs):
-        yield _Client()
-
     async def _org(_client):
         return 1, "team", None
 
-    monkeypatch.setattr(_mcp, "_api", _api)
     monkeypatch.setattr(_mcp, "_resolve_org", _org)
     seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
@@ -1369,21 +1359,11 @@ async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_
 
     import httpx
 
-    class _Client:
-        headers: dict = {}
-
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def _api(_token, **_kwargs):
-        yield _Client()
-
     async def _org(_client):
         return 1, "team", None
 
     seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"code": 0, "data": []}))
 
-    monkeypatch.setattr(_mcp, "_api", _api)
     monkeypatch.setattr(_mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await _mcp.call("justoneapi.x.weixin-search-article-v1", params={
@@ -2193,17 +2173,9 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
         "X-Treg-Result-State": "empty", "X-Treg-Call-Id": "call_empty_priority", **headers,
     })
 
-    class Client:
-        headers = {}
-
-    @asynccontextmanager
-    async def api(_token, **_kwargs):
-        yield Client()
-
     async def org(_client):
         return 1, "example", None
 
-    monkeypatch.setattr(mcp, "_api", api)
     monkeypatch.setattr(mcp, "_resolve_org", org)
     stub_mcp_calls(monkeypatch, lambda request: response)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
@@ -2325,12 +2297,6 @@ def provider_failure_call(monkeypatch):
             } if record_outcome else {}
             return response, outcome
 
-        @asynccontextmanager
-        async def api(_token, **_kwargs):
-            async with AsyncClient(base_url=mcp._INTERNAL_BASE) as client:
-                yield client
-
-        monkeypatch.setattr(mcp, "_api", api)
         stub_mcp_calls(monkeypatch, respond)
         tool = mcp.directory_catalog_call_read if directory else mcp.call
         return await tool(endpoint_id, ctx=ctx)
@@ -3375,30 +3341,17 @@ def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scop
     assert v2_out == {"cost_usd": 0.0005}
 
 
-async def test_call_idempotency_key_does_not_mutate_client_headers(monkeypatch):
-    from contextlib import asynccontextmanager
-
+async def test_call_idempotency_key_rides_the_call_request(monkeypatch):
     import httpx
 
     from treg import mcp
 
-    client_headers: dict[str, str] = {}
-
-    class Client:
-        headers = client_headers
-
     seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
-
-    @asynccontextmanager
-    async def api(_token, **_kwargs):
-        yield Client()
 
     async def org(_client):
         return 1, "example", None
 
-    monkeypatch.setattr(mcp, "_api", api)
     monkeypatch.setattr(mcp, "_resolve_org", org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call("tomba.people.email.find", params={"domain": "example.com"}, idempotency_key="k1", ctx=ctx)
-    assert "Idempotency-Key" not in client_headers
     assert seen[0].request.headers["Idempotency-Key"] == "k1"

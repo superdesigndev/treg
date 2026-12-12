@@ -13,6 +13,7 @@ sources:
   - src/treg/routers/sponsored.py
   - src/treg/routers/sponsored_forward.py
   - src/treg/application/daily_free.py
+  - src/treg/application/catalog_reader.py
   - src/treg/call_variant.py
   - tests/test_policy.py
   - tests/test_call_admission.py
@@ -364,7 +365,7 @@ from `routed_children`), so the text can say the filter finds them.
 - **One balance per answer.** `daily_free.offers` reads the caller when the answer lists a sponsored
   endpoint or a routed row with an unlisted sponsored provider under it, and asks `sponsor_balance`
   only when it offers a sponsored endpoint to a known team, once, after the route is done with its
-  own session. The team facts come from the sponsored service's caller store (`remembered_caller`), so a
+  own session. The team facts come from the sponsored service's caller store (`sponsored.remembered`), so a
   credential seen in the last minute costs no read; a miss costs its one `require_member` and
   `read_sponsored_call`, and a refused, slow or failed read (a database that refuses connections,
   a full pool) shows no numbers; a failed one logs `event=sponsored_caller_unread` with its type. A failed or slow balance costs
@@ -386,10 +387,16 @@ from `routed_children`), so the text can say the filter finds them.
   reads (`SponsoredCall.pins`), no read of their own, so a new pin reaches discovery when that
   caller is next read, as it reaches `:free`. The team MCP takes the offers and `daily_free_routed`
   from its access lookup; when that lookup does not answer, it marks every sponsored row as before,
-  with no numbers. Its `free=true` page is `GET /catalog/search?free=1` asked in-process as the
-  connection's team, so the pins are applied in that one place; the page's offers come with it and
-  its access lookup then asks for the access alone (`daily_free: false`), so the balance is still
-  asked once. When that search does not answer, the page is built in-process without the pins.
+  with no numbers. Its `free=true` page is the answer `GET /catalog/search?free=1` gives
+  (`routers.catalog.search_answer`), read as the connection's team, so the pins are applied in that
+  one place; the page's offers come with it and its access lookup then asks for the access alone
+  (`daily_free: false`), so the balance is still asked once. When that search does not answer, the
+  page is built from the store without the pins.
+- **Who reads.** The catalog's answers take who reads as a typed `CatalogReader`
+  (`application/catalog_reader.py`): its credential, team, whether it reads as one end user, and
+  whether it sends caller tags. An HTTP route builds it from the request it received
+  (`CatalogReader.of_headers`); MCP builds it from the member its bearer proves and the connection's
+  own `X-Treg-Meta` and `X-Treg-End-User`, so no tool argument names the reader.
 - **The filter.** `free` on `GET /catalog/search` and on the team MCP `catalog_search`
   (`treg catalog search --free` in the binary CLI) is `application.catalog_search.free_page`: the
   ranker scores sponsored endpoints only, before any cut, so a narrow filter never starves the page;

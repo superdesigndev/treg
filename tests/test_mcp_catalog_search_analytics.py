@@ -10,6 +10,7 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import event
 
 from conftest import drain_background_writes, seed_teams, verified_signup
@@ -28,13 +29,13 @@ from treg.domain.catalog import store
 from treg.domain.identity import mcp_oauth, session
 from treg.infra import db
 from treg.models import HubListing, HubTool
+from treg.routers import call as call_routes
 from treg.timeutil import utcnow_naive
 
 EVENT = "catalog_search_called"
 QUERY = "find work email"
 EMPTY_QUERY = "zzqqxxvvttrr"
 ROUTED = "treg.people.email.find"
-ACCESS = "/catalog/endpoints/access"
 SPOOFED_HEADERS = {
     "x-treg-MCP-caller": "spoofed-caller",
     "X-Treg-Mcp-Client": "spoofed-host",
@@ -192,22 +193,16 @@ async def test_catalog_search_access_skips_ineligible_sessions(account, posthog_
     assert props["outcome"] == "ok" and props["access_status"] is None and props["connected_shown"] == 0
 
 
-@pytest.mark.parametrize("status", ["timeout", "http_error", "error", "malformed"])
+@pytest.mark.parametrize("status", ["timeout", "http_error", "error"])
 async def test_catalog_search_access_failure_is_reported(account, monkeypatch, posthog_events, status):
-    original = httpx.ASGITransport.handle_async_request
+    async def access(*_args, **_kwargs):
+        if status == "timeout":
+            raise TimeoutError
+        if status == "error":
+            raise RuntimeError("unavailable")
+        raise HTTPException(503)
 
-    async def internal(transport, request):
-        if request.url.path == ACCESS:
-            if status == "timeout":
-                raise TimeoutError
-            if status == "error":
-                raise RuntimeError("unavailable")
-            if status == "malformed":
-                return httpx.Response(200, json={"results": []})
-            return httpx.Response(503)
-        return await original(transport, request)
-
-    monkeypatch.setattr(httpx.ASGITransport, "handle_async_request", internal)
+    monkeypatch.setattr(call_routes, "endpoints_access", access)
     token = session.make_identity(account["id"])
     assert not session.read_identity_claims(token).get("org")
     async with paired_mcp_session() as client:
@@ -215,7 +210,7 @@ async def test_catalog_search_access_failure_is_reported(account, monkeypatch, p
     assert out["results"]
     props = await _props(posthog_events)
     assert props["outcome"] == "ok" and props["response_bytes"] == _response_bytes(out)
-    assert props["access_status"] == ("error" if status == "malformed" else status)
+    assert props["access_status"] == status
     assert props["connected_shown"] == 0 and props["$groups"] == {"team": account["org"]}
 
 
@@ -283,8 +278,8 @@ async def test_catalog_search_auth_and_io_budget(clients, account, monkeypatch, 
                     classify.assert_not_called()
                 assert await measured_search() == baseline
                 assert bool(http_calls) is bool(token)
+                assert all(host != "treg.internal" for host, _ in http_calls)
                 if token:
-                    assert ("treg.internal", ACCESS) in http_calls
                     assert statements
             finally:
                 for engine in engines:

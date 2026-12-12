@@ -159,10 +159,10 @@ async def test_argument_refusals(clients, posthog_events, path, source, tool, ar
     ("query_params_conflict", PRIVATE_ID, {"params": {}, "query": {}}, None),
 ])
 async def test_call_preflight_refusals(monkeypatch, posthog_events, failure, raw_id, kw, endpoint):
-    def must_not_call_api(*args, **kwargs):
-        pytest.fail("refusal opened the in-process client")
+    def must_not_call(*args, **kwargs):
+        pytest.fail("refusal reached the call road")
 
-    monkeypatch.setattr(mcp, "_api", must_not_call_api)
+    monkeypatch.setattr(mcp, "_run_call", must_not_call)
     token = "" if failure == "missing_token" else "opaque-test-token"
     directory = failure in ("end_user_unsupported", "wrong_method_tool")
     surface = mcp._DIRECTORY_SURFACE if directory else mcp._TEAM_SURFACE
