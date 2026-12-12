@@ -346,7 +346,7 @@ endpoints:
     docs_url: https://docs.lusha.com/apis/openapi/webhooks/listsubscriptions
 
   - id: lusha.x.webhook-subscriptions-create
-    people_data: true
+    people_data: false
     kind: account
     platform: account
     method: POST
