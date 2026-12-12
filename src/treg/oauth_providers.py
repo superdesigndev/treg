@@ -4214,7 +4214,7 @@ MINHOS = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="Research & public data",
     summary="Search the published tours and activities of travel operators on minhOS, and read one trip's details, upcoming departures with seats and prices, or an operator's profile. Free, no key.",
-    base_url="https://api.minhos.ai/v1",
+    base_url="https://minhos.ai/api/v1",
     docs_url="https://minhos.ai/developers/api",
 )
 
