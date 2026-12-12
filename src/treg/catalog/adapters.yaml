@@ -1467,7 +1467,7 @@ adapters:
     out: {name: company.name,
           domain: "coalesce(company.domain, host(company.website))",
           website: "coalesce(company.website, fmt('https://{}', null_if(company.domain, '')))",
-          description: company.description, industry: company.industry,
+          description: "coalesce(company.description, company.description_ai, company.description_seo)", industry: company.industry,
           employees: company.employee_count, founded: company.founded,
           location: "join(company.location.city, company.location.state, company.location.country)",
           linkedin_url: company.linkedin_url,
