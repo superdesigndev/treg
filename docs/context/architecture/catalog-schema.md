@@ -226,7 +226,12 @@ in at most one of the provider's two files. Per top-level key: a row's value win
 (`cache`, `expect`, `async`, `ceiling_param`, `response_retention`) in either of the provider's
 files.
 
-`people_data: true | false` says a tool handles a real person's data. It is not a cost key, so
+`people_data: true | false` says a tool handles a real person's data. The label goes where people
+write their email, phone or LinkedIn on purpose (profiles, bios, contact and business fields,
+enrichment, finders, LinkedIn tools, direct messages, listings, job ads, event pages, tools that
+read any caller-given URL, contact lists), not where one would only appear by accident (lists or
+details of posts, videos, comments, reviews, notes, hashtags, content search results, ids, stats,
+QR codes, analytics), even when each item repeats the author's bio. It is not a cost key, so
 both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
 which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
 `proposed_people_data:`; two provider files proposing opposite values for one capability fail
