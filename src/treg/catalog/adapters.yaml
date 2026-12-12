@@ -1507,7 +1507,7 @@ adapters:
   thecompaniesapi.companies.enrich:
     accepts: [[domain]]
     in:  {domain: pathParams.domain}
-    out: {name: about.name, domain: domain.domain, industry: about.industry, description: descriptions.primary,
+    out: {name: about.name, domain: domain.domain, industry: about.industry, description: "coalesce(descriptions.primary, descriptions.website)",
           employees: "coalesce(about.totalEmployeesExact, about.totalEmployees)", founded: about.yearFounded,
           location: "join(locations.headquarters.city.name, locations.headquarters.country.name)",
           linkedin_url: socials.linkedin.url,
@@ -1520,7 +1520,7 @@ adapters:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {name: company.about.name, domain: company.domain.domain, industry: company.about.industry,
-          description: company.descriptions.primary,
+          description: "coalesce(company.descriptions.primary, company.descriptions.website)",
           employees: "coalesce(company.about.totalEmployeesExact, company.about.totalEmployees)",
           founded: company.about.yearFounded,
           location: "join(company.locations.headquarters.city.name, company.locations.headquarters.country.name)",
