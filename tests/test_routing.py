@@ -2182,6 +2182,19 @@ def test_a_per_success_miss_settles_at_zero_when_the_adapter_can_tell():
     assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.companies.emails.count", cost_type="per_success"), b'{"data": {}}') is None, "no adapter → no opinion"
 
 
+def test_a_direct_getleadsio_name_lookup_of_a_hosted_company_still_bills():
+    """The tenant rule is the router's, which sees the question: a direct call that finds a company
+    whose website is a page on a hosting domain is a found answer, settled at the estimate."""
+    from test_marketplace_call import _mk
+    from treg.application.call import settle as A
+    body = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club",
+        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
+    rec = _mk("getleadsio", endpoint_id="getleadsio.companies.enrich", cost_type="per_success")
+    assert A._observed_cost_micro(rec, body) is None
+    assert A._observed_cost_micro(rec, b'{"ok": true, "found": false}') == 0
+
+
 async def test_discovery_puts_the_routed_parent_first_and_its_children_under_it(clients: AsyncClient):
     r = await clients.get("/catalog/search", params={"q": "find work email"})
     rows = r.json()["results"]

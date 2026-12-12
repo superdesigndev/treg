@@ -704,7 +704,8 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
         except Exception as exc:  # noqa: BLE001 — a rule that cannot read this answer judges nothing
             log.debug("question_miss failed on %s: %s", endpoint.get("id"), exc)
     # Asked by domain alone, an answer whose website is a page on that domain is about a tenant of
-    # it (notion.so answered with a team hosted there), not the company asked; in any mode.
+    # it (notion.so answered with a team hosted there), not the company asked; in any mode. A caller
+    # who sent a website (the tenant's page, its domain derived from it) is not judged here.
     tenant = bool(identity and "website" in contract.output and identity.get("domain")
                   and identity.get("website") in (None, "") and isinstance(core.get("website"), str)
                   and _tenant_of(identity["domain"], core["website"]))
