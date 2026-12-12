@@ -1366,7 +1366,9 @@ an invalid extra never disables the primary.
   contract, `cost` = the children's range, `routed_children`). `miss_billed_by` lists children that
   bill an answer treg judges a miss; when non-empty the cost carries `varies: true` and
   `usd_per_call: null`, and the note leads with "Not free", because a $0 floor read as free to an
-  agent that then paid for hundreds of billed misses. Never hand-written. `catalog_get` on it returns
+  agent that then paid for hundreds of billed misses. The note also names those children after
+  their count, and the endpoint's own detail (`GET /catalog/endpoints/<id>`, `catalog_get`)
+  returns `miss_billed_by`, so a caller can see which provider makes a miss cost money. Never hand-written. `catalog_get` on it returns
   the contract and the ranked plan (nothing reserved); `store.quote_cost` cuts each row's cost to
   price and unit. The plan ranks as a call with no `X-Treg-Route-Prefer` does: the contract's
   `prefer` and `ask_last`, and a fixed v2 table row at that row's price (`route.const_table_price`),

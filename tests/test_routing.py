@@ -4912,6 +4912,8 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert row["cost"].get("varies") is True
     assert "misses are free" not in row["cost"]["note"]
     assert row["cost"]["note"].startswith("Not free:")
+    # The note names the children that bill a miss, so the routed price says who makes a miss cost.
+    assert "(2 of 3 do: a.find, c.find)" in row["cost"]["note"]
 
     free_only = [
         {"id": "b.find", "provider": "b", "cost": {"type": "per_success", "value": 2}},
@@ -4923,6 +4925,23 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert free_row["miss_billed_by"] == []
     assert "misses are free" in free_row["cost"]["note"]
     assert free_row["cost"].get("varies") is not True
+    assert "do:" not in free_row["cost"]["note"]
+
+
+def test_every_routed_note_names_the_children_that_bill_a_miss():
+    """A routed price note names the children that bill a miss instead of only counting them. Checked
+    against each loaded row's own miss_billed_by, so the test holds whichever providers bill."""
+    from treg.domain.catalog import store
+
+    routed = [row for row in store.load().by_id.values() if row.get("kind") == "routed"]
+    assert any(row["miss_billed_by"] for row in routed)
+    for row in routed:
+        billed = row["miss_billed_by"]
+        note = row["cost"]["note"]
+        if billed:
+            assert f"({len(billed)} of {len(row['routed_children'])} do: {', '.join(billed)})" in note, row["id"]
+        else:
+            assert "do:" not in note, row["id"]
 
 
 # ---- a provider first by the domain's suffix (`prefer_by_domain_suffix`) ---------------------------

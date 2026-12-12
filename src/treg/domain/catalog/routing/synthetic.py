@@ -120,7 +120,8 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                  "note": (("Not free: " if billed_miss else "")
                           + f"${lo:g}–${hi:g} per hit across {len(kids)} providers, 0% markup"
                           + (f". A call also pays each provider tried before the hit that bills a miss "
-                             f"({len(billed_miss)} of {len(kids)} do), up to X-Treg-Route-Max-Cost (default "
+                             f"({len(billed_miss)} of {len(kids)} do: {', '.join(billed_miss)}), "
+                             f"up to X-Treg-Route-Max-Cost (default "
                              f"${max_usd:g}); X-Treg-Route-Waterfall: 0 pays for one provider only"
                              if billed_miss else "; misses are free")
                           if lo is not None else "children unpriced")
