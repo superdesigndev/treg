@@ -661,7 +661,10 @@ async def _settle_claimed(
     settled = reserved if actual_micro is None else max(0, with_margin(int(actual_micro)))
     if settled > reserved:
         # A charge writer judging an overrun cannot see this draw until it commits
-        # (`allowance.balance_covers_queue`).
+        # (`allowance.balance_covers_queue`). Blocks first, then the guard: a batch has locked
+        # every block of its teams before it settles any of them.
+        if blocks is None:
+            blocks = await _lock_blocks(db, {hold.org_id})
         await team_guard.exclusive(db, hold.org_id, guard=team_guard.OVERRUN_GUARD)
     kept = await _held_for_sellers(db, hold.org_id, call_id) if settled > reserved else 0
     draw, blocks = await _draw_beside_queue(db, hold.org_id, settled, blocks, kept_micro=kept)

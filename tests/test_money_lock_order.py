@@ -694,3 +694,27 @@ async def test_a_refund_revoke_and_a_settlement_on_the_same_credit_both_complete
     results = await _contend_after_statement(postgres_money, revoke, settle, "UPDATE ORG ")
     assert results == [900, 80], results
     await _assert_accounting(org_id, balance=20, spent=80)
+
+
+async def test_a_batch_and_a_settlement_that_both_overrun_take_blocks_before_the_guard(
+        postgres_money):
+    org_id = await _funded_org("overrun-lock-order")
+    batched = await _reserve(org_id, "overrun-batched")
+    alone = await _reserve(org_id, "overrun-alone")
+
+    async def batch():
+        async with session_maker() as db:
+            [settled] = await ledger.close_holds_in_transaction(
+                db, [ledger.HoldClose(batched, True, 150)])
+            await db.commit()
+            return settled
+
+    async def settlement():
+        async with session_maker() as db:
+            settled = await ledger.settle_in_transaction(db, alone, 150)
+            await db.commit()
+            return settled
+
+    results = await _contend_after_statement(postgres_money, batch, settlement, "SELECT CREDITBLOCK")
+    assert results == [150, 150], results
+    await _assert_accounting(org_id, balance=700, spent=300)

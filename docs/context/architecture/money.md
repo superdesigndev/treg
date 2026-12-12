@@ -633,8 +633,9 @@ past the bound do not make every new team scan them.
   The writer reads it once more after its commit, so of two writers that commit overruns side
   by side the later reader sees both. The read never waits on a lock, because one writer serves
   every team and must not wait for a busy team's rows. A settlement that draws past its hold
-  takes the team's overrun guard (`team_guard.OVERRUN_GUARD`) exclusive before it reads the
-  queue, and the writer tries it shared, without waiting, before it reads the balance: when it
+  takes the team's overrun guard (`team_guard.OVERRUN_GUARD`) exclusive after it locks the
+  team's credit blocks (a batch locks every team's blocks before it settles any) and before it
+  reads the queue, and the writer tries it shared, without waiting, before it reads the balance: when it
   cannot have it, a draw it cannot see may be in flight, and the overrun freezes the counter, as
   a capped team's does. When it has it, the next such settlement waits for the charge to commit
   and then draws beside it in the queue. Folds and settlements within their holds take no guard:
