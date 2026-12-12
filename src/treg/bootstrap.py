@@ -282,6 +282,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/local-business', ('GET',), 'local_business_page'),
     ('/reviews', ('GET',), 'reviews_page'),
     ('/recruit', ('GET',), 'recruit_page'),
+    ('/vendors', ('GET',), 'vendors_page'),
     ('/web-access', ('GET',), 'web_access_page'),
     ('/doomscroll', ('GET',), 'doomscroll_page'),
     ('/gtm-engineering', ('GET',), 'gtm_engineering_page'),

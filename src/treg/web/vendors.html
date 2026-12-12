@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>List your API on treg: get called by AI agents</title>
+<meta name="description" content="List your API in the treg catalog. Agents search by the job they need done, compare providers on price, measured success and speed, and call the one they pick. Your coding agent writes the listing pull request."/>
+<link rel="canonical" href="{BASE}/vendors"/>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+<link rel="apple-touch-icon" href="/media/brand/logo.png"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="treg"/>
+<meta property="og:url" content="{BASE}/vendors"/>
+<meta property="og:title" content="List your API on treg: get called by AI agents"/>
+<meta property="og:description" content="Agents search treg by the job, compare providers on price, measured success and speed, and call the one they pick. Your coding agent writes the listing pull request."/>
+<meta property="og:image" content="{BASE}/media/og.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="List your API on treg: get called by AI agents"/>
+<meta name="twitter:description" content="Agents search treg by the job, compare providers on price, measured success and speed, and call the one they pick. Your coding agent writes the listing pull request."/>
+<meta name="twitter:image" content="{BASE}/media/og.png"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Pixel&family=Inter:wght@400;450;500;600;650;700&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+/* The landing page's system (landing.html), copied verbatim so this page reads as the same site:
+   tokens, pill nav, buttons, kicker, give-this-to-your-agent box, section labels, benefit rows,
+   window chrome, close and footer. Change them together. Page-only rules follow the copy. */
+:root{
+  --bg:#f4f4f1; --surface:#fff; --panel:#fafaf9; --panel2:#f0f0ee;
+  --ink:#1a1a1a; --muted:#7c7c7c; --muted2:#989898;
+  --line:#2626231a; --line2:#25252233;
+  --teal:#1a7da6;
+  --green:#118453; --amber:#ba6603; --red:#c0362f;
+  --inverse:#1a1a1a; --inverse-ink:#f8f8f7;
+  --shadow-sm:0 1px 2px #00000014;
+  --shadow-md:0 1px 2px -1px #0000000a,0 4px 6px -1px #0000000f;
+  --shadow-lg:0 1px 2px -1px #0000000a,0 4px 6px -1px #0000000f,0 8px 16px #0000000a;
+  --ease:cubic-bezier(.2,.72,.25,1); --ease-out:cubic-bezier(.22,1,.36,1);
+  --r:15px; --rb:10px;
+  --display:"Geist Pixel",Georgia,serif;
+  --sans:"Suisse Intl","Inter","Segoe UI",system-ui,sans-serif;
+  --mono:"DM Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{overflow-x:clip}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+  font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--teal);text-decoration:none}
+.wrap{max-width:1160px;margin:0 auto;padding:0 28px}
+:focus-visible{outline:0;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--ink)}
+
+
+/* ---------- floating pill nav ---------- */
+.navwrap{position:fixed;top:14px;left:0;right:0;z-index:50;padding:0 20px}
+.nav{max-width:1160px;margin:0 auto;display:flex;align-items:center;gap:22px;
+  background:rgba(255,255,255,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--line);border-radius:14px;padding:10px 12px 10px 22px;
+  box-shadow:var(--shadow-md)}
+.brand{display:flex;align-items:center;gap:9px;font-family:var(--mono);font-weight:600;font-size:15px;color:var(--ink)}
+.brand .glyph{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;
+  background:var(--inverse);color:var(--inverse-ink);font-size:14px}
+.glyph svg{width:57%;height:57%;display:block;fill:currentColor}
+.nav .links{margin-left:auto;display:flex;align-items:center;gap:22px}
+.nav .links a{font-size:13.5px;font-weight:500;color:var(--muted);cursor:pointer}
+.nav .links a:hover{color:var(--ink)}
+.nav .links a.navico{display:inline-flex;align-items:center;gap:6px}
+.nav .links a.navico svg{width:15px;height:15px;display:block}
+@media(max-width:640px){.nav .links a.hidem{display:none}}
+
+/* buttons - rows.gg: the primary is the inverse fill, emphasis is ink */
+.candy{display:inline-block;font-family:var(--sans);font-weight:550;letter-spacing:.01em;
+  color:var(--inverse-ink);background:var(--inverse);
+  border:0;border-radius:999px;padding:12px 26px;font-size:14px;cursor:pointer;
+  box-shadow:var(--shadow-sm);
+  transition:box-shadow .24s var(--ease),transform .12s var(--ease-out)}
+.candy:hover{box-shadow:var(--shadow-lg);transform:translateY(-1px)}
+.candy.sm{padding:8px 18px;font-size:12.5px}
+.ghostbtn{display:inline-flex;align-items:center;gap:8px;font-family:var(--sans);font-size:14px;
+  font-weight:500;color:var(--ink);background:var(--surface);border:1px solid var(--line2);
+  border-radius:999px;padding:12px 24px;cursor:pointer;
+  transition:border-color .12s var(--ease),box-shadow .24s var(--ease)}
+.ghostbtn:hover{border-color:var(--muted);box-shadow:var(--shadow-sm)}
+
+
+.kicker{display:inline-block;font-family:var(--mono);font-size:12px;letter-spacing:.08em;
+  color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:5px 15px;
+  background:var(--surface)}
+.kicker a{color:var(--teal)}
+.hero-h1{font-family:var(--display);font-weight:400;letter-spacing:0;margin:28px 0 0;
+  font-size:clamp(30px,4.6vw,60px);line-height:1.16;position:relative;z-index:2}
+.hero-h1 .l2{font-size:.58em;display:inline-block;margin-top:.42em;color:var(--muted)}
+.hero-h1 .l2 .grad{color:var(--muted)}
+.grad{color:var(--ink)}
+.grad2{color:var(--teal)}
+p.sub{font-size:15px;line-height:1.65;color:var(--muted);max-width:620px;margin:22px auto 0}
+p.sub b{color:var(--ink);font-weight:600}
+
+
+/* ---------- give-this-to-your-agent box ---------- */
+.givebox{max-width:560px;margin:34px auto 0;border-radius:var(--r);position:relative;z-index:2;
+  background:var(--surface);box-shadow:var(--shadow-lg);padding:14px 14px 12px}
+.givebox .gb-h{display:flex;align-items:center;justify-content:center;gap:10px;
+  font-size:13.5px;font-weight:600;color:var(--ink);padding:2px 4px 12px}
+.givebox .gb-h .agicons{display:flex;gap:5px}
+.givebox .gb-h img{width:19px;height:19px;display:block}
+/* the command pane is code, so it keeps the inverse (terminal) surface */
+.givebox .gb-cmd{display:flex;align-items:center;gap:10px;background:var(--inverse);border-radius:var(--rb);
+  padding:13px 14px;text-align:left}
+.givebox .gb-cmd .ps{color:#7fdcae;flex:none;font-size:13px;font-family:var(--mono)}
+.givebox .gb-cmd code{font-family:var(--mono);font-size:12.5px;color:var(--inverse-ink);
+  white-space:nowrap;overflow-x:auto;scrollbar-width:none;flex:1}
+.givebox .gb-cmd code::-webkit-scrollbar{display:none}
+.givebox .gb-cmd button{flex:none;border:1px solid #ffffff33;background:transparent;
+  color:#d9d9d6;font-family:var(--sans);font-weight:500;font-size:11px;letter-spacing:.04em;
+  border-radius:7px;padding:5px 11px;cursor:pointer;transition:color .12s,border-color .12s}
+.givebox .gb-cmd button:hover{color:#fff;border-color:#ffffff66}
+.givebox .gb-cmd button.done{color:#7fdcae;border-color:#7fdcae66}
+
+
+.seclab{text-align:center;font-family:var(--mono);font-size:10.5px;letter-spacing:.24em;
+  text-transform:uppercase;color:var(--muted2)}
+
+.ben{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:56px;align-items:center;
+  padding:76px 0;border-top:1px solid var(--line)}
+.ben.flip .bentext{order:2}
+.bennum{font-family:var(--mono);font-size:11px;letter-spacing:.24em;color:var(--muted2)}
+.ben h3{font-weight:650;font-size:clamp(24px,2.7vw,33px);
+  line-height:1.18;margin:12px 0 0;letter-spacing:-.015em}
+.ben h3 i{font-style:normal;color:var(--teal)}
+.ben p{font-size:14.5px;line-height:1.7;color:var(--muted);margin:14px 0 0}
+.ben p b{color:var(--ink);font-weight:600}
+.benmeta{margin-top:16px;font-family:var(--mono);font-size:11.5px;color:var(--muted2);
+  display:flex;gap:8px 18px;flex-wrap:wrap}
+.benmeta span::before{content:"› ";color:var(--teal)}
+
+/* artifact chrome (shared window look) - a raised surface with a chrome bar */
+.win{border-radius:var(--r);overflow:hidden;background:var(--surface);box-shadow:var(--shadow-lg)}
+.wbar{display:flex;align-items:center;gap:7px;padding:12px 18px;border-bottom:1px solid var(--line);
+  background:var(--panel)}
+.wbar i{width:10px;height:10px;border-radius:99px;background:var(--panel2);border:1px solid var(--line2)}
+.wt{margin-left:8px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.wt b{color:var(--ink);font-weight:500}
+.wf{padding:12px 20px;border-top:1px solid var(--line);text-align:center;
+  font-family:var(--mono);font-size:11.5px;color:var(--green);background:var(--panel)}
+
+
+.close{text-align:center;padding:110px 0 0;position:relative}
+.close h2{font-family:var(--display);font-weight:400;font-size:clamp(28px,3.6vw,46px);
+  line-height:1.15;margin:16px 0 0}
+.listyours{margin-top:26px;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.listyours a{color:var(--teal);border-bottom:1px solid #1a7da640;padding-bottom:1px}
+.listyours a:hover{border-bottom-color:var(--teal)}
+.trustline{margin-top:62px;font-family:var(--mono);font-size:12.5px;color:var(--muted2);
+  display:flex;gap:10px 26px;justify-content:center;flex-wrap:wrap}
+.trustline b{color:var(--muted);font-weight:500}
+
+footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overflow:hidden;background:var(--panel)}
+.foot-in{display:flex;align-items:flex-start;justify-content:space-between;gap:40px 64px;flex-wrap:wrap;
+  padding:44px 28px 150px;position:relative;z-index:1;max-width:1160px;margin:0 auto}
+.foot-brand{display:flex;flex-direction:column;gap:10px}
+.foot-brand .note{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.foot-cols{display:flex;gap:64px;flex-wrap:wrap}
+.foot-col{display:flex;flex-direction:column;gap:9px;min-width:112px}
+.foot-col .lab{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.foot-in a{color:var(--muted);font-size:14px} .foot-in a:hover{color:var(--ink)}
+@media (max-width:640px){ .foot-cols{gap:36px} .foot-col{min-width:40%} }
+.watermark{position:absolute;bottom:-.28em;left:50%;transform:translateX(-50%);
+  font-family:var(--display);font-size:clamp(120px,22vw,300px);line-height:1;color:#26262309;
+  white-space:nowrap;pointer-events:none;user-select:none;letter-spacing:-.02em}
+
+
+/* reveal */
+.rv{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease-out),transform .7s var(--ease-out)}
+.rv.show{opacity:1;transform:none}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none!important;transition:none!important}
+  .rv{opacity:1;transform:none}
+  .hst,.htool{opacity:1;transform:none}
+  .kw-track{animation:none}
+}
+
+/* ---------- this page ---------- */
+.hero{padding:150px 0 0;text-align:center;position:relative}
+.nav .candy{white-space:nowrap}
+.nav .links a.candy{color:var(--inverse-ink)}
+@media(max-width:640px){.nav .links{gap:14px}}
+@media(max-width:420px){.nav .links a.hidem2{display:none}}
+.hero-h1 .l2{color:var(--muted)}
+.ctas{margin-top:28px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.sec{padding:96px 0 0}
+.sec h2{font-family:var(--display);font-weight:400;font-size:clamp(26px,3.2vw,40px);line-height:1.15;
+  margin:16px auto 0;text-align:center;max-width:760px}
+.sec p.sub{text-align:center}
+/* the comparison an agent reads, at rest */
+.cmp{padding:8px 20px 12px}
+.cmp-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);gap:18px;align-items:center;
+  padding:11px 8px;margin:0 -8px;font-size:13px;border-radius:9px}
+.cmp-row+.cmp-row{border-top:1px solid var(--line)}
+.cmp-row.hd{font-family:var(--mono);font-size:10.5px;color:var(--muted2);padding-top:6px;padding-bottom:8px}
+.cmp-row b{font-weight:600;color:var(--ink)}
+.cmp-row code{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.cmp-row.you{background:#11845310;box-shadow:0 0 0 1.6px var(--green),var(--shadow-md);border-top-color:transparent}
+.cmp-row.you+.cmp-row{border-top-color:transparent}
+.cmp-row .tag{margin-left:8px;font-size:9px;font-weight:650;letter-spacing:.03em;color:var(--green);
+  background:#11845314;border:1px solid #1184532b;border-radius:99px;padding:1px 8px}
+/* steps, each tagged with who does it */
+.steps{max-width:820px;margin:40px auto 0;display:flex;flex-direction:column;gap:10px}
+.step{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:start;
+  background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow-sm);padding:18px 20px}
+.step .bennum{padding-top:3px}
+.step h3{font-weight:650;font-size:16px;letter-spacing:-.2px;margin:0}
+.step p{font-size:14px;line-height:1.65;color:var(--muted);margin:4px 0 0}
+.who{font-size:10px;font-weight:650;letter-spacing:.03em;border-radius:99px;padding:2px 10px;
+  white-space:nowrap;color:var(--muted);background:var(--panel2);border:1px solid var(--line)}
+.who.you{color:var(--teal);background:#1a7da612;border-color:#1a7da628}
+/* what listing gets you */
+.gets{max-width:1000px;margin:40px auto 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.get{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow-sm);padding:20px 22px}
+.get h3{font-weight:650;font-size:16px;letter-spacing:-.2px;margin:0}
+.get p{font-size:14px;line-height:1.65;color:var(--muted);margin:6px 0 0}
+/* requirements */
+.reqs{max-width:1000px;margin:40px auto 0}
+.req{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:14px 20px;font-size:14px}
+.req+.req{border-top:1px solid var(--line)}
+.req b{font-weight:600;color:var(--ink)}
+.req span{color:var(--muted);line-height:1.6}
+.req.hd{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2);padding-bottom:10px}
+.declined{max-width:1000px;margin:26px auto 0;font-family:var(--mono);font-size:12px;color:var(--muted2);
+  display:flex;gap:8px 22px;flex-wrap:wrap;justify-content:center}
+.declined span::before{content:"✕ ";color:var(--red)}
+/* questions */
+.faq{max-width:820px;margin:40px auto 0}
+.qa{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:28px;padding:20px 0;border-top:1px solid var(--line)}
+.qa:last-child{border-bottom:1px solid var(--line)}
+.qa h3{font-weight:650;font-size:15.5px;letter-spacing:-.2px;margin:0}
+.qa p{font-size:14px;line-height:1.7;color:var(--muted);margin:0}
+@media(max-width:900px){
+  .hero{padding:126px 0 0}
+  .ben{grid-template-columns:1fr;gap:26px;padding:56px 0}
+  .ben.flip .bentext{order:0}
+  .sec{padding:64px 0 0}
+  .gets{grid-template-columns:1fr}
+  .qa{grid-template-columns:1fr;gap:6px}
+}
+@media(max-width:560px){
+  .hero-h1{font-size:29px}
+  .step{grid-template-columns:auto minmax(0,1fr)}
+  .step .who{grid-column:2;justify-self:start}
+  .req{grid-template-columns:1fr;gap:4px}
+  .req.hd{display:none}
+  .cmp-row{grid-template-columns:minmax(0,1fr) auto auto;gap:12px}
+  .cmp-row .p50{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="navwrap">
+  <nav class="nav">
+    <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
+    <div class="links">
+      <a href="https://github.com/superdesigndev/treg/blob/main/docs/VENDORS.md" class="hidem" target="_blank" rel="noopener">Vendor guide</a>
+      <a href="#requirements" class="hidem">Requirements</a>
+      <a href="/catalog">Catalog</a>
+      <a href="/rankings" class="hidem2">Rankings</a>
+      <a class="candy sm" href="https://vendors.treg.to" target="_blank" rel="noopener">Start your listing</a>
+    </div>
+  </nav>
+</div>
+
+<section class="hero">
+  <div class="wrap">
+    <span class="kicker rv">for API vendors · <a href="/catalog">{ENDPOINTS} endpoints · {PROVIDERS} providers</a></span>
+    <h1 class="hero-h1 rv">List your API where<br><span class="l2">agents pick their tools</span></h1>
+    <p class="sub rv">Agents search treg by the <b>job they need done</b>, compare every provider for it on price, measured success rate and speed, then call the one they pick. Listing is <b>one pull request</b>, and your coding agent writes it.</p>
+    <div class="ctas rv">
+      <a class="candy" href="https://vendors.treg.to" target="_blank" rel="noopener">Start your listing</a>
+      <a class="ghostbtn" href="#requirements">Check the requirements</a>
+    </div>
+    <div class="givebox rv">
+      <div class="gb-h">Give this to your coding agent</div>
+      <div class="gb-cmd">
+        <span class="ps">$</span>
+        <code id="cmd">list our API in the treg catalog - {BASE}/vendor-listing</code>
+        <button id="copybtn" aria-label="Copy the agent prompt">copy</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="bens">
+  <div class="wrap">
+    <div class="ben rv">
+      <div class="bentext">
+        <div class="bennum">01</div>
+        <h3>Found by the <i>job,</i> not your name.</h3>
+        <p>An agent asks treg for what it needs done, not for a vendor. Your endpoints come up <b>next to every other provider for that job</b>, each with its price and what treg measured it doing.</p>
+        <div class="benmeta"><span>search by job</span><span>price, success rate, speed</span><span>the agent picks</span></div>
+      </div>
+      <div class="win">
+        <div class="wbar"><i></i><i></i><i></i><span class="wt">catalog - <b>find a work email</b></span></div>
+        <div class="cmp">
+          <div class="cmp-row hd"><span>provider</span><span>success</span><span class="p50">p50</span><span>price</span></div>
+          <div class="cmp-row you"><span><b>your-api</b><span class="tag">you</span></span><code>96%</code><code class="p50">0.8s</code><code>$0.004</code></div>
+          <div class="cmp-row"><span><b>provider-b</b></span><code>91%</code><code class="p50">1.4s</code><code>$0.003</code></div>
+          <div class="cmp-row"><span><b>provider-c</b></span><code>88%</code><code class="p50">0.9s</code><code>$0.006</code></div>
+          <div class="cmp-row"><span><b>provider-d</b></span><code>79%</code><code class="p50">2.2s</code><code>$0.002</code></div>
+        </div>
+        <div class="wf">sample rows - live listings show measured numbers</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="how">
+  <div class="wrap">
+    <div class="seclab rv">how listing works</div>
+    <h2 class="rv">Four steps. Two of them aren't yours.</h2>
+    <div class="steps">
+      <div class="step rv"><span class="bennum">01</span><div><h3>Paste the prompt into your coding agent</h3><p>Claude Code, Codex, Cursor or any agent that can open a pull request. Have a key for your own API on hand.</p></div><span class="who you">you</span></div>
+      <div class="step rv"><span class="bennum">02</span><div><h3>The agent opens the pull request</h3><p>It follows the <a href="/vendor-listing">listing guide</a>: the registry entry, the catalog file, a logo, and a description holding the evidence from its own live run against your API. No key goes in the pull request; the repository is public.</p></div><span class="who">your agent</span></div>
+      <div class="step rv"><span class="bennum">03</span><div><h3>Add what a public pull request can't carry</h3><p>In the <a href="https://vendors.treg.to" target="_blank" rel="noopener">vendor console</a>: a test key (stored encrypted, used only to test your API), a contact for a shared Slack channel, and your price for treg.</p></div><span class="who you">you</span></div>
+      <div class="step rv"><span class="bennum">04</span><div><h3>Review and merge</h3><p>Maintainers re-run every check with your test key, correct any price that disagrees with their meter, and reach you on the contact you gave.</p></div><span class="who">treg</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <div class="seclab rv">what listing gets you</div>
+    <h2 class="rv">Calls from agents that never signed up with you.</h2>
+    <div class="gets">
+      <div class="get rv"><h3>Paid traffic without a signup</h3><p>Where treg serves your API on its own key, each call is charged to the calling team's prepaid balance, so an agent can call you before anyone opens an account with you. treg decides that per provider after listing.</p></div>
+      <div class="get rv"><h3>Discovery by the job</h3><p>Every agent connected to treg can find your endpoints when it searches for the job your API does, next to your competitors and compared with them.</p></div>
+      <div class="get rv"><h3>Reliability is your ranking</h3><p>Each endpoint shows its measured success rate and latency next to its price, and the public <a href="/rankings">rankings</a> count calls the same way for every tool.</p></div>
+      <div class="get rv"><h3>Your existing customers too</h3><p>Teams that already have an account with you can connect their own key and call you directly through treg. Those calls are never metered by treg.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="requirements">
+  <div class="wrap">
+    <div class="seclab rv">before you apply</div>
+    <h2 class="rv">Every listing is tested live, so these must hold.</h2>
+    <div class="win reqs rv">
+      <div class="req hd"><span>requirement</span><span>why</span></div>
+      <div class="req"><b>Self-serve API keys: sign up and get a key without a sales call</b><span>treg's maintainers verify every listing with a key of their own.</span></div>
+      <div class="req"><b>The key goes in a header, a query parameter or the JSON body</b><span>treg adds the key there on every call; a key inside the URL path cannot be added.</span></div>
+      <div class="req"><b>A free or near-free endpoint that answers a valid key and an invalid key differently</b><span>treg checks every key a team connects. An API that accepts any key cannot be listed.</span></div>
+      <div class="req"><b>A public pricing page at a stable URL</b><span>Every price in the catalog cites where it came from; "contact sales" cannot be listed as a number.</span></div>
+      <div class="req"><b>Docs with parameter names, types and example values</b><span>Every listed endpoint gets a real test call.</span></div>
+    </div>
+    <div class="declined rv"><span>accepts any key</span><span>key in the URL path</span><span>sales-gated or enterprise-only</span><span>legal or shutdown risk</span><span>UI only, no API</span></div>
+  </div>
+</section>
+
+<section class="sec" id="faq">
+  <div class="wrap">
+    <div class="seclab rv">questions vendors ask</div>
+    <div class="faq">
+      <div class="qa rv"><h3>Who pays for the calls?</h3><p>Where treg serves your API on its own key, the calls run on treg's account with you and the calling team pays treg per call. Your price for treg is one of the things you give in the vendor console. Teams on their own key with you keep paying you directly.</p></div>
+      <div class="qa rv"><h3>Which price shows in the catalog?</h3><p>Your entry-level public price: your pay-as-you-go rate, or your cheapest paid plan divided down to one unit. Not a free tier, a volume discount or an enterprise price.</p></div>
+      <div class="qa rv"><h3>What happens to the test key?</h3><p>It is stored encrypted and used only to test your API. Never put any key in the pull request. For how treg handles credentials and what changed after the October incident, read the <a href="/blog/security-incident-2026-10-23">incident write-up</a>.</p></div>
+      <div class="qa rv"><h3>Can treg list more than the core endpoints?</h3><p>Yes. With an OpenAPI spec at a stable URL, treg can list your whole surface and regenerate it when the spec changes.</p></div>
+      <div class="qa rv"><h3>My prices changed. What now?</h3><p>Open a pull request on the <code>price</code> and <code>provenance</code> keys, or tell us. A price not checked for 90 days is flagged.</p></div>
+      <div class="qa rv"><h3>What makes a listing stronger?</h3><p>Per-success billing (failed calls free), an endpoint that returns your current prices, and documented rate limits per endpoint as well as per account.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="close">
+  <div class="wrap">
+    <div class="rv">
+      <h2><span class="grad">One prompt,</span> <span class="grad2">one pull request.</span></h2>
+      <p class="sub">Start with your coding agent. Sign in to the vendor console once the pull request is up.</p>
+      <div class="ctas">
+        <a class="candy" href="https://vendors.treg.to" target="_blank" rel="noopener">Start your listing</a>
+        <a class="ghostbtn" href="https://github.com/superdesigndev/treg/blob/main/docs/VENDORS.md" target="_blank" rel="noopener">Read the vendor guide</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="foot-in">
+    <div class="foot-brand">
+      <div class="brand"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</div>
+      <div class="note">100% open source</div>
+    </div>
+    <nav class="foot-cols" aria-label="Site">
+      <div class="foot-col"><div class="lab">Explore</div>
+        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/gtm-engineering">GTM playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
+      <div class="foot-col"><div class="lab">Build</div>
+        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
+      <div class="foot-col"><div class="lab">Company</div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+      <!--hosted--><div class="foot-col"><div class="lab">Compare</div>
+        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div><!--/hosted-->
+      <div class="foot-col"><div class="lab">Community</div>
+        <a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener">Discord ↗</a><a href="https://x.com/treg_ai" target="_blank" rel="noopener">X ↗</a></div>
+    </nav>
+  </div>
+  <div class="watermark">treg</div>
+</footer>
+
+<script>
+(()=>{
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('show');io.unobserve(e.target);}}),{threshold:.12});
+  document.querySelectorAll('.rv').forEach(el=>io.observe(el));
+  const btn=document.getElementById('copybtn');let timer;
+  btn.addEventListener('click',async()=>{
+    clearTimeout(timer);
+    try{await navigator.clipboard.writeText(document.getElementById('cmd').textContent.trim());btn.textContent='copied';btn.classList.add('done');}
+    catch(_){btn.textContent='retry';btn.classList.remove('done');}
+    timer=setTimeout(()=>{btn.textContent='copy';btn.classList.remove('done');},2200);
+  });
+})();
+</script>
+<script src="/sitetrack.js"></script>
+<script src="/click-id.js"></script>
+<script src="/gtag.js"></script>
+</body>
+</html>

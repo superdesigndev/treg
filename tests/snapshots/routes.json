@@ -1367,6 +1367,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "vendors_page",
+    "path": "/vendors"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "web_access_page",
     "path": "/web-access"
   },
