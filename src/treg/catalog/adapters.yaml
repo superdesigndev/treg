@@ -185,9 +185,9 @@ adapters:
     # a mailbox check.
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in:  {linkedin_url: body.linkedin_profile_url, first_name: body.first_name, last_name: body.last_name, domain: body.domain}
-    in_expr: {body.first_name: "choose(domain, choose(split_last(full_name), first_name, null), null)",
-              body.last_name: "choose(domain, choose(split_last(full_name), last_name, null), null)",
-              body.domain: "choose(split_last(full_name), domain, null)"}
+    in_expr: {body.first_name: "choose(domain, choose(join(first_name, last_name) == full_name, first_name, null), null)",
+              body.last_name: "choose(domain, choose(join(first_name, last_name) == full_name, last_name, null), null)",
+              body.domain: "choose(join(first_name, last_name) == full_name, domain, null)"}
     out: {email: email}
   fiber-ai.people.contacts.reveal:
     accepts: [[linkedin_url]]
