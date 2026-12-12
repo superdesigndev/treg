@@ -22,7 +22,7 @@ from ...config import get_settings
 from ...models import CreditBlock, LedgerEntry, Membership, User
 from .reserve import wallet_and_alternative
 from .resolve import MarketplaceCall, _catalog_endpoint_for
-from .types import AuthorizationFailed, CallerSnapshot
+from .types import AuthorizationFailed, CallerSnapshot, Origin
 
 
 class AdmissionDenied(AuthorizationFailed):
@@ -84,8 +84,9 @@ def reset() -> None:
     _paid_teams.clear()
 
 
-async def admit(db: AsyncSession, mk: MarketplaceCall, caller: CallerSnapshot) -> None:
-    """Return when the call may spend treg's money; raise `AdmissionDenied` when not."""
+async def admit(db: AsyncSession, mk: MarketplaceCall, caller: CallerSnapshot, origin: Origin) -> None:
+    """Return when the call, asked for from `origin`, may spend treg's money; raise
+    `AdmissionDenied` when not."""
     if not policy.registry.asks_call_admission:
         return
     facts = await _team_facts(db, caller.org_id, caller.org.created_at)
@@ -103,6 +104,8 @@ async def admit(db: AsyncSession, mk: MarketplaceCall, caller: CallerSnapshot) -
         platform=str((_catalog_endpoint_for(mk.endpoint_id) or {}).get("platform") or ""),
         funding="billed_oauth" if mk.billed_oauth else "platform",
         estimate_micro=int(mk.estimate_micro or 0),
+        client_ip=origin.ip,
+        client_asn=origin.asn,
     ))
     if decision is policy.CallDecision.DENY:
         wallet, alt = wallet_and_alternative(mk)
