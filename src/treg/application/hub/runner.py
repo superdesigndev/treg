@@ -21,7 +21,7 @@ import math
 import re
 import time
 from dataclasses import dataclass, replace
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlencode
 
 import httpx
@@ -53,7 +53,7 @@ RUN_MAX_COST_HEADER = "X-Treg-Run-Max-Cost"
 DEFAULT_RUN_MAX_COST_MICRO = 1_000_000      # $1.00 for the whole run, seller price included later
 MAX_PARALLEL = 4                            # steps in flight at once inside one run
 _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-encoding",
-                              b"idempotency-key", b"x-treg-run-max-cost", b"host",
+                              b"idempotency-key", b"host",
                               # The RUNNER reads every step's bytes itself (a script gets `json`
                               # and `text`), so a step must never be answered compressed: the
                               # caller's accept-encoding is dropped and identity is asked below.
@@ -151,8 +151,8 @@ def masked(specs: dict[str, dict[str, Any]], inputs: dict[str, Any]) -> dict[str
 
 
 async def run_hub_tool(
-    parent: CallContext, tool: HubTool, body_bytes: bytes, get_header: Callable[[str], str | None],
-    upstream_client: httpx.AsyncClient, execute_child, *, audit_client: str = "",
+    parent: CallContext, tool: HubTool, body_bytes: bytes, upstream_client: httpx.AsyncClient,
+    execute_child, *, audit_client: str = "",
 ) -> tuple[UpstreamResponse, int]:
     """Execute one run under `parent`. Returns (the JSON reply, total charged to the caller)."""
     manifest = tool.manifest
@@ -175,7 +175,7 @@ async def run_hub_tool(
     except InputError as exc:
         raise ResolutionFailed("hub_input_invalid", status_code=422, detail={
             "error": "hub_input_invalid", "field": exc.field, "rule": exc.rule}) from exc
-    ceiling = _ceiling(get_header(RUN_MAX_COST_HEADER), manifest["limits"].get("cost_usd"))
+    ceiling = _ceiling(parent.input.options.run_max_cost, manifest["limits"].get("cost_usd"))
     maker = await _maker_snapshot(parent, tool)
     catalog = catalog_store.load()
     own_tools = {u for u in manifest["uses"] if "." not in u}
@@ -575,7 +575,9 @@ def _child_input(parent: CallContext, call: str, method: str, inp: dict[str, Any
     items = tuple((k, v if isinstance(v, str) else json.dumps(v)) for k, v in q.items() if v is not None)
     return CallInput(method=method, raw_rest=call, raw_headers=tuple(headers), query_items=items,
                      raw_query=urlencode(items), body=_Bytes(payload), caller=as_who,
-                     client_ip=parent.input.client_ip, catalog_only=False, child_of=parent.call_ref)
+                     origin=parent.input.origin, client=parent.input.client,
+                     options=replace(parent.input.options, idempotency_key=None, run_max_cost=None),
+                     catalog_only=False, child_of=parent.call_ref)
 
 
 async def _maker_snapshot(parent: CallContext, tool: HubTool):

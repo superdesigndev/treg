@@ -11,7 +11,7 @@ from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.infra.db import session_maker
 from treg.models import IdempotentCall
-from treg.routers import call
+from treg.application.call import run as call
 
 from test_marketplace_call import EP, _fake_relay, _seed_answer, platform_on  # noqa: F401
 

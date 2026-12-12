@@ -28,7 +28,7 @@ from .types import CallInput
 
 
 class Entry(Enum):
-    HTTP = "http"                              # `/call/`, `/catalog/call/` and `/table/` (`run_call_surface`)
+    HTTP = "http"                              # `/call/`, `/catalog/call/` and `/table/` (`run.run_call`)
     MCP = "mcp"                                # the team `/mcp/` `call` and `call_media` tools
     SPONSORED = "sponsored"                    # `<id>:free`, forwarded to the sponsored service
     ROUTED_CHILD = "routed_child"              # one candidate (or its poll) of a `treg.<capability>` call

@@ -33,10 +33,11 @@ from ..timeutil import utcnow_naive as now
 from .call import allowance as call_allowance
 from .call import async_bridge, route, service
 from .call.resolve import _marketplace_pricing
-from .call.types import CallInput, CallerSnapshot, CallFailure
+from .call.types import CallInput, CallerSnapshot, CallFailure, CallOptions, ClientInfo, Origin
 
 log = logging.getLogger(__name__)
 RUN_SECONDS = 240
+_ARENA_CLIENT = ClientInfo(name="enrich-arena")
 _owners: dict[str, asyncio.Task] = {}
 
 
@@ -633,17 +634,17 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
         began = time.monotonic()
         data = json.dumps(a["body"]).encode() if a["method"] in {"POST", "PUT", "PATCH"} else b""
         headers = ((b"content-type", b"application/json"), (b"content-length", str(len(data)).encode()),
-                   (b"x-treg-client", b"enrich-arena"), (b"cache-control", b"no-cache"),
-                   (b"x-treg-route-max-cost", f"{a['estimate_micro'] / 1e6:.6f}".encode()))
+                   (b"cache-control", b"no-cache"))
+        options = ((route.MAX_COST_HEADER, f"{a['estimate_micro'] / 1e6:.6f}"),)
         if a.get("routed"):
             excluded = sorted({e["provider"] for e in cat.by_id.values()
                                if e.get("capability") == verification_task and e["provider"] not in a["providers"]})
-            headers += ((b"x-treg-route-waterfall", b"1"),
-                        (b"x-treg-route-prefer", ",".join(a["providers"]).encode()),
-                        (b"x-treg-route-exclude", ",".join(excluded).encode()))
+            options += ((route.WATERFALL_HEADER, "1"), (route.PREFER_HEADER, ",".join(a["providers"])),
+                        (route.EXCLUDE_HEADER, ",".join(excluded)))
         context = service.create_call_context(CallInput(method=a["method"], raw_rest=a["endpoint_id"],
             raw_headers=headers, query_items=tuple(a["query"].items()), raw_query=urlencode(a["query"]),
-            body=route._Bytes(data), caller=current, client_ip=client_ip))
+            body=route._Bytes(data), caller=current, origin=Origin(ip=client_ip), client=_ARENA_CLIENT,
+            options=CallOptions(route=options)))
         a["call_ref"] = context.call_ref
         await persist()
         response = None
@@ -679,15 +680,15 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                         query, document = asynctasks_rules.poll_inputs(
                             poll_rule.get("param") or {"name": "id"}, task_id)
                         payload = json.dumps(document).encode() if document is not None else b""
-                        poll_headers = ((b"x-treg-client", b"enrich-arena"),
-                                        (b"cache-control", b"no-cache"))
+                        poll_headers = ((b"cache-control", b"no-cache"),)
                         if payload:
                             poll_headers += ((b"content-type", b"application/json"),
                                              (b"content-length", str(len(payload)).encode()))
                         poll_context = service.create_call_context(CallInput(
                             method=poll_ep["method"], raw_rest=poll_ep["id"], raw_headers=poll_headers,
                             query_items=query, raw_query=urlencode(query),
-                            body=route._Bytes(payload), caller=current, client_ip=client_ip))
+                            body=route._Bytes(payload), caller=current, origin=Origin(ip=client_ip),
+                            client=_ARENA_CLIENT))
                         poll_context.quota_admissions = context.quota_admissions | {
                             (current.org_id, poll_ep["id"])}
                         poll_response = await service.execute_call(poll_context, client)

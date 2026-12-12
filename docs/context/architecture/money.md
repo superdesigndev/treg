@@ -86,6 +86,7 @@ sources:
   - src/treg/routers/admin.py
   - src/treg/routers/billing.py
   - src/treg/routers/call.py
+  - src/treg/application/call/run.py
   - src/treg/routers/orgs.py
   - src/treg/routers/referrals.py
   - tests/test_call_architecture.py
@@ -2119,7 +2120,7 @@ still pay the provider twice.
   store that restarted gets them back within one period), and clears one only once its charge
   is known written, even after the call has answered or been cancelled.
   A process that dies leaves it to expire before the claim reads stale.
-- A reserve admission 429 never reaches `_store_idempotent`; `_stamp_call_exit` releases its pending
+- A reserve admission 429 never reaches `_store_idempotent`; `run_call`'s exit record releases its pending
   claim (both MCP surfaces too). If that cleanup fails twice, the row stays pending until the
   stale-claim resolver stores 410 `idempotency_outcome_unknown` when no money evidence exists.
 

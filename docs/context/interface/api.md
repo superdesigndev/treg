@@ -38,6 +38,7 @@ sources:
   - src/treg/routers/auth_helpers.py
   - src/treg/routers/billing.py
   - src/treg/routers/call.py
+  - src/treg/application/call/run.py
   - src/treg/routers/sponsored_forward.py
   - src/treg/routers/catalog.py
   - src/treg/routers/connections.py
@@ -303,7 +304,7 @@ the provider.
 
 | Header | Meaning |
 |---|---|
-| `X-Treg-Call-Id` | On every relayed response and every refusal treg raises before the relay, including the saturation 503 (`_stamp_call_exit`); the audit row's join key. An unexpected fault is Starlette's bare 500 with no id, but the row and `tool_called` are still recorded. A sponsored call's id is `sf1_...`; the main service's own refusals of a call variant carry none. |
+| `X-Treg-Call-Id` | On every relayed response and every refusal treg raises before the relay, including the saturation 503 (`application.call.run`'s exit record, or `routers.call._stamp_call_exit` before the call starts); the audit row's join key. An unexpected fault is Starlette's bare 500 with no id, but the row and `tool_called` are still recorded. A sponsored call's id is `sf1_...`; the main service's own refusals of a call variant carry none. |
 | `X-Treg-Cost-Micro` | The metered charge; on an async submission the reservation; explicit `0` for a reserved call that failed before a provider answer (the balance can lag it if the release fails, [money](../architecture/money.md)) and for owned free polls. Absent on own-key and own-tool calls. |
 | `X-Treg-Reserved-Micro` | The deferred hold amount in micro-USD on a metered pending async submission (direct deferred `when: terminal` calls and routed `202` pending calls). Stripped from upstream responses when not pending. |
 | `X-Treg-Error: 1` | treg's own refusal on `/call/`, `/catalog/call/`, `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |

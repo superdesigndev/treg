@@ -367,13 +367,13 @@ async def test_review_distinct_memberships_never_share_idempotent_bodies(
     clients: AsyncClient, platform_on, monkeypatch,
 ):
     org_id = await _org_id(clients)
-    token_a = await _mint_membership(f"a-{uuid.uuid4().hex}@example.com", org_id)
-    token_b = await _mint_membership(f"b-{uuid.uuid4().hex}@example.com", org_id)
+    email_a, email_b = f"a-{uuid.uuid4().hex}@example.com", f"b-{uuid.uuid4().hex}@example.com"
+    token_a = await _mint_membership(email_a, org_id)
+    token_b = await _mint_membership(email_b, org_id)
 
     async def relay_by_token(request, upstream_url, tool, secrets, client, drop_params=None,
                              force_identity=False):
-        body = next(
-            value for name, value in request.raw_headers if name.lower() == b"x-treg-token")
+        body = next(value for name, value in request.raw_headers if name.lower() == b"x-member")
 
         async def stream():
             yield body
@@ -386,12 +386,14 @@ async def test_review_distinct_memberships_never_share_idempotent_bodies(
 
     monkeypatch.setattr(call_service, "relay", relay_by_token)
     common = {"X-Treg-Meta": "customer=same", "Idempotency-Key": "same-key"}
-    first_a = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**common, "X-Treg-Token": token_a})
-    first_b = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**common, "X-Treg-Token": token_b})
-    replay_a = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**common, "X-Treg-Token": token_a})
-    replay_b = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**common, "X-Treg-Token": token_b})
-    assert first_a.content == replay_a.content == token_a.encode()
-    assert first_b.content == replay_b.content == token_b.encode()
+    as_a = {**common, "X-Treg-Token": token_a, "X-Member": email_a}
+    as_b = {**common, "X-Treg-Token": token_b, "X-Member": email_b}
+    first_a = await clients.get(f"/call/{EP}?aweme_id=idem", headers=as_a)
+    first_b = await clients.get(f"/call/{EP}?aweme_id=idem", headers=as_b)
+    replay_a = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**as_a, "X-Member": "replayed"})
+    replay_b = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**as_b, "X-Member": "replayed"})
+    assert first_a.content == replay_a.content == email_a.encode()
+    assert first_b.content == replay_b.content == email_b.encode()
     assert first_a.content != first_b.content
 
 

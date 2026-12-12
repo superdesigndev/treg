@@ -41,7 +41,7 @@ async def c():
 
 def _call_input() -> CallInput:
     return CallInput(method="GET", raw_rest="x", raw_headers=(), query_items=(), raw_query="",
-                     body=None, caller=None, client_ip="127.0.0.1")
+                     body=None, caller=None)
 
 
 def test_uuid7_hex_is_an_rfc_9562_version_7_uuid():

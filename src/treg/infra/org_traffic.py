@@ -157,11 +157,23 @@ def stop_reporting() -> None:
         _timer = None
 
 
+def of(scope: dict) -> Observation | None:
+    """The observation of the request `scope` belongs to, if it is observed."""
+    try:
+        return scope.get("state", {}).get("org_traffic")
+    except Exception:  # noqa: BLE001 - telemetry must never fail a request
+        return None
+
+
 def identify(scope: dict, org_id: int, *, enter: bool = False,
              api_key_id: int | None = None) -> None:
+    identify_on(of(scope), org_id, enter=enter, api_key_id=api_key_id)
+
+
+def identify_on(observation: Observation | None, org_id: int, *, enter: bool = False,
+                api_key_id: int | None = None) -> None:
     """Called only with trusted Caller IDs. Never derive identity from a header or URL."""
     try:
-        observation = scope.get("state", {}).get("org_traffic")
         if observation is not None:
             observation.org_id = org_id
             observation.api_key_id = api_key_id
@@ -172,12 +184,15 @@ def identify(scope: dict, org_id: int, *, enter: bool = False,
         pass
 
 
-def describe(scope: dict, *, tool_name: str | None, endpoint_id: str | None,
-             replay_of: str | None, provider: str | None = None,
-             credential_tier: str | None = None, refused_by: str | None = None) -> None:
+def describe(scope: dict, **resolved) -> None:
+    describe_on(of(scope), **resolved)
+
+
+def describe_on(observation: Observation | None, *, tool_name: str | None, endpoint_id: str | None,
+                replay_of: str | None, provider: str | None = None,
+                credential_tier: str | None = None, refused_by: str | None = None) -> None:
     """Copy already-resolved application metadata without inspecting request bytes or ORM objects."""
     try:
-        observation = scope.get("state", {}).get("org_traffic")
         if observation is not None:
             observation.tool_name = tool_name
             observation.endpoint_id = endpoint_id

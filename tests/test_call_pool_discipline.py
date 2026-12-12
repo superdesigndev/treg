@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from treg import api as A
 from treg.application import catalog_stats
 from treg.application.call import service as call_service
-from treg.routers import call as call_routes
+from treg.application.call import run as call_run
 from treg import audit
 from treg.domain import money as ledger
 from treg.domain.identity import api_keys
@@ -163,16 +163,16 @@ async def test_another_error_caused_by_a_refused_connection_is_stamped_as_a_serv
     # Only the types the application-wide handlers catch may skip the router's own stamp; any other
     # type reaches Starlette's bare 500, so the router must write its exit first.
     stamped = []
-    original = call_routes._stamp_call_exit
+    original = call_run.capture_exceptional_call
 
-    async def _spy(request, response, status, **kwargs):
-        stamped.append((status, kwargs.get("failure_kind")))
-        return await original(request, response, status, **kwargs)
+    def _spy(*args, status_code, failure_kind, **kwargs):
+        stamped.append((status_code, failure_kind))
+        return original(*args, status_code=status_code, failure_kind=failure_kind, **kwargs)
 
     async def _wrapped(*args, **kwargs):
         raise RuntimeError("wrapped") from TooManyConnectionsError("too many clients")
 
-    monkeypatch.setattr(call_routes, "_stamp_call_exit", _spy)
+    monkeypatch.setattr(call_run, "capture_exceptional_call", _spy)
     monkeypatch.setattr(call_service, "_resolve_call", _wrapped)
     with pytest.raises(RuntimeError, match="wrapped"):
         await clients.get(f"/call/{EP}?aweme_id=7")

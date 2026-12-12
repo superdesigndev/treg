@@ -28,7 +28,7 @@ from . import web_arena_quality
 from .call import allowance as call_allowance
 from .call import route, service
 from .call.resolve import _marketplace_pricing
-from .call.types import CallFailure, CallInput, CallerSnapshot
+from .call.types import CallFailure, CallInput, CallerSnapshot, CallOptions, ClientInfo, Origin
 
 log = logging.getLogger(__name__)
 _owners: dict[str, asyncio.Task] = {}
@@ -324,11 +324,12 @@ async def _run(run_id, task, mode, payload, snapshot, client, client_ip):
                 return
             data = json.dumps(a["body"]).encode() if a["method"] in {"POST", "PUT", "PATCH"} else b""
             headers = ((b"content-type", b"application/json"), (b"content-length", str(len(data)).encode()),
-                       (b"x-treg-client", b"web-arena"), (b"cache-control", b"no-cache"),
-                       (b"x-treg-route-max-cost", f"{a['estimate_micro'] / 1e6:.6f}".encode()))
+                       (b"cache-control", b"no-cache"))
             context = service.create_call_context(CallInput(method=a["method"], raw_rest=a["endpoint_id"],
                 raw_headers=headers, query_items=tuple(a["query"].items()), raw_query=urlencode(a["query"]),
-                body=route._Bytes(data), caller=current, client_ip=client_ip))
+                body=route._Bytes(data), caller=current, origin=Origin(ip=client_ip),
+                client=ClientInfo(name="web-arena"),
+                options=CallOptions(route=((route.MAX_COST_HEADER, f"{a['estimate_micro'] / 1e6:.6f}"),))))
             a["call_ref"] = context.call_ref
             await persist()
             async with asyncio.timeout(RUN_SECONDS):
