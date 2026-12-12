@@ -2023,9 +2023,10 @@ adapters:
     out: {companies: data.companies, count: meta.total}
     miss: "data.companies == []"
   thecompaniesapi.companies.search:
-    accepts: [[industry]]
+    # Industries are lower-case hyphenated tags; keywords go to its topic search.
+    accepts: [[industry], [keywords], [country]]
     in:  {}
-    in_expr: {queryParams.query: "tca_filter('about.industries', industry)", queryParams.size: limit}
+    in_expr: {queryParams.query: "tca_filters('about.industries', slug(industry), 'locations.headquarters.country.code', lower(country_code(list(country))), 'about.totalEmployees', size_bands(employees_min, employees_max, 'thecompaniesapi'), 'ai.search', csv(keywords))", queryParams.size: limit}
     test_identity: {industry: fintech}
     out: {companies: companies, count: meta.total}
     miss: "companies == []"
