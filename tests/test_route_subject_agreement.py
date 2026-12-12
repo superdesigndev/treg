@@ -264,6 +264,21 @@ CASES = [
     ("34i a page on the host the caller's LinkedIn page names, one provider", COMPANY,
      {"domain": "acme.example", "linkedin_url": ACME_LI},
      {"prospeo": _co("Acme", "acme.example", "https://acme.example/jobs", ACME_LI)}, 200, ("name", "Acme")),
+    ("34j the name and domain asked, a page on that domain as the website, one provider", COMPANY,
+     {"name": "Acme", "domain": "acme.example"},
+     {"prospeo": _co("Acme", "acme.example", "https://acme.example/jobs")}, 200, ("name", "Acme")),
+    ("34k the domain and another name asked, a tenant page, one provider", COMPANY,
+     {"name": "Hosting", "domain": "hosting.example"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b")},
+     200, ("name", None)),
+    ("34l a homepage with a tracking parameter: the tenant is skipped for the company", COMPANY,
+     {"website": "https://hosting.example/?utm_source=linkedin"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b"),
+      "companyenrich": _co("Hosting", "hosting.example", "https://hosting.example")}, 200, ("name", "Hosting")),
+    ("34m a tenant's own query parameter names the page asked, one provider", COMPANY,
+     {"website": "https://hosting.example/?org=example-club"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/?org=example-club")},
+     200, ("name", "Example Club")),
     ("33 a full name without the asked last name, one provider", PERSON,
      {"first_name": "Mary", "last_name": "Johnson", "domain": "acme.example"},
      {"apollo": _person("Mary", None, None, "https://www.linkedin.com/in/marysomeone")}, 502, None),
@@ -487,9 +502,9 @@ async def test_after_two_providers_confirm_a_company_the_full_answer_is_returned
     get_settings.cache_clear()
 
 
-async def test_a_tenant_answer_is_not_billed_to_the_caller(clients, platform_on, monkeypatch):
-    """A tenant page is a miss the provider still bills treg for; the caller pays only for the
-    company asked, so the route's "misses are free" quote holds."""
+async def test_a_tenant_answer_is_a_miss_its_provider_still_bills(clients, platform_on, monkeypatch):
+    """A tenant page is a miss whose provider bills it, as for any answer the question rules out:
+    the caller pays both attempts, and the routed row's cost note says so."""
     names = ["prospeo", "companyenrich"]
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(names))
     for p in names:
@@ -508,6 +523,8 @@ async def test_a_tenant_answer_is_not_billed_to_the_caller(clients, platform_on,
         assert r.status_code == 200 and r.json()["output"]["name"] == "Hosting", r.text
         tried = r.json()["_treg"]["tried"]
         assert [t["outcome"] for t in tried] == ["miss", "hit"], r.text
-        assert tried[0]["charged_micro"] == 0, r.text   # prospeo bills 24500 for this answer without the rule
-        assert r.json()["_treg"]["charged_micro"] == tried[1]["charged_micro"], r.text
+        assert tried[0]["charged_micro"] == 24500, r.text
+        assert r.json()["_treg"]["charged_micro"] == tried[0]["charged_micro"] + tried[1]["charged_micro"], r.text
     get_settings.cache_clear()
+    from treg.domain.catalog import store as catalog_store
+    assert "is a miss its provider still bills" in catalog_store.load().by_id["treg.companies.enrich"]["cost"]["note"]

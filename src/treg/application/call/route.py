@@ -469,6 +469,24 @@ _LOCALE_SEGMENT = re.compile(r"[a-z]{2}(?:[-_][a-z]{2})?", re.I)
 _INDEX_SEGMENT = re.compile(r"(?:index|home|default)(?:\.[a-z0-9]+)?", re.I)
 
 
+_TRACKING_PARAM = re.compile(r"utm_[a-z_]+|gclid|gbraid|wbraid|fbclid|msclkid|dclid|yclid|twclid|li_fat_id"
+                             r"|mc_cid|mc_eid|_hsenc|_hsmi|igshid|ttclid", re.I)
+
+
+def _untracked(url) -> str:
+    """`https://notion.so/?utm_source=linkedin` -> `https://notion.so/`: a link without the query
+    parameters that only say where a visitor came from (`utm_*`, `gclid`, `fbclid`, ...). Any other
+    parameter stays, since on a shared host it can name a tenant (`?org=abc`)."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+    text = str(url).strip()
+    parts = urlsplit(text if "://" in text else f"//{text}")
+    if not parts.query:
+        return text
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _TRACKING_PARAM.fullmatch(k)]
+    out = urlunsplit(parts._replace(query=urlencode(kept)))
+    return out if "://" in text else out.removeprefix("//")
+
+
 def _tenant_of(domain, website) -> bool:
     """`website` is a page on the host `domain` names, not that site itself: a tenant of a hosting
     domain (`notion.so/acme-club-1ed8b` answered for `notion.so`), so another company. A locale
@@ -476,7 +494,7 @@ def _tenant_of(domain, website) -> bool:
     `/en-us/index.html`); a domain that names a page, or a website on another host, is not judged
     here."""
     site = _site(domain)
-    if not site or site != _subject("domain", domain) or _site(website) != site:
+    if not site or site != _subject("domain", _untracked(domain)) or _site(website) != site:
         return False
     path = re.split(r"[?#]", _url_subject(website)[len(site):], maxsplit=1)[0]
     segments = [s for s in path.split("/") if s]
@@ -652,9 +670,12 @@ class ChildOutcome:
 def _tenant_answer(contract, adapter, identity: dict | None, core: dict) -> bool:
     """Asked for a site by its host alone (a domain, or a website at its root), an answer whose
     website is a page on that host is about a tenant of it (notion.so answered with a team hosted
-    there), not the company asked; in any mode. Not judged: a caller who asked for the page itself,
-    a child that cannot be sent the site (it looked the company up by another key, so its website
-    is whatever page the provider keeps), or an answer whose LinkedIn page is the one asked."""
+    there), not the company asked; in any mode. Not judged: a caller who asked for the page itself
+    (tracking parameters such as `utm_source` do not make a homepage a page), a child that cannot
+    be sent the site (it looked the company up by another key, so its website is whatever page the
+    provider keeps), or an answer that names the company asked: its LinkedIn page, or the name the
+    caller sent. The provider's charge for a tenant answer stands, as for any answer the question
+    rules out (`question_miss`)."""
     identity = identity or {}
     asked = identity.get("website") or identity.get("domain")
     website = core.get("website")
@@ -664,6 +685,8 @@ def _tenant_answer(contract, adapter, identity: dict | None, core: dict) -> bool
         return False
     linkedin = identity.get("linkedin_url")
     if linkedin and core.get("linkedin_url") and _same("linkedin_url", linkedin, core["linkedin_url"]):
+        return False
+    if identity.get("name") and core.get("name") and _same("name", identity["name"], core["name"]):
         return False
     return _tenant_of(asked, website)
 
@@ -2222,11 +2245,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 break
             continue
         if outcome.kind == "miss":
-            if "tenant_page" in outcome.why and charged and _unbill(pending, child.call_ref):
-                # The provider found a company, but another one than asked: the caller does not
-                # pay for it, so the route's "misses are free" quote holds.
-                spent -= charged
-                charged = 0
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
                                  outcome.detail, ignored=ignored))
             if options.waterfall:

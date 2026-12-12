@@ -2620,6 +2620,10 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
     ({"domain": "hosting.example"}, "https://other.example/about", "hit"),
     ({"name": "Example Club"}, "hosting.example/example-club-1ed8b", "hit"),
     ({"website": "https://hosting.example/"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/?utm_source=linkedin"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/?org=abc"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"name": "Example Club", "domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"name": "Hosting", "domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "miss"),
     ({"website": "https://hosting.example/example-club-1ed8b", "domain": "hosting.example"},
      "hosting.example/example-club-1ed8b", "hit"),
 ])
