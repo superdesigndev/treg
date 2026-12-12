@@ -1421,6 +1421,7 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: queryParams.domain, linkedin_url: queryParams.linkedin_url}
     out: {name: name,
+          keywords: "strings(specialties)",
           domain: "coalesce(domain, host(website))",
           website: "coalesce(website, fmt('https://{}', null_if(domain, '')))", description: description,
           industry: industry, employees: company_size.label, founded: founded_year,
@@ -1449,6 +1450,7 @@ adapters:
     in: {domain: body.domains, name: body.companyNames}
     in_expr: {body.domains: "list(domain)", body.companyNames: "list(name)"}
     out: {name: "data.companies[0].name",
+          keywords: "strings(data.companies[0].keywords)",
           domain: "coalesce(data.companies[0].domain, host(data.companies[0].websiteUrl))",
           website: "coalesce(data.companies[0].websiteUrl, fmt('https://{}', null_if(data.companies[0].domain, '')))",
           description: "data.companies[0].description",
@@ -1465,6 +1467,7 @@ adapters:
     in: {domain: body.data.company_website, name: body.data.company_name,
          linkedin_url: body.data.company_linkedin_url}
     out: {name: company.name,
+          keywords: "strings(company.keywords)",
           domain: "coalesce(company.domain, host(company.website))",
           website: "coalesce(company.website, fmt('https://{}', null_if(company.domain, '')))",
           description: "coalesce(company.description, company.description_ai, company.description_seo)", industry: company.industry,
@@ -1494,6 +1497,7 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: body.domain, linkedin_url: body.linkedin_url}
     out: {name: company.name,
+          keywords: "strings(coalesce(company.categories.keywords, company.categories.specialities))",
           domain: "coalesce(company.domain, host(company.website))",
           website: "coalesce(company.website, fmt('https://{}', null_if(company.domain, '')))",
           description: company.description, industry: company.categories.industry,
@@ -1555,6 +1559,7 @@ adapters:
     in:  {domain: queryParams.domain}
     # clearbit_format=true answers the same fields at the top level instead of under `data`.
     out: {name: "coalesce(data.name, name)", domain: "coalesce(data.domain, domain)",
+          keywords: "strings(data.tags)",
           description: "coalesce(data.description, description)",
           industry: "coalesce(data.category.industry, category.industry)",
           employees: "coalesce(data.metrics.employees, metrics.employees)",
@@ -1569,6 +1574,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: data.name, domain: data.domain, description: data.description,
+          keywords: "strings(data.tags)",
           industry: "coalesce(data.category.industry, data.category.sector)", employees: data.metrics.employees,
           founded: "year(data.foundedYear)", location: "coalesce(join(data.geo.city, data.geo.country), data.location)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin.handle)",
@@ -1612,6 +1618,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: organization.name,
+          keywords: "strings(organization.keywords)",
           domain: "coalesce(organization.primary_domain, host(organization.website_url))",
           website: "coalesce(organization.website_url, fmt('https://{}', null_if(organization.primary_domain, '')))",
           description: organization.short_description, industry: organization.industry,
@@ -1626,6 +1633,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: body.company_domain}
     out: {name: companyName, website: websiteUrl, description: description, industry: industry,
+          keywords: "strings(specialities)",
           employees: employeeCount, founded: founded_year, location: "locations[0].description",
           linkedin_url: linkedin_url,
           revenue: revenue_formatted, company_type: ownership_status,
@@ -1725,6 +1733,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: body.companyDomain.value}
     out: {name: "output.data[0].preferred_name",
+          keywords: "strings(coalesce(output.data[0].alt_keywords, output.data[0].li_specialties))",
           domain: "coalesce(output.data[0].domains[0], host(output.data[0].websites[0]))",
           website: "coalesce(output.data[0].websites[0], fmt('https://{}', null_if(output.data[0].domains[0], '')))",
           description: "output.data[0].li_description",
@@ -1760,6 +1769,7 @@ adapters:
     in_expr: {body.companies: "list(obj('domain', domain))"}
     test_identity: {domain: lusha.com}
     out: {name: "results[0].name",
+          keywords: "strings(coalesce(results[0].keywords, results[0].specialities))",
           domain: "coalesce(results[0].emailDomain, host(results[0].homepageUrl))",
           website: "coalesce(results[0].homepageUrl, fmt('https://{}', null_if(results[0].emailDomain, '')))",
           description: "results[0].description", industry: "results[0].industry",
@@ -3457,6 +3467,7 @@ adapters:
     in: {domain: body.domains}
     in_expr: {body.domains: "list(domain)"}
     out:
+      keywords: "strings(get(values(companies), '[0].specialties'))"
       name: "get(values(companies), '[0].name')"
       domain: "coalesce(get(values(companies), '[0].domain'), host(get(values(companies), '[0].website')))"
       website: "coalesce(get(values(companies), '[0].website'), fmt('https://{}', null_if(get(values(companies), '[0].domain'), '')))"
@@ -4720,6 +4731,7 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: body.domain, linkedin_url: body.linkedin_url}
     out: {name: data.company_data.company_name,
+          keywords: "strings(coalesce(data.company_data.company_specialties, data.company_data.company_tags))",
           domain: "coalesce(data.company_data.company_domain, host(data.company_data.company_web_address.url))",
           website: "coalesce(data.company_data.company_web_address.url, fmt('https://{}', null_if(data.company_data.company_domain, '')))",
           description: data.company_data.company_description,
