@@ -1555,6 +1555,7 @@ adapters:
     accepts: [[domain], [linkedin_url], [linkedin_handle], [name]]
     in:  {domain: queryParams.domain, linkedin_url: queryParams.linkedin, linkedin_handle: queryParams.linkedin, name: queryParams.name}
     out: {name: data.name, domain: data.domain, description: data.description, industry: data.industry,
+          emails: "strings(data.emails)",
           address: data.address,
           technologies: "strings(data.tech)",
           employees: data.people_count, location: "place(coalesce(data.address, data.city), data.country)",
@@ -1568,6 +1569,7 @@ adapters:
     in:  {domain: queryParams.domain}
     # clearbit_format=true answers the same fields at the top level instead of under `data`.
     out: {name: "coalesce(data.name, name)", domain: "coalesce(data.domain, domain)",
+          emails: "strings(data.site.emailAddresses)",
           address: data.geo.streetAddress,
           technologies: "strings(data.tech)",
           keywords: "strings(data.tags)",
@@ -1585,6 +1587,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: data.name, domain: data.domain, description: data.description,
+          emails: "strings(data.site.emailAddresses)",
           address: data.geo.streetAddress,
           technologies: "strings(data.tech)",
           keywords: "strings(data.tags)",
@@ -1673,6 +1676,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
+          emails: "list(brand.email)",
           address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
@@ -1686,6 +1690,7 @@ adapters:
     accepts: [[name]]
     in:  {name: queryParams.name}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
+          emails: "list(brand.email)",
           address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
@@ -1699,6 +1704,7 @@ adapters:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
+          emails: "list(brand.email)",
           address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
@@ -1756,6 +1762,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: body.companyDomain.value}
     out: {name: "output.data[0].preferred_name",
+          emails: "strings(output.data[0].emails)",
           headcount_growth: "get(output.data[0].historical_headcount.growth, '12m.percent')",
           technologies: "strings(output.data[0].technologies_used, 'name')",
           keywords: "strings(coalesce(output.data[0].alt_keywords, output.data[0].li_specialties))",
@@ -1794,6 +1801,7 @@ adapters:
     in_expr: {body.companies: "list(obj('domain', domain))"}
     test_identity: {domain: lusha.com}
     out: {name: "results[0].name",
+          emails: "strings(results[0].emails, 'email')",
           keywords: "strings(coalesce(results[0].keywords, results[0].specialities))",
           domain: "coalesce(results[0].emailDomain, host(results[0].homepageUrl))",
           website: "coalesce(results[0].homepageUrl, fmt('https://{}', null_if(results[0].emailDomain, '')))",
