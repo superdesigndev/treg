@@ -2488,7 +2488,7 @@ def test_industry_v1_names_a_current_linkedin_industry_in_the_legacy_vocabulary(
     (None, 10, "linkedin", ["1-10"]),
     (20000, None, "linkedin", ["10001+"]),
     (10, 50, "quickenrich", ["5 - 19", "20 - 99"]),
-    (50, 200, "thecompaniesapi", ["10-50", "50-200", "200-500"]),
+    (51, 500, "thecompaniesapi", ["50-200", "200-500"]),
     (None, None, "linkedin", None),
     (10, 50, "nobody", None)])
 def test_size_bands_are_every_band_that_overlaps_the_range(low, high, scheme, bands):

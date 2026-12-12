@@ -699,8 +699,10 @@ _SIZE_BANDS: dict[str, list[tuple[Any, int, int | None]]] = {
     "quickenrich": [("< 5", 1, 4), ("5 - 19", 5, 19), ("20 - 99", 20, 99), ("100 - 249", 100, 249),
                     ("250 - 499", 250, 499), ("500 - 999", 500, 999), ("1000 - 4999", 1000, 4999),
                     ("5000 - 9999", 5000, 9999), (">10000", 10000, None)],
-    "thecompaniesapi": [("1-10", 1, 10), ("10-50", 10, 50), ("50-200", 50, 200), ("200-500", 200, 500),
-                        ("500-1k", 500, 1000), ("1k-5k", 1000, 5000), ("5k-10k", 5000, 10000), ("over-10k", 10000, None)],
+    # Its labels share their edges ("200-500", "500-1k"); each band is read from one past the lower edge,
+    # so a range ending at 500 does not take "500-1k".
+    "thecompaniesapi": [("1-10", 1, 10), ("10-50", 11, 50), ("50-200", 51, 200), ("200-500", 201, 500),
+                        ("500-1k", 501, 1000), ("1k-5k", 1001, 5000), ("5k-10k", 5001, 10000), ("over-10k", 10001, None)],
 }
 _SIZE_BANDS["lusha"] = [({"min": lo, "max": hi} if hi else {"min": lo}, lo, hi) for _, lo, hi in _SIZE_BANDS["linkedin"]]
 
