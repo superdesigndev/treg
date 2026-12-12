@@ -522,6 +522,61 @@ async def test_a_fold_that_leaves_the_counter_unbacked_after_a_settlement_stops_
     assert await runtime.take(org_id, 200_000) is None
 
 
+async def test_the_counter_is_stopped_before_the_fold_gives_its_lease_back(
+        org_id, store, monkeypatch):
+    """As above, with the store slow to take the fold's lease back: A is answered first, and a
+    call admitted after that answer already finds the counter stopped."""
+    await _postgres_only()
+    caller = await _caller(org_id)
+    mk = _call(org_id, estimate=1_000_000)
+    await call_reserve._platform_reserve(mk, caller, CallMeta(tags={"user": "u"}), "b")
+    released, slow = asyncio.Event(), []
+    give_back = runtime._release_lease_soon
+
+    def slow_release(store_, key, token):
+        if not slow:
+            return give_back(store_, key, token)
+
+        async def later():
+            await released.wait()
+            await store_.release_lease(key, token)
+        task = asyncio.ensure_future(later())
+        runtime._lease_releases.add(task)
+        task.add_done_callback(runtime._lease_releases.discard)
+        return task
+
+    monkeypatch.setattr(runtime, "_release_lease_soon", slow_release)
+    checked, release = asyncio.Event(), asyncio.Event()
+    overran = runtime.overran
+
+    async def pauses_before_commit(*args):
+        stopped = await overran(*args)
+        checked.set()
+        await release.wait()
+        return stopped
+
+    monkeypatch.setattr(runtime, "overran", pauses_before_commit)
+    settling = []
+
+    async def stage():
+        settling.append(asyncio.create_task(
+            call_settle._platform_settle(mk, 200, observed_override=3_000_000)))
+        await checked.wait()
+
+    async def commit():
+        release.set()
+        await settling[0]
+        slow.append(True)
+
+    try:
+        assert await _overrun_beside(org_id, monkeypatch, stage, commit) == 2_000_000
+        assert not released.is_set() and runtime._lease_releases, "the lease is still held"
+        assert await runtime.take(org_id, 200_000) is None
+    finally:
+        released.set()
+        await _background_done()
+
+
 async def test_a_fold_that_leaves_the_counter_unbacked_after_a_refund_stops_it(
         org_id, store, monkeypatch):
     """A refund revokes 4M and has not committed when A's overrun is written. A's fold takes

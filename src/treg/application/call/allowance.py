@@ -497,6 +497,7 @@ async def _fold_backlog(org_id: int, budget: list[int], call_id: str | None = No
     passes while the session closes or the lease is given back. `deadline` (the event loop's
     clock) bounds it until it holds a database connection."""
     store, key, token = kv.store(), money_key(org_id), uuid.uuid4().hex
+    tried: asyncio.Future | None = None
     try:
         # Until it holds a connection the batch is optional, and bound by the call's deadline:
         # past it, it does not take a connection a call waiting now could have. Once it holds
@@ -546,6 +547,9 @@ async def _fold_backlog(org_id: int, budget: list[int], call_id: str | None = No
                                if call_id is not None else None)
                     stops = await left_unbacked(db, org_id, folded)
                     await db.commit()
+                    # Before the call can read its answer: a call admitted after that answer
+                    # must find the counter stopped, not wait on the lease's release below.
+                    tried = (freeze(org_id) or asyncio.sleep(0)) if stops else None
                     if settled is not None and found is not None:
                         found.append(settled)
             finally:
@@ -557,8 +561,8 @@ async def _fold_backlog(org_id: int, budget: list[int], call_id: str | None = No
                 current = asyncio.current_task()
                 if current is None or not current.cancelling():
                     await asyncio.shield(release)
-            if stops:
-                await asyncio.shield(freeze(org_id) or asyncio.sleep(0))
+            if tried is not None:
+                await asyncio.shield(tried)
             return _Fold.SHORT if folded.claimed < _BACKLOG_FOLD else _Fold.MORE
     except (money_admission.AdmissionTimeout, TimeoutError):
         return _Fold.GAVE_UP
