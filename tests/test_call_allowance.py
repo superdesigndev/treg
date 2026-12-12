@@ -275,7 +275,7 @@ async def org_id(monkeypatch):
 @pytest.fixture
 def uncovered(monkeypatch):
     """Every overrun counts as one the balance may not cover, for a test of what follows."""
-    async def no(db, org_id):
+    async def no(db, org_id, **_):
         return False
 
     monkeypatch.setattr(runtime, "_balance_covers", no)
@@ -504,6 +504,34 @@ async def test_settlements_leave_the_queue_its_credit_in_any_order(
     assert settled == ({"a": 1_500_000} if queued else {}) | dict(zip(("b", "c"), told,
                                                                       strict=True))
     assert sum(settled.values()) == 5_000_000
+
+
+async def test_an_overrun_written_beside_a_settlement_in_flight_waits_for_its_fold(
+        org_id, store):
+    """B settles past its hold and has not committed when A's overrun is written: A's writer
+    cannot see what B took, so it stops the counter, and A is answered with what its fold took."""
+    async with session_maker() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("row locks: PostgreSQL only")
+    caller = await _caller(org_id)
+    await call_reserve._platform_reserve(
+        _call(org_id, estimate=2_000_000), caller, CallMeta(tags={"user": "u"}), "b")
+    epoch = await runtime.take(org_id, 500_000)
+    async with session_maker() as db:
+        assert await ledger.close_holds_in_transaction(
+            db, [ledger.HoldClose("b", True, 4_000_000)]) == [4_000_000]
+        answered = asyncio.create_task(_finish(org_id, "a", epoch, 500_000, billable=True,
+                                               actual_micro=1_500_000))
+        await asyncio.sleep(0.3)
+        await db.commit()
+    answered = await answered
+    await _background_done()
+    await _fold(org_id)
+    async with session_maker() as db:
+        settled = {e.call_id: -e.amount_micro for e in await ledger.entries_of(db, org_id)
+                   if e.kind == "settle"}
+    assert settled == {"a": answered, "b": 4_000_000}
+    assert answered == 1_000_000
 
 
 async def test_a_refund_leaves_a_queued_charge_the_credit_it_was_answered_with(org_id, store):

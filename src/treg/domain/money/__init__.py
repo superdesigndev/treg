@@ -54,7 +54,7 @@ from sqlmodel import select
 
 from ...config import get_settings
 from ...ids import new_id
-from ...infra import empty_balance
+from ...infra import empty_balance, team_guard
 from ...infra.money_trace import mark_money, money_stage
 from ...models import (
     AsyncTaskRecord,
@@ -641,6 +641,10 @@ async def _settle_claimed(
     # ONE instant for this settlement — shared by the ledger entry and the tag rows below.
     settled_at = _now()
     settled = reserved if actual_micro is None else max(0, with_margin(int(actual_micro)))
+    if settled > reserved:
+        # A charge writer judging an overrun cannot see this draw until it commits
+        # (`allowance.balance_covers_queue`).
+        await team_guard.exclusive(db, hold.org_id, guard=team_guard.OVERRUN_GUARD)
     draw, blocks = await _draw_beside_queue(db, hold.org_id, settled, blocks)
     consumed, shortfall = await _consume_blocks(
         db, hold.org_id, draw, call_id, hold.endpoint_id, blocks=blocks,
