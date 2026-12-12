@@ -639,7 +639,11 @@ past the bound do not make every new team scan them.
   what it cannot see is met when the overrun is folded: a fold that applied one reads the cover
   again in its own transaction, which holds the team's credit blocks, so a settlement or a
   refund that drew on them has committed or waits; when the balance falls short the counter is
-  frozen before the folding call answers (`left_unbacked`). Freezing for every overrun instead shut a busy
+  frozen before the folding call answers (`left_unbacked`). A fold in another process freezes
+  in that process until the store takes it, so an overrunning call answered from an entry it
+  did not apply itself (its own fold applied nothing of it, or it read the entry while another
+  process held the lease) reads the cover again and freezes before answering
+  (`_stop_if_unbacked`). Freezing for every overrun instead shut a busy
   team out of its own money: every frozen call goes to the one-at-a-time exact path, the frozen
   refill waits in the same queue, and a tool that often costs more than its estimate freezes
   the counter again before that refill can thaw it, until admission times out and the team's

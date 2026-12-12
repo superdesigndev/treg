@@ -395,10 +395,10 @@ async def test_an_overrun_is_answered_with_what_its_fold_took_when_another_draw_
     epoch = await runtime.take(org_id, 500_000)
     fold = runtime._settled
 
-    async def b_settles_first(org, call_id, amount):
+    async def b_settles_first(org, call_id, amount, **kwargs):
         assert await call_settle._platform_settle(mk, 200, observed_override=4_000_000) == (
             4_000_000, 4_000_000)
-        return await fold(org, call_id, amount)
+        return await fold(org, call_id, amount, **kwargs)
 
     monkeypatch.setattr(runtime, "_settled", b_settles_first)
     answered = await _finish(org_id, "a", epoch, 500_000, billable=True, actual_micro=1_500_000)
@@ -480,9 +480,9 @@ async def _overrun_beside(org_id, monkeypatch, stage_debit, commit_debit) -> int
     await stage_debit()
     fold = runtime._settled
 
-    async def debit_commits_first(org, call_id, amount):
+    async def debit_commits_first(org, call_id, amount, **kwargs):
         await commit_debit()
-        return await fold(org, call_id, amount)
+        return await fold(org, call_id, amount, **kwargs)
 
     monkeypatch.setattr(runtime, "_settled", debit_commits_first)
     return await _finish(org_id, "a", epoch, 500_000, billable=True, actual_micro=2_000_000)
@@ -577,6 +577,32 @@ async def test_the_counter_is_stopped_before_the_fold_gives_its_lease_back(
         await _background_done()
 
 
+@pytest.mark.parametrize("read", ["empty fold", "direct read"])
+async def test_an_overrun_another_process_folded_stops_the_counter_before_it_is_answered(
+        org_id, store, monkeypatch, read):
+    """A refund and A's overrun leave the team short, and another process folds A: its freeze
+    lives in that process until the store takes it. A, answered here from the entry that fold
+    wrote (found by a fold of its own that applies nothing, or read while the other process
+    holds the lease), stops the counter before the next call can be admitted."""
+    await _postgres_only()
+    epoch = await runtime.take(org_id, 500_000)
+    async with session_maker() as db:
+        block, = await ledger.blocks_of(db, org_id)
+        await ledger.revoke_in_transaction(db, org_id, [ledger.RevokeTarget(block.id, 4_000_000)])
+        await db.commit()
+    async with session_maker() as db:
+        await allowance.record_charges(db, [allowance.Charge(
+            "a", org_id, "e.metered", actual_micro=2_000_000, reserved_micro=500_000,
+            epoch=epoch)])
+        await db.commit()
+    assert (await _fold(org_id)).overran, "folded elsewhere, with no freeze sent from here"
+    assert store.counters[org_id].get("frozen", 0) == 0
+    if read == "direct read":
+        store.lease_answer = "busy"
+    assert await runtime._settled(org_id, "a", 2_000_000, overrun=True) == 1_000_000
+    assert await runtime.take(org_id, 200_000) is None
+
+
 async def test_a_fold_that_leaves_the_counter_unbacked_after_a_refund_stops_it(
         org_id, store, monkeypatch):
     """A refund revokes 4M and has not committed when A's overrun is written. A's fold takes
@@ -606,9 +632,9 @@ async def test_a_call_written_with_an_overrun_is_answered_from_the_fold(
     folded = []
     fold = runtime._settled
 
-    async def records(org, call_id, amount):
+    async def records(org, call_id, amount, **kwargs):
         folded.append(call_id)
-        return await fold(org, call_id, amount)
+        return await fold(org, call_id, amount, **kwargs)
 
     monkeypatch.setattr(runtime, "_settled", records)
     epoch = await runtime.take(org_id, 1_000)
@@ -2532,7 +2558,7 @@ async def test_a_refill_that_committed_before_an_overrun_cannot_lift_its_freeze(
     assert await runtime.take(org_id, 100) is None, "published, but still frozen"
     assert told == [1_500] and published == [400], "the refill did publish"
     counter = store.counters[org_id]
-    assert (counter["frozen"], counter["thawed"]) == (1, 0), "and thawed nothing it had not read"
+    assert counter["frozen"] >= 1 and counter["thawed"] == 0, "and thawed nothing it had not read"
     assert await runtime.take(org_id, 100) is None, "the next refill sees the team overdrawn"
     balance, hold = await _state(org_id)
     assert balance < 0 and hold == 0 and store.counters[org_id]["avail"] == 0

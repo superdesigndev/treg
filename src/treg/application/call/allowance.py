@@ -481,7 +481,8 @@ class _Fold(enum.Enum):
 
 
 async def _fold_backlog(org_id: int, budget: list[int], call_id: str | None = None,
-                        found: list[int] | None = None, deadline: float | None = None) -> _Fold:
+                        found: list[int] | None = None, deadline: float | None = None,
+                        overrun: bool = False) -> _Fold:
     """Fold one batch of a team's queued charges now, in its own transaction. For a call that
     must know what the ledger took for it (`_settled`), which reads its entry after each batch
     and comes back while the queue is long; everything else is left to the background loop.
@@ -546,6 +547,10 @@ async def _fold_backlog(org_id: int, budget: list[int], call_id: str | None = No
                     settled = (await allowance.settled_micro(db, org_id, call_id)
                                if call_id is not None else None)
                     stops = await left_unbacked(db, org_id, folded)
+                    if overrun and settled is not None and not stops and not folded.overran:
+                        # The call's overrun was applied by another process's fold, whose
+                        # freeze may not have reached the store yet.
+                        stops = not await _covers_with_chunk(db, org_id)
                     await db.commit()
                     # Before the call can read its answer: a call admitted after that answer
                     # must find the counter stopped, not wait on the lease's release below.
@@ -581,13 +586,15 @@ _team_folds: dict[int, set[asyncio.Task]] = {}
 
 
 async def _fold_beside(org_id: int, budget: list[int], call_id: str, found: list[int],
-                       started: list[asyncio.Task], deadline: float) -> _Fold:
+                       started: list[asyncio.Task], deadline: float,
+                       overrun: bool = False) -> _Fold:
     """`_fold_backlog` in a task of its own, which the call waits for only until its deadline.
     The batch, and what follows its commit (closing the session, giving back the team's
     admission and lease, its lock in this process), then finishes in order without the call,
     if by `deadline` it holds a connection; one still waiting for one then gives up. The task
     is appended to `started`, so the call can still take its answer later."""
-    task = asyncio.ensure_future(_fold_backlog(org_id, budget, call_id, found, deadline))
+    task = asyncio.ensure_future(
+        _fold_backlog(org_id, budget, call_id, found, deadline, overrun))
     _background_folds.add(task)
     task.add_done_callback(_background_folds.discard)
     team = _team_folds.setdefault(org_id, set())
@@ -1296,8 +1303,25 @@ async def left_unbacked(db, org_id: int, folded: allowance.Folded) -> bool:
     blocks, so a settlement or a refund that drew on them has committed or waits for this one:
     what the writer's read could not see, this one does. The cap is not asked: a capped team's
     overrun froze when it was written."""
-    return folded.overran and not await allowance.balance_covers_queue(
+    return folded.overran and not await _covers_with_chunk(db, org_id)
+
+
+async def _covers_with_chunk(db, org_id: int) -> bool:
+    return await allowance.balance_covers_queue(
         db, org_id, cushion_micro=get_settings().money_allowance_chunk_micro)
+
+
+async def _stop_if_unbacked(org_id: int) -> None:
+    """For an overrunning call answered from an entry another process's fold wrote: that fold
+    froze the counter only in its own process until the store takes it, so read the cover
+    again here and stop the counter before the call's answer lets the next one in."""
+    try:
+        async with session_maker() as db:
+            covers = await _covers_with_chunk(db, org_id)
+        if not covers:
+            await asyncio.shield(freeze(org_id) or asyncio.sleep(0))
+    except Exception:
+        log.error("reading the cover of org %s after an overrun failed", org_id, exc_info=True)
 
 
 def _overran(charge: allowance.Charge) -> bool:
@@ -1470,13 +1494,24 @@ async def finish(org_id: int, call_id: str, epoch: int, reserved_micro: int, *,
         # own included), which the hold does not stand behind. Apply the queue now and
         # answer with what the ledger took from the team for this call, less than the charge
         # when the credit ran out.
-        return await _settled(org_id, call_id, amount)
+        return await _settled(org_id, call_id, amount, overrun=amount > reserved_micro)
     except Exception:
         log.error("finishing allowance take %s failed", call_id, exc_info=True)
         return amount
 
 
-async def _settled(org_id: int, call_id: str, amount: int) -> int:
+async def _settled(org_id: int, call_id: str, amount: int, overrun: bool = False) -> int:
+    """`_settled_entry`, and for an `overrun` call whose answer no fold of this call read in
+    its own transaction, `_stop_if_unbacked` before the answer is given."""
+    found: list[int] = []
+    settled = await _settled_entry(org_id, call_id, amount, found, overrun)
+    if overrun and not found:
+        await _stop_if_unbacked(org_id)
+    return settled
+
+
+async def _settled_entry(org_id: int, call_id: str, amount: int, found: list[int],
+                         overrun: bool) -> int:
     """What the call's settle entry took, folding the team's queue to get it written.
 
     One fold of the team at a time in this process: a call that finds one open waits for it,
@@ -1487,7 +1522,7 @@ async def _settled(org_id: int, call_id: str, amount: int) -> int:
     call meanwhile, still leaves the call that look. `amount`, the charge, when the entry is not
     there by then or cannot be read: the charge is written, and "nothing" would be the one
     answer known to be wrong."""
-    budget, found, started = [_BACKLOG_BATCHES], [], []
+    budget, started = [_BACKLOG_BATCHES], []
     loop = asyncio.get_running_loop()
     end = loop.time() + _SETTLED_WAIT_S
     folding_until = end - min(_LAST_READ_S, _SETTLED_WAIT_S / 5)
@@ -1495,7 +1530,7 @@ async def _settled(org_id: int, call_id: str, amount: int) -> int:
         async with asyncio.timeout_at(folding_until):
             while True:
                 outcome = await _fold_beside(org_id, budget, call_id, found, started,
-                                             folding_until)
+                                             folding_until, overrun)
                 if found:
                     return found[0]
                 if outcome is _Fold.MORE:
