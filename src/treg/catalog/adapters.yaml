@@ -1484,8 +1484,8 @@ adapters:
           country: "coalesce(country_alpha2(company.location.country_code), country_alpha2(company.location.country))"}
     miss: "company == null"
   wiza.companies.enrich:
-    accepts: [[domain], [name]]
-    in: {domain: body.company_domain, name: body.company_name}
+    accepts: [[domain], [name], [linkedin_handle]]
+    in: {domain: body.company_domain, name: body.company_name, linkedin_handle: body.company_linkedin_slug}
     out: {name: data.company_name,
           address: data.company_street,
           domain: "coalesce(data.company_domain, host(data.domain))",
