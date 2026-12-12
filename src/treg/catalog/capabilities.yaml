@@ -109,6 +109,7 @@ platforms:
   ugc: {label: "UGC clips", category: "Advertising", summary: "Search and license UGC video clips for ads and organic posts."}
 
   # Cross-platform advertiser intelligence (live ads and advertiser scale, not one ad network)
+  zernio: {label: "Zernio", category: "Advertising", summary: "Run and report on ads across Meta, Google, TikTok, LinkedIn and more, send conversions, answer DMs, comments and WhatsApp, and post to 16 social platforms, from the accounts you connect to one Zernio workspace."}
   ads: {label: "Cross-platform ads & advertiser intelligence", category: "Advertising", summary: "Live ads and advertiser scale across the open web, not tied to one ad network."}
 
   # --- Community -------------------------------------------------------------------------------
