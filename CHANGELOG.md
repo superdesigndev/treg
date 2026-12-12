@@ -88,6 +88,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The relay forwards `X-Treg-Route-Max-Cost` to the upstream, so a tool whose upstream is another
+  treg keeps the caller's per-call ceiling. Every other `x-treg-*` header is still dropped.
+
 - The agent plugins (Claude Code, Codex, Cursor, DeepSeek Harness, MiniMax) now always carry the
   hub section. A plugin is a static file installed against any registry, including a self-hosted
   one that may have the hub switched on, so it ships the knowledge and lets the agent find out at

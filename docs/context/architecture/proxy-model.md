@@ -103,7 +103,8 @@ Inside `relay()`:
    (the body arrives empty). A caller who streamed chunked stays chunked. A request body is carried
    only when the caller sent one, so a GET gets no chunked frame.
 2. **treg's control and edge headers** are dropped: every `x-treg-*` header by prefix (so a future
-   control header is covered without being listed), `_CONTROL` (ngrok, `x-forwarded-*`,
+   control header is covered without being listed) except `x-treg-route-max-cost`, which is
+   forwarded so a treg upstream (a hub tool on another treg) keeps the caller's per-call ceiling, `_CONTROL` (ngrok, `x-forwarded-*`,
    `x-real-ip`, `forwarded`, `via`, Cloudflare's `cf-*` family, `true-client-ip`, `cdn-loop`) and
    whatever `TREG_CLIENT_IP_HEADER` names. The MCP layer re-sends the caller's address in that
    header on in-process calls; a Cloudflare-fronted provider answers any request still carrying it
