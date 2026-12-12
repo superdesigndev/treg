@@ -1625,6 +1625,143 @@ def people_data_errors(row: dict) -> list[str]:
     return [f"{row.get('id')}: {trigger}; set people_data: true or false on the row or its capability"]
 
 
+def _field_key(name: object) -> str:
+    return str(name).lower().replace("-", "").replace("_", "")
+
+
+_PROFILE_URL = re.compile(r"linkedin\.com/in/[^/?#\s\"']+", re.IGNORECASE)
+_CONTACT_KEY_WORDS = ("email", "phone", "mobile", "linkedin")
+PERSON_LIST_KEYS = frozenset({"people", "persons", "contacts", "employees", "leads", "prospects", "candidates",
+                              "founders", "executives", "decisionmakers"})
+
+# Rows whose example answer shows a person but that are not labelled people_data, each reviewed.
+ANSWER_PEOPLE_EXCEPTIONS = {
+    "hunter.account.usage": "the caller's own account holder, not a third party",
+    "scrapecreators.x.v1-google-search": "a web search: a result may link a LinkedIn profile, the tool looks up no person",
+    "descovo.companies.search": "company records that name their founders; companies.search is labelled false",
+    "descovo.companies.search.natural_language": "company records that name their founders; "
+                                                 "companies.search is labelled false",
+    "descovo.companies.match": "a company record that names its founders; companies.enrich is labelled false",
+}
+
+
+def _names_person(obj: dict) -> bool:
+    keys = {_field_key(k) for k in obj}
+    return "fullname" in keys or "personname" in keys or {"firstname", "lastname"} <= keys
+
+
+def answer_person_sign(doc: object) -> str | None:
+    """What in an answer shows that it returns a real person, or None: a LinkedIn profile URL, an
+    object with a person's name beside a contact field, or a list of named people under a people key."""
+    stack = [doc]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, str):
+            if _PROFILE_URL.search(node):
+                return "a LinkedIn profile URL"
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, dict):
+            if _names_person(node) and any(w in _field_key(k) for k in node for w in _CONTACT_KEY_WORDS):
+                return "a person's name beside a contact field"
+            for k, v in node.items():
+                if (_field_key(k) in PERSON_LIST_KEYS and isinstance(v, list)
+                        and any(isinstance(i, dict) and _names_person(i) for i in v)):
+                    return f"a list of named people under {k!r}"
+            stack.extend(node.values())
+    return None
+
+
+def _example_answers(row: dict) -> list[object]:
+    out = []
+    for name in dict.fromkeys(n for n in (row.get("example_file"), row.get("terminal_example_file")) if n):
+        try:
+            out.append(json.loads((CATALOG / store.EXAMPLES_DIRNAME / name).read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def _answer_sign(row: dict) -> str | None:
+    return next((sign for doc in _example_answers(row) if (sign := answer_person_sign(doc))), None)
+
+
+def people_answer_errors(row: dict) -> list[str]:
+    """A loaded row not labelled people_data whose example answer returns a person."""
+    if row.get("people_data") or str(row.get("id")) in ANSWER_PEOPLE_EXCEPTIONS:
+        return []
+    if (sign := _answer_sign(row)) is None:
+        return []
+    return [f"{row.get('id')}: its example answer holds {sign}; set people_data: true, or add the row to "
+            "ANSWER_PEOPLE_EXCEPTIONS with a reason"]
+
+
+def stale_answer_exceptions(cat) -> list[str]:
+    return [f"ANSWER_PEOPLE_EXCEPTIONS {eid}: no longer needed (not in the catalog, labelled, or no person "
+            "in its example answer); remove it"
+            for eid in sorted(ANSWER_PEOPLE_EXCEPTIONS)
+            if (row := cat.by_id.get(eid)) is None or row.get("people_data") or _answer_sign(row) is None]
+
+
+_SLUG_NOTE = re.compile(r"(?<![\w-])(?:slug|public[ _-]?identifier|username|user name|handle|vanity|shorthand)"
+                        r"(?![\w-])", re.IGNORECASE)
+_OTHER_NOTE = re.compile(r"compan(?:y|ies)|employer|organi[sz]ation|school|/company/|article|post|pulse|"
+                         r"newsletter|job|group|event", re.IGNORECASE)
+_PERSON_NOTE = re.compile(r"profile|person|people|member|/in/", re.IGNORECASE)
+
+
+def takes_bare_linkedin(spec: dict) -> bool:
+    """Whether a parameter's own words say it takes a person's bare LinkedIn slug, public identifier,
+    username or handle (not a company's, a post's or another object's)."""
+    text = f"{spec.get('note') or ''} {spec.get('description') or ''}"
+    return ("linkedin" in text.lower() and bool(_SLUG_NOTE.search(text))
+            and not (_OTHER_NOTE.search(text) and not _PERSON_NOTE.search(text)))
+
+
+def input_params(inp: object):
+    """(location, key path, spec) of every declared request parameter, nested body members by their
+    path; an array's items add no segment."""
+    if not isinstance(inp, dict):
+        return
+    blocks = (("query", inp.get("queryParams")), ("path", inp.get("pathParams")),
+              ("body", params.body_fields(inp.get("body"))[0]))
+    stack = [(where, spec, (str(name),)) for where, block in blocks if isinstance(block, dict)
+             for name, spec in block.items()]
+    while stack:
+        where, spec, path = stack.pop()
+        if not isinstance(spec, dict):
+            continue
+        yield where, path, spec
+        if isinstance(props := spec.get("properties"), dict):
+            stack.extend((where, child, (*path, str(name))) for name, child in props.items())
+        if isinstance(spec.get("items"), dict):
+            stack.append((where, spec["items"], path))
+
+
+def linkedin_mark_errors(row: dict) -> list[str]:
+    """A parameter that says it takes a bare LinkedIn slug, on a row the opt-out check does not read
+    it on: not a LinkedIn tool, no `linkedin` in its name, not `linkedin: true` (on it or a member)
+    and not filled from a LinkedIn identity by the row's routing adapter."""
+    from treg.application.call import suppression as call_suppression
+
+    if str(row.get("platform") or "").lower() == "linkedin":
+        return []
+    declared = list(input_params(row.get("input")))
+    marked = {_field_key(".".join(path)) for _, path, spec in declared if spec.get("linkedin") is True}
+    fields = None
+    errors = []
+    for _, path, spec in declared:
+        key = _field_key(".".join(path))
+        if not takes_bare_linkedin(spec) or any("linkedin" in _field_key(p) for p in path):
+            continue
+        fields = marked | call_suppression.slug_fields(row) if fields is None else fields
+        if key in fields or any(f.startswith(key + ".") for f in fields):
+            continue
+        errors.append(f"{row.get('id')}: parameter {'.'.join(path)} takes a bare LinkedIn profile slug; "
+                      "mark it linkedin: true")
+    return errors
+
+
 def routed_people_data_errors(cat) -> list[str]:
     from treg.domain.catalog.routing.synthetic import ROUTED_PROVIDER
 
@@ -1969,6 +2106,8 @@ def main(argv: list[str]) -> int:
             uses.append(violations.Use(str(eid), str(service), ep))
             if loaded is not None and str(eid) in loaded.by_id:
                 errors += people_data_errors(loaded.by_id[str(eid)])
+                errors += people_answer_errors(loaded.by_id[str(eid)])
+                errors += linkedin_mark_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
             if not legacy:
@@ -2175,6 +2314,7 @@ def main(argv: list[str]) -> int:
         errors += violations.audit(uses, docs, hits)
         if loaded is not None:
             errors += routed_people_data_errors(loaded)
+            errors += stale_answer_exceptions(loaded)
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)
 

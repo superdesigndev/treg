@@ -244,7 +244,24 @@ removed, contains `email`, `phone`, `mobile`, `linkedin`, `firstname`, `lastname
 fails a proposed `people.*` capability with no
 `proposed_people_data`, and a routed `treg.*` capability with no `capability_people_data` entry
 whenever any child that can serve it takes such an input, is on either platform or resolves
-`people_data_set`. A catalog that does not load fails the validator with these checks skipped.
+`people_data_set`.
+
+Two more checks keep a new people tool from slipping past the opt-out check. A row that does not
+resolve `people_data: true` fails when its example answer shows a person: a LinkedIn profile URL in
+any value, an object with a person's name (`full_name`, `person_name`, or `first_name` and
+`last_name`) beside a key naming an email, a phone, a mobile or LinkedIn, or a list of such named
+objects under a people key (`people`, `contacts`, `employees`, `founders`, ...). Reviewed rows that
+show a person but are not labelled sit in `ANSWER_PEOPLE_EXCEPTIONS`, each with its reason; an entry
+that no longer matches fails too. A parameter whose note says it takes a person's LinkedIn slug,
+public identifier, username or handle fails on a row that is not a LinkedIn tool unless the opt-out
+check reads it as one: `linkedin` in its name, `linkedin: true` on it or a member, or a routing
+adapter that fills it from a LinkedIn identity. A note that names a company, a post or another
+object and no person is not read so. `tests/test_suppression_catalog_coverage.py` then puts one
+made-up listed person in each identity input of every labelled row, and in its example answer, and
+fails when the request check or the answer prefilter misses them
+([suppression](suppression.md)).
+
+A catalog that does not load fails the validator with these checks skipped.
 
 ## A row whose answers quote the credential
 
