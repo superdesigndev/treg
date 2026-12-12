@@ -363,16 +363,20 @@ async def _late_collections(db: AsyncSession, rows: list, until: datetime) -> li
     `rows` still owed (`{call_id}:owed:{n}`, numbered from 1 with no gap): read by exact id, a
     bounded batch at a time, for as long as a charge's batch is full."""
     bases = {cid for kind, _, cid in rows if kind == "settle" and OWED_INFIX not in cid}
+    # An id already read (a collection still queued when the queue was read is in `late_ids`)
+    # is not read again: its settle would count twice.
+    seen = {cid for _, _, cid in rows}
     found: list = []
     first = 1
     while bases:
         ids = [f"{base}{OWED_INFIX}{n}" for base in bases
                for n in range(first, first + _COLLECTIONS_READ)]
+        unread = [cid for cid in ids if cid not in seen]
         batch = (await db.execute(select(
             LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id).where(
-            LedgerEntry.call_id.in_(ids), LedgerEntry.created_at > until))).all()
+            LedgerEntry.call_id.in_(unread), LedgerEntry.created_at > until))).all() if unread else []
         found += batch
-        seen = {cid for _, _, cid in batch}
+        seen |= {cid for _, _, cid in batch}
         last = first + _COLLECTIONS_READ - 1
         bases = {base for base in bases if f"{base}{OWED_INFIX}{last}" in seen}
         first += _COLLECTIONS_READ

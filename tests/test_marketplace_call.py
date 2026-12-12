@@ -2176,6 +2176,30 @@ async def test_what_an_abandoned_call_owed_and_was_collected_after_its_lifetime_
     assert r.json()["detail"]["charged_micro"] == 300
 
 
+async def test_a_late_collection_already_read_by_its_queued_id_is_not_read_again(
+        clients: AsyncClient, platform_on):
+    """A collection still queued when the queue was read is read by that id with the owner's
+    late entries; reading the call's collections after does not count it a second time."""
+    import uuid
+    from datetime import timedelta
+
+    from treg.application.call import idempotency
+    from treg.infra.db import session_maker
+    from treg.models import LedgerEntry, _now
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    until, later = _now(), _now() + timedelta(days=1)
+    async with session_maker() as db:
+        for n, amount in ((1, 150), (2, 50)):
+            db.add(LedgerEntry(id=uuid.uuid4().hex, org_id=org_id, kind="settle",
+                               amount_micro=-amount, call_id=f"read-owner:owed:{n}",
+                               endpoint_id=EP, meta={}, created_at=later))
+        await db.commit()
+        rows = [("settle", -100, "read-owner"), ("settle", -150, "read-owner:owed:1")]
+        late = await idempotency._late_collections(db, rows, until)
+    assert late == [("settle", -50, "read-owner:owed:2")]
+
+
 async def test_a_routed_child_s_charge_folded_after_its_owner_s_lifetime_is_still_found(
         clients: AsyncClient, platform_on, monkeypatch):
     """The fold deletes the queued row and writes the settle when it runs, which a backlog can
