@@ -629,37 +629,18 @@ past the bound do not make every new team scan them.
   no daily cap. A capped team freezes on every overrun, as before: an exact reserve still open
   beside the read counts toward the day, and nothing reads the day again once it commits, so
   only a refill, which reads the day under the team's row lock, may judge it. The chunk is the
-  margin for a debit within a hold that another transaction has not committed.
+  margin for a debit or an overrun another transaction has not committed.
   The writer reads it once more after its commit, so of two writers that commit overruns side
-  by side the later reader sees both. The read never waits on a lock, because one writer serves
-  every team and must not wait for a busy team's rows. A settlement that draws past its hold
-  takes the team's overrun guard (`team_guard.OVERRUN_GUARD`) exclusive after it locks the
-  team's credit blocks (a batch locks every team's blocks before it settles any) and before it
-  reads the queue, and the writer tries it shared, without waiting, before it reads the balance: when it
-  cannot have it, a draw it cannot see may be in flight, and the overrun freezes the counter, as
-  a capped team's does. When it has it, the next such settlement waits for the charge to commit
-  and then draws beside it in the queue. Folds and settlements within their holds take no guard:
-  what they draw is already in the queue or out of the balance. A settlement outside the
-  allowance asks the same in its own transaction, which already holds the guard. A refund's
-  revoke takes the guard too, after its blocks and before it reads the balance and the queue.
-  What a read cannot see is met by the next refill, at most a lifetime of the counter away, which
+  by side the later reader sees both. The read takes no
+  lock, because one writer serves every team and must not wait for a busy team's balance row;
+  what it cannot see is met by the next refill, at most a lifetime of the counter away, which
   adds nothing when the balance is below zero. Freezing for every overrun instead shut a busy
   team out of its own money: every frozen call goes to the one-at-a-time exact path, the frozen
   refill waits in the same queue, and a tool that often costs more than its estimate freezes
   the counter again before that refill can thaw it, until admission times out and the team's
   calls are refused.
 
-  A covered charge has been answered with what it cost before the fold takes its credit, so two
-  things that draw on the blocks leave the queue its claim. Every settlement, at its hold or past
-  it, a hub seller's included, draws only on what the team's blocks hold beyond all its queued
-  charges (`_draw_beside_queue`); the rest is that settlement's `block_shortfall_micro`. No
-  other open hold is set aside for: one that later gives back part of its hold leaves that
-  credit to the team, so a bound for it would charge less in one settlement order than the other.
-  One exception: a hub step (`{run}:s{n}`) that costs more than its own hold also leaves its
-  run's seller price hold (`{run}:price`) what it holds, so the seller is paid the price the
-  caller was admitted for and the step takes the shortfall (`_held_for_sellers`). With an empty
-  queue and no run the draw is what it always was. And
-  a refund's revoke is bounded by the balance less what the queue owes it (§ Refunds revoke
+  A refund's revoke is bounded by the balance less what the queue owes it (§ Refunds revoke
   unspent credit).
 
   When the balance may not cover it, the

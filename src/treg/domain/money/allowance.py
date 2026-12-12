@@ -382,27 +382,18 @@ async def unheld_free(db: AsyncSession, org_id: int) -> int:
 
 
 async def balance_covers_queue(db: AsyncSession, org_id: int, *, cushion_micro: int,
-                               daily_cap_micro: int = 0, settled_here: bool = False) -> bool:
+                               daily_cap_micro: int = 0) -> bool:
     """Whether the balance pays everything the team's queued charges owe it with `cushion_micro`
     to spare, and the team has no daily cap. Asked after an overrun is written: True says calls
     may go on spending the allowance. A capped team's day is checked only by a refill, so every
     overrun of one sends calls back to a refill: an exact reserve still open beside this read
     counts toward the day, and nothing reads the day again once it commits.
 
-    No wait on a lock: the charge writer asks, and it serves every team in turn, so it must not
-    wait for the one whose rows are busy. A debit another transaction has not committed is not
-    seen; the cushion is for a debit within a hold. A settlement that draws past its hold holds
-    the team's overrun guard exclusive from before it reads the queue until it commits, so
-    unless the caller is that settlement (`settled_here`), the guard is taken shared here without
-    waiting: when it cannot be, such a draw may be in flight and the answer is False. Taken, it
-    keeps the next such settlement waiting until the caller commits, and that settlement then
-    reads the queue with this charge in it."""
-    if daily_cap_micro > 0:
-        return False
-    if not settled_here and org_id not in await team_guard.try_share(
-            db, [org_id], guard=team_guard.OVERRUN_GUARD):
-        return False
-    return await unheld_free(db, org_id) >= cushion_micro
+    Plain reads, no lock: the charge writer asks, and it serves every team in turn, so it must
+    not wait for the one whose balance row is busy. A debit or an overrun another transaction
+    has not committed is not seen. The cushion is for those; a larger one is met by the next
+    refill, which asks the same of the balance under the row's lock."""
+    return daily_cap_micro <= 0 and await unheld_free(db, org_id) >= cushion_micro
 
 
 async def spendable(db: AsyncSession, org_id: int, *, counter_micro: int = 0,

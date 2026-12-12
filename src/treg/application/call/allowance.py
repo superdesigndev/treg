@@ -1284,15 +1284,15 @@ def _overran(charge: allowance.Charge) -> bool:
             and allowance.charged_micro(charge) > charge.reserved_micro)
 
 
-async def _balance_covers(db, org_id: int, *, settled_here: bool = False) -> bool:
+async def _balance_covers(db, org_id: int) -> bool:
     """Whether an overrun just written leaves the team enough that calls may go on spending its
-    allowance: a refill chunk beyond all it owes, no daily cap, and no settlement of the team in
-    flight unless it is the caller's own (`allowance.balance_covers_queue`)."""
+    allowance: a refill chunk beyond all it owes, and no daily cap
+    (`allowance.balance_covers_queue`)."""
     cap = (await db.execute(
         select(Org.daily_cap_micro).where(Org.id == org_id))).one_or_none()
     return await allowance.balance_covers_queue(
         db, org_id, cushion_micro=get_settings().money_allowance_chunk_micro,
-        daily_cap_micro=budget_policy._effective_daily_cap(cap), settled_here=settled_here)
+        daily_cap_micro=budget_policy._effective_daily_cap(cap))
 
 
 _charges = _ChargeWriter()
@@ -1315,7 +1315,7 @@ async def overran(db, org_id: int | None, charged_micro: int, reserved_micro: in
             or not kv.configured()):
         return False
     return (await allowance.has_allowance(db, org_id)
-            and not await _balance_covers(db, org_id, settled_here=True))
+            and not await _balance_covers(db, org_id))
 
 
 def freeze(org_id: int) -> asyncio.Future | None:

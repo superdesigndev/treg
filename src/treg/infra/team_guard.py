@@ -32,13 +32,9 @@ from sqlalchemy.types import Integer
 # - HOLD_GUARD, the allowance charge writer's (a team has one allowance hold): exclusive by
 #   whatever may delete that hold, before it locks the hold row or claims a queued charge, so a
 #   writer holding it shared never waits on a row the deleter has locked.
-# - OVERRUN_GUARD, the allowance charge writer's, held shared without waiting while it judges an
-#   overrun: exclusive by a settlement that draws past its own hold, after it locks the team's
-#   credit blocks (a batch locks every team's first) and before it reads the queue.
 TEAM_GUARD = 0x7465616D  # "team"
 AUDIT_GUARD = 0x61756474  # "audt"
 HOLD_GUARD = 0x686F6C64  # "hold"
-OVERRUN_GUARD = 0x6F767272  # "ovrr"
 
 
 def _postgres(db: AsyncSession) -> bool:
