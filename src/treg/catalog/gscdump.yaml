@@ -1,0 +1,146 @@
+# Every endpoint reads only the sites in the token's gscdump Team, so every row is own_account.
+provider: gscdump
+source:
+  docs: https://gscdump.com/gscdump-sdk/api/hosted-http
+  openapi: https://gscdump.com/openapi/analytics.v1.json
+  curated: 2026-12-10
+pricing_url: https://gscdump.com/pricing
+proposed_capabilities:
+  # search-console.url_inspection checks pages one at a time; nothing summarizes a whole site's
+  # indexing coverage and its trend.
+  search-console.indexing.summary: "Summarize a site's indexing coverage and its trend"
+defaults:
+  provenance: {source: docs, source_url: 'https://gscdump.com/pricing', checked: '2026-12-10', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "free during gscdump's beta for up to 10 sites; usage pricing is planned"}
+endpoints:
+  - id: gscdump.search-console.sites
+    added: '2026-12-10'
+    capability: search-console.sites
+    platform: search-console
+    scope: own_account
+    method: POST
+    path: /analytics/v1/fleet/summary
+    name: "List your sites with search totals"
+    summary: "Compare every site the token's Team can read in one call: siteId, clicks, impressions, position, period deltas and sync coverage for each"
+    note: "Use siteId from each entry in data.sites for every other gscdump endpoint. An entry whose _tag is NotSynced or Empty has no rows yet."
+    input:
+      body:
+        period: {type: string, required: false, enum: [last-7d, last-28d, last-30d, last-90d, last-180d, last-365d, mtd, qtd, ytd, last-quarter, custom], note: "default last-28d; custom needs startDate and endDate", example: "last-7d"}
+        comparison: {type: string, required: false, enum: [none, prev-period, yoy], note: "default prev-period", example: "prev-period"}
+        startDate: {type: string, required: false, note: "YYYY-MM-DD, with period custom"}
+        endDate: {type: string, required: false, note: "YYYY-MM-DD, with period custom"}
+        siteIds: {type: array, items: {type: string}, required: false, note: "1 to 50 siteIds; omit for every site"}
+        searchType: {type: string, required: false, enum: [web, image, video, news, discover, googleNews, webMultimodal], note: "default web"}
+    test_request:
+      body: {period: "last-7d", comparison: "none"}
+    docs_url: https://gscdump.com/openapi/analytics.v1.json
+
+  - id: gscdump.search-console.performance
+    added: '2026-12-10'
+    capability: search-console.performance
+    platform: search-console
+    scope: own_account
+    method: POST
+    path: /analytics/v1/sites/{siteId}/rows
+    name: "Query search performance rows"
+    summary: "Get clicks, impressions, CTR and position for one site from gscdump's synced record, grouped by query, page, country, device, date or search appearance"
+    note: "Reads the stored record and spends no Google quota. gscdump keeps the record after Google deletes it, so dates older than 16 months exist when gscdump synced them. Without a date filter, the answer covers the whole synced window."
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "s_… from gscdump.search-console.sites", example: "s_example"}
+      body:
+        dimensions: {type: array, items: {type: string}, required: true, note: "1 or more of page, query, brandedClassification, queryCanonical, country, device, date, searchAppearance, hour", example: ["query"]}
+        metrics: {type: array, items: {type: string}, required: false, note: "any of clicks, impressions, ctr, position"}
+        filter: {type: object, required: false, note: "{_filters: [{dimension, operator, expression}], _groupType: and|or}; a date range is {dimension: date, operator: between, expression: <start YYYY-MM-DD>, expression2: <end YYYY-MM-DD>}"}
+        rowLimit: {type: integer, required: false, min: 1, max: 25000, example: 10}
+        startRow: {type: integer, required: false, min: 0, note: "pagination offset"}
+        orderBy: {type: object, required: false, note: "{column: clicks|impressions|ctr|position|date, dir: asc|desc}"}
+        searchType: {type: string, required: false, enum: [web, image, video, news, discover, googleNews, webMultimodal]}
+        source: {type: string, required: false, enum: [live], note: "live reads Google directly instead of the synced copy"}
+    test_request:
+      pathParams: {siteId: "s_9CATHl1RvwY3VR"}
+      body: {dimensions: ["query"], rowLimit: 1}
+    miss: {when: {path: response.data.rows, op: empty}}
+    docs_url: https://gscdump.com/openapi/analytics.v1.json
+
+  - id: gscdump.search-console.performance.report
+    added: '2026-12-10'
+    capability: search-console.performance
+    platform: search-console
+    scope: own_account
+    method: POST
+    path: /analytics/v1/sites/{siteId}/reports/run
+    name: "Run a search evidence report"
+    summary: "Run a canned evidence report over one site's stored record, such as competing pages, close to the top 3, clicks to win and content decay, and get its findings with coverage"
+    note: "risks covers cannibalization, content decay and clicks without reported queries. opportunities covers striking distance, opportunity score and query migration. growth covers search queries that first appeared in the period. Findings are evidence rows without advice or severity. brand needs brandTerms; pre-publish needs topic."
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "s_… from gscdump.search-console.sites", example: "s_example"}
+      body:
+        reportId: {type: string, required: false, enum: [health, risks, opportunities, movers, growth, triage, brand, pre-publish], example: "movers"}
+        period: {type: string, required: false, enum: [last-7d, last-28d, last-30d, last-90d, last-180d, last-365d, mtd, qtd, ytd, last-quarter, custom]}
+        comparison: {type: string, required: false, enum: [none, prev-period, yoy]}
+        maxFindings: {type: integer, required: false, min: 1, max: 1000, example: 5}
+        brandTerms: {type: string, required: false, note: "comma-separated brand terms, for reportId brand"}
+        topic: {type: string, required: false, note: "for reportId pre-publish"}
+    test_request:
+      pathParams: {siteId: "s_9CATHl1RvwY3VR"}
+      body: {reportId: "movers", maxFindings: 1}
+    docs_url: https://gscdump.com/openapi/analytics.v1.json
+
+  - id: gscdump.search-console.sitemaps
+    added: '2026-12-10'
+    capability: search-console.sitemaps
+    platform: search-console
+    scope: own_account
+    method: GET
+    path: /partner/v1/sites/{siteId}/sitemaps
+    name: "Get sitemap snapshot"
+    summary: "List a site's registered sitemaps with aggregate and per-sitemap history"
+    note: "A sitemap that answered 404 or 410 for 3 UTC days is marked dropped."
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "s_… from gscdump.search-console.sites", example: "s_example"}
+    test_request:
+      pathParams: {siteId: "s_9CATHl1RvwY3VR"}
+    docs_url: https://gscdump.com/openapi/partner.v1.json
+
+  - id: gscdump.search-console.indexing.summary
+    added: '2026-12-10'
+    capability: search-console.indexing.summary
+    platform: search-console
+    scope: own_account
+    method: GET
+    path: /partner/v1/sites/{siteId}/indexing
+    name: "Get site indexing summary"
+    summary: "Get a site's indexing coverage, its daily trend over up to 90 days, and URL inspection totals"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "s_… from gscdump.search-console.sites", example: "s_example"}
+      queryParams:
+        days: {type: integer, required: false, min: 1, max: 90, example: 7}
+        feedpath: {type: string, required: false, note: "limit to one sitemap URL; the answer then has no trend"}
+    test_request:
+      pathParams: {siteId: "s_9CATHl1RvwY3VR"}
+      queryParams: {days: 7}
+    docs_url: https://gscdump.com/openapi/partner.v1.json
+
+  - id: gscdump.search-console.url_inspection
+    added: '2026-12-10'
+    capability: search-console.url_inspection
+    platform: search-console
+    scope: own_account
+    method: POST
+    path: /partner/v1/sites/{siteId}/indexing/inspect
+    name: "Inspect URLs on demand"
+    summary: "Run live Google URL Inspection for up to 10 pages of a site and get each page's index verdict"
+    note: "Needs an editor or admin token; a viewer token gets 403. Uses the site's daily Google URL Inspection quota. URLs outside the site and over-quota URLs come back in skipped; an exhausted quota answers rate_limited."
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "s_… from gscdump.search-console.sites", example: "s_example"}
+      body:
+        urls: {type: array, items: {type: string}, required: true, note: "1 to 10 full page URLs on the site", example: ["https://example.com/"]}
+    test_request:
+      pathParams: {siteId: "s_9CATHl1RvwY3VR"}
+      body: {urls: ["https://gscdump.com/"]}
+    docs_url: https://gscdump.com/openapi/partner.v1.json
