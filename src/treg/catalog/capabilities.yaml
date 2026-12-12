@@ -1592,10 +1592,10 @@ capability_people_data:
   weibo.user.super_topics: true
   weibo.user.video_collections: true
   weibo.user.videos: true
-  x.chat.group.members.add: true
+  x.chat.group.members.add: false
   x.list.followers: true
   x.list.member.add: false
-  x.list.member.remove: true
+  x.list.member.remove: false
   x.list.members: true
   x.post.likers: true
   x.post.reply: false
