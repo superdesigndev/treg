@@ -25,6 +25,7 @@ from ...domain.catalog import store as catalog_store
 from ...infra import kv
 from ...infra.db import is_db_busy, read_session_maker, session_maker
 from ...domain.identity.access import Caller
+from ...domain.money.tag_rollup import OWED_INFIX
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
 from .types import IdempotencyFailed, IdempotentReplay
 
@@ -303,7 +304,7 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
     fold turns it into its settle entry, deleting the row in the same transaction. Until then the
     amount is what the team owes, not what its credit paid, so a queued charge is money in flight.
     The row is read before the ledger, so a fold committing in between leaves the settle to be
-    found. A backlog can push the fold past the owner's lifetime, so the owner's own entries are
+    found. What a folded charge still owes is queued too, and counts as charged, not in flight. A backlog can push the fold past the owner's lifetime, so the owner's own entries are
     also read past it, by exact id.
     """
     def mine(col):
@@ -314,8 +315,9 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
     marked = await kv.store().call_in_flight(call_ref) if kv.configured() else False
     open_hold = (await db.execute(select(Hold.id).where(
         Hold.org_id == org_id, mine(Hold.id)).limit(1))).first() is not None
-    queued = set((await db.execute(select(CallCharge.call_id).where(
-        CallCharge.org_id == org_id, mine(CallCharge.call_id)))).scalars())
+    queued_rows = dict((await db.execute(select(CallCharge.call_id, CallCharge.amount_micro).where(
+        CallCharge.org_id == org_id, mine(CallCharge.call_id)))).all())
+    queued = set(queued_rows)
     rows = list((await db.execute(select(
         LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id).where(
         LedgerEntry.org_id == org_id, LedgerEntry.created_at >= since, LedgerEntry.created_at <= until,
@@ -334,7 +336,10 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
         LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id).where(
         LedgerEntry.call_id.in_(late_ids), LedgerEntry.created_at > until))).all()
     settled = {cid for kind, _, cid in rows if kind == "settle"}
-    if queued - settled:
+    # What a call still owes after its charge was folded (`{call_id}:owed:{n}`) waits for the
+    # team's credit, not for the call: it is part of the charge, not money in flight.
+    owed = {cid for cid in queued - settled if OWED_INFIX in cid}
+    if queued - settled - owed:
         open_hold = True
     # The mark matters only while the ledger cannot speak for the owner. An entry of its own (a
     # reserve: it took a hold; a settle: its allowance charge is folded) or of a hub child (a hub
@@ -344,7 +349,9 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
     if marked is not False and not any(_speaks_for(call_ref, cid) for _, _, cid in rows):
         open_hold = True
     # settle entries are negative (money leaving)
-    return {"in_flight": open_hold, "charged": -sum(amount for kind, amount, _ in rows if kind == "settle")}
+    return {"in_flight": open_hold,
+            "charged": -sum(amount for kind, amount, _ in rows if kind == "settle")
+            + sum(queued_rows[cid] for cid in owed)}
 
 
 def _routed_child_ids(call_ref: str) -> list[str]:

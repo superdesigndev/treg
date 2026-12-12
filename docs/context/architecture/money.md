@@ -2137,7 +2137,9 @@ still pay the provider twice.
   queued `CallCharge` rows under its prefix (its own and its routed children's), read before the ledger: a call on the allowance has no hold of its own,
   and its charge waits in the queue until a fold writes its settle. A queued charge with no settle
   yet is money in flight (409): its amount is what the team owes, and the fold may take less when
-  the credit runs short, so the receipt waits for the settle.
+  the credit runs short, so the receipt waits for the settle. What a folded charge still owes
+  (`{call_id}:owed:{n}`) is not in flight: it waits for the team's credit, not the call, so the
+  claim is answered and its receipt counts it as charged.
   The ledger read is bounded to the owner's lifetime, except by exact id (the `call_id` index):
   the owner's own entries, its queued charges', its async tasks' and those of every id a routed
   child of it could carry (`_routed_child_ids`: `rN` below its plan's widest possible size, `v`,

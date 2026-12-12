@@ -2093,6 +2093,31 @@ async def test_an_abandoned_allowance_call_waits_for_its_fold_and_answers_what_i
     assert r.json()["detail"]["charged_micro"] == 600
 
 
+async def test_an_abandoned_allowance_call_whose_folded_charge_still_owes_is_answered(
+        clients: AsyncClient, platform_on, monkeypatch):
+    """Its charge is folded; what the team's credit could not pay yet stays queued as a debt of
+    its own. That waits for credit, not for the call: the claim is answered, charged the whole."""
+    import uuid
+
+    from treg.application.call import idempotency
+    from treg.infra.db import session_maker
+    from treg.models import CallCharge, LedgerEntry
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    await _seed_answer(clients, "owing-label", status="pending")
+    await _set_claim("owing-label", call_ref="owing-owner")
+    async with session_maker() as db:
+        db.add(LedgerEntry(id=uuid.uuid4().hex, org_id=org_id, kind="settle", amount_micro=-100,
+                           call_id="owing-owner", endpoint_id=EP, meta={"owed_micro": 200}))
+        db.add(CallCharge(call_id="owing-owner:owed:1", org_id=org_id, endpoint_id=EP,
+                          amount_micro=200, overrun_micro=200))
+        await db.commit()
+    monkeypatch.setattr(idempotency, "IDEMPOTENCY_STALE_PENDING_S", 0)
+    r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "owing-label"})
+    assert r.status_code == 410, r.text
+    assert r.json()["detail"]["charged_micro"] == 300
+
+
 @pytest.mark.parametrize("trail", ["queued", "queued_and_folded"])
 async def test_a_routed_child_s_queued_charge_keeps_its_parent_s_stale_claim(
         clients: AsyncClient, platform_on, monkeypatch, trail):
