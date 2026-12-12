@@ -879,6 +879,14 @@ def null_if(value: Any, *sentinels: Any) -> Any:
     return None if key in sentinels else value
 
 
+def drop_if(value: Any, other: Any) -> Any:
+    """`drop_if(dfs_location(country), maps_coordinate(coordinates))` → the country code, or None
+    when the coordinates are a map center that replaces it. Each key stays inside its own
+    one-argument transform, so a `coordinates` value that is not a map center is still reported
+    as ignored."""
+    return None if other not in (None, "", []) else value
+
+
 def choose(condition: Any, when_true: Any, when_false: Any) -> Any:
     """Select a value for a request-dependent adapter rule."""
     return when_true if condition else when_false
@@ -1384,7 +1392,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
 
 TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
-              "dfs_location": dfs_location, "maps_coordinate": maps_coordinate, "maps_ll": maps_ll, "seranking_source": seranking_source, "lower": lower, "upper": upper,
+              "dfs_location": dfs_location, "drop_if": drop_if, "maps_coordinate": maps_coordinate, "maps_ll": maps_ll, "seranking_source": seranking_source, "lower": lower, "upper": upper,
               "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,

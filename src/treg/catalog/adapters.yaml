@@ -2099,7 +2099,7 @@ adapters:
     accepts: [[q]]
     in:  {q: body.keyword}
     # Live Maps takes location_code or location_coordinate: coordinates replace the country.
-    in_expr: {body.location_code: "choose(maps_coordinate(coordinates), null, dfs_location(country))",
+    in_expr: {body.location_code: "drop_if(dfs_location(country), maps_coordinate(coordinates))",
               body.location_coordinate: "maps_coordinate(coordinates)", body.language_code: language}
     body_array: true
     out: {places: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
