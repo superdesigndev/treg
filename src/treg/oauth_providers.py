@@ -3114,6 +3114,23 @@ BRAVESEARCH = OAuthProvider(
     probe_path="/v1/web/search?q=example.com&count=1",
 )
 
+LEGENDSGAMBIT = OAuthProvider(
+    service="legendsgambit", display_name="Legends Gambit", auth_kind="key",
+    token_label="API key", token_placeholder="rc_live_...",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://gambit.cto-legends.com/wallet",
+    setup_action_label="Get your Legends Gambit API key",
+    setup_steps=("Sign in at gambit.cto-legends.com/wallet and add credit (prepaid, no subscription).",
+                 "Create an API key (it starts with rc_live_ and is shown once) and paste it here."),
+    setup_note="Connecting checks the key with the free account endpoint.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Check where a business ranks in Google Maps across a hex or square grid, priced per delivered point, plus keyword volume.",
+    base_url="https://gambit.cto-legends.com",
+    docs_url="https://gambit.cto-legends.com/docs",
+    probe_path="/v1/account",
+)
+
 LOCALFALCON = OAuthProvider(
     service="localfalcon", display_name="Local Falcon", auth_kind="key",
     token_label="API key", token_placeholder="your Local Falcon API key",
@@ -4895,7 +4912,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, LEGENDSGAMBIT,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,

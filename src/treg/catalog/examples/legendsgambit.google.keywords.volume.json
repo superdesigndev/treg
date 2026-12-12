@@ -1,0 +1,88 @@
+{
+  "object": "job",
+  "id": "37269768-7e81-4a02-8fb7-29640b27a8e1",
+  "tool": "keyword_demand",
+  "status": "done",
+  "execution_mode": "sync",
+  "replayed": false,
+  "deduplicated": false,
+  "created_at": "2026-12-11T20:42:53.140989Z",
+  "finished_at": "2026-12-11T20:42:53.149684Z",
+  "result": {
+    "schema": "cto-legends/keyword-demand/v1",
+    "audit_id": "kwd_bfdfd46a53f749bb",
+    "keywords": [
+      {
+        "cpc_usd": 0.53,
+        "keyword": "deli near me",
+        "has_data": true,
+        "monthly_trend": [
+          {
+            "year": 2025,
+            "month": 11,
+            "search_volume": 823000
+          },
+          {
+            "year": 2025,
+            "month": 12,
+            "search_volume": 823000
+          },
+          "… 10 more item(s) truncated"
+        ],
+        "search_intent": "commercial",
+        "search_volume": 1000000,
+        "volume_source": "ad_planner",
+        "yearly_trend_pct": 0.0,
+        "competition_level": "LOW",
+        "opportunity_score": 67.3,
+        "volume_disclosure": null,
+        "keyword_difficulty": 18
+      }
+    ],
+    "provenance": {
+      "computed_at_utc": "2026-12-11T20:40:38.080576Z",
+      "evidence_bundle_sha256": "afa641e652545f8c1e74173464660132c0be7195d67a30048473f7009a033c61",
+      "cache_hit": true
+    },
+    "methodology": "Batched search-demand lookup with 3-tier restricted-keyword cascade (ad_planner -> clickstream_fallback -> policy_restricted_maps_proxy). Opportunity score = 100 x (0.45 demand + 0.35 ease + 0.20 commercial value) x intent weight, where demand = log-scaled monthly volume, ease = 100 - keyword difficulty, and value = CPC capped at $10.",
+    "language_name": "English",
+    "location_name": "United States",
+    "metrics_scope": "United States",
+    "data_disclosure": "Search volume, CPC, competition and difficulty are modeled market estimates for the selected location and language; monthly trend covers up to the last 12 months.",
+    "executive_summary": "1 of 1 keywords returned demand data. Top opportunity: 'deli near me' (1,000,000/mo, difficulty 18, intent commercial, score 67.3).",
+    "top_opportunities": [
+      {
+        "rank": 1,
+        "cpc_usd": 0.53,
+        "keyword": "deli near me",
+        "rationale": "1,000,000 monthly searches, low difficulty (18), $0.53 CPC, commercial intent",
+        "search_intent": "commercial",
+        "search_volume": 1000000,
+        "opportunity_score": 67.3,
+        "keyword_difficulty": 18
+      }
+    ],
+    "keywords_delivered": 1,
+    "keywords_requested": 1
+  },
+  "billing": {
+    "currency": "USD",
+    "charged_micros": 0,
+    "charged_usd": 0.0,
+    "charged_display": "$0.00",
+    "unit_price_micros": null,
+    "units_planned": 1,
+    "units_delivered": 1,
+    "units_failed_refunded": 0,
+    "max_cost_micros": 0,
+    "held_micros": 0,
+    "released_micros": 0,
+    "cache_hit": true,
+    "settled": true,
+    "balance_after_micros": 4711500,
+    "balance_after_usd": 4.7115
+  },
+  "links": {
+    "self": "/v1/jobs/37269768-7e81-4a02-8fb7-29640b27a8e1"
+  }
+}
