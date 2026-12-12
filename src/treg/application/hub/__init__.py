@@ -8,6 +8,7 @@ shape until the runner exists (CLAUDE.md: never document, or serve, what is not 
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -216,38 +217,28 @@ async def publish(
     return Published(tool_id=tool_id, version=version, status=row.status, kind=v.kind)
 
 
-async def run_check(db: AsyncSession, row: HubTool, *, maker_headers: dict[str, str], app: Any) -> dict[str, Any]:
-    """The check run: `check.json`'s sample inputs, run
-    ONCE for real as the maker over the real call road (`POST /call/<id>@<version>` in-process
-    with the maker's own identity headers), charged to the maker's balance at the normal step
-    prices, seller price not charged. Pass ⇒ `live`; fail ⇒ `failed`, with the reason on the row.
-    `app` is the running application (the router passes `request.app`), so this layer never
-    imports the HTTP entry point. Returns the verdict dict, also stored as `check_result`. Does not commit."""
-    import httpx
+# A check run's one call: `/call/<rest>` with `inputs` as its JSON body, as the maker, answered
+# with its status, body and headers.
+CheckCall = Callable[[str, dict[str, Any]], Awaitable[tuple[int, Any, dict[str, str]]]]
 
-    from ...application.hub import runner as hub_runner
 
-    headers = {k: v for k, v in maker_headers.items() if k.lower() in ("x-treg-token", "x-treg-org", "cookie")}
-    headers["X-Treg-Client"] = "hub-check"
-    headers[hub_runner.RUN_MAX_COST_HEADER] = "5.00"
+async def run_check(db: AsyncSession, row: HubTool, *, call: CheckCall) -> dict[str, Any]:
+    """The check run: `check.json`'s sample inputs, run ONCE for real as the maker over the real
+    call road (`call`, each case a `/call/<id>@<version>`), charged to the maker's balance at the
+    normal step prices, seller price not charged. Pass ⇒ `live`; fail ⇒ `failed`, with the reason
+    on the row. Returns the verdict dict, also stored as `check_result`. Does not commit."""
     try:
         from .health import verdict_from
         cases = row.check.get("cases") or [row.check]
         verdict: dict[str, Any] = {}
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://treg.internal",
-                                     headers=headers, timeout=200.0) as client:
-            for i, case in enumerate(cases):
-                r = await client.post(f"/call/{row.tool_id}@{row.version}", json=case.get("inputs", {}))
-                try:
-                    body = r.json()
-                except ValueError:
-                    body = {"text": r.text[:600]}
-                v = verdict_from(row, r.status_code, body, dict(r.headers), check=case)
-                if i == 0:
-                    verdict = v                   # the first case's run is the one the reviewer compares
-                if v["status"] != "passed":
-                    verdict = {**v, **({"case": i + 1} if len(cases) > 1 else {})}
-                    break
+        for i, case in enumerate(cases):
+            status, body, headers = await call(f"{row.tool_id}@{row.version}", case.get("inputs", {}))
+            v = verdict_from(row, status, body, headers, check=case)
+            if i == 0:
+                verdict = v                   # the first case's run is the one the reviewer compares
+            if v["status"] != "passed":
+                verdict = {**v, **({"case": i + 1} if len(cases) > 1 else {})}
+                break
         if verdict.get("status") == "passed" and len(cases) > 1:
             verdict["cases"] = len(cases)
         row.status = "live" if verdict["status"] == "passed" else "failed"
