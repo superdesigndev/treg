@@ -3,7 +3,7 @@ source:
   docs: https://api.leewou.com/docs
   openapi: https://api.leewou.com/v1/openapi.json
   curated: 2026-11-30
-limits: "Per key, per second: search 3 (bursts of 10), profile 5 (20), report 2 (10), contacts 2 (10), live data 3 (15), filter values 10 (30); at most 20 requests a second per key in all. Over a limit: 429 with Retry-After."
+limits: "Per key, per second: search 3 (bursts of 10), profile 5 (20), report 2 (10), contacts 2 (10), live data 3 (15), analysis jobs 1 (10), job status 10 (30), filter values 10 (30); at most 20 requests a second per key in all. Over a limit: 429 with Retry-After."
 pricing_url: https://leewou.com/developers/pricing
 defaults:
   provenance: {source: observed, source_url: 'https://leewou.com/developers/pricing', checked: '2026-12-07', confidence: verified}
@@ -18,12 +18,12 @@ endpoints:
     path: /creators/search
     name: "Find creators by niche, size and audience"
     summary: "Find creators by keywords, followers, engagement, location and language, and by audience country, gender, age, language and interests; up to 50 per page, 10,000 deep"
-    note: "Follower bounds go in steps of 1,000 below 5,000 and of 5,000 above (10,000, 15,000…): other values answer 400 invalid_filter naming the nearest steps. Place names such as \"France\" work as locations. Interest and brand filters are Instagram-only. Audience shares are fractions (0.3 = 30%)."
+    note: "Best practice: words go in content.keywords, in the local language outside English-speaking markets; the default sort (keyword_relevance) puts the creators who post about them most first, so the first pages are the strongest. For bigger creators in the niche, raise creator.followers.min and keep that sort: sort by followers ranks every account that has mentioned the words, so large general pages lead. creator.bio is the precise filter for who someone is (dentist, runner); to reach people in a country use audience.locations with min_share 0.3 (creator.locations is the country the creator set). Follower bounds go in steps of 1,000 below 5,000 and of 5,000 above (others answer 400). Rows carry id, handle, name, link, picture, followers, engagement rate, average likes and bio, plus average views on TikTok and YouTube and account type on Instagram; gender, age, language, location and contacts are always null in search rows, even when filtered (the filter still applies, so every row matches it): read them with leewou.creators.analytics and leewou.creators.profile.contacts. match is filled only when audience or growth filters are set."
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
-        filters: {type: object, required: false, note: "{creator: {...}, content: {...}, audience: {...}}, e.g. creator.followers {min, max}, creator.engagement_rate {min}, creator.locations [\"France\"], content.keywords \"vegan recipes\", audience.locations [{location, min_share}], audience.gender {value, min_share}, audience.ages [{range, min_share}]", example: {creator: {followers: {min: 20000, max: 300000}}, audience: {locations: [{location: "United States", min_share: 0.3}]}}}
-        sort: {type: object, required: false, note: "{by, direction}; by is followers, engagement_rate, avg_likes, avg_views, follower_growth, keyword_relevance, audience_relevance and more. Without it a keywords search comes back largest first, not most relevant: send {by: keyword_relevance} with keywords", example: {by: "keyword_relevance"}}
+        filters: {type: object, required: false, note: "{creator: {...}, content: {...}, audience: {...}}, e.g. creator.followers {min, max}, creator.engagement_rate {min} (per follower on Instagram, per view on TikTok and YouTube), creator.locations [\"France\"], content.keywords \"vegan recipes\", audience.locations [{location, min_share}], audience.gender {value, min_share}, audience.ages [{range, min_share}], creator.follower_growth {months, min} (months 1-6, min 0.1 = +10%). Place names work as locations. Interest and brand filters are Instagram-only. Audience shares are fractions (0.3 = 30%). audience.source sets whose audience the share filters read: followers (default), engagers (likers on Instagram, commenters on YouTube; 400 on TikTok) or followers_or_engagers (either passes, so more creators match; on TikTok it reads followers and says so in warnings)", example: {creator: {followers: {min: 20000, max: 300000}}, audience: {locations: [{location: "United States", min_share: 0.3}]}}}
+        sort: {type: object, required: false, note: "{by, direction}; by is followers, engagement_rate, avg_likes, avg_views, follower_growth, keyword_relevance, audience_relevance and more. follower_growth compares the latest monthly follower count with the one 1 month earlier, or creator.follower_growth.months earlier; each row shows it in match (0.06 = +6%; subscriber_growth on YouTube). Default: keyword_relevance when content.keywords is set (relevance with topics or a lookalike), else followers. With keywords, keep keyword_relevance and raise creator.followers.min for bigger creators in the niche: followers ranks every account that has mentioned the words", example: {by: "keyword_relevance"}}
         page: {type: integer, required: false, min: 1, default: 1, example: 1}
         page_size: {type: integer, required: false, min: 1, max: 50, default: 15, note: "creators per page; each one returned costs a credit", example: 5}
     test_request:
@@ -44,7 +44,7 @@ endpoints:
     path: /creators/search
     name: "Find creators similar to a reference creator"
     summary: "Find creators whose audience resembles a reference creator's (Instagram, TikTok, YouTube), or whose content does (Instagram, YouTube), with the same size, location and audience filters as search"
-    note: "The reference creator is left out of its own results, so a page holds one creator fewer than page_size: ask for at least 2. Follower bounds go in steps of 1,000 below 5,000 and of 5,000 above."
+    note: "The reference creator is left out of its own results, so a page holds one creator fewer than page_size: ask for at least 2. Follower bounds go in steps of 1,000 below 5,000 and of 5,000 above. Seed with a well-known creator, or with a brand's own paid creators from leewou.creators.brand.mentions. Rows have the same fields as leewou.creators.search: gender, age, language, location and contacts are always null there."
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
@@ -72,12 +72,12 @@ endpoints:
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
-        username: {type: string, required: true, note: "handle with or without @, or a profile link. For YouTube pass the channel id (UC…, a search row's id): a handle a search returned can answer 404", example: "natgeo"}
+        username: {type: string, required: true, note: "handle with or without @, a profile link, or a link to one of their posts or videos; on YouTube a channel id (UC…) works too", example: "natgeo"}
     test_request:
       body: {platform: "instagram", username: "natgeo"}
-    price: {value: '3', currency: credit, per: 1, unit: call}
+    price: {value: '2', currency: credit, per: 1, unit: call}
     settle: {reported: {header: x-credits-charged, unit: credit}}
-    miss: {status: [404], means: "no public creator with this handle on this platform"}
+    miss: {status: [404], means: "no public creator with this handle on this platform, or nothing at the link"}
     example_response: examples/leewou.creators.profile.json
     docs_url: https://api.leewou.com/docs
 
@@ -89,19 +89,19 @@ endpoints:
     method: POST
     path: /creators/report
     name: "Get a creator's audience, fake followers and growth"
-    summary: "Get a creator's full report: audience and engagers by country, city, age, gender, language and interests; credibility and follower types; engagement benchmark; monthly growth; estimated post prices; top and sponsored posts; lookalikes"
-    note: "format summary returns a compact digest sized for agents. A 503 data_collecting with Retry-After means the report is being computed: retry after that delay."
+    summary: "Get a creator's full report: audience and engagers by country, city, age, gender, language and interests; credibility and follower types; engagement benchmark; monthly growth; estimated post prices; top and sponsored posts; lookalikes and notable followers, with ids and pictures"
+    note: "Decide on creators with this report rather than search rows: it holds the full audience breakdown and credibility. format summary returns a compact digest sized for agents. A creator new to our index answers 202 status preparing (free): the report takes about 20 minutes, so retry after Retry-After."
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
-        username: {type: string, required: true, note: "handle with or without @", example: "redbull"}
+        username: {type: string, required: true, note: "handle with or without @, a profile link, or a link to one of their posts or videos", example: "redbull"}
         sections: {type: array, items: {type: string}, required: false, note: "any of stats, benchmark, growth, pricing, content, posts, audience, engagers, similar, contacts; default all; the price is the same", example: ["stats", "audience"]}
         format: {type: string, required: false, enum: [full, summary], default: full, example: "summary"}
     test_request:
       body: {platform: "instagram", username: "redbull", format: "summary"}
-    price: {value: '80', currency: credit, per: 1, unit: call, note: "the same creator is free again for 30 days"}
+    price: {value: '65', currency: credit, per: 1, unit: call, note: "the same creator is free again for 30 days"}
     settle: {reported: {header: x-credits-charged, unit: credit}}
-    miss: {status: [404], means: "no creator with this handle, or the account is private or unavailable"}
+    miss: {status: [404], ok_when: {path: response.status, op: equals, value: preparing}, means: "404: no creator with this handle, or the account is private or unavailable, or too small for a report (code report_unavailable gives the reason and follower count; reports start at about 1,000 followers); 202 status preparing: the report is being prepared (about 20 minutes, free)"}
     example_response: examples/leewou.creators.analytics.json
     docs_url: https://api.leewou.com/docs
 
@@ -112,22 +112,120 @@ endpoints:
     scope: any_account
     method: POST
     path: /creators/contacts
-    name: "Get a creator's public contacts"
+    name: "Find a creator's contact email and phone"
     people_data: true
-    summary: "Get the contacts a creator publishes: emails, phone numbers and links to other accounts and sites"
+    summary: "Find the contact email, phone numbers and other links an Instagram, TikTok or YouTube creator publishes, from a handle or profile link; charged only when something is found"
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
         username: {type: string, required: true, note: "handle with or without @", example: "redbull"}
     test_request:
       body: {platform: "instagram", username: "redbull"}
-    price: {value: '20', currency: credit, per: 1, unit: call, note: "when an email, phone or link is found, a link to another account alone included; nothing found is free"}
+    price: {value: '16', currency: credit, per: 1, unit: call, note: "when an email, phone or link is found, a link to another account alone included; nothing found is free"}
     settle: {reported: {header: x-credits-charged, unit: credit}}
     miss: {when: [{path: response.emails, op: empty}, {path: response.phones, op: empty}, {path: response.links, op: empty}]}
     example_response: examples/leewou.creators.profile.contacts.json
     docs_url: https://api.leewou.com/docs
 
+  - id: leewou.creators.profile.full
+    added: '2026-12-08'
+    capability: creators.profile
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/report
+    name: "Get a creator's full profile, contacts and audience"
+    people_data: true
+    summary: "Get everything on one creator in one call: profile and stats, published emails and links, audience by country, age, gender and interests, fake-follower share, growth, estimated post prices, top and sponsored posts, lookalikes and notable followers, with ids and pictures"
+    note: "The same call as leewou.creators.analytics with every section. A creator new to our index answers 202 status preparing (free): the report takes about 20 minutes, so retry after Retry-After."
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        username: {type: string, required: true, note: "handle with or without @, a profile link, or a link to one of their posts or videos; on YouTube a channel id (UC…) works too", example: "nasa"}
+        format: {type: string, required: false, enum: [full, summary], default: full, note: "summary returns a compact digest sized for agents", example: "full"}
+    test_request:
+      body: {platform: "instagram", username: "nasa"}
+    price: {value: '65', currency: credit, per: 1, unit: call, note: "the same creator is free again for 30 days, here and on leewou.creators.analytics"}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], ok_when: {path: response.status, op: equals, value: preparing}, means: "404: no creator with this handle, or the account is private or unavailable, or too small for a report (code report_unavailable gives the reason and follower count; reports start at about 1,000 followers); 202 status preparing: the report is being prepared (about 20 minutes, free)"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.socials.connected
+    added: '2026-12-08'
+    capability: creators.socials.connected
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/contacts
+    name: "List a creator's accounts on other platforms"
+    people_data: true
+    summary: "List the other accounts and sites a creator links to (YouTube, TikTok, X, Threads, Facebook, Linktree and more), with the emails and phone numbers they publish"
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], note: "the platform of the handle you have", example: "instagram"}
+        username: {type: string, required: true, note: "handle with or without @; on YouTube a channel id (UC…) works too", example: "nasa"}
+    test_request:
+      body: {platform: "instagram", username: "nasa"}
+    price: {value: '16', currency: credit, per: 1, unit: call, note: "when a link, email or phone is found; nothing found is free"}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {when: [{path: response.emails, op: empty}, {path: response.phones, op: empty}, {path: response.links, op: empty}]}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.enrich.by_email
+    added: '2026-12-08'
+    capability: creators.enrich.by_email
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/email-lookup
+    name: "Find the creators behind email addresses"
+    people_data: true
+    summary: "Find the Instagram, TikTok and YouTube profiles linked to up to 25 email addresses, each with handle, name, followers and verified status"
+    note: "Answers a job that finished within the first answer in our runs (about 2 seconds): status completed with the result. result.unresolved lists emails not checked this time: retry them later; they cost nothing."
+    async:
+      id_from: id
+      poll: {endpoint: leewou.creators.job.status, param: {in: pathParams, name: id}}
+      status: {path: status, progress: [processing], success: [completed], failure: [failed]}
+      result: {path: result}
+      interval: 5
+      max_age: 600
+      terminal_on_submission: true
+    input:
+      body:
+        emails: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 25, note: "1 to 25 addresses; case does not matter, duplicates are merged", example: ["support@leewou.com"]}
+    test_request:
+      body: {emails: ["support@leewou.com"]}
+    price: {value: '4', currency: credit, per: 1, unit: record, note: "per email matched to a creator; unmatched and unresolved emails are free"}
+    reserve: {entities: {from: body.emails, max: 25}}
+    settle: {usage: {path: response.credits_charged, unit: credit}}
+    miss: {when: {path: response.result.matched, op: empty}}
+    docs_url: https://api.leewou.com/docs
+
   # --- live posts --------------------------------------------------------------------------------
+  - id: leewou.creators.posts
+    added: '2026-12-08'
+    capability: creators.posts
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /live/posts
+    name: "List a creator's recent posts with engagement"
+    summary: "List a creator's latest posts read live: Instagram posts, reels, tagged posts or stories, TikTok videos, YouTube videos, shorts or lives, each with likes, comments, views, caption and media"
+    note: "A page holds 1 to about 50 posts: follow next_cursor. Instagram and TikTok pages take 2 to 5 seconds, YouTube pages 10 to 25."
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        username: {type: string, required: true, note: "handle with or without @, a profile link, or a link to one of their posts or videos; on YouTube a channel id (UC…) works too", example: "nasa"}
+        type: {type: string, required: false, enum: [posts, reels, tagged, stories, videos, shorts, lives], note: "Instagram: posts (default), reels, tagged, stories. TikTok: videos (default). YouTube: videos (default), shorts, lives", example: "posts"}
+        sort: {type: string, required: false, enum: [latest, popular], default: latest, note: "TikTok and YouTube", example: "latest"}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page", example: ""}
+    test_request:
+      body: {platform: "instagram", username: "nasa"}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "per page, an empty one included"}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "no public creator with this handle on this platform, or nothing at the link"}
+    docs_url: https://api.leewou.com/docs
+
   - id: leewou.creators.post.details
     added: '2026-12-07'
     capability: creators.post.details
@@ -192,6 +290,198 @@ endpoints:
     settle: {reported: {header: x-credits-charged, unit: credit}}
     miss: {status: [404], means: "the video has no speech or captions, or nothing is at this link"}
     example_response: examples/leewou.creators.post.details.transcript.json
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.youtube.video.sponsors
+    added: '2026-12-08'
+    capability: youtube.video.sponsors
+    platform: youtube
+    scope: any_account
+    method: POST
+    path: /live/sponsors
+    name: "List the sponsors in a YouTube video"
+    summary: "Check whether a YouTube video or Short declares a paid promotion, and list the brands it promotes, found in its description, links, promo codes and what is said, each with a confidence and the evidence"
+    note: "Sponsors are inferred, not a YouTube field: weigh confidence and evidence; a creator's own brands and affiliate links come back too. Long videos take up to 50 seconds (the transcript is read)."
+    input:
+      body:
+        url: {type: string, required: true, note: "a YouTube video or Short link", example: "https://www.youtube.com/watch?v=AVO0ifle-OU"}
+        language: {type: string, required: false, note: "two-letter code of the transcript language to read; default the video's own", example: "en"}
+    test_request:
+      body: {url: "https://www.youtube.com/watch?v=AVO0ifle-OU"}
+    price: {value: '4', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "no video at this link, or it was removed"}
+    docs_url: https://api.leewou.com/docs
+
+  # --- analyses: jobs (a finished job answers at once; a running one is polled) -------------------
+  - id: leewou.creators.audience.overlap
+    added: '2026-12-08'
+    capability: creators.audience.overlap
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/audience-overlap
+    name: "Compare audience overlap between creators"
+    summary: "Compare the audiences of 2 to 10 creators on one platform: combined followers, unique followers, the duplicated share, and each creator's unique and shared share"
+    note: "Answers a job that finished within the first answer in our runs (7 to 8 seconds). Creators without audience data are listed in result.skipped and cost nothing."
+    async:
+      id_from: id
+      poll: {endpoint: leewou.creators.job.status, param: {in: pathParams, name: id}}
+      status: {path: status, progress: [processing], success: [completed], failure: [failed]}
+      result: {path: result}
+      interval: 5
+      max_age: 900
+      terminal_on_submission: true
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], note: "the platform all the creators are on", example: "instagram"}
+        usernames: {type: array, items: {type: string}, required: true, minItems: 2, maxItems: 10, note: "2 to 10 handles or profile links; on YouTube channel ids (UC…) work too", example: ["natgeo", "nasa"]}
+    test_request:
+      body: {platform: "instagram", usernames: ["natgeo", "nasa"]}
+    price: {value: '40', currency: credit, per: 1, unit: record, note: "per creator compared; a creator without audience data is free"}
+    reserve: {entities: {from: body.usernames, max: 10}}
+    settle: {usage: {path: response.credits_charged, unit: credit}}
+    miss: {status: [422], means: "fewer than 2 of the creators have audience data on this platform (a handle that does not exist counts); nothing is charged"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.reach.estimate
+    added: '2026-12-08'
+    capability: creators.reach.estimate
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/reach-estimate
+    name: "Estimate the reach of a creator's next post"
+    summary: "Estimate the accounts reached and the impressions of one new Instagram reel, post or story by a creator, from their recent performance"
+    note: "Instagram only. A model estimate for planning, not a measurement: two runs for the same creator can differ by a few percent. Answers a job that finished within the first answer in our runs (about 2 seconds)."
+    async:
+      id_from: id
+      poll: {endpoint: leewou.creators.job.status, param: {in: pathParams, name: id}}
+      status: {path: status, progress: [processing], success: [completed], failure: [failed]}
+      result: {path: result}
+      interval: 5
+      max_age: 600
+      terminal_on_submission: true
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram], example: "instagram"}
+        username: {type: string, required: true, note: "handle with or without @, or a profile link", example: "natgeo"}
+        content_type: {type: string, required: false, enum: [reel, post, story], default: reel, example: "reel"}
+        format: {type: string, required: false, enum: [image, video], note: "stories only; default video", example: "video"}
+    test_request:
+      body: {platform: "instagram", username: "natgeo", content_type: "reel"}
+    price: {value: '10', currency: credit, per: 1, unit: call}
+    settle: {usage: {path: response.credits_charged, unit: credit}, worst_case: '10'}
+    miss: {status: [404], means: "no public Instagram creator with this handle"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.audience.purchase_intent
+    added: '2026-12-08'
+    capability: creators.audience.purchase_intent
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/purchase-intent
+    name: "Measure purchase intent in a creator's comments"
+    summary: "Read the comments on a creator's recent posts and count those that show intent to buy (asking for a price, a link, where to buy), with comment sentiment and the counts per post"
+    note: "Slow by nature: 1 to 5 minutes, 10 or more for very large creators. The first answer is a job with status processing; poll leewou.creators.job.status every 30 seconds."
+    async:
+      id_from: id
+      poll: {endpoint: leewou.creators.job.status, param: {in: pathParams, name: id}}
+      status: {path: status, progress: [processing], success: [completed], failure: [failed]}
+      result: {path: result}
+      interval: 30
+      max_age: 3600
+      terminal_on_submission: true
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "tiktok"}
+        username: {type: string, required: true, note: "handle with or without @, or a profile link; on YouTube a channel id (UC…) works too", example: "scrubdaddy"}
+    test_request:
+      body: {platform: "tiktok", username: "scrubdaddy"}
+    price: {value: '150', currency: credit, per: 1, unit: call, note: "charged when the analysis finishes; a failed one is free"}
+    settle: {usage: {path: response.credits_charged, unit: credit}, worst_case: '150'}
+    miss: {status: [404], means: "no public creator with this handle on this platform"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.brand.mentions
+    added: '2026-12-08'
+    capability: creators.brand.mentions
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /brands/collaborations
+    name: "Find creators posting about a brand"
+    summary: "Find the recent public posts that tag, hashtag or name a brand, newest first, and the creators behind them ranked by posts, with likes, comments, views and an ad-disclosure flag per post"
+    note: "Answers a job: a search that ends within 30 seconds (6 seconds for gymshark, 10 posts) comes back in the first answer; a very popular brand takes minutes, then poll leewou.creators.job.status. Fresh posts can show 0 engagement yet."
+    async:
+      id_from: id
+      poll: {endpoint: leewou.creators.job.status, param: {in: pathParams, name: id}}
+      status: {path: status, progress: [processing], success: [completed], failure: [failed]}
+      result: {path: result}
+      interval: 10
+      max_age: 900
+      terminal_on_submission: true
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        brand: {type: string, required: true, note: "the brand's handle (gymshark, @gymshark), hashtag or name", example: "gymshark"}
+        match: {type: string, required: false, enum: [mention, hashtag, keyword], note: "mention (Instagram only, its default): posts that tag @brand; hashtag (default on TikTok and YouTube): #brand; keyword: the words in the caption", example: "mention"}
+        limit: {type: integer, required: false, min: 10, max: 100, default: 50, note: "posts to read; the price is the same", example: 10}
+    test_request:
+      body: {platform: "instagram", brand: "gymshark", limit: 10}
+    price: {value: '20', currency: credit, per: 1, unit: call, note: "a search that finds no post is free"}
+    settle: {usage: {path: response.credits_charged, unit: credit}, worst_case: '20'}
+    miss: {status: [404], ok_when: {path: response.result.posts, op: empty}, means: "no post matches (free); with match mention, a 404 when no Instagram account has this handle"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.brands.sponsored
+    added: '2026-12-08'
+    capability: creators.brands.sponsored
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /brands/collaborations
+    name: "List the brands a creator has sponsored posts for"
+    summary: "List the brands in a creator's sponsored posts, with how many posts and the latest date for each, and the posts themselves with engagement and an ad-disclosure flag"
+    note: "Answers a job that finished within the first answer in our runs (4 to 5 seconds; at once when the creator's report is cached)."
+    async:
+      id_from: id
+      poll: {endpoint: leewou.creators.job.status, param: {in: pathParams, name: id}}
+      status: {path: status, progress: [processing], success: [completed], failure: [failed]}
+      result: {path: result}
+      interval: 5
+      max_age: 900
+      terminal_on_submission: true
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        creator: {type: string, required: true, note: "handle with or without @, or a profile link", example: "hudabeauty"}
+    test_request:
+      body: {platform: "instagram", creator: "hudabeauty"}
+    price: {value: '20', currency: credit, per: 1, unit: call, note: "a creator with no sponsored post is charged too"}
+    settle: {usage: {path: response.credits_charged, unit: credit}, worst_case: '20'}
+    miss: {status: [404], means: "no creator with this handle, or the account is private or unavailable"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.job.status
+    added: '2026-12-08'
+    capability: creators.job.status
+    platform: creators
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /jobs/{id}
+    name: "Check a creator analysis job"
+    summary: "Read a job's status and, once completed, its result and the credits it cost"
+    resource_ownership:
+      requires: {kind: "poll:leewou.creators.job.status", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the id a Leewou analysis answered with (job_…)", example: "job_0123456789abcdef01234567"}
+      note: "status stays processing until completed or failed; a running job sends Retry-After. Results are kept 30 days. Reading a job is free."
+    untestable: "Needs a job id created by the connected account."
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leewou.com/docs
 
   # --- free helpers ------------------------------------------------------------------------------
@@ -291,3 +581,16 @@ endpoints:
     example_response: examples/leewou.account.usage.json
     docs_url: https://api.leewou.com/docs
 
+proposed_capabilities:
+  # the first three as influencersclub proposed them, word for word
+  creators.audience.overlap: "Compare audience overlap between creators"
+  creators.enrich.by_email: "Find the creator behind an email address"
+  creators.posts: "List a creator's recent posts with engagement"
+  creators.reach.estimate: "Estimate the reach of a creator's next post"
+  creators.audience.purchase_intent: "Measure purchase intent in a creator's comments"
+  creators.brand.mentions: "Find creators posting about a brand"
+  creators.brands.sponsored: "List the brands a creator has sponsored posts for"
+  creators.job.status: "Check a creator analysis job"
+  youtube.video.sponsors: "List the sponsors in a YouTube video"
+proposed_people_data:
+  creators.enrich.by_email: true
