@@ -1634,6 +1634,23 @@ FETCHINIO = OAuthProvider(
     probe_path="/api/v1/subscription",
 )
 
+UP2DATA = OAuthProvider(
+    service="up2data", display_name="Up2Data", auth_kind="key",
+    token_label="API key", token_placeholder="your Up2Data API key",
+    token_header="X-API-Key", token_format="{secret}",
+    setup_url="https://app.up2data.ai/auth/register",
+    setup_action_label="Get your Up2Data API key",
+    setup_steps=("Sign up at app.up2data.ai and open API keys.",
+                 "Create an API key and paste it here."),
+    setup_note=("LinkedIn profile, company, job, post and search calls use one credit balance, and a "
+                "not-found target is billed. Connection verification reads the free account endpoint."),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Scrape live LinkedIn profiles, companies, jobs and posts, and search people, companies, jobs and posts.",
+    base_url="https://api.up2data.ai/v1", docs_url="https://docs.up2data.ai/v1/",
+    probe_path="/account",  # free; an invalid key gets a 401 invalid_api_key here
+)
+
 SIXTYFOUR = OAuthProvider(
     service="sixtyfour", display_name="Sixtyfour AI", auth_kind="key",
     token_label="API key", token_placeholder="your Sixtyfour API key",
@@ -4884,7 +4901,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, UP2DATA, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
