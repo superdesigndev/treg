@@ -88,8 +88,9 @@ class SponsoredForwardMiddleware:
         rest = _ascii(raw_rest)
         try:
             endpoint_id, variant = call_variant.split(rest)
-        except call_variant.UnknownVariant as exc:
-            return await _refuse(scope, receive, send, 400, "unknown_call_variant", str(exc), rest)
+        except call_variant.UnknownVariant:
+            return await _refuse(scope, receive, send, 400, "unknown_call_variant",
+                                 call_variant.unknown(rest), rest)
         if variant is None:
             return await self.app(scope, receive, send)
         if not daily_free.forwards():

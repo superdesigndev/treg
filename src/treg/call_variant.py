@@ -10,11 +10,15 @@ VARIANTS = (SPONSORED,)
 _SEPARATOR = re.compile(r":|%3[Aa]")
 
 
+def unknown(rest: str) -> str:
+    """What a caller is told when `rest` names a variant this deployment does not know."""
+    return (f"{rest} names a call variant this deployment does not know. A call takes at most one, "
+            f"written <endpoint_id>:<variant>, where <variant> is one of: {', '.join(VARIANTS)}.")
+
+
 class UnknownVariant(ValueError):
     def __init__(self, rest: str) -> None:
-        super().__init__(
-            f"{rest} names a call variant this deployment does not know. A call takes at most one, "
-            f"written <endpoint_id>:<variant>, where <variant> is one of: {', '.join(VARIANTS)}.")
+        super().__init__(unknown(rest))
 
 
 def could_name_one(raw: str) -> bool:

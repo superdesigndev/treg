@@ -2736,9 +2736,9 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         path, mark, inline = endpoint_id.partition("?")
         try:
             path, variant = call_variant.split(path)
-        except call_variant.UnknownVariant as exc:
+        except call_variant.UnknownVariant:
             refused("unknown_call_variant")
-            return {"error": str(exc), "endpoint_id": endpoint_id}
+            return {"error": call_variant.unknown(path), "endpoint_id": endpoint_id}
         endpoint_id = path + mark + inline
 
     # BOTH halves answer here, exactly as `treg call` does: `/call/{rest}` resolves a team's own tool
