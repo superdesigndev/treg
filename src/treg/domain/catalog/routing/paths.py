@@ -1108,9 +1108,12 @@ def _strings(v: Any) -> list[str]:
 
 
 def quoted_absent(q: Any, rows: Any) -> bool:
-    """True when the question quotes phrases (`"Dolby Family Ventures"`) and not one row mentions any of
-    them in any of its text (title, snippet, link: every string the row carries), compared without
-    case, accents or punctuation. A phrase the search operator excludes (`-"careers"`,
+    """True when the question quotes phrases (`"Dolby Family Ventures"`) and the rows do not answer
+    them, judged on each row's text (title, snippet, link: every string the row carries), compared
+    without case, accents or punctuation. With one quoted phrase, or when quoted phrases are joined by
+    an explicit `OR` (either is asked for), that is when not one row mentions any of them. With two or
+    more quoted phrases and no `OR`, every phrase is asked for, so it is when no single row mentions
+    all of them. A phrase the search operator excludes (`-"careers"`,
     `-intitle:"jobs"`) is not asked for. A question with no quoted phrase, or no rows, is never judged."""
     if not isinstance(q, str) or not isinstance(rows, list) or not rows:
         return False
@@ -1122,6 +1125,8 @@ def quoted_absent(q: Any, rows: Any) -> bool:
     texts = [" " + _fold(" ".join(_strings(r))) + " " for r in rows if isinstance(r, dict)]
     if not texts:
         return False
+    if len(set(phrases)) > 1 and not re.search(r"(?<!\S)OR(?!\S)", _QUOTED.sub(" ", q)):
+        return not any(all(" " + p + " " in t for p in phrases) for t in texts)
     return not any(" " + p + " " in t for p in phrases for t in texts)
 
 

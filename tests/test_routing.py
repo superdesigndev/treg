@@ -2566,6 +2566,21 @@ def test_quoted_absent_is_true_only_when_no_row_mentions_a_quoted_phrase(q, rows
     assert P.evaluate("quoted_absent(q, results)", {"q": q, "results": rows}) is absent
 
 
+@pytest.mark.parametrize("q, rows, absent", [
+    ('"Jetty" "jellyotter"', [{"title": "Jetty Jelly - Super Mario Wiki"}, {"title": "JellyOtter creator partnerships"}], True),
+    ('"Jetty" "jellyotter"', [{"title": "Jetty"}, {"title": "Jetty Jellyotter"}], False),
+    ('"PROEM" "importinfo"', [{"title": "domains.txt"}, {"title": "U.S. Import Summary", "url": "https://importinfo.example/x"}], True),
+    ('"Jetty" OR "jellyotter"', [{"title": "Jetty Jelly - Super Mario Wiki"}], False),
+    ('"Jetty" or "jellyotter"', [{"title": "Jetty Jelly - Super Mario Wiki"}], True),
+    ('"cats OR dogs" "vet"', [{"title": "cats OR dogs"}], True),
+    ('"Acme" "Acme"', [{"title": "Acme pricing"}], False),
+    ('"Acme" "Globex" -"careers"', [{"title": "Acme careers"}], True),
+    ('"Dolby Family Ventures" digital health', [{"title": "The Family (film)"}], True),
+])
+def test_quoted_absent_needs_one_row_with_every_quoted_phrase_unless_or_joins_them(q, rows, absent):
+    assert P.evaluate("quoted_absent(q, results)", {"q": q, "results": rows}) is absent
+
+
 def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_question():
     """A child's rows can only be judged off target against the question: a site: search answered
     from other sites is a miss the route moves on from; the same rows for a plain search stay a hit."""
@@ -2578,6 +2593,20 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
     off_site = call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
                                         identity={"q": "site:ovhcloud.com vps price"})
     assert off_site.kind == "miss" and "question_miss" in off_site.why
+
+
+    cat = catalog_store.load()
+    contract = cat.contracts["web.search"]
+    ep = cat.by_id["crawl4ai.web.search"]
+    adapter = cat.adapters["crawl4ai.web.search"]
+    raw = json.dumps({"rows": [{"url": "https://mario.example/jetty-jelly", "title": "Jetty Jelly"},
+                               {"url": "https://otter.example/jellyotter", "title": "JellyOtter"}]}).encode()
+    partial = call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
+                                       identity={"q": '"Jetty" "jellyotter"'})
+    assert partial.kind == "miss" and "question_miss" in partial.why
+    either = call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
+                                      identity={"q": '"Jetty" OR "jellyotter"'})
+    assert either.kind == "hit"
     plain = call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
                                      identity={"q": "vps price"})
     assert plain.kind == "hit"

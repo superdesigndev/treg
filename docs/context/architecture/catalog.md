@@ -1174,7 +1174,10 @@ hands back the nested call's own), so the archived answer can be read later by e
   caller's identity merged with the child's core output, beside the adapter's own `miss` (both can
   be true), and an answer it marks true is a miss with `why` naming `question_miss`. It names no
   provider; `no_result_on_site(q, results)` judges a `site:` question whose rows are all on other
-  sites. A call without an identity (a replay record) is not judged by it. Such an answer walks
+  sites, and `quoted_absent(q, results)` a question whose quoted phrases the rows do not answer:
+  with one quoted phrase, or quoted phrases joined by an explicit `OR`, when no row mentions any
+  of them; with two or more quoted phrases and no `OR`, when no single row mentions all of them.
+  A call without an identity (a replay record) is not judged by it. Such an answer walks
   on to the end, as a `site:` search needs (the next provider may hold the site), unless the
   contract declares `question_miss_bound: true`: then, on a waterfall, an answer ruled out by the
   question alone (or with the adapter's own miss) is kept like a weak hit and bounded like one
