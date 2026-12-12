@@ -1638,10 +1638,6 @@ PERSON_LIST_KEYS = frozenset({"people", "persons", "contacts", "employees", "lea
 ANSWER_PEOPLE_EXCEPTIONS = {
     "hunter.account.usage": "the caller's own account holder, not a third party",
     "scrapecreators.x.v1-google-search": "a web search: a result may link a LinkedIn profile, the tool looks up no person",
-    "descovo.companies.search": "company records that name their founders; companies.search is labelled false",
-    "descovo.companies.search.natural_language": "company records that name their founders; "
-                                                 "companies.search is labelled false",
-    "descovo.companies.match": "a company record that names its founders; companies.enrich is labelled false",
 }
 
 

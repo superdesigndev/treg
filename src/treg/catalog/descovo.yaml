@@ -168,6 +168,7 @@ endpoints:
     example_response: examples/descovo.companies.search.json
     domain: companies
     capability: companies.search
+    people_data: true
     platform: companies
     scope: any_account
     method: POST
@@ -259,6 +260,7 @@ endpoints:
     example_response: examples/descovo.companies.search.natural_language.json
     domain: companies
     capability: companies.search.natural_language
+    people_data: true
     platform: companies
     scope: any_account
     method: POST
@@ -318,6 +320,7 @@ endpoints:
     example_response: examples/descovo.companies.match.json
     domain: companies
     capability: companies.enrich
+    people_data: true
     platform: companies
     scope: any_account
     method: POST
