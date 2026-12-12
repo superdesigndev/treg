@@ -2465,6 +2465,59 @@ def test_country_alpha3_turns_a_name_or_code_into_the_three_letter_code(country,
     assert P.evaluate("country_alpha3(country)", {"country": country}) == sent
 
 
+def test_country_transforms_read_a_list_of_countries():
+    """A search may name several countries; each code-taking provider gets each one spelled its way."""
+    countries = {"country": ["uk", "Germany"]}
+    assert P.evaluate("country_code(country)", countries) == ["gb", "de"]
+    assert P.evaluate("country_alpha3(country)", countries) == ["GBR", "DEU"]
+    assert P.evaluate("upper(country_code(country))", countries) == ["GB", "DE"]
+    assert P.evaluate("country_name(country_code(country))", countries) == ["United Kingdom", "Germany"]
+
+
+def test_industry_v1_names_a_current_linkedin_industry_in_the_legacy_vocabulary():
+    """A v2 label maps to its v1 label by LinkedIn's id, or to its nearest ancestor's; a v1 label is
+    kept; a label with no v1 equivalent is left out rather than sent as a word the provider lacks."""
+    assert P.evaluate("industry_v1(i)", {"i": "Software Development"}) == ["Computer Software"]
+    assert P.evaluate("industry_v1(i)", {"i": ["Wineries", "computer software", "Accommodation Services"]}) == [
+        "Food Production", "Computer Software"]
+    assert P.evaluate("industry_v1(i)", {"i": "Narnian Crafts"}) is None
+
+
+@pytest.mark.parametrize("low, high, scheme, bands", [
+    (51, 500, "linkedin", ["51-200", "201-500"]),
+    (None, 10, "linkedin", ["1-10"]),
+    (20000, None, "linkedin", ["10001+"]),
+    (10, 50, "quickenrich", ["5 - 19", "20 - 99"]),
+    (50, 200, "thecompaniesapi", ["10-50", "50-200", "200-500"]),
+    (None, None, "linkedin", None),
+    (10, 50, "nobody", None)])
+def test_size_bands_are_every_band_that_overlaps_the_range(low, high, scheme, bands):
+    assert P.evaluate("size_bands(a, b, s)", {"a": low, "b": high, "s": scheme}) == bands
+
+
+def test_company_text_says_a_structured_company_search_as_one_sentence():
+    ident = {"industry": ["Software Development"], "keywords": ["payroll"], "country": ["de"], "city": "Munich",
+             "employees_min": 51, "employees_max": 500}
+    expr = "company_text(industry, keywords, country_name(country_code(country)), state, city, employees_min, employees_max)"
+    assert P.evaluate(expr, ident) == "Software Development companies in Munich, Germany with 51 to 500 employees, about payroll"
+    assert P.evaluate(expr, {"employees_min": 10}) == "companies with at least 10 employees"
+    assert P.evaluate(expr, {}) is None
+
+
+def test_company_search_builders_leave_out_what_was_not_sent():
+    assert P.evaluate("items(a, b, c)", {"a": 1, "c": {"x": 1}}) == [1, {"x": 1}]
+    assert P.evaluate("objs('country', c)", {"c": ["US", "CA"]}) == [{"country": "US"}, {"country": "CA"}]
+    assert P.evaluate("objs('v', c, 'b', 'country')", {"c": "spain"}) == [{"v": "spain", "b": "country"}]
+    assert P.evaluate("objs('v', c)", {}) is None
+    assert P.evaluate("union(list(a), b)", {"a": "financial services", "b": ["Financial Services", "Banking"]}) == [
+        "financial services", "Banking"]
+    assert P.evaluate("add(a, -1)", {"a": 51}) == 50
+    assert P.evaluate("semicolons(slug(a))", {"a": "IT Services and IT Consulting"}) == "it-services-and-it-consulting"
+    assert P.evaluate("ampersand(a)", {"a": ["Wine and Spirits"]}) == ["Wine & Spirits"]
+    assert json.loads(P.evaluate("tca_filters('x', a, 'y', b)", {"a": ["one"], "b": None})) == [
+        {"attribute": "x", "operator": "or", "sign": "equals", "values": ["one"]}]
+
+
 @pytest.mark.parametrize("status, error", [
     (511, True), (404, True), ("503", True), (200, False), (301, False), (600, False), (None, False), ("n/a", False)])
 def test_http_error_is_true_only_for_a_4xx_or_5xx_status(status, error):

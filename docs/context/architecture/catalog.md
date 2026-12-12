@@ -11,6 +11,7 @@ sources:
   - src/treg/domain/catalog/routing/ad_hashes.py
   - src/treg/domain/catalog/routing/contracts.py
   - src/treg/domain/catalog/routing/paths.py
+  - src/treg/catalog/linkedin_industries_v1.json
   - src/treg/domain/catalog/routing/plan.py
   - src/treg/domain/catalog/routing/quality.py
   - src/treg/domain/catalog/routing/row_filters.py
@@ -1632,6 +1633,12 @@ an invalid extra never disables the primary.
   only when the adapter's matched variant carries `q` or a key the contract's `carried_by` names
   (`{q: [title]}`). crawl4ai answers `{company_domain, q}` through `{company_domain}` and is
   dropped; icypeas answers `{q, title}` through `{title}` and stays.
+- **Company conditions in each provider's spelling**: `industry_v1` names LinkedIn's current (v2)
+  industry labels in its legacy (v1) vocabulary, by LinkedIn's shared id or the nearest v2 ancestor
+  with one (`catalog/linkedin_industries_v1.json`, generated from LinkedIn's two public code
+  tables), and leaves out a label with no equivalent. `size_bands(min, max, scheme)` gives a
+  provider's fixed size bands that overlap an employee range. The country transforms, `lower` and
+  `upper` read a list item by item.
 - **Scoping reads the request this call sends**: `to_upstream` sends a mapped (`in`) field only
   when it is in the matched variant, so `unscoped` counts it only then (`in_expr` always runs, so
   its keys always count). An adapter whose upstream takes filters together declares the combined
