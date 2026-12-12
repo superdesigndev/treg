@@ -23,6 +23,8 @@ from ...infra import team_guard
 from ...infra.money_trace import mark_money, money_stage
 from ...models import CallCharge, Hold, LedgerEntry, Org, TagSpend
 from . import (
+    OWED_FOR,
+    OWED_INFIX,
     _add_balance,
     _charge_parts,
     _consume_blocks,
@@ -206,7 +208,7 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
         if unheld is not None:
             outright = _outright(row, hold)
             allowed = min(outright, max(0, unheld))
-            if not allowed and (row.meta or {}).get(_OWED_FOR):
+            if not allowed and (row.meta or {}).get(OWED_FOR):
                 # Nothing to pay it with yet: it waits, behind the queue, so rows still waiting
                 # never fill the batch a fold claims, and writes nothing until there is.
                 db.add(CallCharge(**{**row._asdict(), "created_at": folded_at}))
@@ -250,20 +252,24 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
 
 
 # A charge's settle entry names what it still owes (`_OWED`). The queued row that owes it names
-# the call (`_OWED_FOR`) and how many such rows came before it (`_OWED_N`); its id is the call's
-# with ":owed:" and that count, so each part a fold takes has a settle entry of its own.
-_OWED, _OWED_FOR, _OWED_N = "owed_micro", "owed_for", "owed_n"
+# the call (`OWED_FOR`) and how many such rows came before it (`_OWED_N`); its id is the call's
+# with `OWED_INFIX` and that count, so each part a fold takes has a settle entry of its own.
+_OWED, _OWED_N = "owed_micro", "owed_n"
+# What a collection keeps of its call's charge: who and what it is for, never what the provider
+# reported, which the call's own entry already counts.
+_OWED_KEEPS = ("provider", "tier", "tags", "margin")
 
 
 def _owe(db: AsyncSession, row, owed: int, at: datetime) -> None:
     """Queue what a charge could not take yet as a charge of its own, owed whole by the balance,
     behind the rest of the queue. A later fold takes what the unheld balance has toward it."""
     meta = row.meta or {}
-    call, count = meta.get(_OWED_FOR) or row.call_id, int(meta.get(_OWED_N) or 0) + 1
+    call, count = meta.get(OWED_FOR) or row.call_id, int(meta.get(_OWED_N) or 0) + 1
     db.add(CallCharge(
-        call_id=f"{call}:owed:{count}", org_id=row.org_id, endpoint_id=row.endpoint_id,
+        call_id=f"{call}{OWED_INFIX}{count}", org_id=row.org_id, endpoint_id=row.endpoint_id,
         amount_micro=owed, overrun_micro=owed, hold_created_at=row.hold_created_at,
-        created_at=at, meta={**meta, _OWED_FOR: call, _OWED_N: count}))
+        created_at=at, meta={**{key: meta[key] for key in _OWED_KEEPS if key in meta},
+                             OWED_FOR: call, _OWED_N: count}))
 
 
 def _outright(row, hold: Hold | None) -> int:

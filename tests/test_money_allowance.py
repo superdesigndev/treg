@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select, update
 
+from treg import reconcile
 from treg.config import get_settings
 from treg.domain import money as ledger
 from treg.domain.money import allowance
@@ -176,9 +177,11 @@ async def test_an_overrun_the_unheld_balance_cannot_pay_is_owed_and_leaves_the_h
     hold_id = await _open(org_id, 1_000)
     async with session_maker() as db:
         await allowance.record_charges(db, [
-            allowance.Charge("over", org_id, "e.metered", 2 * GRANT, reserved_micro=600),
+            allowance.Charge("over", org_id, "e.metered", 2 * GRANT, reserved_micro=600,
+                             meta={"provider": "p", "observed_micro": 2 * GRANT}),
             allowance.Charge("beside", org_id, "e.metered", 400, reserved_micro=400)])
         await db.commit()
+        since = ledger._now()
         folded = await allowance.fold_charges_in_transaction(db, org_id)
         await db.commit()
         assert (await db.get(Hold, hold_id)).amount_micro == 0
@@ -200,6 +203,14 @@ async def test_an_overrun_the_unheld_balance_cannot_pay_is_owed_and_leaves_the_h
     await _fold_now(org_id)
     assert -(await _settles(org_id))["over:owed:2"].amount_micro == GRANT - 600
     assert await _queued_rows(org_id) == {} and await _invariant(org_id) == 600
+    collection = (await _settles(org_id))["over:owed:2"].meta
+    assert "observed_micro" not in collection and collection["provider"] == "p"
+    async with session_maker() as db:
+        assert (await ledger.spend_since(db, org_id, since))["billed_calls"] == 2
+        spend, = [row for row in (await reconcile.provider_spend(db, since))["providers"]
+                  if row["provider"] == "p"]
+    assert (spend["calls"], spend["provider_reported_micro"]) == (1, 2 * GRANT), (
+        "a collection of what a call owed is its money, not another call")
 
 
 async def _queued_rows(org_id: int) -> dict[str, int]:

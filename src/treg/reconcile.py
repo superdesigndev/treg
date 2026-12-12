@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .config import get_settings
+from .domain.money import OWED_FOR
 from .models import AsyncTaskRecord, CallRecord, LedgerEntry
 
 # How far the observed cost may sit from the estimate before the endpoint is worth a human's
@@ -228,7 +229,7 @@ async def provider_spend(db: AsyncSession, since: datetime) -> dict:
             "provider": str(meta.get("provider") or "unknown"), "calls": 0, "reported_calls": 0,
             "charged_micro": 0, "provider_reported_micro": 0, "orgs": set(), "shortfall_micro": 0,
         })
-        p["calls"] += 1
+        p["calls"] += 0 if meta.get(OWED_FOR) else 1
         p["charged_micro"] += int(-e.amount_micro)  # settle entries are negative (money leaving)
         p["orgs"].add(e.org_id)
         p["shortfall_micro"] += int(meta.get("block_shortfall_micro") or 0)
@@ -355,7 +356,7 @@ async def shared_plan_recovery(db: AsyncSession, since: datetime) -> dict:
         if provider not in plans:
             continue
         row = per.setdefault(provider, {"calls": 0, "collected_micro": 0})
-        row["calls"] += 1
+        row["calls"] += 0 if meta.get(OWED_FOR) else 1
         row["collected_micro"] += abs(e.amount_micro or 0)
 
     out = []

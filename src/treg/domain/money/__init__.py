@@ -1103,14 +1103,22 @@ async def spend_by_tag(db: AsyncSession, org_id: int, dim: str, since: datetime)
     return {val: int(total) for val, total in rows}
 
 
+# A settle entry that collects what an earlier allowance charge still owed names that call here
+# (`allowance._owe`). It is money, not a call: counts of calls and provider observations skip it.
+OWED_FOR = "owed_for"
+OWED_INFIX = ":owed:"
+
+
 async def spend_since(db: AsyncSession, org_id: int, since: datetime) -> dict:
     """What this org has actually SPENT on platform keys since `since`: total micro-USD and how many
-    calls it took. One aggregate over the settle entries — the ledger, not the audit table, is the
+    calls it took (a collection of what a call still owed is its money, not another call). One aggregate over the settle entries — the ledger, not the audit table, is the
     authority on money (audit rows are allowed to be lost; ledger rows are not)."""
     # Postgres uses the partial settle index only when the predicate is a constant in the
     # statement; a bound `kind` would let a cached generic plan fall back to the heap walk.
     row = (await db.execute(
-        select(func.coalesce(func.sum(LedgerEntry.amount_micro), 0), func.count()).where(
+        select(func.coalesce(func.sum(LedgerEntry.amount_micro), 0),
+               func.coalesce(func.sum(case(
+                   (LedgerEntry.call_id.contains(OWED_INFIX), 0), else_=1)), 0)).where(
             LedgerEntry.org_id == org_id, LedgerEntry.kind == literal_column("'settle'"),
             LedgerEntry.created_at >= since)
     )).first()
