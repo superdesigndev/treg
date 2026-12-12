@@ -1,0 +1,11 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Speech to text">
+  <!-- Not a brand: speech turned into text, drawn as a short waveform beside lines of text. -->
+  <g fill="#2F7D5B">
+    <rect x="1.5" y="9" width="2.2" height="6" rx="1.1" opacity=".55"/>
+    <rect x="5" y="5.5" width="2.2" height="13" rx="1.1"/>
+    <rect x="8.5" y="8" width="2.2" height="8" rx="1.1" opacity=".55"/>
+    <rect x="13" y="6" width="9.5" height="2.2" rx="1.1"/>
+    <rect x="13" y="10.9" width="9.5" height="2.2" rx="1.1"/>
+    <rect x="13" y="15.8" width="6.5" height="2.2" rx="1.1"/>
+  </g>
+</svg>
