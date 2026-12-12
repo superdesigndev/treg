@@ -372,16 +372,66 @@ class SponsoredCall:
     pins: tuple[tuple[str, str], ...] = ()
 
 
+CONTROL_HEADER_PREFIX = b"x-treg-"
+
+
+@dataclass(frozen=True)
+class Origin:
+    """Where the call came from on the network, as the entry that received it resolved it from the
+    connection (`client_ip.of`, `client_ip.asn_of`); empty when unknown."""
+    ip: str = ""
+    asn: str = ""
+
+
+@dataclass(frozen=True)
+class ClientInfo:
+    """What the calling software says about itself: attribution, never authorization."""
+    name: str = ""
+    version: str = ""
+    session: str = ""
+    agent: str = ""
+    user_agent: str = ""
+    # The invitation kinds the client declared it shows (`hints.hints_header`); None when it
+    # declared nothing.
+    hints: str | None = None
+    mcp_client: str | None = None
+    mcp_user_agent: str | None = None
+    mcp_caller: str | None = None
+
+
+@dataclass(frozen=True)
+class CallOptions:
+    """What the caller asks of treg for this call, apart from the request it relays. Each entry
+    fills these from its own protocol; nothing past the entry reads a treg header."""
+    meta: str | None = None
+    idempotency_key: str | None = None
+    end_user: str | None = None
+    authorization_method: str = ""
+    # The routed call's options as (lower-case `x-treg-route-*` name, value) pairs, in the order
+    # sent; `x-treg-route-max-cost` also bounds a call that is not routed.
+    route: tuple[tuple[str, str], ...] = ()
+    run_max_cost: str | None = None
+    max_age: str | None = None
+    keep_reported_charge: str | None = None
+
+    def route_option(self, name: str) -> str | None:
+        wanted = name.lower()
+        return next((value for key, value in self.route if key == wanted), None)
+
+
 @dataclass(frozen=True)
 class CallInput:
     method: str
     raw_rest: str
+    # The headers relayed to the upstream; never a treg control header.
     raw_headers: tuple[tuple[bytes, bytes], ...]
     query_items: tuple[tuple[str, str], ...]
     raw_query: str
     body: RequestBody
     caller: CallerSnapshot
-    client_ip: str
+    origin: Origin = Origin()
+    client: ClientInfo = ClientInfo()
+    options: CallOptions = CallOptions()
     # The reviewed /catalog/call surface accepts only a catalog id — team tools never shadow it.
     catalog_only: bool = False
     # The surface the call came through when it is not `/call/`: "table" (recorded on its audit row).
@@ -395,7 +445,12 @@ class CallInput:
     own_key_fallback: bool = False
     # Set on a sponsored call: treg's key only, no money moved, nothing recorded but its call event.
     sponsored: SponsoredCall | None = None
-    client_asn: str = ""  # the caller's network, from the forwarding service; empty when unknown
+
+    def __post_init__(self) -> None:
+        for name, _ in self.raw_headers:
+            if name.lower().startswith(CONTROL_HEADER_PREFIX):
+                raise ValueError(f"{name!r} is a treg control header; its value belongs in CallOptions "
+                                 "or ClientInfo")
 
 
 class FinalizationState(Enum):

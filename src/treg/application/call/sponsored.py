@@ -127,8 +127,8 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         platform=str((_catalog_endpoint_for(mk.endpoint_id) or {}).get("platform") or ""),
         funding="sponsored",
         estimate_micro=int(mk.estimate_micro or 0),
-        client_ip=call.client_ip,
-        client_asn=call.client_asn,
+        client_ip=call.origin.ip,
+        client_asn=call.origin.asn,
     )
     answer = await policy.registry.sponsor_admission(ask)
     if isinstance(answer, policy.SponsorGrant):

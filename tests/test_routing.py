@@ -26,7 +26,7 @@ from treg.application.call import cost as call_cost
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
 from treg.application import catalog_stats
-from treg.application.call.types import ResolutionFailed, UpstreamResponse
+from treg.application.call.types import CallOptions, ClientInfo, Origin, ResolutionFailed, UpstreamResponse
 from treg.config import Settings, get_settings
 from treg.infra.db import session_maker
 from treg.domain.catalog import store as catalog_store
@@ -5290,7 +5290,7 @@ def test_a_child_never_inherits_the_callers_accept_encoding():
     from types import SimpleNamespace
     parent = SimpleNamespace(input=SimpleNamespace(
         raw_headers=((b"accept-encoding", b"gzip, deflate"), (b"x-other", b"kept")),
-        caller=None, client_ip=None, catalog_only=False))
+        caller=None, origin=Origin(), client=ClientInfo(), options=CallOptions(), catalog_only=False))
     child = call_route._child_input(parent, {"id": "x.y", "method": "GET"}, {}, None)
     names = [k.lower() for k, _ in child.raw_headers]
     assert b"accept-encoding" not in names and b"x-other" in names

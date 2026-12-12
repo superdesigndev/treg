@@ -13,7 +13,7 @@ from ..domain.identity.access import Caller
 from ..infra.db import session_maker
 from .call.access import catalog_endpoint_access
 from .call.service import create_call_context, execute_call
-from .call.types import CallFailure, CallInput, CallerSnapshot, EmptyBody, UpstreamResponse
+from .call.types import CallFailure, CallInput, CallerSnapshot, ClientInfo, EmptyBody, Origin, UpstreamResponse
 
 
 _RESOURCE_RESPONSE_MAX = 8 * 1024 * 1024
@@ -95,10 +95,6 @@ async def _fish_account_voices(
     client_ip: str,
     client_name: str,
 ) -> list[dict]:
-    raw_headers = (
-        ((b"x-treg-client", client_name.encode("latin-1", "replace")),)
-        if client_name else ()
-    )
     resources: list[dict] = []
     for page_number in range(1, _FISH_MAX_PAGES + 1):
         query_items = (
@@ -109,12 +105,13 @@ async def _fish_account_voices(
         call_input = CallInput(
             method="GET",
             raw_rest="fishaudio.voices.list",
-            raw_headers=raw_headers,
+            raw_headers=(),
             query_items=query_items,
             raw_query=urlencode(query_items),
             body=EmptyBody(),
             caller=CallerSnapshot.capture(caller),
-            client_ip=client_ip,
+            origin=Origin(ip=client_ip),
+            client=ClientInfo(name=client_name),
         )
         try:
             upstream = await execute_call(create_call_context(call_input), upstream_client)

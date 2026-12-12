@@ -269,13 +269,7 @@ COMPLETE_HEADER = "x-treg-route-complete"
 DOMAIN_MATCH_HEADER = "x-treg-route-domain-match"
 AD_HASHES_HEADER = "x-treg-route-ad-hashes"
 _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-encoding", b"idempotency-key",
-                              b"x-treg-route-waterfall", b"x-treg-route-max-cost", b"x-treg-route-prefer",
-                              b"x-treg-route-exclude", b"x-treg-route-min-results",
-                              b"x-treg-route-merge", b"x-treg-route-strict-filters",
-                              b"x-treg-route-verify", b"x-treg-route-confirm",
-                              b"x-treg-route-decisive", b"x-treg-route-quality",
-                              b"x-treg-route-upgrade", b"x-treg-route-complete",
-                              b"x-treg-route-domain-match", b"x-treg-route-ad-hashes", b"host",
+                              b"host",
                               # the child's answer is parsed here: the relay then asks for identity
                               b"accept-encoding"})
 _CALLER_FAULT = frozenset({400, 401, 403, 404, 405, 409, 422})
@@ -1367,23 +1361,25 @@ def _child_body(ep: dict, body) -> bytes:
 
 
 def _child_input(parent, ep: dict, query: dict[str, str], body: dict,
-                 remaining_micro: int | None = None, extra_headers: tuple = ()) -> object:
+                 remaining_micro: int | None = None, route: tuple[tuple[str, str], ...] = ()) -> object:
+    """A child's request: none of the parent's routing options, only `route` and, when given, the
+    unspent ceiling in place of the parent's total. The child validates its resolved,
+    margin-inclusive reservation; advisory candidate prices cannot authorize spend."""
     from .types import CallInput
     payload = _child_body(ep, body)
     has_body = bool(payload)
     headers = [(k, v) for k, v in parent.input.raw_headers if k.lower() not in _DROP_FROM_CHILD]
     if remaining_micro is not None:
-        # Replace the parent's total ceiling with the unspent amount. The child validates its
-        # resolved, margin-inclusive reservation; advisory candidate prices cannot authorize spend.
         ceiling = f"{remaining_micro // 1_000_000}.{remaining_micro % 1_000_000:06d}"
-        headers.append((MAX_COST_HEADER.encode(), ceiling.encode()))
-    headers += list(extra_headers)
+        route = ((MAX_COST_HEADER, ceiling), *route)
     if has_body:
         headers += [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())]
     items = tuple(query.items())
+    options = replace(parent.input.options, idempotency_key=None, route=tuple(route))
     return CallInput(method=ep["method"], raw_rest=ep["id"], raw_headers=tuple(headers), query_items=items,
                      raw_query=urlencode(items), body=_Bytes(payload), caller=parent.input.caller,
-                     client_ip=parent.input.client_ip, catalog_only=parent.input.catalog_only,
+                     origin=parent.input.origin, client=parent.input.client, options=options,
+                     catalog_only=parent.input.catalog_only,
                      routed_child=True)
 
 
@@ -2629,8 +2625,8 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         return _unchecked("no_checker"), 0
     if check.when and not P.evaluate(check.when, {check.field: value}):
         return _unchecked(check.skip_reason), 0
-    excluded = {p.strip().lower() for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode()
-                for p in v.decode("latin-1").split(",")}
+    excluded = {p.strip().lower() for k, v in parent.input.options.route if k == EXCLUDE_HEADER
+                for p in v.split(",")}
     if ep["provider"].lower() in excluded:
         return _unchecked("excluded"), 0   # the caller ruled this checker out
     if check.name_from:
@@ -2668,7 +2664,7 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         if variant is None:
             return _unchecked("no_checker"), 0
         query, body = adapter.to_upstream(identity, variant)
-    prefer = ((PREFER_HEADER.encode(), ",".join(check.prefer).encode()),) if routed and check.prefer else ()
+    prefer = ((PREFER_HEADER, ",".join(check.prefer)),) if routed and check.prefer else ()
     child = CallContext(input=_child_input(parent, ep, query, body, remaining, prefer),
                         call_ref=f"{parent.call_ref}:v{nth if nth > 1 else ''}", meta=parent.meta,
                         deferred_settles=pending,
@@ -2768,7 +2764,7 @@ async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining
         return None, 0
     ceiling = NAME_MAX_COST_MICRO if remaining is None else min(remaining, NAME_MAX_COST_MICRO)
     # A provider the caller excluded is not asked for the name either.
-    exclude = tuple((k, v) for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode())
+    exclude = tuple((k, v) for k, v in parent.input.options.route if k == EXCLUDE_HEADER)
     child = CallContext(input=_child_input(parent, ep, {}, {key: person[key]}, ceiling, exclude),
                         call_ref=f"{parent.call_ref}:n", meta=parent.meta, deferred_settles=pending,
                         routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
@@ -2807,7 +2803,7 @@ async def _run_upgrade(parent: CallContext, ep: dict, key: str, output: dict, re
     value = output.get(key)
     if not isinstance(value, str) or not value.strip():
         return {"upgraded": False, "via": key, "reason": f"no_{key}"}, None, 0
-    child = CallContext(input=_child_input(parent, ep, {}, {key: value}, remaining, ((QUALITY_HEADER.encode(), b"1"),)),
+    child = CallContext(input=_child_input(parent, ep, {}, {key: value}, remaining, ((QUALITY_HEADER, "1"),)),
                         call_ref=f"{parent.call_ref}:u", meta=parent.meta, deferred_settles=None,
                         routed_allowance=parent.routed_allowance,
                         routed_root=parent.routed_root or parent)

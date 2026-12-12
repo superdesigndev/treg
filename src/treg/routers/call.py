@@ -50,6 +50,7 @@ from ..application.call.types import (
     CallerSnapshot,
     CallFailure,
     CallInput,
+    Origin,
     SponsoredCall,
     UpstreamResponse,
 )
@@ -66,6 +67,7 @@ from ..domain.identity.access import Caller, require_member
 from ..infra.db import answers_db_busy, get_session
 from ..infra import org_concurrency, org_flow_control, org_traffic
 from ..models import Tool
+from . import call_request
 from .auth import _client_ip
 
 
@@ -242,7 +244,7 @@ def _capture_exceptional_call(
         or "-"
     )
     props = _tool_called_props(
-        request,
+        request.method, call_request.split(request.headers.raw)[1],
         tool_name=tool_name,
         status_code=status_code,
         call_ref=call_ref,
@@ -629,15 +631,18 @@ async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefi
         _, sep, raw_rest = raw_path.decode("ascii", "replace").partition(prefix)
         if sep:
             rest = raw_rest
+    relayed, client, options = call_request.split(request.headers.raw if headers is None else headers)
     call_input = CallInput(
         method=request.method,
         raw_rest=rest,
-        raw_headers=tuple(request.headers.raw) if headers is None else tuple(headers),
+        raw_headers=relayed,
         query_items=tuple(request.query_params.multi_items()),
         raw_query=request.url.query or "",
         body=_HttpRequestBody(request),
         caller=CallerSnapshot.capture(caller),
-        client_ip=_client_ip(request),
+        origin=call_request.origin(request),
+        client=client,
+        options=options,
         catalog_only=bool(getattr(request.state, "catalog_only", False)),
         surface="table" if prefix == "/table/" else None,
     )
@@ -661,17 +666,19 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
         _, sep, raw_rest = raw_path.decode("ascii", "replace").partition("/call/")
         if sep:
             rest = raw_rest
+    relayed, client, options = call_request.split(request.headers.raw)
     call_input = CallInput(
         method=request.method,
         raw_rest=rest,
-        raw_headers=tuple(request.headers.raw),
+        raw_headers=relayed,
         query_items=tuple(request.query_params.multi_items()),
         raw_query=request.url.query or "",
         body=_HttpRequestBody(request),
         caller=caller,
-        client_ip=client_ip,
+        origin=Origin(ip=client_ip, asn=client_asn),
+        client=client,
+        options=options,
         sponsored=sponsored,
-        client_asn=client_asn,
     )
     try:
         context = create_call_context(call_input)

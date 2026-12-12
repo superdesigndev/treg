@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import shlex
+from dataclasses import replace
 from urllib.parse import urlencode
 
 from sqlalchemy import select
@@ -23,7 +24,8 @@ from ..infra.db import session_maker
 from ..models import CallTask, EndUser, EndUserJob
 from ..timeutil import utcnow_naive
 from .call.evidence import _decompress_for_scan
-from .call.types import BytesBody, CallerSnapshot, CallInput, EmptyBody, UpstreamResponse
+from .call.types import (BytesBody, CallerSnapshot, CallInput, CallOptions, ClientInfo, EmptyBody, Origin,
+                         UpstreamResponse)
 
 MAX_POLL_ANSWER_BYTES = 8 * 1024 * 1024
 DEFAULT_INTERVAL_S = 10.0
@@ -31,7 +33,7 @@ TIMED_OUT = "timed out while waiting for the async task"
 
 _DROPPED_LOOK_HEADERS = frozenset({
     b"content-type", b"content-length", b"content-encoding", b"transfer-encoding", b"expect",
-    b"accept-encoding", b"x-treg-body-encoding", b"idempotency-key",
+    b"accept-encoding", b"idempotency-key",
 })
 
 
@@ -209,7 +211,7 @@ def expired_view(task: CallTask) -> dict:
 
 
 def poll_input(task: CallTask, headers: tuple[tuple[bytes, bytes], ...], caller: CallerSnapshot,
-               client_ip: str) -> CallInput:
+               origin: Origin, client: ClientInfo, options: CallOptions) -> CallInput:
     """The poll a look makes, as `treg call` would send it: the catalog poll endpoint with the task
     id (a path parameter is filled from the query), or the provider's own poll URL."""
     poll = (task.descriptor or {}).get("poll") or {}
@@ -229,7 +231,8 @@ def poll_input(task: CallTask, headers: tuple[tuple[bytes, bytes], ...], caller:
         body = BytesBody(payload)
     return CallInput(method="GET" if document is None else "POST", raw_rest=target,
                      raw_headers=kept + extra, query_items=query, raw_query=urlencode(query),
-                     body=body, caller=caller, client_ip=client_ip)
+                     body=body, caller=caller, origin=origin, client=client,
+                     options=replace(options, idempotency_key=None))
 
 
 async def read_poll_answer(upstream: UpstreamResponse) -> tuple[bytes, bool]:

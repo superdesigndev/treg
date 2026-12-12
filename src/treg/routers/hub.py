@@ -287,7 +287,7 @@ async def run_hub_folder(
     from ..application.call.types import CallFailure, CallInput, CallerSnapshot
     from ..application.hub import limits as hub_limits
     from ..application.hub import runner as hub_runner
-    from .auth import _client_ip
+    from . import call_request
     from .call import _http_upstream_response, _translate_call_failure
 
     try:
@@ -298,17 +298,19 @@ async def run_hub_folder(
         raise HTTPException(status_code=422, detail={
             "error": "manifest_invalid", "field": exc.field, "rule": exc.rule}) from None
     payload = json.dumps(body.inputs).encode()
+    relayed, client, options = call_request.split(
+        (k, v) for k, v in request.headers.raw if k.lower() not in (b"content-length", b"content-type"))
     call_input = CallInput(
-        method="POST", raw_rest=f"{row.tool_id}@0",
-        raw_headers=tuple((k, v) for k, v in request.headers.raw if k.lower() not in (b"content-length", b"content-type")),
+        method="POST", raw_rest=f"{row.tool_id}@0", raw_headers=relayed,
         query_items=(), raw_query="", body=_Bytes(payload),
-        caller=CallerSnapshot.capture(caller), client_ip=_client_ip(request), catalog_only=False)
+        caller=CallerSnapshot.capture(caller), origin=call_request.origin(request), client=client,
+        options=options, catalog_only=False)
     context = create_call_context(call_input)
     await db.commit()
     try:
         with hub_limits.slot(caller.org_id):
             response, charged = await hub_runner.run_hub_tool(
-                context, row, payload, request.headers.get, request.app.state.http, execute_call,
+                context, row, payload, request.app.state.http, execute_call,
                 audit_client="hub-run")
     except hub_limits.TeamBusy as busy:
         raise HTTPException(status_code=429, detail={

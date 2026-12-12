@@ -14,7 +14,7 @@ from ..application import tasks as tasks_app
 from ..application.call.resolve import END_USER_HEADER
 from ..application.call.types import CallerSnapshot
 from ..domain.identity.access import Caller, require_member
-from .auth import _client_ip
+from . import call_request
 from .call import _stamp_call_exit, enter_call, run_call_input
 
 app = APIRouter()
@@ -72,8 +72,9 @@ async def task_look(call_id: str, request: Request,
     if tasks_app.expired(task):
         return _answer(tasks_app.expired_view(task))
     enter_call(request, caller)
-    poll = tasks_app.poll_input(task, tuple(request.headers.raw), CallerSnapshot.capture(caller),
-                                _client_ip(request))
+    relayed, client, options = call_request.split(request.headers.raw)
+    poll = tasks_app.poll_input(task, relayed, CallerSnapshot.capture(caller), call_request.origin(request),
+                                client, options)
 
     async def finish(request, context, upstream, rest) -> Response:
         raw, too_large = await tasks_app.read_poll_answer(upstream)

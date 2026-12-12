@@ -830,7 +830,8 @@ async def get_call_result(
                 status, raw = terminal
                 # AsyncTaskRecord only exists for metered platform calls; CallRecord.cost_charged_micro is backfilled asynchronously.
                 masked = call_service.stored_answer_for_caller(
-                    row.provider, row.endpoint_id, raw, request.headers, metered=True,
+                    row.provider, row.endpoint_id, raw,
+                    request.headers.get(call_service.KEEP_REPORTED_CHARGE_HEADER), metered=True,
                 )
                 try:
                     text = masked.decode("utf-8")
@@ -881,7 +882,8 @@ async def get_call_result(
                        "the bytes")
     elif (text := (found.get("response") or {}).get("body_text")) is not None:
         out["response"]["body_text"] = call_service.stored_answer_for_caller(
-            row.provider, row.endpoint_id, text.encode("utf-8"), request.headers,
+            row.provider, row.endpoint_id, text.encode("utf-8"),
+            request.headers.get(call_service.KEEP_REPORTED_CHARGE_HEADER),
             metered=row.cost_charged_micro is not None and 200 <= row.status_code < 300,
         ).decode("utf-8")
     if offset is not None or limit is not None:
