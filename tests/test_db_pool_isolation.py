@@ -32,6 +32,8 @@ API, ADMIN, BACKGROUND = "session_maker", "admin_session_maker", "background_ses
 EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request path.
     "api.py": {API}, "mcp.py": {API}, "routers/resources.py": {API},
+    # An MCP call tool's caller read: `require_member`, closed before the call road starts.
+    "mcp_calls.py": {API},
     # The CLI's judged search: the caller and the hub's reader in short sessions, closed before the judge.
     "routers/catalog.py": {API},
     "application/agent_payments.py": {API},

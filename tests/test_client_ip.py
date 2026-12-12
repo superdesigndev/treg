@@ -206,23 +206,23 @@ async def test_mcp_call_never_relays_the_edge_address_upstream(clients, ip_confi
 @pytest.mark.parametrize("tool", ["call", "call_media"])
 @pytest.mark.parametrize("header", ["", "fly-client-ip"])
 @pytest.mark.parametrize("spell", [str, str.lower, str.upper])
-@pytest.mark.parametrize(("caller", "expected"), [("203.0.113.9", "203.0.113.9"), (None, "127.0.0.1")])
+@pytest.mark.parametrize(("caller", "expected"), [("203.0.113.9", "203.0.113.9"), (None, "?")])
 async def test_a_tool_argument_cannot_choose_the_callers_address(
         clients, ip_config, monkeypatch, tool, header, spell, caller, expected):
-    """`headers` is the model's to fill; the address every per-IP rule on `/call` keys on is not."""
+    """`headers` is the model's to fill; the address every per-IP rule on the call road keys on
+    is the MCP request's, or unknown when it has none."""
     from test_mcp_directory import _call_tool, paired_mcp_session
+    from treg.application.call import run as call_run
 
     ip_config(header=header)
     seen = []
-    original = client_ip.of
+    real = call_run.execute_call
 
-    def recording(request):
-        resolved = original(request)
-        if request.url.path.startswith("/call/"):
-            seen.append(resolved)
-        return resolved
+    async def recording(context, client):
+        seen.append(context.input.origin.ip)
+        return await real(context, client)
 
-    monkeypatch.setattr(client_ip, "of", recording)
+    monkeypatch.setattr(call_run, "execute_call", recording)
     sid = (await clients.post("/secrets", json={"name": "ip-k", "value": "SEK"})).json()["id"]
     r = await clients.post("/tools", json={"name": "ipt", "base_url": "https://api.ipt.example",
                                            "secret_id": sid})

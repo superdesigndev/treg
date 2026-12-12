@@ -380,14 +380,12 @@ async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
 
     from treg import mcp
 
-    sent: list[dict] = []
+    from conftest import stub_mcp_calls
 
     class _Client:
         headers: dict = {}
 
-        async def request(self, method, path, **kwargs):
-            sent.append(kwargs.get("headers") or {})
-            return httpx.Response(200, json={"ok": True}, request=httpx.Request(method, "http://t" + path))
+    sent = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
 
     @asynccontextmanager
     async def _api(_token, **_kwargs):
@@ -401,4 +399,4 @@ async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call(FIND, params=ASK, headers=ON, ctx=ctx)
     await mcp.directory_catalog_call_write(FIND, params=ASK, headers=ON, ctx=ctx)
-    assert [h.get("X-Treg-Route-Verify") for h in sent] == ["true", "true"]
+    assert [call.request.headers.get("X-Treg-Route-Verify") for call in sent] == ["true", "true"]

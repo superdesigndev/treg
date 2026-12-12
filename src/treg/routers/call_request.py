@@ -62,5 +62,25 @@ def split(raw: RawHeaders) -> tuple[tuple[tuple[bytes, bytes], ...], ClientInfo,
     return tuple(relayed), client, options
 
 
+def headers_of(client: ClientInfo, options: CallOptions) -> list[tuple[bytes, bytes]]:
+    """`client` and `options` spelled as the headers `split` reads, for a call that crosses another
+    HTTP hop. Only what is set is spelled."""
+    named = [
+        ("X-Treg-Client", client.name), ("X-Treg-Client-Version", client.version),
+        ("X-Treg-Session", client.session), ("X-Treg-Agent", client.agent),
+        ("X-Treg-Hints", client.hints), ("X-Treg-Mcp-Client", client.mcp_client),
+        ("X-Treg-Mcp-User-Agent", client.mcp_user_agent), ("X-Treg-Mcp-Caller", client.mcp_caller),
+        (META_HEADER, options.meta), (END_USER_HEADER, options.end_user),
+        (AUTHORIZATION_METHOD_HEADER, options.authorization_method),
+        (RUN_MAX_COST_HEADER, options.run_max_cost), (MAX_AGE_HEADER, options.max_age),
+        (KEEP_REPORTED_CHARGE_HEADER, options.keep_reported_charge), *options.route,
+    ]
+    spelled = [(name.encode("latin-1"), value.encode("latin-1")) for name, value in named if value]
+    # The hints header says "none" by being present and empty.
+    if client.hints == "":
+        spelled.append((b"X-Treg-Hints", b""))
+    return spelled
+
+
 def origin(request: Request) -> Origin:
     return Origin(ip=client_ip.of(request), asn=client_ip.asn_of(request.headers))

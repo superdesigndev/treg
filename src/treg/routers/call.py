@@ -12,9 +12,7 @@ from starlette.background import BackgroundTask
 from starlette.requests import ClientDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import audit
 from ..application import agent_payments, daily_free
-from ..application.call import call_errors
 from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
 from ..application.call.access import MAX_ACCESS_ENDPOINTS
@@ -26,16 +24,12 @@ from ..application.call.resolve import (
     QueryValues,
     _may_have_body as may_have_body,
 )
-from ..application.call.service import (
-    _refusal_kind,
-)
 from ..application.call.run import (
     CallEnded,
     CallRefused,
     CallResult,
-    async_descriptor,
-    capture_exceptional_call,
-    offer_hint,
+    answer_headers,
+    record_unstarted,
     run_call,
 )
 from ..application.call.intake import (
@@ -44,7 +38,6 @@ from ..application.call.intake import (
     _parse_call_meta as parse_call_meta,
 )
 from ..application.call.types import (
-    SUPPRESSION_REFUSALS,
     CallerSnapshot,
     CallFailure,
     CallInput,
@@ -52,7 +45,6 @@ from ..application.call.types import (
     SponsoredCall,
     UpstreamResponse,
 )
-from ..caller_metadata import _client_of
 from ..call_surface import split_call_path
 from ..config import get_settings
 from ..ids import new_id
@@ -138,12 +130,6 @@ class AnswerResponse(StreamingResponse):
             await self._close()
 
 
-def _drop_treg_guidance(response: Response) -> None:
-    """Invitations and routed guidance belong to treg, even on a team's own tools."""
-    for name in ("X-Treg-Hint", "X-Treg-Hint-Text", "X-Treg-Review", "X-Treg-Routed-Tool"):
-        del response.headers[name]
-
-
 def _require_tool_use_http(caller: Caller, tool: Tool) -> None:
     try:
         access_policy._require_tool_use(caller, tool)
@@ -225,31 +211,15 @@ async def _stamp_call_exit(
         if status_code == 401 and key_prefix is None:
             key_prefix = managed_keys.refused_credential_label(
                 request.headers.get("x-treg-token", ""))
-        rest = _call_rest(request)
-        failure = getattr(request.state, "call_failure", None)
-        if refused_by is None and getattr(failure, "kind", None) in call_reserve.LIMIT_CHECK_UNAVAILABLE:
-            refused_by = "capacity"
-        refused_by = refused_by or _refusal_kind(status_code)
-        path = request.url.path
-        if getattr(failure, "kind", None) in SUPPRESSION_REFUSALS:
-            path = "/call/" + rest.split("/", 1)[0]
-        if not getattr(request.state, "call_unrecorded", False):
-            audit.record_call(
-                org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—",
-                method=request.method, path=path, status_code=status_code,
-                client=_client_of(request), refused_by=refused_by,
-                api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
-                telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None),
-                           "end_user_id": None})
-        call_errors.emit(status_code, org_id=org_id, call_ref=call_ref, road="unresolved",
-                         endpoint_id=None, provider=None, tier=None, refused_by=refused_by,
-                         failure=failure, kind=failure_kind, billed_oauth=False, answered=False)
         if failure_kind:
             request.state.call_failure_kind = failure_kind
-            capture_exceptional_call(
-                request.method, call_request.split(request.headers.raw)[1], rest, None, email=email,
-                team_slug=getattr(request.state, "call_team_slug", "") if org_id is not None else "",
-                call_ref=call_ref, status_code=status_code, failure_kind=failure_kind)
+        record_unstarted(
+            status_code, method=request.method, path=request.url.path, rest=_call_rest(request),
+            client=call_request.split(request.headers.raw)[1], call_ref=call_ref, org_id=org_id,
+            email=email, team_slug=getattr(request.state, "call_team_slug", ""),
+            key=(key_id, key_name, key_prefix), pins=getattr(request.state, "call_pins", None),
+            failure=getattr(request.state, "call_failure", None), failure_kind=failure_kind,
+            refused_by=refused_by, audited=not getattr(request.state, "call_unrecorded", False))
         request.state.call_audited = True
     await _release_idempotent_claim(request)
 
@@ -454,24 +424,9 @@ async def _payment_refusal(request: Request, status: int, detail: dict,
 
 
 async def _relay_answer(request: Request, result: CallResult) -> Response:
-    """`/call/`'s ending: the provider's answer, streamed unchanged, with the optional invitation
-    and routed guidance."""
-    context = result.context
-    if (descriptor := async_descriptor(context)) is not None:
-        result.answer.raw_headers = tuple(
-            (name, value) for name, value in result.answer.raw_headers if name.lower() != b"x-treg-async"
-        ) + ((b"x-treg-async", descriptor),)
-    response = AnswerResponse(result.answer)
-    _drop_treg_guidance(response)
-    if (hint := await offer_hint(result)) is not None:
-        response.headers["X-Treg-Hint"] = hint.kind
-        if hint.kind == "review":
-            response.headers["X-Treg-Review"] = "requested"  # read by CLI <= 0.18
-        if hint.text is not None:
-            response.headers["X-Treg-Hint-Text"] = hint.text
-    if result.routed_tool:
-        response.headers["X-Treg-Routed-Tool"] = result.routed_tool
-    return response
+    """`/call/`'s ending: the provider's answer, streamed unchanged, with treg's guidance."""
+    result.answer.raw_headers = await answer_headers(result)
+    return AnswerResponse(result.answer)
 
 
 def _raw_rest(request: Request, prefix: str, rest: str) -> str:
@@ -541,9 +496,8 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
 
 
 async def _sponsored_answer(request: Request, result: CallResult) -> Response:
-    response = AnswerResponse(result.answer)
-    _drop_treg_guidance(response)
-    return response
+    result.answer.raw_headers = await answer_headers(result, guidance=False)
+    return AnswerResponse(result.answer)
 
 
 def enter_call(request: Request, caller: Caller) -> None:
