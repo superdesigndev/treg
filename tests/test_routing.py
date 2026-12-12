@@ -31,6 +31,7 @@ from treg.config import Settings, get_settings
 from treg.infra.db import session_maker
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import paths as P
+from treg.domain.catalog.routing import plan as plan_mod
 from treg.domain.catalog.routing.contracts import canonical_identity, parse_contracts
 from treg.domain.catalog.routing.plan import UNMEASURED_HIT_PRIOR, Candidate, cost_at, rank, sampled_provider_allowed
 from treg.infra.catalog_observations import CachedEndpointObservationReader
@@ -2466,6 +2467,62 @@ def test_country_code_turns_a_name_or_code_into_the_iso_code(country, sent):
     ("Czechia", "CZE"), ("Turkey", "TUR"), ("USA", "USA")])
 def test_country_alpha3_turns_a_name_or_code_into_the_three_letter_code(country, sent):
     assert P.evaluate("country_alpha3(country)", {"country": country}) == sent
+
+
+def test_country_transforms_read_a_list_of_countries():
+    """A search may name several countries; each code-taking provider gets each one spelled its way."""
+    countries = {"country": ["uk", "Germany"]}
+    assert P.evaluate("country_code(country)", countries) == ["gb", "de"]
+    assert P.evaluate("country_alpha3(country)", countries) == ["GBR", "DEU"]
+    assert P.evaluate("upper(country_code(country))", countries) == ["GB", "DE"]
+    assert P.evaluate("country_name(country_code(country))", countries) == ["United Kingdom", "Germany"]
+
+
+def test_industry_v1_names_a_current_linkedin_industry_in_the_legacy_vocabulary():
+    """A v2 label maps to its v1 label by LinkedIn's id, or to its nearest ancestor's; a v1 label is
+    kept; a label with no v1 equivalent is left out rather than sent as a word the provider lacks."""
+    assert P.evaluate("industry_v1(i)", {"i": "Software Development"}) == ["Computer Software"]
+    assert P.evaluate("industry_v1(i)", {"i": ["Wineries", "computer software", "Accommodation Services"]}) == [
+        "Food Production", "Computer Software"]
+    assert P.evaluate("industry_v1(i)", {"i": "Narnian Crafts"}) is None
+
+
+@pytest.mark.parametrize("low, high, scheme, bands", [
+    (51, 500, "linkedin", ["51-200", "201-500"]),
+    (None, 10, "linkedin", ["1-10"]),
+    (20000, None, "linkedin", ["10001+"]),
+    (10, 50, "quickenrich", ["5 - 19", "20 - 99"]),
+    (51, 500, "thecompaniesapi", ["50-200", "200-500"]),
+    (None, None, "linkedin", None),
+    (10, 50, "nobody", None)])
+def test_size_bands_are_every_band_that_overlaps_the_range(low, high, scheme, bands):
+    assert P.evaluate("size_bands(a, b, s)", {"a": low, "b": high, "s": scheme}) == bands
+
+
+def test_company_text_says_a_structured_company_search_as_one_sentence():
+    ident = {"industry": ["Software Development"], "keywords": ["payroll"], "country": ["de"], "city": "Munich",
+             "employees_min": 51, "employees_max": 500}
+    expr = "company_text(industry, keywords, country_name(country_code(country)), state, city, employees_min, employees_max)"
+    assert P.evaluate(expr, ident) == "Software Development companies in Munich, Germany with 51 to 500 employees, about payroll"
+    assert P.evaluate(expr, {"employees_min": 10}) == "companies with at least 10 employees"
+    assert P.evaluate(expr, {}) is None
+
+
+def test_company_search_builders_leave_out_what_was_not_sent():
+    assert P.evaluate("items(a, b, c)", {"a": 1, "c": {"x": 1}}) == [1, {"x": 1}]
+    assert P.evaluate("objs('country', c)", {"c": ["US", "CA"]}) == [{"country": "US"}, {"country": "CA"}]
+    assert P.evaluate("objs('v', c, 'b', 'country')", {"c": "spain"}) == [{"v": "spain", "b": "country"}]
+    assert P.evaluate("objs('v', c)", {}) is None
+    assert P.evaluate("union(list(a), b)", {"a": "financial services", "b": ["Financial Services", "Banking"]}) == [
+        "financial services", "Banking"]
+    assert P.evaluate("add(a, -1)", {"a": 51}) == 50
+    assert P.evaluate("all_of(items(a))", {"a": {"x": 1}}) == {"x": 1}
+    assert P.evaluate("all_of(items(a, b))", {"a": 1, "b": 2}) == {"op": "and", "conditions": [1, 2]}
+    assert P.evaluate("all_of(items(a))", {}) is None
+    assert P.evaluate("semicolons(slug(a))", {"a": "IT Services and IT Consulting"}) == "it-services-and-it-consulting"
+    assert P.evaluate("ampersand(a)", {"a": ["Wine and Spirits"]}) == ["Wine & Spirits"]
+    assert json.loads(P.evaluate("tca_filters('x', a, 'y', b)", {"a": ["one"], "b": None})) == [
+        {"attribute": "x", "operator": "or", "sign": "equals", "values": ["one"]}]
 
 
 @pytest.mark.parametrize("status, error", [
@@ -5656,3 +5713,116 @@ def test_a_company_linkedin_handle_becomes_its_company_page():
     assert url("https://www.linkedin.com/company/stripe/") == "https://www.linkedin.com/company/stripe/"
     assert url("linkedin.com/company/stripe") == "https://linkedin.com/company/stripe"
     assert url("N/A") is None and url("-") is None
+
+
+@pytest.mark.parametrize("given", [{"country": []}, {"industry": ["", " "]}, {"keywords": [], "limit": 5}])
+def test_an_empty_list_is_no_company_search(given):
+    contract = catalog_store.load().contracts["companies.search"]
+    assert canonical_identity(contract, given)[1] is None
+
+
+def test_employee_bounds_sent_as_digits_read_as_numbers():
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"],
+                                        {"country": "DE", "employees_min": "51", "employees_max": "500"})
+    _, body = cat.adapters["hunter.x.discover-companies"].to_upstream(ident, variant)
+    assert body["headcount"] == ["51-200", "201-500"]
+
+
+_COMPANY_SEARCH_PROVIDERS = ("hunter,icypeas,blitzapi,companyenrich,crustdata,leadmagic,leadocean,aiark,fiber-ai,"
+                             "oceanio,lusha,dropleads,prospeo,tomba,quickenrich,wiza,thecompaniesapi,exa,parallel,"
+                             "theirstack,contactout,datalegion,enrichlayer,akta,aviato,pdl")
+
+
+async def _company_search_plan(monkeypatch, given: dict, headers: dict | None = None):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", _COMPANY_SEARCH_PROVIDERS)
+    for p in _COMPANY_SEARCH_PROVIDERS.split(","):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper().replace('-', '_')}", "TEST-KEY")
+    get_settings.cache_clear()
+
+    class _Org:
+        id = 1
+        platform_overflow_disabled = False
+
+    class _Caller:
+        org_id = 1
+        org = _Org()
+
+    ep = catalog_store.load().by_id["treg.companies.search"]
+    options = call_route.RouteOptions.from_headers(lambda key: (headers or {}).get(key.lower()))
+    return await call_route.build_plan(ep, given, _Caller(), options)
+
+
+def _sent_text(candidate, plan) -> str:
+    q, b = candidate.adapter.to_upstream(plan.identity, candidate.variant)
+    return json.dumps([q, b], ensure_ascii=False)
+
+
+@pytest.mark.parametrize("given, subject", [
+    ({"domain": "stripe.com", "country": "DE"}, "stripe.com"),
+    ({"q": "Fintech startups", "country": "DE"}, "Fintech startups"),
+    ({"name": "Stripe", "industry": "Software Development"}, "Stripe")])
+async def test_a_company_search_never_drops_its_subject_for_a_condition(clients, monkeypatch, given, subject):
+    """A description, name or domain is the search's subject: every provider the plan may call sends
+    it, and one that can send only the country or industry beside it is dropped, not asked about
+    Germany's companies instead."""
+    plan = await _company_search_plan(monkeypatch, given)
+    assert plan.candidates
+    for c in plan.candidates:
+        assert subject.lower() in _sent_text(c, plan).lower(), c.endpoint["id"]
+
+
+async def test_a_preferred_provider_that_cannot_send_the_subject_is_still_dropped(clients, monkeypatch):
+    plan = await _company_search_plan(monkeypatch, {"q": "Fintech startups", "country": "DE"},
+                                      {"x-treg-route-prefer": "icypeas,hunter"})
+    ids = [c.endpoint["id"] for c in plan.candidates]
+    assert "icypeas.companies.search" not in ids
+    assert any(d["endpoint_id"] == "icypeas.companies.search" for d in plan.dropped)
+    assert ids[0] == "hunter.x.discover-companies"
+    assert "Fintech startups" in _sent_text(plan.candidates[0], plan)
+
+
+def test_a_city_with_several_countries_is_asked_in_each():
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"],
+                                        {"industry": "Software Development", "city": "London", "country": ["CA", "GB"]})
+    _, icy = cat.adapters["icypeas.companies.search"].to_upstream(ident, variant)
+    assert icy["query"]["location"]["include"] == ["London, CA", "London, GB"]
+    _, ark = cat.adapters["aiark.companies.search"].to_upstream(ident, variant)
+    assert ark["account"]["location"]["any"]["include"] == ["London, Canada", "London, United Kingdom"]
+
+
+def test_an_exclusion_a_provider_can_send_only_in_part_is_disclosed_not_cut():
+    cat = catalog_store.load()
+    con = cat.contracts["companies.search"]
+    ident, variant = canonical_identity(con, {"country": "US", "exclude_industry": ["Software Development", "Accommodation Services"]})
+    drop = cat.adapters["dropleads.companies.search"]
+    _, body = drop.to_upstream(ident, variant)
+    assert "industriesExclude" not in body["filters"]
+    assert "exclude_industry" in plan_mod.ignored_filters(drop, con, ident, {"country", "exclude_industry"})
+
+
+def test_prospeo_is_sent_only_keywords_it_accepts():
+    cat = catalog_store.load()
+    con = cat.contracts["companies.search"]
+    prospeo = cat.adapters["prospeo.companies.search"]
+    ident, variant = canonical_identity(con, {"country": "US", "exclude_keywords": ["gambling"]})
+    assert "company_keywords" not in prospeo.to_upstream(ident, variant)[1]["filters"]
+    assert "exclude_keywords" in plan_mod.ignored_filters(prospeo, con, ident, {"country", "exclude_keywords"})
+    ident, variant = canonical_identity(con, {"keywords": "AI"})
+    assert plan_mod.unscoped(prospeo, con, ident)  # a search for anything: dropped
+    ident, variant = canonical_identity(con, {"keywords": "AI", "country": "US"})
+    assert not plan_mod.unscoped(prospeo, con, ident)  # still a search by country, the keyword disclosed
+    assert "keywords" in plan_mod.ignored_filters(prospeo, con, ident, {"keywords", "country"})
+    ident, variant = canonical_identity(con, {"keywords": ["payroll software"]})
+    assert not plan_mod.unscoped(prospeo, con, ident)
+
+
+@pytest.mark.parametrize("countries", [["US", "CA"], ["CA", "US"]])
+def test_lusha_asks_the_state_in_every_country_whatever_their_order(countries):
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"], {"state": "Ontario", "country": countries})
+    _, body = cat.adapters["lusha.companies.search"].to_upstream(ident, variant)
+    sent = body["filters"]["companies"]["include"]["locations"]
+    assert sorted(sent, key=lambda x: x["country"]) == [
+        {"country": "Canada", "state": "Ontario"}, {"country": "United States", "state": "Ontario"}]

@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from treg import ratestore, worker
-from treg.application.call import overflow as O, service as call_service
+from treg.application.call import overflow as O, overflow_budget, service as call_service
 from treg.config import get_settings
 from treg.domain.capacity import routes as R, signatures as S
 from treg.domain.capacity import verify as V
@@ -118,6 +118,7 @@ async def test_exhaustion_releases_parent_and_charges_flat_orthogonal_price(
         ("reserve", parent), ("release", parent),
         ("reserve", parent + ":overflow"), ("settle", parent + ":overflow"),
     ])
+    await overflow_budget.drain()
     spend = await _rows(OverflowSpend)
     assert len(spend) == 1 and spend[0].cost_micro == 30_000 and spend[0].calls == 1
 
@@ -184,5 +185,6 @@ async def test_discovery_cancellation_releases_both_holds_and_keeps_unknown_spen
     assert before == await _balance(clients) and await _holds() == []
     entries = [r.kind for r in await _rows(LedgerEntry) if r.kind != "grant"]
     assert sorted(entries) == ["release", "release", "reserve", "reserve"]
+    await overflow_budget.drain()
     spend = await _rows(OverflowSpend)
     assert len(spend) == 1 and spend[0].cost_micro == 30_000
