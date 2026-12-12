@@ -2512,6 +2512,9 @@ def test_company_search_builders_leave_out_what_was_not_sent():
     assert P.evaluate("union(list(a), b)", {"a": "financial services", "b": ["Financial Services", "Banking"]}) == [
         "financial services", "Banking"]
     assert P.evaluate("add(a, -1)", {"a": 51}) == 50
+    assert P.evaluate("all_of(items(a))", {"a": {"x": 1}}) == {"x": 1}
+    assert P.evaluate("all_of(items(a, b))", {"a": 1, "b": 2}) == {"op": "and", "conditions": [1, 2]}
+    assert P.evaluate("all_of(items(a))", {}) is None
     assert P.evaluate("semicolons(slug(a))", {"a": "IT Services and IT Consulting"}) == "it-services-and-it-consulting"
     assert P.evaluate("ampersand(a)", {"a": ["Wine and Spirits"]}) == ["Wine & Spirits"]
     assert json.loads(P.evaluate("tca_filters('x', a, 'y', b)", {"a": ["one"], "b": None})) == [
