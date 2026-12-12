@@ -623,7 +623,9 @@ past the bound do not make every new team scan them.
   (`callcharge.overrun_micro`, revision 0111). A fold takes from the hold only what calls set
   aside; an overrun comes out of the balance, as at `settle`, so the hold keeps what other calls
   in flight set aside and a later give-back is still backed. While the balance covers it, nothing
-  else happens: the counter stays open and the call answers with its charge. "Covers" is
+  else happens to the counter: it stays open. The call itself folds the queue and answers with
+  what its fold took, as a frozen call does, since only what it set aside is held for it and
+  anything else that draws on the blocks may come first. "Covers" is
   `allowance.balance_covers_queue`, read in the transaction that writes the charge, after the
   insert: the balance less all the queue owes it is at least one refill chunk, and the team has
   no daily cap. A capped team freezes on every overrun, as before: an exact reserve still open
@@ -706,9 +708,10 @@ past the bound do not make every new team scan them.
   (overruns, and what was set aside beyond the hold), so a call on the exact path cannot set
   that money aside again while the fold is pending.
 - **What a call is told it was charged.** Normally the charge: its money was set aside, so the
-  ledger will take exactly that. While the counter is frozen that may not be true, because the
-  team's credit may not cover every queued charge. A call that ends then (the one that overran
-  past what the balance covers, and any other that reads the counter frozen once its charge is written) folds the team's queue
+  ledger will take exactly that. A call that cost more than it set aside has no such backing
+  for the rest, and while the counter is frozen the team's credit may not cover every queued
+  charge. A call that ends then (any that overran, and any other that reads the counter frozen
+  once its charge is written) folds the team's queue
   at once and answers with what its `settle` entry took, which is less than the charge when the
   blocks ran out (`block_shortfall_micro`). When another process holds the team's lease it is
   folding too, and the call waits a bounded time for its entry; past that, or when the entry

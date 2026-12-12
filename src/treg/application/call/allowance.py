@@ -1441,13 +1441,14 @@ async def finish(org_id: int, call_id: str, epoch: int, reserved_micro: int, *,
         confirmed, uncovered = await written
         if not confirmed:
             return amount
-        if not uncovered:
+        if not uncovered and amount <= reserved_micro:
             state = await store.allowance_state(org_id)
             if state is None or state[1] == state[2]:
                 return amount
-        # Frozen, or the balance may not cover a charge written with this one. Apply the
-        # queue now and answer with what the ledger took from the team for this call, less than
-        # the charge when the credit ran out.
+        # Frozen, the balance may not cover a charge written with this one, or this call cost
+        # more than it set aside, which the hold does not stand behind. Apply the queue now and
+        # answer with what the ledger took from the team for this call, less than the charge
+        # when the credit ran out.
         return await _settled(org_id, call_id, amount)
     except Exception:
         log.error("finishing allowance take %s failed", call_id, exc_info=True)

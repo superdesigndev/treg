@@ -374,16 +374,38 @@ async def test_an_overrun_is_owed_by_the_balance_and_stops_the_counter_until_a_r
     assert await _state(org_id) == (-500, 0), "what was left went back; the exact path decides"
 
 
-async def test_an_overrun_the_balance_covers_leaves_the_counter_open_and_folds_nothing(
+async def test_an_overrun_the_balance_covers_leaves_the_counter_open_and_answers_from_its_fold(
         org_id, store):
     epoch = await runtime.take(org_id, 600)
     assert await _finish(org_id, "call-1", epoch, 600, billable=True, actual_micro=900) == 900
-    assert await _queued(org_id) == 1, "the call answered without folding the team's queue"
+    assert await _queued(org_id) == 0, "the call was answered with what its fold took"
     assert store.counters[org_id].get("frozen", 0) == 0
     assert await runtime.take(org_id, 600) == epoch
     assert runtime.refills(org_id) == 1, "no refill was needed to go on"
-    await _fold(org_id)
     assert await _state(org_id) == (GRANT - CHUNK - 300, CHUNK - 600), "the balance paid the overrun"
+
+
+async def test_an_overrun_is_answered_with_what_its_fold_took_when_another_draw_came_first(
+        org_id, store, monkeypatch):
+    """A's overrun is covered when written; B, on a hold of its own, then takes more than its
+    hold before A's fold. A is told what the ledger took for it, never more."""
+    caller = await _caller(org_id)
+    mk = _call(org_id, estimate=2_000_000)
+    await call_reserve._platform_reserve(mk, caller, CallMeta(tags={"user": "u"}), "b")
+    epoch = await runtime.take(org_id, 500_000)
+    fold = runtime._settled
+
+    async def b_settles_first(org, call_id, amount):
+        assert await call_settle._platform_settle(mk, 200, observed_override=4_000_000) == (
+            4_000_000, 4_000_000)
+        return await fold(org, call_id, amount)
+
+    monkeypatch.setattr(runtime, "_settled", b_settles_first)
+    answered = await _finish(org_id, "a", epoch, 500_000, billable=True, actual_micro=1_500_000)
+    async with session_maker() as db:
+        settled = {e.call_id: -e.amount_micro for e in await ledger.entries_of(db, org_id)
+                   if e.kind == "settle"}
+    assert settled == {"a": answered, "b": 4_000_000} and answered == 1_000_000
 
 
 async def test_every_call_overrunning_spends_the_balance_to_the_cushion_and_no_further(
