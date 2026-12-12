@@ -1388,7 +1388,9 @@ an invalid extra never disables the primary.
   charge); one that settles an empty answer at a charge carries `cost.bills_miss`, and a test
   replays every routed child's miss fixture to hold ranking's miss charge equal to settlement's. A
   billed miss costs the whole request, `miss_units` rows of it (a minimum charge settlement floors
-  at), or an Apify `call_fee` alone, which `cost_at` also adds to the hit price (a v2 row's
+  at), nothing beyond a `call_fee` when a per-result `bills_miss` settles on the provider's reported
+  charge (the reported miss charge is a fraction of the price, as for a per-success one), or an
+  Apify `call_fee` alone, which `cost_at` also adds to the hit price (a v2 row's
   `price.base`, converted from the price's currency at the rate of its unit price). Through overflow, a
   miss pays the route's price when it bills per call and nothing when it bills per result. An
   unmeasured per-call child leads only below half a

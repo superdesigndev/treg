@@ -229,12 +229,15 @@ def miss_charge_micro(cost_view: dict | None, request: dict | None = None,
     the price that the provider reports and treg settles, so ranking keeps it free rather than
     charging the whole price for it. A per-result `bills_miss` with `miss_units` bills that many
     rows (CompanyEnrich's one-row minimum on an empty page); without it, the whole request, which
-    is what settlement charges when nothing in the answer lowers the hold."""
+    is what settlement charges when nothing in the answer lowers the hold. A per-result
+    `bills_miss` that settles on the provider's reported charge pays what the provider reports for
+    that miss, a fraction of the price, so ranking keeps it free too."""
     cost = cost_view or {}
     if not bills_miss(cost):
         return 0
     if cost.get("type") in ("per_success", "per_result") and (
-            cost.get("bills_miss") is not True or cost.get("type") == "per_success"):
+            cost.get("bills_miss") is not True or cost.get("type") == "per_success"
+            or cost.get("reported_charge")):
         return _call_fee_micro(cost)
     if isinstance(cost.get("miss_units"), int):
         return cost_at(cost_view, {"limit": cost["miss_units"]}) or 0

@@ -130,6 +130,9 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   ([money](money.md#rows-in-the-v2-spelling)). When `price.unit: call` pairs a reserve plugin
   with a reported charge, the plugin estimates the hold and `bill.miss` determines whether the
   catalog shows `per_call` or `per_success`.
+- A v2 row whose provider still charges for some answers treg counts as a miss declares
+  `bills_miss: true` on the row (only `true` is accepted), and its served `cost` carries
+  `bills_miss: true`, which routing reads as it reads `cost.bills_miss` on a row in today's spelling.
 
 The byte-identical claim is checked by the catalog dump in [replay](replay.md).
 
