@@ -1858,7 +1858,7 @@ adapters:
       body.account.industries.any.include: "choose(industry, obj('mode', 'STRICT', 'content', lower(list(industry))), null)"
       body.account.industries.any.exclude: "choose(exclude_industry, obj('mode', 'STRICT', 'content', lower(list(exclude_industry))), null)"
       body.account.keyword.any.include: "choose(keywords, obj('sources', items(obj('mode', 'WORD', 'source', 'NAME'), obj('mode', 'WORD', 'source', 'KEYWORD'), obj('mode', 'WORD', 'source', 'DESCRIPTION')), 'content', list(keywords)), null)"
-      body.account.location.any.include: "choose(coalesce(city, state), list(place(city, state, country_name(country_code(first(country))))), country_name(country_code(list(country))))"
+      body.account.location.any.include: "choose(coalesce(city, state), places(city, state, country_name(country_code(list(country)))), country_name(country_code(list(country))))"
       body.account.employeeSize: "choose(coalesce(employees_min, employees_max), obj('type', 'RANGE', 'range', list(obj('start', employees_min, 'end', employees_max))), null)"
     const: {body.page: 0, body.size: 1}
     test_identity: {domain: example.com}
@@ -1941,7 +1941,7 @@ adapters:
       body.query.companyId.include: "list(domain)"
       body.query.industry: "obj('include', list(industry), 'exclude', list(exclude_industry))"
       body.query.keyword: "obj('include', list(keywords), 'exclude', list(exclude_keywords))"
-      body.query.location.include: "choose(coalesce(city, state), list(place(city, state, upper(country_code(first(country))))), country_name(country_code(list(country))))"
+      body.query.location.include: "choose(coalesce(city, state), places(city, state, upper(country_code(list(country)))), country_name(country_code(list(country))))"
       body.query.headcount: "obj('>=', employees_min, '<=', employees_max)"
       body.pagination.size: limit
     out: {companies: leads, count: total, next_cursor: pagination.token}

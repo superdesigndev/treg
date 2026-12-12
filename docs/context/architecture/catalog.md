@@ -1654,7 +1654,8 @@ an invalid extra never disables the primary.
   industry labels in its legacy (v1) vocabulary, by LinkedIn's shared id or the nearest v2 ancestor
   with one (`catalog/linkedin_industries_v1.json`, generated from LinkedIn's two public code
   tables), and leaves out a label with no equivalent. `size_bands(min, max, scheme)` gives a
-  provider's fixed size bands that overlap an employee range. The country transforms, `lower` and
+  provider's fixed size bands that overlap an employee range. `places(city, state, countries)`
+  asks a city or state in each country given, for providers that take one place string. The country transforms, `lower` and
   `upper` read a list item by item.
 - **Scoping reads the request this call sends**: `to_upstream` sends a mapped (`in`) field only
   when it is in the matched variant, so `unscoped` counts it only then (`in_expr` always runs, so

@@ -5754,3 +5754,13 @@ async def test_a_preferred_provider_that_cannot_send_the_subject_is_still_droppe
     assert any(d["endpoint_id"] == "icypeas.companies.search" for d in plan.dropped)
     assert ids[0] == "hunter.x.discover-companies"
     assert "Fintech startups" in _sent_text(plan.candidates[0], plan)
+
+
+def test_a_city_with_several_countries_is_asked_in_each():
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"],
+                                        {"industry": "Software Development", "city": "London", "country": ["CA", "GB"]})
+    _, icy = cat.adapters["icypeas.companies.search"].to_upstream(ident, variant)
+    assert icy["query"]["location"]["include"] == ["London, CA", "London, GB"]
+    _, ark = cat.adapters["aiark.companies.search"].to_upstream(ident, variant)
+    assert ark["account"]["location"]["any"]["include"] == ["London, Canada", "London, United Kingdom"]
