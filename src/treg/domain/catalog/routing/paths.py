@@ -316,10 +316,11 @@ def linkedin_handle(v: Any) -> str | None:
     return m.group(1) if m else (v if "/" not in v else None)
 
 
-def linkedin_url(v: Any) -> str | None:
-    """A handle → the public profile URL; a URL passes through; a scheme-less URL
-    (`linkedin.com/in/x`, `www.linkedin.com/in/x`) gets `https://`. Anything else that is not
-    handle-shaped (no letter or digit, or a `/`, `?`, `#` or space in it: `N/A`, `-`) is None, never `/in/N/A`."""
+def linkedin_url(v: Any, page: str = "in") -> str | None:
+    """A handle → the public profile URL (`page` = `company` for a company page); a URL passes
+    through; a scheme-less URL (`linkedin.com/in/x`, `www.linkedin.com/in/x`) gets `https://`.
+    Anything else that is not handle-shaped (no letter or digit, or a `/`, `?`, `#` or space in
+    it: `N/A`, `-`) is None, never `/in/N/A`."""
     if not isinstance(v, str) or not v:
         return None
     v = v.strip()
@@ -331,7 +332,7 @@ def linkedin_url(v: Any) -> str | None:
     handle = v.strip("/")
     if not re.search(r"[^\W_]", handle) or re.search(r"[/?#\s]", handle):
         return None
-    return f"https://www.linkedin.com/in/{handle}"
+    return f"https://www.linkedin.com/{'company' if page == 'company' else 'in'}/{handle}"
 
 
 def free_mail(domain: Any) -> bool:

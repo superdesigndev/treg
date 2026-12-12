@@ -5650,5 +5650,9 @@ def test_a_company_hit_is_one_result_however_many_keywords_it_lists():
 def test_a_company_linkedin_handle_becomes_its_company_page():
     import yaml
     enrich = parse_contracts(yaml.safe_load(open("src/treg/catalog/contracts.yaml")))["companies.enrich"]
-    url = P.evaluate(enrich.derive["linkedin_url"], {"linkedin_handle": "stripe"})
-    assert url == "https://www.linkedin.com/company/stripe"
+    def url(handle):
+        return P.evaluate(enrich.derive["linkedin_url"], {"linkedin_handle": handle})
+    assert url("stripe") == "https://www.linkedin.com/company/stripe"
+    assert url("https://www.linkedin.com/company/stripe/") == "https://www.linkedin.com/company/stripe/"
+    assert url("linkedin.com/company/stripe") == "https://linkedin.com/company/stripe"
+    assert url("N/A") is None and url("-") is None
