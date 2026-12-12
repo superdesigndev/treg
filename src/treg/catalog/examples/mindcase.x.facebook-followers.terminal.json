@@ -1,0 +1,19 @@
+{
+  "id": "c74878f0-4fca-4dab-ad76-a073413d2b95",
+  "agent": "facebook/followers",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0075,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.277667+00:00",
+  "completed_at": "2026-12-09T08:13:20.419229+00:00",
+  "created_at": "2026-12-09T08:13:11.272134+00:00",
+  "expires_at": null,
+  "request_id": "req_0998c27f55bd4a9fbf6b3762c32f658e",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0075.",
+  "charged": true,
+  "usd_charged": 0.0075,
+  "billing_status": "settled"
+}

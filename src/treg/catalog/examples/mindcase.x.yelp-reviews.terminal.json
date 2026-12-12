@@ -1,0 +1,19 @@
+{
+  "id": "3312ef6d-5a25-44d9-9d34-73ecc428b7f2",
+  "agent": "yelp/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0003,
+  "error": null,
+  "started_at": "2026-12-09T08:17:39.327638+00:00",
+  "completed_at": "2026-12-09T08:17:53.040460+00:00",
+  "created_at": "2026-12-09T08:17:39.321493+00:00",
+  "expires_at": null,
+  "request_id": "req_1fc36d6f208e45e285c43a1fb00c8e48",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0003.",
+  "charged": true,
+  "usd_charged": 0.0003,
+  "billing_status": "settled"
+}

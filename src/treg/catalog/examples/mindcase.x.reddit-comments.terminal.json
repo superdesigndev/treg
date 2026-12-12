@@ -1,0 +1,19 @@
+{
+  "id": "5574a29d-8c86-4535-96e1-b89c755e42fd",
+  "agent": "reddit/comments",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.005,
+  "error": null,
+  "started_at": "2026-12-09T08:15:25.213149+00:00",
+  "completed_at": "2026-12-09T08:15:32.889414+00:00",
+  "created_at": "2026-12-09T08:15:25.201103+00:00",
+  "expires_at": null,
+  "request_id": "req_c980f75d0fcf40dbb79403cd246dbcf0",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0050.",
+  "charged": true,
+  "usd_charged": 0.005,
+  "billing_status": "settled"
+}

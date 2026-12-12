@@ -1,0 +1,19 @@
+{
+  "id": "db9a3334-4520-4fa0-b7bf-894e1d6ce7b9",
+  "agent": "google-hotels/hotels",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.904711+00:00",
+  "completed_at": "2026-12-09T08:13:21.056007+00:00",
+  "created_at": "2026-12-09T08:13:11.866062+00:00",
+  "expires_at": null,
+  "request_id": "req_f1c32a1eaa44403d803e55109bbced14",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

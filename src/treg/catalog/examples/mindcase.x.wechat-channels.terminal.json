@@ -1,0 +1,19 @@
+{
+  "id": "47a36717-3dac-4c14-b593-748f8fc7adcb",
+  "agent": "wechat/channels",
+  "status": "completed",
+  "row_count": 3,
+  "usd_used": 0.03,
+  "error": null,
+  "started_at": "2026-12-09T08:23:17.341077+00:00",
+  "completed_at": "2026-12-09T08:23:24.952139+00:00",
+  "created_at": "2026-12-09T08:23:17.334857+00:00",
+  "expires_at": null,
+  "request_id": "req_14f12e3cd4e74eab9c4c902d5fe22419",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 3 rows delivered. You were charged $0.03.",
+  "charged": true,
+  "usd_charged": 0.03,
+  "billing_status": "settled"
+}

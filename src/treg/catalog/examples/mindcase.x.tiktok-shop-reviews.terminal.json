@@ -1,0 +1,19 @@
+{
+  "id": "673fc3c4-bad6-47f4-99c2-90ce30651613",
+  "agent": "tiktok-shop/reviews",
+  "status": "completed",
+  "row_count": 2,
+  "usd_used": 0.004,
+  "error": null,
+  "started_at": "2026-12-09T08:23:17.254277+00:00",
+  "completed_at": "2026-12-09T08:23:30.943868+00:00",
+  "created_at": "2026-12-09T08:23:17.248081+00:00",
+  "expires_at": null,
+  "request_id": "req_4ce363be7c8d46fbb8c5585e8f2421da",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 2 rows delivered. You were charged $0.0040.",
+  "charged": true,
+  "usd_charged": 0.004,
+  "billing_status": "settled"
+}

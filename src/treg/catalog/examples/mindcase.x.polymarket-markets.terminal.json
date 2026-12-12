@@ -1,0 +1,19 @@
+{
+  "id": "a85810a8-ae4e-4529-abec-90249cafcfd0",
+  "agent": "polymarket/markets",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0005,
+  "error": null,
+  "started_at": "2026-12-09T08:15:24.879133+00:00",
+  "completed_at": "2026-12-09T08:15:26.481119+00:00",
+  "created_at": "2026-12-09T08:15:24.870736+00:00",
+  "expires_at": null,
+  "request_id": "req_e4d0f8900ea04e1b905390e48275fac7",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0005.",
+  "charged": true,
+  "usd_charged": 0.0005,
+  "billing_status": "settled"
+}

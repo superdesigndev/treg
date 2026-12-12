@@ -1,0 +1,19 @@
+{
+  "id": "7b773daa-1d90-432d-8da7-2cb5c31101bb",
+  "agent": "sec/financials-as-reported",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0045,
+  "error": null,
+  "started_at": "2026-12-09T08:15:25.390516+00:00",
+  "completed_at": "2026-12-09T08:15:33.021425+00:00",
+  "created_at": "2026-12-09T08:15:25.384647+00:00",
+  "expires_at": null,
+  "request_id": "req_9898bebcf85c490c99991f4e316cce86",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0045.",
+  "charged": true,
+  "usd_charged": 0.0045,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "91d068c7-0daf-48ab-aa00-c064287706fd",
+  "agent": "linkedin/jobs",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T07:35:34.220035+00:00",
+  "completed_at": "2026-12-09T07:35:41.837196+00:00",
+  "created_at": "2026-12-09T07:35:34.214008+00:00",
+  "expires_at": null,
+  "request_id": "req_08e4e6ebb5c84f92b13349c81e731230",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "84cd1976-64de-4606-a626-582f072a796d",
+  "agent": "internshala/jobs",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.003,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.709860+00:00",
+  "completed_at": "2026-12-09T08:14:26.355305+00:00",
+  "created_at": "2026-12-09T08:14:18.704336+00:00",
+  "expires_at": null,
+  "request_id": "req_b8f35da4ee0f4c51895b28a384d7ffba",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0030.",
+  "charged": true,
+  "usd_charged": 0.003,
+  "billing_status": "settled"
+}

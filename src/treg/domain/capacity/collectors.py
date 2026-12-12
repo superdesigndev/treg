@@ -1196,6 +1196,12 @@ async def _anyapi(c, key):
     return {"value": _balance(d.get("usd"), "AnyAPI"), "unit": "USD", "note": "prepaid wallet"}
 
 
+async def _mindcase(c, key):
+    # GET /v1/balance is free; `usd_remaining` is the prepaid wallet.
+    d = await _get(c, "https://api.mindcase.co/v1/balance", headers={"Authorization": f"Bearer {key}"})
+    return {"value": _balance(d.get("usd_remaining"), "Mindcase"), "unit": "USD", "note": "prepaid wallet"}
+
+
 async def _cloro(c, key):
     # GET /v1/credits charges 0 credits (cloro.dev/docs/api-reference/endpoint/get-credits).
     d = await _get(c, "https://api.cloro.dev/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1233,6 +1239,7 @@ BALANCE_ROUTES = {
     "theirstack": _theirstack,
     "jobspipe": _jobspipe,
     "mapsdata": _mapsdata,
+    "mindcase": _mindcase,
     "anyapi": _anyapi,
     "cloro": _cloro,
     "openrouter": _openrouter,

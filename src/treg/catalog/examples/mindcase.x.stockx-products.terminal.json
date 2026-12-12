@@ -1,0 +1,19 @@
+{
+  "id": "f2b0c4cb-fe3b-46d4-92e8-04d5e8352efc",
+  "agent": "stockx/products",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.001,
+  "error": null,
+  "started_at": "2026-12-09T08:16:31.544641+00:00",
+  "completed_at": "2026-12-09T08:16:37.681966+00:00",
+  "created_at": "2026-12-09T08:16:31.539323+00:00",
+  "expires_at": null,
+  "request_id": "req_ee880edb716b4eb2b85d4cf09a4dfea7",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0010.",
+  "charged": true,
+  "usd_charged": 0.001,
+  "billing_status": "settled"
+}

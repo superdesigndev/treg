@@ -1,0 +1,19 @@
+{
+  "id": "7a65ddcd-6be5-4514-9bce-57363f64dafe",
+  "agent": "spotify/plays",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0015,
+  "error": null,
+  "started_at": "2026-12-09T08:16:31.521882+00:00",
+  "completed_at": "2026-12-09T08:16:39.163037+00:00",
+  "created_at": "2026-12-09T08:16:31.517057+00:00",
+  "expires_at": null,
+  "request_id": "req_d035bd1d1a2e4ef9b387155dae12091a",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0015.",
+  "charged": true,
+  "usd_charged": 0.0015,
+  "billing_status": "settled"
+}

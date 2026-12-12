@@ -1,0 +1,19 @@
+{
+  "id": "fed2f986-3752-4596-a02a-7efdfe678ea8",
+  "agent": "tripadvisor/restaurants",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:21:00.087487+00:00",
+  "completed_at": "2026-12-09T08:21:48.648076+00:00",
+  "created_at": "2026-12-09T08:21:00.076742+00:00",
+  "expires_at": null,
+  "request_id": "req_cfaead90e8ec484591478dc46410e0e5",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

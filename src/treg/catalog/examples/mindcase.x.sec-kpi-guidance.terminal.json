@@ -1,0 +1,19 @@
+{
+  "id": "1b77cd51-9b60-4646-91c2-d1a9965ffc53",
+  "agent": "sec/kpi-guidance",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.06,
+  "error": null,
+  "started_at": "2026-12-09T08:15:25.443219+00:00",
+  "completed_at": "2026-12-09T08:15:33.068822+00:00",
+  "created_at": "2026-12-09T08:15:25.434957+00:00",
+  "expires_at": null,
+  "request_id": "req_cd6fb534fa704191a3b36e057cc46731",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.06.",
+  "charged": true,
+  "usd_charged": 0.06,
+  "billing_status": "settled"
+}

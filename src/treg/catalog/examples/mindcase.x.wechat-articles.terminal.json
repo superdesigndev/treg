@@ -1,0 +1,19 @@
+{
+  "id": "86724179-63ac-485e-b071-accddfb4d409",
+  "agent": "wechat/articles",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0045,
+  "error": null,
+  "started_at": "2026-12-09T08:17:39.067790+00:00",
+  "completed_at": "2026-12-09T08:17:58.826864+00:00",
+  "created_at": "2026-12-09T08:17:39.061362+00:00",
+  "expires_at": null,
+  "request_id": "req_1ad1e7cc7186454fbec4d998ad9e1979",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0045.",
+  "charged": true,
+  "usd_charged": 0.0045,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "aaf1e5dd-270e-4c81-8114-071a6da3dd3a",
+  "agent": "customs/trade-stats",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.035,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.081241+00:00",
+  "completed_at": "2026-12-09T08:13:21.821127+00:00",
+  "created_at": "2026-12-09T08:13:11.066297+00:00",
+  "expires_at": null,
+  "request_id": "req_5e63fe8d5750491eb2e3535fba5ac99e",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.04.",
+  "charged": true,
+  "usd_charged": 0.035,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "f31bc857-b3db-45d0-af56-646bc347351c",
+  "agent": "xigua/posts",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:17:39.097960+00:00",
+  "completed_at": "2026-12-09T08:18:05.119301+00:00",
+  "created_at": "2026-12-09T08:17:39.091070+00:00",
+  "expires_at": null,
+  "request_id": "req_cf96b5aeddc046b9b6a695b942d60411",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

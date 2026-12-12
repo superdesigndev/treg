@@ -1,0 +1,19 @@
+{
+  "id": "f2bd261b-331e-48f4-9f4e-dc0c4fb4529e",
+  "agent": "instagram/hashtags",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.019,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.575013+00:00",
+  "completed_at": "2026-12-09T08:14:42.874221+00:00",
+  "created_at": "2026-12-09T08:14:18.568550+00:00",
+  "expires_at": null,
+  "request_id": "req_c6eca8adcc3b4cf9b44ba6818858cd03",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.02.",
+  "charged": true,
+  "usd_charged": 0.019,
+  "billing_status": "settled"
+}

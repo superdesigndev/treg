@@ -1,0 +1,19 @@
+{
+  "id": "aed3f8bd-30bc-4d49-ab11-c545fe628a35",
+  "agent": "espn/scores",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0035,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.182873+00:00",
+  "completed_at": "2026-12-09T08:13:43.112549+00:00",
+  "created_at": "2026-12-09T08:13:11.177747+00:00",
+  "expires_at": null,
+  "request_id": "req_30439ee71a5844d2892ae7362ba63d26",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0035.",
+  "charged": true,
+  "usd_charged": 0.0035,
+  "billing_status": "settled"
+}

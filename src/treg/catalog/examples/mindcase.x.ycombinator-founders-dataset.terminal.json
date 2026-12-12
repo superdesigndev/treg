@@ -1,0 +1,19 @@
+{
+  "id": "3b53fe64-47af-4a9a-b814-26938aa642da",
+  "agent": "ycombinator/founders-dataset",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0,
+  "error": null,
+  "started_at": "2026-12-09T08:17:38.497032+00:00",
+  "completed_at": "2026-12-09T08:17:40.054741+00:00",
+  "created_at": "2026-12-09T08:17:38.491020+00:00",
+  "expires_at": null,
+  "request_id": "req_11e43301847e4acb9b4c210b20c4e403",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were not charged.",
+  "charged": false,
+  "usd_charged": 0.0,
+  "billing_status": "settled"
+}

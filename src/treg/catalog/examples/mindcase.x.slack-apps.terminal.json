@@ -1,0 +1,19 @@
+{
+  "id": "4469a1bb-fd83-473a-9bc1-b86d87b1f5e5",
+  "agent": "slack/apps",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.014,
+  "error": null,
+  "started_at": "2026-12-09T08:16:31.442509+00:00",
+  "completed_at": "2026-12-09T08:16:39.086519+00:00",
+  "created_at": "2026-12-09T08:16:31.434312+00:00",
+  "expires_at": null,
+  "request_id": "req_30b81e864b704da98130c465acc588cd",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.014,
+  "billing_status": "settled"
+}

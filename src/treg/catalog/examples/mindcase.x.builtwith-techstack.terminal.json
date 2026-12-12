@@ -1,0 +1,19 @@
+{
+  "id": "aefeb6bd-78c1-4ccf-8d26-bc9b4dddee23",
+  "agent": "builtwith/techstack",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.004,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.631322+00:00",
+  "completed_at": "2026-12-09T08:12:12.277224+00:00",
+  "created_at": "2026-12-09T08:12:04.624255+00:00",
+  "expires_at": null,
+  "request_id": "req_65522e37a26942e686315d4e89e4531e",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0040.",
+  "charged": true,
+  "usd_charged": 0.004,
+  "billing_status": "settled"
+}

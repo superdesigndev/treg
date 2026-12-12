@@ -1,0 +1,19 @@
+{
+  "id": "5b23d4f9-cb9f-47ae-9adb-77d5ad939c88",
+  "agent": "india-funding/founders",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.891750+00:00",
+  "completed_at": "2026-12-09T08:14:18.962987+00:00",
+  "created_at": "2026-12-09T08:14:18.884055+00:00",
+  "expires_at": null,
+  "request_id": "req_05c3891320884635ae3dc902232cb2a6",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were not charged.",
+  "charged": false,
+  "usd_charged": 0.0,
+  "billing_status": "settled"
+}

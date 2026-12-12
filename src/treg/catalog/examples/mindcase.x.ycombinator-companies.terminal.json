@@ -1,0 +1,19 @@
+{
+  "id": "dccf07ed-fb58-4957-918b-018fb3fd5b38",
+  "agent": "ycombinator/companies",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.01,
+  "error": null,
+  "started_at": "2026-12-09T08:17:36.001757+00:00",
+  "completed_at": "2026-12-09T08:17:39.095725+00:00",
+  "created_at": "2026-12-09T08:17:35.993180+00:00",
+  "expires_at": null,
+  "request_id": "req_9dfaefe3258e472fa1bfd24be5730d81",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.01,
+  "billing_status": "settled"
+}

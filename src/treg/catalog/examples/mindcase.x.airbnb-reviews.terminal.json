@@ -1,0 +1,19 @@
+{
+  "id": "609f0314-8b5f-4012-9a94-3a94969e92cb",
+  "agent": "airbnb/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:12:03.730646+00:00",
+  "completed_at": "2026-12-09T08:12:06.819975+00:00",
+  "created_at": "2026-12-09T08:12:03.722139+00:00",
+  "expires_at": null,
+  "request_id": "req_e5d1396876504e1e935d79fb378e36cb",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

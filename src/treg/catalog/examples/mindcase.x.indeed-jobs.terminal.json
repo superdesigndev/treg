@@ -1,0 +1,19 @@
+{
+  "id": "7083254e-8dff-4e2d-bff1-bfa589943695",
+  "agent": "indeed/jobs",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0001,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.518785+00:00",
+  "completed_at": "2026-12-09T08:14:27.645235+00:00",
+  "created_at": "2026-12-09T08:14:18.511742+00:00",
+  "expires_at": null,
+  "request_id": "req_b45db2a2fab740b3b8876d0a9450baac",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0001.",
+  "charged": true,
+  "usd_charged": 0.0001,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "c3e767ed-7359-4f0c-ad97-f167413912a9",
+  "agent": "ubereats/stores",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.01,
+  "error": null,
+  "started_at": "2026-12-09T08:17:38.750895+00:00",
+  "completed_at": "2026-12-09T08:18:21.323380+00:00",
+  "created_at": "2026-12-09T08:17:38.743992+00:00",
+  "expires_at": null,
+  "request_id": "req_2122bca007814f1e93d7f4a3204118d6",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.01,
+  "billing_status": "settled"
+}

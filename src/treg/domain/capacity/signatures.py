@@ -73,6 +73,8 @@ _TABLE: list[Signature] = [
     # MapsData (dashboard API error codes): a scrape submitted with no Scraping Credits left is a 402
     # {"error": {"code": "lead_limit_reached", ...}}; an unpaid renewal pauses submissions with a
     # 402 org_past_due until it is paid.
+    # Mindcase: a run on an empty wallet is a 402 whose detail asks to top up.
+    Signature("mindcase", 402, r"please top up", "balance", tripwire=True),
     Signature("mapsdata", 402, r"lead_limit_reached", "balance", tripwire=True),
     Signature("mapsdata", 402, r"org_past_due", "balance", tripwire=True),
     Signature("leadocean", 429, r"fair-use pace reached", "quota"),

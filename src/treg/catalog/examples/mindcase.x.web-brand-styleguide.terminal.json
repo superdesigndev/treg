@@ -1,0 +1,19 @@
+{
+  "id": "9e08ab30-d932-48bf-a090-7ce0b622e6f4",
+  "agent": "web/brand-styleguide",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0035,
+  "error": null,
+  "started_at": "2026-12-09T08:17:38.821604+00:00",
+  "completed_at": "2026-12-09T08:17:46.518103+00:00",
+  "created_at": "2026-12-09T08:17:38.815048+00:00",
+  "expires_at": null,
+  "request_id": "req_be36451b3ea649bf89785a94c063d446",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0035.",
+  "charged": true,
+  "usd_charged": 0.0035,
+  "billing_status": "settled"
+}

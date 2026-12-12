@@ -1,0 +1,19 @@
+{
+  "id": "ac881bdb-eb16-41c1-9081-68c51323ec0a",
+  "agent": "tiktok/shop",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.015,
+  "error": null,
+  "started_at": "2026-12-09T08:16:32.072188+00:00",
+  "completed_at": "2026-12-09T08:16:45.748469+00:00",
+  "created_at": "2026-12-09T08:16:32.064172+00:00",
+  "expires_at": null,
+  "request_id": "req_dd7db06d6d184bda814701cd23fe24f0",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.015,
+  "billing_status": "settled"
+}

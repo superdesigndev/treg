@@ -1,0 +1,19 @@
+{
+  "id": "5e2af631-9ecc-4882-bed5-5f725d5c2513",
+  "agent": "glassdoor/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.821078+00:00",
+  "completed_at": "2026-12-09T08:13:25.517960+00:00",
+  "created_at": "2026-12-09T08:13:11.814049+00:00",
+  "expires_at": null,
+  "request_id": "req_d232c6bc63104adeb911331f3bc3be40",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "cf59e2ae-b9c0-4f9d-a43f-f6aa757b4ee8",
+  "agent": "blinkit/products",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0002,
+  "error": null,
+  "started_at": "2026-12-09T07:35:31.375658+00:00",
+  "completed_at": "2026-12-09T07:35:34.445632+00:00",
+  "created_at": "2026-12-09T07:35:31.364720+00:00",
+  "expires_at": null,
+  "request_id": "req_32a7dd21459f4f92a50b4ad76cfb9693",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0002.",
+  "charged": true,
+  "usd_charged": 0.0002,
+  "billing_status": "settled"
+}

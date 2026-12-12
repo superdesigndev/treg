@@ -1,0 +1,19 @@
+{
+  "id": "744b56d2-7b20-4d95-a776-6795d5ca7f2b",
+  "agent": "tiktok/live-rooms",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.001,
+  "error": null,
+  "started_at": "2026-12-09T08:16:31.886114+00:00",
+  "completed_at": "2026-12-09T08:16:36.498154+00:00",
+  "created_at": "2026-12-09T08:16:31.879607+00:00",
+  "expires_at": null,
+  "request_id": "req_898c98b221574e2cb5b62c0e240baa7d",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0010.",
+  "charged": true,
+  "usd_charged": 0.001,
+  "billing_status": "settled"
+}

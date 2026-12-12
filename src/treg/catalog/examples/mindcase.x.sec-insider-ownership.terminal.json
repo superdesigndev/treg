@@ -1,0 +1,19 @@
+{
+  "id": "8e9f3605-ca10-453b-a29f-1e16cbe1b615",
+  "agent": "sec/insider-ownership",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0105,
+  "error": null,
+  "started_at": "2026-12-09T08:15:25.405528+00:00",
+  "completed_at": "2026-12-09T08:15:33.048098+00:00",
+  "created_at": "2026-12-09T08:15:25.397711+00:00",
+  "expires_at": null,
+  "request_id": "req_642b9b91a42b4d37843d99220be11c7a",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.01.",
+  "charged": true,
+  "usd_charged": 0.0105,
+  "billing_status": "settled"
+}

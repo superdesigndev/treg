@@ -1,0 +1,19 @@
+{
+  "id": "79baac01-3d2c-4fd2-bc28-7c2cef82c5cb",
+  "agent": "douyin/search",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0065,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.135294+00:00",
+  "completed_at": "2026-12-09T08:13:24.960227+00:00",
+  "created_at": "2026-12-09T08:13:11.129306+00:00",
+  "expires_at": null,
+  "request_id": "req_a1b980ca88e64e3b8dd607674369cbcf",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0065.",
+  "charged": true,
+  "usd_charged": 0.0065,
+  "billing_status": "settled"
+}

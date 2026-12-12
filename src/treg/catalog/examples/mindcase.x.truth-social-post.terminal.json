@@ -1,0 +1,19 @@
+{
+  "id": "cdfe91cc-35bd-474a-ba2d-0e367242b3ce",
+  "agent": "truth-social/post",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:16:32.550314+00:00",
+  "completed_at": "2026-12-09T08:16:58.358061+00:00",
+  "created_at": "2026-12-09T08:16:32.542263+00:00",
+  "expires_at": null,
+  "request_id": "req_1a2279715f2443a6a8edf13eab08b363",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

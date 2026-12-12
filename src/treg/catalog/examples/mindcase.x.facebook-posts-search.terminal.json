@@ -1,0 +1,19 @@
+{
+  "id": "3449f31f-63d6-407d-8dfc-6f47cc6a60f8",
+  "agent": "facebook/posts-search",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.005,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.395981+00:00",
+  "completed_at": "2026-12-09T08:13:20.540987+00:00",
+  "created_at": "2026-12-09T08:13:11.388769+00:00",
+  "expires_at": null,
+  "request_id": "req_2e90167216dc4f518ac24bd0c08cb2cf",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0050.",
+  "charged": true,
+  "usd_charged": 0.005,
+  "billing_status": "settled"
+}
