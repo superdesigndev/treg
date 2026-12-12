@@ -51,7 +51,10 @@ def parse(q: Any) -> dict[str, Any] | None:
         return None
     ops: dict[str, Any] = {"since": [], "until": [], "min_faves": [], "no_retweets": False,
                            "no_replies": False, "phrases": [], "unchecked": []}
-    for neg, name, value in _DATE_OP.findall(q):
+    # Operators, OR and parentheses are read outside quoted phrases only: text inside quotes is
+    # literal and is checked as a phrase.
+    bare = _QUOTED.sub(" ", q)
+    for neg, name, value in _DATE_OP.findall(bare):
         try:
             day = datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=UTC)
         except ValueError:
@@ -60,9 +63,9 @@ def parse(q: Any) -> dict[str, Any] | None:
             ops["unchecked"].append(f"-{name}:{value}")
         else:
             ops[name].append((f"{name}:{value}", day))
-    for neg, n in _MIN_FAVES.findall(q):
+    for neg, n in _MIN_FAVES.findall(bare):
         (ops["unchecked"].append(f"-min_faves:{n}") if neg else ops["min_faves"].append((f"min_faves:{n}", int(n))))
-    for neg, kind in _FILTER.findall(q):
+    for neg, kind in _FILTER.findall(bare):
         kind = kind.lower()
         if not neg:
             ops["unchecked"].append(f"filter:{kind}")
@@ -70,11 +73,11 @@ def parse(q: Any) -> dict[str, Any] | None:
             ops["no_replies"] = True
         else:
             ops["no_retweets"] = True
-    structured = bool(_OTHER_OP.search(_FILTER.sub(" ", _DATE_OP.sub(" ", _MIN_FAVES.sub(" ", q))))) or bool(
-        re.search(r"(?<!\S)OR(?!\S)|[()]", q))
+    structured = bool(_OTHER_OP.search(_FILTER.sub(" ", _DATE_OP.sub(" ", _MIN_FAVES.sub(" ", bare))))) or bool(
+        re.search(r"(?<!\S)OR(?!\S)|[()]", bare))
     # With OR or parentheses, any operator may sit in one branch only, so no operator is judged
     # as a constraint every returned post must meet.
-    branchy = bool(re.search(r"(?<!\S)OR(?!\S)|[()]", q))
+    branchy = bool(re.search(r"(?<!\S)OR(?!\S)|[()]", bare))
     for neg, phrase in _QUOTED.findall(q):
         if neg:
             ops["unchecked"].append(f'-"{phrase}"')

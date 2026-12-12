@@ -117,3 +117,11 @@ async def test_routed_x_search_keeps_every_post_and_discloses_failing_operators(
     assert r2.status_code == 200, r2.text
     assert "query_operators" not in r2.json()["_treg"]
     get_settings.cache_clear()
+
+
+def test_operator_like_text_inside_quotes_is_literal():
+    note = x_operators.check('"using min_faves:100 today"',
+                             [_post(1, "using min_faves:100 today", "2026-12-01", 0)])
+    assert note["operators"] == [{"operator": '"using min_faves:100 today"', "failing": 0}]
+    note = x_operators.check('"cats OR dogs" min_faves:5', [_post(1, "cats or dogs", "2026-12-01", 9)])
+    assert [o["operator"] for o in note["operators"]] == ["min_faves:5", '"cats OR dogs"']
