@@ -47,6 +47,7 @@ endpoints:
 
   - id: justoneapi.tiktok.user.videos
     capability: tiktok.user.videos
+    people_data: true
     platform: tiktok
     scope: any_account
     method: GET
@@ -185,6 +186,7 @@ endpoints:
 
   - id: justoneapi.xiaohongshu.note.detail
     capability: xiaohongshu.note.detail
+    people_data: true
     platform: xiaohongshu
     scope: any_account
     method: GET

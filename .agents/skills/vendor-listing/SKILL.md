@@ -106,12 +106,15 @@ providers doing that job.
    finding many (Amazon has `amazon.search.products`, so categories are `amazon.search.categories`).
    Prefer the actions the catalog uses most: `detail` for one item by id, `list` for a fixed list,
    `search` for a query.
-4. Set `people_data: true` on the row (or `proposed_people_data` next to a new capability) for any
-   tool that looks up or returns a real third-party person: their email, phone, LinkedIn or
-   profile, in the request or in the answer (a company's staff, a post's commenters, reviews with
-   reviewer names). Set `false` explicitly when a tool looks like a people tool but is not: one that
-   only acts as the caller's own team (posts, replies, moderates its own content), or one that lists
-   platform items with no person in them (a company page, an ad account). This label turns on the
+4. Set `people_data: true` on the row (or `proposed_people_data` next to a new capability) where
+   people write their contact details on purpose: profiles, bios, about and contact pages, business
+   fields, enrichment, email and phone finders, LinkedIn tools, direct messages, marketplace
+   listings, job ads, event pages, tools that read any URL the caller gives, and contact lists. Set
+   `false` where an email or phone would only appear by accident: lists or details of posts,
+   videos, reels, comments, reviews, notes, hashtags, content search results, ids, stats, QR codes
+   and analytics, even when each item repeats the author's bio; and tools that only act as the
+   caller's own team (posts, replies, moderates its own content). The opt-out list holds only
+   emails, phones and LinkedIn profiles. This label turns on the
    people opt-out check: a person who asked not to be looked up is refused on every labelled tool.
    The validator names the rows that must decide; the rule is in
    `docs/context/architecture/catalog-schema.md`. It reads input names, and (once maintainers add

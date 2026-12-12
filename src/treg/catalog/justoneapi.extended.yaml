@@ -239,7 +239,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.amazon-get-product-detail-v1.json
 - id: justoneapi.x.amazon-get-product-top-reviews-v1
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   platform: amazon
   method: GET
@@ -2229,7 +2229,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-video-distribution-v1.json
 - id: justoneapi.x.douyin-xingtu-gwdata-sp-check-author-display-v1
-  people_data: true
+  people_data: false
   platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/check_author_display/v1
@@ -2636,7 +2636,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-get-author-spread-info-v1.json
 - id: justoneapi.x.douyin-xingtu-gwdata-sp-item-report-detail-v1
-  people_data: true
+  people_data: false
   capability: douyin-xingtu.video.report
   platform: douyin-xingtu
   method: GET
@@ -4271,7 +4271,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.kuaishou-get-user-detail-v1.json
 - id: justoneapi.x.kuaishou-get-user-video-list-v2
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -4295,7 +4295,7 @@ endpoints:
       userId: '1159110565'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
 - id: justoneapi.x.kuaishou-get-video-comment-v1
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -5546,7 +5546,7 @@ endpoints:
         note: The unique identifier of the Toutiao user.
   untestable: no test value for required param(s) userId — none of the verified responses in this provider carries one
 - id: justoneapi.x.toutiao-get-user-id-v1
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   kind: utility
   platform: toutiao
@@ -9350,7 +9350,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.zhihu-get-user-followers-v1.json
 - id: justoneapi.x.zhihu-get-user-included-articles-v1
-  people_data: true
+  people_data: false
   platform: zhihu
   method: GET
   path: /api/zhihu/get-user-included-articles/v1

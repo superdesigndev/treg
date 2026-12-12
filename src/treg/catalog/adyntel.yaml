@@ -162,7 +162,7 @@ endpoints:
     docs_url: https://docs.adyntel.com/ad-libraries/google
 
   - id: adyntel.tiktok-ads.library.search.company
-    people_data: true
+    people_data: false
     capability: tiktok-ads.library.search
     platform: tiktok-ads
     domain: advertising

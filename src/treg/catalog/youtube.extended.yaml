@@ -649,7 +649,7 @@ endpoints:
         type: string
         required: true
 - id: youtube.x.youtube-comments-list
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   tier: extended
   platform: youtube
@@ -1229,7 +1229,7 @@ endpoints:
         type: string
         required: true
 - id: youtube.x.youtube-livechatmessages-list
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   tier: extended
   platform: youtube
@@ -1300,7 +1300,7 @@ endpoints:
       required: true
       note: JSON body — the LiveChatMessage resource; see the method's API reference for its fields
 - id: youtube.x.youtube-youtube-v3-livechat-messages-stream
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   tier: extended
   platform: youtube
@@ -1604,7 +1604,7 @@ endpoints:
       required: true
       note: JSON body — the LiveStream resource; see the method's API reference for its fields
 - id: youtube.x.youtube-members-list
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   tier: extended
   platform: youtube
