@@ -427,9 +427,10 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   (or, on a skip-direct call, the capacity 503). A spent budget is refused by a plain read, with no
   lock. Corrections run in a task of their own that nobody waits for (the answer is already
   settled, and the router and the idempotency record need it at once); those that end together share
-  one write. One that fails waits in memory and is written by the next claim or correction in that
-  process: a claim writes it before reading the day's total, puts it back if cancelled while writing
-  it, and refuses while one that adds spend is still unwritten. A process that exits first
+  one write. One that fails waits in memory and is tried again until written, first at once (so it is
+  first in line when the row frees), then backing off to `RETRY_MAX_S`: other processes read the row
+  and cannot see this queue. A claim also writes it before reading the day's total, puts it back if
+  cancelled while writing it, and refuses while one that adds spend is still unwritten. A process that exits first
   leaves the estimate in place. Nothing carries over between calls, so claims succeed again as soon
   as the row is free.
 - **Caller ceiling.** `MarketplaceCall.max_cost_micro` (a direct caller's ceiling or a routed

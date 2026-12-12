@@ -23,6 +23,10 @@ log = logging.getLogger("treg.overflow")
 # How long an attempt waits to claim: for this process's turn, then for another process's lock.
 TAKE_WAIT_S = 0.25
 TAKE_LOCK_WAIT_MS = 250
+# A correction that could not be written is tried again after this, doubling up to the cap, until
+# it is: other processes read the row, so it must not wait for this one's next call.
+RETRY_FIRST_S = 0.05
+RETRY_MAX_S = 2.0
 
 
 @dataclass
@@ -44,7 +48,9 @@ class _Writer:
         self.turn = asyncio.Lock()
         # (aggregator, day) -> calls, cost, delta: attempts that end together share one write.
         self.corrections: dict[tuple[str, str], tuple[int, int, int]] = {}
-        self.tasks: set[asyncio.Task] = set()
+        # The one task writing them, retrying until none waits.
+        self.flusher: asyncio.Task | None = None
+        self.passes = 0
 
 
 _current: _Writer | None = None
@@ -73,8 +79,8 @@ async def take(aggregator: str, estimate_micro: int, direct_micro: int, cap_micr
         log.warning("overflow budget busy for %s (this process's turn)", aggregator)
         return None
     try:
-        # A correction still waiting may be what makes the day look spent: the claim, not only
-        # the next correction, writes it first.
+        # A correction still waiting may be what makes the day look spent: the claim writes it
+        # first rather than wait for the flusher's next try.
         await _write_waiting(writer, TAKE_LOCK_WAIT_MS)
         unwritten = writer.corrections.get((aggregator, claim.day), (0, 0, 0))[1]
         if unwritten > 0:
@@ -130,27 +136,38 @@ def close(claim: BudgetClaim) -> None:
     claim.closed = True
     writer = _writer()
     _queue(writer, (claim.aggregator, claim.day), _correction(claim))
-    task = asyncio.create_task(_write_corrections(writer))
-    writer.tasks.add(task)
-    task.add_done_callback(writer.tasks.discard)
+    # The flusher's last check for work and its end happen in one step, so one that is still
+    # running will see this correction.
+    if writer.flusher is None or writer.flusher.done():
+        writer.flusher = asyncio.create_task(_write_corrections(writer))
 
 
 async def drain() -> None:
-    """Wait for this process's correction writes in flight (tests, shutdown)."""
+    """Wait until every correction waiting now is written or the flusher has tried it once more
+    (tests)."""
     writer = _writer()
-    while writer.tasks:
-        await asyncio.gather(*writer.tasks)
+    target = writer.passes + 1
+    while (writer.flusher is not None and not writer.flusher.done()
+           and writer.passes < target and (writer.corrections or writer.turn.locked())):
+        await asyncio.sleep(0.005)
 
 
 async def _write_corrections(writer: _Writer) -> None:
-    async with writer.turn:
-        await _write_waiting(writer)
+    delay = RETRY_FIRST_S
+    while True:
+        async with writer.turn:
+            written = await _write_waiting(writer)
+            writer.passes += 1
+            if written:
+                return
+        await asyncio.sleep(delay)
+        delay = min(delay * 2, RETRY_MAX_S)
 
 
-async def _write_waiting(writer: _Writer, lock_wait_ms: int | None = None) -> None:
-    """Write every correction waiting in this process; the caller holds the turn. One that could
-    not be written waits for the next claim or correction; until then the day's row only reads as
-    more spent than it is."""
+async def _write_waiting(writer: _Writer, lock_wait_ms: int | None = None) -> bool:
+    """Write every correction waiting in this process; the caller holds the turn. True once none
+    waits. One that could not be written stays queued for the flusher's next try; until then the
+    day's row only reads as more spent than it is."""
     while writer.corrections:
         key, correction = writer.corrections.popitem()
         committing = False
@@ -173,4 +190,5 @@ async def _write_waiting(writer: _Writer, lock_wait_ms: int | None = None) -> No
             if not isinstance(exc, Exception):
                 raise
             log.warning("overflow budget correction failed for %s", key[0], exc_info=True)
-            return
+            return False
+    return True

@@ -464,7 +464,10 @@ async def test_a_spent_budget_is_refused_without_waiting_for_the_row(clients: As
 
 
 @pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
-async def test_a_claim_cancelled_while_writing_a_waiting_refund_puts_it_back(clients: AsyncClient):
+async def test_a_claim_cancelled_while_writing_a_waiting_refund_puts_it_back(
+    clients: AsyncClient, monkeypatch,
+):
+    monkeypatch.setattr(overflow_budget, "RETRY_FIRST_S", 30)  # the flusher stays out of the way
     claim = await overflow_budget.take("orthogonal", 3_000, 0, 3_000)
     async with _budget_row_locked():
         overflow_budget.close(claim)
@@ -493,13 +496,33 @@ async def test_an_unwritten_overspend_refuses_the_next_claim(clients: AsyncClien
         await overflow_budget.drain()
         assert await overflow_budget.take("orthogonal", 18_000, 0, 36_000) is None
     [spend] = await _rows(OverflowSpend)
-    assert spend.cost_micro == 18_000, "nothing claimed against the stale total"
-    assert await overflow_budget.take("orthogonal", 1, 0, 36_000) is None, "now written: 36,000 spent"
+    assert (spend.calls, spend.cost_micro) == (1, 36_000), "written by the flusher's retry"
+    assert await overflow_budget.take("orthogonal", 1, 0, 36_000) is None
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_another_process_sees_an_overspend_once_the_row_frees(clients: AsyncClient):
+    """Another process cannot see this one's queue: the correction is retried until written,
+    without waiting for this process's next call, and it is first in line for the row."""
+    claim = await overflow_budget.take("orthogonal", 18_000, 0, 36_000)
+    claim.outbound, claim.actual_micro = True, 36_000
+    async with _budget_row_locked():
+        overflow_budget.close(claim)
+        await asyncio.sleep(1.25)  # the first write times out on the lock
+    await asyncio.sleep(0.3)
+    worker_a = overflow_budget._current
+    overflow_budget._current = overflow_budget._Writer(asyncio.get_running_loop())  # worker B
+    try:
+        assert await overflow_budget.take("orthogonal", 18_000, 0, 36_000) is None
+    finally:
+        overflow_budget._current = worker_a
     [spend] = await _rows(OverflowSpend)
     assert (spend.calls, spend.cost_micro) == (1, 36_000)
 
 
-async def test_a_correction_that_cannot_be_written_waits_for_the_next(clients: AsyncClient, monkeypatch):
+async def test_a_correction_that_cannot_be_written_is_retried_until_it_is(
+    clients: AsyncClient, monkeypatch,
+):
     first = await overflow_budget.take("orthogonal", 3_000, 0, 10_000)
     second = await overflow_budget.take("orthogonal", 4_000, 0, 10_000)
     second.outbound, second.actual_micro = True, 1_000
@@ -510,10 +533,11 @@ async def test_a_correction_that_cannot_be_written_waits_for_the_next(clients: A
     with monkeypatch.context() as broken:
         broken.setattr(overflow_budget, "session_maker", no_connection)
         overflow_budget.close(first)
+        await asyncio.sleep(0)  # the flusher fails at once
         await overflow_budget.drain()
         assert await overflow_budget.take("orthogonal", 1, 0, 10_000) is None
     [spend] = await _rows(OverflowSpend)
-    assert spend.cost_micro == 7_000, "unwritten, the estimate still counts against the cap"
+    assert spend.cost_micro == 4_000, "retried without another call"
     overflow_budget.close(second)
     [spend] = await _rows(OverflowSpend)
     assert (spend.calls, spend.cost_micro) == (1, 1_000)
@@ -524,6 +548,7 @@ async def test_a_correction_lost_at_the_ceiling_is_written_by_the_next_claim(
 ):
     """No claim fits until the give-back lands, so a claim must write it: otherwise overflow stays
     off for the rest of the day after the database has recovered."""
+    monkeypatch.setattr(overflow_budget, "RETRY_FIRST_S", 30)  # only the claim can write it
     claim = await overflow_budget.take("orthogonal", 3_000, 0, 3_000)
 
     def no_connection():
