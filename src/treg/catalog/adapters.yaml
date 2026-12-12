@@ -1744,8 +1744,8 @@ adapters:
           website: "fmt('https://{}', data[0].attributes.domain)",
           country: "country_alpha2(data[0].attributes.location_data[0].country)"}
   aviato.companies.enrich:
-    accepts: [[domain]]
-    in:  {domain: queryParams.website}
+    accepts: [[domain], [linkedin_url]]
+    in:  {domain: queryParams.website, linkedin_url: queryParams.linkedinURL}
     # The catalog example is a preview answer (name and URLs); the full record adds the rest.
     out: {name: name, website: URLs.website, linkedin_url: URLs.linkedin, description: description,
           headcount_growth: yearlyHeadcountPercent,
