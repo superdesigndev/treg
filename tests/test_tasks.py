@@ -479,10 +479,7 @@ async def test_team_mcp_omits_async_receipt_for_invalid_descriptor_or_missing_id
     if header is not None:
         document["id"] = "t-malformed"
 
-        def attach(upstream, context, rest):
-            upstream.raw_headers += ((b"x-treg-async", header),)
-
-        monkeypatch.setattr(call_routes, "_attach_async_descriptor", attach)
+        monkeypatch.setattr(call_routes, "async_descriptor", lambda context: header)
     monkeypatch.setattr(call_service, "relay", Script(document))
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:

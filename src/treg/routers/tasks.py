@@ -1,7 +1,7 @@
 """HTTP adapter for `/tasks/{call_id}`: the task an async call started, for the team that made it.
 
 `POST` with the call's answer as the body reads the submission and makes no provider call; `GET`
-makes one poll through `run_call_input`, the call road `/call/` itself uses
+makes one poll through `run_call`, the call road `/call/` itself uses
 (docs/context/interface/api.md, "Async tasks").
 """
 
@@ -15,7 +15,7 @@ from ..application.call.resolve import END_USER_HEADER
 from ..application.call.types import CallerSnapshot
 from ..domain.identity.access import Caller, require_member
 from . import call_request
-from .call import _stamp_call_exit, enter_call, run_call_input
+from .call import enter_call, run_call_input
 
 app = APIRouter()
 router = app
@@ -76,13 +76,11 @@ async def task_look(call_id: str, request: Request,
     poll = tasks_app.poll_input(task, relayed, CallerSnapshot.capture(caller), call_request.origin(request),
                                 client, options)
 
-    async def finish(request, context, upstream, rest) -> Response:
-        raw, too_large = await tasks_app.read_poll_answer(upstream)
-        return _answer(tasks_app.poll_view(task, upstream, raw, too_large, context.call_ref))
+    async def finish(request, result) -> Response:
+        raw, too_large = await tasks_app.read_poll_answer(result.answer)
+        return _answer(tasks_app.poll_view(task, result.answer, raw, too_large, result.context.call_ref))
 
     try:
-        return await run_call_input(request, caller, poll, finish=finish, rest=poll.raw_rest)
+        return await run_call_input(request, poll, finish=finish)
     except HTTPException as exc:
-        await _stamp_call_exit(request, Response(), exc.status_code)
-        return _answer(tasks_app.refusal_view(task, exc.status_code, exc.detail,
-                                              getattr(request.state, "call_ref", None)))
+        return _answer(tasks_app.refusal_view(task, exc.status_code, exc.detail, request.state.call_ref))

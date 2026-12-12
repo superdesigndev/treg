@@ -36,6 +36,7 @@ sources:
   - src/treg/domain/governance/access.py
   - src/treg/domain/governance/usage.py
   - src/treg/routers/call.py
+  - src/treg/application/call/run.py
   - src/treg/application/hub/limits.py
   - tests/test_ssrf_public_addresses.py
   - tests/test_ssrf_pinned_connection.py
@@ -79,7 +80,7 @@ call's entry; `tests/test_call_controls.py` makes a real call through every entr
 set and checks every cell.
 
 Two operator admissions sit on this road and are specified elsewhere:
-[published Org flow control](org-flow-control.md) runs in `run_call_surface` after identity and
+[published Org flow control](org-flow-control.md) runs in `application.call.run.run_call` after identity and
 before money admission (root calls only; routing children take no extra slot or token), and the
 [exact org/endpoint allowance](org-endpoint-quota.md) runs inside the call application after
 canonical resolution and money admission, immediately before a cache hit is returned or a
@@ -336,8 +337,8 @@ result. Deferred tasks, spooled or unread streaming bodies, and overflow replies
 classification header. Both direct exits replace or remove upstream copies of the header.
 
 `routers.call._relay_answer` removes upstream `X-Treg-Routed-Tool`. With routed discovery enabled,
-`_routed_alternative` emits it for a direct catalog child on success, a miss, 429, or 5xx.
-`run_call_input` emits it on typed provider and upstream pool availability failures in
+`application.call.run.routed_alternative` names it for a direct catalog child on success, a miss,
+429, or 5xx, and `run_call` on typed provider and upstream pool availability failures in
 `_ROUTED_FALLBACK_FAILURE_KINDS`. Caller, team and billing refusals follow their own remedies.
 The header suggests a separate call with that route's inputs.
 
@@ -385,7 +386,7 @@ the call starts and with no session open; the database work around it is short s
 
 `* /call/{rest:path}` -> `routers.call.call_tool()` -> `routers.call.run_call_surface()` (shared
 with `/catalog/call/` and `/table/`, which differ only in `finish`: see [table](table.md)) ->
-`service.execute_call()` -> `resolve_call_target(...)` -> `ResolvedTarget(tool, upstream)`. Each
+`application.call.run.run_call()` -> `service.execute_call()` -> `resolve_call_target(...)` -> `ResolvedTarget(tool, upstream)`. Each
 resolution use case owns and closes its read session.
 
 Resolution is scoped to the caller's org (`Tool.org_id == org_id`), so orgs may reuse tool names and
@@ -945,8 +946,8 @@ unless `_submission_rejected` finds no accepted submission (not JSON, `expect` f
 which settles at once at the provider's reported charge else zero, or `terminal_on_submission`
 finds a success word in the submission, which settles like a synchronous call. A persistence
 failure releases the hold with an alert. The caller receives the provider's body either way; a
-"still working" submission is not archived. `routers/call._attach_async_descriptor` adds
-`X-Treg-Async`, also on an idempotent replay, so a retried `--await` polls the running task.
+"still working" submission is not archived. `routers.call._relay_answer` adds
+`X-Treg-Async` (`application.call.run.async_descriptor`), also on an idempotent replay, so a retried `--await` polls the running task.
 Settlement: [money](money.md).
 
 Tier 4 only: endpoints used as an async descriptor's poll or fetch utility accept only task/result

@@ -9,8 +9,7 @@ import httpx
 import yaml
 
 from treg import cli
-from treg.application.call.types import UpstreamResponse
-from treg.routers import call as call_router
+from treg.application.call import run as call_run
 
 
 class FakeClock:
@@ -275,24 +274,13 @@ def test_call_await_routes_dynamic_poll_urls_back_through_treg(monkeypatch, caps
     assert capsys.readouterr().out == terminal.text
 
 
-def test_router_attaches_static_async_metadata_without_reading_body(monkeypatch):
+def test_async_metadata_is_the_catalog_descriptor(monkeypatch):
     descriptor = static_descriptor()
-    monkeypatch.setattr(call_router.catalog_store, "load", lambda: SimpleNamespace(
+    monkeypatch.setattr(call_run.catalog_store, "load", lambda: SimpleNamespace(
         by_id={"vendor.submit": {"async": descriptor}}
     ))
-
-    async def body():
-        raise AssertionError("attaching metadata must not consume the body")
-        yield b""
-
-    async def close():
-        return None
-
-    upstream = UpstreamResponse(202, ((b"content-type", b"application/json"),), body(), close)
     context = SimpleNamespace(marketplace=SimpleNamespace(endpoint_id="vendor.submit"))
-    call_router._attach_async_descriptor(upstream, context)
-    headers = httpx.Headers(upstream.raw_headers)
-    assert json.loads(headers["X-Treg-Async"]) == descriptor
+    assert json.loads(call_run.async_descriptor(context)) == descriptor
 
 
 def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):

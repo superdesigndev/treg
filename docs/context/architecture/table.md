@@ -6,6 +6,7 @@ sources:
   - src/treg/application/table.py
   - src/treg/routers/table.py
   - src/treg/routers/call.py
+  - src/treg/application/call/run.py
   - src/treg/call_surface.py
   - src/treg/config.py
   - src/treg/domain/identity/mcp_oauth.py
@@ -30,9 +31,10 @@ must return the provider's answer unchanged (AGENTS.md, non-negotiable 4).
 
 ## One call road, two endings
 
-`routers.call.run_call_surface` is the whole call road for every call surface; `call_tool` and
-`table_tool` differ only in the `finish` they pass. `finish` runs inside the same `try` as the call,
-so a fault while converting is audited and its idempotency claim released like any other.
+`routers.call.run_call_surface` takes every call surface onto the call road
+(`application.call.run.run_call`); `call_tool` and `table_tool` differ only in the `finish` they
+pass. `run_call` runs `finish` inside the call's own record, so a fault while converting is audited
+and its idempotency claim released like any other.
 
 `table_tool` passes `headers=application.table.plain_headers(...)`: the caller's headers with
 `Accept-Encoding: identity`, because the table must parse the body. A provider that answers gzip or deflate anyway is decoded (`_decoded`); any other encoding

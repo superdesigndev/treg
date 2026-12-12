@@ -240,7 +240,7 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
 
 def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
                          failure: CallFailure | None = None, kind: str | None = None) -> None:
-    """A root's unaudited failure is logged by the HTTP router's fallback; a child (a routed
+    """A root's unaudited failure is recorded by `run.run_call`'s exit; a child (a routed
     candidate, check, upgrade or poll, a hub step) never reaches it, and its parent may still
     answer."""
     try:

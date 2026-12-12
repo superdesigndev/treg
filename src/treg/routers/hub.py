@@ -288,7 +288,7 @@ async def run_hub_folder(
     from ..application.hub import limits as hub_limits
     from ..application.hub import runner as hub_runner
     from . import call_request
-    from .call import _http_upstream_response, _translate_call_failure
+    from .call import AnswerResponse, _translate_call_failure
 
     try:
         row = await hub_app.transient(db, org=caller.org, maker_email=caller.email,
@@ -318,7 +318,7 @@ async def run_hub_folder(
             "retry_after_s": hub_limits.RETRY_AFTER_S}) from None
     except CallFailure as exc:
         raise _translate_call_failure(exc) from exc
-    out = _http_upstream_response(response)
+    out = AnswerResponse(response)
     out.headers["X-Treg-Cost-Micro"] = str(charged)
     out.headers["X-Treg-Call-Id"] = context.call_ref
     return out

@@ -1,7 +1,7 @@
 """`/tasks/{call_id}`: the task an async call started, read and followed for the team that made it.
 
 The call runtime records the task when it relays the async answer (`CallTask`). A look at the task
-is one ordinary poll on the call road (`routers.call.run_call_input`), so its gates, credential,
+is one ordinary poll on the call road (`application.call.run.run_call`), so its gates, credential,
 hold, settle, audit row and owned-poll settlement are exactly a `/call/<poll endpoint>`'s; nothing
 here can charge, refund or hold anything. The descriptor is read with `domain.asynctasks` only.
 """
