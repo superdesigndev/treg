@@ -168,10 +168,11 @@ async def test_a_calls_overrun_comes_out_of_the_balance_and_leaves_the_hold_to_o
     assert await _daily_counter_agrees(org_id) == 1_500 + 400
 
 
-async def test_an_overrun_the_unheld_balance_cannot_pay_leaves_the_hold_to_the_other_calls(org_id):
+async def test_an_overrun_the_unheld_balance_cannot_pay_is_owed_and_leaves_the_hold_alone(org_id):
     """The hold stands behind calls the counter already admitted. An overrun larger than the
-    unheld balance takes what is unheld and no more, so the call beside it is still paid from
-    the hold, whichever is folded first."""
+    unheld balance takes what is unheld, never the hold, so the call beside it is still paid
+    from the hold. The rest stays queued, owed, and later folds take it as credit comes back:
+    in part when part is there, nothing written while nothing is."""
     hold_id = await _open(org_id, 1_000)
     async with session_maker() as db:
         await allowance.record_charges(db, [
@@ -181,12 +182,42 @@ async def test_an_overrun_the_unheld_balance_cannot_pay_leaves_the_hold_to_the_o
         folded = await allowance.fold_charges_in_transaction(db, org_id)
         await db.commit()
         assert (await db.get(Hold, hold_id)).amount_micro == 0
+        assert await allowance.settled_micro(db, org_id, "over") == 2 * GRANT
     settles = await _settles(org_id)
     assert -settles["beside"].amount_micro == 400
     assert -settles["over"].amount_micro == GRANT - 400
-    assert settles["over"].meta["block_shortfall_micro"] == GRANT + 400
-    assert folded.consumed_micro == GRANT
-    assert await _invariant(org_id) == 0
+    assert settles["over"].meta["owed_micro"] == GRANT + 400
+    assert folded.consumed_micro == GRANT and await _invariant(org_id) == 0
+    assert await _queued_rows(org_id) == {"over:owed:1": GRANT + 400}
+
+    await _fold_now(org_id)
+    assert set(await _settles(org_id)) == {"over", "beside"}, "nothing to pay it with yet"
+    await _grant(org_id, 1_000)
+    await _fold_now(org_id)
+    assert -(await _settles(org_id))["over:owed:1"].amount_micro == 1_000
+    assert await _queued_rows(org_id) == {"over:owed:2": GRANT - 600}
+    await _grant(org_id, GRANT)
+    await _fold_now(org_id)
+    assert -(await _settles(org_id))["over:owed:2"].amount_micro == GRANT - 600
+    assert await _queued_rows(org_id) == {} and await _invariant(org_id) == 600
+
+
+async def _queued_rows(org_id: int) -> dict[str, int]:
+    async with session_maker() as db:
+        return {row.call_id: row.amount_micro for row in (await db.execute(
+            select(CallCharge).where(CallCharge.org_id == org_id))).scalars()}
+
+
+async def _fold_now(org_id: int) -> None:
+    async with session_maker() as db:
+        await allowance.fold_charges_in_transaction(db, org_id)
+        await db.commit()
+
+
+async def _grant(org_id: int, amount: int) -> None:
+    async with session_maker() as db:
+        await ledger.grant(db, org_id, amount_micro=amount, once=False)
+        await db.commit()
 
 
 async def test_a_call_rewritten_after_its_fold_is_not_charged_twice(org_id):

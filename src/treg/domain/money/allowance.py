@@ -152,7 +152,8 @@ async def _claim_charges(db: AsyncSession, org_id: int, limit: int) -> list:
         return list((await db.execute(
             delete(CallCharge).where(CallCharge.call_id.in_(
                 select(CallCharge.call_id).where(CallCharge.org_id == org_id).limit(limit)))
-            .returning(CallCharge.call_id, CallCharge.endpoint_id, CallCharge.amount_micro,
+            .returning(CallCharge.call_id, CallCharge.org_id, CallCharge.endpoint_id,
+                       CallCharge.amount_micro,
                        CallCharge.meta, CallCharge.created_at, CallCharge.overrun_micro,
                        CallCharge.hold_created_at))).all())
 
@@ -195,30 +196,42 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
     consumed = 0
     # What a charge owes the balance outright is drawn only from credit no hold stands behind:
     # the blocks also back the allowance hold and every open reserve, and calls the counter
-    # already admitted are paid from the hold. Short of it, the charge takes less.
+    # already admitted are paid from the hold. What is not there yet stays queued, owed, for a
+    # later fold to take once the balance has it (`_owe`).
     unheld = (await _unheld_locked(db, org_id)
-              if blocks and any(_outright(row, hold) for row in charges) else None)
+              if charged > 0 and any(_outright(row, hold) for row in charges) else None)
+    applied = []
     for row in charges:
-        asked = row.amount_micro
+        asked, owed = row.amount_micro, 0
         if unheld is not None:
             outright = _outright(row, hold)
             allowed = min(outright, max(0, unheld))
+            if not allowed and (row.meta or {}).get(_OWED_FOR):
+                # Nothing to pay it with yet: it waits, behind the queue, so rows still waiting
+                # never fill the batch a fold claims, and writes nothing until there is.
+                db.add(CallCharge(**{**row._asdict(), "created_at": folded_at}))
+                continue
             unheld -= allowed
-            asked -= outright - allowed
+            owed = outright - allowed
+            asked -= owed
+        applied.append(row)
         drawn, shortfall = await _consume_blocks(
             db, org_id, asked, row.call_id, row.endpoint_id, blocks=blocks)
         consumed += drawn
+        meta = {**(row.meta or {}), "allowance": True, "settled_micro": row.amount_micro,
+                "consumed_micro": drawn, "block_shortfall_micro": shortfall,
+                "charged_at": row.created_at.isoformat()}
+        if owed:
+            meta[_OWED] = owed
+            _owe(db, row, owed, folded_at)
         await _entry(
             db, org_id=org_id, kind="settle", amount_micro=-drawn, call_id=row.call_id,
-            endpoint_id=row.endpoint_id, created_at=folded_at,
-            meta={**(row.meta or {}), "allowance": True, "settled_micro": row.amount_micro,
-                  "consumed_micro": drawn,
-                  "block_shortfall_micro": shortfall + row.amount_micro - asked,
-                  "charged_at": row.created_at.isoformat()})
+            endpoint_id=row.endpoint_id, created_at=folded_at, meta=meta)
         # A tagged call's tag rows, settled at once with the entry, as `settle` leaves them.
         for dim, val in ((row.meta or {}).get("tags") or {}).items():
             db.add(TagSpend(org_id=org_id, dim=dim, val=val, hold_id=row.call_id,
                             amount_micro=drawn, settled=True, created_at=folded_at))
+    charges = applied
     # The hold pays for what each of ITS calls set aside and no more. A call's overrun comes out
     # of the balance, as it does at `settle`, and so does all of a call that set its money aside
     # from an earlier hold: this one belongs to the calls it admitted.
@@ -232,8 +245,25 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
     counted = covered if hold is not None and hold.created_at >= _day_start() else 0
     if covered != consumed or consumed != counted:
         await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted)
-    return Folded(len(charges), charged, consumed, orphaned,
+    return Folded(len(charges), sum(row.amount_micro for row in charges), consumed, orphaned,
                   any(row.overrun_micro > 0 for row in charges))
+
+
+# A charge's settle entry names what it still owes (`_OWED`). The queued row that owes it names
+# the call (`_OWED_FOR`) and how many such rows came before it (`_OWED_N`); its id is the call's
+# with ":owed:" and that count, so each part a fold takes has a settle entry of its own.
+_OWED, _OWED_FOR, _OWED_N = "owed_micro", "owed_for", "owed_n"
+
+
+def _owe(db: AsyncSession, row, owed: int, at: datetime) -> None:
+    """Queue what a charge could not take yet as a charge of its own, owed whole by the balance,
+    behind the rest of the queue. A later fold takes what the unheld balance has toward it."""
+    meta = row.meta or {}
+    call, count = meta.get(_OWED_FOR) or row.call_id, int(meta.get(_OWED_N) or 0) + 1
+    db.add(CallCharge(
+        call_id=f"{call}:owed:{count}", org_id=row.org_id, endpoint_id=row.endpoint_id,
+        amount_micro=owed, overrun_micro=owed, hold_created_at=row.hold_created_at,
+        created_at=at, meta={**meta, _OWED_FOR: call, _OWED_N: count}))
 
 
 def _outright(row, hold: Hold | None) -> int:
@@ -335,11 +365,14 @@ async def drop_settled_charges(db: AsyncSession, call_ids: Sequence[str]) -> set
 
 
 async def settled_micro(db: AsyncSession, org_id: int, call_id: str) -> int | None:
-    """What a call's `settle` entry took from the team's credit, or None while it has none."""
-    amount = (await db.execute(select(LedgerEntry.amount_micro).where(
+    """What a call's `settle` entry took from the team's credit, with what it still owes the
+    balance (queued, `_owe`), or None while it has none."""
+    entry = (await db.execute(select(LedgerEntry.amount_micro, LedgerEntry.meta).where(
         LedgerEntry.call_id == call_id, LedgerEntry.org_id == org_id,
-        LedgerEntry.kind == "settle"))).scalars().first()
-    return None if amount is None else -int(amount)
+        LedgerEntry.kind == "settle"))).first()
+    if entry is None:
+        return None
+    return -int(entry.amount_micro) + int((entry.meta or {}).get(_OWED) or 0)
 
 
 class Allowance(NamedTuple):

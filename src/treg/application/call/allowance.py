@@ -998,11 +998,9 @@ async def _give_back(org_id: int, epoch: int) -> int:
 
 class _Written(NamedTuple):
     """What the writer tells a call about its charge. `confirmed`: the charge is known
-    committed. `from_fold`: a charge of the call's team in the same batch cost more than its
-    call set aside, or the balance may not cover one, so the call answers with what the ledger
-    took for it: an overrun draws on credit nothing holds for it, and another writer's charge
-    may be folded first. The counter's freeze says the second too, but a refill can lift it
-    before the call is told."""
+    committed. `from_fold`: the balance may not cover a charge of the call's team in the same
+    batch, so the call answers with what the ledger took for it. The counter's freeze says the
+    same, but a refill can lift it before the call is told."""
 
     confirmed: bool
     from_fold: bool = False
@@ -1113,12 +1111,10 @@ class _ChargeWriter:
                 final: bool) -> None:
         """Tell each waiting call of a team that was written. A team that failed is told only
         once it has been tried again (`final`)."""
-        overran = {charge.org_id for charge, _, _ in batch if _overran(charge)}
         for charge, _, future in batch:
             if future.done() or (charge.org_id in failed and not final):
                 continue
-            future.set_result(_Written(charge.org_id not in failed,
-                                       charge.org_id in drew or charge.org_id in overran))
+            future.set_result(_Written(charge.org_id not in failed, charge.org_id in drew))
 
     async def _attempt(self, rows: list, *, again: bool = False
                        ) -> tuple[frozenset[int], frozenset[int], BaseException | None]:
@@ -1462,10 +1458,9 @@ async def finish(org_id: int, call_id: str, epoch: int, reserved_micro: int, *,
             state = await store.allowance_state(org_id)
             if state is None or state[1] == state[2]:
                 return amount
-        # Frozen, or a charge written with this one cost more than it set aside (this call's
-        # own included), which the hold does not stand behind. Apply the queue now and
-        # answer with what the ledger took from the team for this call, less than the charge
-        # when the credit ran out.
+        # Frozen: the team's credit may not cover every queued charge. Apply the queue now and
+        # answer with what the ledger took from the team for this call and what it still owes,
+        # less than the charge when the credit ran out.
         return await _settled(org_id, call_id, amount)
     except Exception:
         log.error("finishing allowance take %s failed", call_id, exc_info=True)

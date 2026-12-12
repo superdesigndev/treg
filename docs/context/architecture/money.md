@@ -155,10 +155,13 @@ charge from the blocks in the usual order, and writes that call's `settle` entry
 fold's instant (not the call's, so a reader that pages the ledger by time never has a row appear
 behind its cursor). What the calls set aside comes out of the allowance hold; their overruns, and what the hold
 cannot cover, come straight out of the balance, and only out of what no hold stands behind:
-the fold reads the unheld balance under the team's row lock and a charge owed more than is left
-takes less, the rest recorded as `block_shortfall_micro`. The blocks also back the allowance
-hold and every open reserve, so an overrun that drew past the unheld balance would leave calls
-the counter already admitted with nothing to pay them. A charge names
+the fold reads the unheld balance under the team's row lock, and what a charge owes it beyond
+what is left stays queued, owed: a row of its own (`{call_id}:owed:{n}`, named in the settle
+entry's `owed_micro`) that a later fold takes, in part or whole, as the unheld balance has it,
+writing nothing while it has none. The blocks also back the allowance hold and every open
+reserve, so an overrun that drew past the unheld balance would leave calls the counter already
+admitted with nothing to pay them; what is owed instead counts against the balance at every
+reserve and refill (`_queued_unbacked`), as a negative balance did. A charge names
 the hold its call set money aside from (`callcharge.hold_created_at`, revision 0111), and only
 that hold pays for it: a charge written late, after its hold was closed and another opened,
 comes out of the balance whole, because the hold in its place stands behind the calls it
@@ -627,11 +630,11 @@ past the bound do not make every new team scan them.
   (`callcharge.overrun_micro`, revision 0111). A fold takes from the hold only what calls set
   aside; an overrun comes out of the unheld balance alone, so the hold keeps what other calls
   in flight set aside and a later give-back is still backed, whatever drew on the balance before
-  the fold and however late the counter stops. While the balance covers it, nothing
-  else happens to the counter: it stays open. The call itself folds the queue and answers with
-  what its fold took, as a frozen call does, since only what it set aside is held for it and
-  anything else that draws on the blocks may come first; so does every call written in the same
-  batch, since another writer's charge may be folded before theirs. "Covers" is
+  the fold and however late the counter stops; what the unheld balance cannot pay yet is owed
+  (above); the counter then stops, since the balance no longer covers the queue, and the next
+  refill gives back to the balance what no call took from the hold, which pays it. While the
+  balance covers it, nothing else happens to the counter: it stays open, and the call is
+  answered its charge at once. "Covers" is
   `allowance.balance_covers_queue`, read in the transaction that writes the charge, after the
   insert: the balance less all the queue owes it is at least one refill chunk, and the team has
   no daily cap. A capped team freezes on every overrun, as before: an exact reserve still open
@@ -641,7 +644,7 @@ past the bound do not make every new team scan them.
   The writer reads it once more after its commit, so of two writers that commit overruns side
   by side the later reader sees both. The read takes no
   lock, because one writer serves every team and must not wait for a busy team's balance row;
-  what it cannot see costs the overrun, never the hold, and a fold that applied one reads the
+  what it cannot see is owed, never taken from the hold, and a fold that applied one reads the
   cover again in its own transaction, which holds the team's credit blocks, so a settlement or a
   refund that drew on them has committed or waits; when the balance falls short the counter is
   frozen before the folding call answers (`left_unbacked`), and what the hold has left is still
@@ -716,13 +719,12 @@ past the bound do not make every new team scan them.
   not moved the balance. `reserve`'s gate subtracts what the queue will take from the balance
   (overruns, and what was set aside beyond the hold), so a call on the exact path cannot set
   that money aside again while the fold is pending.
-- **What a call is told it was charged.** Normally the charge: its money was set aside, so the
-  ledger will take exactly that. A call that cost more than it set aside has no such backing
-  for the rest, and while the counter is frozen the team's credit may not cover every queued
-  charge. A call that ends then (any that overran, and any other that reads the counter frozen
-  once its charge is written) folds the team's queue
-  at once and answers with what its `settle` entry took, which is less than the charge when the
-  unheld balance ran out (`block_shortfall_micro`). When another process holds the team's lease it is
+- **What a call is told it was charged.** The charge: what was set aside is taken, and what
+  was not is taken from the unheld balance or owed, at once. While the counter is frozen the
+  team's credit may not cover every queued charge, and a call that reads it frozen once its
+  charge is written folds the team's queue at once and answers with what its `settle` entry
+  took and still owes, less than the charge only when the blocks ran out
+  (`block_shortfall_micro`). When another process holds the team's lease it is
   folding too, and the call waits a bounded time for its entry; past that, or when the entry
   cannot be read, it answers with the charge and logs it. Once its charge is queued a call is
   never answered as free because something later failed.

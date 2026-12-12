@@ -15,7 +15,7 @@ from uuid import uuid4
 
 import pytest
 import sqlalchemy.exc
-from sqlalchemy import event, select, text, update
+from sqlalchemy import event, func, select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from treg.application import allowance_sweep
@@ -297,6 +297,14 @@ async def _queued(org_id: int) -> int:
             select(CallCharge.call_id).where(CallCharge.org_id == org_id))).all())
 
 
+async def _owed(org_id: int) -> int:
+    """What the team's queue still owes for charges a fold could not take in full."""
+    async with session_maker() as db:
+        return int((await db.execute(select(func.coalesce(func.sum(CallCharge.amount_micro), 0))
+                    .where(CallCharge.org_id == org_id,
+                           CallCharge.call_id.contains(":owed:")))).scalar())
+
+
 async def _finish(org_id, call_id, epoch, reserved, **kwargs) -> int:
     return await runtime.finish(org_id, call_id, epoch, reserved, endpoint_id="e.metered", **kwargs)
 
@@ -356,59 +364,100 @@ async def _occupy_the_rest_of_the_balance(org_id: int) -> None:
                              call_id="other-hold")
 
 
-async def test_an_overrun_nothing_unheld_pays_leaves_the_hold_to_the_calls_it_admitted(
+async def test_an_overrun_nothing_unheld_pays_is_owed_and_leaves_the_hold_to_its_calls(
         org_id, store, monkeypatch):
     """Two calls set aside 600 and 400 of a 1_000 hold; the team has nothing else. The first
-    costs 1_500, and nothing unheld is left to pay its overrun: it is told 600. The second is
-    cancelled, and its 400 is still there for the next call to spend."""
+    costs 1_500: the hold pays its 600 and the 900 nothing unheld can pay stays queued, owed.
+    The call is told 1_500. The second's 400 is not offered again while the team owes more, and
+    goes toward what is owed once the counter gives it back."""
     monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", 1_000)
     first = await runtime.take(org_id, 600)
     second = await runtime.take(org_id, 400)
     await _occupy_the_rest_of_the_balance(org_id)
-    assert await _finish(org_id, "first", first, 600, billable=True, actual_micro=1_500) == 600
+    assert await _finish(org_id, "first", first, 600, billable=True, actual_micro=1_500) == 1_500
     assert await _state(org_id) == (0, 400), "the hold still has what the second set aside"
+    assert await _owed(org_id) == 900
     assert await _finish(org_id, "second", second, 400, billable=False) == 0
     assert store.counters[org_id]["avail"] == 400
-    again = await runtime.take(org_id, 400)
-    assert again, "the 400 is still the team's, and the hold still has it"
-    assert await _finish(org_id, "again", again, 400, billable=True, actual_micro=400) == 400
+    assert await runtime.take(org_id, 400) is None, "the team owes more than the hold has"
+    assert store.counters[org_id]["avail"] == 0
     await _fold(org_id)
-    assert await _state(org_id) == (0, 0)
+    assert await _state(org_id) == (0, 0) and await _owed(org_id) == 500
 
 
-async def test_an_overrun_the_balance_covers_leaves_the_counter_open_and_answers_from_its_fold(
+async def test_an_overrun_the_balance_covers_leaves_the_counter_open_and_is_answered_at_once(
         org_id, store):
     epoch = await runtime.take(org_id, 600)
     assert await _finish(org_id, "call-1", epoch, 600, billable=True, actual_micro=900) == 900
-    assert await _queued(org_id) == 0, "the call was answered with what its fold took"
+    assert await _queued(org_id) == 1, "the charge is owed whatever its fold finds: no wait"
     assert store.counters[org_id].get("frozen", 0) == 0
     assert await runtime.take(org_id, 600) == epoch
     assert runtime.refills(org_id) == 1, "no refill was needed to go on"
+    await _fold(org_id)
     assert await _state(org_id) == (GRANT - CHUNK - 300, CHUNK - 600), "the balance paid the overrun"
 
 
-async def test_an_overrun_is_answered_with_what_its_fold_took_when_another_draw_came_first(
-        org_id, store, monkeypatch):
+async def test_an_overrun_another_draw_came_before_is_owed_what_it_could_not_take(
+        org_id, store):
     """A's overrun is covered when written; B, on a hold of its own, then takes more than its
-    hold before A's fold. A is told what the ledger took for it, never more."""
+    hold before A's fold. A is told its charge: the hold pays what A set aside, and the 1M
+    nothing unheld can pay stays queued, owed, never taken from the hold."""
     caller = await _caller(org_id)
     mk = _call(org_id, estimate=2_000_000)
     await call_reserve._platform_reserve(mk, caller, CallMeta(tags={"user": "u"}), "b")
     epoch = await runtime.take(org_id, 500_000)
-    fold = runtime._settled
-
-    async def b_settles_first(org, call_id, amount):
-        assert await call_settle._platform_settle(mk, 200, observed_override=4_000_000) == (
-            4_000_000, 4_000_000)
-        return await fold(org, call_id, amount)
-
-    monkeypatch.setattr(runtime, "_settled", b_settles_first)
-    answered = await _finish(org_id, "a", epoch, 500_000, billable=True, actual_micro=1_500_000)
+    assert await _finish(org_id, "a", epoch, 500_000, billable=True,
+                         actual_micro=1_500_000) == 1_500_000
+    assert await call_settle._platform_settle(mk, 200, observed_override=4_000_000) == (
+        4_000_000, 4_000_000)
+    await _fold(org_id)
     async with session_maker() as db:
-        settled = {e.call_id: -e.amount_micro for e in await ledger.entries_of(db, org_id)
+        settled = {e.call_id: e for e in await ledger.entries_of(db, org_id)
                    if e.kind == "settle"}
-    assert settled == {"a": answered, "b": 4_000_000} and answered == 500_000, (
-        "B left nothing unheld, so A's overrun is not paid; the hold pays what A set aside")
+    assert {call: -e.amount_micro for call, e in settled.items()} == {"a": 500_000, "b": 4_000_000}
+    assert settled["a"].meta["owed_micro"] == await _owed(org_id) == 1_000_000
+
+
+async def test_an_overrun_is_collected_from_what_the_hold_gives_back(org_id, store, monkeypatch):
+    """All the team has left is in the hold; a call sets aside 0.1M and costs 0.3M. Nothing
+    unheld pays the 0.2M, so it is owed and the counter stops. The next refill finds the team
+    owing more than its balance and gives back what no call took; the next fold takes what is
+    owed from it."""
+    monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", 1_000_000)
+    epoch = await runtime.take(org_id, 100_000)
+    await _occupy_the_rest_of_the_balance(org_id)
+    assert await _finish(org_id, "c", epoch, 100_000, billable=True,
+                         actual_micro=300_000) == 300_000
+    assert await runtime.take(org_id, 100_000) is None, "no call spends what the team owes"
+    await _fold(org_id)
+    async with session_maker() as db:
+        taken = sum(-e.amount_micro for e in await ledger.entries_of(db, org_id)
+                    if e.kind == "settle" and e.call_id.startswith("c"))
+    assert taken == 300_000 and await _owed(org_id) == 0
+    assert await _state(org_id) == (700_000, 0)
+
+
+@pytest.mark.parametrize("exact_first", [False, True])
+async def test_an_overrun_collects_its_charge_whichever_settlement_comes_first(
+        org_id, store, exact_first):
+    """5M: 4M set aside on the exact path, 1M by the allowance. They cost 3M and 2M. Folded
+    before the exact call settles, the allowance call's overrun has nothing unheld to take and
+    is owed; the exact call's settlement gives back its last 1M, and the next fold takes it."""
+    caller = await _caller(org_id)
+    epoch = await runtime.take(org_id, CHUNK)
+    mk = _call(org_id, estimate=GRANT - CHUNK)
+    await call_reserve._platform_reserve(mk, caller, CallMeta(tags={"user": "u"}), "exact")
+    assert await _finish(org_id, "allowance", epoch, CHUNK, billable=True,
+                         actual_micro=2_000_000) == 2_000_000
+    if not exact_first:
+        await _fold(org_id)
+        assert await _owed(org_id) == 1_000_000
+    assert (await call_settle._platform_settle(mk, 200, observed_override=3_000_000))[0] == 3_000_000
+    await _fold(org_id)
+    async with session_maker() as db:
+        taken = sum(-e.amount_micro for e in await ledger.entries_of(db, org_id)
+                    if e.kind == "settle")
+    assert taken == GRANT and await _owed(org_id) == 0
 
 
 async def test_every_call_overrunning_spends_the_balance_to_the_cushion_and_no_further(
@@ -466,8 +515,8 @@ async def test_an_overrun_another_writer_hid_is_read_again_once_committed(
         return len(asked) == 1 or await covers(db, org, **kwargs)
 
     monkeypatch.setattr(allowance, "balance_covers_queue", before_the_other_committed)
-    assert await _finish(org_id, "over", epoch, 600, billable=True, actual_micro=900) == 600, (
-        "nothing unheld is left for the overrun")
+    assert await _finish(org_id, "over", epoch, 600, billable=True, actual_micro=900) == 900, (
+        "told the charge: what nothing unheld pays yet is owed")
     assert len(asked) >= 2 and store.counters[org_id]["frozen"] >= 1
 
 
@@ -477,38 +526,32 @@ async def _postgres_only() -> None:
             pytest.skip("row locks: PostgreSQL only")
 
 
-async def _next_call_is_paid(org_id) -> None:
-    """A call the counter admits once the overrun is folded is paid in full by the hold."""
-    await _background_done()
-    epoch = await runtime.take(org_id, 200_000)
-    assert epoch, "the hold still has what the counter offers"
-    assert await _finish(org_id, "next", epoch, 200_000, billable=True) == 200_000
-    await _fold(org_id)
-    async with session_maker() as db:
-        entry, = [e for e in await ledger.entries_of(db, org_id) if e.call_id == "next"]
-    assert entry.amount_micro == -200_000
-
-
-async def _overrun_beside(org_id, monkeypatch, stage_debit, commit_debit) -> int:
-    """A takes 0.5M and costs 2M. `stage_debit` draws on the blocks and has not committed when
-    A's charge is written; `commit_debit` commits it as A starts folding. Returns A's answer."""
+async def _overrun_beside(org_id, stage_debit, commit_debit) -> int:
+    """A takes 0.5M and costs 2M; the counter has nothing toward its overrun. `stage_debit`
+    draws on the blocks and has not committed when A's charge is written, nor when C takes
+    0.2M from the counter, still open; `commit_debit` commits it before A's fold. C, admitted
+    before anything stopped the counter, is paid in full by the hold. Returns what A owes."""
     epoch = await runtime.take(org_id, 500_000)
     await stage_debit()
-    fold = runtime._settled
+    assert await _finish(org_id, "a", epoch, 500_000, billable=True,
+                         actual_micro=2_000_000) == 2_000_000
+    c = await runtime.take(org_id, 200_000)
+    assert c, "the writer judged A covered: the counter is open"
+    await commit_debit()
+    await _fold(org_id)
+    assert await _finish(org_id, "c", c, 200_000, billable=True) == 200_000
+    await _fold(org_id)
+    async with session_maker() as db:
+        entry, = [e for e in await ledger.entries_of(db, org_id) if e.call_id == "c"]
+    assert entry.amount_micro == -200_000
+    return await _owed(org_id)
 
-    async def debit_commits_first(org, call_id, amount):
-        await commit_debit()
-        return await fold(org, call_id, amount)
 
-    monkeypatch.setattr(runtime, "_settled", debit_commits_first)
-    return await _finish(org_id, "a", epoch, 500_000, billable=True, actual_micro=2_000_000)
-
-
-async def test_an_overrun_folded_after_a_settlement_leaves_the_next_call_paid(
+async def test_an_overrun_folded_after_a_settlement_leaves_a_call_in_flight_paid(
         org_id, store, monkeypatch):
     """B settles 3M on a 1M hold and has not committed when A's overrun is written, so the
-    writer judges it covered. A's fold sees B: A's overrun takes only what nothing holds, and
-    a call the counter admits next is still paid."""
+    writer judges it covered. A's fold sees B: A's overrun takes the 1M nothing holds and owes
+    the rest, and C, admitted meanwhile, is still paid."""
     await _postgres_only()
     caller = await _caller(org_id)
     mk = _call(org_id, estimate=1_000_000)
@@ -534,15 +577,13 @@ async def test_an_overrun_folded_after_a_settlement_leaves_the_next_call_paid(
         release.set()
         await settling[0]
 
-    assert await _overrun_beside(org_id, monkeypatch, stage, commit) == 1_500_000, (
-        "the overrun takes the 1M nothing holds")
-    await _next_call_is_paid(org_id)
+    assert await _overrun_beside(org_id, stage, commit) == 500_000
 
 
-async def test_an_overrun_folded_after_a_refund_leaves_the_next_call_paid(
+async def test_an_overrun_folded_after_a_refund_leaves_a_call_in_flight_paid(
         org_id, store, monkeypatch):
-    """A refund revokes 4M and has not committed when A's overrun is written. A's fold takes
-    what nothing holds, and a call the counter admits next is still paid."""
+    """A refund revokes 4M and has not committed when A's overrun is written. A's fold finds
+    nothing unheld and owes all its overrun, and C, admitted meanwhile, is still paid."""
     await _postgres_only()
     refund = []
 
@@ -556,15 +597,15 @@ async def test_an_overrun_folded_after_a_refund_leaves_the_next_call_paid(
         await refund[0].commit()
         await refund[0].close()
 
-    assert await _overrun_beside(org_id, monkeypatch, stage, commit) == 500_000, (
-        "the refund left nothing unheld")
-    await _next_call_is_paid(org_id)
+    assert await _overrun_beside(org_id, stage, commit) == 1_500_000, (
+        "the refund left nothing unheld: all of A's overrun is owed")
 
 
-async def test_a_call_written_with_an_overrun_is_answered_from_the_fold(
+async def test_calls_written_with_an_overrun_are_answered_at_once(
         org_id, store, monkeypatch):
-    """A sets aside what it costs; B, in the same write, costs more. Another writer's charge may
-    be folded before either, so both answer with what the ledger took."""
+    """A sets aside what it costs; B, in the same write, costs more. Whatever the fold finds,
+    each owes its charge, what the unheld balance cannot pay yet staying queued: neither
+    waits for the fold."""
     folded = []
     fold = runtime._settled
 
@@ -577,7 +618,7 @@ async def test_a_call_written_with_an_overrun_is_answered_from_the_fold(
     answers = await asyncio.gather(
         _finish(org_id, "a", epoch, 500, billable=True, actual_micro=500),
         _finish(org_id, "b", epoch, 500, billable=True, actual_micro=900))
-    assert answers == [500, 900] and sorted(folded) == ["a", "b"]
+    assert answers == [500, 900] and folded == []
 
 
 async def test_a_refund_leaves_a_queued_charge_the_credit_it_was_answered_with(org_id, store):
@@ -598,16 +639,19 @@ async def test_a_refund_leaves_a_queued_charge_the_credit_it_was_answered_with(o
     assert await _state(org_id) == (0, 500_000)
 
 
-async def test_a_call_is_told_what_its_teams_credit_really_paid(org_id, store, monkeypatch):
-    """All the team has is set aside; the call costs twice that. The ledger can take only what
-    there is and records the rest as a shortfall, and the call is told the same figure."""
+async def test_a_call_its_teams_credit_cannot_pay_owes_the_rest(
+        org_id, store, monkeypatch):
+    """All the team has is set aside; the call costs twice that. The ledger takes what there
+    is, the rest stays queued, owed, and the call is told its charge."""
     monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", GRANT)
     epoch = await runtime.take(org_id, GRANT)
     assert await _finish(org_id, "call-1", epoch, GRANT, billable=True,
-                         actual_micro=2 * GRANT) == GRANT
+                         actual_micro=2 * GRANT) == 2 * GRANT
+    await _fold(org_id)
     async with session_maker() as db:
         entry, = [e for e in await ledger.entries_of(db, org_id) if e.kind == "settle"]
-    assert entry.amount_micro == -GRANT and entry.meta["block_shortfall_micro"] == GRANT
+    assert entry.amount_micro == -GRANT and entry.meta["block_shortfall_micro"] == 0
+    assert await _owed(org_id) == GRANT
 
 
 async def test_a_counter_left_above_its_hold_is_brought_back_down_by_the_next_refill(
@@ -872,11 +916,11 @@ async def test_a_drain_that_arrives_late_takes_nothing_from_a_later_hold(org_id,
     assert store.counters[org_id]["avail"] == CHUNK - 700, "nor is the later counter emptied"
 
 
-async def test_a_charge_its_hold_no_longer_backs_takes_only_what_nothing_holds(
+async def test_a_charge_its_hold_no_longer_backs_is_owed_by_the_balance(
         org_id, store, monkeypatch):
     """A call set 600 aside from a hold that was closed before its charge was written. The
     charge is within what it set aside, and all of it is owed by the balance, which has
-    nothing: the ledger takes nothing for it, and the later hold still backs its counter."""
+    nothing: it stays owed, and the later hold keeps what backs its counter."""
     monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", 1_000)
     old = await runtime.take(org_id, 600)
     async with session_maker() as db:
@@ -887,10 +931,11 @@ async def test_a_charge_its_hold_no_longer_backs_takes_only_what_nothing_holds(
     assert later and later != old
     await _occupy_the_rest_of_the_balance(org_id)
     assert await _state(org_id) == (0, 1_000) and store.counters[org_id]["avail"] == 300
-    assert await _finish(org_id, "late", old, 600, billable=True, actual_micro=600) == 0, (
-        "nothing unheld is left to pay it")
-    assert await runtime.take(org_id, 100), "the later hold still backs what its counter offers"
+    assert await _finish(org_id, "late", old, 600, billable=True, actual_micro=600) == 600
+    await _fold(org_id)
+    assert await _owed(org_id) == 600, "nothing unheld is left to pay it: it is owed"
     assert await _state(org_id) == (0, 1_000), "the later hold keeps all it had"
+    assert await runtime.take(org_id, 100) is None, "the team owes more than it has"
 
 
 async def _statements(run) -> list[str]:
@@ -2485,9 +2530,9 @@ async def test_a_refill_that_committed_before_an_overrun_cannot_lift_its_freeze(
     assert told == [1_500] and published == [400], "the refill did publish"
     counter = store.counters[org_id]
     assert (counter["frozen"], counter["thawed"]) == (1, 0), "and thawed nothing it had not read"
-    assert await runtime.take(org_id, 100), (
-        "a refill that read the overrun may reopen: the hold still has the 400")
-    assert await _state(org_id) == (0, 400)
+    assert await runtime.take(org_id, 100) is None, "the next refill sees what the team owes"
+    _, hold = await _state(org_id)
+    assert hold == 0 and store.counters[org_id]["avail"] == 0 and await _owed(org_id) > 0
 
 
 async def test_a_frozen_counter_is_reopened_only_after_the_whole_queue_is_applied(
@@ -2504,26 +2549,29 @@ async def test_a_frozen_counter_is_reopened_only_after_the_whole_queue_is_applie
         await db.commit()
     await store.allowance_freeze(org_id)
     assert await runtime.take(org_id, 100) is None
-    assert await _queued(org_id) == 0, "every queued charge was applied before deciding"
+    assert await _queued(org_id) == 1, "every queued charge was applied before deciding"
     async with session_maker() as db:
         entry, = [e for e in await ledger.entries_of(db, org_id) if e.call_id == "zz-overrun"]
-    assert entry.meta["block_shortfall_micro"] > 0 and (await _state(org_id))[0] == 0
+    assert entry.meta["owed_micro"] == await _owed(org_id) > 0
+    assert (await _state(org_id))[0] == 0
 
 
 async def test_a_call_finishing_beside_an_overrun_is_told_what_the_ledger_took(
         org_id, store, monkeypatch):
     """Two calls set aside 3M and 2M of a team's 5M. The first costs all 5M, and nothing
-    unheld is left for its overrun: it is told 3M. The second costs exactly what it set aside,
-    and the hold still has it."""
+    unheld is left for its overrun: the hold pays its 3M and the 2M is owed. The second costs
+    exactly what it set aside, and the hold still has it."""
     monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", GRANT)
     first = await runtime.take(org_id, 3_000_000)
     second = await runtime.take(org_id, 2_000_000)
     assert await _finish(org_id, "first", first, 3_000_000, billable=True,
-                         actual_micro=GRANT) == 3_000_000
+                         actual_micro=GRANT) == GRANT
     assert await _finish(org_id, "second", second, 2_000_000, billable=True) == 2_000_000
+    await _fold(org_id)
     async with session_maker() as db:
         entries = {e.call_id: e for e in await ledger.entries_of(db, org_id) if e.kind == "settle"}
-    assert entries["first"].meta["block_shortfall_micro"] == 2_000_000
+    assert entries["first"].amount_micro == -3_000_000
+    assert entries["first"].meta["owed_micro"] == await _owed(org_id) == 2_000_000
     assert entries["second"].amount_micro == -2_000_000
 
 
@@ -2549,7 +2597,7 @@ async def test_a_call_beside_an_overrun_reads_the_ledger_even_once_the_freeze_is
         _finish(org_id, "second", second, 2_000_000, billable=True))
     counter = store.counters[org_id]
     assert counter["frozen"] == counter["thawed"], "nothing in the counter says to look"
-    assert told == [3_000_000, 2_000_000] and await _queued(org_id) == 0
+    assert told == [GRANT, 2_000_000] and await _owed(org_id) == 2_000_000
 
 
 async def test_a_call_waits_for_another_process_to_apply_its_charge(org_id, store, monkeypatch):
@@ -4771,9 +4819,10 @@ async def test_a_refill_does_not_hand_out_what_a_queued_overrun_already_owes(
     store.expire()
     assert await runtime.take(org_id, 100) is None
     assert store.counters[org_id]["avail"] == 0
-    assert await _state(org_id) == (CHUNK - 100, 0) and await _queued(org_id) == 0, (
-        "nothing was added; the overrun took only what nothing held, and what the counter "
-        "held went back to the balance")
+    assert await _state(org_id) == (CHUNK - 100, 0), (
+        "nothing was added, and what the counter held went back to the balance")
+    assert await _owed(org_id) == 2 * GRANT - 100 - (GRANT - CHUNK), (
+        "the overrun took what nothing held and owes the rest")
 
 
 async def test_the_background_loop_folds_a_queue_whether_or_not_its_team_is_listed(
