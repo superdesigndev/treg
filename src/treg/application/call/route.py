@@ -465,6 +465,49 @@ def _site(value) -> str:
     return re.match(r"[^/?#]*", _url_subject(value))[0]
 
 
+_LOCALE_SEGMENT = re.compile(r"[a-z]{2}(?:[-_][a-z]{2})?", re.I)
+_INDEX_SEGMENT = re.compile(r"(?:index|home|default)(?:\.[a-z0-9]+)?", re.I)
+
+
+_TRACKING_PARAM = re.compile(r"utm_[a-z_]+|gclid|gbraid|wbraid|fbclid|msclkid|dclid|yclid|twclid|li_fat_id"
+                             r"|mc_cid|mc_eid|_hsenc|_hsmi|igshid|ttclid", re.I)
+
+
+def _untracked(url) -> str:
+    """`https://notion.so/?utm_source=linkedin` -> `https://notion.so/`: a link without the query
+    parameters that only say where a visitor came from (`utm_*`, `gclid`, `fbclid`, ...). Any other
+    parameter stays, since on a shared host it can name a tenant (`?org=abc`)."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+    text = str(url).strip()
+    parts = urlsplit(text if "://" in text else f"//{text}")
+    if not parts.query:
+        return text
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _TRACKING_PARAM.fullmatch(k)]
+    out = urlunsplit(parts._replace(query=urlencode(kept)))
+    return out if "://" in text else out.removeprefix("//")
+
+
+def _tenant_of(domain, website) -> bool:
+    """`website` is a page on the host `domain` names, not that site itself: a tenant of a hosting
+    domain (`notion.so/acme-club-1ed8b` answered for `notion.so`), so another company. A locale
+    segment first and an index page last are the site itself (`/en-us/`, `/index.html`,
+    `/en-us/index.html`), and so are tracking parameters (`?utm_source=`); any other query or
+    fragment names a page (`?org=abc`). A domain that names a page, or a website on another host,
+    is not judged here."""
+    site = _site(domain)
+    if not site or site != _subject("domain", _untracked(domain)) or _site(website) != site:
+        return False
+    tail = _url_subject(_untracked(website))[len(site):]
+    path, rest = re.match(r"([^?#]*)(.*)", tail, re.S).groups()
+    segments = [s for s in path.split("/") if s]
+    if segments and _LOCALE_SEGMENT.fullmatch(segments[0]):
+        segments = segments[1:]
+    if segments and _INDEX_SEGMENT.fullmatch(segments[-1]):
+        segments = segments[:-1]
+    # A query or fragment left once tracking parameters are gone names a tenant too (`?org=abc`)
+    return bool(segments) or rest not in ("", "?", "#")
+
+
 def _same(key: str, a, b) -> bool:
     """Two values name one subject: equal once normalised."""
     return _subject(key, a) == _subject(key, b)
@@ -627,9 +670,36 @@ class ChildOutcome:
     rows: int = 0
 
 
+def _tenant_answer(contract, adapter, identity: dict | None, core: dict) -> bool:
+    """Asked for a site by its host alone (a domain, or a website at its root), an answer whose
+    website is a page on that host is about a tenant of it (notion.so answered with a team hosted
+    there), not the company asked; in any mode. Not judged: a caller who asked for the page itself
+    (tracking parameters such as `utm_source` do not make a homepage a page), a child that cannot
+    be sent the site (it looked the company up by another key, so its website is whatever page the
+    provider keeps), or an answer that names the company asked: its LinkedIn page, or the name the
+    caller sent. The provider's charge for a tenant answer stands, as for any answer the question
+    rules out (`question_miss`)."""
+    identity = identity or {}
+    asked = identity.get("website") or identity.get("domain")
+    website = core.get("website")
+    if not asked or "website" not in contract.output or not isinstance(website, str):
+        return False
+    if not any({"domain", "website"} & set(v) for v in getattr(adapter, "accepts", ()) or ()):
+        return False
+    linkedin = identity.get("linkedin_url")
+    if linkedin and core.get("linkedin_url") and _same("linkedin_url", linkedin, core["linkedin_url"]):
+        return False
+    if identity.get("name") and core.get("name") and _same("name", identity["name"], core["name"]):
+        return False
+    return _tenant_of(asked, website)
+
+
 def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
-                  tier: str, identity: dict | None = None) -> ChildOutcome:
-    """Classify one routed child's answer. Pure: reads only this checkout's catalog."""
+                  tier: str, identity: dict | None = None, judge_tenant: bool = True) -> ChildOutcome:
+    """Classify one routed child's answer. Pure: reads only this checkout's catalog.
+    `judge_tenant=False` skips the tenant-page rule (`_tenant_answer`) for an answer served through
+    overflow: that child settles before the route classifies it, so a tenant miss would leave the
+    caller paying for it even when the route then fails."""
     if _declared_miss(endpoint, status, raw):
         return ChildOutcome("declared_miss")
     if declared_not_found(endpoint, status, raw):
@@ -681,11 +751,12 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
             off_question = bool(P.evaluate(rule, {**identity, **core}))
         except Exception as exc:  # noqa: BLE001 — a rule that cannot read this answer judges nothing
             log.debug("question_miss failed on %s: %s", endpoint.get("id"), exc)
-    if doc is None or is_miss or empty_core or upstream_failed or provider_error or off_question:
+    tenant = judge_tenant and _tenant_answer(contract, adapter, identity, core)
+    if doc is None or is_miss or empty_core or upstream_failed or provider_error or off_question or tenant:
         why = tuple(name for name, on in (
             ("non_json", doc is None), ("adapter_miss", is_miss), ("empty_core", empty_core),
             ("expect_failed", bool(upstream_failed)), ("provider_error", provider_error),
-            ("question_miss", off_question)) if on)
+            ("question_miss", off_question), ("tenant_page", tenant)) if on)
         return ChildOutcome(
             "miss", why=why, doc=doc, core=core if off_question else {},
             detail=f"provider reported failure: {upstream_failed}" if upstream_failed else "")
@@ -2064,7 +2135,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             winner = (cand, {}, {}, raw)
             break
         outcome = child_outcome(cand.endpoint, plan.contract, cand.adapter, response.status, raw,
-                                tier=cand.tier, identity=plan.identity)
+                                tier=cand.tier, identity=plan.identity,
+                                judge_tenant=child.credential_tier != "platform-overflow")
         if outcome.kind == "declared_miss":
             # The provider's declared "asked and answered: no result" status (`miss: {status, means}`
             # on the endpoint - aviato/hunter/leadmagic/... 404 a person they have no record of),

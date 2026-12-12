@@ -2197,6 +2197,50 @@ def test_a_per_success_miss_settles_at_zero_when_the_adapter_can_tell():
     assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.companies.emails.count", cost_type="per_success"), b'{"data": {}}') is None, "no adapter → no opinion"
 
 
+def test_an_overflow_answer_is_not_judged_a_tenant():
+    """An overflow child settles before the route classifies its answer, so a tenant miss would
+    leave the caller paying for it even when the route then fails: the rule is skipped there."""
+    cat = catalog_store.load()
+    raw = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club",
+        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
+    args = (cat.by_id["getleadsio.companies.enrich"], cat.contracts["companies.enrich"],
+            cat.adapters["getleadsio.companies.enrich"], 200, raw)
+    identity = {"domain": "hosting.example"}
+    assert call_route.child_outcome(*args, tier="platform", identity=identity).kind == "miss"
+    assert call_route.child_outcome(*args, tier="platform", identity=identity, judge_tenant=False).kind == "hit"
+    import inspect
+    walk = inspect.getsource(call_route)
+    assert 'judge_tenant=child.credential_tier != "platform-overflow"' in walk, "the walk passes the overflow tier"
+
+
+def test_a_child_looked_up_by_linkedin_alone_is_not_judged_by_its_website():
+    """Icypeas is sent only the LinkedIn page, so the page it keeps as Stripe's website
+    (`stripe.com/jobs`) says nothing about a domain the caller also sent."""
+    cat = catalog_store.load()
+    ep = cat.by_id["icypeas.companies.enrich"]
+    adapter = cat.adapters["icypeas.companies.enrich"]
+    from pathlib import Path
+    raw = (Path(__file__).resolve().parents[1] / "src" / "treg" / "catalog" / "examples" / "icypeas.companies.enrich.json").read_bytes()
+    identity = {"domain": "stripe.com", "linkedin_url": "https://www.linkedin.com/company/stripe"}
+    outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
+                                       tier="platform", identity=identity)
+    assert outcome.kind == "hit", outcome
+
+
+def test_a_direct_getleadsio_name_lookup_of_a_hosted_company_still_bills():
+    """The tenant rule is the router's, which sees the question: a direct call that finds a company
+    whose website is a page on a hosting domain is a found answer, settled at the estimate."""
+    from test_marketplace_call import _mk
+    from treg.application.call import settle as A
+    body = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club",
+        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
+    rec = _mk("getleadsio", endpoint_id="getleadsio.companies.enrich", cost_type="per_success")
+    assert A._observed_cost_micro(rec, body) is None
+    assert A._observed_cost_micro(rec, b'{"ok": true, "found": false}') == 0
+
+
 async def test_discovery_puts_the_routed_parent_first_and_its_children_under_it(clients: AsyncClient):
     r = await clients.get("/catalog/search", params={"q": "find work email"})
     rows = r.json()["results"]
@@ -2598,6 +2642,41 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
     assert plain.kind == "hit"
     assert call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform").kind == "hit", \
         "without the question (a replay record) nothing is judged"
+
+
+@pytest.mark.parametrize("identity, website, kind", [
+    ({"domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"domain": "hosting.example"}, "https://hosting.example", "hit"),
+    ({"domain": "example.com"}, "https://example.com/index.html", "hit"),
+    ({"domain": "example.com"}, "https://www.example.com/en-us/", "hit"),
+    ({"domain": "hosting.example"}, "https://other.example/about", "hit"),
+    ({"name": "Example Club"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"website": "https://hosting.example/"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/?utm_source=linkedin"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/?org=abc"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"domain": "hosting.example"}, "https://hosting.example/?org=example-club", "miss"),
+    ({"website": "https://hosting.example/?org=example-club"}, "https://hosting.example/?org=example-club", "hit"),
+    ({"domain": "hosting.example"}, "https://hosting.example/?utm_source=x", "hit"),
+    ({"name": "Example Club", "domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"name": "Hosting", "domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/example-club-1ed8b", "domain": "hosting.example"},
+     "hosting.example/example-club-1ed8b", "hit"),
+])
+def test_a_company_answered_for_a_hosting_domain_with_a_tenant_page_is_a_miss(identity, website, kind):
+    """Without any route header: asked for a hosting domain, GetLeads can match a tenant whose
+    website is a page on it. That is another company, so the route moves on. A name lookup, a caller
+    who asked for that page, or the company's own site stays a hit."""
+    cat = catalog_store.load()
+    ep = cat.by_id["getleadsio.companies.enrich"]
+    adapter = cat.adapters["getleadsio.companies.enrich"]
+    raw = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club", "co_website": website,
+        "current_company_industry": "Software Development"}}).encode()
+    outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
+                                       tier="platform", identity=identity)
+    assert outcome.kind == kind
+    if kind == "miss":
+        assert outcome.why == ("tenant_page",)
 
 
 @pytest.mark.parametrize("asked, ended, lost", [
