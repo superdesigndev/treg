@@ -2249,9 +2249,24 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 if len(other_subject) > MAX_WEAK_FALLBACKS:
                     break
                 continue
-            answers.append(agreed)
-            winner = agreed
-            break
+            # The subject is confirmed; fullness still decides which answer the caller gets: the
+            # earlier one when it is full enough, else this one, else neither ends the route and
+            # the fuller of the two is kept as the weak fallback while the waterfall goes on.
+            latest = (cand, doc, core, raw)
+            full = next((h for h in (agreed, latest) if _thin(plan.contract, h[2]) is None), None)
+            if full is not None:
+                answers.append(full)
+                winner = full
+                break
+            for h in (agreed, latest):
+                filled = _filled(plan.contract, h[2])
+                if best is None or filled > best[0]:
+                    best = (filled, h)
+            answers.append(latest)
+            weak_hits += 1
+            if weak_hits > MAX_WEAK_FALLBACKS:
+                break
+            continue
         weak = weak or thin is not None
         if weak:
             if best is None or n_rows > best[0]:

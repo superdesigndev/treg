@@ -438,3 +438,24 @@ async def test_a_company_answer_is_checked_for_its_subject_before_its_fullness(
     if status == 200:
         assert r.json()["output"]["name"] == "Microsoft"
     get_settings.cache_clear()
+
+
+async def test_after_two_providers_confirm_a_company_the_full_answer_is_returned(clients, platform_on, monkeypatch):
+    """Asked for stripe.co, Aviato and Apollo both report stripe.com. Aviato's answer is thin,
+    Apollo's is full: the confirmed company is returned with Apollo's answer, and Hunter is not
+    asked."""
+    providers = ("aviato", "apollo", "hunter")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(providers))
+    for p in providers:
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper()}", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    script = {p: [(200, _example(f"{p}.companies.enrich"))] * 2 for p in providers}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(script, seen))
+    r = await clients.post(COMPANY, json={"domain": "stripe.co"},
+                           headers={"X-Treg-Route-Complete": "1", "X-Treg-Route-Prefer": ",".join(providers)})
+    assert r.status_code == 200, r.text
+    assert [s[0] for s in seen] == ["aviato", "apollo"], r.text
+    assert r.json()["_treg"]["served_by"] == "apollo.companies.enrich", r.text
+    get_settings.cache_clear()

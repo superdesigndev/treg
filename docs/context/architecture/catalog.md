@@ -1120,7 +1120,9 @@ hands back the nested call's own), so the archived answer can be read later by e
   identity differs from the one asked (a company homepage or domain matches any page on its host
   and port; two pages on one host stay apart) waits for another provider to report the same
   subject; this is checked before thinness, so a thin answer about another subject is never the
-  fullest answer that wins when nothing better turns up. A value the caller sent must be matched; one the router
+  fullest answer that wins when nothing better turns up. Once a second provider confirms the
+  subject, the earlier answer is returned when it is full enough, else the confirming one; when
+  both are thin the walk goes on with the fuller of the two kept as the fallback. A value the caller sent must be matched; one the router
   derived from it only has to fit (a name split is a guess; a full name joined from the name parts
   the caller sent must start with the whole first name it sent and end with the whole last name it
   sent, other words only between or past them). Two such answers agree when no identifier both
