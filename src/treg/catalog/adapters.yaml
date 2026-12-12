@@ -1827,7 +1827,9 @@ adapters:
       body.filters.company.names.include: "list(name)"
       body.filters.company_industry: "obj('include', list(industry), 'exclude', list(exclude_industry))"
       body.filters.company_technology.include: "list(technology)"
-      body.filters.company_keywords: "obj('include', list(keywords), 'exclude', list(exclude_keywords))"
+      # Keywords are 3 to 100 characters, and an exclusion needs an included keyword beside it, so
+      # exclusions are not sent; keywords that do not fit are left out (and disclosed).
+      body.filters.company_keywords: "obj('include', long_words(keywords))"
       # Places must be names from its own suggestion list; a country's name is one, a city or state
       # spelled by treg may not be, so those are not sent.
       body.filters.company_location_search.include: "country_name(country_code(list(country)))"

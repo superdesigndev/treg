@@ -5775,3 +5775,16 @@ def test_an_exclusion_a_provider_can_send_only_in_part_is_disclosed_not_cut():
     _, body = drop.to_upstream(ident, variant)
     assert "industriesExclude" not in body["filters"]
     assert "exclude_industry" in plan_mod.ignored_filters(drop, con, ident, {"country", "exclude_industry"})
+
+
+def test_prospeo_is_sent_only_keywords_it_accepts():
+    cat = catalog_store.load()
+    con = cat.contracts["companies.search"]
+    prospeo = cat.adapters["prospeo.companies.search"]
+    ident, variant = canonical_identity(con, {"country": "US", "exclude_keywords": ["gambling"]})
+    assert "company_keywords" not in prospeo.to_upstream(ident, variant)[1]["filters"]
+    assert "exclude_keywords" in plan_mod.ignored_filters(prospeo, con, ident, {"country", "exclude_keywords"})
+    ident, variant = canonical_identity(con, {"keywords": "AI"})
+    assert plan_mod.unscoped(prospeo, con, ident)  # a search for anything: dropped
+    ident, variant = canonical_identity(con, {"keywords": ["payroll software"]})
+    assert not plan_mod.unscoped(prospeo, con, ident)

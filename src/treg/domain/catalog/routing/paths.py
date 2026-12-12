@@ -677,6 +677,15 @@ def places(city: Any, state: Any, countries: Any) -> list | None:
     return list(dict.fromkeys(out)) or None
 
 
+def long_words(v: Any) -> list | None:
+    """Keywords for a provider that takes only 3 to 100 characters each (Prospeo): the list when every
+    keyword fits, else None, so the provider is never sent part of the question."""
+    words = [x.strip() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+    if not words or any(not 3 <= len(w) <= 100 for w in words):
+        return None
+    return words
+
+
 def ampersand(v: Any) -> Any:
     """`ampersand('Wine and Spirits')` → 'Wine & Spirits': the spelling some providers index labels in.
     A list is read item by item."""
@@ -1318,7 +1327,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
 TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
-              "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "places": places, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
+              "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
