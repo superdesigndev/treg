@@ -1764,6 +1764,8 @@ adapters:
           location: "join(results[0].location.city, results[0].location.country)",
           linkedin_url: "results[0].socialLinks.linkedin",
           naics: "fmt('{}', results[0].naicsCodes[0].code)", company_type: "results[0].companyType",
+          phone: "results[0].phones[0].number",
+          revenue: "fmt('{}-{}', results[0].revenueRange.min, results[0].revenueRange.max)",
           funding_total: "choose(results[0].funding.currency == 'USD', usd(results[0].funding.totalRoundsAmount), null)",
           country: "coalesce(country_alpha2(results[0].location.countryIso2), country_alpha2(results[0].location.country))"}
   openmart.companies.enrich:
