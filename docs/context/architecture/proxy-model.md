@@ -36,6 +36,7 @@ sources:
   - src/treg/domain/governance/access.py
   - src/treg/domain/governance/usage.py
   - src/treg/routers/call.py
+  - src/treg/routers/call_request.py
   - src/treg/application/call/run.py
   - src/treg/application/hub/limits.py
   - tests/test_ssrf_public_addresses.py
@@ -104,6 +105,13 @@ Archive participation (own-key recording, rollout, `tool_called` cache fields) i
 
 Everything not listed here is relayed verbatim: method, path, every query pair including
 duplicates, caller headers, caller cookies, body bytes.
+
+treg's own request headers never reach the call application as headers. Each entry reads them once
+(`routers.call_request.split` for HTTP) into the typed `CallInput.client` (`ClientInfo`) and
+`CallInput.options` (`CallOptions`), and the caller's network origin into `CallInput.origin`;
+`CallInput` refuses `raw_headers` that still hold an `x-treg-*` name. A child call (routed
+candidate, hub step, own-key fallback) takes its origin and client from its parent, and the options
+its parent passes it, instead of re-reading headers.
 
 Inside `relay()`:
 
