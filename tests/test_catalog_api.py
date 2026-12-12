@@ -1156,6 +1156,16 @@ async def test_search_caps_a_routed_group_at_a_few_children(clients: AsyncClient
     assert "treg.people.email.find" in {r["id"] for r in rows}, "the next job fits on the page now"
 
 
+async def test_routed_detail_lists_the_children_that_bill_a_miss(clients: AsyncClient):
+    """The endpoint's own detail returns `miss_billed_by`, the children that charge for an answer
+    counted as a miss, and its price note names them; a search row leaves the field out."""
+    detail = (await clients.get("/catalog/endpoints/treg.companies.jobs")).json()["endpoint"]
+    assert detail["miss_billed_by"] == ["predictleads.companies.job_openings"]
+    assert "do: predictleads.companies.job_openings)" in detail["cost"]["note"]
+    rows = (await clients.get("/catalog/search", params={"q": "company jobs"})).json()["results"]
+    assert all("miss_billed_by" not in r for r in rows)
+
+
 def test_generic_display_prices_match_web_and_cli():
     from treg.domain.catalog import store
     from treg.routers.web import _price_label

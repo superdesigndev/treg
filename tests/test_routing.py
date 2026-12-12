@@ -4833,6 +4833,8 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert row["cost"].get("varies") is True
     assert "misses are free" not in row["cost"]["note"]
     assert row["cost"]["note"].startswith("Not free:")
+    # The note names the children that bill a miss, so the routed price says who makes a miss cost.
+    assert "(2 of 3 do: a.find, c.find)" in row["cost"]["note"]
 
     free_only = [
         {"id": "b.find", "provider": "b", "cost": {"type": "per_success", "value": 2}},
@@ -4844,6 +4846,20 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert free_row["miss_billed_by"] == []
     assert "misses are free" in free_row["cost"]["note"]
     assert free_row["cost"].get("varies") is not True
+    assert "do:" not in free_row["cost"]["note"]
+
+
+def test_routed_jobs_note_names_the_child_that_bills_a_miss():
+    """A routed jobs call that finds no jobs can still pay a per-call child; the routed price note
+    names that child instead of only counting it."""
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    for rid in ("treg.companies.jobs", "treg.companies.jobs.search"):
+        row = cat.by_id[rid]
+        assert row["miss_billed_by"] == ["predictleads.companies.job_openings"]
+        n = len(row["routed_children"])
+        assert f"(1 of {n} do: predictleads.companies.job_openings)" in row["cost"]["note"]
 
 
 # ---- a provider first by the domain's suffix (`prefer_by_domain_suffix`) ---------------------------

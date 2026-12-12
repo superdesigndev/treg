@@ -1116,6 +1116,10 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *
         # also carries what the input spec can't: a bare body vs an ARRAY of tasks (dataforseo)
         "test_request": ep.get("test_request") or None,
         **({"routed_children": list(ep.get("routed_children") or [])} if ep.get("kind") == "routed" else {}),
+        # The children that charge for an answer counted as a miss, so a routed price can be read
+        # with the providers that make a miss cost money.
+        **({"miss_billed_by": list(ep.get("miss_billed_by") or [])}
+           if detail and ep.get("kind") == "routed" and "miss_billed_by" in ep else {}),
     }
 
 
