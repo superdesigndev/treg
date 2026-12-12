@@ -31,6 +31,7 @@ from treg.config import Settings, get_settings
 from treg.infra.db import session_maker
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import paths as P
+from treg.domain.catalog.routing import plan as plan_mod
 from treg.domain.catalog.routing.contracts import canonical_identity, parse_contracts
 from treg.domain.catalog.routing.plan import UNMEASURED_HIT_PRIOR, Candidate, cost_at, rank, sampled_provider_allowed
 from treg.infra.catalog_observations import CachedEndpointObservationReader
@@ -5764,3 +5765,13 @@ def test_a_city_with_several_countries_is_asked_in_each():
     assert icy["query"]["location"]["include"] == ["London, CA", "London, GB"]
     _, ark = cat.adapters["aiark.companies.search"].to_upstream(ident, variant)
     assert ark["account"]["location"]["any"]["include"] == ["London, Canada", "London, United Kingdom"]
+
+
+def test_an_exclusion_a_provider_can_send_only_in_part_is_disclosed_not_cut():
+    cat = catalog_store.load()
+    con = cat.contracts["companies.search"]
+    ident, variant = canonical_identity(con, {"country": "US", "exclude_industry": ["Software Development", "Accommodation Services"]})
+    drop = cat.adapters["dropleads.companies.search"]
+    _, body = drop.to_upstream(ident, variant)
+    assert "industriesExclude" not in body["filters"]
+    assert "exclude_industry" in plan_mod.ignored_filters(drop, con, ident, {"country", "exclude_industry"})

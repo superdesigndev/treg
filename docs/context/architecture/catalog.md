@@ -1653,7 +1653,8 @@ an invalid extra never disables the primary.
 - **Company conditions in each provider's spelling**: `industry_v1` names LinkedIn's current (v2)
   industry labels in its legacy (v1) vocabulary, by LinkedIn's shared id or the nearest v2 ancestor
   with one (`catalog/linkedin_industries_v1.json`, generated from LinkedIn's two public code
-  tables), and leaves out a label with no equivalent. `size_bands(min, max, scheme)` gives a
+  tables), and leaves out a label with no equivalent; `industry_v1_all` is for an exclusion, which
+  goes whole or not at all, so a provider is never sent part of what the caller excluded. `size_bands(min, max, scheme)` gives a
   provider's fixed size bands that overlap an employee range. `places(city, state, countries)`
   asks a city or state in each country given, for providers that take one place string. The country transforms, `lower` and
   `upper` read a list item by item.

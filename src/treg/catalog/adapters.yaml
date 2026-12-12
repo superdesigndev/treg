@@ -1805,7 +1805,8 @@ adapters:
       body.filters.companyDomains: "list(domain)"
       body.filters.companyNames: "list(name)"
       body.filters.industries: "lower(ampersand(industry_v1(industry)))"
-      body.filters.industriesExclude: "lower(ampersand(industry_v1(exclude_industry)))"
+      # An exclusion goes whole or not at all: one label with no legacy name leaves it unsent (and disclosed).
+      body.filters.industriesExclude: "lower(ampersand(industry_v1_all(exclude_industry)))"
       body.filters.technologies: "list(technology)"
       body.filters.keywords: "list(keywords)"
       body.filters.keywordsExclude: "list(exclude_keywords)"
