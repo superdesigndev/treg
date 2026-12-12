@@ -5788,3 +5788,13 @@ def test_prospeo_is_sent_only_keywords_it_accepts():
     assert plan_mod.unscoped(prospeo, con, ident)  # a search for anything: dropped
     ident, variant = canonical_identity(con, {"keywords": ["payroll software"]})
     assert not plan_mod.unscoped(prospeo, con, ident)
+
+
+@pytest.mark.parametrize("countries", [["US", "CA"], ["CA", "US"]])
+def test_lusha_asks_the_state_in_every_country_whatever_their_order(countries):
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"], {"state": "Ontario", "country": countries})
+    _, body = cat.adapters["lusha.companies.search"].to_upstream(ident, variant)
+    sent = body["filters"]["companies"]["include"]["locations"]
+    assert sorted(sent, key=lambda x: x["country"]) == [
+        {"country": "Canada", "state": "Ontario"}, {"country": "United States", "state": "Ontario"}]

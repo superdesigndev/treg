@@ -1982,7 +1982,8 @@ adapters:
     in:  {domain: body.filters.companies.include.domains}
     in_expr:
       body.filters.companies.include.domains: "list(domain)"
-      body.filters.companies.include.locations: "choose(state, list(obj('country', country_name(country_code(first(country))), 'state', state)), objs('country', country_name(country_code(list(country)))))"
+      # One location per country, the state (if any) on each; a state alone is its own location.
+      body.filters.companies.include.locations: "choose(country, objs('country', country_name(country_code(list(country))), 'state', state), choose(state, list(obj('state', state)), null))"
       body.filters.companies.include.sizes: "size_bands(employees_min, employees_max, 'lusha')"
       body.filters.companies.include.searchText: "csv(keywords)"
       body.pagination.size: "at_least(limit, 10)"
