@@ -74,13 +74,14 @@ client, so an MCP token never works here and this token never works on MCP.
 
 - **The token works only on the table routes.** `routers.table.table_caller` accepts `Authorization:
   Bearer` on `/table/*`, `/table-columns/*` and `/table-account`, checks the audience, and presents
-  the person to `require_member` as a short-lived identity, the way MCP exchanges its own token
+  the person as a short-lived identity, the way MCP exchanges its own token
   (`mcp._internal_auth`). Every other route ignores a Bearer header, so the token gets 401 there. The
   catalog search and endpoint pages need no key. The `Authorization` header is removed before the
   call (`plain_headers(drop_authorization=True)`): it is treg's token, not the provider's.
 - **The grant is the person's, not one team's.** The consent page (`routers.auth._sheets_consent_page`)
   has no team picker; the token carries the person's first team as a default, and each request picks
-  a team with `X-Treg-Org`, checked by `require_member` (membership, role, suspension) every time. A
+  a team with `X-Treg-Org`, checked as a key is (membership, role, suspension; kept a minute by
+  [the caller cache](multi-tenancy.md#the-caller-cache)). A
   refresh whose default team the person left moves the default to another of their teams; only
   leaving every team ends the grant. `GET /table-account` lists every team the OAuth sign-in may use
   (respecting SSO scope and required SSO), or the key's one team with a team key.

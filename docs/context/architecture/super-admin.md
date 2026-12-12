@@ -47,7 +47,9 @@ each statement capped by a server-side timeout, refusals and timeouts answered a
 and an uncapped one outlives the instance that started it. No admin path uses the API pool
 (`ops/deploy.md`).
 
-`require_member` returns 403 for a suspended user or org; super-admin routes are unaffected.
+`require_member` returns 403 for a suspended user or org; super-admin routes are unaffected. On the
+call road a suspension applies at once in the process that made it and within a minute in every
+other ([the caller cache](multi-tenancy.md#the-caller-cache)).
 
 ## Rules the endpoints keep
 

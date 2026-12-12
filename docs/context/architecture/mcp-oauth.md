@@ -611,7 +611,8 @@ the other way costs somebody's balance.
 `_internal_auth` validates an OAuth access token and presents it onward as a short-lived, typed
 `aud=identity` token for its user, pinned to the grant's org, with its explicit expiry enforced. That
 keeps OAuth inside `mcp.py` instead of teaching `require_member` a third token type, and means
-`_resolve_org` must honour the pinned team. For a native identity bearer, `_internal_auth` surfaces
+`_resolve_org` must honour the pinned team. The grant's check and the member it resolves to are
+kept a minute ([the caller cache](multi-tenancy.md#the-caller-cache)). For a native identity bearer, `_internal_auth` surfaces
 the signed team pin via `read_identity_claims`; it never treats a typed browser session as a bearer.
 Test the flow end to end: claims validation can pass while tools still forward the raw bearer.
 

@@ -13,9 +13,8 @@ from fastapi.responses import Response
 from ..application import tasks as tasks_app
 from ..application.call.resolve import END_USER_HEADER
 from ..application.call.types import CallerSnapshot
-from ..domain.identity.access import Caller, require_member
 from .auth import _client_ip
-from .call import _stamp_call_exit, enter_call, run_call_input
+from .call import _stamp_call_exit, call_caller, enter_call, run_call_input
 
 app = APIRouter()
 router = app
@@ -35,7 +34,7 @@ def _refused(status: int, error: str, call_id: str, message: str) -> Response:
                     headers={"X-Treg-Error": "1", "Cache-Control": "no-store"})
 
 
-async def _task(call_id: str, request: Request, caller: Caller):
+async def _task(call_id: str, request: Request, caller: CallerSnapshot):
     return await tasks_app.find(call_id, caller.org_id, caller.membership.pinned_tags,
                                 request.headers.get(END_USER_HEADER))
 
@@ -47,7 +46,7 @@ def _not_found(call_id: str) -> Response:
 
 @app.post("/tasks/{call_id}")
 async def task_submission(call_id: str, request: Request,
-                          caller: Caller = Depends(require_member)) -> Response:
+                          caller: CallerSnapshot = Depends(call_caller)) -> Response:
     """Read the task an async call's answer names. The body is that answer, as received."""
     task = await _task(call_id, request, caller)
     if task is None:
@@ -61,7 +60,7 @@ async def task_submission(call_id: str, request: Request,
 
 @app.get("/tasks/{call_id}")
 async def task_look(call_id: str, request: Request,
-                    caller: Caller = Depends(require_member)) -> Response:
+                    caller: CallerSnapshot = Depends(call_caller)) -> Response:
     """Poll the task once, as the team, and read the answer with the task's descriptor."""
     task = await _task(call_id, request, caller)
     if task is None:
@@ -72,7 +71,7 @@ async def task_look(call_id: str, request: Request,
     if tasks_app.expired(task):
         return _answer(tasks_app.expired_view(task))
     enter_call(request, caller)
-    poll = tasks_app.poll_input(task, tuple(request.headers.raw), CallerSnapshot.capture(caller),
+    poll = tasks_app.poll_input(task, tuple(request.headers.raw), caller,
                                 _client_ip(request))
 
     async def finish(request, context, upstream, rest) -> Response:

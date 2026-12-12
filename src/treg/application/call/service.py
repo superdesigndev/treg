@@ -2393,8 +2393,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         raise
     duration_ms = _now_ms() - started
     # First successful call. The common case — an org that already has one — is an in-memory check
-    # against `caller.org` (freshly loaded this request by require_member): zero DB cost on a path
-    # that runs on every proxied call. Only an org's actual first call touches the database, and it
+    # against `caller.org` (the cached caller, dropped once the first call is stamped): zero DB cost
+    # on a path that runs on every proxied call. Only an org's actual first call touches the database, and it
     # does so via _record_first_call's own session, never the request's `db` (which _platform_settle,
     # right below, is about to settle/release — see its docstring for why that session is off-limits).
     if 200 <= response.status < 400 and caller.org_id and caller.org.first_call_at is None:

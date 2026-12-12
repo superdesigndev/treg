@@ -13,7 +13,7 @@ from test_mcp_directory import _rpc, paired_mcp_session
 
 from treg import analytics, mcp
 from treg.api import app
-from treg.application import search_experiment
+from treg.application import callers, search_experiment
 from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.domain.identity import mcp_oauth, session
@@ -279,6 +279,7 @@ async def test_auth_and_query_budget(clients, monkeypatch, posthog_events, auth_
             return out
 
         async def measured_lookup():
+            callers.clear()
             http_calls.clear()
             statements.clear()
             out = await inspect()

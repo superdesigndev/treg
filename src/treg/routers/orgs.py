@@ -50,6 +50,7 @@ from ..domain.identity.access import (
     require_member,
 )
 from ..domain.identity import api_keys as managed_keys
+from ..domain.identity import changes as identity_changes
 from ..domain.identity import session as identity_session
 from ..infra import team_guard
 from ..infra.db import get_report_session, get_session
@@ -1571,7 +1572,8 @@ async def set_org_settings(
         _check_spend_cap(body.member_daily_spend_cap_micro, "member_daily_spend_cap_micro",
                          allow_none_limit=False)
         org.member_daily_spend_cap_micro = body.member_daily_spend_cap_micro
-        await budget_policy.reset_member_spend_caps(db, org_id)
+        if await budget_policy.reset_member_spend_caps(db, org_id):
+            identity_changes.note(db, "org", org_id)   # the members' remembered caps
     if "platform_overflow" in sent and body.platform_overflow is not None:
         org.platform_overflow_disabled = not body.platform_overflow
     if "own_key_fallback" in sent and body.own_key_fallback is not None:

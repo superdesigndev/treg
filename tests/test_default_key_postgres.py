@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from treg.api import app
+from treg.application import callers
 from treg.domain.identity import api_keys as managed_keys
 from treg.infra.db import reset_db, session_maker
 from treg.models import ApiKey, ApiKeyEvent, Membership, User
@@ -88,9 +89,11 @@ async def test_two_sessions_creating_the_default_key_both_get_the_same_key(local
     assert await _default_key_count(membership_id) == 1
 
 
-@pytest.mark.parametrize("road", ["/auth/me", "/call/nope/x"])
+# The call road asks the caller cache (application/callers.py), whose one read serves the whole
+# burst in a process; the race it still meets is with another process, which `/auth/me` shows.
+@pytest.mark.parametrize(("road", "readers"), [("/auth/me", PARALLEL), ("/call/nope/x", 1)])
 async def test_concurrent_first_requests_with_a_new_membership_token_do_not_fail(
-    local_postgres, monkeypatch, road,
+    local_postgres, monkeypatch, road, readers,
 ):
     violations: list[int] = []
 
@@ -112,10 +115,11 @@ async def test_concurrent_first_requests_with_a_new_membership_token_do_not_fail
             membership_id = (await db.execute(
                 select(Membership.id).where(Membership.org_id == org_id))).scalars().first()
         await _drop_keys(membership_id)
+        callers.clear()   # a process that has not seen this token yet
 
         # Hold every request between its read of the default key and its insert until all have read,
         # so each sees no row: the interleaving that two processes meet by chance.
-        barrier = asyncio.Barrier(PARALLEL)
+        barrier = asyncio.Barrier(readers)
         real_flush = AsyncSession.flush
         released = False
 
@@ -143,5 +147,5 @@ async def test_concurrent_first_requests_with_a_new_membership_token_do_not_fail
             event.remove(engine, "handle_error", on_error)
     assert [r.status_code for r in results] == [expected] * PARALLEL
     assert await _default_key_count(membership_id) == 1
-    # The race really happened: every request but the winner met the unique index and recovered.
-    assert len(violations) == PARALLEL - 1
+    # The race really happened: every reader but the winner met the unique index and recovered.
+    assert len(violations) == readers - 1

@@ -27,6 +27,7 @@ from ...domain import money as ledger
 from ...domain.asynctasks import answered_on_submission, json_path
 from ...domain.money import settlement as settlement_basis
 from ...domain.catalog import store as catalog_store
+from ...domain.identity import changes
 from ...infra.db import DB_BUSY_ERRORS, is_db_busy, session_maker
 from ...infra import money_admission
 from ...infra.money_session import money_session
@@ -1565,6 +1566,7 @@ async def _record_first_call(org_id: int) -> None:
                 .values(first_call_at=_utcnow_naive())  # naive UTC — asyncpg rejects tz-aware here
             )
             if result.rowcount:
+                changes.note(db, "org", org_id)
                 org_row = await db.get(Org, org_id)
                 if org_row is not None:
                     await adsconv.queue(db, org_row, adsconv.ACTION_FIRST_CALL)
