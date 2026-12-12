@@ -152,19 +152,20 @@ async def test_an_excluded_provider_is_not_asked_for_the_name(clients: AsyncClie
 
 
 async def test_no_name_is_bought_when_the_check_does_not_fit(clients: AsyncClient, name_on, monkeypatch):
-    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
-                         body=URL, **{"X-Treg-Route-Max-Cost": "0.02"})
-    assert seen == ["quickenrich"] and r.json()["output"]["phone"] == "+14155550142"
-    assert r.json()["_treg"]["verification"] == {
-        "verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": "over_cost_limit"}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"quickenrich": [_quickenrich("4155550142", "US")]}, seen))
+    r = await clients.post(f"/call/{FIND}", json=URL, headers={**NAME, "X-Treg-Route-Max-Cost": "0.02"})
+    assert seen == [] and r.status_code == 402, r.text
+    assert r.json()["detail"]["error"] == "route_max_cost"
 
 
 async def test_the_budget_kept_for_the_check_includes_the_margin(clients: AsyncClient, name_on, monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_MARGIN", "0.5")
     get_settings.cache_clear()
-    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
-                         body=URL, **{"X-Treg-Route-Max-Cost": "0.05"})
-    assert seen == ["quickenrich"] and r.json()["_treg"]["verification"]["reason"] == "over_cost_limit"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"quickenrich": [_quickenrich("4155550142", "US")]}, seen))
+    r = await clients.post(f"/call/{FIND}", json=URL, headers={**NAME, "X-Treg-Route-Max-Cost": "0.05"})
+    assert seen == [] and r.status_code == 402, r.text
 
 
 async def _own(row):
@@ -184,9 +185,10 @@ async def test_a_teams_own_checker_key_needs_no_budget(clients: AsyncClient, nam
 async def test_a_team_tool_for_another_trestle_path_is_not_the_checkers_key(clients: AsyncClient, name_on, monkeypatch):
     await _own(Tool(org_id=1, owner="tim@superdesign.dev", name="trestle-address", host="api.trestleiq.com",
                     base_url="https://api.trestleiq.com/3.1/location", bindings=[]))
-    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
-                         body=URL, **{"X-Treg-Route-Max-Cost": "0.02"})
-    assert seen == ["quickenrich"] and r.json()["_treg"]["verification"]["reason"] == "over_cost_limit"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"quickenrich": [_quickenrich("4155550142", "US")]}, seen))
+    r = await clients.post(f"/call/{FIND}", json=URL, headers={**NAME, "X-Treg-Route-Max-Cost": "0.02"})
+    assert seen == [] and r.status_code == 402, r.text
 
 
 async def test_no_name_is_bought_when_no_key_can_check(clients: AsyncClient, name_on, monkeypatch):
@@ -202,6 +204,17 @@ async def test_no_name_is_bought_when_no_key_can_check(clients: AsyncClient, nam
 async def test_an_excluded_checker_is_not_asked(clients: AsyncClient, name_on, monkeypatch, body, spelling):
     r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
                          body=body, **{"X-Treg-Route-Exclude": spelling})
+    v = r.json()["_treg"]["verification"]
+    assert seen == ["quickenrich"] and r.json()["output"]["phone"] == "+14155550142"
+    assert v["reason"] == "excluded" and v["cost_micro"] == 0
+
+
+@pytest.mark.parametrize("body", [NAMED, URL])
+async def test_an_excluded_checker_is_not_held_back_from_the_cost_ceiling(
+    clients: AsyncClient, name_on, monkeypatch, body,
+):
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
+                         body=body, **{"X-Treg-Route-Exclude": "trestleiq", "X-Treg-Route-Max-Cost": "0.02"})
     v = r.json()["_treg"]["verification"]
     assert seen == ["quickenrich"] and r.json()["output"]["phone"] == "+14155550142"
     assert v["reason"] == "excluded" and v["cost_micro"] == 0
@@ -241,3 +254,33 @@ async def test_name_is_refused_unbilled_where_it_cannot_work(clients: AsyncClien
     r = await clients.post(f"/call/{endpoint}", json=body, headers={**NAME, **extra})
     assert r.status_code == 422 and r.json()["detail"]["error"] == "route_verify_unsupported"
     assert seen == [] and await _balance(clients) == before
+
+
+@pytest.mark.parametrize("body, reason", [(NAMED, "checker_failed"), (URL, "no_checker")])
+async def test_a_checker_with_no_key_is_not_held_back_from_the_cost_ceiling(
+    clients: AsyncClient, name_on, monkeypatch, body, reason,
+):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "quickenrich,tomba,dropleads")
+    get_settings.cache_clear()
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
+                         body=body, **{"X-Treg-Route-Max-Cost": "0.02"})
+    v = r.json()["_treg"]["verification"]
+    assert seen == ["quickenrich"] and r.json()["output"]["phone"] == "+14155550142"
+    assert v["reason"] == reason and v["checked"] is False and v["cost_micro"] == 0
+
+
+
+async def test_a_name_looked_up_once_is_not_held_back_from_later_finders(clients: AsyncClient, name_on, monkeypatch):
+    answers = {"quickenrich": [_quickenrich("4155550142", "US")], "tomba": [_tomba("+14155550199")],
+               "dropleads": [PERSON], "trestle": [_trestle(False), _trestle(True)]}
+    r, seen = await _ask(clients, monkeypatch, {k: list(v) for k, v in answers.items()}, body=URL)
+    whole = r.json()["_treg"]["charged_micro"]
+    assert seen == ["quickenrich", "dropleads", "trestle", "tomba", "trestle"]
+    # A ceiling that covers the first attempt, its one name lookup and check, and the second finder and
+    # its check still asks the second finder: the lookup is already paid and is not looked up again.
+    r, seen = await _ask(clients, monkeypatch, {k: list(v) for k, v in answers.items()}, body=URL,
+                         **{"X-Treg-Route-Max-Cost": f"{whole / 1_000_000:.6f}", "Cache-Control": "no-cache"})
+    d = r.json()
+    assert seen == ["quickenrich", "dropleads", "trestle", "tomba", "trestle"]
+    assert d["_treg"]["outcome"] == "hit" and d["output"]["phone"] == "+14155550199"
+    assert d["_treg"]["verification"]["verdict"] == "match" and d["_treg"]["charged_micro"] == whole
