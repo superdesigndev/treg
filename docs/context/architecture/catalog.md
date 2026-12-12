@@ -1206,6 +1206,11 @@ hands back the nested call's own), so the archived answer can be read later by e
   settlement) calls it and keeps the charge. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
   same effect on reliability, but a row settled by `settle.reported` still bills the charge the
   provider reported for the wall (Context.dev consumes a credit), once the route answers.
+- An adapter's own `miss` can rule out an answer about another subject. `site_page(url)`
+  (`paths.py`) is true when a company's website is a page on another site (a path past the root
+  and one locale segment). GetLeads `companies.enrich` uses it, because asked for a hosting domain
+  such as notion.so it can match a tenant whose website is a page there. The route then moves on;
+  the caller is not billed for that answer, though GetLeads bills treg for it.
 - `scoping` names identity keys that scope the answer (`company_domain`): a candidate whose adapter
   never sends a supplied one is dropped from the plan, not ranked down, because a title-only search
   asked for one company's CEO bills title-matched strangers as a hit.

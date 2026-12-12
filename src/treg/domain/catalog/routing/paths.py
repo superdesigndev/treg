@@ -1145,6 +1145,21 @@ def lost_path(requested: Any, final: Any) -> bool:
     return len(asked) > len(ended)
 
 
+def site_page(url: Any) -> bool:
+    """True when a company's website is a page on another site rather than a site of its own: a
+    path past the root and one locale segment (`notion.so/tashkent-sport-1ed8b`,
+    `sites.google.com/view/acme`). A provider that matched the domain asked for to such a page
+    names it in its miss rule, so the hosting site's domain is not answered with a tenant's company.
+    `stripe.com`, `stripe.com/` and `stripe.com/en-us` are sites of their own; no address is none."""
+    from urllib.parse import urlsplit
+    if not isinstance(url, str) or not url.strip():
+        return False
+    u = url.strip()
+    path = urlsplit(u if "://" in u else f"//{u}").path
+    segments = [s for s in path.split("/") if s]
+    return len(segments) > 1 or (len(segments) == 1 and not _LOCALE_SEGMENT.fullmatch(segments[0].lower()))
+
+
 def http_error(v: Any) -> bool:
     """True when `v` is an HTTP error status, 400 to 599 (an int or a numeric string). A provider that
     answers 200 while reporting the TARGET's own status in the body names that field in its miss rule,
@@ -1349,7 +1364,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
-              "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
+              "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "site_page": site_page, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}
 

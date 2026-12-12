@@ -1416,7 +1416,9 @@ adapters:
           linkedin_url: company.current_company_linkedin_url,
           revenue: company.org_revenue_range,
           country: "country_alpha2(company.company_hq_country)"}
-    miss: "coalesce(found, false) == false"
+    # A domain that hosts other companies' pages (notion.so) can match a tenant whose website is a
+    # page on it; that company is not the one asked for.
+    miss: "choose(coalesce(found, false) == false, true, site_page(company.co_website))"
   orbisearch.companies.enrich:
     accepts: [[domain], [linkedin_url]]
     in: {domain: queryParams.domain, linkedin_url: queryParams.linkedin_url}
