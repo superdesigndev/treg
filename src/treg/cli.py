@@ -4862,6 +4862,95 @@ def cmd_org_use(args, cfg) -> None:
                      "Active team unchanged.")
     _save_config(cfg)
     print(f"active org: {args.slug}")
+    _note_mcp_team_split(cfg, args.slug)
+
+
+def _token_team_claim(token: str) -> str | None:
+    """The team slug a signed team key names, or None when the token does not name one by slug."""
+    try:
+        payload = token.split(".", 1)[0]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except Exception:  # noqa: BLE001 - an opaque key is not a JWT
+        return None
+    org = claims.get("org") if isinstance(claims, dict) else None
+    return org if isinstance(org, str) and org else None
+
+
+def _mcp_header_teams() -> list[tuple[str, str]]:
+    """(agent, team slug) for each treg MCP entry `treg mcp install` wrote on this machine that
+    carries a team key in its Authorization header. URL-only (OAuth) entries are left to the grants."""
+    home = Path.home()
+    xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    copilot = Path(os.environ.get("COPILOT_HOME") or home / ".copilot")
+    files = [
+        ("Claude Code", home / ".claude.json", "mcpServers"),
+        ("Cursor", home / ".cursor" / "mcp.json", "mcpServers"),
+        ("Codex", home / ".codex" / "config.toml", None),
+        ("opencode", xdg / "opencode" / "opencode.json", "mcp"),
+        ("GitHub Copilot", copilot / "mcp-config.json", "mcpServers"),
+    ]
+    found: list[tuple[str, str]] = []
+    for agent, path, root in files:
+        try:
+            if not path.is_file():
+                continue
+            if root is None:
+                import tomllib
+                servers = tomllib.loads(path.read_text()).get("mcp_servers") or {}
+            else:
+                servers = json.loads(path.read_text()).get(root) or {}
+        except Exception:  # noqa: BLE001 - an unreadable agent config is not this command's failure
+            continue
+        if not isinstance(servers, dict):
+            continue
+        for name, entry in servers.items():
+            if not str(name).startswith("treg") or not isinstance(entry, dict):
+                continue
+            headers = entry.get("headers") or entry.get("http_headers") or {}
+            if not isinstance(headers, dict):
+                continue
+            auth = next((v for k, v in headers.items() if str(k).lower() == "authorization"), None)
+            if not isinstance(auth, str) or not auth.lower().startswith("bearer "):
+                continue
+            team = _token_team_claim(auth.split(None, 1)[1].strip())
+            if team:
+                found.append((agent, team))
+    return found
+
+
+def _note_mcp_team_split(cfg: dict, slug: str) -> None:
+    """Say when an MCP connection still runs in another team after `treg org use`.
+
+    `org use` changes only this CLI's team and key. An MCP OAuth grant stays on the team it was
+    authorised with, and a header-installed MCP entry keeps the key it was written with, so MCP
+    balance, my_tools and call can keep using the previous team without saying so. Best-effort:
+    the switch has already happened, so nothing here may fail it.
+    """
+    lines: list[str] = []
+    try:
+        with _client(cfg) as c:
+            r = c.get("/oauth/grants")
+        rows = r.json() if r.status_code == 200 else []
+        for g in rows if isinstance(rows, list) else []:
+            team = g.get("team") if isinstance(g, dict) else None
+            if team and team != slug:
+                lines.append(f"  MCP connection {g.get('grant')} ({g.get('client') or 'client'}) still uses "
+                             f"team {json.dumps(team)}; move it: treg mcp use-team {g.get('grant')} {slug}")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        entries = [(agent, team) for agent, team in _mcp_header_teams() if team != slug]
+        stale = sorted({agent for agent, _ in entries})
+        teams = sorted({team for _, team in entries})
+        if stale:
+            lines.append(f"  the treg MCP entry in {', '.join(stale)} still uses a key for team "
+                         f"{', '.join(json.dumps(t) for t in teams)}; rewrite it for {json.dumps(slug)}: treg mcp install")
+    except Exception:  # noqa: BLE001
+        pass
+    if lines:
+        print(f"note: MCP does not follow `treg org use`; these MCP connections are not on {slug}:")
+        for line in lines:
+            print(line)
 
 
 def _org_tool_names(c, org_id) -> list[str]:
