@@ -1,5 +1,5 @@
 """What the catalog says about a sponsored endpoint (`policy.on_sponsor`): the sponsor that pays for
-its pool, and how many sponsored calls the caller's team has left there today. The balance is asked
+its pool, and how many sponsored calls the caller's team can still make there. The balance is asked
 at most once per answer, only when the answer lists a sponsored endpoint and its caller is a known
 team that can make sponsored calls (docs/context/architecture/policy-extensions.md, "In the
 catalog")."""
@@ -56,7 +56,7 @@ def under_routed(endpoint: dict, shown: Container[str] = ()) -> bool:
 
 
 def used_up(offer: dict) -> bool:
-    """This team has no sponsored calls left today, so the call line goes back to the paid one."""
+    """This team can make no sponsored call right now, so the call line goes back to the paid one."""
     return offer.get("left") == 0
 
 

@@ -683,7 +683,7 @@ class SearchOut(TypedDict, total=False):
 class TeamSearchResult(SearchResult, total=False):
     own_key: bool | None         # True when the team's connected account or key serves this row
     call_template: str | None
-    daily_free: str | None       # a tool the team may try at no cost: today's numbers, then the price
+    daily_free: str | None       # a tool the team may try at no cost: its numbers, then the price
 
 
 class TeamSearchOut(SearchOut, total=False):
@@ -832,7 +832,7 @@ class CatalogGetOut(TypedDict, total=False):
 
 
 class TeamCatalogGetOut(CatalogGetOut, total=False):
-    daily_free: str | None                 # a tool the team may try at no cost: today's numbers, the
+    daily_free: str | None                 # a tool the team may try at no cost: its numbers, the
                                            # price once they are used up; call_template uses "<id>:free"
 
 
@@ -1568,7 +1568,7 @@ def _offered_only(out: TeamSearchOut, offered: daily_free.Offers) -> TeamSearchO
 
 
 def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool) -> None:
-    """`daily_free` on each row the team may try at no cost, with today's numbers where the access
+    """`daily_free` on each row the team may try at no cost, with its numbers where the access
     lookup brought them, and the row's call_template on `<id>:free` until they are used up. A routed
     row is never marked; one with a sponsored provider under it that the page does not list is named
     in `daily_free_routed`. When the lookup answered (`looked_up`), its offers decide, so a row the
@@ -2558,8 +2558,8 @@ async def _catalog_get_impl(
             out["siblings"] = _compact_siblings(out["siblings"], cat)
         hints = _mcp_catalog_hints(out, raw_ep, surface=surface) if raw_ep is not None else []
         if isinstance(offer, dict) and daily_free.used_up(offer):
-            hints.append("Its daily free calls are used up today, so its call_template is the paid call: "
-                         f'try endpoint_id "{raw_ep["id"]}:free" again tomorrow.')
+            hints.append("No daily free calls are available right now, so its call_template is the paid call: "
+                         f'try endpoint_id "{raw_ep["id"]}:free" again later.')
         elif isinstance(offer, dict):
             hints.append(f'Its call_template says endpoint_id "{raw_ep["id"]}:free": a few calls a day at no '
                          "cost. Once used up, call the same id without :free at its listed price.")

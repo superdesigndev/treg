@@ -154,7 +154,8 @@ class SponsorBalanceContext:
 
 @dataclass(frozen=True)
 class PoolBalance:
-    """This team's sponsored calls in one pool today: `left` of `limit`, 0 <= left <= limit, limit > 0."""
+    """This team's sponsored calls in one pool: `left` it can make now of its daily `limit`,
+    0 <= left <= limit, limit > 0."""
     left: int
     limit: int
 
@@ -336,7 +337,7 @@ class PolicyRegistry:
         return self.sponsor_pool(endpoint_id) is not None
 
     async def sponsor_balance(self, ctx: SponsorBalanceContext) -> Mapping[str, PoolBalance]:
-        """This team's calls left today per pool id, read-only. Default and failure empty: no numbers.
+        """The calls this team can make now per pool id, read-only. Default and failure empty: no numbers.
         Ask it at most once per request, never per catalog row. After a raise, a timeout, or an answer
         that took `SPONSOR_BALANCE_SLOW_S` or more, it rests `SPONSOR_BALANCE_REST_S`, answering empty,
         so a store that hangs costs one request its wait, not every request, even when the extension

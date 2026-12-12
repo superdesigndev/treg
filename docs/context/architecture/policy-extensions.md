@@ -141,12 +141,14 @@ that cannot be finished:
   copy, so a catalog listing asks them for every row at no cost and the extension is never called. No
   pools, or pools with no endpoints, open nothing.
 - `sponsor_balance(SponsorBalanceContext) -> Mapping[pool id, PoolBalance(left, limit)]`, budget
-  100 ms: how many sponsored calls this team has left today in each pool, for the catalog to show next
-  to the price. The context is the team facts alone (there is no endpoint yet). Asked at most once per
-  request, never per row. A raise, a timeout, or anything but a mapping from registered pool ids to
-  integer balances with `0 <= left <= limit` and `limit > 0` gives an empty mapping: no numbers, never
-  a refusal. A pool missing from a valid answer just shows none. After a raise, a timeout, or an answer
-  that took 50 ms or more (`SPONSOR_BALANCE_SLOW_S`, so also an extension that turns its own timeout
+  100 ms: how many sponsored calls this team can make now in each pool (`left`) of its daily `limit`,
+  for the catalog to show next to the price. An extension with a cap shorter than the day may answer
+  the fewer of the two remainders, so `left` 0 says nothing about when calls come back. The context
+  is the team facts alone (there is no endpoint yet). Asked at most once per request, never per row.
+  A raise, a timeout, or anything but a mapping from registered pool ids to integer balances with
+  `0 <= left <= limit` and `limit > 0` gives an empty mapping: no numbers, never a refusal. A pool
+  missing from a valid answer just shows none. After a raise, a timeout, or an answer that took 50 ms
+  or more (`SPONSOR_BALANCE_SLOW_S`, so also an extension that turns its own timeout
   into an empty answer), the point rests 5 s (`SPONSOR_BALANCE_REST_S`) and answers empty without
   asking: a store that hangs slows one request per process in that time, not every search.
 - `sponsor_admission(CallAdmissionContext) -> SponsorGrant | SponsorRefusal`, budget 250 ms (it may count in
@@ -394,12 +396,13 @@ from `routed_children`), so the text can say the filter finds them.
   numbers, the price formatted as everywhere else, and end the page with a `daily_free` line on how
   to use `:free`, which also says, when `daily_free_routed` is set, that `--free` lists the providers
   under a routed row (or only that, when no row is sponsored). Search rows keep `0/N` once used up.
-  `catalog get` prints a `daily_free` line (today's numbers, the price once used up), its `call` line
-  on `<id>:free`, and an `access` line ending "calls with :free are not charged". At `left == 0` the
-  `daily_free` line says they are used up today (try `:free` again tomorrow, or call without it),
-  and `call` and `access` are the paid ones. The team MCP says the same in `daily_free` on rows and on
-  `catalog_get`, `daily_free_note` (with `free=true` for routed rows), `daily_free_routed`, and
-  `call_template`s on `"<id>:free"` until used up; its search takes the
+  `catalog get` prints a `daily_free` line (`221/300 daily free left`, the price once used up), its
+  `call` line on `<id>:free`, and an `access` line ending "calls with :free are not charged". At
+  `left == 0` the `daily_free` line says none are available right now (try `:free` again later, or
+  call without it), naming no time since the balance cannot say which cap ran out (the call's own 429
+  says when), and `call` and `access` are the paid ones. The team MCP says the same in `daily_free`
+  on rows and on `catalog_get`, `daily_free_note` (with `free=true` for routed rows),
+  `daily_free_routed`, and `call_template`s on `"<id>:free"` until used up; its search takes the
   numbers from the `/catalog/endpoints/access` lookup it already makes, which also says
   `daily_free_unsupported`; the connection's `X-Treg-Meta` goes with that lookup and with
   `catalog_get`'s. While `daily_free.offered`, its instructions end with how to call one, unless

@@ -285,14 +285,14 @@ def test_the_routed_hint_says_how_to_find_and_call_them(sponsored_row, note):
     assert "--free" in note and ":free" in note
 
 
-async def test_get_says_todays_numbers_and_calls_with_free(clients, sponsor):
+async def test_get_says_the_numbers_and_calls_with_free(clients, sponsor):
     r = await clients.get(f"/catalog/endpoints/{SERP}", headers=VIEW)
     data, text = r.json()["data"], r.json()["text"]
     offer = data["endpoint"]["daily_free"]
     assert {k: offer[k] for k in ("left", "limit", "sponsored_by")} == {"left": 221, "limit": 300, "sponsored_by": None}
     assert offer["call_template"].startswith(f"treg call {SERP}:free ")
     assert data["call_template"].startswith(f"treg call {SERP} "), "the paid line is unchanged"
-    assert 'daily_free: "221/300 left today, then $0.015/success: once used up, call it without :free"' in text
+    assert 'daily_free: "221/300 daily free left, then $0.015/success: once used up, call it without :free"' in text
     assert f"call: treg call {SERP}:free " in text
     assert r.headers["cache-control"] == "private, no-store"
     assert len(sponsor["asked"]) == 1
@@ -312,13 +312,15 @@ async def test_get_of_an_async_sponsored_endpoint_still_awaits_on_the_free_line(
     assert view["call"].startswith(f"treg call {SERP}:free ") and view["call"].endswith(" --await --timeout 900")
 
 
-async def test_get_of_a_used_up_endpoint_calls_it_paid_and_says_when_to_try_again(clients, sponsor):
+async def test_get_of_a_used_up_endpoint_calls_it_paid_and_promises_no_time(clients, sponsor):
+    """`left` 0 can be an hourly cap the balance cannot name, so no line says when `:free` works again."""
     sponsor["mode"] = "used_up"
     r = await clients.get(f"/catalog/endpoints/{FETCHIN}", headers=VIEW)
     data, text = r.json()["data"], r.json()["text"]
     assert data["endpoint"]["daily_free"] == {"left": 0, "limit": 100, "sponsored_by": "Acme"}, "no :free line"
-    assert ('daily_free: "0/100 left today (sponsored by Acme), used up: try :free again tomorrow, '
-            'or call it without :free at $0.0015/call"') in text
+    assert ('daily_free: "0/100 daily free left (sponsored by Acme), none available right now: try :free again '
+            'later, or call it without :free at $0.0015/call"') in text
+    assert "today" not in text and "tomorrow" not in text
     assert f"call: treg call {FETCHIN} " in text and f"{FETCHIN}:free " not in text
     assert "not charged" not in text, "the paid call line is charged"
     search = await _search(clients, q="fetchin linkedin user profile", engine="agent")
@@ -418,12 +420,12 @@ async def test_mcp_search_marks_rows_and_calls_them_with_free(clients, sponsor):
     assert len(sponsor["asked"]) == 1
 
 
-async def test_mcp_get_says_todays_numbers_and_v2_is_unchanged(clients, sponsor):
+async def test_mcp_get_says_the_numbers_and_v2_is_unchanged(clients, sponsor):
     token = clients.headers["X-Treg-Token"]
     async with paired_mcp_session() as client:
         team = await _call_tool(client, "catalog_get", {"endpoint_id": FETCHIN}, token, path="/mcp/")
         v2 = await _call_tool(client, "catalog_get", {"endpoint_id": FETCHIN}, token, path="/mcp/v2/")
-    assert team["daily_free"] == ("99/100 left today (sponsored by Acme), then $0.0015/call: "
+    assert team["daily_free"] == ("99/100 daily free left (sponsored by Acme), then $0.0015/call: "
                                   "once used up, call it without :free")
     assert team["endpoint"]["daily_free"] == {"left": 99, "limit": 100, "sponsored_by": "Acme"}
     assert json.loads(team["call_template"])["endpoint_id"] == f"{FETCHIN}:free"
@@ -451,8 +453,10 @@ async def test_mcp_get_of_a_used_up_endpoint_calls_it_paid(clients, sponsor):
         out = await _call_tool(client, "catalog_get", {"endpoint_id": FETCHIN}, token, path="/mcp/")
         search = await _call_tool(client, "catalog_search", {"query": "", "free": True, "limit": 8}, token, path="/mcp/")
     assert json.loads(out["call_template"])["endpoint_id"] == FETCHIN
-    assert out["daily_free"].startswith("0/100 left today (sponsored by Acme), used up: try :free again tomorrow")
-    assert any("used up today" in hint for hint in out["hints"])
+    assert out["daily_free"] == ("0/100 daily free left (sponsored by Acme), none available right now: try :free "
+                                 "again later, or call it without :free at $0.0015/call")
+    assert any(f'try endpoint_id "{FETCHIN}:free" again later' in hint for hint in out["hints"])
+    assert not any("today" in hint or "tomorrow" in hint for hint in out["hints"])
     assert not any(f'"{FETCHIN}:free"' in hint and "a few calls" in hint for hint in out["hints"])
     rows = {row["endpoint_id"]: row for row in search["results"]}
     assert rows[FETCHIN]["daily_free"] == "0/100 daily free left (sponsored by Acme), then $0.0015/call"

@@ -107,13 +107,15 @@ def daily_free(offer: dict, price: str) -> str:
 
 
 def daily_free_terms(offer: dict, price: str) -> str:
-    """`catalog get`'s daily_free line: today's numbers, and what a call costs once they are used up;
-    once they are, when to try `:free` again and the paid call meanwhile."""
+    """`catalog get`'s daily_free line: the numbers, and what a call costs once they are used up; once
+    they are, to try `:free` again later and the paid call meanwhile. `left` can be the remainder of a
+    cap shorter than the day that the balance does not name, so the line promises no time."""
     left, limit, sponsor = offer.get("left"), offer.get("limit"), offer.get("sponsored_by")
     by = f" (sponsored by {sponsor})" if sponsor else ""
     if left == 0:
-        return f"0/{limit} left today{by}, used up: try :free again tomorrow, or call it without :free at {price}"
-    head = f"{left}/{limit} left today" if left is not None and limit is not None else "a few calls a day at no cost"
+        return (f"0/{limit} daily free left{by}, none available right now: try :free again later, "
+                f"or call it without :free at {price}")
+    head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "a few calls a day at no cost"
     return f"{head}{by}, then {price}: once used up, call it without :free"
 
 
