@@ -3291,9 +3291,9 @@ adapters:
     # With all four, it tries the profile first and falls back to the name and company.
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {linkedin_url: queryParams.linkedin_url, first_name: queryParams.first_name, last_name: queryParams.last_name, domain: queryParams.company_url}
-    in_expr: {queryParams.first_name: "choose(domain, choose(split_last(full_name), first_name, null), null)",
-              queryParams.last_name: "choose(domain, choose(split_last(full_name), last_name, null), null)",
-              queryParams.company_url: "choose(split_last(full_name), domain, null)"}
+    in_expr: {queryParams.first_name: "choose(domain, choose(join(first_name, last_name) == full_name, first_name, null), null)",
+              queryParams.last_name: "choose(domain, choose(join(first_name, last_name) == full_name, last_name, null), null)",
+              queryParams.company_url: "choose(join(first_name, last_name) == full_name, domain, null)"}
     out: {email: "null_if(data.email, '', 'n/a', 'null', 'none')", first_name: data.first_name, last_name: data.last_name}
     miss: "null_if(data.email, '', 'n/a', 'null', 'none') == null"
   # country_code is the provider's company-context country, not proof of the phone owner's location.
