@@ -236,7 +236,7 @@ class Adapter:
     in_expr: dict[str, str] = field(default_factory=dict) # provider param ← expression over the request (filters)
     # identity field ← expression over the provider request ({queryParams, body, pathParams}): how
     # a request names a field `in` cannot read back, because the provider takes it reshaped
-    # (`e164_digits(phone)` sends the digits without `+`). Read by call events only; it wins over `in`.
+    # (`e164_digits(phone)` sends the digits without `+`). It wins over `in`; the request sent ignores it.
     in_read: dict[str, str] = field(default_factory=dict)
     body_array: bool = False                   # the provider wants `[body]` (DataForSEO's task list)
     test_identity: dict[str, Any] = field(default_factory=dict)  # what the endpoint's test_request stands for, when `in` cannot read it back
@@ -328,6 +328,18 @@ class Adapter:
             else:
                 P.set_path(doc, target, v if target.startswith("body.") else wire(v))
         return query, ([body] if self.body_array else body)
+
+    def read_back(self, doc: dict[str, Any]) -> dict[str, Any]:
+        """The fields `in_read` recovers from a provider request (`{queryParams, body}`)."""
+        out = {}
+        for name, expr in self.in_read.items():
+            try:
+                value = P.evaluate(expr, doc)
+            except (TypeError, ValueError, AttributeError, IndexError):
+                continue  # a malformed request reads back as nothing
+            if value not in (None, "", []):
+                out[name] = value
+        return out
 
     def from_upstream(self, provider_body: Any) -> dict[str, Any]:
         core = {k: P.evaluate(expr, provider_body) for k, expr in self.out_map.items()}
@@ -934,6 +946,10 @@ def _normaliser(spec: dict):
 
 
 def _sent(v: Any) -> bool:
+    """A null, a blank string, or a list holding nothing else is not sent: `{country: []}` names no
+    country, and treating it as one would match an identity that asks for nothing."""
+    if isinstance(v, list):
+        return any(_sent(x) for x in v)
     return v is not None and not (isinstance(v, str) and not v.strip())
 
 
@@ -995,7 +1011,10 @@ def canonical_identity(contract: Contract, given: dict[str, Any]) -> tuple[dict[
                     ident[k] = v
     for k, spec in (contract.filters or {}).items():  # shared filters ride with the identity
         v = given.get(k)
-        ident[k] = v if v not in (None, "") else (spec or {}).get("default")
+        if (spec or {}).get("type") == "integer" and isinstance(v, str) and 0 < len(v.strip()) <= 18 \
+                and v.strip().isascii() and v.strip().isdigit():
+            v = int(v.strip())  # the parameter check accepts ASCII digits for an integer; transforms read numbers
+        ident[k] = v if _sent(v) else (spec or {}).get("default")
     return ident, supplied
 
 

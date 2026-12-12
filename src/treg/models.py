@@ -2453,8 +2453,8 @@ class OverflowRoute(SQLModel, table=True):
 class OverflowSpend(SQLModel, table=True):
     """Per-aggregator, per-UTC-day overflow accounting: what the aggregator charged treg
     (`cost_micro`) and the delta against what the caller would have paid direct (`delta_micro`,
-    may be negative). Written INSIDE the child's settle transaction (allowlist entry
-    `overflow_spend_in_settle`) and, in shadow mode, by the shadow probe — never anywhere else. The
+    may be negative). Written only by `application/call/overflow_budget.py`, in
+    short transactions of its own (allowlist entry `overflow_budget`). The
     $20/day/aggregator budget (`Settings.overflow_daily_budget_usd`) is checked against it before a
     child hold is placed. Not money: balances move only through domain/money.
     """

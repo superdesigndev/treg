@@ -32,9 +32,11 @@ adapters:
           verified: "status == 'safe'", confidence: "confidence / 100"}
     miss: "email == null"
   anymailfinder.people.email.find:
+    # With both, it tries the name and company first and falls back to the profile.
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
     in: {full_name: body.full_name, first_name: body.first_name, last_name: body.last_name,
          domain: body.domain, linkedin_url: body.linkedin_url}
+    in_expr: {body.linkedin_url: linkedin_url}
     out: {email: valid_email, verified: "email_status == 'valid'"}
   enrow.people.email.find:
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
@@ -59,7 +61,8 @@ adapters:
     const: {body.required_fields: work_email}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {email: "matches[0].person.work_email", first_name: "matches[0].person.first_name",
-          last_name: "matches[0].person.last_name"}
+          last_name: "matches[0].person.last_name",
+          verified: "choose(matches[0].person.emails[0].address == matches[0].person.work_email, choose(matches[0].person.emails[0].validation_status, matches[0].person.emails[0].validation_status == 'valid', null), null)"}
   millionphones.people.email.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.social_url}
@@ -99,7 +102,8 @@ adapters:
     in: {linkedin_url: queryParams.profile}
     const: {queryParams.email_type: work, queryParams.include_phone: false}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/routing-fixture"}
-    out: {email: "profile.work_email[0]"}
+    out: {email: "profile.work_email[0]",
+          verified: "choose(key(profile.work_email_status, profile.work_email[0]), key(profile.work_email_status, profile.work_email[0]) == 'Verified', null)"}
     miss: "at_least(status_code != 200, coalesce(profile.work_email, []) == [])"
   dropleads.people.email.find:
     accepts: [[first_name, last_name, domain]]
@@ -124,6 +128,7 @@ adapters:
   trykitt.people.email.find:
     accepts: [[full_name, domain], [first_name, last_name, domain]]
     in: {full_name: body.fullName, domain: body.domain, linkedin_url: body.linkedinStandardProfileURL}
+    in_expr: {body.linkedinStandardProfileURL: linkedin_url}
     const: {body.realtime: true}
     out: {email: email, verified: "validity == 'valid'"}
     miss: "coalesce(email, 'no-results-found') == 'no-results-found'"
@@ -180,13 +185,16 @@ adapters:
     # a mailbox check.
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in:  {linkedin_url: body.linkedin_profile_url, first_name: body.first_name, last_name: body.last_name, domain: body.domain}
+    in_expr: {body.first_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, first_name, null), null), null)",
+              body.last_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, last_name, null), null), null)",
+              body.domain: "choose(split_last(full_name), choose(join(first_name, last_name) == full_name, domain, null), null)"}
     out: {email: email}
   fiber-ai.people.contacts.reveal:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedinUrl}
     const: {body.enrichmentType: {getWorkEmails: true, getPersonalEmails: false, getPhoneNumbers: false},
             body.validateEmails: true}
-    out: {email: "output.profile.emails[0].email"}
+    out: {email: "output.profile.emails[0].email", verified: "choose(output.profile.emails[0].status, output.profile.emails[0].status == 'valid', null)"}
     miss: "output.profile.emails == []"
   moltsets.people.email.find.name:
     accepts: [[full_name, domain], [first_name, last_name, domain]]
@@ -223,25 +231,25 @@ adapters:
     test_identity: {first_name: Peter, last_name: Jackson, domain: company.com}
     in_expr: {body.data: "list(obj('first_name', first_name, 'last_name', last_name, 'website', domain))"}
     # Catch-all, generic, personal and invalid qualifications also return an email; only
-    # nominative@pro is a checked work address.
+    # nominatif@pro (nominative@pro in an English answer) is a checked work address.
     out: {email: "coalesce(data[0].email[0].email, null)", first_name: "data[0].first_name",
           last_name: "data[0].last_name",
-          verified: "coalesce(data[0].email[0].qualification, null) == 'nominative@pro'"}
+          verified: "choose(data[0].email[0].qualification == 'nominatif@pro', true, data[0].email[0].qualification == 'nominative@pro')"}
     miss: "coalesce(data[0].email[0].email, null) == null"
   dropcontact.people.email.find.linkedin:
     accepts: [[linkedin_url]]
     test_identity: {linkedin_url: "https://www.linkedin.com/in/example"}
     in_expr: {body.data: "list(obj('linkedin', linkedin_url))"}
     # Catch-all, generic, personal and invalid qualifications also return an email; only
-    # nominative@pro is a checked work address.
+    # nominatif@pro (nominative@pro in an English answer) is a checked work address.
     out: {email: "coalesce(data[0].email[0].email, null)", first_name: "data[0].first_name",
           last_name: "data[0].last_name",
-          verified: "coalesce(data[0].email[0].qualification, null) == 'nominative@pro'"}
+          verified: "choose(data[0].email[0].qualification == 'nominatif@pro', true, data[0].email[0].qualification == 'nominative@pro')"}
     miss: "coalesce(data[0].email[0].email, null) == null"
   sixtyfour.people.email.find.work:
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
     in: {full_name: body.lead.name, domain: body.lead.domain, linkedin_url: body.lead.linkedin_url}
-    in_expr: {body.lead.name: "coalesce(full_name, join(first_name, last_name))"}
+    in_expr: {body.lead.name: "coalesce(full_name, join(first_name, last_name))", body.lead.linkedin_url: linkedin_url}
     const: {body.mode: PROFESSIONAL}
     out: {email: "email[0].[0]", verified: "email[0].[1] == 'OK'"}
     miss: "email[0].[0] == null"
@@ -498,7 +506,7 @@ adapters:
   tomba.people.phone.find:
     accepts: [[email], [linkedin_url]]
     in:  {email: queryParams.email, linkedin_url: queryParams.linkedin}
-    out: {phone: "coalesce(data.e164_format, data.intl_format, data[0].e164_format, data[0].intl_format)", line_type: "coalesce(data.line_type, data[0].line_type)", country_code: "coalesce(data.country_code, data[0].country_code)"}
+    out: {phone: "coalesce(data.e164_format, data.intl_format, data[0].e164_format, data[0].intl_format)", line_type: "lower(coalesce(data.line_type, data[0].line_type))", country_code: "coalesce(data.country_code, data[0].country_code)"}
     miss: "coalesce(data.e164_format, data[0].e164_format) == null"
   leadsforge.people.phone.find:
     accepts: [[first_name, last_name, domain], [linkedin_url]]
@@ -511,13 +519,16 @@ adapters:
     out: {phone: "phones[0]"}
   leadmagic.people.phone.find:
     accepts: [[linkedin_url], [email]]
-    in:  {linkedin_url: body.profile_url, email: body.work_email}
+    in:  {linkedin_url: body.profile_url}
+    in_expr: {body.work_email: "choose(email_domain(email), email, null)",
+              body.personal_email: "choose(email_domain(email), null, email)"}
+    in_read: {email: "coalesce(body.work_email, body.personal_email)"}
     out: {phone: mobile_number, line_type: "'mobile'"}
     miss: "mobile_number == null"
   findymail.search.phone:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedin_url}
-    out: {phone: phone, line_type: line_type}
+    out: {phone: phone, line_type: lower(line_type)}
     miss: "phone == null"
   aviato.people.phone.find:
     accepts: [[linkedin_url], [email]]
@@ -543,12 +554,12 @@ adapters:
     const: {body.mode: standard, body.enrichmentType.getWorkEmails: false,
             body.enrichmentType.getPersonalEmails: false, body.enrichmentType.getPhoneNumbers: true}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {phone: "data.profile.phoneNumbers[0].number"}
+    out: {phone: "data.profile.phoneNumbers[0].number", line_type: "null_if(data.profile.phoneNumbers[0].type, 'unknown')"}
   fiber-ai.people.phone.find:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedinUrl}
     const: {body.enrichmentType: {getWorkEmails: false, getPersonalEmails: false, getPhoneNumbers: true}}
-    out: {phone: "output.profile.phoneNumbers[0].number"}
+    out: {phone: "output.profile.phoneNumbers[0].number", line_type: "null_if(output.profile.phoneNumbers[0].type, 'unknown')"}
     miss: "coalesce(output.profile.phoneNumbers, []) == []"
   millionphones.people.phone.find:
     accepts: [[linkedin_url], [first_name, last_name, domain]]
@@ -562,14 +573,14 @@ adapters:
          last_name: body.lastName, domain: body.companyDomain}
     const: {body.fields: [mobile]}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {phone: contact.mobilePhone}
+    out: {phone: contact.mobilePhone, line_type: "choose(contact.mobilePhone, 'mobile', null)"}
   surfe.people.phone.find:
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {}
     in_expr: {body.people: "list(obj('linkedinUrl', linkedin_url, 'firstName', first_name, 'lastName', last_name, 'companyDomain', domain))"}
     const: {body.include.mobile: true}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {phone: "people[0].mobilePhones[0].mobilePhone"}
+    out: {phone: "people[0].mobilePhones[0].mobilePhone", line_type: "lower(people[0].mobilePhones[0].lineType)"}
   forager.people.phone.find:
     # most_coverage returns every verified number, the highest_quality ones included, for fewer credits.
     accepts: [[linkedin_handle]]
@@ -1780,54 +1791,78 @@ adapters:
     in_expr:
       body.company_domain_or: "list(domain)"
       body.company_name_or: "choose(domain, null, list(name))"
-      body.company_country_code_or: "list(upper(country))"
+      body.company_country_code_or: "upper(country_code(list(country)))"
       body.limit: limit
     const: {body.page: 0}
     max: {limit: 100}
     out: {companies: data}
   dropleads.companies.search:
-    accepts: [[domain], [name], [industry], [technology]]
+    # Industries are older LinkedIn labels, lower case with `&` ("computer software", "food & beverages").
+    accepts: [[domain], [name], [industry], [technology], [keywords], [country]]
     in: {domain: body.filters.companyDomains, name: body.filters.companyNames,
-         industry: body.filters.industries, technology: body.filters.technologies}
+         technology: body.filters.technologies}
     in_expr:
       body.filters.companyDomains: "list(domain)"
       body.filters.companyNames: "list(name)"
-      body.filters.industries: "list(industry)"
+      body.filters.industries: "lower(ampersand(industry_v1(industry)))"
+      # An exclusion goes whole or not at all: one label with no legacy name leaves it unsent (and disclosed).
+      body.filters.industriesExclude: "lower(ampersand(industry_v1_all(exclude_industry)))"
       body.filters.technologies: "list(technology)"
-      body.filters.countries: "obj('include', list(country_name(country)))"
+      body.filters.keywords: "list(keywords)"
+      body.filters.keywordsExclude: "list(exclude_keywords)"
+      body.filters.countries: "obj('include', country_name(country_code(list(country))))"
+      body.filters.states: "obj('include', list(state))"
+      body.filters.cities: "obj('include', list(city))"
+      body.filters.customEmployeeRange: "obj('min', employees_min, 'max', employees_max)"
       body.pagination.limit: limit
     const: {body.pagination.page: 1}
     out: {companies: data.companies, count: data.total}
     miss: "data.companies == []"
   prospeo.companies.search:
-    accepts: [[domain], [name], [industry], [technology]]
+    accepts: [[domain], [name], [industry], [technology], [keywords], [country]]
     in: {domain: body.filters.company.websites.include, name: body.filters.company.names.include,
-         industry: body.filters.company_industry.include,
          technology: body.filters.company_technology.include}
     in_expr:
       body.filters.company.websites.include: "list(domain)"
       body.filters.company.names.include: "list(name)"
-      body.filters.company_industry.include: "list(industry)"
+      body.filters.company_industry: "obj('include', list(industry), 'exclude', list(exclude_industry))"
       body.filters.company_technology.include: "list(technology)"
-      body.filters.company_location_search.include: "list(country_name(country))"
+      # Keywords are 3 to 100 characters, and an exclusion needs an included keyword beside it, so
+      # exclusions are not sent; keywords that do not fit are left out (and disclosed).
+      body.filters.company_keywords: "obj('include', long_words(keywords))"
+      # Places must be names from its own suggestion list; a country's name is one, a city or state
+      # spelled by treg may not be, so those are not sent.
+      body.filters.company_location_search.include: "country_name(country_code(list(country)))"
+      body.filters.company_headcount_custom: "obj('min', employees_min, 'max', employees_max)"
     const: {body.page: 1}
     # Prospeo fixes pages at 25, so there is no honest `limit` input to forward. Return its total.
     out: {companies: results, count: pagination.total_count}
     miss: "results == []"
   wiza.companies.search:
-    accepts: [[industry], [technology]]
-    in: {industry: body.filters.company_industry, technology: body.filters.technologies}
+    # Industries are older LinkedIn labels ("Computer Software"); places are lower-case names.
+    accepts: [[industry], [technology], [keywords], [country]]
+    in: {}
     in_expr:
-      body.filters.company_industry: "choose(industry, list(obj('v', industry, 's', 'i')), null)"
+      body.filters.company_industry: "objs('v', industry_v1(industry), 's', 'i')"
       body.filters.technologies: "choose(technology, list(obj('v', technology, 's', 'i')), null)"
+      body.filters.company_location: "objs('v', lower(country_name(country_code(list(country)))), 'b', 'country')"
+      body.filters.company_size: "size_bands(employees_min, employees_max, 'linkedin')"
+      body.filters.company_summary: "objs('v', keywords)"
     const: {body.size: 1}
     test_identity: {industry: Computer Software}
     out: {companies: data.companies, count: data.total}
     miss: "data.companies == []"
   aiark.companies.search:
-    accepts: [[domain]]
+    # Industries are lower-case LinkedIn labels; places are plain names.
+    accepts: [[domain], [industry], [keywords], [country]]
     in: {domain: body.account.domain.any.include}
-    in_expr: {body.account.domain.any.include: "list(domain)"}
+    in_expr:
+      body.account.domain.any.include: "list(domain)"
+      body.account.industries.any.include: "choose(industry, obj('mode', 'STRICT', 'content', lower(list(industry))), null)"
+      body.account.industries.any.exclude: "choose(exclude_industry, obj('mode', 'STRICT', 'content', lower(list(exclude_industry))), null)"
+      body.account.keyword.any.include: "choose(keywords, obj('sources', items(obj('mode', 'WORD', 'source', 'NAME'), obj('mode', 'WORD', 'source', 'KEYWORD'), obj('mode', 'WORD', 'source', 'DESCRIPTION')), 'content', list(keywords)), null)"
+      body.account.location.any.include: "choose(coalesce(city, state), places(city, state, country_name(country_code(list(country)))), country_name(country_code(list(country))))"
+      body.account.employeeSize: "choose(coalesce(employees_min, employees_max), obj('type', 'RANGE', 'range', list(obj('start', employees_min, 'end', employees_max))), null)"
     const: {body.page: 0, body.size: 1}
     test_identity: {domain: example.com}
     out: {companies: content, count: totalElements}
@@ -1837,6 +1872,8 @@ adapters:
     in:  {q: body.query}
     in_expr: {body.numResults: limit}
     const: {body.category: company}
+    # The conditions reach it only as words in the sentence, so none is enforced.
+    soft: [industry, keywords, country, state, city, employees_min, employees_max]
     out: {companies: results, count: "len(results)"}
     miss: "results == []"
   parallel.companies.search:
@@ -1844,21 +1881,35 @@ adapters:
     in: {q: body.objective}
     in_expr: {body.match_limit: "at_least(at_most(limit, 100), 5)"}
     const: {body.entity_type: companies}
+    # The conditions reach it only as words in the sentence, so none is enforced.
+    soft: [industry, keywords, country, state, city, employees_min, employees_max]
     out: {companies: entities, count: "len(entities)"}
     miss: "coalesce(entities, []) == []"
   oceanio.companies.search:
-    # Domain only: industries take Ocean.io's exact vocabulary (free text is a false miss) and
-    # technologies is an object, not a list.
-    accepts: [[domain]]
+    # Industries go to `linkedinIndustries`, which takes LinkedIn's own labels; Ocean.io's
+    # `industries` field is its own vocabulary. Countries are lower-case ISO codes.
+    accepts: [[domain], [industry], [keywords], [country]]
     in: {domain: body.companiesFilters.includeDomains}
-    in_expr: {body.companiesFilters.includeDomains: "list(domain)", body.size: "at_most(limit, 100)"}
+    in_expr:
+      body.companiesFilters.includeDomains: "list(domain)"
+      body.companiesFilters.linkedinIndustries: "list(industry)"
+      body.companiesFilters.primaryLocations.includeCountries: "lower(country_code(list(country)))"
+      body.companiesFilters.employeeCountLinkedin: "obj('from', employees_min, 'to', employees_max)"
+      body.companiesFilters.keywords: "obj('anyOf', list(keywords), 'noneOf', list(exclude_keywords))"
+      body.size: "at_most(limit, 100)"
     cost_units: "at_most(limit, 100)"
     out: {companies: companies, count: total, next_cursor: searchAfter}
     paging: {cursor: body.searchAfter}
   hunter.x.discover-companies:
-    accepts: [[q]]
+    # A sentence (`query`) or filters; headcount takes LinkedIn's size bands.
+    accepts: [[q], [industry], [keywords], [country]]
     in:  {q: body.query}
-    in_expr: {body.limit: "at_most(limit, 100)"}
+    in_expr:
+      body.industry: "obj('include', list(industry), 'exclude', list(exclude_industry))"
+      body.keywords: "choose(coalesce(keywords, exclude_keywords), obj('include', list(keywords), 'exclude', list(exclude_keywords), 'match', 'any'), null)"
+      body.headquarters_location: "obj('include', objs('country', upper(country_code(list(country)))))"
+      body.headcount: "size_bands(employees_min, employees_max, 'linkedin')"
+      body.limit: "at_most(limit, 100)"
     out: {companies: data, count: meta.results}
   aviato.companies.search:
     accepts: [[name]]
@@ -1868,44 +1919,86 @@ adapters:
     out: {companies: items, count: count}
     miss: "items == []"
   companyenrich.companies.search:
-    accepts: [[technology]]
-    in:  {technology: body.filter.technologies, country: body.filter.country}
-    in_expr: {body.filter.technologies: "list(technology)", body.filter.country: "list(country)", body.pageSize: limit}
+    # Its industry list is its own: an industry reaches its semantic search as words. Its state and
+    # city filters take its own numeric ids, so those are not sent.
+    accepts: [[technology], [keywords], [country], [industry]]
+    in:  {technology: body.filter.technologies}
+    in_expr:
+      body.filter.technologies: "list(technology)"
+      body.filter.country: "upper(country_code(list(country)))"
+      body.filter.employees: "size_bands(employees_min, employees_max, 'companyenrich')"
+      body.filter.keywords: "obj('in', list(keywords), 'notIn', list(exclude_keywords))"
+      body.semantic.query: "csv(industry)"
+      body.pageSize: limit
+    soft: [industry]
     max: {limit: 100}
+    test_identity: {technology: stripe, country: US}
     out: {companies: items, next_cursor: nextCursor}
     paging: {cursor: body.cursor}
   icypeas.companies.search:
-    accepts: [[domain]]
+    # A place is "City, State, CC"; a country alone goes by its name, since a bare code can read as
+    # a state ("DE" returned companies outside Germany).
+    accepts: [[domain], [industry], [keywords], [country]]
     in:  {domain: body.query.companyId.include}
-    in_expr: {body.query.companyId.include: "list(domain)", body.pagination.size: limit}
+    in_expr:
+      body.query.companyId.include: "list(domain)"
+      body.query.industry: "obj('include', list(industry), 'exclude', list(exclude_industry))"
+      body.query.keyword: "obj('include', list(keywords), 'exclude', list(exclude_keywords))"
+      body.query.location.include: "choose(coalesce(city, state), places(city, state, upper(country_code(list(country)))), country_name(country_code(list(country))))"
+      body.query.headcount: "obj('>=', employees_min, '<=', employees_max)"
+      body.pagination.size: limit
     out: {companies: leads, count: total, next_cursor: pagination.token}
     paging: {cursor: body.pagination.token}
     miss: "leads == []"
   crustdata.companies.search:
-    accepts: [[domain]]
+    # One condition is sent as itself, several (a domain included) under `and`; countries are ISO alpha-3 codes and
+    # keywords match the description as exact phrases, any of them.
+    accepts: [[domain], [industry], [keywords], [country]]
     in:  {domain: body.filters.value}
-    in_expr: {body.filters: "obj('field', 'basic_info.primary_domain', 'type', '=', 'value', domain)", body.limit: limit}
+    in_expr:
+      body.filters: "all_of(items(choose(domain, obj('field', 'basic_info.primary_domain', 'type', '=', 'value', domain), null), choose(country, obj('field', 'locations.country', 'type', 'in', 'value', country_alpha3(list(country))), null), choose(state, obj('field', 'locations.state', 'type', '=', 'value', state), null), choose(city, obj('field', 'locations.city', 'type', '=', 'value', city), null), choose(industry, obj('field', 'taxonomy.professional_network_industry', 'type', 'in', 'value', list(industry)), null), choose(exclude_industry, obj('field', 'taxonomy.professional_network_industry', 'type', 'not_in', 'value', list(exclude_industry)), null), choose(employees_min, obj('field', 'headcount.total', 'type', '=>', 'value', employees_min), null), choose(employees_max, obj('field', 'headcount.total', 'type', '=<', 'value', employees_max), null), choose(keywords, obj('op', 'or', 'conditions', conds('basic_info.description', '[.]', list(keywords))), null)))"
+      body.limit: limit
     const: {body.fields: [basic_info.name, basic_info.primary_domain]}
     out: {companies: companies, count: total_count, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
     miss: "companies == []"
   leadmagic.x.companies-search-v3:
-    accepts: [[domain]]
+    accepts: [[domain], [industry], [keywords], [country]]
     in:  {domain: body.company_domain}
-    in_expr: {body.limit: limit}
+    in_expr:
+      body.industries: "list(industry)"
+      body.company_headlines: "list(keywords)"
+      body.country_codes: "upper(country_code(list(country)))"
+      body.hq_states: "list(state)"
+      body.hq_cities: "list(city)"
+      body.min_employees: employees_min
+      body.max_employees: employees_max
+      body.limit: limit
     out: {companies: companies, count: count}
     miss: "companies == []"
   lusha.companies.search:
-    accepts: [[domain]]
+    # Industries are Lusha's own ids, so an industry is not sent; keywords go to its text search.
+    accepts: [[domain], [keywords], [country]]
     in:  {domain: body.filters.companies.include.domains}
-    in_expr: {body.filters.companies.include.domains: "list(domain)", body.pagination.size: "at_least(limit, 10)", body.pagination.page: "0"}
+    in_expr:
+      body.filters.companies.include.domains: "list(domain)"
+      # One location per country, the state (if any) on each; a state alone is its own location.
+      body.filters.companies.include.locations: "choose(country, objs('country', country_name(country_code(list(country))), 'state', state), choose(state, list(obj('state', state)), null))"
+      body.filters.companies.include.sizes: "size_bands(employees_min, employees_max, 'lusha')"
+      body.filters.companies.include.searchText: "csv(keywords)"
+      body.pagination.size: "at_least(limit, 10)"
+      body.pagination.page: "0"
     out: {companies: results, count: pagination.total}
     position: {page0: body.pagination.page}
     max: {limit: 100}
   fiber-ai.companies.search:
-    accepts: [[domain]]
+    # Industries go to `linkedinIndustries` (LinkedIn's labels); countries are ISO alpha-3 codes; the
+    # lower size bound is exclusive.
+    accepts: [[domain], [industry], [keywords], [country]]
     in:  {}
-    in_expr: {body.searchParams: "obj('exactCompanyV2', obj('anyOf', list(obj('identifier', 'domain', 'domain', domain))))", body.pageSize: limit}
+    in_expr:
+      body.searchParams: "obj('exactCompanyV2', choose(domain, obj('anyOf', list(obj('identifier', 'domain', 'domain', domain))), null), 'headquartersCountryCode', choose(country, obj('anyOf', country_alpha3(list(country))), null), 'headquartersStateName', choose(state, obj('anyOf', list(state)), null), 'linkedinIndustries', obj('anyOf', list(industry), 'noneOf', list(exclude_industry)), 'employeeCountV2', obj('lowerBoundExclusive', add(employees_min, -1), 'upperBoundInclusive', employees_max), 'keywords', obj('containsAny', list(keywords), 'containsNone', list(exclude_keywords)))"
+      body.pageSize: limit
     test_identity: {domain: stripe.com}
     out: {companies: output.data, next_cursor: output.nextCursor}
     paging: {cursor: body.cursor}
@@ -1931,16 +2024,18 @@ adapters:
     paging: {cursor: queryParams.scroll_token}
     miss: "data == []"
   tomba.companies.search.reveal:
-    accepts: [[industry]]
-    # each filter is {include: [...]} and country is `location_country`; the old flat shape is ignored
+    # Each filter is {include: [...]}; its labels mix current and older LinkedIn spellings, so both go.
+    accepts: [[industry], [keywords], [country]]
     in:  {industry: body.filters.industry.include, country: body.filters.location_country.include}
-    in_expr: {body.filters: "obj('industry', obj('include', list(industry)), 'location_country', obj('include', list(country)))", body.page: "1"}
+    test_identity: {industry: financial services, country: IE}
+    in_expr: {body.filters: "obj('industry', obj('include', union(list(industry), industry_v1(industry)), 'exclude', union(list(exclude_industry), industry_v1(exclude_industry))), 'location_country', choose(country, obj('include', upper(country_code(list(country)))), null), 'location_state', choose(state, obj('include', list(state)), null), 'location_city', choose(city, obj('include', list(city)), null), 'size', choose(coalesce(employees_min, employees_max), obj('include', size_bands(employees_min, employees_max, 'tomba')), null), 'keywords', obj('include', list(keywords), 'exclude', list(exclude_keywords)))", body.page: "1"}
     out: {companies: data.companies, count: meta.total}
     miss: "data.companies == []"
   thecompaniesapi.companies.search:
-    accepts: [[industry]]
+    # Industries are lower-case hyphenated tags; keywords go to its topic search.
+    accepts: [[industry], [keywords], [country]]
     in:  {}
-    in_expr: {queryParams.query: "tca_filter('about.industries', industry)", queryParams.size: limit}
+    in_expr: {queryParams.query: "tca_filters('about.industries', slug(industry), 'locations.headquarters.country.code', lower(country_code(list(country))), 'about.totalEmployees', size_bands(employees_min, employees_max, 'thecompaniesapi'), 'ai.search', csv(keywords))", queryParams.size: limit}
     test_identity: {industry: fintech}
     out: {companies: companies, count: meta.total}
     miss: "companies == []"
@@ -3296,16 +3391,24 @@ adapters:
 
   # QuickEnrich: free discovery returns profiles and availability flags, not revealed contact data.
   quickenrich.people.email.find:
+    # With all four, it tries the profile first and falls back to the name and company.
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {linkedin_url: queryParams.linkedin_url, first_name: queryParams.first_name, last_name: queryParams.last_name, domain: queryParams.company_url}
+    in_expr: {queryParams.first_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, first_name, null), null), null)",
+              queryParams.last_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, last_name, null), null), null)",
+              queryParams.company_url: "choose(split_last(full_name), choose(join(first_name, last_name) == full_name, domain, null), null)"}
     out: {email: "null_if(data.email, '', 'n/a', 'null', 'none')", first_name: data.first_name, last_name: data.last_name}
     miss: "null_if(data.email, '', 'n/a', 'null', 'none') == null"
   # country_code is the provider's company-context country, not proof of the phone owner's location.
   # A bare 10-digit number with country US or CA gets its +1, so the routed live check can read it.
   quickenrich.people.phone.find:
+    # With all four, it tries the profile first and falls back to the name and company.
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {linkedin_url: queryParams.linkedin_url, first_name: queryParams.first_name, last_name: queryParams.last_name, domain: queryParams.company_url}
-    out: {phone: "with_country_code(null_if(data.employee_phone, '', 'n/a', 'null', 'none'), data.country_code)", line_type: "null_if(data.employee_phone_type, '', 'n/a', 'null', 'none')", country_code: "null_if(data.country_code, '', 'n/a', 'null', 'none')"}
+    in_expr: {queryParams.first_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, first_name, null), null), null)",
+              queryParams.last_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, last_name, null), null), null)",
+              queryParams.company_url: "choose(split_last(full_name), choose(join(first_name, last_name) == full_name, domain, null), null)"}
+    out: {phone: "with_country_code(null_if(data.employee_phone, '', 'n/a', 'null', 'none'), data.country_code)", line_type: "lower(null_if(data.employee_phone_type, '', 'n/a', 'null', 'none'))", country_code: "country_alpha2(null_if(data.country_code, '', 'n/a', 'null', 'none'))"}
     miss: "null_if(data.employee_phone, '', 'n/a', 'null', 'none') == null"
   quickenrich.people.enrich:
     accepts: [[email]]
@@ -3363,12 +3466,16 @@ adapters:
     row: {name: "join(first_name, last_name)", title: title, company: company_name, company_domain: "host(company_url)", location: "place(city, region_code, country_code)", profile_url: employee_linkedin}
     paging: {cursor: body.cursor}
   quickenrich.companies.search:
-    accepts: [[domain], [name], [industry]]
+    # Its industry list is closed and holds LinkedIn's current labels; a value outside it is a 422.
+    accepts: [[domain], [name], [industry], [keywords], [country]]
     in: {domain: body.company_url, name: body.company_name.include, industry: body.industry.include}
     in_expr:
       body.company_name: "obj('include', list(name), 'exclude', choose(name, [], null))"
-      body.industry: "obj('include', list(industry), 'exclude', choose(industry, [], null))"
-      body.country_code: "obj('include', list(upper(country)), 'exclude', choose(country, [], null))"
+      body.industry: "choose(coalesce(industry, exclude_industry), obj('include', coalesce(list(industry), []), 'exclude', coalesce(list(exclude_industry), [])), null)"
+      body.country_code: "choose(country, obj('include', upper(country_code(list(country))), 'exclude', []), null)"
+      body.city: "choose(city, obj('include', list(city), 'exclude', []), null)"
+      body.number_of_employees: "choose(coalesce(employees_min, employees_max), obj('include', size_bands(employees_min, employees_max, 'quickenrich'), 'exclude', []), null)"
+      body.bio_li: "choose(coalesce(keywords, exclude_keywords), obj('include', coalesce(list(keywords), []), 'exclude', coalesce(list(exclude_keywords), [])), null)"
       body.per_page: limit
     out: {companies: data, count: "len(data)", next_cursor: meta.next_cursor}
     paging: {cursor: body.cursor}
@@ -4228,7 +4335,9 @@ adapters:
     accepts: [[name], [industry], [domain]]
     in: {name: queryParams.name, industry: queryParams.industry,
          domain: queryParams.domain_name, country: queryParams.country}
-    in_expr: {queryParams.page_size: "at_most(limit, 10)"}
+    # Its query parameters are single values: a list of industries or countries sends its first.
+    in_expr: {queryParams.page_size: "at_most(limit, 10)", queryParams.industry: "first(industry)",
+              queryParams.country: "first(country)"}
     const: {queryParams.enrich_profiles: skip, queryParams.use_cache: if-present}
     cost_units: "at_most(limit, 10)"
     out: {companies: results, count: total_result_count}
@@ -4655,10 +4764,15 @@ adapters:
     miss: "results == []"
     row: {name: full_name, title: "coalesce(experiences[0].job_title, headline)", company: "experiences[0].company_name", company_domain: "experiences[0].company_domain", location: "place(location.city, location.country_code)", profile_url: linkedin_url, summary: headline}
   blitzapi.companies.search:
-    accepts: [[name]]
+    accepts: [[name], [industry], [keywords], [country]]
     in: {name: body.company.name.include}
     in_expr: {body.company.name.include: "list(name)",
-              body.company.hq.country_code: "list(country)",
+              body.company.hq.country_code: "upper(country_code(list(country)))",
+              body.company.hq.state: "obj('include', list(state))",
+              body.company.hq.city: "obj('include', list(city))",
+              body.company.industry: "obj('include', list(industry), 'exclude', list(exclude_industry))",
+              body.company.keywords: "obj('include', list(keywords), 'exclude', list(exclude_keywords))",
+              body.company.employee_count: "obj('min', employees_min, 'max', employees_max)",
               body.max_results: "at_most(limit, 50)"}
     out: {companies: results, count: total_results, next_cursor: cursor}
     paging: {cursor: body.cursor}
@@ -4679,7 +4793,7 @@ adapters:
   leadocean.people.phone.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.linkedin_url}
-    out: {phone: data.best.phone}
+    out: {phone: data.best.phone, line_type: "null_if(data.best.type, 'unknown')"}
     miss: "data.best.phone == null"
   leadocean.people.enrich:
     accepts: [[linkedin_url], [email]]
@@ -4735,9 +4849,19 @@ adapters:
                            coalesce(profile_data.profile_address.country, profile_data.profile_address.country_code))",
           summary: profile_data.profile_headline}
   leadocean.companies.search:
-    accepts: [[domain], [name], [industry], [q]]
-    in: {domain: queryParams.domain, name: queryParams.name, industry: queryParams.industry, q: queryParams.q}
-    in_expr: {queryParams.limit: "at_most(limit, 25)"}
+    # Query values are comma-separated, so a comma inside an industry label becomes a semicolon.
+    accepts: [[domain], [name], [industry], [q], [keywords], [country]]
+    in: {domain: queryParams.domain, name: queryParams.name, q: queryParams.q}
+    in_expr: {queryParams.limit: "at_most(limit, 25)",
+              queryParams.industry: "csv(semicolons(list(industry)))",
+              queryParams.excludeIndustry: "csv(semicolons(list(exclude_industry)))",
+              queryParams.keywords: "csv(keywords)",
+              queryParams.excludeKeywords: "csv(exclude_keywords)",
+              queryParams.hqCountry: "csv(upper(country_code(list(country))))",
+              queryParams.hqState: state,
+              queryParams.hqCity: city,
+              queryParams.minEmployees: employees_min,
+              queryParams.maxEmployees: employees_max}
     out: {companies: data, count: meta.total, next_cursor: meta.nextCursor}
     paging: {cursor: queryParams.cursor}
     miss: "data == []"

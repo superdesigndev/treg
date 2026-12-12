@@ -1399,8 +1399,8 @@ there is logged (`holdless_tag_rows_lost`) and costs one call in that count, nev
 budget that counts calls (`calls_per_day`) or caps spend keeps the call's $0 hold, since the cap
 reads the tag rows the hold writes at reserve; a pinned token keeps it too, since its reads find
 its calls by the tags on their entries. A `calls_per_day` added mid-day still counts that day's
-earlier holdless calls, whose rows were written at settle. Overflow children always reserve, since their aggregator spend is recorded
-in the settle transaction; `_child` never inherits the parent's flags. Cancellation of a holdless
+earlier holdless calls, whose rows were written at settle. Overflow children always reserve, since the aggregator's fee is charged
+through the child's own hold; `_child` never inherits the parent's flags. Cancellation of a holdless
 parent releases nothing unless `mk.overflow_hold_possible` (set before the child reserve starts),
 in which case it releases only `{call_ref}:overflow`.
 
@@ -1898,7 +1898,7 @@ afterwards: the reserve IS the charge, and a wrong count is a wrong bill. A row 
 
 `_platform_settle` uses its own short session and never turns a served response into a 500. A pool
 timeout, a PostgreSQL deadlock (`DBAPIError` with `orig.sqlstate == "40P01"`, never message
-matching) or a refused connection (`DB_BUSY_ERRORS`) gets one retry of the whole settlement/release transaction, including overflow spend, in a fresh
+matching) or a refused connection (`DB_BUSY_ERRORS`) gets one retry of the whole settlement/release transaction in a fresh
 session. A second failure leaves the hold to the reaper and preserves the upstream response. No
 upstream retry or extra ledger operation is introduced.
 
@@ -2324,8 +2324,8 @@ pre-reservation guard only: provider-reported settlement can still exceed the es
 The overflow child (`application.call.overflow`) is an ordinary metered cycle on its own hold
 (`{call_ref}:overflow`): reserve at the route's aggregator price, settle with `observed_override` =
 the aggregator's in-band charge (0% markup), and `cost_source: "aggregator"` + `served_via` in the
-ledger meta. `OverflowSpend` (per aggregator per UTC day) is updated in the same settle transaction;
-it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
+ledger meta. `OverflowSpend` (per aggregator per UTC day) is corrected in a transaction of its own after
+the settle, so a wait for that shared row holds no team's money lease or balance row; it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
 Skip-direct places no parent hold and leaves `payer_org_id` empty; child cancellation requires the
 authenticated caller and releases under that org.
 

@@ -11,6 +11,7 @@ sources:
   - src/treg/domain/catalog/routing/ad_hashes.py
   - src/treg/domain/catalog/routing/contracts.py
   - src/treg/domain/catalog/routing/paths.py
+  - src/treg/catalog/linkedin_industries_v1.json
   - src/treg/domain/catalog/routing/plan.py
   - src/treg/domain/catalog/routing/quality.py
   - src/treg/domain/catalog/routing/row_filters.py
@@ -1205,7 +1206,11 @@ hands back the nested call's own), so the archived answer can be read later by e
   `carried_by` names other identity keys that ask the same thing: a contract that maps a company's
   `name` and `domain` to each other keeps a child that sends either for a `{name, domain}` request,
   while a child that sends neither is still dropped. On a stand-in key (`q`) it works as described
-  under stand-ins below.
+  under stand-ins below. A candidate is also dropped when it can send none of the values of the
+  variant it matched (each reaches it only through transforms that yield nothing for them,
+  `long_words('AI')`) and no other identity value the caller gave: its request would be a search
+  for anything. One that still sends another (a country beside the keyword) stays, the rest
+  disclosed as ignored.
 - `prefer` is the default provider order when the caller sends no `X-Treg-Route-Prefer`. Cost per
   hit ignores time, so a contract may prefer a dearer but faster, more reliable provider. It orders
   only children that express every filter the caller sent (see Ranking).
@@ -1288,7 +1293,7 @@ hands back the nested call's own), so the archived answer can be read later by e
 
 One per endpoint: `accepts` (identity variants), `in` (contract field to `queryParams.x` /
 `body.x`), `in_expr`, `in_read` (an expression that recovers an identity field or filter from the
-provider request for call events, taking precedence over `in`), `const`, `filters` (always sent), `out` (core field to expression), `miss`
+provider request for call events and Arena Insights, taking precedence over `in`), `const`, `filters` (always sent), `out` (core field to expression), `miss`
 (none on a v2 row's adapter: the row's own `miss` rule judges), `test_identity`, `row` (row field to
 expression over one provider row, for a contract with a `row`), and `route: false` for a judge-only adapter (results, stats, cache admission;
 never routing or arena). `verdicts` maps provider words (lower case, spaces and hyphens to `_`) to
@@ -1638,6 +1643,29 @@ an invalid extra never disables the primary.
   only when the adapter's matched variant carries `q` or a key the contract's `carried_by` names
   (`{q: [title]}`). crawl4ai answers `{company_domain, q}` through `{company_domain}` and is
   dropped; icypeas answers `{q, title}` through `{title}` and stays.
+  companies.search builds `q` with `company_text`: "<industries> companies in <city, state,
+  country> with <a to b> employees, about <keywords>", so exa and parallel answer a structured
+  company search. Their adapters declare those conditions `soft` (words, never enforced), so
+  `_treg.ignored_filters` names them and strict filters drop exa and parallel.
+- **An empty list names nothing**: an identity value that is an empty list, or a list of blank
+  strings, is not sent (`{country: []}` matches no variant, so the call is refused as before), and
+  an integer filter sent as ASCII digits (up to 18) reaches the adapter as a number, as the
+  parameter check already reads it, so transforms such as `size_bands` see `"51"` as 51.
+- **A company search is any one condition**: companies.search takes `industry` (LinkedIn's current
+  labels), `keywords` and `country`, each a string or a list any of which matches, as identity, so
+  any one of them is a search, and again as filters, beside `state`, `city`, `employees_min`,
+  `employees_max`, `exclude_industry` and `exclude_keywords`, so a provider that drops one ranks
+  below one that applies it. `q`, `name`, `domain` and `technology` are its subject (`scoping`): a
+  provider that cannot send one the caller gave is dropped, even when preferred, so
+  `{domain, country}` never becomes a search for the country alone.
+- **Company conditions in each provider's spelling**: `industry_v1` names LinkedIn's current (v2)
+  industry labels in its legacy (v1) vocabulary, by LinkedIn's shared id or the nearest v2 ancestor
+  with one (`catalog/linkedin_industries_v1.json`, generated from LinkedIn's two public code
+  tables), and leaves out a label with no equivalent; `industry_v1_all` is for an exclusion, which
+  goes whole or not at all, so a provider is never sent part of what the caller excluded. `size_bands(min, max, scheme)` gives a
+  provider's fixed size bands that overlap an employee range. `places(city, state, countries)`
+  asks a city or state in each country given, for providers that take one place string. The country transforms, `lower` and
+  `upper` read a list item by item.
 - **Scoping reads the request this call sends**: `to_upstream` sends a mapped (`in`) field only
   when it is in the matched variant, so `unscoped` counts it only then (`in_expr` always runs, so
   its keys always count). An adapter whose upstream takes filters together declares the combined

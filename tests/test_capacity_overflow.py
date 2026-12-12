@@ -7,11 +7,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlmodel import select
 
 from datetime import timedelta
@@ -19,10 +22,13 @@ from treg.domain.capacity import marks as capacity_marks
 from treg.domain.capacity import routes as R
 from treg import audit, ratestore
 from treg.application.call import overflow as O
+from treg.application.call import overflow_budget
 from treg.application.call import service as call_service
 from treg.config import get_settings
 from treg.infra import org_traffic
+from treg.infra import db as infra_db
 from treg.infra.db import session_maker
+from treg.domain.capacity.overflow_spend import add_in_transaction
 from treg.domain.capacity.policy import LatestState
 from treg.domain.capacity.routes_view import view as routes_view
 from treg.domain.capacity.marks import LOCK_NS, Lock
@@ -72,6 +78,8 @@ async def _holds():
 
 
 async def _rows(model):
+    if model is OverflowSpend:
+        await overflow_budget.drain()
     async with session_maker() as db:
         return (await db.execute(select(model))).scalars().all()
 
@@ -351,12 +359,263 @@ async def test_vendor_500_cost_reported_by_aggregator_is_counted_in_daily_spend(
     assert (spend[0].calls, spend[0].cost_micro) == (1, 3_000)
 
 
+@asynccontextmanager
+async def _budget_row_locked():
+    """Another process's transaction keeping today's budget row locked."""
+    async with session_maker() as db:
+        await db.execute(select(OverflowSpend).with_for_update())
+        yield
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_the_child_settles_while_the_budget_row_is_locked(clients: AsyncClient, overflow_on, monkeypatch):
+    """The settle holds the team's money lease and balance row, so it must not wait for a row
+    every team's overflow shares."""
+    await _route(price_micro=3_000)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"out"}'))
+    answered, unlock = asyncio.Event(), asyncio.Event()
+
+    async def lock_the_row():
+        async with _budget_row_locked():
+            answered.set()
+            await unlock.wait()
+
+    lockers = []
+
+    async def send(client, request):
+        lockers.append(asyncio.create_task(lock_the_row()))
+        await answered.wait()
+        return httpx.Response(200, json={"success": True, "data": VENDOR_BODY, "priceCents": 0.25},
+                              request=httpx.Request(request.method, request.url))
+
+    monkeypatch.setattr(O, "_send", send)
+    call = asyncio.create_task(clients.get(f"/call/{EP}?aweme_id=7"))
+    try:
+        await answered.wait()
+        # The answer, already settled, does not wait for the budget correction either: the
+        # router and the idempotency record need it as it is.
+        async with asyncio.timeout(1):
+            response = await asyncio.shield(call)
+        assert response.status_code == 200 and response.headers["X-Treg-Cost-Micro"] == "2500"
+        assert await _holds() == []
+    finally:
+        unlock.set()
+        await asyncio.gather(*lockers)
+        response = await call
+    assert response.status_code == 200
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 2_500)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_burst_on_a_locked_budget_row_gets_the_429_and_spares_the_pool(
+    clients: AsyncClient, overflow_on, monkeypatch,
+):
+    await _route(price_micro=3_000)
+    monkeypatch.setattr(O, "_trigger", lambda *_: "burst")
+    monkeypatch.setattr(call_service, "relay", _fake_relay(429, b'{"detail":"Too many requests"}'))
+    seen = []
+    monkeypatch.setattr(O, "_send", _orthogonal(
+        [(200, {"success": True, "data": VENDOR_BODY, "priceCents": 0.3})], seen))
+    async with session_maker() as db:
+        await add_in_transaction(db, "orthogonal", 0, 0, calls=0)
+        await db.commit()
+    waiting_peak = 0
+
+    async def watch():
+        nonlocal waiting_peak
+        while True:
+            async with session_maker() as db:
+                waiting = (await db.execute(text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND wait_event_type = 'Lock' AND query LIKE '%overflowspend%'"))).scalar_one()
+            waiting_peak = max(waiting_peak, waiting)
+            await asyncio.sleep(0.02)
+
+    async with _budget_row_locked():
+        watcher = asyncio.create_task(watch())
+        started = asyncio.get_running_loop().time()
+        try:
+            async with asyncio.timeout(10):
+                answers = await asyncio.gather(
+                    *(clients.get(f"/call/{EP}?aweme_id={i}") for i in range(20)))
+            took = asyncio.get_running_loop().time() - started
+        finally:
+            watcher.cancel()
+    assert {r.status_code for r in answers} == {429} and seen == []
+    assert took < 4, "no call queues for the row"
+    assert waiting_peak == 1, "one connection at a time waits for the row"
+    assert await _holds() == []
+    # the row is free again: the next call is served at once, nothing lingers
+    r = await clients.get(f"/call/{EP}?aweme_id=99")
+    assert r.status_code == 200 and r.headers["X-Treg-Served-Via"] == "overflow:orthogonal"
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 3_000)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_spent_budget_is_refused_without_waiting_for_the_row(clients: AsyncClient):
+    async with session_maker() as db:
+        await add_in_transaction(db, "orthogonal", 4_000, 0)
+        await db.commit()
+    async with _budget_row_locked():
+        async with asyncio.timeout(0.2):
+            assert await overflow_budget.take("orthogonal", 3_000, 0, 4_000) is None
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_claim_cancelled_while_writing_a_waiting_refund_puts_it_back(
+    clients: AsyncClient, monkeypatch,
+):
+    monkeypatch.setattr(overflow_budget, "RETRY_FIRST_S", 30)  # the flusher stays out of the way
+    claim = await overflow_budget.take("orthogonal", 3_000, 0, 3_000)
+
+    def no_connection():
+        raise PoolTimeoutError("pool exhausted")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget, "session_maker", no_connection)
+        overflow_budget.close(claim)
+        await overflow_budget.drain()  # the refund could not be written and waits
+    async with _budget_row_locked():
+        taking = asyncio.create_task(overflow_budget.take("orthogonal", 3_000, 0, 3_000))
+        await asyncio.sleep(0.1)  # writing the refund, waiting for the row
+        taking.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await taking
+    assert await overflow_budget.take("orthogonal", 3_000, 0, 3_000) is not None
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (0, 3_000)
+
+
+async def test_an_unwritten_overspend_refuses_the_next_claim(clients: AsyncClient, monkeypatch):
+    """The row reads too low while a correction that adds spend waits: no claim is decided on it."""
+    claim = await overflow_budget.take("orthogonal", 18_000, 0, 36_000)
+    claim.outbound, claim.actual_micro = True, 36_000
+
+    async def row_busy(*args, **kwargs):
+        raise RuntimeError("row busy")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget.overflow_spend_ledger, "add_in_transaction", row_busy)
+        overflow_budget.close(claim)
+        await overflow_budget.drain()
+        assert await overflow_budget.take("orthogonal", 18_000, 0, 36_000) is None
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 36_000), "written by the flusher's retry"
+    assert await overflow_budget.take("orthogonal", 1, 0, 36_000) is None
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_another_process_sees_an_overspend_once_the_row_frees(clients: AsyncClient):
+    """Another process cannot see this one's queue: the correction is retried until written,
+    without waiting for this process's next call, and it waits in the row's lock queue, so it is
+    written before any claim made once the row frees."""
+    claim = await overflow_budget.take("orthogonal", 18_000, 0, 36_000)
+    claim.outbound, claim.actual_micro = True, 36_000
+    async with _budget_row_locked():
+        overflow_budget.close(claim)
+        await asyncio.sleep(1.25)  # longer than any short lock wait
+    # Worker B claims the moment the row frees: A's correction is already in the row's queue.
+    worker_a = dict(overflow_budget._writers)
+    overflow_budget._writers.clear()  # worker B
+    try:
+        assert await overflow_budget.take("orthogonal", 18_000, 0, 36_000) is None
+    finally:
+        overflow_budget._writers.clear()
+        overflow_budget._writers.update(worker_a)
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 36_000)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_lock_on_one_aggregators_row_holds_up_nothing_of_another(clients: AsyncClient):
+    """Monid's claims and corrections go on while only Orthogonal's row is locked."""
+    async with session_maker() as db:
+        await add_in_transaction(db, "orthogonal", 0, 0, calls=0)
+        await db.commit()
+    stuck = await overflow_budget.take("orthogonal", 1_000, 0, 100_000)
+    monid = await overflow_budget.take("monid", 18_000, 0, 36_000)
+    monid.outbound, monid.actual_micro = True, 36_000
+    async with session_maker() as db:
+        await db.execute(select(OverflowSpend).where(OverflowSpend.aggregator == "orthogonal")
+                         .with_for_update())
+        overflow_budget.close(stuck)  # its correction waits for orthogonal's row
+        await asyncio.sleep(0.1)
+        overflow_budget.close(monid)
+        async with asyncio.timeout(1):
+            while True:
+                async with session_maker() as reader:
+                    row = await reader.get(OverflowSpend, ("monid", monid.day),
+                                           populate_existing=True)
+                if row.cost_micro == 36_000:
+                    break
+                await asyncio.sleep(0.02)
+        async with asyncio.timeout(1):
+            assert await overflow_budget.take("monid", 1, 0, 100_000) is not None
+            assert await overflow_budget.take("monid", 18_000, 0, 36_000) is None
+
+
+async def test_a_correction_that_cannot_be_written_is_retried_until_it_is(
+    clients: AsyncClient, monkeypatch,
+):
+    first = await overflow_budget.take("orthogonal", 3_000, 0, 10_000)
+    second = await overflow_budget.take("orthogonal", 4_000, 0, 10_000)
+    second.outbound, second.actual_micro = True, 1_000
+
+    def no_connection():
+        raise PoolTimeoutError("pool exhausted")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget, "session_maker", no_connection)
+        overflow_budget.close(first)
+        await asyncio.sleep(0)  # the flusher fails at once
+        await overflow_budget.drain()
+        assert await overflow_budget.take("orthogonal", 1, 0, 10_000) is None
+    [spend] = await _rows(OverflowSpend)
+    assert spend.cost_micro == 4_000, "retried without another call"
+    overflow_budget.close(second)
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 1_000)
+
+
+async def test_a_correction_lost_at_the_ceiling_is_written_by_the_next_claim(
+    clients: AsyncClient, monkeypatch,
+):
+    """No claim fits until the give-back lands, so a claim must write it: otherwise overflow stays
+    off for the rest of the day after the database has recovered."""
+    monkeypatch.setattr(overflow_budget, "RETRY_FIRST_S", 30)  # only the claim can write it
+    claim = await overflow_budget.take("orthogonal", 3_000, 0, 3_000)
+
+    def no_connection():
+        raise PoolTimeoutError("pool exhausted")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget, "session_maker", no_connection)
+        overflow_budget.close(claim)
+        await overflow_budget.drain()
+    assert await overflow_budget.take("orthogonal", 3_000, 0, 3_000) is not None
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (0, 3_000)
+
+
+async def test_concurrent_claims_stay_within_the_budget(clients: AsyncClient, monkeypatch):
+    monkeypatch.setattr(overflow_budget, "TAKE_WAIT_S", 5)
+    claims = await asyncio.gather(*(overflow_budget.take("orthogonal", 3_000, 0, 10_000)
+                                    for _ in range(12)))
+    assert sum(claim is not None for claim in claims) == 3
+    for claim in claims:
+        if claim is not None:
+            overflow_budget.close(claim)
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (0, 0)
+
+
 async def test_budget_crossing_skips_overflow(clients: AsyncClient, overflow_on, monkeypatch):
     await _route(price_micro=3_000)
     monkeypatch.setenv("TREG_OVERFLOW_DAILY_BUDGET_USD", "0.004")
     get_settings.cache_clear()
     async with session_maker() as db:
-        from treg.domain.capacity.overflow_spend import add_in_transaction
         await add_in_transaction(db, "orthogonal", 2_000, 0)
         await db.commit()
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b"out"))
@@ -561,7 +820,7 @@ async def test_skip_direct_budget_reservation_crash_falls_back_to_typed_capacity
     async def crash_reservation(db, aggregator, estimate_micro, cap_micro, *, day=None):
         raise RuntimeError("budget reservation crashed")
 
-    monkeypatch.setattr(O.overflow_spend_ledger, "reserve_in_transaction", crash_reservation)
+    monkeypatch.setattr(O.overflow_budget.overflow_spend_ledger, "reserve_in_transaction", crash_reservation)
 
     response = await clients.get(f"/call/{EP}?aweme_id=7")
 
@@ -1101,9 +1360,27 @@ async def test_caller_ceiling_checks_actual_overflow_reserve(
     assert await _holds() == []
     if status == 402:
         assert response.json()['detail']['error'] == 'route_max_cost'
-        async with session_maker() as db:
-            rows = (await db.execute(select(OverflowSpend))).scalars().all()
-            assert all(row.cost_micro == 0 for row in rows)
+        assert await _rows(OverflowSpend) == [], "a doomed child never touches the shared budget row"
+
+
+@pytest.mark.parametrize('skip_direct', [False, True])
+async def test_a_spent_budget_is_still_the_answer_under_a_low_ceiling(
+    clients, overflow_on, monkeypatch, skip_direct,
+):
+    # Raising the ceiling could not serve the call: the capacity refusal stands.
+    await _route(price_micro=3000)
+    if skip_direct:
+        await _exhausted()
+    async with session_maker() as db:
+        await add_in_transaction(db, 'orthogonal', get_settings().overflow_daily_budget_micro, 0)
+        await db.commit()
+    monkeypatch.setattr(call_service, 'relay', _fake_relay(402, b'{"detail":"Insufficient balance"}'))
+    seen = []
+    monkeypatch.setattr(O, '_send', _orthogonal([(200, {})], seen))
+    response = await clients.get(f'/call/{EP}?aweme_id=7', headers={'X-Treg-Route-Max-Cost': '0.0015'})
+    assert response.status_code == 503, response.text
+    assert response.json()['detail']['error'] == 'provider_capacity_unavailable'
+    assert seen == [] and await _holds() == []
 
 
 # --- Icypeas: "out of credits" is a 200 (2026-09-27) ------------------------------------------
