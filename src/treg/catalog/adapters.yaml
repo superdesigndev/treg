@@ -4687,10 +4687,15 @@ adapters:
     miss: "results == []"
     row: {name: full_name, title: "coalesce(experiences[0].job_title, headline)", company: "experiences[0].company_name", company_domain: "experiences[0].company_domain", location: "place(location.city, location.country_code)", profile_url: linkedin_url, summary: headline}
   blitzapi.companies.search:
-    accepts: [[name]]
+    accepts: [[name], [industry], [keywords], [country]]
     in: {name: body.company.name.include}
     in_expr: {body.company.name.include: "list(name)",
-              body.company.hq.country_code: "list(country)",
+              body.company.hq.country_code: "upper(country_code(list(country)))",
+              body.company.hq.state: "obj('include', list(state))",
+              body.company.hq.city: "obj('include', list(city))",
+              body.company.industry: "obj('include', list(industry), 'exclude', list(exclude_industry))",
+              body.company.keywords: "obj('include', list(keywords), 'exclude', list(exclude_keywords))",
+              body.company.employee_count: "obj('min', employees_min, 'max', employees_max)",
               body.max_results: "at_most(limit, 50)"}
     out: {companies: results, count: total_results, next_cursor: cursor}
     paging: {cursor: body.cursor}
