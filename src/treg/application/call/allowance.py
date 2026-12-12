@@ -1286,7 +1286,8 @@ def _overran(charge: allowance.Charge) -> bool:
 
 async def _balance_covers(db, org_id: int) -> bool:
     """Whether an overrun just written leaves the team enough that calls may go on spending its
-    allowance: a refill chunk beyond all it owes (`allowance.balance_covers_queue`)."""
+    allowance: a refill chunk beyond all it owes, and no daily cap
+    (`allowance.balance_covers_queue`)."""
     cap = (await db.execute(
         select(Org.daily_cap_micro).where(Org.id == org_id))).one_or_none()
     return await allowance.balance_covers_queue(

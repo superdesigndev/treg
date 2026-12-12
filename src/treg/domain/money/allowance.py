@@ -384,17 +384,16 @@ async def unheld_free(db: AsyncSession, org_id: int) -> int:
 async def balance_covers_queue(db: AsyncSession, org_id: int, *, cushion_micro: int,
                                daily_cap_micro: int = 0) -> bool:
     """Whether the balance pays everything the team's queued charges owe it with `cushion_micro`
-    to spare, and the day's worst case is `cushion_micro` inside its daily cap when it has one.
-    Asked after an overrun is written: True says calls may go on spending the allowance.
+    to spare, and the team has no daily cap. Asked after an overrun is written: True says calls
+    may go on spending the allowance. A capped team's day is checked only by a refill, so every
+    overrun of one sends calls back to a refill: an exact reserve still open beside this read
+    counts toward the day, and nothing reads the day again once it commits.
 
     Plain reads, no lock: the charge writer asks, and it serves every team in turn, so it must
     not wait for the one whose balance row is busy. A debit or an overrun another transaction
     has not committed is not seen. The cushion is for those; a larger one is met by the next
     refill, which asks the same of the balance under the row's lock."""
-    if await unheld_free(db, org_id) < cushion_micro:
-        return False
-    return (daily_cap_micro <= 0
-            or await committed_today(db, org_id) + cushion_micro <= daily_cap_micro)
+    return daily_cap_micro <= 0 and await unheld_free(db, org_id) >= cushion_micro
 
 
 async def spendable(db: AsyncSession, org_id: int, *, counter_micro: int = 0,

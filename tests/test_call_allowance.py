@@ -402,14 +402,15 @@ async def test_every_call_overrunning_spends_the_balance_to_the_cushion_and_no_f
     assert admitted > 3 and 0 <= free < CHUNK
 
 
-@pytest.mark.parametrize("cap, frozen", [(GRANT, 0), (CHUNK, 1)])
-async def test_an_overrun_past_the_daily_cap_stops_the_counter(org_id, store, cap, frozen):
+async def test_an_overrun_of_a_team_with_a_daily_cap_stops_the_counter(org_id, store):
+    """Far inside the cap: an exact reserve still open beside the writer's read would count
+    toward the day, and only a refill reads the day again."""
     epoch = await runtime.take(org_id, 600)
     async with session_maker() as db:
-        await db.execute(update(Org).where(Org.id == org_id).values(daily_cap_micro=cap))
+        await db.execute(update(Org).where(Org.id == org_id).values(daily_cap_micro=GRANT * 10))
         await db.commit()
     assert await _finish(org_id, "over", epoch, 600, billable=True, actual_micro=900) == 900
-    assert store.counters[org_id].get("frozen", 0) == frozen
+    assert store.counters[org_id]["frozen"] == 1
 
 
 async def test_settlements_outside_the_allowance_stop_the_counter_only_when_uncovered(
@@ -429,12 +430,10 @@ async def test_settlements_outside_the_allowance_stop_the_counter_only_when_unco
 
 async def test_an_overrun_another_writer_hid_is_read_again_once_committed(
         org_id, store, monkeypatch):
-    """Two writers commit overruns side by side, each reading the day before the other's. The
-    one that reads again after its commit sees both, and stops the counter."""
+    """Two writers commit overruns side by side, each reading the balance before the other's.
+    The one that reads again after its commit sees both, and stops the counter."""
     epoch = await runtime.take(org_id, 600)
-    async with session_maker() as db:
-        await db.execute(update(Org).where(Org.id == org_id).values(daily_cap_micro=CHUNK))
-        await db.commit()
+    await _occupy_the_rest_of_the_balance(org_id)
     covers, asked = allowance.balance_covers_queue, []
 
     async def before_the_other_committed(db, org, **kwargs):
