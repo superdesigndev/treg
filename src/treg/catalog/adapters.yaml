@@ -1563,7 +1563,7 @@ adapters:
           phone: "data.phones[0]",
           website: "fmt('https://{}', data.domain)",
           country: "country_alpha2(data.country)", founded: data.founded}
-    miss: "data == null"
+    miss: "data.name == null"
   hunter.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
