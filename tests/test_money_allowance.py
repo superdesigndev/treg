@@ -227,6 +227,31 @@ async def _queued_rows(org_id: int) -> dict[str, int]:
             select(CallCharge).where(CallCharge.org_id == org_id))).scalars()}
 
 
+async def test_credit_funded_after_the_blocks_were_locked_leaves_the_overrun_owed(
+        org_id, monkeypatch):
+    """A top-up commits after a fold locked the team's blocks and before it read the balance:
+    the balance has the credit, the locked blocks do not. The overrun stays owed instead of
+    being written off as a shortfall, and the next fold takes it from the new block."""
+    await _open(org_id, GRANT)
+    async with session_maker() as db:
+        await allowance.record_charges(db, [allowance.Charge(
+            "over", org_id, "e.metered", GRANT + 500, reserved_micro=GRANT)])
+        await db.commit()
+    read = allowance._unheld_locked
+
+    async def topped_up_meanwhile(db, org):
+        await ledger.grant(db, org, amount_micro=5_000, once=False)
+        return await read(db, org)
+    monkeypatch.setattr(allowance, "_unheld_locked", topped_up_meanwhile)
+    await _fold_now(org_id)
+    monkeypatch.setattr(allowance, "_unheld_locked", read)
+    over = (await _settles(org_id))["over"].meta
+    assert (over["block_shortfall_micro"], over["owed_micro"]) == (0, 500)
+    assert await _queued_rows(org_id) == {"over:owed:1": 500}
+    await _fold_now(org_id)
+    assert await _queued_rows(org_id) == {} and await _invariant(org_id) == 4_500
+
+
 async def _fold_now(org_id: int) -> None:
     async with session_maker() as db:
         await allowance.fold_charges_in_transaction(db, org_id)

@@ -158,7 +158,9 @@ cannot cover, come straight out of the balance, and only out of what no hold sta
 the fold reads the unheld balance under the team's row lock, and what a charge owes it beyond
 what is left stays queued, owed: a row of its own (`{call_id}:owed:{n}`, named in the settle
 entry's `owed_micro`) that a later fold takes, in part or whole, as the unheld balance has it,
-writing nothing while it has none. The blocks also back the allowance hold and every open
+writing nothing while it has none. A fold that finds a block funded after it locked the blocks
+(a top-up committing in between) takes nothing outright and leaves it all owed: that credit is in
+the balance but not in the blocks it can draw from. The blocks also back the allowance hold and every open
 reserve, so an overrun that drew past the unheld balance would leave calls the counter already
 admitted with nothing to pay them; what is owed instead counts against the balance at every
 reserve and refill (`_queued_unbacked`), as a negative balance did. A collection is its

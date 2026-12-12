@@ -21,7 +21,7 @@ from sqlmodel import select
 from ...config import get_settings
 from ...infra import team_guard
 from ...infra.money_trace import mark_money, money_stage
-from ...models import CallCharge, Hold, LedgerEntry, Org, TagSpend
+from ...models import CallCharge, CreditBlock, Hold, LedgerEntry, Org, TagSpend
 from . import (
     OWED_FOR,
     _add_balance,
@@ -202,6 +202,10 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
     # later fold to take once the balance has it (`_owe`).
     unheld = (await _unheld_locked(db, org_id)
               if charged > 0 and any(_outright(row, hold) for row in charges) else None)
+    if unheld and await _funded_since(db, org_id, blocks):
+        # Credit committed after the blocks were locked is in the balance but not in `blocks`,
+        # so it cannot be drawn here: all of it is owed, for the next fold to take.
+        unheld = 0
     applied = []
     for row in charges:
         asked, owed = row.amount_micro, 0
@@ -277,6 +281,14 @@ def _outright(row, hold: Hold | None) -> int:
     if hold is not None and row.hold_created_at in (None, hold.created_at):
         return row.overrun_micro
     return row.amount_micro
+
+
+async def _funded_since(db: AsyncSession, org_id: int, blocks: list) -> bool:
+    """Whether the team has a funded block that `blocks`, locked earlier, does not hold."""
+    with money_stage(db, "funded_since"):
+        return (await db.execute(select(CreditBlock.id).where(
+            CreditBlock.org_id == org_id, CreditBlock.remaining_micro > 0,
+            CreditBlock.id.not_in([block.id for block in blocks])).limit(1))).first() is not None
 
 
 async def _unheld_locked(db: AsyncSession, org_id: int) -> int:
