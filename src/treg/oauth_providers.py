@@ -3238,6 +3238,31 @@ FIRECRAWL = OAuthProvider(
     probe_path="/v2/team/credit-usage",
 )
 
+GEONODE = OAuthProvider(
+    service="geonode",
+    display_name="Geonode",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Geonode Scraper API key",
+    token_header="X-Api-Key",
+    token_format="{secret}",
+    setup_url="https://app.geonode.com/scraper-api",
+    setup_action_label="Get your Geonode API key",
+    setup_steps=(
+        "Sign in at app.geonode.com and open Scraper API.",
+        "Click Get Code, then Copy API Key.",
+    ),
+    setup_note="Free plan available. Connecting checks a free usage endpoint.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Web data for AI agents. Search the web and turn pages into usable content.",
+    base_url="https://scraper.geonode.io",
+    docs_url="https://docs.geonode.com/docs/scraper-api/v1/reference",
+    probe_path="/v1/usage/concurrency",
+)
+
 CRAWL4AI = OAuthProvider(
     service="crawl4ai",
     display_name="Crawl4AI",
@@ -4894,7 +4919,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, GEONODE, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
