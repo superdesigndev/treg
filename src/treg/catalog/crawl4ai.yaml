@@ -5211,7 +5211,6 @@ endpoints:
     added: '2026-11-13'
 
   - id: crawl4ai.people.email.verify
-    async: false
     capability: people.email.verify
     platform: people
     scope: any_account
@@ -5230,18 +5229,27 @@ endpoints:
           example: alex@example.com
           note: the address to check
     strict_query: true
-    cost:
-      type: per_success
-      value: 1.5
+    price:
+      value: '1.5'
       currency: credit
-      per: 1
       unit: call
+      note: '1.5 credits per valid or invalid answer, 3 when a catch-all domain is still resolved; accept_all,
+        unknown and errors are free. The x-c4-cost header settles the actual charge; the hold is the 3-credit
+        catch-all answer.'
+    provenance:
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-11-14'
+      checked: '2026-12-12'
       confidence: verified
-      note: '1.5 credits per valid or invalid answer, 3 when a catch-all domain is still resolved; accept_all,
-        unknown and errors are free. The x-c4-cost header settles the actual charge.'
+    settle: {reported: {header: x-c4-cost, unit: credit}, worst_case: '3'}
+    bill: {error: charged}
+    error:
+      when:
+        any:
+        - {path: response.error, op: present}
+        - {path: response.errors, op: present}
+    miss:
+      when: {path: response.rows.0.status, op: absent}
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       queryParams:

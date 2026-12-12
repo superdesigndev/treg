@@ -784,7 +784,6 @@ adapters:
     accepts: [[email]]
     in: {email: queryParams.email}
     out: {valid: "rows[0].status == 'valid'", status: "rows[0].status"}
-    miss: "rows[0].status == null"
     verdicts: {accept_all: catch_all}
   millionverifier.people.email.verify:
     accepts: [[email]]
