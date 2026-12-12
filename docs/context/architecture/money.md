@@ -150,10 +150,37 @@ until the transaction that applies it to the blocks deletes it. `allowance.recor
 (`domain/money/allowance.py`) queues a batch in one statement, applies the margin (a call whose
 real cost was never learned is charged what it set aside, as at `settle`), and skips a `call_id`
 already queued. `allowance.fold_charges_in_transaction` applies up to a batch of one
-team's queued rows: it locks the team's allowance hold, deletes the rows it claims, draws each
-charge from the blocks in the usual order, and writes that call's `settle` entry stamped with the
-fold's instant (not the call's, so a reader that pages the ledger by time never has a row appear
-behind its cursor). What the calls set aside comes out of the allowance hold; their overruns, and what the hold
+team's queued rows: it deletes the rows it claims, writes each call's `settle` entry stamped with
+the fold's instant (not the call's, so a reader that pages the ledger by time never has a row
+appear behind its cursor), then locks the team's allowance hold and blocks and draws each charge
+from the blocks in the usual order. That is the order with `money_allowance_fold_journal_first`
+on; off (the default), the fold locks the hold before it claims, the order every earlier build
+takes, since a fold of an earlier build waits for a claimed row while it holds the hold row and
+would deadlock with a journal-first fold holding the one and waiting for the other. The switch
+goes on once no process of an earlier build is left ([deploy](../ops/deploy.md)). The journal
+comes first because writing it is most of a fold's time: the batch's entries go into `ledgerentry`, whose primary key and `call_id` index are
+keyed by random ids, so the insert reads index pages a row at a time, and nothing waits for it,
+since it locks nothing another money writer of the team takes. Each entry is written as if the
+blocks cover all of its charge, at most what the INTEGER amount columns hold (a queued charge is
+BIGINT); the few a shortfall leaves drawing another amount (and their tag rows) are corrected
+under the locks, before the commit, so no reader ever sees the first figure. A batch written
+before midnight UTC and applied after it is stamped again with the apply's instant, the one the
+daily counter's update counts the day by. A claim passes over rows another transaction has
+claimed (`FOR UPDATE SKIP LOCKED`), chosen in one statement and deleted by id in the next: a
+locking subquery inside the delete can be run once per queued row by the plan (it is, once the
+statistics were taken while the queue was empty), and each run then skips to rows the last did
+not lock, so one delete took more than its batch. So folds of one team
+take different rows and run side by side, each waiting for the others only for the short apply
+under the hold's row lock; no claimer waits on a claimed row, so none can wait on one while
+holding the hold row another claimer waits for. The fold holds the team's hold guard shared from
+its first statement, so a team's deletion and a close that deletes the hold, which take it
+exclusive before anything else of the team, wait for the fold to commit rather than lock a row
+it goes on to need. It holds the team's fold guard shared too (after the hold guard), which a
+caller that must apply the whole queue before it acts on the balance (a frozen counter's refill,
+a close) takes exclusive before it locks the hold row (`_wait_for_folds`): rows a fold has
+claimed are its own until it commits, and a drain that passed over them would size a refill or
+return money against a balance they have yet to come out of. Such a drain then waits for queued
+rows rather than skipping them. What the calls set aside comes out of the allowance hold; their overruns, and what the hold
 cannot cover, come straight out of the balance, as an overrun does at `settle`. A charge names
 the hold its call set money aside from (`callcharge.hold_created_at`, revision 0111), and only
 that hold pays for it: a charge written late, after its hold was closed and another opened,
@@ -162,10 +189,11 @@ admitted. The balance gate of `reserve` and the daily figure count such a charge
 before it is applied (`_charge_parts`). A charge can also land after its team was deleted.
 It is then nobody's (`allowance.team_exists`): the charge writer neither queues it nor
 writes its paid-question mark, and a fold drops one already queued (`Folded.orphaned`, logged)
-instead of writing a ledger entry for a team that is not there. The fold's check holds the
-team's guard shared (`infra/team_guard.py`, after the blocks, the order a deletion takes them), so
-a deletion in progress either waits for the fold's rows and deletes them or makes the fold find no
-team: `ledgerentry` and `tagspend` have no foreign key to stop such rows
+instead of writing a ledger entry for a team that is not there. The fold's hold guard, taken
+first, already orders it before or after a deletion; its check also holds the team's guard shared
+(`infra/team_guard.py`, after the blocks, the order a deletion takes them), and a fold that finds
+no team there deletes the entries it wrote, so a deletion in progress either waits for the fold's
+rows and deletes them or makes the fold find no team: `ledgerentry` and `tagspend` have no foreign key to stop such rows
 ([data-model](data-model.md)). The guard is an advisory lock, not a lock on the team row, so it
 writes no MultiXact beside the team's balance writes. A team's deletion also
 retires its counter in the shared store, which admits calls by the team's number alone. If
@@ -645,8 +673,9 @@ past the bound do not make every new team scan them.
   ([data-model](data-model.md), "Call-path tables have no foreign key to `org`"). The row lock
   went in a release of its own, after every closer took the guard: a writer that reads plainly
   does not wait for a close that holds only the row lock. A fold and a refill only update the
-  row and take the lock an update takes (NO KEY UPDATE); they take no guard, so they neither
-  wait for charge writers nor are waited for. Under a steady stream of
+  row and take the lock an update takes (NO KEY UPDATE). A refill takes no guard; a fold holds
+  it shared, as a writer does, so neither waits for charge writers nor is waited for by them,
+  and only a deleter of the hold waits for a fold. Under a steady stream of
   charge writes a fold that had to wait for writers would wait for a gap between them, holding
   its connection. What the write reads is the hold's creation instant, which no update changes.
   On SQLite, which has no row or advisory locks and begins a transaction only at its first
@@ -729,8 +758,9 @@ past the bound do not make every new team scan them.
   transaction (`fold_queued_once`), on the background pool; a pass that folded something is followed by the next at once. An idle share pauses for
   every process (its holder keeps the lease through the pause), and the process goes on to the
   other shares; it pauses only once every share is taken or pausing. Request processes only queue charges: neither a refill nor the charge writer folds.
-  So the connections folding uses are two per process running a pass over a share (the pass
-  and its lane, below), at most two per share, one per process when the store cannot answer, whatever the traffic and however many teams are busy, and none
+  So the connections folding uses are, per process running a pass over a share, the pass's one
+  and its lane's `money_allowance_fold_lane_workers` (below), the same number per share, one per
+  process when the store cannot answer, whatever the traffic and however many teams are busy, and none
   of them comes from the pool requests use. A team
   another process is working on (its lease is taken) is skipped, not waited for; so is a team
   whose other money sessions hold the admission lease (the fold asks `admit` to refuse after a
@@ -779,17 +809,33 @@ past the bound do not make every new team scan them.
   single high-rate team, folded only during its visit, falls further behind every pass. So in a
   pass that holds its share's lease, the stalest team of the pass's first page, when it is
   starved, is not folded in its place: a lane
-  (`_fold_behind`) folds it visit after visit, as a plain try (no claim, a short admission wait,
-  skips not counted), for as long as the pass runs, pausing `_BEHIND_RETRY_S` after a visit
-  that committed nothing. Its first visit is the whole try the team had in its place, so a pass
-  over before the lane begins (the team alone in its share) still folds that much of it; later
-  visits stop between batches once the pass is over (or its lease is lost), and the lane is
-  over before the starved turns begin; a cancelled pass cancels it. A team whose
+  (`_fold_behind`) folds it for as long as the pass runs, with
+  `money_allowance_fold_lane_workers` folds at once (default 2; one where there are no row
+  locks), each a batch per transaction (`_lane`). A fold's time is the insert of its batch's
+  journal, which, with `money_allowance_fold_journal_first` on, locks nothing the team's other
+  money writers take (above, `CallCharge`), so the folds write theirs side by side, each on rows no other claimed, and wait for each other only
+  for the short apply under the hold's row lock: the team settles about that many times as fast
+  as one fold does. A fold that runs alone is bound by that insert on a ledger large enough that
+  its random-keyed indexes do not stay in memory, whatever the batch size, since the cost is per
+  row. The lane's folds take no lease, lock or admission of
+  the team, which the team's own requests hold most of the time (a lane that needed the lease
+  committed nothing for whole passes); the row locks, bounded by `LOCK_WAIT_MS`, are what they
+  wait for, and a batch whose rows stayed locked is tried again after `_BEHIND_RETRY_S` while
+  the pass runs (once it is over, that fold stops, so the other teams' turns do not wait on rows
+  someone else holds). The
+  first `_FOLD_BATCHES_PER_PASS` batches of each fold are the whole try the team had in its
+  place, so a pass over before the lane begins (the team alone in its share) still folds that
+  much of it; later batches stop once the pass is over (or its lease is lost), and the lane is
+  over before the starved turns begin; a cancelled pass cancels it. A batch of any fold that
+  comes back short ends the lane: the queue is down to what the folds in flight hold, and a lane
+  left to its fuller folds would go on as one. The lane counts the queue as emptied (lifting the
+  team's backpressure) only if it reads empty once every fold has ended: a sibling's batch may
+  have rolled back and put its rows back. A team whose
   queue the lane did not empty takes the first starved turn, as it would have without the lane.
-  It logs one `allowance_fold_behind` line per lane that made a visit (charges folded, visits,
-  whether the queue emptied). The lane is one team at a time, each batch under the team's lease
-  and lock like any other fold, so it adds one background connection to the pass's one and no
-  second writer of the team. A pass over every team, which every process runs when the store
+  It logs one `allowance_fold_behind` line per lane that tried a batch (charges folded,
+  batches, folds, seconds, whether the queue emptied). The lane is one team at a time, so it
+  adds its folds' connections to the pass's one. A pass over every team, which every process
+  runs when the store
   cannot answer, starts no lane: each would see the same stalest team first and hold a
   connection on its row locks, so the bound of one lane per share holds only with the lease.
   A pause of new allowance takes was not chosen: the
@@ -812,7 +858,9 @@ past the bound do not make every new team scan them.
   request slow; the order, fold then return, is what keeps the returned money from being spent
   twice. The first of them is optional, so it is bounded like the loop's: `_fold_backlog`
   folds a batch at a time and reads the call's entry after each, at most `_BACKLOG_BATCHES`
-  for the call in all (a call that comes back after another fold keeps what it has left), asks `admit` to refuse after a short wait, waits at most
+  for the call in all (a call that comes back after another fold keeps what it has left; a batch
+  that comes back short without the call's entry is followed by reads of it until the deadline,
+  folding no more, since a background fold may hold the call's row), asks `admit` to refuse after a short wait, waits at most
   `LOCK_WAIT_MS` for the team's row locks, and never starts while this process has a money
   session of the team open (the team's lock is looked up again after the lease wait, since an
   idle one can be pruned meanwhile). A call that finds one open waits for it holding no

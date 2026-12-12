@@ -152,7 +152,9 @@ async def test_a_charge_queued_after_the_deletion_read_the_queue_leaves_nothing_
     """A team with no allowance hold, so neither the charge writer nor the fold locks anything
     of the team's before the fold's own check. The charge is queued after the deletion's walk
     read `callcharge`, and the fold writes its settle entry and tag row while the deletion waits
-    to delete the team row."""
+    to delete the team row. The fold takes the team's hold guard shared before it claims a
+    charge, and the deletion takes it exclusive before it deletes one, so even a fold whose team
+    check is a plain read waits for the deletion and finds nothing to write."""
     from treg.config import get_settings
     from treg.domain.money import allowance
     from treg.models import LedgerEntry, TagSpend
@@ -225,7 +227,7 @@ async def test_a_charge_queued_after_the_deletion_read_the_queue_leaves_nothing_
         left = [(await db.execute(select(func.count()).select_from(model)
                                   .where(model.org_id == org_id))).scalar_one()
                 for model in (LedgerEntry, TagSpend)]
-    assert left == ([0, 0] if team_lock else [1, 1])
+    assert left == [0, 0]
 
 
 async def money_grant(db, org_id: int) -> None:

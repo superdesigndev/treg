@@ -1437,7 +1437,8 @@ async def _settled(org_id: int, call_id: str, amount: int) -> int:
     more read of the entry: a fold that runs out the time, or another process that settled the
     call meanwhile, still leaves the call that look. `amount`, the charge, when the entry is not
     there by then or cannot be read: the charge is written, and "nothing" would be the one
-    answer known to be wrong."""
+    answer known to be wrong. A batch that comes back short without the call's entry is followed
+    by reads until that deadline, folding no more: a background fold may hold the call's row."""
     budget, found, started = [_BACKLOG_BATCHES], [], []
     loop = asyncio.get_running_loop()
     end = loop.time() + _SETTLED_WAIT_S
@@ -1452,7 +1453,7 @@ async def _settled(org_id: int, call_id: str, amount: int) -> int:
                 if outcome is _Fold.MORE:
                     # The batch's own transaction has just looked for the entry: fold on.
                     continue
-                if outcome in (_Fold.GAVE_UP, _Fold.SHORT):
+                if outcome is _Fold.GAVE_UP:
                     break
                 if outcome is _Fold.HERE:
                     await _team_session_ended(org_id)
@@ -1465,6 +1466,17 @@ async def _settled(org_id: int, call_id: str, amount: int) -> int:
                     settled = await allowance.settled_micro(db, org_id, call_id)
                 if settled is not None:
                     return settled
+                if outcome is _Fold.SHORT:
+                    # The queue the batch saw was short, but a background fold may hold the
+                    # call's row (a fold passes over rows another has claimed) and commit it
+                    # before the deadline: read again, folding no more.
+                    while loop.time() < folding_until:
+                        await asyncio.sleep(0.05)
+                        async with session_maker() as db:
+                            settled = await allowance.settled_micro(db, org_id, call_id)
+                        if settled is not None:
+                            return settled
+                    break
                 if outcome is _Fold.ELSEWHERE:
                     await asyncio.sleep(0.05)
     except TimeoutError:
