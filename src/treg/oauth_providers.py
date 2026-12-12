@@ -4877,6 +4877,36 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+DRAGONSEYE = OAuthProvider(
+    service="dragonseye",
+    display_name="Dragons Eye",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Dragons Eye API key",
+    # The key rides in the X-API-Key header, never in the URL.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://api.ransomware-tracker.com/llms.txt",
+    setup_action_label="Get your Dragons Eye API key",
+    setup_steps=(
+        "Request a Dragons Eye API key from info@ransomware-tracker.com (keys are issued by the vendor for now).",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Priced per call. Lookups, batches and recent-claim lists are billed per successful call, "
+        "including a found:false answer; invalid input and upstream failures are not billed. "
+        "The key check on GET /v1/auth/check is free and answers 401 to an invalid key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Check companies and domains against ransomware leak-site claims and list the newest claims.",
+    base_url="https://api.ransomware-tracker.com",
+    docs_url="https://api.ransomware-tracker.com/llms.txt",
+    probe_path="/v1/auth/check",  # free; an invalid key gets a 401 here
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4907,6 +4937,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
+        DRAGONSEYE,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }

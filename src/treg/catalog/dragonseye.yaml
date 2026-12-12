@@ -1,0 +1,103 @@
+# Dragons Eye (ransomware-tracker.com): ransomware leak-site claims by company or domain.
+# Every claim is an unverified allegation copied from a criminal leak site. The API answers 200 with
+# found:false when no licensed source lists the target, and charges that call; 4xx and 5xx answers are
+# never charged. Prices below are the x402 list prices published in
+# https://api.ransomware-tracker.com/openapi.json (x-payment-info); the partner-key price is an open
+# question in the pull request.
+provider: dragonseye
+source:
+  docs: https://api.ransomware-tracker.com/llms.txt
+  openapi: https://api.ransomware-tracker.com/openapi.json
+  curated: 2026-12-12
+pricing_url: https://api.ransomware-tracker.com/llms.txt
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api.ransomware-tracker.com/openapi.json', checked: '2026-12-12', confidence: documented}
+  bill: {miss: charged}
+proposed_capabilities:
+  companies.ransomware.search: "Check whether a company or domain was named in ransomware leak-site claims"
+  companies.ransomware.list: "List the newest ransomware leak-site claims, optionally for one group"
+proposed_people_data:
+  companies.ransomware.search: false
+  companies.ransomware.list: false
+endpoints:
+  - id: dragonseye.companies.ransomware.search
+    added: '2026-12-12'
+    capability: companies.ransomware.search
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/lookup
+    name: "Check a company or domain for ransomware claims"
+    summary: "Look up one company name or domain in ransomware leak-site claims and return each claim's group, dates, sector, country and licensed sources"
+    note: "Every claim is an unverified allegation from a criminal leak site, not a confirmed breach. found false means no licensed source lists the target, not that it is safe."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 3, maxLength: 120, note: "a company name or a domain", example: "microsoft.com"}
+    test_request:
+      queryParams: {q: "microsoft.com"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    people_data: false
+    # A target no licensed source lists answers 200 with found false.
+    miss: {when: {path: response.found, op: equals, value: false}}
+    docs_url: https://api.ransomware-tracker.com/llms.txt
+
+  - id: dragonseye.companies.ransomware.search.bulk
+    added: '2026-12-12'
+    capability: companies.ransomware.search
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/batch
+    name: "Check up to 25 domains for ransomware claims"
+    summary: "Check up to 25 vendor domains in one call and return, per domain, any ransomware leak-site claims with group, dates and licensed sources"
+    note: "Domains only, no company names. A domain with status partial matched more records than one call reads; look it up alone for the full list."
+    input:
+      queryParams:
+        domains: {type: string, required: true, maxLength: 4000, note: "comma-separated domains, at most 25", example: "microsoft.com,example.org"}
+    test_request:
+      queryParams: {domains: "microsoft.com"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call, note: "one price for up to 25 domains"}
+    people_data: false
+    miss: {when: {path: response.domains_with_claims, op: equals, value: 0}}
+    docs_url: https://api.ransomware-tracker.com/llms.txt
+
+  - id: dragonseye.companies.ransomware.list
+    added: '2026-12-12'
+    capability: companies.ransomware.list
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/recent
+    name: "List the newest ransomware claims"
+    summary: "List up to 10 of the newest ransomware leak-site claims, optionally for one group, with group, dates and licensed sources"
+    note: "Country and sector are null when no licensed source reports them. Claims without a commercially reusable source are left out, so fewer than limit can come back."
+    input:
+      queryParams:
+        group: {type: string, required: false, minLength: 2, maxLength: 60, note: "ransomware group name, for example akira; all groups when omitted", example: "akira"}
+        limit: {type: integer, required: false, min: 1, max: 10, default: 10, note: "claims to return", example: 1}
+    test_request:
+      queryParams: {group: "akira", limit: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "one price for up to 10 claims"}
+    people_data: false
+    miss: {when: {path: response.claim_count, op: equals, value: 0}}
+    docs_url: https://api.ransomware-tracker.com/llms.txt
+
+  - id: dragonseye.account.identity
+    added: '2026-12-12'
+    kind: account
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/auth/check
+    name: "Check that an API key is valid"
+    summary: "Check that the API key is accepted and return the key's status (free)"
+    input:
+      note: "no parameters: the key rides in the X-API-Key header"
+    test_request: {queryParams: {}}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: free; this is the registry's key check and health probe
+    docs_url: https://api.ransomware-tracker.com/llms.txt
