@@ -112,7 +112,6 @@ from .settle import (
     _read_evidence,
 )
 from .types import (
-    CALL_OUTCOME_SINK,
     CONTROL_HEADER_PREFIX,
     FAILURE_KINDS,
     SUPPRESSION_REFUSALS,
@@ -207,13 +206,6 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
         with credential_cipher.call_scope():
             response = await _execute_call(request, upstream_client)
         suppression_rehearse.sample(request.answered, response)
-        if (sink := CALL_OUTCOME_SINK.get()) is not None and ":" not in context.call_ref:
-            sink.update(
-                resolved_endpoint_id=context.endpoint_id if context.target is None else None,
-                capability_pinned=bool(context.marketplace and context.marketplace.capability_pinned),
-                reached_provider=bool(context.reached_provider),
-                finalized=context.finalization is FinalizationState.FINALIZED,
-            )
         return response
     except CallFailure as exc:
         _log_unaudited_child(request, exc.status_code, failure=exc)
@@ -1292,6 +1284,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except CallFailure as exc:
             # Not a tool → maybe a marketplace endpoint id (`treg call tikhub.tiktok.video.comments`).
             # Only the 404 falls through, so an org tool with the same name always wins.
+            request.context.own_tool_names = getattr(exc, "own_tool_names", frozenset())
             ep = _catalog_endpoint_for(rest) if exc.status_code == 404 else None
             if ep is None and exc.status_code == 404 and (found := vendor_path_endpoint(
                     rest, request.method, request.query_params)) is not None:

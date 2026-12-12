@@ -4,6 +4,7 @@ status: shipped
 sources:
   - src/treg/application/auth.py
   - src/treg/mcp.py
+  - src/treg/mcp_calls.py
   - src/treg/jsonshape.py
   - src/treg/domain/identity/health.py
   - src/treg/domain/identity/mcp_oauth.py
@@ -16,6 +17,7 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_mcp_call_origin.py
   - tests/test_jsonshape.py
   - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
@@ -299,22 +301,26 @@ private handler registry. This keeps clients from opening idle SSE streams.
 
 ## In-process, not over the network
 
-Tools reach the rest of treg through `httpx.ASGITransport` against treg's own app: a real request
-through the real routes without a socket. The enforcement rules (deny rules, pins, per-member tool
-access, the credential ladder, metering) live in those routes; a path that read the database
-directly would be a second implementation of each, drifting quietly. Those requests carry the
-caller's credential (for an OAuth bearer, the identity it is exchanged for), so the call tools
-refuse an `endpoint_id` with a `.` or `..` segment at any depth of percent-encoding (a trailing
+Tools reach the rest of treg without a socket and without a second implementation of its rules (deny
+rules, pins, per-member tool access, the credential ladder, metering): a path that read the database
+directly would drift quietly. The call tools build the request `/call/` would receive
+(`mcp_calls.REQUESTS`) and run it on the call road itself (`mcp_calls.call`), as the member the MCP
+credential proves (for an OAuth bearer, the identity it is exchanged for) and from the MCP request's
+own address and ASN. Only the request's method, path, query, body and non-`x-treg-*` headers reach
+the call, so a tool's `headers` argument can ask for routing (`X-Treg-Route-*`) and reach the
+provider, never set the caller, its address or its attribution. A call variant goes to the
+sponsored service through the same forward `/call/` uses. The other tools reach treg's own app
+through `httpx.ASGITransport`: a real request through the real routes. The call tools refuse an
+`endpoint_id` with a `.` or `..` segment at any depth of percent-encoding (a trailing
 slash and a mid-path empty segment excepted — percent-encoded URLs inside one segment must still
-reach the upstream encoded): httpx collapses dot segments, so `../orgs/...` would otherwise reach a
-management route. `_call_url` also checks the final path stays under the call route. The catalog is the one
+reach the upstream encoded): httpx collapses dot segments, so `../orgs/...` would otherwise leave
+the call route. `_call_url` also checks the final path stays under the call route. The catalog is the one
 exception, read straight from `catalog_store` for speed, not permission.
 
 The in-process client stamps `X-Treg-Client: mcp` or `claude-connector` (attribution, never a gate)
-and forwards `X-Treg-Mcp-Client` (`clientInfo.name`), `X-Treg-Mcp-User-Agent` and the bearer-derived
-`X-Treg-Mcp-Caller`. `tool_called`, `call_intake_failed` and `hint_attached` record those when
-`X-Treg-Client` names an MCP surface. The call tools filter these three headers from their arguments.
-The stateless transport reads the name from `initialize` for that reply. For later requests it uses
+and carries `X-Treg-Mcp-Client` (`clientInfo.name`), `X-Treg-Mcp-User-Agent` and the bearer-derived
+`X-Treg-Mcp-Caller`, which the call tools read as the call's `ClientInfo`. `tool_called`, `call_intake_failed` and `hint_attached` record those when
+`X-Treg-Client` names an MCP surface. The stateless transport reads the name from `initialize` for that reply. For later requests it uses
 the `clientInfo` supplied on that request or the User-Agent. The internal request keeps httpx's
 own User-Agent (what an own-key upstream sees), and relay drops every `x-treg-*` header.
 

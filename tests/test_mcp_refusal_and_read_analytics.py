@@ -11,6 +11,7 @@ import httpx
 import pytest
 from sqlalchemy import event
 
+from conftest import stub_mcp_calls
 from test_archive import _large_call, platform_on as platform_on, shadow as shadow
 from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
@@ -357,12 +358,11 @@ async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, 
     if drop != "missing_call_id":
         headers["X-Treg-Call-Id"] = CALL_ID
 
-    async def respond(request):
-        if request.url.path in (f"/call/{READ_ID}", f"/catalog/call/{READ_ID}"):
-            return httpx.Response(status, json={"upstream": "caller-value"}, headers=headers)
-        return None
+    def respond(request):
+        assert request.url.path in (f"/call/{READ_ID}", f"/catalog/call/{READ_ID}")
+        return httpx.Response(status, json={"upstream": "caller-value"}, headers=headers)
 
-    _intercept_internal(monkeypatch, respond)
+    stub_mcp_calls(monkeypatch, respond)
     async with paired_mcp_session() as client:
         result = await _call_tool(client, "catalog_call_read" if directory else "call",
                                   {"endpoint_id": READ_ID}, token, {"User-Agent": ua},

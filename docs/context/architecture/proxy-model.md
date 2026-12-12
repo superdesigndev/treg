@@ -125,9 +125,8 @@ Inside `relay()`:
    control header is covered without being listed), `_CONTROL` (ngrok, `x-forwarded-*`,
    `x-real-ip`, `forwarded`, `via`, Cloudflare's `cf-*` family, `true-client-ip`, `cdn-loop`) and
    whatever `TREG_CLIENT_IP_HEADER` and `TREG_CLIENT_ASN_HEADER` name, in any casing
-   (`client_ip.edge_headers`). The MCP layer re-sends the caller's address in that header on
-   in-process calls; a Cloudflare-fronted provider answers any request still carrying it
-   with 403 error 1000. `_drop_browser_cookies` drops `Cookie` whole when the request came from a
+   (`client_ip.edge_headers`). An MCP call tool's `headers` argument may carry them too; a
+   Cloudflare-fronted provider answers any request still carrying them with 403 error 1000. `_drop_browser_cookies` drops `Cookie` whole when the request came from a
    browser (a `Sec-Fetch-Site`/`Sec-Fetch-Mode` header, or a `treg_` cookie in it): that jar is
    treg's own site's (the session, analytics and support-chat ids, which carry the user's email),
    never the upstream's. A Cookie an agent writes itself is relayed as sent.
