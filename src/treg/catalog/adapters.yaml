@@ -1929,9 +1929,17 @@ adapters:
     paging: {cursor: body.cursor}
     miss: "companies == []"
   leadmagic.x.companies-search-v3:
-    accepts: [[domain]]
+    accepts: [[domain], [industry], [keywords], [country]]
     in:  {domain: body.company_domain}
-    in_expr: {body.limit: limit}
+    in_expr:
+      body.industries: "list(industry)"
+      body.company_headlines: "list(keywords)"
+      body.country_codes: "upper(country_code(list(country)))"
+      body.hq_states: "list(state)"
+      body.hq_cities: "list(city)"
+      body.min_employees: employees_min
+      body.max_employees: employees_max
+      body.limit: limit
     out: {companies: companies, count: count}
     miss: "companies == []"
   lusha.companies.search:
