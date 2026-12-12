@@ -540,6 +540,21 @@ async def test_strict_filters_skip_a_stand_in_provider_that_takes_the_place_only
         assert why.startswith("applies ") and "location only as a hint" in why
 
 
+@pytest.mark.parametrize("titles, kept", [(10, True), (11, False)])
+async def test_a_provider_that_caps_a_list_is_skipped_for_more_values(clients, all_people_search_on, titles, kept):
+    """`max: {title: 10}`: Findymail refuses more than ten job titles, so a search naming more skips
+    it with a named drop instead of sending a request it refuses; ten or fewer keep it."""
+    cat = catalog_store.load()
+    assert cat.adapters["findymail.search.employees"].filter_max == {"title": 10}
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    identity = {"company_domain": "stripe.com", "title": [f"Title {i}" for i in range(titles)]}
+    plan = await call_route.build_plan(cat.by_id["treg.people.search"], identity, caller,
+                                       call_route.RouteOptions.from_headers(lambda key: None))
+    assert ("findymail.search.employees" in [c.endpoint["id"] for c in plan.candidates]) is kept
+    if not kept:
+        assert {"endpoint_id": "findymail.search.employees", "why": "needs at most 10 title"} in plan.dropped
+
+
 def test_a_domain_is_said_only_as_the_whole_host():
     """A caller's `q` naming another host keeps the asked domain in the text, so the company scope
     is not silently lost."""

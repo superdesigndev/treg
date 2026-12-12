@@ -3364,6 +3364,8 @@ adapters:
     row: {name: "join(firstName, lastName)", title: jobTitle, company_domain: company.domain, location: "place(location.city, location.state, location.country)"}
   findymail.search.employees:
     accepts: [[company_domain, title]]
+    # Findymail refuses more than ten job titles with a 422.
+    max: {title: 10}
     in:  {company_domain: body.website, title: body.job_titles}
     in_expr: {body.job_titles: "list(title)", body.count: "at_most(limit, 3)"}
     cost_units: "at_most(limit, 3)"
