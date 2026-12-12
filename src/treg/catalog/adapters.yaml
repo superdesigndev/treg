@@ -1956,9 +1956,16 @@ adapters:
     out: {companies: companies, count: count}
     miss: "companies == []"
   lusha.companies.search:
-    accepts: [[domain]]
+    # Industries are Lusha's own ids, so an industry is not sent; keywords go to its text search.
+    accepts: [[domain], [keywords], [country]]
     in:  {domain: body.filters.companies.include.domains}
-    in_expr: {body.filters.companies.include.domains: "list(domain)", body.pagination.size: "at_least(limit, 10)", body.pagination.page: "0"}
+    in_expr:
+      body.filters.companies.include.domains: "list(domain)"
+      body.filters.companies.include.locations: "choose(state, list(obj('country', country_name(country_code(first(country))), 'state', state)), objs('country', country_name(country_code(list(country)))))"
+      body.filters.companies.include.sizes: "size_bands(employees_min, employees_max, 'lusha')"
+      body.filters.companies.include.searchText: "csv(keywords)"
+      body.pagination.size: "at_least(limit, 10)"
+      body.pagination.page: "0"
     out: {companies: results, count: pagination.total}
     position: {page0: body.pagination.page}
     max: {limit: 100}
