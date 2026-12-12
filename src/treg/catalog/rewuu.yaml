@@ -1,0 +1,208 @@
+provider: rewuu
+source:
+  docs: https://rewuu.com/docs/api
+  openapi: null
+  curated: '2026-12-12'
+# The business's own Rewuu plan pays for every call: treg holds no Rewuu account and
+# bills nothing for these rows. A read-only key covers the reads; making a form or
+# sending an event needs a full-access key.
+limits: "Each API key: 120 calls a minute and 30 tries at making a form an hour. A 429 carries Retry-After."
+pricing_url: https://rewuu.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://rewuu.com/pricing', checked: '2026-12-12', confidence: documented}
+proposed_capabilities:
+  web.feedback.form.create: "Make and publish a customer feedback form and return its link"
+  web.feedback.form.list: "List a business's customer feedback forms, newest first"
+  web.feedback.form.detail: "Get one customer feedback form with its link, status and settings"
+  web.feedback.form.options: "List the choices for a feedback form: languages, tones, name formats and rule sets"
+  web.feedback.event.send: "Send an event that can start a feedback conversation and return its link"
+  web.feedback.link.list: "List current feedback links for testing a subscription"
+  web.feedback.conversation.list: "List a business's original customer conversations"
+  web.feedback.conversation.detail: "Get one original customer conversation with every question and answer"
+  web.feedback.withdrawal.list: "List conversations customers withdrew"
+endpoints:
+  - id: rewuu.account.identity
+    added: '2026-12-12'
+    capability: account.identity
+    platform: account
+    scope: own_account
+    kind: account
+    method: GET
+    path: /me
+    name: "Get the business an API key acts for"
+    summary: "Show the business the key acts for and the scopes it holds."
+    input:
+      note: "No parameters."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "Free to call; the business's own Rewuu plan pays for every other call."}
+    docs_url: https://rewuu.com/docs/api#getting-started
+
+  - id: rewuu.web.feedback.form.list
+    added: '2026-12-12'
+    capability: web.feedback.form.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /forms
+    name: "List feedback forms"
+    summary: "List a business's feedback forms, newest first, with links, status and settings."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, note: "forms per page, 1 to 100; default 25", example: 25}
+        cursor: {type: string, required: false, note: "the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '0', currency: USD, unit: call, note: "No per-call charge through treg: the call draws on the business's own Rewuu plan."}
+    docs_url: https://rewuu.com/docs/api#forms
+
+  - id: rewuu.web.feedback.form.detail
+    added: '2026-12-12'
+    capability: web.feedback.form.detail
+    platform: web
+    scope: own_account
+    method: GET
+    path: /forms/{form_id}
+    name: "Get a feedback form"
+    summary: "Get one feedback form with its link, status and settings."
+    input:
+      pathParams:
+        form_id: {type: string, required: true, note: "the form's UUID", example: "2b9e7c1f-4d5a-4e8b-a3c6-7f0d1e2b9a58"}
+    price: {value: '0', currency: USD, unit: call, note: "No per-call charge through treg: the call draws on the business's own Rewuu plan."}
+    miss: {status: [404], means: "No such form for this business."}
+    docs_url: https://rewuu.com/docs/api#forms
+
+  - id: rewuu.web.feedback.form.options
+    added: '2026-12-12'
+    capability: web.feedback.form.options
+    platform: web
+    scope: own_account
+    method: GET
+    path: /forms/options
+    name: "List feedback form choices"
+    summary: "List the choices a new form takes: languages, tones, name formats and rule sets."
+    input:
+      note: "No parameters."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "No per-call charge through treg: the call draws on the business's own Rewuu plan."}
+    docs_url: https://rewuu.com/docs/api#forms
+
+  - id: rewuu.web.feedback.form.create
+    added: '2026-12-12'
+    capability: web.feedback.form.create
+    platform: web
+    scope: own_account
+    method: POST
+    path: /forms
+    kind: action
+    name: "Create a feedback form"
+    summary: "Make and publish a feedback form and return its link."
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, minLength: 1, maxLength: 60, note: "the form's name, 1 to 60 characters", example: "Visit feedback"}
+        purpose: {type: string, required: true, minLength: 1, maxLength: 200, note: "what you want to learn from customers, 1 to 200 characters", example: "How customers found their visit"}
+        opening_question_language: {type: string, required: false, enum: [en, es, fr, de, it, pt, ko, tr, ja, zh, ar, nl, pl, ru, sv, hi], note: "the first question's language, from GET /forms/options"}
+        tone: {type: string, required: false, enum: [warm, neutral, professional], note: "the tone of the questions"}
+        customer_disclosure: {type: object, required: false, note: "optional details offered at the end: offer_name, name_format (full_name | first_last), offer_email, offer_phone, phone_country_code_required and up to 3 custom_fields, each {label} of up to 30 characters"}
+        validity: {type: object, required: false, note: "omit for always available; scheduled takes mode, valid_from and valid_until as ISO 8601 dates and times"}
+        response_limit: {type: integer, required: false, min: 1, note: "responses the form takes; omit for no form limit, the plan allowance still applies"}
+        rules: {type: object, required: false, note: "set_ids and excluded_set_ids, each an array of rule-set UUIDs from GET /forms/options"}
+      note: "The answer is the saved form with its link; it asks follow-up questions based on what each customer writes."
+    test_request:
+      body: {name: "Visit feedback", purpose: "How customers found their visit"}
+    price: {value: '0', currency: USD, unit: call, note: "No per-call charge through treg: the call draws on the business's own Rewuu plan."}
+    docs_url: https://rewuu.com/docs/api#forms
+
+  - id: rewuu.web.feedback.event.send
+    added: '2026-12-12'
+    capability: web.feedback.event.send
+    platform: web
+    scope: own_account
+    method: POST
+    path: /events
+    kind: action
+    name: "Send a feedback event"
+    summary: "Tell Rewuu something happened; the form's rules decide whether a conversation starts."
+    input:
+      bodyType: json
+      body:
+        form_id: {type: string, required: true, note: "the UUID of one of the business's published forms"}
+        type: {type: string, required: true, note: "your event type, e.g. order.delivered: letters, digits and . _ : / -, starting with a letter or digit, up to 200 characters"}
+        occurred_at: {type: string, required: false, note: "when it happened, ISO 8601 with a time zone"}
+        details: {type: [string, object], required: true, note: "what the conversation is about: text up to 4,000 characters, or one JSON object up to 8 KB. Never names, contact details, health data or payment data"}
+        customer: {type: object, required: false, note: "reference, email or phone, each up to 320 characters; contact details belong here only"}
+        references: {type: object, required: false, note: "up to 20 of your own ids, keys up to 40 characters and text values up to 200, returned with the conversation"}
+      note: "A 200 with started: true carries the conversation link and its expiry; started: false means none started, with repeat: true when repeat protection held it."
+    price: {value: '0', currency: USD, unit: call, note: "No per-call charge through treg: the call draws on the business's own Rewuu plan."}
+    docs_url: https://rewuu.com/docs/api#events
+    people_data: true
+
+  - id: rewuu.web.feedback.link.list
+    added: '2026-12-12'
+    capability: web.feedback.link.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /individual-links
+    name: "List current feedback links"
+    summary: "List up to three current links for testing a webhook or request subscription."
+    input:
+      queryParams:
+        form_id: {type: string, required: false, note: "only this form's links; omit for every form", example: "2b9e7c1f-4d5a-4e8b-a3c6-7f0d1e2b9a58"}
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "No per-call charge through treg: the call draws on the business's own Rewuu plan."}
+    docs_url: https://rewuu.com/docs/api#webhooks
+
+  - id: rewuu.web.feedback.conversation.list
+    added: '2026-12-12'
+    capability: web.feedback.conversation.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /conversations
+    name: "List customer conversations"
+    summary: "List the original conversations customers had, newest first."
+    input:
+      queryParams:
+        form_id: {type: string, required: false, note: "only this form's conversations; omit for every form", example: "2b9e7c1f-4d5a-4e8b-a3c6-7f0d1e2b9a58"}
+        since: {type: string, required: false, note: "only conversations that reached the business at or after this ISO 8601 date and time", example: "2026-12-01T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, max: 50, note: "conversations per page, 1 to 50; default 20", example: 20}
+        cursor: {type: string, required: false, note: "the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '0', currency: USD, unit: call, note: "No per-call charge through treg: the call draws on the business's own Rewuu plan."}
+    docs_url: https://rewuu.com/docs/api#conversations
+    people_data: true
+
+  - id: rewuu.web.feedback.conversation.detail
+    added: '2026-12-12'
+    capability: web.feedback.conversation.detail
+    platform: web
+    scope: own_account
+    method: GET
+    path: /conversations/{conversation_id}
+    name: "Get a customer conversation"
+    summary: "Get one conversation with every question and the customer's answers."
+    input:
+      pathParams:
+        conversation_id: {type: string, required: true, note: "the conversation's UUID", example: "6f1d2c4a-8b3e-4f7a-9c21-5d0e8a7b3f14"}
+    price: {value: '0', currency: USD, unit: call, note: "No per-call charge through treg: the call draws on the business's own Rewuu plan."}
+    miss: {status: [404], means: "No such conversation for this business."}
+    docs_url: https://rewuu.com/docs/api#conversations
+    people_data: true
+
+  - id: rewuu.web.feedback.withdrawal.list
+    added: '2026-12-12'
+    capability: web.feedback.withdrawal.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /withdrawals
+    name: "List withdrawn conversations"
+    summary: "List the conversations customers withdrew in the last 90 days."
+    input:
+      queryParams:
+        form_id: {type: string, required: false, note: "only this form's withdrawals; omit for every form", example: "2b9e7c1f-4d5a-4e8b-a3c6-7f0d1e2b9a58"}
+        limit: {type: integer, required: false, min: 1, max: 50, note: "rows per page, 1 to 50; default 20", example: 20}
+        cursor: {type: string, required: false, note: "the previous answer's next_cursor; omit for the first page"}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '0', currency: USD, unit: call, note: "No per-call charge through treg: the call draws on the business's own Rewuu plan."}
+    docs_url: https://rewuu.com/docs/api#conversations
