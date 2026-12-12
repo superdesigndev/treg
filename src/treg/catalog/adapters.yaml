@@ -1933,14 +1933,15 @@ adapters:
     out: {companies: items, next_cursor: nextCursor}
     paging: {cursor: body.cursor}
   icypeas.companies.search:
-    # A place is "City, CC" or a country code.
+    # A place is "City, State, CC"; a country alone goes by its name, since a bare code can read as
+    # a state ("DE" returned companies outside Germany).
     accepts: [[domain], [industry], [keywords], [country]]
     in:  {domain: body.query.companyId.include}
     in_expr:
       body.query.companyId.include: "list(domain)"
       body.query.industry: "obj('include', list(industry), 'exclude', list(exclude_industry))"
       body.query.keyword: "obj('include', list(keywords), 'exclude', list(exclude_keywords))"
-      body.query.location.include: "choose(coalesce(city, state), list(place(city, state, upper(country_code(first(country))))), upper(country_code(list(country))))"
+      body.query.location.include: "choose(coalesce(city, state), list(place(city, state, upper(country_code(first(country))))), country_name(country_code(list(country))))"
       body.query.headcount: "obj('>=', employees_min, '<=', employees_max)"
       body.pagination.size: limit
     out: {companies: leads, count: total, next_cursor: pagination.token}
