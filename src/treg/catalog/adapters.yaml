@@ -1867,9 +1867,15 @@ adapters:
     out: {companies: companies, count: total, next_cursor: searchAfter}
     paging: {cursor: body.searchAfter}
   hunter.x.discover-companies:
-    accepts: [[q]]
+    # A sentence (`query`) or filters; headcount takes LinkedIn's size bands.
+    accepts: [[q], [industry], [keywords], [country]]
     in:  {q: body.query}
-    in_expr: {body.limit: "at_most(limit, 100)"}
+    in_expr:
+      body.industry: "obj('include', list(industry), 'exclude', list(exclude_industry))"
+      body.keywords: "choose(keywords, obj('include', list(keywords), 'exclude', list(exclude_keywords), 'match', 'any'), null)"
+      body.headquarters_location: "obj('include', objs('country', upper(country_code(list(country)))))"
+      body.headcount: "size_bands(employees_min, employees_max, 'linkedin')"
+      body.limit: "at_most(limit, 100)"
     out: {companies: data, count: meta.results}
   aviato.companies.search:
     accepts: [[name]]
