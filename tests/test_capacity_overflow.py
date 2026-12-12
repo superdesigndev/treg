@@ -493,6 +493,24 @@ async def test_a_correction_that_cannot_be_written_waits_for_the_next(clients: A
     assert (spend.calls, spend.cost_micro) == (1, 1_000)
 
 
+async def test_a_correction_lost_at_the_ceiling_is_written_by_the_next_claim(
+    clients: AsyncClient, monkeypatch,
+):
+    """No claim fits until the give-back lands, so a claim must write it: otherwise overflow stays
+    off for the rest of the day after the database has recovered."""
+    claim = await overflow_budget.take("orthogonal", 3_000, 0, 3_000)
+
+    def no_connection():
+        raise PoolTimeoutError("pool exhausted")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget, "session_maker", no_connection)
+        await overflow_budget.close(claim)
+    assert await overflow_budget.take("orthogonal", 3_000, 0, 3_000) is not None
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (0, 3_000)
+
+
 async def test_concurrent_claims_stay_within_the_budget(clients: AsyncClient, monkeypatch):
     monkeypatch.setattr(overflow_budget, "TAKE_WAIT_S", 5)
     claims = await asyncio.gather(*(overflow_budget.take("orthogonal", 3_000, 0, 10_000)

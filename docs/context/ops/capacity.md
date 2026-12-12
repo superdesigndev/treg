@@ -426,7 +426,8 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   turn and `TAKE_LOCK_WAIT_MS` for the row, then gives up: the caller gets the provider's own answer
   (or, on a skip-direct call, the capacity 503). A spent budget is refused by a plain read, with no
   lock. Corrections that end together share one write, held back from the answer for at most
-  `CORRECTION_WAIT_S`; one that fails waits in memory for the next, and a process that exits first
+  `CORRECTION_WAIT_S`; one that fails waits in memory and is written by the next claim or correction
+  in that process (a claim writes it before reading the day's total), and a process that exits first
   leaves the estimate in place. Nothing carries over between calls, so claims succeed again as soon
   as the row is free.
 - **Caller ceiling.** `MarketplaceCall.max_cost_micro` (a direct caller's ceiling or a routed

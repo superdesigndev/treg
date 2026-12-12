@@ -64,7 +64,8 @@ async def take(aggregator: str, estimate_micro: int, direct_micro: int,
                cap_micro: int) -> BudgetClaim | None:
     """Claim the estimate, or None: no room left today, or the budget row is too busy."""
     claim = BudgetClaim(aggregator, estimate_micro, direct_micro)
-    turn = _writer().turn
+    writer = _writer()
+    turn = writer.turn
     try:
         async with asyncio.timeout(TAKE_WAIT_S):
             await turn.acquire()
@@ -72,6 +73,9 @@ async def take(aggregator: str, estimate_micro: int, direct_micro: int,
         log.warning("overflow budget busy for %s (this process's turn)", aggregator)
         return None
     try:
+        # A correction still waiting may be what makes the day look spent: the claim, not only
+        # the next correction, writes it first.
+        await _write_waiting(writer, TAKE_LOCK_WAIT_MS)
         async with session_maker() as db:
             # A conflicting upsert locks the row even when its WHERE refuses, so a spent budget
             # is read first; a plain read waits for no lock.
@@ -126,24 +130,32 @@ async def close(claim: BudgetClaim) -> None:
 
 
 async def _write_corrections(writer: _Writer) -> None:
-    """Write every correction waiting in this process. One that could not be written waits for the
-    next attempt's; until then the day's row only reads as more spent than it is."""
     async with writer.turn:
-        while writer.corrections:
-            key, correction = writer.corrections.popitem()
-            committing = False
-            try:
-                async with session_maker() as db:
+        await _write_waiting(writer)
+
+
+async def _write_waiting(writer: _Writer, lock_wait_ms: int | None = None) -> None:
+    """Write every correction waiting in this process; the caller holds the turn. One that could
+    not be written waits for the next claim or correction; until then the day's row only reads as
+    more spent than it is."""
+    while writer.corrections:
+        key, correction = writer.corrections.popitem()
+        committing = False
+        try:
+            async with session_maker() as db:
+                if lock_wait_ms is None:
                     await bound_lock_wait(db)
-                    calls, cost, delta = correction
-                    await overflow_spend_ledger.add_in_transaction(
-                        db, key[0], cost, delta, calls=calls, day=key[1])
-                    committing = True
-                    await db.commit()
-            except Exception:
-                # A failed commit may still have landed: writing it twice could free budget
-                # that was spent.
-                if not committing:
-                    _queue(writer, key, correction)
-                log.warning("overflow budget correction failed for %s", key[0], exc_info=True)
-                return
+                else:
+                    await bound_lock_wait(db, lock_wait_ms)
+                calls, cost, delta = correction
+                await overflow_spend_ledger.add_in_transaction(
+                    db, key[0], cost, delta, calls=calls, day=key[1])
+                committing = True
+                await db.commit()
+        except Exception:
+            # A failed commit may still have landed: writing it twice could free budget
+            # that was spent.
+            if not committing:
+                _queue(writer, key, correction)
+            log.warning("overflow budget correction failed for %s", key[0], exc_info=True)
+            return
