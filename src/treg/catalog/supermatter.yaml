@@ -1,0 +1,81 @@
+# Supermatter trains prediction models on a business's own tables (which customers will cancel,
+# which leads will buy, what a store will sell next week) and serves them over a REST API. Every
+# endpoint works on the caller's own workspace, so every row is own_account. Plans have flat
+# monthly prices; these endpoints have no per-call charge, so the rows below carry a price of 0.
+provider: supermatter
+source:
+  docs: https://supermatter.co/docs/api/
+  openapi: null
+  curated: '2026-12-11'
+limits: "120 calls a minute per key, in bursts of up to a minute's worth; past that 429 with Retry-After"
+pricing_url: https://supermatter.co/pricing/
+proposed_capabilities:
+  ai-judge.model.list: List the prediction models you trained and have in use
+  ai-judge.model.predict: Score rows with a prediction model you trained on your own data
+  ai-judge.model.scores: Read the latest scores of a model you trained, for every row or chosen ones
+defaults:
+  provenance: {source: docs, source_url: 'https://supermatter.co/pricing/', checked: '2026-12-11', confidence: documented}
+  error: {when: {path: response.error, op: present}}
+endpoints:
+  - id: supermatter.ai-judge.model.list
+    added: '2026-12-11'
+    capability: ai-judge.model.list
+    platform: ai-judge
+    scope: own_account
+    kind: account
+    method: GET
+    path: /models
+    name: "List models in use"
+    summary: "List the workspace's models in use: what each predicts, its key column, when it last scored, and its versions"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://supermatter.co/docs/api/
+
+  - id: supermatter.ai-judge.model.predict
+    added: '2026-12-11'
+    capability: ai-judge.model.predict
+    platform: ai-judge
+    scope: own_account
+    method: POST
+    path: /models/{model_id}/predict
+    name: "Score rows with a model"
+    summary: "Score 1 to 500 rows against a trained model in memory: a score, a flag at the model's cut-off or a label, and the top three reasons for each row. Nothing is stored"
+    note: "Send the columns of the table the model reads; the model id comes from List models in use."
+    input:
+      pathParams:
+        model_id: {type: string, required: true, note: "a model id from List models in use", example: "a5f70152-5e38-4fd2-8d48-90f5ca2a165e"}
+      body:
+        rows: {type: array, items: {type: object}, required: true, note: "1 to 500 rows, each an object of column name to value", example: [{id: "C0084", signed_up: "2024-06-19", plan: "team", seats: 28, country: "FR"}]}
+        reasons: {type: boolean, required: false, default: true, note: "false leaves out the per-row reasons and answers faster", example: true}
+        version: {type: integer, required: false, min: 1, note: "a version number of the model; default the version in use", example: 1}
+    test_request:
+      pathParams: {model_id: "a5f70152-5e38-4fd2-8d48-90f5ca2a165e"}
+      body: {rows: [{id: "C0084", signed_up: "2024-06-19", plan: "team", seats: 28, country: "FR"}]}
+    price: {value: '0', currency: USD, unit: call, note: "Stateless predictions leave the plan's monthly inference count unchanged"}
+    docs_url: https://supermatter.co/docs/api/
+
+  - id: supermatter.ai-judge.model.scores
+    added: '2026-12-11'
+    capability: ai-judge.model.scores
+    platform: ai-judge
+    scope: own_account
+    method: GET
+    path: /models/{model_id}/scores
+    name: "Read a model's latest scores"
+    summary: "Read the scores from a model's newest scoring: each row's key, date, score, flag or label, likeliest first with min_score, paged by next"
+    input:
+      pathParams:
+        model_id: {type: string, required: true, note: "a model id from List models in use", example: "a5f70152-5e38-4fd2-8d48-90f5ca2a165e"}
+      queryParams:
+        rows: {type: string, required: false, enum: [new, known, all], default: new, note: "new: rows whose answer is not known yet", example: "new"}
+        key: {type: string, required: false, note: "one row's key; repeat the parameter for up to 200 rows", example: "C0084"}
+        min_score: {type: number, required: false, note: "keep rows scoring at least this", example: 0.5}
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 100, example: 10}
+        after: {type: string, required: false, note: "the `next` value of the previous page"}
+        version: {type: integer, required: false, min: 1, note: "default the version in use", example: 1}
+    test_request:
+      pathParams: {model_id: "a5f70152-5e38-4fd2-8d48-90f5ca2a165e"}
+      queryParams: {limit: 1}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.scores, op: empty}}
+    docs_url: https://supermatter.co/docs/api/

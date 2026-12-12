@@ -2124,6 +2124,37 @@ TYPESAFE = OAuthProvider(
     probe_path="/v1/models",
 )
 
+SUPERMATTER = OAuthProvider(
+    service="supermatter",
+    display_name="Supermatter",
+    auth_kind="key",
+    token_label="Workspace API key",
+    token_placeholder="sm_key_…",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://app.supermatter.co/",
+    setup_action_label="Get your Supermatter API key",
+    setup_steps=(
+        "Sign in to Supermatter and open the workspace whose models you want to use.",
+        "Open the API page in the top bar, make a key and copy it (it is shown once).",
+    ),
+    setup_note=(
+        "A key reaches one workspace and needs a paid plan or a trial. Scored rows count toward "
+        "the plan's monthly inferences; nothing is charged per call."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary=(
+        "Score rows with prediction models trained on your own business data: churn, lead "
+        "quality, demand. Each score comes with a flag and the reasons behind it."
+    ),
+    base_url="https://svc.supermatter.co/api/v1",
+    docs_url="https://supermatter.co/docs/api/",
+    # Free: 200 with the workspace's models in use for a good key; 401 {"error": ...} for a bad one.
+    probe_path="/models",
+)
+
 REPLICATE = OAuthProvider(
     service="replicate",
     display_name="Replicate",
@@ -4889,6 +4920,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
         TYPESAFE,
+        SUPERMATTER,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
