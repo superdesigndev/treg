@@ -1676,7 +1676,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
-          emails: "list(brand.email)",
+          emails: "strings(brand.email)",
           address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
@@ -1690,7 +1690,7 @@ adapters:
     accepts: [[name]]
     in:  {name: queryParams.name}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
-          emails: "list(brand.email)",
+          emails: "strings(brand.email)",
           address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
@@ -1704,7 +1704,7 @@ adapters:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
-          emails: "list(brand.email)",
+          emails: "strings(brand.email)",
           address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
