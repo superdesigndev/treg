@@ -1,0 +1,448 @@
+provider: mentionsapi
+source:
+  docs: https://mentionsapi.com/docs
+  openapi: https://api.mentionsapi.com/openapi.json
+  curated: '2026-12-09'
+limits: "10 requests a minute on the free plan, 60 on Monthly, 120 on Annual, per account. Every data call answers with the credits it charged (cost_cents) and the balance left (balance_after_cents)."
+pricing_url: https://mentionsapi.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://mentionsapi.com/pricing', checked: '2026-12-09', confidence: documented}
+  # Every data answer carries the credits it actually charged, after cache-hit pricing and refunds.
+  settle: {reported: {path: response.cost_cents, unit: credit}}
+
+proposed_capabilities:
+  # The ai-search answer capabilities each read one engine; nothing checks one brand across several
+  # engines in one call and returns a per-engine mentioned / rank verdict.
+  ai-search.brand.check: "Check whether a brand is mentioned in ChatGPT, Claude, Gemini and Perplexity answers to a prompt"
+  # Same job as google.serp.ai_overview against Bing: the Copilot answer block on a Bing results page.
+  bing.serp.ai_overview: "Get the Copilot AI answer Bing shows above search results"
+  # Keyword-idea capabilities exist per search engine; none suggests prompts for AI assistants.
+  ai-search.prompts.ideas: "Suggest AI-assistant prompts worth tracking for a brand, with AI search volume"
+endpoints:
+  - id: mentionsapi.ai-search.brand.check
+    added: '2026-12-09'
+    capability: ai-search.brand.check
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/check
+    name: "Brand check across ChatGPT, Claude, Gemini and Perplexity"
+    summary: "Ask ChatGPT, Claude, Gemini and Perplexity one prompt in parallel and report, per engine, whether the brand is mentioned, its rank, the sentence around it, citations and fan-out queries."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 480, note: "the prompt or search query to run", example: "best crm for small business"}
+        brand: {type: string, required: true, minLength: 1, maxLength: 100, note: "the brand to look for in the answer", example: "HubSpot"}
+        mode: {type: string, required: true, enum: [quick], note: "this row's surface; other modes are other rows", example: "quick"}
+        region: {type: string, required: false, minLength: 2, maxLength: 8, note: "country code for the search location, e.g. us, gb, de", example: "us"}
+        include: {type: array, items: {type: string, enum: [citations, fan_out, branding, raw]}, required: false, note: "extra blocks to return; raw adds the engine's unparsed answer"}
+        providers: {type: array, items: {type: string, enum: [chatgpt, claude, gemini, perplexity]}, required: false, note: "engines to ask; default all four. The price is prorated by engines that answer, not by engines requested."}
+        city: {type: string, required: false, maxLength: 80, note: "localises web search for chatgpt and claude; combine with region", example: "Austin"}
+        models: {type: object, required: false, note: "per-engine model override, e.g. {chatgpt: gpt-5}; an unknown model answers 400 invalid_model before anything is charged"}
+    test_request:
+      bodyType: json
+      body: {query: "what is a crm", brand: "Salesforce", mode: "quick", region: "us"}
+    price: {value: '150', currency: credit, per: 1, unit: call, note: "A fresh call is 150; a cached answer is 5. If k of the N requested engines answer, ceil(150 x k / N) is charged and the rest refunded."}
+    # Every requested engine failing still answers 200, with the failures under `errors` and nothing
+    # under `providers`; it is not charged (cost_cents 0).
+    error: {when: {path: response.providers, op: empty}}
+    docs_url: https://mentionsapi.com/docs/api/check/mode-quick
+
+  - id: mentionsapi.ai-search.chatgpt.scrape
+    added: '2026-12-09'
+    capability: ai-search.chatgpt.scrape
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/check
+    name: "Live ChatGPT answer: brand mention, citations, fan-out"
+    summary: "Run a prompt through the live ChatGPT interface and report whether the brand is mentioned, its rank and context, plus cited sources, fan-out queries and brand entities."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 480, note: "the prompt or search query to run", example: "best crm for small business"}
+        brand: {type: string, required: true, minLength: 1, maxLength: 100, note: "the brand to look for in the answer", example: "HubSpot"}
+        mode: {type: string, required: true, enum: [chatgpt_live], note: "this row's surface; other modes are other rows", example: "chatgpt_live"}
+        region: {type: string, required: false, minLength: 2, maxLength: 8, note: "country code for the search location, e.g. us, gb, de", example: "us"}
+        include: {type: array, items: {type: string, enum: [citations, fan_out, branding, raw]}, required: false, note: "extra blocks to return; raw adds the engine's unparsed answer"}
+    test_request:
+      bodyType: json
+      body: {query: "what is a crm", brand: "Salesforce", mode: "chatgpt_live", region: "us"}
+    price: {value: '35', currency: credit, per: 1, unit: call, note: "A failed capture is refunded (cost_cents 0)."}
+    # Every requested engine failing still answers 200, with the failures under `errors` and nothing
+    # under `providers`; it is not charged (cost_cents 0).
+    error: {when: {path: response.providers, op: empty}}
+    docs_url: https://mentionsapi.com/docs/api/check/mode-chatgpt-live
+
+  - id: mentionsapi.ai-search.gemini.scrape
+    added: '2026-12-09'
+    capability: ai-search.gemini.scrape
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/check
+    name: "Live Gemini answer: brand mention, citations"
+    summary: "Run a prompt through the live Gemini interface and report whether the brand is mentioned, its rank and context, plus cited sources and brand entities."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 480, note: "the prompt or search query to run", example: "best crm for small business"}
+        brand: {type: string, required: true, minLength: 1, maxLength: 100, note: "the brand to look for in the answer", example: "HubSpot"}
+        mode: {type: string, required: true, enum: [gemini_live], note: "this row's surface; other modes are other rows", example: "gemini_live"}
+        region: {type: string, required: false, minLength: 2, maxLength: 8, note: "country code for the search location, e.g. us, gb, de", example: "us"}
+        include: {type: array, items: {type: string, enum: [citations, fan_out, branding, raw]}, required: false, note: "extra blocks to return; raw adds the engine's unparsed answer"}
+    test_request:
+      bodyType: json
+      body: {query: "what is a crm", brand: "Salesforce", mode: "gemini_live", region: "us"}
+    price: {value: '35', currency: credit, per: 1, unit: call, note: "A failed capture is refunded (cost_cents 0)."}
+    # Every requested engine failing still answers 200, with the failures under `errors` and nothing
+    # under `providers`; it is not charged (cost_cents 0).
+    error: {when: {path: response.providers, op: empty}}
+    docs_url: https://mentionsapi.com/docs/api/check/mode-gemini-live
+
+  - id: mentionsapi.ai-search.perplexity.answer
+    added: '2026-12-09'
+    capability: ai-search.perplexity.answer
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/check
+    name: "Live Perplexity answer: brand mention, citations"
+    summary: "Run a prompt through the live Perplexity interface and report whether the brand is mentioned, its rank and context, plus cited sources."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 480, note: "the prompt or search query to run", example: "best crm for small business"}
+        brand: {type: string, required: true, minLength: 1, maxLength: 100, note: "the brand to look for in the answer", example: "HubSpot"}
+        mode: {type: string, required: true, enum: [perplexity_live], note: "this row's surface; other modes are other rows", example: "perplexity_live"}
+        region: {type: string, required: false, minLength: 2, maxLength: 8, note: "country code for the search location, e.g. us, gb, de", example: "us"}
+        include: {type: array, items: {type: string, enum: [citations, fan_out, branding, raw]}, required: false, note: "extra blocks to return; raw adds the engine's unparsed answer"}
+    test_request:
+      bodyType: json
+      body: {query: "what is a crm", brand: "Salesforce", mode: "perplexity_live", region: "us"}
+    price: {value: '85', currency: credit, per: 1, unit: call, note: "A failed capture is refunded (cost_cents 0)."}
+    # Every requested engine failing still answers 200, with the failures under `errors` and nothing
+    # under `providers`; it is not charged (cost_cents 0).
+    error: {when: {path: response.providers, op: empty}}
+    docs_url: https://mentionsapi.com/docs/api/check/mode-perplexity-live
+
+  - id: mentionsapi.google.serp.ai_overview
+    added: '2026-12-09'
+    capability: google.serp.ai_overview
+    platform: google
+    scope: any_account
+    method: POST
+    path: /v1/check
+    name: "Google AI Overview: brand mention and references"
+    summary: "Search Google for a query and report whether the brand is mentioned in the AI Overview, its rank and context, with the Overview's references and the organic results."
+    note: "Calls took 55-84 s in verification because cited links are resolved to their final URLs; use a client timeout of at least 150 s."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 480, note: "the prompt or search query to run", example: "best crm for small business"}
+        brand: {type: string, required: true, minLength: 1, maxLength: 100, note: "the brand to look for in the answer", example: "HubSpot"}
+        mode: {type: string, required: true, enum: [ai_overview], note: "this row's surface; other modes are other rows", example: "ai_overview"}
+        region: {type: string, required: false, minLength: 2, maxLength: 8, note: "country code for the search location, e.g. us, gb, de", example: "us"}
+        include: {type: array, items: {type: string, enum: [citations, fan_out, branding, raw]}, required: false, note: "extra blocks to return; raw adds the engine's unparsed answer"}
+    test_request:
+      bodyType: json
+      body: {query: "what is a crm", brand: "Salesforce", mode: "ai_overview", region: "us"}
+    price: {value: '15', currency: credit, per: 1, unit: call, note: "A failed capture is refunded (cost_cents 0)."}
+    # Every requested engine failing still answers 200, with the failures under `errors` and nothing
+    # under `providers`; it is not charged (cost_cents 0).
+    error: {when: {path: response.providers, op: empty}}
+    # A query for which the surface shows no AI answer at all answers 200 with surface_present false.
+    miss: {when: {path: response.providers.ai_overview.surface_present, op: equals, value: false}}
+    bill: {miss: charged}
+    docs_url: https://mentionsapi.com/docs/api/check/mode-ai-overview
+
+  - id: mentionsapi.google.serp.ai_mode
+    added: '2026-12-09'
+    capability: google.serp.ai_mode
+    platform: google
+    scope: any_account
+    method: POST
+    path: /v1/check
+    name: "Google AI Mode answer: brand mention and citations"
+    summary: "Run a query in Google AI Mode and report whether the brand is mentioned, its rank and context, with the answer's citations."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 480, note: "the prompt or search query to run", example: "best crm for small business"}
+        brand: {type: string, required: true, minLength: 1, maxLength: 100, note: "the brand to look for in the answer", example: "HubSpot"}
+        mode: {type: string, required: true, enum: [ai_mode], note: "this row's surface; other modes are other rows", example: "ai_mode"}
+        region: {type: string, required: false, minLength: 2, maxLength: 8, note: "country code for the search location, e.g. us, gb, de", example: "us"}
+        include: {type: array, items: {type: string, enum: [citations, fan_out, branding, raw]}, required: false, note: "extra blocks to return; raw adds the engine's unparsed answer"}
+    test_request:
+      bodyType: json
+      body: {query: "what is a crm", brand: "Salesforce", mode: "ai_mode", region: "us"}
+    price: {value: '35', currency: credit, per: 1, unit: call, note: "A failed capture is refunded (cost_cents 0)."}
+    # Every requested engine failing still answers 200, with the failures under `errors` and nothing
+    # under `providers`; it is not charged (cost_cents 0).
+    error: {when: {path: response.providers, op: empty}}
+    docs_url: https://mentionsapi.com/docs/api/check/mode-ai-mode
+
+  - id: mentionsapi.bing.serp.ai_overview
+    added: '2026-12-09'
+    capability: bing.serp.ai_overview
+    platform: bing
+    scope: any_account
+    method: POST
+    path: /v1/check
+    name: "Bing Copilot answer: brand mention and references"
+    summary: "Search Bing for a query and report whether the brand is mentioned in the Copilot AI answer, its rank and context, with the answer's references."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 480, note: "the prompt or search query to run", example: "best crm for small business"}
+        brand: {type: string, required: true, minLength: 1, maxLength: 100, note: "the brand to look for in the answer", example: "HubSpot"}
+        mode: {type: string, required: true, enum: [bing_copilot], note: "this row's surface; other modes are other rows", example: "bing_copilot"}
+        region: {type: string, required: false, minLength: 2, maxLength: 8, note: "country code for the search location, e.g. us, gb, de", example: "us"}
+        include: {type: array, items: {type: string, enum: [citations, fan_out, branding, raw]}, required: false, note: "extra blocks to return; raw adds the engine's unparsed answer"}
+    test_request:
+      bodyType: json
+      body: {query: "what is a crm", brand: "Salesforce", mode: "bing_copilot", region: "us"}
+    price: {value: '15', currency: credit, per: 1, unit: call, note: "A failed capture is refunded (cost_cents 0)."}
+    # Every requested engine failing still answers 200, with the failures under `errors` and nothing
+    # under `providers`; it is not charged (cost_cents 0).
+    error: {when: {path: response.providers, op: empty}}
+    # A query for which the surface shows no AI answer at all answers 200 with surface_present false.
+    miss: {when: {path: response.providers.bing_copilot.surface_present, op: equals, value: false}}
+    bill: {miss: charged}
+    docs_url: https://mentionsapi.com/docs/api/check/mode-bing-copilot
+
+  - id: mentionsapi.ai-search.mentions.historical
+    added: '2026-12-09'
+    capability: ai-search.mentions.historical
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/visibility/history
+    name: "Monthly brand mentions in AI answers"
+    summary: "Count, month by month since 2025-08, the AI answers that mention a brand or domain, with the AI search volume of the prompts behind them."
+    note: "Reads a continuously refreshed dataset of real ChatGPT and Google AI Overview answers; the prompts are the dataset's, not yours (use a brand check row for your own prompt)."
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: false, minLength: 1, maxLength: 120, note: "a bare domain (notion.so) matches answers citing it; anything else matches the name in the answer text. Give brand or targets.", example: "notion.so"}
+        targets: {type: array, items: {type: object}, required: false, note: "1-10 of {type: keyword|domain|url, value, exclude?}; use instead of brand for several or excluded terms"}
+        platform: {type: string, required: false, enum: [chatgpt, google], note: "google = Google AI Overviews; default both"}
+        region: {type: string, required: false, note: "two-letter lowercase country code, default us", example: "us"}
+        date_from: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-09-01"}
+        date_to: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-11-30"}
+    test_request:
+      bodyType: json
+      body: {brand: "notion.so", date_from: "2026-10-01", date_to: "2026-11-30"}
+    price: {value: '300', currency: credit, per: 1, unit: call, note: "Flat per call. A 503 visibility_unavailable is not charged."}
+    docs_url: https://mentionsapi.com/docs/api/visibility
+
+  - id: mentionsapi.ai-search.mentions.timeseries_delta
+    added: '2026-12-09'
+    capability: ai-search.mentions.timeseries_delta
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/visibility/trend
+    name: "Brand mention change and new / lost mentions"
+    summary: "Report, per day, week, month or year between two dates, the net change in a brand's AI-answer mentions and AI search volume, and how many mentions were newly gained or lost."
+    note: "Reads a continuously refreshed dataset of real ChatGPT and Google AI Overview answers; the prompts are the dataset's, not yours (use a brand check row for your own prompt)."
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: false, minLength: 1, maxLength: 120, note: "a bare domain (notion.so) matches answers citing it; anything else matches the name in the answer text. Give brand or targets.", example: "notion.so"}
+        targets: {type: array, items: {type: object}, required: false, note: "1-10 of {type: keyword|domain|url, value, exclude?}; use instead of brand for several or excluded terms"}
+        platform: {type: string, required: false, enum: [chatgpt, google], note: "google = Google AI Overviews; default both"}
+        region: {type: string, required: false, note: "two-letter lowercase country code, default us", example: "us"}
+        date_from: {type: string, required: true, note: "YYYY-MM-DD", example: "2026-09-01"}
+        date_to: {type: string, required: true, note: "YYYY-MM-DD; at most 60 periods after date_from", example: "2026-11-30"}
+        interval: {type: string, required: false, enum: [day, week, month, year], default: month, example: "month"}
+    test_request:
+      bodyType: json
+      body: {brand: "notion.so", date_from: "2026-09-01", date_to: "2026-11-30", interval: "month"}
+    price: {value: '350', currency: credit, per: 1, unit: call, note: "Flat per call. A 503 visibility_unavailable is not charged."}
+    docs_url: https://mentionsapi.com/docs/api/visibility
+
+  - id: mentionsapi.ai-search.mentions.top_brands
+    added: '2026-12-09'
+    capability: ai-search.mentions.top_brands
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/visibility/top-brands
+    name: "Brands mentioned alongside a brand in AI answers"
+    summary: "Rank the brands mentioned in the most AI answers that match a brand or domain, with mention counts and AI search volume."
+    note: "Reads a continuously refreshed dataset of real ChatGPT and Google AI Overview answers; the prompts are the dataset's, not yours (use a brand check row for your own prompt)."
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: false, minLength: 1, maxLength: 120, note: "a bare domain (notion.so) matches answers citing it; anything else matches the name in the answer text. Give brand or targets.", example: "notion.so"}
+        targets: {type: array, items: {type: object}, required: false, note: "1-10 of {type: keyword|domain|url, value, exclude?}; use instead of brand for several or excluded terms"}
+        platform: {type: string, required: false, enum: [chatgpt, google], note: "google = Google AI Overviews; default both"}
+        region: {type: string, required: false, note: "two-letter lowercase country code, default us", example: "us"}
+        window: {type: string, required: false, enum: [30d, 90d], note: "how far back to read answers", example: "30d"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: "rows to return", example: 1}
+    test_request:
+      bodyType: json
+      body: {brand: "notion.so", window: "30d", limit: 1}
+    price: {value: '300', currency: credit, per: 1, unit: call, note: "Flat per call. A 503 visibility_unavailable is not charged."}
+    miss: {when: {path: response.brands, op: empty}}
+    bill: {miss: charged}
+    docs_url: https://mentionsapi.com/docs/api/visibility
+
+  - id: mentionsapi.ai-search.mentions.top_brand_categories
+    added: '2026-12-09'
+    capability: ai-search.mentions.top_brand_categories
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/visibility/top-categories
+    name: "Brand categories mentioned alongside a brand"
+    summary: "Rank the brand categories mentioned in the most AI answers that match a brand or domain, with mention counts and AI search volume."
+    note: "Reads a continuously refreshed dataset of real ChatGPT and Google AI Overview answers; the prompts are the dataset's, not yours (use a brand check row for your own prompt)."
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: false, minLength: 1, maxLength: 120, note: "a bare domain (notion.so) matches answers citing it; anything else matches the name in the answer text. Give brand or targets.", example: "notion.so"}
+        targets: {type: array, items: {type: object}, required: false, note: "1-10 of {type: keyword|domain|url, value, exclude?}; use instead of brand for several or excluded terms"}
+        platform: {type: string, required: false, enum: [chatgpt, google], note: "google = Google AI Overviews; default both"}
+        region: {type: string, required: false, note: "two-letter lowercase country code, default us", example: "us"}
+        window: {type: string, required: false, enum: [30d, 90d], note: "how far back to read answers", example: "30d"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: "rows to return", example: 1}
+    test_request:
+      bodyType: json
+      body: {brand: "notion.so", window: "30d", limit: 1}
+    price: {value: '300', currency: credit, per: 1, unit: call, note: "Flat per call. A 503 visibility_unavailable is not charged."}
+    miss: {when: {path: response.categories, op: empty}}
+    bill: {miss: charged}
+    docs_url: https://mentionsapi.com/docs/api/visibility
+
+  - id: mentionsapi.ai-search.mentions.top_pages
+    added: '2026-12-09'
+    capability: ai-search.mentions.top_pages
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/visibility/top-pages
+    name: "Pages most cited in AI answers about a brand"
+    summary: "Rank the pages cited (or retrieved) in the most AI answers that match a brand or domain, with mention counts and AI search volume."
+    note: "Reads a continuously refreshed dataset of real ChatGPT and Google AI Overview answers; the prompts are the dataset's, not yours (use a brand check row for your own prompt)."
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: false, minLength: 1, maxLength: 120, note: "a bare domain (notion.so) matches answers citing it; anything else matches the name in the answer text. Give brand or targets.", example: "notion.so"}
+        targets: {type: array, items: {type: object}, required: false, note: "1-10 of {type: keyword|domain|url, value, exclude?}; use instead of brand for several or excluded terms"}
+        platform: {type: string, required: false, enum: [chatgpt, google], note: "google = Google AI Overviews; default both"}
+        region: {type: string, required: false, note: "two-letter lowercase country code, default us", example: "us"}
+        window: {type: string, required: false, enum: [30d, 90d], note: "how far back to read answers", example: "30d"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: "rows to return", example: 1}
+        links: {type: string, required: false, enum: [cited, retrieved], default: cited, note: "cited = shown as a source; retrieved = fetched but not shown"}
+    test_request:
+      bodyType: json
+      body: {brand: "notion.so", window: "30d", limit: 1}
+    price: {value: '300', currency: credit, per: 1, unit: call, note: "Flat per call. A 503 visibility_unavailable is not charged."}
+    miss: {when: {path: response.pages, op: empty}}
+    bill: {miss: charged}
+    docs_url: https://mentionsapi.com/docs/api/visibility
+
+  - id: mentionsapi.ai-search.mentions.top_domains
+    added: '2026-12-09'
+    capability: ai-search.mentions.top_domains
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/visibility/top-domains
+    name: "Domains most cited in AI answers about a brand"
+    summary: "Rank the domains cited (or retrieved) in the most AI answers that match a brand or domain, with mention counts and AI search volume."
+    note: "Reads a continuously refreshed dataset of real ChatGPT and Google AI Overview answers; the prompts are the dataset's, not yours (use a brand check row for your own prompt)."
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: false, minLength: 1, maxLength: 120, note: "a bare domain (notion.so) matches answers citing it; anything else matches the name in the answer text. Give brand or targets.", example: "notion.so"}
+        targets: {type: array, items: {type: object}, required: false, note: "1-10 of {type: keyword|domain|url, value, exclude?}; use instead of brand for several or excluded terms"}
+        platform: {type: string, required: false, enum: [chatgpt, google], note: "google = Google AI Overviews; default both"}
+        region: {type: string, required: false, note: "two-letter lowercase country code, default us", example: "us"}
+        window: {type: string, required: false, enum: [30d, 90d], note: "how far back to read answers", example: "30d"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: "rows to return", example: 1}
+        links: {type: string, required: false, enum: [cited, retrieved], default: cited, note: "cited = shown as a source; retrieved = fetched but not shown"}
+    test_request:
+      bodyType: json
+      body: {brand: "notion.so", window: "30d", limit: 1}
+    price: {value: '300', currency: credit, per: 1, unit: call, note: "Flat per call. A 503 visibility_unavailable is not charged."}
+    miss: {when: {path: response.domains, op: empty}}
+    bill: {miss: charged}
+    docs_url: https://mentionsapi.com/docs/api/visibility
+
+  - id: mentionsapi.ai-search.mentions.search
+    added: '2026-12-09'
+    capability: ai-search.mentions.search
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/visibility/answers
+    name: "AI answers that mention a brand"
+    summary: "List the AI answers that match a brand or domain: question, full answer text, cited and retrieved pages, brand entities, fan-out queries, AI search volume and first / last seen."
+    note: "Reads a continuously refreshed dataset of real ChatGPT and Google AI Overview answers; the prompts are the dataset's, not yours (use a brand check row for your own prompt)."
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: false, minLength: 1, maxLength: 120, note: "a bare domain (notion.so) matches answers citing it; anything else matches the name in the answer text. Give brand or targets.", example: "notion.so"}
+        targets: {type: array, items: {type: object}, required: false, note: "1-10 of {type: keyword|domain|url, value, exclude?}; use instead of brand for several or excluded terms"}
+        platform: {type: string, required: false, enum: [chatgpt, google], note: "google = Google AI Overviews; default both"}
+        region: {type: string, required: false, note: "two-letter lowercase country code, default us", example: "us"}
+        window: {type: string, required: false, enum: [30d, 90d], note: "how far back to read answers", example: "30d"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 10, note: "rows to return", example: 1}
+        sort: {type: string, required: false, enum: [ai_search_volume, last_seen], default: ai_search_volume}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page"}
+    test_request:
+      bodyType: json
+      body: {brand: "notion.so", window: "30d", limit: 1}
+    price: {value: '300', currency: credit, per: 1, unit: call, note: "Flat per call. A 503 visibility_unavailable is not charged."}
+    miss: {when: {path: response.answers, op: empty}}
+    bill: {miss: charged}
+    docs_url: https://mentionsapi.com/docs/api/visibility
+
+  - id: mentionsapi.ai-search.mentions.multi_target
+    added: '2026-12-09'
+    capability: ai-search.mentions.multi_target
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/share-of-voice
+    name: "Share of voice across brands in AI answers"
+    summary: "Compare 1-5 brands by how many AI answers mention each, the AI search volume behind them and each brand's share, with the top cited domains for the first brand."
+    note: "Reads a continuously refreshed dataset of real ChatGPT and Google AI Overview answers; the prompts are the dataset's, not yours (use a brand check row for your own prompt). share is relative to the brands in the request, not the whole market."
+    input:
+      bodyType: json
+      body:
+        brands: {type: array, items: {type: string}, required: true, note: "1-5 brand names or domains", example: ["Notion", "Coda"]}
+        region: {type: string, required: false, note: "two-letter lowercase country code, default us", example: "us"}
+        window: {type: string, required: false, enum: [30d, 90d], default: 30d}
+    test_request:
+      bodyType: json
+      body: {brands: ["Notion", "Coda"], window: "30d"}
+    price: {value: '350', currency: credit, per: 1, unit: call, note: "Flat per call. A 503 is not charged."}
+    docs_url: https://mentionsapi.com/docs/api/share-of-voice
+
+  - id: mentionsapi.ai-search.prompts.ideas
+    added: '2026-12-09'
+    capability: ai-search.prompts.ideas
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/discover
+    name: "Prompt ideas for a brand, with AI search volume"
+    summary: "Suggest up to 100 AI-assistant prompts worth tracking for a brand across informational, commercial, comparison and transactional intents, each with estimated monthly AI search volume and trend."
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: true, maxLength: 120, example: "HubSpot"}
+        industry: {type: string, required: false, maxLength: 120, note: "category hint that narrows the suggestions", example: "CRM software"}
+        count: {type: integer, required: false, min: 1, max: 100, default: 50, note: "candidates to return; the price is flat", example: 5}
+        language: {type: string, required: false, note: "ISO language code, default en", example: "en"}
+    test_request:
+      bodyType: json
+      body: {brand: "HubSpot", industry: "CRM software", count: 5}
+    price: {value: '165', currency: credit, per: 1, unit: call, note: "Flat per call, whatever count is."}
+    # A brand with no web context answers 503 discover_no_context and is refunded: an error, free.
+    miss: {when: {path: response.candidates, op: empty}}
+    docs_url: https://mentionsapi.com/docs/api/discover
