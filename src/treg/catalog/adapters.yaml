@@ -1827,8 +1827,9 @@ adapters:
       body.filters.company_industry: "obj('include', list(industry), 'exclude', list(exclude_industry))"
       body.filters.company_technology.include: "list(technology)"
       body.filters.company_keywords: "obj('include', list(keywords), 'exclude', list(exclude_keywords))"
-      # A place is its own name: a city or state with its country ("Austin, United States"), else the country.
-      body.filters.company_location_search.include: "choose(coalesce(city, state), list(place(city, state, country_name(country_code(first(country))))), country_name(country_code(list(country))))"
+      # Places must be names from its own suggestion list; a country's name is one, a city or state
+      # spelled by treg may not be, so those are not sent.
+      body.filters.company_location_search.include: "country_name(country_code(list(country)))"
       body.filters.company_headcount_custom: "obj('min', employees_min, 'max', employees_max)"
     const: {body.page: 1}
     # Prospeo fixes pages at 25, so there is no honest `limit` input to forward. Return its total.
