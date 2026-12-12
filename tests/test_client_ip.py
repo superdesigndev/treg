@@ -97,28 +97,27 @@ def test_the_header_shape_is_reported_once_without_values(ip_config, caplog):
 
 
 @pytest.mark.parametrize("header", ["", "cf-connecting-ip"])
-async def test_every_mcp_internal_call_carries_the_callers_address(clients, ip_config, monkeypatch, header):
-    """MCP tools call treg's own API in process; each of those calls must resolve to the MCP
-    caller's address, not the transport's loopback peer shared by every MCP user."""
+async def test_an_mcp_tool_request_is_limited_by_the_callers_address(clients, ip_config, monkeypatch, header):
+    """A tool request MCP files counts against the MCP caller's address, not one address shared
+    by every MCP user."""
     from test_mcp_directory import _call_tool, paired_mcp_session
+
+    from treg.application import tool_requests
 
     ip_config(header=header)
     seen = []
-    original = client_ip.of
+    original = tool_requests.file
 
-    def recording(request):
-        resolved = original(request)
-        if request.url.path != "/mcp/":
-            seen.append(resolved)
-        return resolved
+    async def recording(*args, client_ip, **kwargs):
+        seen.append(client_ip)
+        return await original(*args, client_ip=client_ip, **kwargs)
 
-    monkeypatch.setattr(client_ip, "of", recording)
+    monkeypatch.setattr(tool_requests, "file", recording)
     caller = {"CF-Connecting-IP": "203.0.113.9"} if header else {"X-Forwarded-For": "6.6.6.6, 203.0.113.9"}
     async with paired_mcp_session() as session:
         await _call_tool(session, "catalog_request", {"capability": "weather forecasts for farms"},
                          clients.headers["X-Treg-Token"], caller, path="/mcp/")
-    assert seen, "the tool made no internal call"
-    assert set(seen) == {"203.0.113.9"}
+    assert seen == ["203.0.113.9"]
 
 
 @pytest.fixture

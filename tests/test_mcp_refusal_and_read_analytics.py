@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import base64
 import json
-from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import event
 
 from conftest import stub_mcp_calls
@@ -16,7 +16,7 @@ from test_archive import _large_call, platform_on as platform_on, shadow as shad
 from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
 from treg import analytics, mcp
-from treg.api import RESULT_PAGE_MAX_CHARS
+from treg.application.call_history import RESULT_PAGE_MAX_CHARS
 from treg.application import search_experiment
 from treg.config import get_settings
 from treg.domain.catalog import store
@@ -209,17 +209,22 @@ async def test_hidden_platform_and_directory_write(clients, posthog_events):
     ("org_lookup_failed", None, (200, {}), (503, {"detail": "caller-value"})),
 ])
 async def test_org_refusals(monkeypatch, posthog_events, failure, pinned, me, orgs):
-    async def respond(request):
-        status, body = {"/auth/me": me, "/orgs": orgs}[request.url.path]
-        return httpx.Response(status, json=body)
+    async def grant(token):
+        return mcp._Grant(token, pinned or "")
 
-    @asynccontextmanager
-    async def api(*args, **kwargs):
-        async with httpx.AsyncClient(transport=httpx.MockTransport(respond), base_url=mcp._INTERNAL_BASE,
-                                     headers={"X-Treg-Org": pinned} if pinned else {}) as client:
-            yield client
+    async def signed_in(_grant):
+        status, body = me
+        return None if status == 401 else SimpleNamespace(org_id=body.get("org_id"), org=body.get("org"))
 
-    monkeypatch.setattr(mcp, "_api", api)
+    async def teams(_grant):
+        status, body = orgs
+        if status != 200:
+            raise HTTPException(status, body.get("detail"))
+        return body
+
+    monkeypatch.setattr(mcp, "_grant", grant)
+    monkeypatch.setattr(mcp, "_signed_in", signed_in)
+    monkeypatch.setattr(mcp, "_teams", teams)
     token = "opaque-test-token"
     result = await mcp._call_impl(PRIVATE_ID, ctx=_context(token), catalog_only=False,
                                   surface=mcp._TEAM_SURFACE, allowed_methods=None)
@@ -317,18 +322,6 @@ async def test_disabled_capture_does_not_inspect_auth_or_catalog(monkeypatch):
                                    allowed_methods=None, surface=mcp._TEAM_SURFACE)
     result = await mcp.call_result(ctx)
     assert refusal == result == mcp._need_token()
-
-
-def _intercept_internal(monkeypatch, handler):
-    original = httpx.ASGITransport.handle_async_request
-
-    async def dispatch(transport, request):
-        if request.url.host == "treg.internal":
-            if response := await handler(request):
-                return response
-        return await original(transport, request)
-
-    monkeypatch.setattr(httpx.ASGITransport, "handle_async_request", dispatch)
 
 
 @pytest.mark.parametrize(("kind", "drop", "status", "extra_headers"), [
@@ -432,24 +425,22 @@ async def test_call_result_list_and_page_outcomes(clients, shadow, posthog_event
         assert "caller-value" not in json.dumps(p) and call_id not in json.dumps(p)
 
 
-@pytest.mark.parametrize(("args", "path", "raises"), [
-    ({}, "/calls", True),
-    ({"call_id": "call-id"}, "/calls/call-id/result", False),
+@pytest.mark.parametrize(("args", "raises"), [
+    ({}, True),
+    ({"call_id": "call-id"}, False),
 ])
-async def test_read_errors_keep_existing_results(clients, monkeypatch, posthog_events, args, path, raises):
+async def test_read_errors_keep_existing_results(clients, monkeypatch, posthog_events, args, raises):
     team = await _team(clients)
     token = clients.headers["X-Treg-Token"]
 
-    async def respond(request):
-        if request.url.path == path:
-            if raises:
-                raise httpx.ConnectError("caller-value")
-            return httpx.Response(503, json={"detail": "caller-value"})
-        return None
+    async def read(grant, slug, call_id, **page):
+        if raises:
+            raise ConnectionError("caller-value")
+        return 503, {"detail": "caller-value"}
 
-    _intercept_internal(monkeypatch, respond)
+    monkeypatch.setattr(mcp, "_call_history", read)
     if raises:
-        with pytest.raises(httpx.ConnectError):
+        with pytest.raises(ConnectionError):
             await mcp.call_result(_context(token), **args)
     else:
         out = await mcp.call_result(_context(token), **args)
@@ -495,23 +486,20 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
         for engine in engines:
             event.listen(engine, "before_cursor_execute", record_sql)
         try:
-            for tool, args, bearer, expected_path in (
-                ("call", {"endpoint_id": "../private-caller-path"}, token, None),
-                ("call", {"endpoint_id": PRIVATE_ID}, "dead-token", "/orgs"),
-                ("call_result", {}, token, "/calls"),
-                ("call_result", {"call_id": "missing-call"}, token, "/calls/missing-call/result"),
+            for tool, args, bearer, reads in (
+                ("call", {"endpoint_id": "../private-caller-path"}, token, False),
+                ("call", {"endpoint_id": PRIVATE_ID}, "dead-token", None),
+                ("call_result", {}, token, True),
+                ("call_result", {"call_id": "missing-call"}, token, True),
             ):
                 with monkeypatch.context() as off:
                     off.setattr(get_settings(), "posthog_key", "")
                     baseline = await measure(tool, args, bearer)
                 assert await measure(tool, args, bearer) == baseline
                 _, query_count, paths = baseline
-                if expected_path is None:
-                    assert query_count == 0 and paths == ()
-                else:
-                    assert "/auth/me" in paths and paths[-1] == expected_path
-                    if bearer == token:
-                        assert query_count > 0
+                assert paths == ()
+                if reads is not None:
+                    assert (query_count > 0) == reads
         finally:
             for engine in engines:
                 event.remove(engine, "before_cursor_execute", record_sql)
