@@ -467,6 +467,25 @@ async def test_an_overrun_another_writer_hid_is_read_again_once_committed(
     assert len(asked) == 2 and store.counters[org_id]["frozen"] == 1
 
 
+async def test_a_call_written_with_an_overrun_is_answered_from_the_fold(
+        org_id, store, monkeypatch):
+    """A sets aside what it costs; B, in the same write, costs more. Another writer's charge may
+    be folded before either, so both answer with what the ledger took."""
+    folded = []
+    fold = runtime._settled
+
+    async def records(org, call_id, amount):
+        folded.append(call_id)
+        return await fold(org, call_id, amount)
+
+    monkeypatch.setattr(runtime, "_settled", records)
+    epoch = await runtime.take(org_id, 1_000)
+    answers = await asyncio.gather(
+        _finish(org_id, "a", epoch, 500, billable=True, actual_micro=500),
+        _finish(org_id, "b", epoch, 500, billable=True, actual_micro=900))
+    assert answers == [500, 900] and sorted(folded) == ["a", "b"]
+
+
 async def test_a_refund_leaves_a_queued_charge_the_credit_it_was_answered_with(org_id, store):
     epoch = await runtime.take(org_id, 500_000)
     assert await _finish(org_id, "a", epoch, 500_000, billable=True,
@@ -1177,7 +1196,7 @@ async def test_one_teams_failed_write_leaves_another_teams_calls_confirmed(
     theirs = writer.submit(
         allowance.Charge("theirs", later_team, "e.metered", 100, None, 100, None), None)
     assert ((await ours).confirmed, (await theirs).confirmed) == (True, False)
-    assert ours.done() and not (await ours).uncovered
+    assert ours.done() and not (await ours).from_fold
     assert attempts == [(org_id, False), (later_team, False), (later_team, True)], (
         "only the team that failed is written again")
     assert [charge.call_id for charge, _ in writer._unconfirmed] == ["theirs"]
