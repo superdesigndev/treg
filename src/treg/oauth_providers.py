@@ -4877,6 +4877,35 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+TARKLE = OAuthProvider(
+    service="tarkle",
+    display_name="Tarkle",
+    auth_kind="key",
+    token_label="API token",
+    token_placeholder="tk_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://tarkle.tech/dashboard/settings/api",
+    setup_action_label="Get your Tarkle API token",
+    setup_steps=(
+        "Sign in to Tarkle and open Settings, then API.",
+        "Create a new API token (starts with tk_) and copy it — it is shown once.",
+    ),
+    setup_note=(
+        "Self-serve API tokens are account-level and work across every workspace you belong to. "
+        "Call GET /workspaces first to list your 8-character workspace keys, then pass workspace_key "
+        "(or X-Workspace-Key) on workspace endpoints. GET /workspaces is unmetered and returns 401 on an invalid token."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="File sharing, client portals, transfers, file requests, brand kits, and AI document Q&A for your Tarkle workspaces.",
+    base_url="https://tarkle.tech/api/v1",
+    docs_url="https://tarkle.tech/docs/api",
+    probe_path="/workspaces",  # auth required, unmetered; invalid key returns 401 unauthorized
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4908,6 +4937,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # File sharing, brand portals & document workspaces
+        TARKLE,
     )
 }
 
