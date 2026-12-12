@@ -1068,7 +1068,9 @@ def test_a_profile_lookup_carries_the_name_only_when_it_is_a_full_name(eid):
     cat = catalog_store.load()
     adapter, contract = cat.adapters[eid], cat.contracts[cat.by_id[eid]["capability"]]
     url = "https://www.linkedin.com/in/p"
-    for sent, names in (({"last_name": "Ng"}, False), ({"first_name": "Pat", "last_name": "Ng"}, True)):
+    for sent, names in (({"last_name": "Ng"}, False), ({"last_name": "de la Cruz"}, False),
+                        ({"first_name": "Mary Ann"}, False), ({"first_name": "Pat", "last_name": "Ng"}, True),
+                        ({"full_name": "Pat Ng"}, True)):
         ident, _ = canonical_identity(contract, {"linkedin_url": url, "domain": "acme.example", **sent})
         query, body = adapter.to_upstream(ident, adapter_accepts(adapter, ident))
         sent_values = {**query, **body}
