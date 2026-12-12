@@ -1602,6 +1602,13 @@ an invalid extra never disables the primary.
   `{asked, returned, why}`. The extra rows are already billed and a routed answer is never altered;
   a contract default is not a question anyone asked, so it does not trigger the note. `limit`
   stays out of `ignored_filters` (a page size, not a narrowing filter).
+- **X posts that fail operators inline in `q` are disclosed**: routed `treg.x.search.posts` passes
+  `q` to the child as written, and a child may answer posts that fail operators the caller wrote in
+  it. On a hit, `_treg.query_operators` counts the returned posts that fail each `since:`, `until:`
+  (before that day, 00:00 UTC), `min_faves:`, `-filter:retweets`, `-filter:replies` or quoted phrase
+  the rows' own fields decide, and names in `unchecked` the operators and Boolean grouping it does
+  not judge and the posts it could not judge. Every billed post stays, in order, and the hit/miss
+  outcome and billing do not change (`routing/x_operators.py`).
 - **A long provider cursor stays in `raw` only**: a routed endpoint takes no cursor, so
   `output.next_cursor` only serves a direct call to the serving provider. One longer than
   `CURSOR_MAX` (512 chars; icypeas returns tokens of many KB) is set to null and

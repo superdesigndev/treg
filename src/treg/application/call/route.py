@@ -131,6 +131,7 @@ from ...domain.catalog import store as catalog_store
 from ...domain.catalog.routing import ad_hashes
 from ...domain.catalog.routing import paths as P
 from ...domain.catalog.routing import row_filters
+from ...domain.catalog.routing import x_operators
 from ...domain.catalog.routing import health as health_rules
 from ...domain.catalog.routing import quality as route_quality
 from ...domain.catalog.schema.v2 import is_v2
@@ -2487,6 +2488,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 asked=asked_n, returned=returned_n, served_by=served,
                 merged=bool(merged_from), adapter=cand.adapter)
 
+    # Routed X post search passes `q` to the child as written, and a child may answer posts that
+    # fail the operators the caller wrote inline in it. Every billed row still reaches the caller;
+    # `_treg.query_operators` counts the posts that fail each operator the rows' own fields decide.
+    query_operators = None
+    if (plan.contract.capability == "x.search.posts" and winner_outcome in ("hit", "weak")
+            and isinstance(output, dict) and isinstance(given, dict)):
+        query_operators = x_operators.check(given.get("q", plan.identity.get("q")), output.get("posts"))
+
     paging_note = ""
     if getattr(cand.adapter, "paging", None) and not merged_from and output:
         # One provider's list continues only through that provider: a treg cursor replaces its token.
@@ -2525,6 +2534,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                           **({"ignored_filters": ignored} if ignored else {}),
                           **({"strict_filtered": strict_filtered} if strict_filtered else {}),
                           **({"limit_exceeded": limit_exceeded} if limit_exceeded else {}),
+                          **({"query_operators": query_operators} if query_operators else {}),
                           **({"dropped": plan.dropped} if plan.dropped else {})}}
     _summarize(parent, served_by=served, tried_count=len(tried), output=body_out["output"],
                **({"merged_from": merged_from} if merged_from else {}),
