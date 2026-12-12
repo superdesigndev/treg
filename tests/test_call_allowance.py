@@ -464,6 +464,34 @@ async def test_a_later_overrun_leaves_a_queued_charge_the_credit_it_was_answered
     assert settled == {"a": -1_500_000, "b": -3_500_000}
 
 
+@pytest.mark.parametrize("batched", [False, True])
+async def test_an_overrun_leaves_other_open_holds_and_the_queue_their_credit(
+        org_id, store, batched):
+    """A's overrun is queued and answered. B and C hold 2M and 1M of their own; B costs 4M, C
+    what it set aside. B takes only what is left beyond A and C, one by one or in one batch."""
+    caller = await _caller(org_id)
+    epoch = await runtime.take(org_id, 500_000)
+    assert await _finish(org_id, "a", epoch, 500_000, billable=True,
+                         actual_micro=1_500_000) == 1_500_000
+    for call_ref, estimate in (("b", 2_000_000), ("c", 1_000_000)):
+        await call_reserve._platform_reserve(
+            _call(org_id, estimate=estimate), caller, CallMeta(tags={"user": "u"}), call_ref)
+    async with session_maker() as db:
+        closes = [ledger.HoldClose("b", True, 4_000_000), ledger.HoldClose("c", True, 1_000_000)]
+        if batched:
+            told = await ledger.close_holds_in_transaction(db, closes)
+        else:
+            told = [await ledger.close_holds_in_transaction(db, [close]) for close in closes]
+            told = [amount for amounts in told for amount in amounts]
+        await db.commit()
+    assert told == [2_500_000, 1_000_000]
+    await _fold(org_id)
+    async with session_maker() as db:
+        settled = {e.call_id: -e.amount_micro for e in await ledger.entries_of(db, org_id)
+                   if e.kind == "settle"}
+    assert settled == {"a": 1_500_000, "b": 2_500_000, "c": 1_000_000}
+
+
 async def test_a_refund_leaves_a_queued_charge_the_credit_it_was_answered_with(org_id, store):
     epoch = await runtime.take(org_id, 500_000)
     assert await _finish(org_id, "a", epoch, 500_000, billable=True,

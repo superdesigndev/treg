@@ -642,8 +642,13 @@ past the bound do not make every new team scan them.
 
   A covered charge has been answered with what it cost before the fold takes its credit, so two
   things that draw on the blocks leave the queue its claim. A settlement whose cost passes its
-  own hold draws the part beyond the hold only from what the team's blocks have beyond all its
-  queued charges (`_settle_claimed`); the rest is that settlement's `block_shortfall_micro`. And
+  own hold draws the part beyond the hold only from the balance plus the allowance hold less every
+  queued charge, read under the Org row lock (`_settle_claimed`, `_free_of_claims`): every other
+  call's hold, one claimed earlier in the same batch included, and every queued charge keeps
+  its credit. What the allowance hold has beyond the queue is not a claim, since only the
+  counter offers it and that overrun freezes the counter when it leaves the balance short. The rest is
+  that settlement's `block_shortfall_micro`. What the team pays in all is unchanged, since the
+  blocks bounded it before; the shortfall lands on the call that overran. And
   a refund's revoke is bounded by the balance less what the queue owes it (§ Refunds revoke
   unspent credit).
 
