@@ -47,7 +47,9 @@ anything speaking the Model Context Protocol). One deployment, database and enfo
 
 ## The legacy V2 surface
 
-The team `/mcp/` exposes a general `call` tool for catalog endpoints, team tools and skills. V2
+The team `/mcp/` exposes a general `call` tool for catalog endpoints, team tools and skills; its
+`endpoint_id` may carry a call variant (`<id>:free`, [policy extensions](policy-extensions.md),
+"Forwarding"). V2
 accepts only curated catalog ids and splits calls by the catalog's HTTP method, so Claude can treat
 GET, HEAD and OPTIONS as reads and ask approval for POST, PUT, PATCH and DELETE.
 
@@ -237,6 +239,16 @@ and no metered own-key fallback is offered; otherwise it retains its catalog pri
 gets the same flags when its plan includes a child that can use the team's credential and keeps
 its catalog price because a fallback can be metered. V2 (`directory_mcp`) keeps the shared
 `SearchOut` schema.
+
+Team `catalog_search` takes `free` (only sponsored endpoints, words optional; the page is
+`GET /catalog/search?free=1` asked in-process as the team, so what its pins refuse is left out
+before the cut) and, with the access
+lookup's `daily_free`, marks each sponsored row (`daily_free`, `daily_free_note`, a `call_template` on
+`"<id>:free"` until used up) and names routed rows with a sponsored provider under them
+(`daily_free_routed`, never marked themselves); team `catalog_get` says the same, on the paid id once
+used up, and the team instructions end with one sentence on
+`<id>:free` while any pool opens an endpoint. V2 shows none of it
+([policy-extensions](policy-extensions.md) "In the catalog").
 
 Team `catalog_search` adds a compact `call_template` to active routed rows and sole-vendor direct
 rows (direct rows whose capability has no routed parent and no other active capability siblings).

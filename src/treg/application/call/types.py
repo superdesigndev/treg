@@ -11,7 +11,9 @@ from typing import (
 )
 
 if TYPE_CHECKING:
+    from ...domain.governance.access import DenyRuleView
     from ...models import Tool
+    from ...policy import CallAdmissionContext, SponsorGrant
 
 
 CALL_OUTCOME_SINK: ContextVar[dict[str, Any] | None] = ContextVar("treg_call_outcome_sink", default=None)
@@ -123,6 +125,16 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "org_concurrency_limit": ("caller", "treg_policy"),
     "org_rate_limit": ("caller", "treg_policy"),
     "org_traffic_paused": ("caller", "treg_policy"),
+    # A sponsored call (`CallInput.sponsored`) this deployment does not pay for: the endpoint is
+    # not sponsored, or the request asks for something a sponsored call cannot carry.
+    "sponsored_not_offered": ("caller", "caller_input"),
+    "sponsored_unsupported": ("caller", "caller_input"),
+    # The policy extension's `sponsor_admission` refused it (a limit, a team rule), or could not
+    # decide (503).
+    "sponsored_refused": ("caller", "treg_policy"),
+    "sponsored_unavailable": ("treg", "treg_capacity"),
+    # It ran past `sponsored.deadline_s` and was stopped (an upstream that kept it open).
+    "sponsored_timeout": ("upstream", "timeout"),
     "opted_out": ("caller", "treg_policy"),
     "suppression_unavailable": ("treg", "treg_capacity"),
     "suppression_body_too_large": ("caller", "caller_input"),
@@ -349,6 +361,18 @@ class CallerSnapshot:
 
 
 @dataclass(frozen=True)
+class SponsoredCall:
+    """What a sponsored call (`policy.on_sponsor`) knows of its caller beyond `CallerSnapshot`: the
+    deny rules that apply to them, the team's capability pins (capability -> provider) and the team
+    facts `CallAdmissionContext` carries. The entry point that serves sponsored calls reads them with
+    the caller and may keep both up to a minute, so the call itself reads no team table."""
+    owner_email: str | None
+    org_has_paid: bool
+    deny_rules: tuple[DenyRuleView, ...] = ()
+    pins: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class CallInput:
     method: str
     raw_rest: str
@@ -369,6 +393,9 @@ class CallInput:
     routed_child: bool = False
     # Set on the one child an own-key fallback sends: it resolves on treg's key only.
     own_key_fallback: bool = False
+    # Set on a sponsored call: treg's key only, no money moved, nothing recorded but its call event.
+    sponsored: SponsoredCall | None = None
+    client_asn: str = ""  # the caller's network, from the forwarding service; empty when unknown
 
 
 class FinalizationState(Enum):
@@ -435,6 +462,9 @@ class CallContext:
     # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
     # `reached_provider`, never set while the request waits for a connection or for an archive answer.
     dispatched: bool = False
+    # A sponsored call the extension granted: what it was asked and its grant, until
+    # `sponsor_finish` takes them, once, on every path.
+    sponsorship: tuple[CallAdmissionContext, SponsorGrant] | None = None
 
 
 class TrialPlace(NamedTuple):

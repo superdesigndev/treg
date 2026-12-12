@@ -1738,3 +1738,10 @@ def test_a_soft_parameter_no_contract_filter_reaches_is_a_warning(tmp_path, monk
     validator.check_routing(errors, {"p.x.search": row}, warnings)
     assert errors == [] and warnings == [
         "p.x.search: queryParams.sites is applied: soft but no contract filter maps into it; only catalog get shows it"]
+
+
+def test_an_endpoint_id_cannot_contain_a_colon(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    _entity_row_catalog(tmp_path, "tikhub.google.keywords.ideas:free", "      reserve: {entities: {}}\n")
+    assert validator.main(["tikhub"]) == 1
+    assert "id must not contain ':'" in capsys.readouterr().out

@@ -257,8 +257,8 @@ identical pages contribute nothing.
   recall, which may embed the query remotely to build the candidate list for the judge cache key.
   Past the cap the lexical page is served as `keyword:rate_limited`.
 
-A recently-added search (`added_within_days`, `sort=newest`) bypasses the experiment entirely: no
-judge, no record.
+A recently-added search (`added_within_days`, `sort=newest`) and a daily free search (`free`) bypass
+the experiment entirely: no judge, no record.
 
 ### A catalog request's matches
 

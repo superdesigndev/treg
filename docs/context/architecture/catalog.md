@@ -153,7 +153,7 @@ defaults:                              # optional: endpoint keys every row inher
   bill: {miss: charged, error: charged}
   provenance: {source: rate_card_api, source_url: https://..., checked: '2026-07-28', confidence: verified}
 endpoints:
-  - id: tikhub.tiktok.user.profile   # unique across the whole catalog; convention <provider>.<capability>
+  - id: tikhub.tiktok.user.profile   # unique across the whole catalog; convention <provider>.<capability>; never ':'
     capability: tiktok.user.profile
     platform: tiktok                 # must equal the capability's first segment
     domain: user                     # optional section; derived when absent (see "Domain sections")
@@ -224,6 +224,12 @@ one day (400; `invalid_option` on MCP) and caps above `ADDED_DAYS_MAX`, saying s
 optional; newest first with `sort=newest` or no words), runs no judge and writes no experiment
 record. A routed row has `added: null` and is excluded (it is a choice among tools, not a tool); a
 listed hub tool's `added` is its approval day (`HubListing.decided_at`).
+
+#### Daily free - the `free` filter
+
+`free` on `GET /catalog/search`, `treg catalog search --free` (binary CLI) and the `/mcp/` (not
+`/mcp/v2/`) `catalog_search` keeps only sponsored endpoints; every search marks them with
+`daily_free`. Both are in [policy-extensions](policy-extensions.md) ("In the catalog").
 
 ### Domain sections - grouping endpoints for browse
 

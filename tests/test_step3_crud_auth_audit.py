@@ -75,3 +75,16 @@ async def test_call_is_audited(clients: AsyncClient):
     assert rec["user_email"] == "tim@superdesign.dev"
     assert rec["method"] == "GET"
     assert rec["status_code"] == 200
+
+
+async def test_a_tool_name_cannot_contain_a_colon_but_a_secret_or_skill_name_can(clients: AsyncClient):
+    s = await clients.post("/secrets", json={"name": "k:v", "value": "v"})
+    assert s.status_code == 200, s.text
+    sid = s.json()["id"]
+    t = await clients.post("/tools", json={"name": "t:free", "base_url": "http://upstream", "secret_id": sid})
+    assert t.status_code == 422
+    assert "a tool name cannot contain ':'" in t.text
+    skill = {"name": "s:1", "recipe": "# s", "tools": [{"name": "t", "base_url": "http://upstream"}]}
+    assert (await clients.post("/skills", json=skill)).status_code == 200
+    bad = {**skill, "name": "s:2", "tools": [{"name": "t:free", "base_url": "http://upstream"}]}
+    assert (await clients.post("/skills", json=bad)).status_code == 422

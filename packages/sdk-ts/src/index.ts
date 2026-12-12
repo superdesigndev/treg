@@ -487,9 +487,14 @@ export class EndUsers {
 export class Catalog {
   constructor(private readonly client: Treg) {}
 
-  /** Find tools by the job they do. Each result has an id and a price. */
-  search(q: string, options: { limit?: number } = {}): Promise<Record<string, unknown>> {
-    return this.client.request("GET", "/catalog/search", { params: { q, limit: options.limit } });
+  /**
+   * Find tools by the job they do. Each result has an id and a price. `free: true` lists only the
+   * tools this team may call with the `:free` variant.
+   */
+  search(q: string, options: { limit?: number; free?: boolean } = {}): Promise<Record<string, unknown>> {
+    return this.client.request("GET", "/catalog/search", {
+      params: { q, limit: options.limit, free: options.free ? true : undefined },
+    });
   }
 
   /** One tool: its parameters, method and an example. */

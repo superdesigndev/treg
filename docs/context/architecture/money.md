@@ -1404,6 +1404,11 @@ through the child's own hold; `_child` never inherits the parent's flags. Cancel
 parent releases nothing unless `mk.overflow_hold_possible` (set before the child reserve starts),
 in which case it releases only `{call_ref}:overflow`.
 
+A sponsored call ([policy-extensions.md](policy-extensions.md)) is holdless by construction and
+never reaches `_platform_reserve`: no Hold, LedgerEntry, money admission, daily-cap or member-limit
+read, and no tag rows (it carries no tags). `_platform_settle` writes no money and keeps the charge a
+paid call would have paid in `mk.sponsored_charge_micro`, which decides the sponsor's outcome.
+
 The audit row froze the reserve as `cost_charged_micro` at submission, so displays must not read it
 alone. `application.asynctasks.views_for` joins the org's tasks, loads archived terminal JSON,
 masks treg's credentials in it (stored as received on a row not marked `echoes_credential`, or

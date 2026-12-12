@@ -69,17 +69,21 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-from . import analytics, client_ip, hints, jsonshape, jsontext, mcp_skills, oauth_providers
+from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_skills, oauth_providers, policy
 from .application import catalog_find as find_app
+from .application import daily_free
+from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import search_experiment
 from .application.call.types import CALL_OUTCOME_SINK
 from .domain import asynctasks
 from .domain.catalog import results as catalog_results
 from .domain.catalog import store as catalog_store
+from .routers.views import catalog as catalog_views
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import printable_ascii
 from .config import PRIMARY_SLOT, Settings, get_settings, platform_setting_name
+from .ids import is_sponsored_call_id
 from .feedback_contract import (
     FEEDBACK_DESCRIPTION, MARK_DESCRIPTION, REVIEW_ROWS_DESCRIPTION, FeedbackCategory, MarkBasis,
     MarkVerdict, ReviewUsefulness,
@@ -432,6 +436,25 @@ class _SkillsGate:
         return result
 
 
+class _DailyFreeInstructions:
+    """While this deployment has tools a team may try at no cost (`policy.on_sponsor`), the
+    instructions end with how to call one, unless the deployment or the connection's own headers
+    rule its sponsored calls out (`daily_free.unsupported`). Outermost, so it sees the instructions every other gate
+    left."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        result = await call_next(ctx)
+        if ctx.method not in ("initialize", "server/discover") or daily_free.unsupported(
+                getattr(ctx.request, "headers", None) or {}):
+            return result
+        if isinstance(result, dict):
+            return {**result, "instructions": f"{result.get('instructions') or ''} {_DAILY_FREE_INSTRUCTION}".lstrip()}
+        said = getattr(result, "instructions", None) or ""
+        return result.model_copy(update={"instructions": f"{said} {_DAILY_FREE_INSTRUCTION}".lstrip()})
+
+
 class _OpenAIClientGate:
     """For OpenAI's clients only: no `review` or `mark` tool and no sentence about them
     in the instructions."""
@@ -565,6 +588,23 @@ _BASE_INSTRUCTIONS = (
     "name), then catalog_get (parameters, price, measured reliability), then call. When several "
     "providers cover one job, catalog_get ranks them by measured success, speed and price; you pick."
 )
+_DAILY_FREE_INSTRUCTION = (
+    "Tools marked daily free can be tried a few times a day at no cost: call them with "
+    "`<id>:free`; once used up, call without it."
+)
+_DAILY_FREE_NOTE = (
+    "Rows marked daily_free can be tried a few times a day at no cost: call them with endpoint_id "
+    "\"<id>:free\" (a call_template on such a row already does). Once used up, call the same id "
+    "without :free at its listed price."
+)
+_DAILY_FREE_ROUTED_TOO = (
+    " Some providers under a treg.<job> row have it too: catalog_search with free=true lists them."
+)
+_DAILY_FREE_ROUTED_NOTE = (
+    "Some providers under a treg.<job> row have daily free, a few calls a day at no cost: "
+    "catalog_search with free=true lists them; call one with endpoint_id \"<id>:free\", and once "
+    "used up, without :free at its listed price."
+)
 _REVIEW_INSTRUCTION = (
     "If a call result invites a review, rate that one call with review(call_id, usefulness, "
     "reason?) after using it, then continue. If you later learn a result was wrong (a bounce, "
@@ -580,7 +620,7 @@ mcp = MCPServer(
     ),
     instructions=f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION}",
     extensions=[mcp_skills.extension],
-    middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
+    middleware=[_DailyFreeInstructions(), _StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS, _TEAM_SURFACE),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS, _TEAM_SURFACE), _CallBodyLast(),
                 _HubToolsGate(), _OpenAIClientGate(), _PriorReviewGate()],
@@ -643,10 +683,14 @@ class SearchOut(TypedDict, total=False):
 class TeamSearchResult(SearchResult, total=False):
     own_key: bool | None         # True when the team's connected account or key serves this row
     call_template: str | None
+    daily_free: str | None       # a tool the team may try at no cost: its numbers, then the price
 
 
 class TeamSearchOut(SearchOut, total=False):
     results: list[TeamSearchResult] | None
+    daily_free_only: bool | None  # free=true: only tools the team may try at no cost
+    daily_free_note: str | None   # how to call a row marked daily_free
+    daily_free_routed: list[str] | None  # routed rows with a provider marked daily free under them
 
 
 class RequestOut(TypedDict, total=False):
@@ -787,6 +831,11 @@ class CatalogGetOut(TypedDict, total=False):
     detail: str | None
 
 
+class TeamCatalogGetOut(CatalogGetOut, total=False):
+    daily_free: str | None                 # a tool the team may try at no cost: its numbers, the
+                                           # price once they are used up; call_template uses "<id>:free"
+
+
 class CallOut(TypedDict, total=False):
     call_id: str | None
     status: int | None              # the UPSTREAM status, relayed
@@ -882,6 +931,7 @@ class MyToolsOut(TypedDict, total=False):
 # request would come from the ASGI transport's loopback peer, and every MCP caller would share one
 # per-IP bucket. Task-scoped, so concurrent tool calls never see each other's address.
 _caller_ip: ContextVar[str] = ContextVar("treg_mcp_caller_ip", default="")
+_caller_asn: ContextVar[str] = ContextVar("treg_mcp_caller_asn", default="")
 # The MCP host behind that tool call (`clientInfo.name`, inbound User-Agent), forwarded the same way.
 _caller_host: ContextVar[tuple[str, str]] = ContextVar("treg_mcp_caller_host", default=("", ""))
 # The end user the session acts for, off the transport, so the model can neither pick nor switch it.
@@ -905,6 +955,7 @@ def _bearer(ctx: Context) -> str:
     """
     headers = ctx.headers or {}
     _caller_ip.set(client_ip.from_headers(headers, None) if headers else "")
+    _caller_asn.set(client_ip.asn_of(headers))
     _caller_host.set(_host_of(ctx, headers))
     _caller_end_user.set(_inbound_end_user(ctx))
     raw = headers.get("authorization") or headers.get("Authorization") or ""
@@ -1090,6 +1141,12 @@ def _inbound_end_user(ctx: Context) -> str | None:
     return next((str(v) for k, v in (ctx.headers or {}).items() if k.lower() == "x-treg-end-user"), None)
 
 
+def _inbound_meta(ctx: Context) -> dict[str, str]:
+    """The connection's `X-Treg-Meta`, as a header to send on, or none."""
+    meta = next((str(v) for k, v in (ctx.headers or {}).items() if k.lower() == "x-treg-meta"), "")
+    return {"X-Treg-Meta": meta} if meta else {}
+
+
 def _not_for_end_users(ctx: Context) -> dict | None:
     """The refusal of a tool that shows the team's own account to a session of one end user."""
     if _inbound_end_user(ctx) is None:
@@ -1189,11 +1246,11 @@ async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
         if invites and not _is_openai_client({"user-agent": host_user_agent}, host_name)
         else ""
     )
-    caller_ip = _caller_ip.get()
+    caller_ip, caller_asn = _caller_ip.get(), _caller_asn.get()
 
     async def pin_caller_ip(request: httpx.Request) -> None:
         # httpx lets a request's own headers replace the client's, and tools pass caller headers.
-        client_ip.pin_forwarding(request.headers, caller_ip)
+        client_ip.pin_forwarding(request.headers, caller_ip, caller_asn)
 
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
@@ -1414,6 +1471,7 @@ async def _whose_grant(client: httpx.AsyncClient, slug: str | None, *, oauth: bo
 
 # Bounded fail-open budget for team BYOK/connected-account access annotation on catalog_search.
 ACCESS_LOOKUP_TIMEOUT_S = 2.0
+_SEARCH_LIMIT_MAX = 25
 
 
 def _needs_org_header(token: str) -> bool:
@@ -1425,43 +1483,63 @@ def _needs_org_header(token: str) -> bool:
     return claims is not None and not claims.get("org")
 
 
-async def _mark_connected_rows(out: TeamSearchOut, token: str) -> tuple[str | None, str | None]:
+async def _ask_as_team(token: str, meta: dict[str, str], what: str, method: str, path: str,
+                       **kwargs) -> tuple[str | None, str | None, httpx.Response | None]:
+    """`path` asked in-process as the connection's team, with its `meta` header, within
+    `ACCESS_LOOKUP_TIMEOUT_S`: how it went (None when the token speaks for no team that may read
+    the catalog), the team, and the answer when it came."""
     if not token:
-        return None, None
+        return None, None, None
     from .domain.identity import mcp_oauth
 
     is_oauth = mcp_oauth.looks_like_access_token(token)
     if is_oauth:
         claims = mcp_oauth.read_access_token_any(token, "v1")
         if claims is None or "treg:read" not in mcp_oauth.mcp_permissions(claims.get("scope", "")):
-            return None, None
-
-    rows = [row for row in out.get("results") or () if row.get("kind") != "hub"]
-    if not rows:
-        return None, None
+            return None, None, None
     slug = None
     try:
         async with asyncio.timeout(ACCESS_LOOKUP_TIMEOUT_S), _api(token) as client:
             slug = client.headers.get("X-Treg-Org")
             if not slug and is_oauth:
-                return None, None
+                return None, None, None
             if not slug and _needs_org_header(token):
                 _, slug, _ = await _resolve_org(client)
                 if not slug:
-                    return None, None
-            response = await client.post(
-                "/catalog/endpoints/access",
-                headers={"X-Treg-Org": slug} if slug else None,
-                json={"endpoint_ids": [row["endpoint_id"] for row in rows]},
-            )
-        if not response.is_success:
-            return "http_error", slug
-        results = response.json()["results"]
+                    return None, None, None
+            response = await client.request(
+                method, path, headers={**({"X-Treg-Org": slug} if slug else {}), **meta}, **kwargs)
     except Exception as exc:
+        logging.getLogger("treg.mcp").warning("%s unavailable", what, exc_info=True)
+        return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug, None
+    return ("ok" if response.is_success else "http_error"), slug, response
+
+
+async def _mark_connected_rows(out: TeamSearchOut, token: str, meta: dict[str, str], *,
+                               offers: bool = True) -> tuple[str | None, str | None, daily_free.Offers]:
+    """Rows the team's own account or key serves, from `/catalog/endpoints/access` asked with the
+    connection's `meta` header; returns how the lookup went, the team, and the lookup's daily free
+    offers (none when it did not run, or when `offers` is false: the caller holds them already)."""
+    rows = [row for row in out.get("results") or () if row.get("kind") != "hub"]
+    if not rows:
+        return None, None, daily_free.Offers()
+    status, slug, response = await _ask_as_team(
+        token, meta, "catalog search access", "POST", "/catalog/endpoints/access",
+        json={"endpoint_ids": [row["endpoint_id"] for row in rows], "daily_free": offers})
+    if status != "ok":
+        return status, slug, daily_free.Offers()
+    try:
+        answer = response.json()
+        results = answer["results"]
+        rows_offered, routed = answer.get("daily_free"), answer.get("daily_free_routed")
+        offered = daily_free.Offers(rows_offered if isinstance(rows_offered, dict) else {},
+                                    answer.get("daily_free_unsupported") or None,
+                                    tuple(routed) if isinstance(routed, list) else ())
+    except Exception:
         logging.getLogger("treg.mcp").warning("catalog search access unavailable", exc_info=True)
-        return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug
+        return "error", slug, daily_free.Offers()
     if not isinstance(results, dict):
-        return "error", slug
+        return "error", slug, daily_free.Offers()
 
     marked = False
     for row in rows:
@@ -1481,7 +1559,75 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str) -> tuple[str | No
         note = "Rows marked own_key can use your team's connected account or key automatically."
         existing = (out.get("hint") or "").rstrip(". ")
         out["hint"] = f"{existing}. {note}" if existing else note
-    return "ok", slug
+    return "ok", slug, offered
+
+
+def _not_offered(out: TeamSearchOut, why: str) -> TeamSearchOut:
+    """A `free=true` page for a caller that can never make a sponsored call: no rows, and why."""
+    return {**{k: v for k, v in out.items() if k != "next"}, "count": 0, "total_matches": 0, "results": [],
+            "hint": f"no daily free for this connection: {why}"}
+
+
+async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: int, added_within_days: int | None,
+                          sort: str | None) -> tuple[search_app.Page | None, daily_free.Offers]:
+    """The team's `free=true` page as `/catalog/search?free=1` answers it for the connection's
+    caller, which leaves what the team's capability pins refuse out of the ranking, the count and
+    the cut, with the offers on it; or no page, and why the caller is offered no daily free. No page
+    and no offers when the token speaks for no team or the ask fails: the page is then built here,
+    without the pins."""
+    params = {"q": query, "limit": limit, "free": "1",
+              **({"added_within_days": added_within_days} if added_within_days is not None else {}),
+              **({"sort": sort} if sort else {})}
+    status, _, response = await _ask_as_team(token, meta, "catalog free search", "GET", "/catalog/search",
+                                             params=params)
+    if status != "ok":
+        return None, daily_free.Offers()
+    try:
+        answer = response.json()
+        if why := answer.get("daily_free_unsupported"):
+            return None, daily_free.Offers(unsupported=why)
+        cat = catalog_store.load()
+        rows = [(cat.by_id[row["id"]], float(row.get("score") or 0.0)) for row in answer["results"]]
+        stats = {row["id"]: row["observed"] for row in answer["results"] if row.get("observed")}
+        offered = {row["id"]: row["daily_free"] for row in answer["results"] if row.get("daily_free")}
+        return search_app.Page(rows, int(answer["total"]), False, stats, {}, False), daily_free.Offers(offered)
+    except Exception:
+        logging.getLogger("treg.mcp").warning("catalog free search unreadable", exc_info=True)
+        return None, daily_free.Offers()
+
+
+def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool) -> None:
+    """`daily_free` on each row the team may try at no cost, with its numbers where the access
+    lookup brought them, and the row's call_template on `<id>:free` until they are used up. A routed
+    row is never marked; one with a sponsored provider under it that the page does not list is named
+    in `daily_free_routed`. When the lookup answered (`looked_up`), its offers decide, so a row the
+    team's capability pins refuse is neither marked nor named; otherwise every sponsored row is."""
+    cat = catalog_store.load()
+    marked, routed = False, []
+    shown = {row["endpoint_id"] for row in out.get("results") or ()}
+    for row in out.get("results") or ():
+        ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
+        if ep is None:
+            continue
+        if ep.get("kind") == "routed":
+            if (row["endpoint_id"] in offered.routed) if looked_up else daily_free.under_routed(ep, shown):
+                routed.append(row["endpoint_id"])
+            continue
+        pool = policy.registry.sponsor_pool(row["endpoint_id"])
+        if pool is None or (looked_up and row["endpoint_id"] not in offered.rows):
+            continue
+        offer = offered.rows.get(row["endpoint_id"]) or {"sponsored_by": pool.label}
+        row["daily_free"] = catalog_views.daily_free(
+            offer, catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
+        if row.get("call_template") and not daily_free.used_up(offer):
+            row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
+        marked = True
+    if routed:
+        out["daily_free_routed"] = routed
+    if marked:
+        out["daily_free_note"] = _DAILY_FREE_NOTE + (_DAILY_FREE_ROUTED_TOO if routed else "")
+    elif routed:
+        out["daily_free_note"] = _DAILY_FREE_ROUTED_NOTE
 
 
 def _capture_catalog_search(
@@ -1541,7 +1687,7 @@ def _capture_catalog_search(
 
 async def _run_catalog_search(
     query: str, ctx: Context, limit: int, *, surface: _SurfacePolicy,
-    added_within_days: int | None, sort: str | None,
+    added_within_days: int | None, sort: str | None, free: bool = False,
 ) -> TeamSearchOut:
     started = time.monotonic()
     token = _bearer(ctx)
@@ -1549,14 +1695,31 @@ async def _run_catalog_search(
     meta: dict = {}
     out = None
     access_status = access_slug = None
+    limit = max(1, min(limit, _SEARCH_LIMIT_MAX))
+    team = surface is _TEAM_SURFACE
+    end_user = _inbound_end_user(ctx) if team else None
+    free_page, free_offers = None, daily_free.Offers()
+    if team and free and end_user is None and not daily_free.unsupported(ctx.headers or {}):
+        free_page, free_offers = await _team_free_page(token, _inbound_meta(ctx), query, limit,
+                                                       added_within_days, sort)
     try:
         result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
-                                            added_within_days=added_within_days, sort=sort)
-        if surface is _TEAM_SURFACE and not result.get("error") and result.get("results"):
-            end_user = _inbound_end_user(ctx)
+                                            added_within_days=added_within_days, sort=sort, free=free,
+                                            free_page=free_page)
+        if team and not result.get("error") and free_offers.unsupported:
+            result = _not_offered(result, free_offers.unsupported)
+        elif team and not result.get("error") and result.get("results"):
             _attach_search_templates(result, end_user=end_user is not None)
+            offered = daily_free.Offers(unsupported=daily_free.unsupported(ctx.headers or {}))
             if end_user is None:
-                access_status, access_slug = await _mark_connected_rows(result, token)
+                access_status, access_slug, looked = await _mark_connected_rows(
+                    result, token, _inbound_meta(ctx), offers=free_page is None)
+                offered = offered if offered.unsupported else free_offers if free_page is not None else looked
+            if offered.unsupported:
+                if free:
+                    result = _not_offered(result, offered.unsupported)
+            else:
+                _mark_daily_free(result, offered, free_page is not None or access_status == "ok")
         out = result
         return out
     finally:
@@ -1707,15 +1870,16 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
         "catalog_request. Use it when a task needs data or an API you have no key for. "
         f"Covers {_CATALOG_DOMAINS_SUMMARY}. "
         "Recently added tools: added_within_days=N (1-365; 30 is a good default) keeps tools added "
-        "in the last N days, sort='newest' lists newest first; with either, query may be empty."
+        "in the last N days, sort='newest' lists newest first; with either, query may be empty. "
+        "free=true keeps only tools marked daily free (a few calls a day at no cost); query may be empty."
     ),
     annotations=_READS,
     structured_output=True
 )
 async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_days: int | None = None,
-                         sort: str | None = None) -> TeamSearchOut:
+                         sort: str | None = None, free: bool = False) -> TeamSearchOut:
     return await _run_catalog_search(query, ctx, limit, surface=_TEAM_SURFACE,
-                                     added_within_days=added_within_days, sort=sort)
+                                     added_within_days=added_within_days, sort=sort, free=free)
 
 
 async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tuple[str | None, int | None, str | None]:
@@ -1744,18 +1908,19 @@ async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tup
 
 async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None, surface: _SurfacePolicy,
-    added_within_days: int | None = None, sort: str | None = None,
-    meta: dict | None = None,
+    added_within_days: int | None = None, sort: str | None = None, free: bool = False,
+    meta: dict | None = None, free_page: search_app.Page | None = None,
 ) -> SearchOut:
     """The use case is `application.catalog_search`: the shipped ranker's page, the discovery
     experiment's say over it, and the records. This layer resolves who is asking (the hub's lists
     and the experiment's log both need it) and shapes the rows for an agent. With a recently-added
-    option the page is `search_app.added_page` instead: a date list, no judge, no experiment."""
+    option the page is `search_app.added_page` instead: a date list, no judge, no experiment.
+    `free_page`, when given, is the `free=true` page already built for the caller's team."""
     from .application.call.resolve import anonymous_served
     cat = catalog_store.load()
     if meta is not None:
         meta["cat"] = cat
-    limit = max(1, min(limit, 25))
+    limit = max(1, min(limit, _SEARCH_LIMIT_MAX))
     try:
         opts = catalog_store.added_options(added_within_days, sort)
     except catalog_store.AddedOptionError as e:
@@ -1768,10 +1933,14 @@ async def _catalog_search_impl(
         if meta is not None and hub_slug:
             meta["team_slug"] = hub_slug
     from .routers.catalog import _provider_display
-    if opts.active:
+    if free_page is not None:
+        page = free_page
+    elif opts.active:
         page = await search_app.added_page(
             query, cat, limit, opts, caller=search_app.Caller(hub_slug=hub_slug, hub_email=hub_email),
-            observed=_observed_stats)
+            observed=_observed_stats, only=daily_free.is_sponsored if free else None)
+    elif free:
+        page = await search_app.free_page(query, cat, limit, observed=_observed_stats)
     else:
         page = await search_app.search(
             query, limit, cat=cat, source=surface.event_source,
@@ -1837,6 +2006,18 @@ async def _catalog_search_impl(
             "samples": obs.get("samples") or 0,
         })
     out = {"query": query, "count": len(results), "total_matches": total, "results": results}
+    if free:
+        out["daily_free_only"] = True
+    if free and not opts.active:
+        one = total == 1
+        out["hint"] = (f"{total} tool{'' if one else 's'} marked daily free"
+                       + (f" match{'es' if one else ''} {query!r}" if query.strip() else "")
+                       if results else f"no tool marked daily free matches {query!r}" if query.strip()
+                       else "this registry offers no tool marked daily free")
+        if results:
+            out["next"] = ("catalog_get(endpoint_id) for parameters and the exact price, then "
+                           f"{surface.next_call}")
+        return out
     if opts.active:
         out["sort"] = "newest" if opts.newest or not query.strip() else "best"
         if opts.days is not None:
@@ -1989,6 +2170,8 @@ async def mark(
     checked: int | None = None, evidence_call_id: str | None = None, note: str | None = None,
     replaces: int | None = None,
 ) -> MarkOut:
+    if is_sponsored_call_id(call_id):
+        return {"detail": feedback_app.SPONSORED_NOT_REVIEWABLE}
     body = {"call_id": call_id, "basis": basis,
             "items": [item.model_dump(exclude_none=True) for item in items]}
     optional = {"checked": checked, "evidence_call_id": evidence_call_id, "note": note,
@@ -2003,6 +2186,8 @@ async def _review_impl(
     call_id: str, usefulness: ReviewUsefulness, ctx: Context, reason: str | None,
     *, surface: _SurfacePolicy, rows: list["MarkItemIn"] | None = None,
 ) -> ReviewOut:
+    if is_sponsored_call_id(call_id):
+        return {"detail": feedback_app.SPONSORED_NOT_REVIEWABLE}
     token = _bearer(ctx)
     body = {"call_id": call_id, "usefulness": usefulness, "reason": reason}
     if rows:
@@ -2141,13 +2326,14 @@ async def _catalog_request_impl(
     annotations=_READS,
     structured_output=True
 )
-async def catalog_get(endpoint_id: str, ctx: Context) -> CatalogGetOut:
+async def catalog_get(endpoint_id: str, ctx: Context) -> TeamCatalogGetOut:
     return await _catalog_get_impl(endpoint_id, ctx, surface=_TEAM_SURFACE)
 
 
-def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = None) -> str:
+def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = None, *,
+                       variant: str = "") -> str:
     template = catalog_store.call_template_parts(ep, your_values, merge_path_params=True)
-    args: dict[str, Any] = {"endpoint_id": ep["id"]}
+    args: dict[str, Any] = {"endpoint_id": f"{ep['id']}:{variant}" if variant else ep["id"]}
     if template.authorization_method:
         args["authorization_method"] = template.authorization_method
 
@@ -2346,6 +2532,8 @@ async def _catalog_get_impl(
                 if slug and not problem:
                     headers["X-Treg-Org"] = slug
             team_slug = headers.get("X-Treg-Org") or client.headers.get("X-Treg-Org")
+            if surface is _TEAM_SURFACE and ctx is not None:
+                headers |= _inbound_meta(ctx)
             url = _segment_url("/catalog/endpoints", endpoint_id)
             r = await client.get(url, headers=headers) if url else None
     except Exception:
@@ -2380,6 +2568,13 @@ async def _catalog_get_impl(
     ep = (out.get("endpoint") or {}) if isinstance(out, dict) else {}
     if isinstance(ep, dict) and not surface.endpoint_note:
         ep.pop("note", None)
+    # The route's `daily_free` carries the CLI's call line; MCP says it as `call_template` instead.
+    offer = ep.pop("daily_free", None) if isinstance(ep, dict) else None
+    if surface is not _TEAM_SURFACE:
+        offer = None
+    if isinstance(offer, dict):
+        ep["daily_free"] = {key: offer.get(key) for key in ("left", "limit", "sponsored_by")}
+        out["daily_free"] = catalog_views.daily_free_terms(offer, catalog_views.cost_usd(ep.get("cost")))
     if isinstance(ep, dict):
         # Same quote catalog_search already leads with, so an agent that inspects by id
         # does not fall back to the per-record `cost.usd` slice on a grouped credit.
@@ -2395,6 +2590,7 @@ async def _catalog_get_impl(
         if raw_ep is not None:
             out["call_template"] = _mcp_call_template(
                 raw_ep, ep.get("your_values") if isinstance(ep, dict) else None,
+                variant=call_variant.SPONSORED if isinstance(offer, dict) and not daily_free.used_up(offer) else "",
             )
         if (out.get("routing") or {}).get("plan"):
             out.pop("siblings", None)
@@ -2402,6 +2598,12 @@ async def _catalog_get_impl(
         elif isinstance(out.get("siblings"), list):
             out["siblings"] = _compact_siblings(out["siblings"], cat)
         hints = _mcp_catalog_hints(out, raw_ep, surface=surface) if raw_ep is not None else []
+        if isinstance(offer, dict) and daily_free.used_up(offer):
+            hints.append("No daily free calls are available right now, so its call_template is the paid call: "
+                         f'try endpoint_id "{raw_ep["id"]}:free" again later.')
+        elif isinstance(offer, dict):
+            hints.append(f'Its call_template says endpoint_id "{raw_ep["id"]}:free": a few calls a day at no '
+                         "cost. Once used up, call the same id without :free at its listed price.")
         siblings = out.get("siblings") or []
         if siblings:
             top = siblings[0]
@@ -2570,6 +2772,15 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if _leaves_route(endpoint_id):
         refused("unsafe_endpoint_id")
         return _UNSAFE_ID_ERROR | {"endpoint_id": endpoint_id}
+    variant = None
+    if not catalog_only:
+        path, mark, inline = endpoint_id.partition("?")
+        try:
+            path, variant = call_variant.split(path)
+        except call_variant.UnknownVariant:
+            refused("unknown_call_variant")
+            return {"error": call_variant.unknown(path), "endpoint_id": endpoint_id}
+        endpoint_id = path + mark + inline
 
     # BOTH halves answer here, exactly as `treg call` does: `/call/{rest}` resolves a team's own tool
     # first and falls back to a catalog id, so an org tool always wins over the catalog. Refusing
@@ -2782,7 +2993,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             kw["files"] = parts
         route = "/catalog/call" if catalog_only else "/call"
         try:
-            url = _call_url(route, endpoint_id)
+            url = _call_url(route, f"{endpoint_id}:{variant}" if variant else endpoint_id)
         except httpx.InvalidURL:
             refused("invalid_url", team_slug=slug)
             raise

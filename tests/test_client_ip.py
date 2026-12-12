@@ -258,3 +258,25 @@ def test_an_exempt_list_that_is_not_addresses_refuses_to_boot():
     from treg.config import Settings
     with pytest.raises(ValidationError):
         Settings(_env_file=None, rate_limit_exempt_ips="3.6.34.81, office")
+
+
+@pytest.mark.parametrize("spell", [str, str.lower, str.upper])
+@pytest.mark.parametrize(("ip", "asn", "expected"), [
+    ("203.0.113.9", "64500", {"x-forwarded-for": "203.0.113.9", "fly-client-ip": "203.0.113.9",
+                              "x-edge-asn": "64500"}),
+    ("203.0.113.9", "", {"x-forwarded-for": "203.0.113.9", "fly-client-ip": "203.0.113.9"}),
+    ("", "", {}),
+])
+def test_pin_forwarding_leaves_only_treg_s_address_asn_and_no_forward_headers(
+        ip_config, monkeypatch, spell, ip, asn, expected):
+    """Any casing of the address headers, the configured ASN header and the three headers only the
+    main service sets on a sponsored forward is dropped; treg's own values are set last."""
+    import httpx
+
+    ip_config(header="fly-client-ip")
+    monkeypatch.setattr(get_settings(), "client_asn_header", "X-Edge-Asn")
+    forged = ("X-Forwarded-For", "Fly-Client-Ip", "X-Edge-Asn", "X-Treg-Client-Ip", "X-Treg-Client-Asn",
+              "X-Treg-Sponsored-Forward")
+    headers = httpx.Headers({spell(name): "6.6.6.6" for name in forged} | {"Login-Customer-Id": "1"})
+    client_ip.pin_forwarding(headers, ip, asn)
+    assert {k.lower(): v for k, v in headers.items()} == expected | {"login-customer-id": "1"}

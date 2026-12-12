@@ -27,7 +27,8 @@ The server files in `sources` serve these routes: a change there asks whether bo
 Only the public HTTP API, never server code: `/call/<target>` with the request headers
 (`X-Treg-Token`, `X-Treg-Org`, `X-Treg-End-User`, `X-Treg-Meta`, `X-Treg-Route-Max-Cost`,
 `Idempotency-Key`), `/end-users` (connect, list with filters and paging, read, limits, disconnect, remove),
-`/catalog/search`, `/catalog/endpoints/<id>`, `/calls/<id>` and its `/result`. Each call result
+`/catalog/search` (with `free` for the tools a team may call with the `:free` variant),
+`/catalog/endpoints/<id>`, `/calls/<id>` and its `/result`. Each call result
 carries the parsed body, `X-Treg-Call-Id` and `X-Treg-Cost-Micro`. A non-2xx answer raises
 `TregError` with treg's error kind (`error` or `detail.error` when it is one word, else
 `X-Treg-Error-Code`: some refusals put a sentence there) or none for a provider's own error. The body comes

@@ -128,6 +128,10 @@ again, on the channel its config names, and never falls back to the Python CLI.
   the saved file wins over `TREG_REF` (an explicit `--ref` outranks an environment default), `treg org create` sends it as `ref` and removes the file once the team
   exists, a sign-in that lands in a team removes it, and the browser sign-in carries it as `&ref=`.
   `tests/cli_go` checks it against the binary alone.
+- **Daily free filter (binary only).** `treg catalog search --free [words]` sends `free=1` instead of
+  the agent engine; the frozen Python CLI has no filter. The marks themselves are the registry's
+  text, so the binary prints them at any version; the Python CLI renders search and get from the
+  JSON and shows `daily_free` only under `--json`.
 - **GitHub device sign-in (binary only).** `treg login --github [--source NAME]` exists only in the
   binary; it prints GitHub's code, opens `github.com/login/device` and polls at GitHub's interval.
 - **Requests.** `api/url.go` reproduces httpx's encoding, the only one the registry and every

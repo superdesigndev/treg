@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -16,10 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import analytics
 from .. import audit
 from .. import hints
-from ..application import agent_payments
-from ..application.call import call_errors
+from ..application import agent_payments, daily_free
+from ..application.call import call_errors, controls
 from ..application.call import reserve as call_reserve
+from ..application.call import sponsored as sponsored_call
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
+from ..application.call.controls import Control, Entry
 from ..application.call.access import MAX_ACCESS_ENDPOINTS
 from ..application.call.access import catalog_endpoints_access as get_catalog_endpoints_access
 from ..application.call.idempotency import (
@@ -46,6 +50,7 @@ from ..application.call.types import (
     CallerSnapshot,
     CallFailure,
     CallInput,
+    SponsoredCall,
     UpstreamResponse,
 )
 from ..caller_metadata import _client_of
@@ -182,6 +187,8 @@ async def _enforce_daily_cap(caller: Caller, db: AsyncSession) -> None:
     await db.commit()
 
 
+_log = logging.getLogger("treg")
+
 def _translate_call_failure(exc: CallFailure, *, routed: str | None = None) -> HTTPException:
     headers = {"X-Treg-Error-Code": exc.kind}
     if exc.retry_after_s is not None:
@@ -298,13 +305,14 @@ async def _stamp_call_exit(
         path = request.url.path
         if getattr(failure, "kind", None) in SUPPRESSION_REFUSALS:
             path = "/call/" + rest.split("/", 1)[0]
-        audit.record_call(
-            org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—",
-            method=request.method, path=path, status_code=status_code,
-            client=_client_of(request), refused_by=refused_by,
-            api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
-            telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None),
-                       "end_user_id": getattr(getattr(context, "meta", None), "end_user_id", None)})
+        if not getattr(request.state, "call_unrecorded", False):
+            audit.record_call(
+                org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—",
+                method=request.method, path=path, status_code=status_code,
+                client=_client_of(request), refused_by=refused_by,
+                api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
+                telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None),
+                           "end_user_id": getattr(getattr(context, "meta", None), "end_user_id", None)})
         marketplace = getattr(context, "marketplace", None)
         call_errors.emit(
             status_code, org_id=org_id, call_ref=call_ref,
@@ -343,13 +351,32 @@ class CatalogAccessBatch(BaseModel):
     endpoint_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=256)]] = Field(
         max_length=MAX_ACCESS_ENDPOINTS,
     )
+    daily_free: bool = True
 
 
 @app.post("/catalog/endpoints/access", include_in_schema=False)
 async def catalog_endpoints_access(
-    body: CatalogAccessBatch, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
+    body: CatalogAccessBatch, request: Request, caller: Caller = Depends(require_member),
+    db: AsyncSession = Depends(get_session),
 ) -> dict:
-    return {"results": await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)}
+    """Which credential would serve each endpoint, and `daily_free` (`daily_free.offers`) for the
+    sponsored ones the team may call with `:free` and `daily_free_routed` for the routed ones with
+    such a provider under them, asked once the access reads are done; or `daily_free_unsupported`,
+    why this request is offered none. With `daily_free` false, the access alone: the asker already
+    holds the offers."""
+    from .sponsored import remembered_caller   # sponsored imports this module
+    results = await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)
+    if not body.daily_free:
+        return {"results": results}
+    if why := daily_free.unsupported(request.headers, CallerSnapshot.capture(caller)):
+        return {"results": results, "daily_free_unsupported": why}
+
+    async def who():
+        await db.close()
+        return await remembered_caller(request)
+    offered = await daily_free.offers(body.endpoint_ids, who, request.headers)
+    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {}),
+            **({"daily_free_routed": list(offered.routed)} if offered.routed else {})}
 
 
 _INVITATION_HEADERS = ("X-Treg-Hint", "X-Treg-Hint-Text", "X-Treg-Review")
@@ -617,6 +644,114 @@ async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefi
     return await run_call_input(request, caller, call_input, finish=finish, rest=rest)
 
 
+async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot, sponsored: SponsoredCall,
+                             *, client_ip: str, client_asn: str = "") -> Response:
+    """One sponsored call (`CallInput.sponsored`), for the entry point that serves them: it reads
+    `caller` and `sponsored` (`application.call.sponsored.read_sponsored_call`) and may keep both a
+    minute, and it alone knows the caller's address. No exit writes a call record, and every failed
+    exit logs one call error, an unexpected exception included, which answers in treg's error shape
+    rather than as a bare 500. The team's flow control applies as `controls.TABLE` has it, and the
+    review invitation does not. The call is stopped at
+    `sponsored.deadline_s`, a 504, so it never outlasts the forward that brought it."""
+    org_traffic.identify(request.scope, caller.org_id, enter=True, api_key_id=caller.api_key_id)
+    request.state.call_unrecorded = True
+    request.state.call_identity = (caller.org_id, caller.user.email)
+    raw_path = request.scope.get("raw_path")
+    if raw_path:
+        _, sep, raw_rest = raw_path.decode("ascii", "replace").partition("/call/")
+        if sep:
+            rest = raw_rest
+    call_input = CallInput(
+        method=request.method,
+        raw_rest=rest,
+        raw_headers=tuple(request.headers.raw),
+        query_items=tuple(request.query_params.multi_items()),
+        raw_query=request.url.query or "",
+        body=_HttpRequestBody(request),
+        caller=caller,
+        client_ip=client_ip,
+        sponsored=sponsored,
+        client_asn=client_asn,
+    )
+    try:
+        context = create_call_context(call_input)
+    except CallFailure as exc:
+        raise _translate_call_failure(exc) from exc
+    request.state.call_ref = context.call_ref
+    request.state.call_context = context
+    deadline = asyncio.timeout(sponsored_call.deadline_s())
+    slot = upstream = None
+    streaming = False
+    try:
+        slot = await _admit_team_flow(controls.entry_of(call_input), caller.org_id, context.call_ref)
+        async with deadline:
+            upstream = await execute_call(context, request.app.state.http)
+        if slot is not None:
+            upstream.close = org_concurrency.cleanup_once(upstream.close)
+        response = _http_upstream_response(upstream)
+        for name in (*_INVITATION_HEADERS, "X-Treg-Routed-Tool"):
+            del response.headers[name]
+        if slot is not None:
+            response = _LeasedStreamingResponse(response, slot, upstream.close)
+            streaming = True
+        return response
+    except (org_concurrency.AdmissionRejected, org_flow_control.PauseRejected) as exc:
+        call_errors.emit(exc.status_code, org_id=caller.org_id, call_ref=context.call_ref, road="catalog",
+                         endpoint_id=context.endpoint_id, refused_by=_refusal_kind(exc.status_code),
+                         failure=exc, answered=False)
+        context.audited = True
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail,
+                            headers={"Retry-After": str(exc.retry_after_s)}) from exc
+    except TimeoutError as exc:
+        if not deadline.expired():
+            raise
+        failure = sponsored_call.past_deadline(context.endpoint_id)
+        call_errors.emit(failure.status_code, org_id=caller.org_id, call_ref=context.call_ref, road="catalog",
+                         endpoint_id=context.endpoint_id, provider=context.provider,
+                         refused_by=None, failure=failure, answered=False)
+        context.audited = True
+        raise _translate_call_failure(failure) from exc
+    except CallFailure as exc:
+        if not context.audited:
+            call_errors.emit(exc.status_code, org_id=caller.org_id, call_ref=context.call_ref,
+                             road="catalog", endpoint_id=context.endpoint_id, provider=context.provider,
+                             refused_by=_refusal_kind(exc.status_code), failure=exc, answered=False)
+            context.audited = True
+        raise _translate_call_failure(exc) from exc
+    except Exception as exc:
+        if answers_db_busy(exc):
+            # The service's handler owns the typed 503, and the fallback its call error.
+            raise
+        _log.exception("event=sponsored_call_failed call_ref=%s", context.call_ref)
+        await _stamp_call_exit(request, Response(status_code=500), 500, failure_kind="unexpected_exception")
+        context.audited = True
+        raise _translate_call_failure(sponsored_call.internal_error(context.endpoint_id)) from exc
+    finally:
+        request.state.call_audited = context.audited
+        org_traffic.describe(request.scope, tool_name=context.tool_name,
+                             endpoint_id=context.endpoint_id, replay_of=None,
+                             provider=context.provider, credential_tier=context.credential_tier,
+                             refused_by=context.refused_by)
+        if slot is not None and not streaming:
+            await slot.finish(upstream.close if upstream is not None else None)
+
+
+async def _admit_team_flow(entry: Entry, org_id: int, call_ref: str) -> org_concurrency.Slot | None:
+    """The team's flow control for a root call through `entry`, as `controls.TABLE` has it: the
+    operator's pause, then one admission for its concurrency and rate limits. Returns the slot the
+    caller releases, if one was taken."""
+    pause, concurrency, rate = (controls.enforces(control, entry) for control in (
+        Control.ORG_PAUSE, Control.ORG_CONCURRENCY, Control.ORG_RATE))
+    if not (pause or concurrency or rate):
+        return None
+    snapshot = await org_flow_control.check(org_id, call_ref, pause=pause)
+    if snapshot is None:
+        return None
+    return await org_concurrency.acquire(
+        org_id, limit=snapshot.max_in_flight if concurrency else None, version=snapshot.version,
+        rate_limit=snapshot.rate_limit if rate else None)
+
+
 def enter_call(request: Request, caller: Caller) -> None:
     """Who is calling, stashed before anything can refuse: the root log and the refusal fallback."""
     org_traffic.identify(request.scope, caller.org_id, enter=True,
@@ -651,11 +786,7 @@ async def run_call_input(request: Request, caller: Caller, call_input: CallInput
     streaming = False
     try:
         # Caller is trusted; every root HTTP/MCP call enters here, routing children do not.
-        snapshot = await org_flow_control.check(caller.org_id, context.call_ref)
-        slot = await org_concurrency.acquire(
-            caller.org_id, limit=snapshot.max_in_flight if snapshot else None,
-            version=snapshot.version if snapshot else 0,
-            rate_limit=snapshot.rate_limit if snapshot else None)
+        slot = await _admit_team_flow(controls.entry_of(call_input), caller.org_id, context.call_ref)
         upstream = await execute_call(context, request.app.state.http)
         if slot is not None:
             upstream.close = org_concurrency.cleanup_once(upstream.close)

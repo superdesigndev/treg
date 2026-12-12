@@ -75,6 +75,9 @@ Everything else in this file is guidance; these are the contract, and they win o
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
    There is no adjustment entry; an ops correction is a grant.
+6. Every new way into a call and every new team-level control fills its column or row of
+   `src/treg/application/call/controls.py`, a reason per cell, and `tests/test_call_controls.py`
+   passes.
 
 **Changing an invariant means editing this file in the same PR.** Routed endpoints once shipped
 while this file still said "no router", and agents built against a constitution that was wrong.
@@ -152,9 +155,12 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
 - **Signup credit.** Once per new verified user and once per inbox (aliases share one), enforced by
   a user-level atomic claim plus a `SignupPromoClaim` row committed with the grant. Team deletion
   never restores eligibility; an invitation code is not email proof.
-- **Policy extensions only restrict** (`src/treg/policy.py`): `signup_credit` may defer that grant
-  and `call_admission` may refuse a call treg's own money would pay for. A slow or failing
-  extension allows, and a call on the team's own credential is never asked. See
+- **Policy extensions restrict, except the sponsor points** (`src/treg/policy.py`): `signup_credit`
+  may defer that grant and `call_admission` may refuse a call treg's own money would pay for; a slow
+  or failing one allows, and a call on the team's own credential is never asked. The sponsor points
+  let a deployment's extension grant a sponsored call the deployment or a sponsor pays for, only on
+  endpoints it lists one by one in pools, which must pass treg's public scope rule or treg does not
+  start; they fail closed and get the same `CallAdmissionContext` (`funding="sponsored"`). See
   `docs/context/architecture/policy-extensions.md`.
 - **Money.** Everything is **integer micro-USD** - never floats, never cents. The Stripe SDK lives
   only in `infra/stripe.py`, orchestration in `application/billing.py`, and `reconcile.py` is

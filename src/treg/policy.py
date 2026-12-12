@@ -9,26 +9,35 @@ integer `api_version` and an `install(app, registry)` method. `create_app` loads
 extension; `TREG_REQUIRED_EXTENSIONS` (comma-separated entry-point names) makes a missing one a
 startup failure, so a broken build never serves without the policy its operator relies on.
 
-Extensions can only restrict. Each decision point defines its outcomes and what treg does when the
-extension is slow or fails; the extension cannot change either. A point with no handler runs its
-public default, which is treg's behavior without any extension.
+Each decision point defines its outcomes and what treg does when the extension is slow or fails;
+the extension cannot change either. A point with no handler runs its public default, which is
+treg's behavior without any extension.
 
-A failing extension is almost always a bug or a misconfiguration on the operator's side, not
-something a caller can trigger, so every point falls back to its public default and reports the
+Restricting points (`signup_credit`, `call_admission`) can only take away what treg would give. A
+failing extension there is almost always a bug or a misconfiguration on the operator's side, not
+something a caller can trigger, so the point falls back to its public default and reports the
 failure (a log line and a fault event) for the operator to fix. An extension that wants to be
 strict when its own state is missing (a counter store down, say) decides that itself and answers
 normally.
+
+The sponsor points (`on_sponsor`) are the one granting category: the deployment pays for a call the
+team does not. They fail closed instead: a failing admission refuses the call. The endpoints they
+open are listed one by one in pools, one pool per payer, and checked against the catalog when treg
+starts (`bootstrap`), so a list naming an endpoint that cannot be opened stops treg instead of leaving
+it silently closed. Extensions find them by feature detection
+(`hasattr(registry, "on_sponsor")`); the API version stays the same.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 from importlib.metadata import entry_points
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Protocol
 
 from . import analytics
@@ -41,6 +50,13 @@ POLICY_API_VERSION = 1
 ENTRY_POINT_GROUP = "treg.extensions"
 SIGNUP_CREDIT_BUDGET_S = 0.3
 CALL_ADMISSION_BUDGET_S = 0.02
+SPONSOR_ADMISSION_BUDGET_S = 0.25
+SPONSOR_FINISH_BUDGET_S = 0.25
+SPONSOR_BALANCE_BUDGET_S = 0.1
+SPONSOR_BALANCE_SLOW_S = 0.05
+SPONSOR_BALANCE_REST_S = 5.0
+_clock = time.monotonic
+SPONSOR_REFUSAL_STATUSES = frozenset({400, 403, 429, 503})
 _FAILED_LOG_EVERY_S = 10.0
 
 _log = logging.getLogger("treg")
@@ -65,15 +81,20 @@ class CreditDecision(StrEnum):
 
 @dataclass(frozen=True)
 class CallAdmissionContext:
-    """treg's own money is about to pay for one call: its key, or its pay-per-use OAuth app.
+    """One call is about to run on the deployment's credentials: its key, or its pay-per-use OAuth
+    app. `funding` says who pays: the team (`platform`, `billed_oauth`; asked of `call_admission`) or
+    not (`sponsored`: the deployment or a sponsor; asked of the sponsor points).
 
-    Asked once the call has resolved and before anything reaches the provider on treg's account,
-    with no transaction open, so no pooled connection waits on the handler. A call paid with the
-    team's own credential never asks. An overflow attempt is covered by the same decision; the context
-    names the provider the call asked for, not the aggregator that might serve it.
+    Asked once the call has resolved and before anything reaches the provider, with no transaction
+    open, so no pooled connection waits on the handler. A call on the team's own credential never
+    asks. An overflow attempt is covered by the same decision; the context names the provider the
+    call asked for, not the aggregator that might serve it.
 
-    For a team that has paid, `owner_email` and `org_has_paid` may be up to a minute old. A team
-    that has not paid is read on every call, and every other field is this call's own.
+    The team facts are not equally fresh on both paths. Paid: for a team that has paid,
+    `owner_email` and `org_has_paid` may be up to a minute old, and a team that has not paid is read
+    on every call, so a top-up counts on the next call. Sponsored: every team fact may be up to a
+    minute old, so for up to a minute after a top-up a sponsored call still sees `org_has_paid`
+    false. Every other field is this call's own.
     """
     org_id: int
     user_id: int | None
@@ -85,8 +106,12 @@ class CallAdmissionContext:
     endpoint_id: str
     provider: str
     platform: str  # the catalog row's platform, for example `video-gen`; empty when it has none
-    funding: str  # `platform` (treg's key) or `billed_oauth` (treg's pay-per-use OAuth app)
-    estimate_micro: int
+    # `platform` (the team pays, on the deployment's key), `billed_oauth` (the team pays, through the
+    # deployment's pay-per-use OAuth app) or `sponsored` (the deployment or a sponsor pays)
+    funding: str
+    estimate_micro: int  # the catalog's public price of this one call
+    client_ip: str = ""  # empty when unknown; the paid path does not fill it yet
+    client_asn: str = ""  # empty when unknown; the paid path does not fill it yet
 
 
 class CallDecision(StrEnum):
@@ -96,8 +121,137 @@ class CallDecision(StrEnum):
     DENY = "deny"
 
 
+@dataclass(frozen=True)
+class SponsorPool:
+    """The sponsored endpoints one payer covers: the deployment's own pool (`label` None), or a
+    sponsor's, shown to callers as "sponsored by <label>". `id` is the extension's own and never
+    shown. A pool has no daily limit: that can differ per team, so it comes with `PoolBalance`."""
+    id: str
+    endpoints: frozenset[str]  # any iterable of endpoint ids; frozen here
+    label: str | None = None
+
+    def __post_init__(self) -> None:
+        if isinstance(self.endpoints, str):
+            raise TypeError("a pool's endpoints must be a collection of endpoint ids, not one string")
+        endpoints = frozenset(self.endpoints)
+        if not all(isinstance(e, str) for e in endpoints):
+            raise TypeError("every sponsored endpoint must be an endpoint id string")
+        object.__setattr__(self, "endpoints", endpoints)
+
+
+@dataclass(frozen=True)
+class SponsorBalanceContext:
+    """A team is looking at the catalog, so there is no endpoint yet. The fields mean what they mean
+    in `CallAdmissionContext`; these team facts may be up to a minute old."""
+    org_id: int
+    user_id: int | None
+    caller_email: str
+    owner_email: str | None
+    org_has_paid: bool
+    org_created_at: datetime | None
+    api_key_id: int | None
+
+
+@dataclass(frozen=True)
+class PoolBalance:
+    """This team's sponsored calls in one pool: `left` it can make now of its daily `limit`,
+    0 <= left <= limit, limit > 0."""
+    left: int
+    limit: int
+
+
+@dataclass(frozen=True)
+class SponsorGrant:
+    """The deployment pays for this call. treg never reads `handle`; it hands it back to
+    `sponsor_finish` unchanged, in the same process, once the call is over."""
+    handle: object = None
+
+
+@dataclass(frozen=True)
+class SponsorRefusal:
+    """No sponsored call. `status` is 400 (the endpoint is not sponsored), 403 (this team cannot get
+    a sponsored call until something it can change, such as a payment, lifts it; never retried), 429
+    (a limit that resets) or 503 (unavailable for now). `message` reaches the caller as written, and
+    `retry_after_s` becomes `Retry-After`."""
+    status: int
+    message: str
+    retry_after_s: int | None = None
+
+
+class SponsorOutcome(StrEnum):
+    SERVED = "served"  # a paid call with this result would have been charged
+    # It would have been charged nothing: the upstream failed or timed out, the call never reached
+    # it, or a `per_success` endpoint missed.
+    FAILED = "failed"
+
+
+SPONSOR_NOT_OFFERED = SponsorRefusal(
+    400, "This deployment does not offer sponsored calls. Call the endpoint without :free to pay its normal price.")
+SPONSOR_UNAVAILABLE = SponsorRefusal(
+    503, "Sponsored calls are unavailable right now. Call the endpoint without :free to pay its normal price.")
+
+
+def _valid_refusal(refusal: SponsorRefusal) -> bool:
+    retry = refusal.retry_after_s
+    return (type(refusal.status) is int and refusal.status in SPONSOR_REFUSAL_STATUSES
+            and isinstance(refusal.message, str) and bool(refusal.message.strip())
+            and (retry is None or (type(retry) is int and retry >= 0 and refusal.status != 403)))
+
+
 SignupCreditHandler = Callable[[SignupCreditContext], Awaitable[CreditDecision]]
 CallAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[CallDecision]]
+SponsorAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[SponsorGrant | SponsorRefusal]]
+SponsorFinishHandler = Callable[[CallAdmissionContext, SponsorGrant, SponsorOutcome], Awaitable[None]]
+SponsorBalanceHandler = Callable[[SponsorBalanceContext], Awaitable[Mapping[str, PoolBalance]]]
+_NO_BALANCE: Mapping[str, PoolBalance] = MappingProxyType({})
+
+
+@dataclass(frozen=True)
+class _Sponsor:
+    pools: tuple[SponsorPool, ...]
+    pool_of: Mapping[str, SponsorPool]  # endpoint id -> the one pool that opens it
+    admission: SponsorAdmissionHandler
+    finish: SponsorFinishHandler
+    balance: SponsorBalanceHandler
+
+
+def _pool_of(pools: tuple[SponsorPool, ...]) -> Mapping[str, SponsorPool]:
+    return MappingProxyType({e: pool for pool in pools for e in pool.endpoints})
+
+
+def _pool_problems(pools: tuple[SponsorPool, ...]) -> list[str]:
+    problems: list[str] = []
+    ids: set[str] = set()
+    owner: dict[str, str] = {}
+    for pool in pools:
+        if not isinstance(pool.id, str) or not pool.id.strip():
+            problems.append(f"pool id {pool.id!r} is empty or not a string")
+        elif pool.id in ids:
+            problems.append(f"pool id {pool.id!r} is used twice")
+        else:
+            ids.add(pool.id)
+        if pool.label is not None and (not isinstance(pool.label, str) or not pool.label.strip()):
+            problems.append(f"pool {pool.id!r} has a label that is neither None nor a non-empty string")
+        for endpoint_id in sorted(pool.endpoints):
+            if endpoint_id in owner:
+                problems.append(f"{endpoint_id} is in pools {owner[endpoint_id]!r} and {pool.id!r}")
+            else:
+                owner[endpoint_id] = pool.id
+    return list(dict.fromkeys(problems))
+
+
+def _valid_balances(answer: object, pool_ids: set[str]) -> dict[str, PoolBalance] | None:
+    if not isinstance(answer, Mapping):
+        return None
+    try:
+        balances = dict(answer)
+    except Exception:  # noqa: BLE001 - a mapping that cannot be read is a bad answer
+        return None
+    for pool_id, b in balances.items():
+        if not (type(pool_id) is str and pool_id in pool_ids and isinstance(b, PoolBalance)
+                and type(b.left) is int and type(b.limit) is int and 0 <= b.left <= b.limit and b.limit > 0):
+            return None
+    return balances
 
 
 class PolicyRegistry:
@@ -111,6 +265,8 @@ class PolicyRegistry:
     def __init__(self) -> None:
         self._signup_credit: SignupCreditHandler | None = None
         self._call_admission: CallAdmissionHandler | None = None
+        self._sponsor: _Sponsor | None = None
+        self._balance_rests_until = 0.0
 
     def on_signup_credit(self, handler: SignupCreditHandler) -> None:
         if self._signup_credit is not None:
@@ -121,6 +277,32 @@ class PolicyRegistry:
         if self._call_admission is not None:
             raise RuntimeError("a call_admission handler is already registered")
         self._call_admission = handler
+
+    def on_sponsor(self, *, pools: Iterable[SponsorPool], admission: SponsorAdmissionHandler,
+                   finish: SponsorFinishHandler, balance: SponsorBalanceHandler) -> None:
+        """Offer sponsored calls on the endpoints of `pools`, each in exactly one. They come together,
+        so nothing is granted that cannot be finished. Pools that contradict themselves raise here,
+        naming every problem; `bootstrap` then checks their endpoints against the catalog."""
+        if self._sponsor is not None:
+            raise RuntimeError("sponsor handlers are already registered")
+        if isinstance(pools, str):
+            raise TypeError("pools must be a collection of SponsorPool, not one string")
+        pools = tuple(pools)
+        if not all(isinstance(pool, SponsorPool) for pool in pools):
+            raise TypeError("every pool must be a SponsorPool")
+        if problems := _pool_problems(pools):
+            raise ValueError(f"sponsor pools are invalid: {', '.join(problems)}")
+        self._sponsor = _Sponsor(pools, _pool_of(pools), admission, finish, balance)
+
+    def close_sponsored_endpoints(self, endpoint_ids: Iterable[str]) -> None:
+        """Take `endpoint_ids` out of their pools for the life of the process, so nothing reads them
+        as sponsored: `bootstrap` closes the ones this deployment has no platform key to serve. Each
+        pool keeps its id and label."""
+        if self._sponsor is None:
+            return
+        closed = frozenset(endpoint_ids)
+        pools = tuple(replace(pool, endpoints=pool.endpoints - closed) for pool in self._sponsor.pools)
+        self._sponsor = replace(self._sponsor, pools=pools, pool_of=_pool_of(pools))
 
     @property
     def asks_call_admission(self) -> bool:
@@ -137,6 +319,104 @@ class PolicyRegistry:
         return await _ask("call_admission", self._call_admission, ctx, CALL_ADMISSION_BUDGET_S,
                           CallDecision.ALLOW)
 
+    @property
+    def offers_sponsored_calls(self) -> bool:
+        return self._sponsor is not None
+
+    @property
+    def sponsor_pools(self) -> tuple[SponsorPool, ...]:
+        """As registered, less the endpoints `close_sponsored_endpoints` took out; `bootstrap` checks
+        their endpoints against the catalog at startup."""
+        return self._sponsor.pools if self._sponsor is not None else ()
+
+    def sponsor_pool(self, endpoint_id: str) -> SponsorPool | None:
+        """The one pool that opens the endpoint, or None when it is not sponsored."""
+        return self._sponsor.pool_of.get(endpoint_id) if self._sponsor is not None else None
+
+    def is_sponsored_endpoint(self, endpoint_id: str) -> bool:
+        return self.sponsor_pool(endpoint_id) is not None
+
+    async def sponsor_balance(self, ctx: SponsorBalanceContext) -> Mapping[str, PoolBalance]:
+        """The calls this team can make now per pool id, read-only. Default and failure empty: no numbers.
+        Ask it at most once per request, never per catalog row. After a raise, a timeout, or an answer
+        that took `SPONSOR_BALANCE_SLOW_S` or more, it rests `SPONSOR_BALANCE_REST_S`, answering empty,
+        so a store that hangs costs one request its wait, not every request, even when the extension
+        hides its own timeout behind an empty answer."""
+        if self._sponsor is None or _clock() < self._balance_rests_until:
+            return _NO_BALANCE
+        started = _clock()
+        try:
+            async with asyncio.timeout(SPONSOR_BALANCE_BUDGET_S):
+                answer = await self._sponsor.balance(ctx)
+        except Exception as exc:  # noqa: BLE001 - any extension failure shows no numbers
+            self._balance_rests_until = _clock() + SPONSOR_BALANCE_REST_S
+            return _failed("sponsor_balance", type(exc).__name__, _NO_BALANCE, "empty")
+        if _clock() - started >= SPONSOR_BALANCE_SLOW_S:
+            self._balance_rests_until = _clock() + SPONSOR_BALANCE_REST_S
+            _failed("sponsor_balance", "Slow", None, "rest")
+        balances = _valid_balances(answer, {pool.id for pool in self._sponsor.pools})
+        if balances is None:
+            return _failed("sponsor_balance", "BadOutcome", _NO_BALANCE, "empty")
+        return MappingProxyType(balances)
+
+    async def sponsor_admission(self, ctx: CallAdmissionContext) -> SponsorGrant | SponsorRefusal:
+        """Default `SPONSOR_NOT_OFFERED`; failure `SPONSOR_UNAVAILABLE`, never a grant."""
+        if self._sponsor is None:
+            return SPONSOR_NOT_OFFERED
+        try:
+            async with asyncio.timeout(SPONSOR_ADMISSION_BUDGET_S):
+                answer = await self._sponsor.admission(ctx)
+        except Exception as exc:  # noqa: BLE001 - any extension failure refuses
+            return _failed("sponsor_admission", type(exc).__name__, SPONSOR_UNAVAILABLE, "unavailable")
+        if isinstance(answer, SponsorGrant):
+            global _unfinished
+            _unfinished += 1
+            return answer
+        if isinstance(answer, SponsorRefusal) and _valid_refusal(answer):
+            return answer
+        return _failed("sponsor_admission", "BadOutcome", SPONSOR_UNAVAILABLE, "unavailable")
+
+    async def sponsor_finish(self, ctx: CallAdmissionContext, grant: SponsorGrant, outcome: SponsorOutcome) -> None:
+        """Call once for every grant, on every path. The handler runs to its budget even when the
+        caller is cancelled, so counters a grant took are given back."""
+        if self._sponsor is None:
+            return
+        task = asyncio.create_task(_finish(self._sponsor.finish, ctx, grant, outcome))
+        _finishing.add(task)
+        task.add_done_callback(_finishing.discard)
+        global _unfinished
+        _unfinished = max(0, _unfinished - 1)
+        await asyncio.shield(task)
+
+
+# How many grants were handed out whose finish has not started, and the finishes still running:
+# what `drain_sponsor_finishes` waits for.
+_unfinished = 0
+_finishing: set[asyncio.Task] = set()
+
+
+async def drain_sponsor_finishes() -> None:
+    """Shutdown: wait for every grant's finish, so a call the shutdown cancelled still hands its
+    grant back. Such a call starts its finish only after its own cleanup, so a grant whose finish
+    has not started is waited for up to `SPONSOR_FINISH_BUDGET_S`, and each finish runs to its own
+    budget: this returns within about twice the budget."""
+    loop = asyncio.get_running_loop()
+    give_up = loop.time() + SPONSOR_FINISH_BUDGET_S
+    while _finishing or (_unfinished and loop.time() < give_up):
+        if _finishing:
+            await asyncio.wait(set(_finishing))
+        else:
+            await asyncio.sleep(0.005)
+
+
+async def _finish(handler: SponsorFinishHandler, ctx: CallAdmissionContext, grant: SponsorGrant,
+                  outcome: SponsorOutcome) -> None:
+    try:
+        async with asyncio.timeout(SPONSOR_FINISH_BUDGET_S):
+            await handler(ctx, grant, outcome)
+    except Exception as exc:  # noqa: BLE001 - nothing left to decide; report it
+        _failed("sponsor_finish", type(exc).__name__, None, "dropped")
+
 
 async def _ask(point: str, handler, ctx, budget_s: float, default):
     if handler is None:
@@ -151,7 +431,7 @@ async def _ask(point: str, handler, ctx, budget_s: float, default):
     return decision
 
 
-def _failed(point: str, error: str, fallback):
+def _failed(point: str, error: str, fallback, outcome: str | None = None):
     """Report an extension failure and return the point's default. Only the exception TYPE is
     recorded: an extension's message might name one of its private rules.
 
@@ -162,7 +442,7 @@ def _failed(point: str, error: str, fallback):
     last, held = _failed_logged.get((point, error), (None, 0))
     if last is None or now - last >= _FAILED_LOG_EVERY_S:
         _log.warning("event=policy_failed point=%s error=%s outcome=%s suppressed=%d",
-                     point, error, fallback, held)
+                     point, error, fallback if outcome is None else outcome, held)
         _failed_logged[(point, error)] = (now, 0)
     else:
         _failed_logged[(point, error)] = (last, held + 1)

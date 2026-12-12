@@ -13,6 +13,8 @@ sources:
   - src/treg/api.py
   - src/treg/bootstrap_http.py
   - src/treg/application/call/authorize.py
+  - src/treg/application/call/controls.py
+  - tests/test_call_controls.py
   - src/treg/application/call/idempotency.py
   - src/treg/application/call/intake.py
   - src/treg/application/call/resolve.py
@@ -68,6 +70,14 @@ finalization. `application.call.resolve` selects the target and credential;
 upstream API. AGENTS.md non-negotiable 4 states the contract and names each change treg may make;
 this fragment holds each one's exact rules, bounds and switches, and maps them to code.
 
+Which team-level control (pause, flow limits, suspension, SSO, tool access, deny rules,
+member cap, capability pin, endpoint allowance, `call_admission`, end user, tags, the opt-outs)
+applies to which way into a call (`/call/`, the MCP tools, `:free`, a routed child, the own-key
+fallback, a hub step, an arena leg, a provider read) is one table, with a reason per cell:
+`application/call/controls.py`. Each control runs where it always has and asks the table for the
+call's entry; `tests/test_call_controls.py` makes a real call through every entry with every control
+set and checks every cell.
+
 Two operator admissions sit on this road and are specified elsewhere:
 [published Org flow control](org-flow-control.md) runs in `run_call_surface` after identity and
 before money admission (root calls only; routing children take no extra slot or token), and the
@@ -105,8 +115,9 @@ Inside `relay()`:
 2. **treg's control and edge headers** are dropped: every `x-treg-*` header by prefix (so a future
    control header is covered without being listed), `_CONTROL` (ngrok, `x-forwarded-*`,
    `x-real-ip`, `forwarded`, `via`, Cloudflare's `cf-*` family, `true-client-ip`, `cdn-loop`) and
-   whatever `TREG_CLIENT_IP_HEADER` names. The MCP layer re-sends the caller's address in that
-   header on in-process calls; a Cloudflare-fronted provider answers any request still carrying it
+   whatever `TREG_CLIENT_IP_HEADER` and `TREG_CLIENT_ASN_HEADER` name, in any casing
+   (`client_ip.edge_headers`). The MCP layer re-sends the caller's address in that header on
+   in-process calls; a Cloudflare-fronted provider answers any request still carrying it
    with 403 error 1000. `_drop_browser_cookies` drops `Cookie` whole when the request came from a
    browser (a `Sec-Fetch-Site`/`Sec-Fetch-Mode` header, or a `treg_` cookie in it): that jar is
    treg's own site's (the session, analytics and support-chat ids, which carry the user's email),
@@ -501,7 +512,8 @@ and never to raw own-tool relays.
 ### Authorization and deny rules
 
 After resolution `application.call.authorize` runs path, tool/project ACL, deny and member cap gates
-in that order, with no hold and no upstream access, and closes its session before reserve.
+in that order, each where the controls table has the call's entry run it, with no hold and no
+upstream access, and closes its session before reserve.
 
 The path gate refuses with `400 invalid_target` an upstream path holding a `.` or `..` segment in
 any spelling (`%2e%2e`, twice-encoded, behind `%2f` or `\`; `access.has_dot_segment`): the upstream

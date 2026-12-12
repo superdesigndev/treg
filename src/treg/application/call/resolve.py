@@ -9,7 +9,7 @@ import math
 import re
 from email import policy
 from email.parser import BytesParser
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit
@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import oauth, oauth_providers
+from ... import policy as extension_policy
 from ...config import get_settings
 from ...domain.capacity import marks as capacity_marks
 from ...domain.catalog import params as catalog_params
@@ -562,6 +563,10 @@ class MarketplaceCall:
     # A v2 row's frozen cost terms (`call.cost`): the settle follows the v2 settlement order.
     cost_terms: dict | None = None
     capability_pinned: bool = False
+    # A sponsored call (`CallInput.sponsored`): reserved with no hold whatever its price, and its
+    # settle keeps what the team would have been charged here instead of charging it.
+    sponsored: bool = False
+    sponsored_charge_micro: int | None = None
 
     @property
     def free_owned_poll(self) -> bool:
@@ -1218,21 +1223,42 @@ def _params_hash(endpoint_id: str, query_items: list[tuple[str, str]], body: byt
     return h.hexdigest()
 
 
-def _platform_offer(ep: dict, provider, org: Org) -> dict | None:
-    """May tier 4 serve `ep` for this org, and at what price? The cost view when yes, None when no.
+def platform_refusal(ep: dict, provider) -> str | None:
+    """Why the catalog keeps tier 4 from ever serving `ep`, or None when a platform key would.
 
-    Every clause is a refusal we WANT to be boring: an unpriced/unknown-confidence price
-    (`platform_eligible`), a provider nobody enabled (`platform_key_for` - key AND allow-list), or
-    an OAuth provider (a platform key is meaningless for one: the credential is a user's own
-    account)."""
-    if ep.get("platform_auth") == "anonymous" or not provider.uses_pasted_secret:
+    Every clause is a refusal we WANT to be boring: an OAuth provider (a platform key is
+    meaningless for one: the credential is a user's own account), or an unpriced/unknown-confidence
+    price or the team's own account (`platform_eligible`)."""
+    if ep.get("platform_auth") == "anonymous":
+        return "keyless"
+    if not provider.uses_pasted_secret:
+        return "served on the caller's own account"
+    if not catalog_store.load().platform_eligible(ep):
+        return "not served on treg's key"
+    return None
+
+
+def _platform_offer(ep: dict, provider, org: Org) -> dict | None:
+    """May tier 4 serve `ep` for this org, and at what price? The cost view when yes, None when no:
+    the catalog refuses it (`platform_refusal`), or nobody enabled the provider here
+    (`platform_key_for` - key AND allow-list)."""
+    if platform_refusal(ep, provider) is not None or not get_settings().platform_key_for(ep["provider"]):
         return None
-    cat = catalog_store.load()
-    if not cat.platform_eligible(ep):
-        return None
-    if not get_settings().platform_key_for(ep["provider"]):
-        return None
-    return cat.cost_view(ep.get("cost"), ep["provider"]) or None
+    return catalog_store.load().cost_view(ep.get("cost"), ep["provider"]) or None
+
+
+def sponsored_refusal(ep: dict) -> str | None:
+    """Why `resolve_marketplace` can never serve `ep` as a sponsored call on this deployment, or
+    None: a sponsored call runs on treg's key or not at all, so a row a team's own authorization
+    serves, or one the catalog keeps from tier 4 (`platform_refusal`), is refused. From the catalog
+    alone, so the startup check asks the same; a provider with no platform key here is closed at
+    startup instead (`bootstrap.check_sponsored_endpoints`)."""
+    provider = oauth_providers.get(ep["provider"])
+    if provider is None or not provider.base_url:
+        return "no provider"
+    if connection_authorization.endpoint_methods(ep):
+        return "served on the caller's own authorization"
+    return platform_refusal(ep, provider)
 
 
 def anonymous_served(ep: dict) -> dict | None:
@@ -2403,7 +2429,28 @@ def _async_resource_denied(caller: Caller) -> ResolutionFailed:
     )
 
 
-async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) -> bool:
+async def capability_pins(org_id: int | None, db: AsyncSession) -> tuple[tuple[str, str], ...]:
+    """The team's pins as (capability, provider), the oldest pin of a capability first."""
+    if org_id is None:
+        return ()
+    rows = (await db.execute(select(CapabilityPin.capability, CapabilityPin.provider).where(
+        CapabilityPin.org_id == org_id).order_by(CapabilityPin.id))).all()
+    return tuple((capability, provider) for capability, provider in rows)
+
+
+def pin_for(capability: str | None, pins: Iterable[tuple[str, str]]) -> str | None:
+    """The provider the team's `pins` name for `capability`, the oldest pin first; None when none does."""
+    return next((provider for pinned, provider in pins if pinned == capability), None)
+
+
+def pinned_away(ep: dict, pins: Iterable[tuple[str, str]]) -> bool:
+    """Whether the team's `pins` refuse a call to `ep`: they name another provider for its capability."""
+    pinned = pin_for(ep.get("capability"), pins) if ep.get("capability") else None
+    return pinned is not None and pinned != ep["provider"]
+
+
+async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
+                                  pins: tuple[tuple[str, str], ...] | None = None) -> bool:
     """Refuse a catalog call that goes around the team's pin for that capability.
 
     A pin is a decision the team already made ("for finding work emails we use Hunter"), so the
@@ -2411,30 +2458,39 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) ->
     this instead" will simply try the next provider and be refused again.
 
     Enforced here rather than in the client so it does not depend on the caller's goodwill, and
-    before anything is reserved, so a refusal never has to un-hold money."""
+    before anything is reserved, so a refusal never has to un-hold money. `pins` already read (a
+    sponsored call's, `SponsoredCall.pins`) are used instead of a lookup, and the refusal then says
+    when the pinned endpoint can itself be called with `:free`."""
     cap = ep.get("capability")
     if not cap or caller.org_id is None:
         return False
-    pin = (await db.execute(select(CapabilityPin).where(
-        CapabilityPin.org_id == caller.org_id,
-        CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
-    if pin is None or pin.provider == ep["provider"]:
-        return pin is not None
+    if pins is None:
+        pin = (await db.execute(select(CapabilityPin).where(
+            CapabilityPin.org_id == caller.org_id,
+            CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
+        pinned = pin.provider if pin is not None else None
+    else:
+        pinned = pin_for(cap, pins)
+    if pinned is None or pinned == ep["provider"]:
+        return pinned is not None
     cat = catalog_store.load()
     # Suggest the OBVIOUS endpoint, not merely the first one in file order: `core` is the curated
     # route for a job, `extended` is the bulk-ingested long tail. Suggesting
     # `tikhub.x.tiktok-analytics-fetch-creator-info-and-milestones` when `tikhub.tiktok.user.profile`
     # exists reads as a broken suggestion and sends the caller somewhere they did not ask to go.
-    mine = [e for e in cat.for_capability(cap) if e["provider"] == pin.provider]
+    mine = [e for e in cat.for_capability(cap) if e["provider"] == pinned]
     mine.sort(key=lambda e: ((e.get("tier") or "") != "core", not cat.platform_eligible(e), e["id"]))
     alt = mine[0]["id"] if mine else None
+    if alt and pins is not None and extension_policy.registry.is_sponsored_endpoint(alt):
+        advice = f": call {alt}:free instead, or {alt} at its price"
+    else:
+        advice = f" — call {alt} instead" if alt else ""
     raise ResolutionFailed(
         "capability_pinned", status_code=403, detail={
             "error": "capability_pinned",
-            "message": (f"this team uses {pin.provider!r} for {cap!r}"
-                        + (f" — call {alt} instead" if alt else "")
+            "message": (f"this team uses {pinned!r} for {cap!r}" + advice
                         + f". An admin can change it: treg org unpin {cap}"),
-            "capability": cap, "pinned_provider": pin.provider, "use_endpoint": alt,
+            "capability": cap, "pinned_provider": pinned, "use_endpoint": alt,
         })
 
 
@@ -2687,9 +2743,16 @@ async def _resolve_catalog_tier(
     authorization_method: str = "",
     skip_own_key: bool = False,
     end_user: tuple[int, str] | None = None,
+    sponsored: bool = False,
+    capability_pin: bool = True,
+    capability_pins: tuple[tuple[str, str], ...] | None = None,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
+    `sponsored` resolves on treg's key or not at all, reading none of the team's tools or
+    connections: a sponsored call never runs on the team's own credential. `capability_pin` is
+    whether the team's pins apply (`controls.TABLE`); `capability_pins`, when given, are those pins
+    already read.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2702,7 +2765,8 @@ async def _resolve_catalog_tier(
             "method_mismatch", status_code=400,
             detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
-    capability_pinned = await _enforce_capability_pin(ep, caller, db)
+    capability_pinned = (await _enforce_capability_pin(ep, caller, db, capability_pins)
+                         if capability_pin else False)
     _enforce_catalog_status(ep)
     service = ep["provider"]
     provider = oauth_providers.get(service)
@@ -2728,6 +2792,8 @@ async def _resolve_catalog_tier(
             "catalog_parameter_invalid", status_code=400, rule="authorization_method",
             detail=str(exc),
         ) from None
+    if sponsored and sponsored_refusal(ep) is not None:
+        raise _sponsored_unserved(ep)
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
     chosen_method = ""
@@ -2816,7 +2882,7 @@ async def _resolve_catalog_tier(
     if chosen_tool is not None:
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
-    if not methods and not skip_own_key and not as_end_user:
+    if not methods and not skip_own_key and not as_end_user and not sponsored:
         for candidate in provider.tool_lookup_urls(written):
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
                 target = await resolve_call(candidate, caller, db)
@@ -2828,7 +2894,7 @@ async def _resolve_catalog_tier(
 
     # tier 2. A public provider has nothing to connect, so a team secret that merely shares its name
     # (a vendor's private-API key saved under the provider's name) is not its credential: the keyless relay serves it.
-    secret = None if provider.auth_kind == "public" or skip_own_key else (
+    secret = None if provider.auth_kind == "public" or skip_own_key or sponsored else (
         chosen_secret or await _marketplace_secret(service, caller.org_id, db))
     if secret is not None:
         virtual = Tool(
@@ -2842,7 +2908,7 @@ async def _resolve_catalog_tier(
     # still wins, and before tier 4 because no treg provider credential or money is needed. The
     # empty binding list is the whole behavior: the normal faithful relay sends the caller's
     # request without inventing an Authorization or provider-key header.
-    anonymous_cost = _anonymous_offer(ep, caller.org)
+    anonymous_cost = None if sponsored else _anonymous_offer(ep, caller.org)
     if anonymous_cost is not None:
         _enforce_platform_request(ep, body, request_headers, query)
         virtual = Tool(
@@ -2926,7 +2992,7 @@ async def _resolve_catalog_tier(
                 keyslots.capacity_key(service, key_slot), state.observed_at):
             probe_lock_id = capacity_marks.sweep_probe_id(state.observed_at)
         elif (get_settings().overflow_mode == "on" and not caller.org.platform_overflow_disabled
-                and overflow_routes_view.for_endpoint(ep["id"])):
+                and not sponsored and overflow_routes_view.for_endpoint(ep["id"])):
             skip_direct = True
         else:
             raise _provider_capacity_unavailable(
@@ -2942,9 +3008,20 @@ async def _resolve_catalog_tier(
                                async_owner_call_id=async_owner_call_id,
                                public_resource_ids=public_resource_ids,
                                probe_lock_id=probe_lock_id,
-                               key_slot=key_slot, **{
+                               key_slot=key_slot, sponsored=sponsored, holdless=sponsored, **{
             **common, "cost_type": str(cost.get("type") or "per_call")})
+    if sponsored:
+        raise _sponsored_unserved(ep)
     raise _marketplace_no_credential(service, ep["id"], provider, ep, caller.org)
+
+
+def _sponsored_unserved(ep: dict) -> ResolutionFailed:
+    """A sponsored endpoint treg's own key cannot serve on this deployment: no key for its provider,
+    or a row only a team's own authorization serves."""
+    return ResolutionFailed("sponsored_unavailable", status_code=503, detail={
+        "error": "sponsored_unavailable", "endpoint_id": ep["id"],
+        "message": (f"{ep['id']} cannot be served as a sponsored call on this deployment right now. "
+                    "Call it without :free to pay its normal price.")})
 
 
 CAPACITY_RETRY_AFTER_S = 60
@@ -3050,6 +3127,9 @@ async def resolve_marketplace_target(
     log_would_refuse: bool = True,
     skip_own_key: bool = False,
     end_user: tuple[int, str] | None = None,
+    sponsored: bool = False,
+    capability_pin: bool = True,
+    capability_pins: tuple[tuple[str, str], ...] | None = None,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -3057,7 +3137,7 @@ async def resolve_marketplace_target(
     # connection is held at a time, and before any hold exists. Cached 60 s; a stale or empty view
     # never refuses: blocking fires on confirmed signals only.
     await capacity_view.load()
-    if get_settings().overflow_mode != "off":
+    if get_settings().overflow_mode != "off" and not sponsored:
         await overflow_routes_view.load()  # same discipline: before the session, cached 60 s
     async with session_maker() as db:
         return await _resolve_marketplace_call(
@@ -3074,6 +3154,9 @@ async def resolve_marketplace_target(
             log_would_refuse=log_would_refuse,
             skip_own_key=skip_own_key,
             end_user=end_user,
+            sponsored=sponsored,
+            capability_pin=capability_pin,
+            capability_pins=capability_pins,
         )
 
 

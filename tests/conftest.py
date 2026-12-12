@@ -518,6 +518,7 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
             "query_multi": request.query_params.multi_items(),  # preserves duplicate keys
             "body": body,
             "raw_path": request.scope.get("raw_path", b"").decode(),  # pre-decode bytes, for %2f fidelity asserts
+            "raw_query": request.scope.get("query_string", b"").decode("latin-1"),
         }
 
     return up
@@ -802,6 +803,11 @@ def _reset_call_path_caches():
         # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
+        # Who a credential is, for the catalog's daily free numbers: kept a minute on the app. A test
+        # may have put a bare ASGI function in `treg.api.app`, which has no state.
+        from treg.api import app as registry_app
+        if (state := getattr(registry_app, "state", None)) is not None:
+            state._state.pop("sponsored_callers", None)
     _clear()
     yield
     _clear()

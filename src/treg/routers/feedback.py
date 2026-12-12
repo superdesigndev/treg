@@ -125,6 +125,8 @@ async def submit_review(
         raise HTTPException(400, "Reviews require a catalog call, not a team's own tool or its own hub tool.") from None
     except feedback_app.FeedbackRateLimited:
         raise HTTPException(429, "Too many marks; nothing was saved. Retry later, or review without rows.") from None
+    except feedback_app.SponsoredCallNamed as exc:
+        raise HTTPException(400, exc.message) from None
     response.status_code = 201 if inserted else 200
     out = {"review_id": review_id, "status": "received" if inserted else "already_reviewed"}
     if mark_id is not None:
@@ -184,6 +186,8 @@ async def submit_mark(
         raise HTTPException(400, "Marks require a catalog call, not a team's own tool or its own hub tool.") from None
     except feedback_app.MarkReplacesUnknown:
         raise HTTPException(404, "replaces must name an earlier mark of this team on the same call.") from None
+    except feedback_app.SponsoredCallNamed as exc:
+        raise HTTPException(400, exc.message) from None
     response.status_code = 201 if inserted else 200
     return {"mark_id": mark_id, "status": "received" if inserted else "already_received"}
 

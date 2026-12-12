@@ -18,7 +18,7 @@ from ...application.hub import runner as hub_runner
 from ...application.hub import limits as hub_limits
 from ...client_identity import _norm_client, mcp_host
 from ...config import get_settings
-from ...ids import new_id
+from ...ids import new_id, new_sponsored_call_id
 from ...domain.catalog import outcome as catalog_outcome
 from ...domain.catalog import reported_charge
 from ...domain.catalog import results as catalog_results
@@ -45,7 +45,10 @@ from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
 from . import admission, call_errors, keyslots, suppression, suppression_rehearse, trial
+from . import controls
+from . import sponsored as sponsored_call
 from .authorize import authorize_call, return_daily_slot, take_end_user_slot
+from .controls import Control
 from .evidence import (
     _ERROR_BODY_SLICE,
     _ERROR_CALLER_BODY_MAX,
@@ -228,7 +231,10 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
         context.idempotency = request.state.idem_claim
         context.audited = request.state.call_audited
         context.cost_micro = request.state.call_cost_micro
-        await request.db.close()
+        try:
+            await request.db.close()
+        finally:
+            await sponsored_call.finish(context)
 
 
 def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
@@ -354,7 +360,15 @@ def create_call_context(call_input: CallInput) -> CallContext:
     # ONE id for this call, minted before anything can spend: it becomes the ledger's call_id on a
     # metered call, lands on the audit row, and goes back as X-Treg-Call-Id — so a builder can join
     # our records to theirs on a single value.
-    return CallContext(input=call_input, call_ref=new_id(), meta=meta)
+    call_ref = new_sponsored_call_id() if call_input.sponsored is not None else new_id()
+    return CallContext(input=call_input, call_ref=call_ref, meta=meta)
+
+
+def _funding_meta(request: _ApplicationRequest, mk: MarketplaceCall | None) -> dict[str, str] | None:
+    """A sponsored call's `input_meta`: who paid, and which of treg's accounts served it."""
+    if request.context.input.sponsored is None:
+        return None
+    return {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {})}
 
 
 def _required_caller_org(caller) -> int:
@@ -1170,6 +1184,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     call_ref = request.context.call_ref
     db = request.db
     end_user_ref = request.headers.get(END_USER_HEADER)
+    sponsored = request.context.input.sponsored
+    entry = controls.entry_of(request.context.input)
+    sponsored_ep = (sponsored_call.sponsored_endpoint(
+        rest, caller, tags=bool(meta.tags), end_user=end_user_ref is not None)
+                    if sponsored is not None else None)
     end_user = None
     if end_user_ref is not None:
         end_user = await resolve_end_user(end_user_ref.strip(), caller)
@@ -1186,7 +1205,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     try:
         intake = await prepare_call_intake(
             meta=meta,
-            idempotency_header=request.headers.get(IDEMPOTENCY_HEADER),
+            # A sponsored call is never replayed: a retry is a second call, counted again.
+            idempotency_header=None if sponsored is not None else request.headers.get(IDEMPOTENCY_HEADER),
             method=request.method,
             rest=rest,
             raw_query=request.raw_query or "",
@@ -1229,7 +1249,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.claim:
         # Keeps the claim's lease fresh while this call runs; `execute_call` cancels it on exit.
         request.lease = asyncio.create_task(_hold_claim_lease(request.state))
-    if end_user is not None and end_user.calls_per_day is not None and ":" not in call_ref:
+    if (end_user is not None and end_user.calls_per_day is not None
+            and controls.enforces(Control.END_USER, entry)):
         await take_end_user_slot(end_user)
 
     drop_params: set[str] = set()
@@ -1250,7 +1271,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     own_tool_miss: dict | None = None
     ep: dict | None = None
     hub_row = None
-    if request.context.input.catalog_only:
+    if sponsored_ep is not None:
+        ep = sponsored_ep
+    elif request.context.input.catalog_only:
         # This reviewed surface accepts only a catalog id. A same-named team tool cannot shadow it.
         ep = _catalog_endpoint_for(rest)
         if ep is None:
@@ -1448,6 +1471,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 log_would_refuse=not request.context.input.routed_child,
                 skip_own_key=request.context.input.own_key_fallback,
                 end_user=end_user,
+                sponsored=sponsored is not None,
+                capability_pin=controls.enforces(Control.CAPABILITY_PIN, entry),
+                capability_pins=sponsored.pins if sponsored is not None else None,
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must
@@ -1466,19 +1492,21 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                        else _refusal_kind(mkexc.status_code))
             # Unresolved, so no credential tier; the provider is the catalog row's.
             request.context.provider, request.context.refused_by = ep.get("provider"), refused
-            audit.record_call(
-                org_id=caller.org_id, user_email=caller.email, tool_name=ep["id"],
-                method=request.method, path=rest, status_code=mkexc.status_code,
-                client=_client_name(request), refused_by=refused,
-                api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
-                api_key_prefix=caller.api_key_prefix,
-                telemetry={"call_ref": call_ref,
-                           "endpoint_id": ep["id"], "provider": ep.get("provider"),
-                           **_tag_telemetry(meta)})
+            if sponsored is None:
+                audit.record_call(
+                    org_id=caller.org_id, user_email=caller.email, tool_name=ep["id"],
+                    method=request.method, path=rest, status_code=mkexc.status_code,
+                    client=_client_name(request), refused_by=refused,
+                    api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
+                    api_key_prefix=caller.api_key_prefix,
+                    telemetry={"call_ref": call_ref,
+                               "endpoint_id": ep["id"], "provider": ep.get("provider"),
+                               **_tag_telemetry(meta)})
             call_event_app.emit(
                 "call", org_id=caller.org_id, endpoint_id=ep["id"], call_ref=call_ref,
                 client=_client_name(request), provider=ep.get("provider"),
-                status_code=mkexc.status_code, refused_by=refused)
+                status_code=mkexc.status_code, refused_by=refused,
+                input_meta=_funding_meta(request, None))
             call_errors.emit(mkexc.status_code, org_id=caller.org_id, call_ref=call_ref,
                              road="catalog", endpoint_id=ep["id"], provider=ep.get("provider"),
                              refused_by=refused, failure=mkexc, answered=False)
@@ -1502,8 +1530,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 tool=tool,
                 upstream_url=upstream_url,
                 method=request.method,
+                entry=entry,
                 headers=request.headers.raw,
                 query=request.query_params.items,
+                deny_rules=sponsored.deny_rules if sponsored is not None else None,
             ),
             request,
             call_ref,
@@ -1654,14 +1684,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # marketplace failures. Successes remain empty and `/calls` never exposes these columns.
         if (error_request or error_response) and not _retention_forbidden():
             telemetry |= {"error_request": error_request, "error_response": error_response}
-        audit.record_call(
-            org_id=audit_org_id, user_email=audit_email, tool_name=audit_tool,
-            method=request.method, path=_origin(upstream_url) if forget_request else upstream_url,
-            status_code=status_code,
-            client=_client_name(request), refused_by=refused_by, telemetry=telemetry,
-            api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
-            api_key_prefix=caller.api_key_prefix, async_submission=async_submission,
-        )
+        if sponsored is None:
+            audit.record_call(
+                org_id=audit_org_id, user_email=audit_email, tool_name=audit_tool,
+                method=request.method, path=_origin(upstream_url) if forget_request else upstream_url,
+                status_code=status_code,
+                client=_client_name(request), refused_by=refused_by, telemetry=telemetry,
+                api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
+                api_key_prefix=caller.api_key_prefix, async_submission=async_submission,
+            )
         call_errors.emit(
             status_code, org_id=audit_org_id, call_ref=call_ref,
             road="catalog" if mk is not None else "own_tool",
@@ -1688,7 +1719,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     cached=served_hit, cost_estimated_micro=mk.estimate_micro or None,
                     cost_charged_micro=charged_micro, upstream_ms=upstream_ms,
                     duration_ms=duration_ms, served_by=mk.endpoint_id,
-                    archive_key_hash=archive_key_hash, archive_content_hash=archive_content_hash)
+                    archive_key_hash=archive_key_hash, archive_content_hash=archive_content_hash,
+                    input_meta=_funding_meta(request, mk))
             _log_failed_child(org_id=audit_org_id, call_ref=call_ref, mk=mk, status=status_code,
                               reached_provider=request.context.reached_provider and not never_left,
                               refused_by=refused_by, upstream_ms=upstream_ms,
@@ -1705,7 +1737,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                       "tier": mk.tier, "metered": mk.metered, "cost_type": mk.cost_type,
                       "charged_micro": charged_micro, "observed_micro": observed_micro,
                       "capacity_signal": capacity_signal, "probe": mk.probe_lock_id is not None,
-                      "key_slot": mk.key_slot}
+                      "key_slot": mk.key_slot, **(_funding_meta(request, mk) or {})}
         else:
             props["provider"] = urlsplit(upstream_url).hostname or ""
         if defer_analytics:
@@ -1772,7 +1804,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                    answered=False, error_response=f"treg: {exc.kind}", failure=exc, forget_request=True)
             await return_daily_slot(caller, slot_day)
             raise
-    if mk is not None and mk.metered:
+    if sponsored is not None:
+        # The sponsor point decides in place of `call_admission` (which never sees a sponsored
+        # call); from its grant on, `execute_call` hands the grant back on every path.
+        try:
+            await _await_before_reserve(sponsored_call.admit(request.context, mk), request, call_ref)
+        except CallFailure as exc:
+            _audit(exc.status_code, charged_micro=0, refused_by="sponsor", answered=False, failure=exc)
+            raise
+    if mk is not None and mk.metered and controls.enforces(Control.CALL_ADMISSION, entry):
         # Before anything reaches the provider on treg's account: the public-resource check below,
         # the direct reserve and an overflow-only attempt all spend it.
         try:
@@ -1873,8 +1913,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 
     # Metered — treg's own money is about to be spent (tier 4's platform key, or a registry OAuth
     # connect on a pay-per-use app), so take the money FIRST. Dispatch admission below releases
-    # this hold if a later local check or endpoint quota refuses the call.
-    if mk is not None and mk.metered:
+    # this hold if a later local check or endpoint quota refuses the call. A sponsored call moves
+    # no money: resolution already made it holdless.
+    if mk is not None and mk.metered and not mk.sponsored:
         # Secret reads above opened the dependency session. Release its pool slot before the
         # credentials open over the network and before the reservation's own transaction.
         await db.commit()
@@ -1991,10 +2032,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             # org row the caller already carries - no query on the call path.
             # A call on an end user's connection stays out of it too: the answer is that person's, and
             # both another end user's call and a later account of theirs could share its key.
+            # Nor is a sponsored call: the archive is off on that path, so it reads nothing per call.
             on_end_user = any(s.end_user_id is not None for s in secrets.values())
-            archive_opted_out = caller.org.archive_opt_out_at is not None or on_end_user
+            archive_opted_out = (caller.org.archive_opt_out_at is not None or on_end_user
+                                 or sponsored is not None)
             if archive_opted_out:
-                cache_diagnostics["cache_outcome"] = "end_user" if on_end_user else "org_opt_out"
+                cache_diagnostics["cache_outcome"] = (
+                    "sponsored" if sponsored is not None else "end_user" if on_end_user else "org_opt_out")
             # An own-key catalog call (tier 1/2, never metered) takes part in the archive too:
             # it may be answered from a stored answer (free — the team's key is never billed)
             # and its own answer is recorded for the team, provided the question is fully
@@ -2347,7 +2391,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         if metered or free_poll:
             # The shared exception handler builds the response and adds this zero-cost result.
             request.state.call_cost_micro = 0
-        if exc.kind == "provider_rate_limited":
+        if exc.kind == "provider_rate_limited" and sponsored is None:
             rate_refusal = exc
             return await _serve_overflow_instead(
                 status=429, note="treg: provider rate window full", force_trigger="burst",
@@ -2397,7 +2441,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # that runs on every proxied call. Only an org's actual first call touches the database, and it
     # does so via _record_first_call's own session, never the request's `db` (which _platform_settle,
     # right below, is about to settle/release — see its docstring for why that session is off-limits).
-    if 200 <= response.status < 400 and caller.org_id and caller.org.first_call_at is None:
+    if (200 <= response.status < 400 and caller.org_id and caller.org.first_call_at is None
+            and sponsored is None):
         try:
             await _record_first_call(caller.org_id)
         except asyncio.CancelledError:
@@ -2516,7 +2561,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     tool, caller_body, _renderings)
                 err_response = _error_response_evidence(
                     response.raw_headers, body, _renderings)
-        may_overflow = (response.status >= 400 or account_out_2xx) and mk.tier == "platform"
+        platform_failed = (response.status >= 400 or account_out_2xx) and mk.tier == "platform"
+        may_overflow = platform_failed and not mk.sponsored
         from ...domain.catalog.results import classify, has_result_rules, judged_outcome, verdict
 
         # The submission is only a task ticket. Its contact verdict is learned from the
@@ -2588,7 +2634,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 _capture(_overflow_event(pending, outcome, charged))
             else:
                 _capture(pending)  # the vendor's own answer stands
-        if may_overflow and not served_via and not charged \
+        if platform_failed and not served_via and not charged and not mk.sponsored_charge_micro \
                 and capacity_signal in capacity_signatures.EXHAUSTING_KINDS:
             # treg's own account is out of money or out of its period allowance. The provider's
             # answer (a 2xx with the error inside, a 401 that reads as the caller's key) stays in
