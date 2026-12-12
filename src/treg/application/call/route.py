@@ -491,18 +491,21 @@ def _tenant_of(domain, website) -> bool:
     """`website` is a page on the host `domain` names, not that site itself: a tenant of a hosting
     domain (`notion.so/acme-club-1ed8b` answered for `notion.so`), so another company. A locale
     segment first and an index page last are the site itself (`/en-us/`, `/index.html`,
-    `/en-us/index.html`); a domain that names a page, or a website on another host, is not judged
-    here."""
+    `/en-us/index.html`), and so are tracking parameters (`?utm_source=`); any other query or
+    fragment names a page (`?org=abc`). A domain that names a page, or a website on another host,
+    is not judged here."""
     site = _site(domain)
     if not site or site != _subject("domain", _untracked(domain)) or _site(website) != site:
         return False
-    path = re.split(r"[?#]", _url_subject(website)[len(site):], maxsplit=1)[0]
+    tail = _url_subject(_untracked(website))[len(site):]
+    path, rest = re.match(r"([^?#]*)(.*)", tail, re.S).groups()
     segments = [s for s in path.split("/") if s]
     if segments and _LOCALE_SEGMENT.fullmatch(segments[0]):
         segments = segments[1:]
     if segments and _INDEX_SEGMENT.fullmatch(segments[-1]):
         segments = segments[:-1]
-    return bool(segments)
+    # A query or fragment left once tracking parameters are gone names a tenant too (`?org=abc`)
+    return bool(segments) or rest not in ("", "?", "#")
 
 
 def _same(key: str, a, b) -> bool:
