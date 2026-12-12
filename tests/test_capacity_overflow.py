@@ -469,9 +469,15 @@ async def test_a_claim_cancelled_while_writing_a_waiting_refund_puts_it_back(
 ):
     monkeypatch.setattr(overflow_budget, "RETRY_FIRST_S", 30)  # the flusher stays out of the way
     claim = await overflow_budget.take("orthogonal", 3_000, 0, 3_000)
-    async with _budget_row_locked():
+
+    def no_connection():
+        raise PoolTimeoutError("pool exhausted")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget, "session_maker", no_connection)
         overflow_budget.close(claim)
-        await overflow_budget.drain()  # the refund times out on the lock and waits
+        await overflow_budget.drain()  # the refund could not be written and waits
+    async with _budget_row_locked():
         taking = asyncio.create_task(overflow_budget.take("orthogonal", 3_000, 0, 3_000))
         await asyncio.sleep(0.1)  # writing the refund, waiting for the row
         taking.cancel()
@@ -503,13 +509,14 @@ async def test_an_unwritten_overspend_refuses_the_next_claim(clients: AsyncClien
 @pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
 async def test_another_process_sees_an_overspend_once_the_row_frees(clients: AsyncClient):
     """Another process cannot see this one's queue: the correction is retried until written,
-    without waiting for this process's next call, and it is first in line for the row."""
+    without waiting for this process's next call, and it waits in the row's lock queue, so it is
+    written before any claim made once the row frees."""
     claim = await overflow_budget.take("orthogonal", 18_000, 0, 36_000)
     claim.outbound, claim.actual_micro = True, 36_000
     async with _budget_row_locked():
         overflow_budget.close(claim)
-        await asyncio.sleep(1.25)  # the first write times out on the lock
-    await asyncio.sleep(0.3)
+        await asyncio.sleep(1.25)  # longer than any short lock wait
+    # Worker B claims the moment the row frees: A's correction is already in the row's queue.
     worker_a = overflow_budget._current
     overflow_budget._current = overflow_budget._Writer(asyncio.get_running_loop())  # worker B
     try:

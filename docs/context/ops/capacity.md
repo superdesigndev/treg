@@ -427,9 +427,12 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   (or, on a skip-direct call, the capacity 503). A spent budget is refused by a plain read, with no
   lock. Corrections run in a task of their own that nobody waits for (the answer is already
   settled, and the router and the idempotency record need it at once); those that end together share
-  one write. One that fails waits in memory and is tried again until written, first at once (so it is
-  first in line when the row frees), then backing off to `RETRY_MAX_S`: other processes read the row
-  and cannot see this queue. A claim also writes it before reading the day's total, puts it back if
+  one write. The writer waits in the row's lock queue for up to `FLUSH_LOCK_WAIT_MS`
+  (nobody waits for it), so a correction is written before any claim another process makes once the
+  row frees: other processes cannot see this queue. One that still fails (no connection, a timeout)
+  waits in memory and is tried again until written, backing off to `RETRY_MAX_S`; only in that gap,
+  or in the moment between an answer and its correction, can another process admit against a total
+  that is too low, as concurrent attempts always could. A claim also writes it before reading the day's total, puts it back if
   cancelled while writing it, and refuses while one that adds spend is still unwritten. A process that exits first
   leaves the estimate in place. Nothing carries over between calls, so claims succeed again as soon
   as the row is free.

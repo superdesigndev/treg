@@ -14,6 +14,8 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from sqlalchemy import text
+
 from ...domain.capacity import overflow_spend as overflow_spend_ledger
 from ...infra.db import is_db_busy, session_maker
 from ...infra.money_session import bound_lock_wait, lock_timed_out
@@ -27,6 +29,10 @@ TAKE_LOCK_WAIT_MS = 250
 # it is: other processes read the row, so it must not wait for this one's next call.
 RETRY_FIRST_S = 0.05
 RETRY_MAX_S = 2.0
+# How long the flusher waits for the row. Nobody waits for the flusher, and staying in the row's
+# lock queue is what puts its correction ahead of any claim made after the row frees: another
+# process's conditional claim is decided on the row as the correction leaves it.
+FLUSH_LOCK_WAIT_MS = 30_000
 
 
 @dataclass
@@ -164,7 +170,12 @@ async def _write_corrections(writer: _Writer) -> None:
         delay = min(delay * 2, RETRY_MAX_S)
 
 
-async def _write_waiting(writer: _Writer, lock_wait_ms: int | None = None) -> bool:
+async def _wait_for_row(db, lock_wait_ms: int) -> None:
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(text(f"SET LOCAL lock_timeout = '{int(lock_wait_ms)}ms'"))
+
+
+async def _write_waiting(writer: _Writer, lock_wait_ms: int = FLUSH_LOCK_WAIT_MS) -> bool:
     """Write every correction waiting in this process; the caller holds the turn. True once none
     waits. One that could not be written stays queued for the flusher's next try; until then the
     day's row only reads as more spent than it is."""
@@ -173,10 +184,7 @@ async def _write_waiting(writer: _Writer, lock_wait_ms: int | None = None) -> bo
         committing = False
         try:
             async with session_maker() as db:
-                if lock_wait_ms is None:
-                    await bound_lock_wait(db)
-                else:
-                    await bound_lock_wait(db, lock_wait_ms)
+                await _wait_for_row(db, lock_wait_ms)
                 calls, cost, delta = correction
                 await overflow_spend_ledger.add_in_transaction(
                     db, key[0], cost, delta, calls=calls, day=key[1])
