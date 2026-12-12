@@ -1818,16 +1818,18 @@ adapters:
     out: {companies: data.companies, count: data.total}
     miss: "data.companies == []"
   prospeo.companies.search:
-    accepts: [[domain], [name], [industry], [technology]]
+    accepts: [[domain], [name], [industry], [technology], [keywords], [country]]
     in: {domain: body.filters.company.websites.include, name: body.filters.company.names.include,
-         industry: body.filters.company_industry.include,
          technology: body.filters.company_technology.include}
     in_expr:
       body.filters.company.websites.include: "list(domain)"
       body.filters.company.names.include: "list(name)"
-      body.filters.company_industry.include: "list(industry)"
+      body.filters.company_industry: "obj('include', list(industry), 'exclude', list(exclude_industry))"
       body.filters.company_technology.include: "list(technology)"
-      body.filters.company_location_search.include: "list(country_name(country))"
+      body.filters.company_keywords: "obj('include', list(keywords), 'exclude', list(exclude_keywords))"
+      # A place is its own name: a city or state with its country ("Austin, United States"), else the country.
+      body.filters.company_location_search.include: "choose(coalesce(city, state), list(place(coalesce(city, state), country_name(country_code(first(country))))), country_name(country_code(list(country))))"
+      body.filters.company_headcount_custom: "obj('min', employees_min, 'max', employees_max)"
     const: {body.page: 1}
     # Prospeo fixes pages at 25, so there is no honest `limit` input to forward. Return its total.
     out: {companies: results, count: pagination.total_count}
