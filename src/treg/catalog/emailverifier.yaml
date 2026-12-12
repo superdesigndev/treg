@@ -1,0 +1,54 @@
+provider: emailverifier
+source:
+  docs: https://emailverifier.loganbesecker.com/docs
+  openapi: https://emailverifier.loganbesecker.com/openapi.json
+  curated: '2026-12-09'
+pricing_url: https://emailverifier.loganbesecker.com/pricing
+limits: "120 requests a minute per key on the verify endpoints; 5 new keys an hour per IP address. A check answers in about 1 to 5 seconds; a cached verdict at once."
+defaults:
+  provenance: {source: docs, source_url: 'https://emailverifier.loganbesecker.com/pricing', checked: '2026-12-09', confidence: documented}
+endpoints:
+  - id: emailverifier.people.email.verify
+    domain: contacts
+    capability: people.email.verify
+    platform: people
+    scope: any_account
+    people_data: true
+    method: GET
+    path: /v1/verify
+    name: Verify an email address
+    summary: Check whether an email address is deliverable with a live SMTP mailbox probe; returns the verdict, reason, MX host and catch-all, disposable, role and free-provider flags.
+    note: "result is deliverable, undeliverable, accept_all or unknown. unknown (the mail server gave no usable answer) is not billed. Verdicts are cached for 7 days (undeliverable 30); refresh=true asks the mail server again."
+    input:
+      queryParams:
+        email: {type: string, required: true, note: "the address to check", example: "postmaster@loganbesecker.com"}
+        refresh: {type: boolean, required: false, default: false, note: "true skips the cached verdict", example: false}
+    test_request: {queryParams: {email: "postmaster@loganbesecker.com"}}
+    price: {value: '0.00001', currency: USD, per: 1, unit: call, note: "an unknown result is free"}
+    miss: {when: {path: response.result, op: equals, value: unknown}}
+    docs_url: https://emailverifier.loganbesecker.com/docs#verify
+    added: '2026-12-10'
+
+  - id: emailverifier.people.email.verify.contact
+    domain: contacts
+    capability: people.email.verify
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/verify/contact
+    name: Verify an email address with a name and company (free)
+    summary: Check whether an email address is deliverable, free, and whether it fits the person's name and company; returns the verdict plus name_match, name_pattern and company_match.
+    note: "Free. All four fields are required; the name and company sent are retained by the provider (see /privacy)."
+    input:
+      body:
+        email: {type: string, required: true, example: "jane.doe@acme.com"}
+        first_name: {type: string, required: true, example: "Jane"}
+        last_name: {type: string, required: true, example: "Doe"}
+        company: {type: string, required: true, note: "company name or website", example: "Acme Inc"}
+        refresh: {type: boolean, required: false, default: false, example: false}
+    test_request: {body: {email: "postmaster@loganbesecker.com", first_name: "Post", last_name: "Master", company: "Email Verifier"}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.result, op: equals, value: unknown}}
+    docs_url: https://emailverifier.loganbesecker.com/docs#verify-contact
+    added: '2026-12-10'
