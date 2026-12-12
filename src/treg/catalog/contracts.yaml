@@ -601,6 +601,8 @@ contracts:
     filters:
       country: {type: string, default: us, note: "ISO country code; mapped to each provider's location code / gl"}
       language: {type: string, default: en}
+      location: {type: string, default: null, note: "the city or area to search in, as you would type it into Google Maps ('Austin, TX', 'Porto Alegre, RS, Brazil'); finer than country, passed to providers that take a place. A provider that takes only coordinates cannot use it: it is named in ignored_filters there and ranks after providers that can"}
+      coordinates: {type: string, default: null, note: "the map center to search around, as 'latitude,longitude' or 'latitude,longitude,zoom' (zoom 3-21, a city is about 12z); passed to providers that take coordinates. A provider that takes only a place name cannot use it: it is named in ignored_filters there and ranks after providers that can"}
     output:
       places: {type: array, items: {type: object}, required: true, note: "the provider's own place rows (title, address, rating, coordinates…) — shapes differ per provider"}
       count: {type: integer}
