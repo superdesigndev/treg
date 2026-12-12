@@ -13,11 +13,11 @@ calls an endpoint. Exposing every endpoint as its own MCP tool would flood the m
 credentials. The call tools run the call road `/call/` runs (`mcp_calls`), which enforces the
 per-member tool ACL, deny rules, the daily caps, the balance reserve and the settle, as the caller
 the MCP credential proves and from the MCP request's own address: a tool's arguments reach the
-provider and never speak for the caller. The account, feedback and history tools call the
-application functions their HTTP routes call, as the member the credential proves (`_member`). The
-catalog reads and hub publishing still go back through treg's own HTTP API in-process
-(`httpx.ASGITransport`). A second entrance that re-implemented any of that is exactly how one copy
-quietly stops being enforced.
+provider and never speak for the caller. Every other tool calls the function its HTTP route calls,
+as the member the credential proves (`_member`) or, for a catalog read, as the reader it names
+(`CatalogReader`). No tool sends a request to treg's own HTTP API, whose headers would speak for the
+caller. A second entrance that re-implemented any of that is exactly how one copy quietly stops
+being enforced.
 
 The **catalog** is read directly from `catalog_store` rather than through the API, because it is
 already parsed in memory and answering from it takes ~1 ms. That is a performance choice, not a
@@ -56,6 +56,7 @@ from dataclasses import asdict, dataclass, replace
 from decimal import Decimal, InvalidOperation
 from functools import partial
 from itertools import takewhile
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, ValidationError
@@ -80,7 +81,8 @@ from .application import daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import search_experiment
-from .application.call.types import CallOptions, ClientInfo, Origin
+from .application.call.types import ClientInfo, Origin
+from .application.catalog_reader import CatalogReader
 from .application import auth as auth_use_cases
 from .bootstrap_handlers import report_busy, token_refusal
 from .domain.governance import teams
@@ -89,7 +91,6 @@ from .infra.db import session_maker
 from .domain import asynctasks
 from .domain.catalog import results as catalog_results
 from .domain.catalog import store as catalog_store
-from .routers import call_request
 from .routers.views import catalog as catalog_views
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import _norm_client, printable_ascii
@@ -108,11 +109,8 @@ _CALLS = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world
                          idempotent_hint=False)
 _ANON_MCP_PROPS = {"$process_person_profile": False, "$geoip_disable": True}
 
-# One shared in-process client. ASGITransport speaks straight to the app object — no socket, no DNS,
-# no TLS — so this is a function call wearing an HTTP shape, which is what makes reusing the real
-# route cheap enough to be the honest choice.
-_INTERNAL_BASE = "http://treg.internal"
-_TIMEOUT = httpx.Timeout(120.0, connect=5.0)
+# The base a call tool's request is built on (`mcp_calls.REQUESTS`): never sent, only read.
+_INTERNAL_BASE = str(mcp_calls.REQUESTS.base_url).rstrip("/")
 _endpoint_observation_reader: EndpointObservationReader | None = None
 
 
@@ -458,7 +456,7 @@ class _DailyFreeInstructions:
     ) -> HandlerResult:
         result = await call_next(ctx)
         if ctx.method not in ("initialize", "server/discover") or daily_free.unsupported(
-                getattr(ctx.request, "headers", None) or {}):
+                CatalogReader.of_headers(getattr(ctx.request, "headers", None) or {})):
             return result
         if isinstance(result, dict):
             return {**result, "instructions": f"{result.get('instructions') or ''} {_DAILY_FREE_INSTRUCTION}".lstrip()}
@@ -784,7 +782,7 @@ def _shows_prior(headers: Any, client_name: str = "") -> bool:
     if not token:
         return False
     # An OAuth grant reviews only with the scope the `review` tool needs: `prior` rides on `call`,
-    # whose own scope the gate checks, and `_api` turns the token into a full identity.
+    # whose own scope the gate checks, and `_grant` turns the token into a full identity.
     claims = _oauth_claims(token)
     if claims is not None:
         from .domain.identity import mcp_oauth
@@ -936,15 +934,14 @@ class MyToolsOut(TypedDict, total=False):
 
 
 # The caller's address for the tool call running in this task, resolved from the inbound MCP
-# request by `_bearer` and forwarded by `_api` on every in-process call. Without it each internal
-# request would come from the ASGI transport's loopback peer, and every MCP caller would share one
-# per-IP bucket. Task-scoped, so concurrent tool calls never see each other's address.
+# request by `_bearer`: the origin of its calls and the key of every per-IP limit it meets.
+# Task-scoped, so concurrent tool calls never see each other's address.
 _caller_ip: ContextVar[str] = ContextVar("treg_mcp_caller_ip", default="")
 _caller_asn: ContextVar[str] = ContextVar("treg_mcp_caller_asn", default="")
 # The MCP host behind that tool call (`clientInfo.name`, inbound User-Agent), forwarded the same way.
 _caller_host: ContextVar[tuple[str, str]] = ContextVar("treg_mcp_caller_host", default=("", ""))
 # The end user the session acts for, off the transport, so the model can neither pick nor switch it.
-# `_api` forwards it on every internal call: no tool can forget it and read another end user's data.
+# Every tool reads it from here, never from its arguments: none can read another end user's data.
 _caller_end_user: ContextVar[str | None] = ContextVar("treg_mcp_caller_end_user", default=None)
 
 
@@ -1176,12 +1173,20 @@ def _need_token() -> dict:
     }
 
 
-async def _internal_auth(token: str) -> dict[str, str]:
-    """Turn whatever the caller presented into headers treg's own API understands.
+@dataclass(frozen=True)
+class _Grant:
+    """An MCP bearer in the terms treg's own code reads: the credential `require_member` takes, and
+    the team it is pinned to ("" when none)."""
+    credential: str
+    team: str = ""
+
+
+async def _grant(token: str) -> _Grant:
+    """Turn whatever the caller presented into a credential treg's own code understands.
 
     Two kinds of credential arrive here and only one of them is native. A per-org or identity token
     (what Codex sends) passes straight through. An OAuth access token does NOT: it is ours, issued by
-    our authorization server, and the rest of the API has never heard of it.
+    our authorization server, and the rest of treg has never heard of it.
 
     So it is exchanged rather than forwarded — validated here, then presented onward as a short-lived
     identity token for the user it names, pinned to the ORG THE HUMAN CHOSE at consent. That keeps
@@ -1195,12 +1200,10 @@ async def _internal_auth(token: str) -> dict[str, str]:
     if claims is None:
         # Not an OAuth access token — a per-org or identity token, forwarded as-is. But an identity
         # token may PIN a team in its own claim (the dashboard's org-scoped "API key", so it works as
-        # a bare MCP bearer where no X-Treg-Org header can travel). If it does, surface that as
-        # X-Treg-Org so `_resolve_org` takes its "pinned" path instead of asking "which team?".
+        # a bare MCP bearer where no team can be named). If it does, the grant names that team so
+        # `_resolve_org` takes its "pinned" path instead of asking "which team?".
         from .domain.identity import session as _session
-        pinned = (_session.read_identity_claims(token) or {}).get("org")
-        return {"X-Treg-Token": token, "X-Treg-Org": pinned} if pinned else {"X-Treg-Token": token}
-
+        return _Grant(token, (_session.read_identity_claims(token) or {}).get("org") or "")
 
     from .domain.identity import session
     from .infra.db import session_maker
@@ -1210,31 +1213,13 @@ async def _internal_auth(token: str) -> dict[str, str]:
         user = await db.get(User, claims["sub"])
         if user is None or user.suspended or user.token_version != claims["tv"]:
             # tv mismatch = the user revoked their tokens after this grant was made.
-            return {"X-Treg-Token": token}
+            return _Grant(token)
         org = await db.get(Org, claims["org"])
         if org is None or org.suspended:
-            return {"X-Treg-Token": token}
+            return _Grant(token)
         slug = org.slug
-    return {
-        "X-Treg-Token": session.make_identity(
-            user.id, token_version=user.token_version, ttl=120,
-            sso_org_id=claims.get("sso_org_id"),
-        ),
-        "X-Treg-Org": slug,
-    }
-
-
-@dataclass(frozen=True)
-class _Grant:
-    """An MCP bearer in the terms treg's own code reads (`_internal_auth`): the credential
-    `require_member` takes, and the team it is pinned to ("" when none)."""
-    credential: str
-    team: str = ""
-
-
-async def _grant(token: str) -> _Grant:
-    auth = await _internal_auth(token)
-    return _Grant(auth["X-Treg-Token"], auth.get("X-Treg-Org") or "")
+    return _Grant(session.make_identity(user.id, token_version=user.token_version, ttl=120,
+                                        sso_org_id=claims.get("sso_org_id")), slug)
 
 
 async def _member(grant: _Grant, slug: str | None = None) -> Caller:
@@ -1303,32 +1288,6 @@ def _client_info(token: str, *, client_name: str, invites: bool = False) -> Clie
                       mcp_caller=_mcp_caller_id(token) or None)
 
 
-@asynccontextmanager
-async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
-    """An in-process client bound to treg's own ASGI app, carrying the caller's identity."""
-    from .api import app  # deferred: bootstrap imports THIS module while assembling api:app
-
-    client = _client_info(token, client_name=client_name, invites=invites)
-    caller_ip, caller_asn = _caller_ip.get(), _caller_asn.get()
-
-    async def pin_caller_ip(request: httpx.Request) -> None:
-        # httpx lets a request's own headers replace the client's, and tools pass caller headers.
-        client_ip.pin_forwarding(request.headers, caller_ip, caller_asn)
-
-    attribution = call_request.headers_of(client, CallOptions(end_user=_caller_end_user.get()))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url=_INTERNAL_BASE,
-        timeout=_TIMEOUT,
-        # X-Treg-Client is attribution, not auth: without it every MCP-originated call lands
-        # in the audit trail as client="", indistinguishable from unreported CLI traffic.
-        headers=[*(await _internal_auth(token)).items(),
-                 *((name.decode("latin-1"), value.decode("latin-1")) for name, value in attribution)],
-        event_hooks={"request": [pin_caller_ip]},
-    ) as client:
-        yield client
-
-
 async def _run_call(token: str, slug: str | None, request: httpx.Request, *, catalog_only: bool,
                     client_name: str, invites: bool = False) -> mcp_calls.Reply:
     """A call tool's `request` on the call road, as the member `token` proves in team `slug`, with
@@ -1385,13 +1344,10 @@ def _call_url(route: str, endpoint_id: str) -> str:
 _ID_SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~:@+-]*")
 
 
-def _segment_url(route: str, value: str) -> str | None:
-    """`route/value` when `value` is one plain path segment (a catalog id, a hub tool id), else None.
-    The internal request carries the caller's whole identity, so an id that could walk to another
-    route (`../../orgs/1/balance`, an encoded slash) must never be formatted into a path."""
-    if not isinstance(value, str) or not _ID_SEGMENT.fullmatch(value) or _leaves_route(value):
-        return None
-    return f"{route}/{value}"
+def _plain_id(value: str) -> bool:
+    """Whether `value` is one plain path segment, as a catalog id, a hub tool id or a call id is:
+    the HTTP routes take no other, so neither do the tools."""
+    return isinstance(value, str) and bool(_ID_SEGMENT.fullmatch(value)) and not _leaves_route(value)
 
 
 def _body(r: httpx.Response) -> Any:
@@ -1561,19 +1517,19 @@ _SEARCH_LIMIT_MAX = 25
 
 
 def _needs_org_header(token: str) -> bool:
-    """Only an unpinned identity token needs X-Treg-Org before calling require_member; per-org
-    tokens resolve their org natively and OAuth/org-pinned tokens set X-Treg-Org in _internal_auth."""
+    """Only an unpinned identity token needs its team named before `require_member`; per-org
+    tokens resolve their org natively and OAuth/org-pinned tokens name it in `_grant`."""
     from .domain.identity import session as _session
 
     claims = _session.read_identity_claims(token)
     return claims is not None and not claims.get("org")
 
 
-async def _ask_as_team(token: str, meta: dict[str, str], what: str, method: str, path: str,
-                       **kwargs) -> tuple[str | None, str | None, httpx.Response | None]:
-    """`path` asked in-process as the connection's team, with its `meta` header, within
-    `ACCESS_LOOKUP_TIMEOUT_S`: how it went (None when the token speaks for no team that may read
-    the catalog), the team, and the answer when it came."""
+async def _ask_as_team(token: str, meta: dict[str, str], what: str,
+                       ask: Callable[[CatalogReader], Awaitable[dict]]) -> tuple[str | None, str | None, dict | None]:
+    """`ask` as the connection's team, read with its `meta` header, within `ACCESS_LOOKUP_TIMEOUT_S`:
+    how it went (None when the token speaks for no team that may read the catalog), the team, and
+    the answer when it came."""
     if not token:
         return None, None, None
     from .domain.identity import mcp_oauth
@@ -1585,47 +1541,55 @@ async def _ask_as_team(token: str, meta: dict[str, str], what: str, method: str,
             return None, None, None
     slug = None
     try:
-        async with asyncio.timeout(ACCESS_LOOKUP_TIMEOUT_S), _api(token) as client:
-            slug = client.headers.get("X-Treg-Org")
+        async with asyncio.timeout(ACCESS_LOOKUP_TIMEOUT_S):
+            grant = await _grant(token)
+            slug = grant.team or None
             if not slug and is_oauth:
                 return None, None, None
             if not slug and _needs_org_header(token):
-                _, slug, _ = await _resolve_org(await _grant(token))
+                _, slug, _ = await _resolve_org(grant)
                 if not slug:
                     return None, None, None
-            response = await client.request(
-                method, path, headers={**({"X-Treg-Org": slug} if slug else {}), **meta}, **kwargs)
+            answer = await ask(CatalogReader(
+                token=grant.credential, org=slug or "", end_user=_caller_end_user.get() is not None,
+                tagged=any(value.strip() for value in meta.values())))
+    except HTTPException:
+        return "http_error", slug, None
     except Exception as exc:
         logging.getLogger("treg.mcp").warning("%s unavailable", what, exc_info=True)
         return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug, None
-    return ("ok" if response.is_success else "http_error"), slug, response
+    return "ok", slug, answer
+
+
+def _app():
+    from .api import app  # deferred: bootstrap imports THIS module while assembling api:app
+    return app
 
 
 async def _mark_connected_rows(out: TeamSearchOut, token: str, meta: dict[str, str], *,
                                offers: bool = True) -> tuple[str | None, str | None, daily_free.Offers]:
-    """Rows the team's own account or key serves, from `/catalog/endpoints/access` asked with the
-    connection's `meta` header; returns how the lookup went, the team, and the lookup's daily free
-    offers (none when it did not run, or when `offers` is false: the caller holds them already)."""
+    """Rows the team's own account or key serves, from `/catalog/endpoints/access`'s answer read
+    with the connection's `meta` header; returns how the lookup went, the team, and the lookup's
+    daily free offers (none when it did not run, or when `offers` is false: the caller holds them
+    already)."""
+    from .routers.call import endpoints_access
+    from .routers.sponsored import callers_of
+
     rows = [row for row in out.get("results") or () if row.get("kind") != "hub"]
     if not rows:
         return None, None, daily_free.Offers()
-    status, slug, response = await _ask_as_team(
-        token, meta, "catalog search access", "POST", "/catalog/endpoints/access",
-        json={"endpoint_ids": [row["endpoint_id"] for row in rows], "daily_free": offers})
+
+    async def ask(reader: CatalogReader) -> dict:
+        async with session_maker() as db:
+            caller = await require_member(None, reader.credential, reader.org, "", db)
+            return await endpoints_access([row["endpoint_id"] for row in rows], caller, reader, db,
+                                          callers_of(_app()), offers=offers)
+    status, slug, answer = await _ask_as_team(token, meta, "catalog search access", ask)
     if status != "ok":
         return status, slug, daily_free.Offers()
-    try:
-        answer = response.json()
-        results = answer["results"]
-        rows_offered, routed = answer.get("daily_free"), answer.get("daily_free_routed")
-        offered = daily_free.Offers(rows_offered if isinstance(rows_offered, dict) else {},
-                                    answer.get("daily_free_unsupported") or None,
-                                    tuple(routed) if isinstance(routed, list) else ())
-    except Exception:
-        logging.getLogger("treg.mcp").warning("catalog search access unavailable", exc_info=True)
-        return "error", slug, daily_free.Offers()
-    if not isinstance(results, dict):
-        return "error", slug, daily_free.Offers()
+    results = answer["results"]
+    offered = daily_free.Offers(answer.get("daily_free") or {}, answer.get("daily_free_unsupported"),
+                                tuple(answer.get("daily_free_routed") or ()))
 
     marked = False
     for row in rows:
@@ -1661,25 +1625,25 @@ async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: i
     the cut, with the offers on it; or no page, and why the caller is offered no daily free. No page
     and no offers when the token speaks for no team or the ask fails: the page is then built here,
     without the pins."""
-    params = {"q": query, "limit": limit, "free": "1",
-              **({"added_within_days": added_within_days} if added_within_days is not None else {}),
-              **({"sort": sort} if sort else {})}
-    status, _, response = await _ask_as_team(token, meta, "catalog free search", "GET", "/catalog/search",
-                                             params=params)
+    from .routers.catalog import search_answer
+    from .routers.sponsored import callers_of
+
+    async def ask(reader: CatalogReader) -> dict:
+        async with session_maker() as db:
+            answer, _ = await search_answer(
+                reader, _caller_ip.get() or "?", query, limit, added_within_days, sort or "", "", True,
+                _app().state.endpoint_observation_reader, db, callers_of(_app()))
+        return answer
+    status, _, answer = await _ask_as_team(token, meta, "catalog free search", ask)
     if status != "ok":
         return None, daily_free.Offers()
-    try:
-        answer = response.json()
-        if why := answer.get("daily_free_unsupported"):
-            return None, daily_free.Offers(unsupported=why)
-        cat = catalog_store.load()
-        rows = [(cat.by_id[row["id"]], float(row.get("score") or 0.0)) for row in answer["results"]]
-        stats = {row["id"]: row["observed"] for row in answer["results"] if row.get("observed")}
-        offered = {row["id"]: row["daily_free"] for row in answer["results"] if row.get("daily_free")}
-        return search_app.Page(rows, int(answer["total"]), False, stats, {}, False), daily_free.Offers(offered)
-    except Exception:
-        logging.getLogger("treg.mcp").warning("catalog free search unreadable", exc_info=True)
-        return None, daily_free.Offers()
+    if why := answer.get("daily_free_unsupported"):
+        return None, daily_free.Offers(unsupported=why)
+    cat = catalog_store.load()
+    rows = [(cat.by_id[row["id"]], float(row.get("score") or 0.0)) for row in answer["results"]]
+    stats = {row["id"]: row["observed"] for row in answer["results"] if row.get("observed")}
+    offered = {row["id"]: row["daily_free"] for row in answer["results"] if row.get("daily_free")}
+    return search_app.Page(rows, int(answer["total"]), False, stats, {}, False), daily_free.Offers(offered)
 
 
 def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool) -> None:
@@ -1785,7 +1749,7 @@ async def _run_catalog_search(
     team = surface is _TEAM_SURFACE
     end_user = _inbound_end_user(ctx) if team else None
     free_page, free_offers = None, daily_free.Offers()
-    if team and free and end_user is None and not daily_free.unsupported(ctx.headers or {}):
+    if team and free and end_user is None and not daily_free.unsupported(CatalogReader.of_headers(ctx.headers or {})):
         free_page, free_offers = await _team_free_page(token, _inbound_meta(ctx), query, limit,
                                                        added_within_days, sort)
     try:
@@ -1796,7 +1760,7 @@ async def _run_catalog_search(
             result = _not_offered(result, free_offers.unsupported)
         elif team and not result.get("error") and result.get("results"):
             _attach_search_templates(result, end_user=end_user is not None)
-            offered = daily_free.Offers(unsupported=daily_free.unsupported(ctx.headers or {}))
+            offered = daily_free.Offers(unsupported=daily_free.unsupported(CatalogReader.of_headers(ctx.headers or {})))
             if end_user is None:
                 access_status, access_slug, looked = await _mark_connected_rows(
                     result, token, _inbound_meta(ctx), offers=free_page is None)
@@ -2339,8 +2303,7 @@ async def hub_create(
     manifest: dict[str, Any], check: dict[str, Any], readme: str, ctx: Context,
     script: str | None = None,
 ) -> HubPublishOut:
-    return await _hub_publish_impl(ctx, "POST", "/hub/tools",
-                                   {"manifest": manifest, "script": script, "check": check, "readme": readme})
+    return await _hub_publish_impl(ctx, {"manifest": manifest, "script": script, "check": check, "readme": readme})
 
 
 @mcp.tool(
@@ -2353,23 +2316,34 @@ async def hub_update(
     tool_id: str, manifest: dict[str, Any], check: dict[str, Any], readme: str, ctx: Context,
     script: str | None = None,
 ) -> HubPublishOut:
-    path = _segment_url("/hub/tools", tool_id)
-    if path is None:
+    if not _plain_id(tool_id):
         return {"error": "invalid_tool_id", "detail": f"{tool_id!r} is not a hub tool id"}
-    return await _hub_publish_impl(ctx, "PUT", path,
-                                   {"manifest": manifest, "script": script, "check": check, "readme": readme})
+    return await _hub_publish_impl(ctx, {"manifest": manifest, "script": script, "check": check, "readme": readme},
+                                   tool_id)
 
 
-async def _hub_publish_impl(ctx: Context, method: str, path: str, body: dict) -> HubPublishOut:
-    token = _bearer(ctx)
-    async with _api(token) as client:
-        r = await client.request(method, path, json=body, timeout=240.0)
-    payload = _body(r)
-    if r.status_code in (200, 201):
+async def _hub_publish_impl(ctx: Context, body: dict, tool_id: str | None = None) -> HubPublishOut:
+    """`body` published as the member the bearer proves, as `POST /hub/tools` publishes it, or as
+    `PUT /hub/tools/{tool_id}` with `tool_id`: its check runs as that member in the bearer's team."""
+    from .routers import hub as hub_routes
+
+    grant = await _grant(_bearer(ctx))
+    try:
+        caller = await _member(grant)
+        valid = hub_routes.PublishIn.model_validate(body)
+        hub_routes.refuse_end_user(_caller_end_user.get() is not None)
+        async with session_maker() as db:
+            payload = await hub_routes.publish(
+                valid, caller, db, maker_headers={"x-treg-token": grant.credential, "x-treg-org": caller.org.slug},
+                app=_app(), tool_id=tool_id)
+    except ValidationError as exc:
+        return {"error": "http_422", "detail": _invalid(exc)["detail"]}
+    except HTTPException as exc:
+        status, detail = exc.status_code, exc.detail
+    else:
         return {"tool_id": payload.get("tool_id"), "version": payload.get("version"),
                 "status": payload.get("status"), "call": payload.get("call"), "check": payload.get("check")}
-    detail = payload.get("detail", payload) if isinstance(payload, dict) else payload
-    out: HubPublishOut = {"error": f"http_{r.status_code}", "detail": detail}
+    out: HubPublishOut = {"error": f"http_{status}", "detail": detail}
     if isinstance(detail, dict) and detail.get("error") == "manifest_invalid":
         out.update({"error": "manifest_invalid", "field": detail.get("field"), "rule": detail.get("rule")})
     return out
@@ -2400,8 +2374,9 @@ async def hub_mine(ctx: Context) -> HubMineOut:
 async def _catalog_request_impl(
     capability: str, ctx: Context, note: str = "", *, surface: _SurfacePolicy
 ) -> RequestOut:
-    """Relays to POST /tool-requests so the rate limiting, field caps and attribution live in one
-    place; the bearer (when the session has one) turns into who-asked on the stored row."""
+    """Files through `tool_requests.file`, the function POST /tool-requests calls, so the rate
+    limiting, field caps and attribution live in one place; the bearer (when the session has one)
+    turns into who-asked on the stored row."""
     from .application import tool_requests as tool_requests_app
     from .routers.catalog import _provider_display
 
@@ -2594,11 +2569,26 @@ def _paused_catalog_alternative(cat: catalog_store.Catalog, ep: dict, surface: _
     return catalog_store.rerank(siblings, {}, cat)[0][0]
 
 
+async def _endpoint_answer(endpoint_id: str, reader: CatalogReader) -> tuple[int, Any]:
+    """`GET /catalog/endpoints/{endpoint_id}`'s status and body for `reader`, as JSON values."""
+    from .routers.catalog import endpoint_answer
+    from .routers.sponsored import callers_of
+
+    try:
+        async with session_maker() as db:
+            answer, _ = await endpoint_answer(endpoint_id, reader, _app().state.endpoint_observation_reader, db,
+                                              callers_of(_app()))
+    except HTTPException as exc:
+        return exc.status_code, {"detail": exc.detail}
+    return 200, jsontext.scrub_surrogates(jsonable_encoder(answer))
+
+
 async def _catalog_get_impl(
     endpoint_id: str, ctx: Context | None, *, surface: _SurfacePolicy
 ) -> CatalogGetOut:
-    """Goes through the HTTP route rather than the store: that route attaches the observed
-    reliability figures and the capability siblings, and those come from the database."""
+    """The endpoint route's answer (`routers.catalog.endpoint_answer`) rather than the store's
+    record: that answer carries the observed reliability figures and the capability siblings, and
+    those come from the database."""
     started = time.monotonic()
     token = _bearer(ctx) if ctx is not None else ""
     host = _caller_host.get() if ctx is not None else ("", "")
@@ -2624,49 +2614,47 @@ async def _catalog_get_impl(
         if alternative := _paused_catalog_alternative(cat, raw_ep, surface):
             paused["hints"] = [f"Try catalog_get(endpoint_id={alternative['id']!r}) for the same capability."]
         return finish(paused, "paused")
-    api_context = (_api(token) if surface is _TEAM_SURFACE
-                   else _api(token, client_name=surface.client_name))
     try:
-        async with api_context as client:
-            headers = {}
-            if token and raw_ep is not None and (raw_ep.get("team_label") or raw_ep.get("caller_email")):
-                # Name the team, so a person signed in to several teams still gets its own values
-                # (`your_values`): an identity token alone does not say which team is asking.
-                _, slug, problem = await _resolve_org(await _grant(token))
-                if slug and not problem:
-                    headers["X-Treg-Org"] = slug
-            team_slug = headers.get("X-Treg-Org") or client.headers.get("X-Treg-Org")
-            if surface is _TEAM_SURFACE and ctx is not None:
-                headers |= _inbound_meta(ctx)
-            url = _segment_url("/catalog/endpoints", endpoint_id)
-            r = await client.get(url, headers=headers) if url else None
+        grant = await _grant(token) if token else _Grant("")
+        slug = grant.team
+        if token and raw_ep is not None and (raw_ep.get("team_label") or raw_ep.get("caller_email")):
+            # Name the team, so a person signed in to several teams still gets its own values
+            # (`your_values`): an identity token alone does not say which team is asking.
+            _, resolved, problem = await _resolve_org(grant)
+            if resolved and not problem:
+                slug = resolved
+        team_slug = slug or None
+        meta = _inbound_meta(ctx) if surface is _TEAM_SURFACE and ctx is not None else {}
+        reader = CatalogReader(token=grant.credential, org=slug, end_user=_caller_end_user.get() is not None,
+                               tagged=any(value.strip() for value in meta.values()))
+        status_code, out = (await _endpoint_answer(endpoint_id, reader)
+                            if _plain_id(endpoint_id) else (404, None))
     except Exception:
         _capture_catalog_get(
             None, outcome="error", status_code=None, started=started, surface=surface,
             host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep,
         )
         raise
-    if r is None or r.status_code == 404:
+    if status_code == 404:
         near = catalog_store.near_ids(endpoint_id, cat, keep=lambda ep: _catalog_recovery_visible(ep, surface))
         return finish({
             "error": f"unknown endpoint {endpoint_id!r}",
             "hints": ["did you mean " + ", ".join(near) + "?" if near else
                       'Use catalog_search(query="<what you want to do>") to find the endpoint id.'],
             "did_you_mean": near,
-        }, "unknown", r.status_code if r is not None else None)
-    out = _body(r)
-    if r.status_code != 200:
+        }, "unknown", 404 if out is not None else None)
+    if status_code != 200:
         fields = out if isinstance(out, dict) else {"detail": out}
         error, detail = fields.get("error"), fields.get("detail")
         if isinstance(detail, dict):
             error = error or detail.get("error")
             detail = detail.get("detail") or detail.get("message")
         failure: CatalogGetOut = {
-            "error": error if isinstance(error, str) and error else f"catalog request failed ({r.status_code})",
+            "error": error if isinstance(error, str) and error else f"catalog request failed ({status_code})",
         }
         if isinstance(detail, str):
             failure["detail"] = detail
-        return finish(failure, "error", r.status_code)
+        return finish(failure, "error", status_code)
     # Lifted onto the result so the schema advertises it: the direct price is not the only price
     # a "free" endpoint can bill.
     ep = (out.get("endpoint") or {}) if isinstance(out, dict) else {}
@@ -2718,7 +2706,7 @@ async def _catalog_get_impl(
                 hints.append(f"Top alternative: catalog_get(endpoint_id={top['id']!r}) ({top.get('provider', '')})")
         if hints:
             out["hints"] = hints
-    return finish(out, "ok", r.status_code)
+    return finish(out, "ok", status_code)
 
 
 # Everything below spends money or reads a team's data - all of it goes back through the API.
@@ -4018,8 +4006,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         projected = bool(fields or max_items is not None)
         start = max(0, offset)
         max_chars = max(1, min(max_chars, RESULT_PAGE_MAX_CHARS))
-        url = _segment_url("/calls", call_id) if call_id else None
-        if call_id and url is None:
+        if call_id and not _plain_id(call_id):
             outcome = "invalid_id"
             return {"error": "call_id must be the call_id a call returned, or a row id from this list"}
         envelope_limit = (
@@ -4032,7 +4019,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         if problem:
             outcome = "org_error"
             return problem
-        if url is not None:
+        if call_id:
             status, body = await _call_history(grant, slug, call_id, offset=0 if projected else start,
                                                limit=RESULT_PAGE_MAX_CHARS if projected else max_chars)
         else:
@@ -4043,7 +4030,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
             return {"error": "could not read the call" if call_id else "could not list recent calls",
                     "detail": body}
 
-        if url is not None:
+        if call_id:
             if not isinstance(body, dict):
                 return {"error": "could not read the call", "detail": body}
             missing, truncated = [], []
@@ -4117,7 +4104,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                         retry_hint = _small_client_page_hint(result, call_id, projected=projected)
                         page["note"] += retry_hint
 
-        if url is not None:
+        if call_id:
             if page is not None and _call_result_wire_bytes(result) > envelope_limit:
                 _fit_result_page(result, call_id, envelope_limit, projected=projected, retry_hint=retry_hint)
         else:

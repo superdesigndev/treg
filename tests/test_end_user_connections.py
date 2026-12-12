@@ -973,9 +973,10 @@ async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
         monkeypatch.setenv("TREG_HUB_ENABLED", "1")
         get_settings.cache_clear()
         for tool, extra in (("hub_create", {}), ("hub_update", {"tool_id": "acme.x"})):
-            out = await _call_tool(session, tool, {"manifest": {}, "check": {}, "readme": "x", **extra},
-                                   token, _as("cust_42"), path="/mcp/")
-            assert out["detail"]["error"] == "end_user_unsupported", out
+            for end_user in ("cust_42", ""):
+                out = await _call_tool(session, tool, {"manifest": {}, "check": {}, "readme": "x", **extra},
+                                       token, _as(end_user), path="/mcp/")
+                assert out["detail"]["error"] == "end_user_unsupported", (end_user, out)
         assert len(used) == calls
 
 

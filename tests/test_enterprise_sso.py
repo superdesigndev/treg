@@ -241,7 +241,8 @@ async def test_enforced_sso_blocks_browser_approved_cli_and_oauth_consent(client
         client_id=client_id, code_verifier=verifier, resource=args["resource"], refresh_token="")
     assert mcp_oauth.read_access_token(tokens["access_token"],
         expected_audience=args["resource"])["sso_org_id"] == org_id
-    bridge = await mcp._internal_auth(tokens["access_token"])
+    grant = await mcp._grant(tokens["access_token"])
+    bridge = {"X-Treg-Token": grant.credential, "X-Treg-Org": grant.team}
     assert (await clients.get(f"/orgs/{org_id}/balance", headers=bridge)).status_code == 200
     with pytest.raises(auth_use_cases.OAuthGrantError, match="SSO"):
         await auth_use_cases.move_oauth_grant(user_id=employee.user_id,
@@ -267,7 +268,8 @@ async def test_oauth_grant_from_regular_login_stops_when_sso_becomes_required(cl
         grant_type="authorization_code", code=code, redirect_uri="https://client.test/cb",
         client_id=client_id, code_verifier=verifier, resource=resource, refresh_token="")
     await enterprise_sso.set_enforced(org_id, True)
-    bridge = await mcp._internal_auth(tokens["access_token"])
+    grant = await mcp._grant(tokens["access_token"])
+    bridge = {"X-Treg-Token": grant.credential, "X-Treg-Org": grant.team}
     assert (await clients.get(f"/orgs/{org_id}/balance", headers=bridge)).status_code == 403
     with pytest.raises(auth_use_cases.OAuthServerError, match="invalid_grant"):
         await auth_use_cases.exchange_oauth_token(

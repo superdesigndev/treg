@@ -17,6 +17,7 @@ from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
 from ..application.call.access import MAX_ACCESS_ENDPOINTS
 from ..application.call.access import catalog_endpoints_access as get_catalog_endpoints_access
+from ..application.catalog_reader import CatalogReader
 from ..application.call.idempotency import (
     _release_idempotent_claim as release_idempotent_claim,
 )
@@ -258,17 +259,25 @@ async def catalog_endpoints_access(
     such a provider under them, asked once the access reads are done; or `daily_free_unsupported`,
     why this request is offered none. With `daily_free` false, the access alone: the asker already
     holds the offers."""
-    from .sponsored import remembered_caller   # sponsored imports this module
-    results = await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)
-    if not body.daily_free:
+    from .sponsored import callers_of   # sponsored imports this module
+    return await endpoints_access(body.endpoint_ids, caller, CatalogReader.of_headers(request.headers, request.cookies),
+                                  db, callers_of(request.app), offers=body.daily_free)
+
+
+async def endpoints_access(endpoint_ids: list[str], caller: Caller, who_reads: CatalogReader, db: AsyncSession,
+                           callers, *, offers: bool) -> dict:
+    """`POST /catalog/endpoints/access`'s answer for `caller`, read as `who_reads`."""
+    from .sponsored import remembered   # sponsored imports this module
+    results = await get_catalog_endpoints_access(endpoint_ids=endpoint_ids, caller=caller, db=db)
+    if not offers:
         return {"results": results}
-    if why := daily_free.unsupported(request.headers, CallerSnapshot.capture(caller)):
+    if why := daily_free.unsupported(who_reads, CallerSnapshot.capture(caller)):
         return {"results": results, "daily_free_unsupported": why}
 
     async def who():
         await db.close()
-        return await remembered_caller(request)
-    offered = await daily_free.offers(body.endpoint_ids, who, request.headers)
+        return await remembered(who_reads, callers)
+    offered = await daily_free.offers(endpoint_ids, who, who_reads)
     return {"results": results, **({"daily_free": offered.rows} if offered.rows else {}),
             **({"daily_free_routed": list(offered.routed)} if offered.routed else {})}
 

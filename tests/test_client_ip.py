@@ -61,14 +61,6 @@ def test_no_peer_and_no_headers_is_a_single_unknown_bucket(ip_config):
     assert client_ip.from_headers({}, None) == "?"
 
 
-@pytest.mark.parametrize(("header", "hops"), [("", 1), ("", 2), ("cf-connecting-ip", 1)])
-def test_an_in_process_relay_resolves_to_the_same_address(ip_config, header, hops):
-    ip_config(header=header, hops=hops)
-    forwarded = client_ip.forwarding_headers("203.0.113.5")
-    assert client_ip.from_headers(forwarded, "127.0.0.1") == "203.0.113.5"
-    assert client_ip.forwarding_headers("6.6.6.6, 1.2.3.4") == {}
-
-
 async def test_rotating_a_forged_first_hop_does_not_escape_the_per_ip_limit(clients, ip_config):
     """The 2026-10 farm's shape: one proxy egress, a fresh client-written address per request."""
     ip_config()
@@ -121,69 +113,64 @@ async def test_an_mcp_tool_request_is_limited_by_the_callers_address(clients, ip
 
 
 @pytest.fixture
-def internal_app(monkeypatch):
-    """Stands in for treg's API behind `_api`; returns the headers of each request it receives."""
-    from starlette.datastructures import Headers
-    from starlette.responses import Response
+def call_origins(monkeypatch):
+    """Stands in for the call road behind MCP's call tools; returns the origin of each call it runs."""
+    import httpx
 
-    from treg import api
+    from treg import mcp_calls
 
-    received = []
+    origins = []
 
-    async def app(scope, receive, send):
-        received.append(Headers(scope=scope))
-        await Response()(scope, receive, send)
+    async def call(request, *, origin, **_):
+        origins.append((request.headers.get("X-Probe"), origin))
+        return mcp_calls.Reply(httpx.Response(200), {})
 
-    monkeypatch.setattr(api, "app", app)
-    return received
+    monkeypatch.setattr(mcp_calls, "call", call)
+    return origins
 
 
-async def test_bearer_records_the_address_every_internal_call_forwards(ip_config, internal_app):
-    """Every tool calls `_bearer(ctx)` first; `_api` then forwards that caller's address on every
-    in-process request, not just the one tool that used to forward it by hand."""
+async def test_a_call_comes_from_the_address_bearer_recorded(ip_config, call_origins):
+    """Every tool calls `_bearer(ctx)` first; a call it makes then comes from that caller's address."""
     from types import SimpleNamespace
 
-    from treg import mcp
+    from treg import mcp, mcp_calls
 
     ip_config(header="cf-connecting-ip")
-    ctx = SimpleNamespace(headers={"authorization": "Bearer tok", "cf-connecting-ip": "203.0.113.9"})
-    token = mcp._bearer(ctx)
-    async with mcp._api(token) as client:
-        await client.get("/x")
-    assert internal_app[-1]["cf-connecting-ip"] == "203.0.113.9"
-    assert internal_app[-1]["x-forwarded-for"] == "203.0.113.9"
-    mcp._bearer(SimpleNamespace(headers=None))  # stdio: no address to forward
-    async with mcp._api(token) as client:
-        await client.get("/x")
-    assert "cf-connecting-ip" not in internal_app[-1] and "x-forwarded-for" not in internal_app[-1]
+    token = mcp._bearer(SimpleNamespace(headers={"authorization": "Bearer tok", "cf-connecting-ip": "203.0.113.9"}))
+    await mcp._run_call(token, None, mcp_calls.REQUESTS.build_request("GET", "/call/x"), catalog_only=False,
+                        client_name="mcp")
+    mcp._bearer(SimpleNamespace(headers=None))  # stdio: no address
+    await mcp._run_call(token, None, mcp_calls.REQUESTS.build_request("GET", "/call/x"), catalog_only=False,
+                        client_name="mcp")
+    assert [origin.ip for _, origin in call_origins] == ["203.0.113.9", ""]
 
 
-async def test_concurrent_tool_calls_keep_their_own_address(ip_config, internal_app):
+async def test_concurrent_tool_calls_keep_their_own_address(ip_config, call_origins):
     import asyncio
     from types import SimpleNamespace
 
-    from treg import mcp
+    from treg import mcp, mcp_calls
 
     ip_config(header="cf-connecting-ip")
 
     async def tool(ip, gate):
         token = mcp._bearer(SimpleNamespace(headers={"authorization": "Bearer t", "cf-connecting-ip": ip}))
-        await gate.wait()  # both calls have recorded an address before either forwards one
-        async with mcp._api(token) as client:
-            await client.get("/x", headers={"X-Probe": ip})
+        await gate.wait()  # both calls have recorded an address before either runs one
+        await mcp._run_call(token, None, mcp_calls.REQUESTS.build_request("GET", "/call/x", headers={"X-Probe": ip}),
+                            catalog_only=False, client_name="mcp")
 
     gate = asyncio.Event()
     calls = [asyncio.create_task(tool(ip, gate)) for ip in ("203.0.113.1", "203.0.113.2")]
     await asyncio.sleep(0)
     gate.set()
     await asyncio.gather(*calls)
-    assert sorted((h["x-probe"], h["cf-connecting-ip"]) for h in internal_app) == [
+    assert sorted((probe, origin.ip) for probe, origin in call_origins) == [
         ("203.0.113.1", "203.0.113.1"), ("203.0.113.2", "203.0.113.2")]
 
 
 @pytest.mark.parametrize("header", ["cf-connecting-ip", "fly-client-ip"])
 async def test_mcp_call_never_relays_the_edge_address_upstream(clients, ip_config, header):
-    """The address `_api` forwards is for treg's own limiters. Relayed upstream, a Cloudflare-fronted
+    """The address `_bearer` records is for treg's own limiters. Relayed upstream, a Cloudflare-fronted
     provider refuses the request (403 error 1000, "DNS points to prohibited IP"), so every MCP call
     to one would fail."""
     from test_mcp_directory import _call_tool, paired_mcp_session
@@ -257,25 +244,3 @@ def test_an_exempt_list_that_is_not_addresses_refuses_to_boot():
     from treg.config import Settings
     with pytest.raises(ValidationError):
         Settings(_env_file=None, rate_limit_exempt_ips="3.6.34.81, office")
-
-
-@pytest.mark.parametrize("spell", [str, str.lower, str.upper])
-@pytest.mark.parametrize(("ip", "asn", "expected"), [
-    ("203.0.113.9", "64500", {"x-forwarded-for": "203.0.113.9", "fly-client-ip": "203.0.113.9",
-                              "x-edge-asn": "64500"}),
-    ("203.0.113.9", "", {"x-forwarded-for": "203.0.113.9", "fly-client-ip": "203.0.113.9"}),
-    ("", "", {}),
-])
-def test_pin_forwarding_leaves_only_treg_s_address_asn_and_no_forward_headers(
-        ip_config, monkeypatch, spell, ip, asn, expected):
-    """Any casing of the address headers, the configured ASN header and the three headers only the
-    main service sets on a sponsored forward is dropped; treg's own values are set last."""
-    import httpx
-
-    ip_config(header="fly-client-ip")
-    monkeypatch.setattr(get_settings(), "client_asn_header", "X-Edge-Asn")
-    forged = ("X-Forwarded-For", "Fly-Client-Ip", "X-Edge-Asn", "X-Treg-Client-Ip", "X-Treg-Client-Asn",
-              "X-Treg-Sponsored-Forward")
-    headers = httpx.Headers({spell(name): "6.6.6.6" for name in forged} | {"Login-Customer-Id": "1"})
-    client_ip.pin_forwarding(headers, ip, asn)
-    assert {k.lower(): v for k, v in headers.items()} == expected | {"login-customer-id": "1"}

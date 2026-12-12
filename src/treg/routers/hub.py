@@ -38,9 +38,13 @@ def _require_hub(caller: Caller | None = None) -> None:
 
 
 def _refuse_end_user(request: Request) -> None:
+    refuse_end_user(END_USER_HEADER in request.headers)
+
+
+def refuse_end_user(end_user: bool) -> None:
     """Publishing runs the recipe on the team's own accounts, and a test run is kept where the whole
-    team reads it, so neither may be asked for in an end user's name."""
-    if END_USER_HEADER in request.headers:
+    team reads it, so neither may be asked for in an end user's name (`end_user`)."""
+    if end_user:
         raise HTTPException(status_code=422, detail={
             "error": "end_user_unsupported",
             "message": f"{END_USER_HEADER} does not work on hub tools; call a catalog tool by its id"})
@@ -58,8 +62,22 @@ class PublishIn(BaseModel):
     data: str | None = Field(default=None, max_length=50_000_000)   # data.csv, read by the script as ctx.data
 
 
-async def _publish(body: PublishIn, request: Request, caller: Caller, db: AsyncSession,
-                   *, must_exist: bool) -> dict:
+async def publish(body: PublishIn, caller: Caller, db: AsyncSession, *, maker_headers: dict[str, str], app: Any,
+                  tool_id: str | None = None) -> dict:
+    """`POST /hub/tools`'s answer, or `PUT /hub/tools/{tool_id}`'s with `tool_id`, for `caller`,
+    whose check runs with `maker_headers` on `app` (`hub_app.run_check`). Raises the routes'
+    `HTTPException`."""
+    if tool_id is not None:
+        base, _ = hub_app.split_id(tool_id)
+        if isinstance(body.manifest, dict) and body.manifest.get("name") != base.split(".", 1)[-1]:
+            raise HTTPException(status_code=422, detail={
+                "error": "manifest_invalid", "field": "name",
+                "rule": f"must be {base.split('.', 1)[-1]!r} to update {base!r}"})
+    return await _publish(body, caller, db, maker_headers=maker_headers, app=app, must_exist=tool_id is not None)
+
+
+async def _publish(body: PublishIn, caller: Caller, db: AsyncSession, *, maker_headers: dict[str, str], app: Any,
+                   must_exist: bool) -> dict:
     _require_hub(caller)
     _require_can_register(caller)
     if must_exist:
@@ -101,7 +119,7 @@ async def _publish(body: PublishIn, request: Request, caller: Caller, db: AsyncS
     # Non-negotiable 3: no database connection is held while the check's upstream calls run.
     # The select above autobegan a transaction; end it (objects stay usable: expire_on_commit=False).
     await db.commit()
-    verdict = await hub_app.run_check(db, row, maker_headers=dict(request.headers), app=request.app)
+    verdict = await hub_app.run_check(db, row, maker_headers=maker_headers, app=app)
     await db.commit()
     out = {"tool_id": published.tool_id, "version": published.version, "status": row.status,
            "kind": published.kind, "check": verdict}
@@ -132,7 +150,7 @@ async def publish_hub_tool(
     check.json once for real on the maker's balance. Live on pass; `failed` with the reason on
     fail — the version is kept so the maker can read what happened."""
     _refuse_end_user(request)
-    return await _publish(body, request, caller, db, must_exist=False)
+    return await publish(body, caller, db, maker_headers=dict(request.headers), app=request.app)
 
 
 @app.put("/hub/tools/{tool_id}")
@@ -143,12 +161,7 @@ async def update_hub_tool(
     """A new version of an existing tool of yours (the same body as POST). The newest live
     version serves by default; `<id>@N` pins an older one for 30 days after a newer one lands."""
     _refuse_end_user(request)
-    base, _ = hub_app.split_id(tool_id)
-    if isinstance(body.manifest, dict) and body.manifest.get("name") != base.split(".", 1)[-1]:
-        raise HTTPException(status_code=422, detail={
-            "error": "manifest_invalid", "field": "name",
-            "rule": f"must be {base.split('.', 1)[-1]!r} to update {base!r}"})
-    return await _publish(body, request, caller, db, must_exist=True)
+    return await publish(body, caller, db, maker_headers=dict(request.headers), app=request.app, tool_id=tool_id)
 
 
 @app.get("/hub/tools/mine")

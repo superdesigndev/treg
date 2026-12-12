@@ -16,7 +16,7 @@ import ipaddress
 import logging
 import re
 import time
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Mapping
 from functools import lru_cache
 
 from .config import get_settings
@@ -125,29 +125,3 @@ def asn_of(headers: Mapping[str, str]) -> str:
 SPONSORED_FORWARD_HEADER = "X-Treg-Sponsored-Forward"
 FORWARDED_IP_HEADER = "X-Treg-Client-Ip"
 FORWARDED_ASN_HEADER = "X-Treg-Client-Asn"
-FORWARD_HEADERS = (SPONSORED_FORWARD_HEADER, FORWARDED_IP_HEADER, FORWARDED_ASN_HEADER)
-
-
-def forwarding_headers(ip: str, asn: str = "") -> dict[str, str]:
-    """Headers that make an in-process relay (MCP -> API) resolve to `ip` and `asn` under the same
-    rules."""
-    headers: dict[str, str] = {}
-    if _ip(ip):
-        headers["X-Forwarded-For"] = ", ".join([ip] * max(1, get_settings().trusted_proxy_hops))
-        name = get_settings().client_ip_header.strip()
-        if name:
-            headers[name] = ip
-    asn_header = get_settings().client_asn_header.strip()
-    if asn_header and _ASN.fullmatch(asn):
-        headers[asn_header] = asn
-    return headers
-
-
-def pin_forwarding(headers: MutableMapping[str, str], ip: str, asn: str = "") -> None:
-    """Make an in-process relay's `headers` resolve to `ip` and `asn`, or to the peer and no ASN
-    when they are unknown, whatever address, ASN or sponsored-forward headers (any casing) they
-    already carry."""
-    names = {"x-forwarded-for", *edge_headers(), *(name.lower() for name in FORWARD_HEADERS)}
-    for key in [k for k in headers if k.lower() in names]:
-        headers.pop(key, None)
-    headers.update(forwarding_headers(ip, asn))

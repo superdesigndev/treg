@@ -6,6 +6,7 @@ import json
 import httpx
 import jsonschema
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import event
 
 from conftest import mcp_text_result, seed_teams, verified_signup
@@ -19,6 +20,7 @@ from treg.domain.catalog import store
 from treg.domain.identity import mcp_oauth, session
 from treg.infra import db
 from treg.models import HubListing, HubTool
+from treg.routers import catalog as catalog_routes
 from treg.timeutil import utcnow_naive
 
 EVENT = "catalog_get_called"
@@ -222,16 +224,12 @@ async def test_paused_catalog_get(clients, monkeypatch, posthog_events):
 @pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
 @pytest.mark.parametrize("endpoint_id,expected_id", [(DIRECT_ID, DIRECT_ID), ("unknown-service.tool", None)])
 async def test_catalog_get_internal_error(clients, monkeypatch, posthog_events, path, endpoint_id, expected_id):
-    original = httpx.ASGITransport.handle_async_request
+    async def respond(asked, *_args):
+        assert asked == endpoint_id
+        raise HTTPException(503, detail={"error": "unavailable", "message": "Please retry.",
+                                         "endpoint_id": endpoint_id})
 
-    async def respond(transport, request):
-        if request.url.host == "treg.internal":
-            assert request.url.path == f"/catalog/endpoints/{endpoint_id}"
-            return httpx.Response(503, json={"detail": {"error": "unavailable", "message": "Please retry.",
-                                                      "endpoint_id": endpoint_id}})
-        return await original(transport, request)
-
-    monkeypatch.setattr(httpx.ASGITransport, "handle_async_request", respond)
+    monkeypatch.setattr(catalog_routes, "endpoint_answer", respond)
     async with paired_mcp_session() as client:
         out, structured = await _get(client, clients.headers["X-Treg-Token"], endpoint_id, path=path)
     jsonschema.validate(structured, await _schema(path))
@@ -297,10 +295,7 @@ async def test_auth_and_query_budget(clients, monkeypatch, posthog_events, auth_
                         baseline = await measured_lookup()
                     assert await measured_lookup() == baseline
                 assert await measured_lookup() == baseline
-                expected_http = [("treg.internal", f"/catalog/endpoints/{DIRECT_ID}")]
-                if auth_kind != "anonymous":
-                    expected_http.insert(0, ("localhost", "/mcp/"))
-                assert http_calls == expected_http
+                assert http_calls == ([] if auth_kind == "anonymous" else [("localhost", "/mcp/")])
                 if auth_kind == "oauth":
                     assert len(statements) >= 2
             finally:
@@ -362,7 +357,7 @@ async def test_catalog_get_survives_failed_capture(clients, monkeypatch, path):
     (mcp._TEAM_SURFACE, "mcp"),
     (mcp._DIRECTORY_SURFACE, "claude-connector"),
 ])
-@pytest.mark.parametrize("stage", ["internal_auth", "client_get"])
+@pytest.mark.parametrize("stage", ["grant", "answer"])
 async def test_catalog_get_captures_error_when_lookup_raises(clients, monkeypatch, posthog_events, surface, source, stage):
     account = (await verified_signup(clients, json={"email": f"err-{source}-{stage}@example.test"})).json()
     audience = mcp_oauth.mcp_resource_url("v1" if surface is mcp._TEAM_SURFACE else "v2")
@@ -371,16 +366,16 @@ async def test_catalog_get_captures_error_when_lookup_raises(clients, monkeypatc
     )
     ctx = type("Ctx", (), {"headers": {"authorization": f"Bearer {token}"}})()
 
-    if stage == "internal_auth":
+    if stage == "grant":
         async def boom(_token):
             raise RuntimeError("primary pool unavailable")
 
-        monkeypatch.setattr(mcp, "_internal_auth", boom)
+        monkeypatch.setattr(mcp, "_grant", boom)
     else:
-        async def boom(_self, *_args, **_kwargs):
-            raise RuntimeError("unhandled asgi error")
+        async def boom(*_args):
+            raise RuntimeError("unhandled error")
 
-        monkeypatch.setattr(httpx.AsyncClient, "get", boom)
+        monkeypatch.setattr(catalog_routes, "endpoint_answer", boom)
 
     with pytest.raises(RuntimeError):
         await mcp._catalog_get_impl(CHILD_ID, ctx, surface=surface)

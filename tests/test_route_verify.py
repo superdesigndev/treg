@@ -374,27 +374,17 @@ async def test_a_direct_check_leaves_its_hold_with_the_find(clients: AsyncClient
 
 async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
     """`/mcp/` and `/mcp/v2/` differ on purpose; both already relay `X-Treg-Route-*` from `headers`."""
-    from contextlib import asynccontextmanager
-
     import httpx
 
     from treg import mcp
 
     from conftest import stub_mcp_calls
 
-    class _Client:
-        headers: dict = {}
-
     sent = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
-
-    @asynccontextmanager
-    async def _api(_token, **_kwargs):
-        yield _Client()
 
     async def _org(_client):
         return 1, "team", None
 
-    monkeypatch.setattr(mcp, "_api", _api)
     monkeypatch.setattr(mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call(FIND, params=ASK, headers=ON, ctx=ctx)

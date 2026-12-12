@@ -12,8 +12,8 @@ from .. import policy
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
 from .call import sponsored as sponsored_call
-from .call.intake import META_HEADER
-from .call.resolve import END_USER_HEADER, pinned_away
+from .call.resolve import pinned_away
+from .catalog_reader import CatalogReader
 from .call.types import CallerSnapshot, SponsoredCall
 
 Known = tuple[CallerSnapshot, SponsoredCall]
@@ -77,18 +77,16 @@ def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.Spon
     )
 
 
-def unsupported(headers: Mapping[str, str], caller: CallerSnapshot | None = None) -> str | None:
-    """Why a request with these headers can never make a sponsored call here, from `caller` when
-    known: this deployment does not offer them (`offered`), or `call.sponsored.unsupported`."""
+def unsupported(reader: CatalogReader, caller: CallerSnapshot | None = None) -> str | None:
+    """Why `reader` can never make a sponsored call here, from `caller` when known: this
+    deployment does not offer them (`offered`), or `call.sponsored.unsupported`."""
     if not offered():
         return policy.SPONSOR_NOT_OFFERED.message
-    named = {k.lower(): v for k, v in headers.items()}
-    return sponsored_call.unsupported(caller, end_user=END_USER_HEADER.lower() in named,
-                                      tags=bool(str(named.get(META_HEADER) or "").strip()))
+    return sponsored_call.unsupported(caller, end_user=reader.end_user, tags=reader.tagged)
 
 
 async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known | None]],
-                 headers: Mapping[str, str]) -> Offers:
+                 reader: CatalogReader) -> Offers:
     """The offers for each sponsored endpoint among `endpoint_ids`, and the routed ones among them
     with a sponsored provider under them that `endpoint_ids` does not list. `who()` is asked only
     when there is either, and none are made to a request `unsupported` rules out, nor on an endpoint
@@ -98,7 +96,7 @@ async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known 
     registry = policy.registry
     if not offered():
         return Offers()
-    if why := unsupported(headers):
+    if why := unsupported(reader):
         return Offers(unsupported=why)
     asked = list(endpoint_ids)
     cat = catalog_store.load()
@@ -109,7 +107,7 @@ async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known 
     if not pools and not under:
         return Offers()
     known = await who()
-    if known is not None and (why := unsupported(headers, known[0])):
+    if known is not None and (why := unsupported(reader, known[0])):
         return Offers(unsupported=why)
     pins = known[1].pins if known is not None else ()
 
