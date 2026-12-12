@@ -82,7 +82,7 @@ def error_outcome(row, policy, request=None):
     return None, None
 
 
-RULES_VERSION = "1"
+RULES_VERSION = "2"
 
 
 def input_label(endpoint, adapter, query, body, path=""):
