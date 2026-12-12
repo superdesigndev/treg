@@ -1,0 +1,163 @@
+# unverified: every endpoint acts on the connected The SEO Agent workspace via API key,
+# so it needs a treg connection to a The SEO Agent account before it can be called.
+#
+# The SEO Agent automates SEO research, deep technical site audits, fact-checked article
+# generation, and native CMS publishing (WordPress, Shopify, Webflow, Ghost, Sanity, Notion,
+# Wix, Framer, or custom webhook). Async agent jobs (audit, keyword-research, generate) return
+# HTTP 202 with a job_id and poll_url pointing to GET /api/v1/jobs/{id}.
+provider: theseoagent
+source:
+  docs: https://www.theseoagent.ai/connect/api
+  openapi: null
+  curated: '2026-12-09'
+
+limits: "Audits: 5/day per org; keyword research: 10/day per org; article generation: 1/day per project (max 30/day per org)."
+pricing_url: https://www.theseoagent.ai/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.theseoagent.ai/pricing', checked: '2026-12-09', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "Included with the connected workspace's The SEO Agent plan (US$1 3-day trial, then US$99/month)"}
+
+proposed_capabilities:
+  web.seo.projects.list: "List SEO projects (websites) in your connected workspace"
+  web.seo.articles.list: "List generated or published SEO articles in your workspace"
+  web.seo.articles.get: "Read one SEO article with full markdown, HTML, meta description, and scores"
+  web.seo.jobs.status: "Poll the status of an async SEO audit, keyword research, or article generation job"
+  google.seo.keywords.research: "Run live keyword research, clustering, and article planning for a project"
+  web.seo.articles.generate: "Queue a fact-checked SEO article draft for a keyword"
+  web.seo.articles.publish: "Publish an existing SEO article to the project's connected CMS"
+
+endpoints:
+  - id: theseoagent.web.seo.projects.list
+    added: '2026-12-09'
+    capability: web.seo.projects.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /api/v1/projects
+    kind: utility
+    name: "List your SEO projects"
+    summary: "List all websites/projects in your connected The SEO Agent workspace with id, domain, status, and default language."
+    people_data: false
+    test_request: {queryParams: {}}
+    docs_url: https://www.theseoagent.ai/connect/api
+
+  - id: theseoagent.web.seo.articles.list
+    added: '2026-12-09'
+    capability: web.seo.articles.list
+    platform: web
+    scope: own_account
+    method: GET
+    path: /api/v1/articles
+    name: "List your SEO articles"
+    summary: "Cursor-paginated list of articles across your workspace (title, slug, status, word count, quality score, published URL). Filter by project_id or status."
+    people_data: false
+    input:
+      queryParams:
+        project_id: {type: string, note: "Filter to one project UUID", example: "00000000-0000-0000-0000-000000000000"}
+        status: {type: string, note: "Filter by status (e.g. draft, published)", example: "published"}
+        limit: {type: integer, default: 20, note: "Page size (1 to 100)", example: 20}
+        cursor: {type: string, note: "created_at ISO cursor returned as next_cursor by the prior page"}
+    test_request: {queryParams: {limit: 10}}
+    docs_url: https://www.theseoagent.ai/connect/api
+
+  - id: theseoagent.web.seo.articles.get
+    added: '2026-12-09'
+    capability: web.seo.articles.get
+    platform: web
+    scope: own_account
+    method: GET
+    path: /api/v1/articles/{id}
+    name: "Get one SEO article"
+    summary: "Fetch full markdown, HTML, meta description, image URL, tags, quality score, and publish metadata for a single article by UUID."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Article UUID from theseoagent.web.seo.articles.list", example: "00000000-0000-0000-0000-000000000000"}
+    test_request: {pathParams: {id: "00000000-0000-0000-0000-000000000000"}}
+    docs_url: https://www.theseoagent.ai/connect/api
+
+  - id: theseoagent.web.seo.jobs.status
+    added: '2026-12-09'
+    capability: web.seo.jobs.status
+    platform: web
+    scope: own_account
+    method: GET
+    path: /api/v1/jobs/{id}
+    kind: utility
+    name: "Check async SEO job status"
+    summary: "Poll the status and output URL of a running audit, keyword research, or article generation job started via the agent endpoints."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Job UUID returned by audit, keyword-research, or generate", example: "00000000-0000-0000-0000-000000000000"}
+    test_request: {pathParams: {id: "00000000-0000-0000-0000-000000000000"}}
+    docs_url: https://www.theseoagent.ai/connect/api
+
+  - id: theseoagent.web.page.audit
+    added: '2026-12-09'
+    capability: web.page.audit
+    platform: web
+    scope: any_account
+    method: POST
+    path: /api/v1/agents/audit
+    name: "Run a full technical & AI-readiness SEO audit"
+    summary: "Start an asynchronous technical SEO and AI-content audit for any domain. Returns 202 with job_id and poll_url; produces a structured report with score, crawl issues, and fixes."
+    people_data: false
+    input:
+      body:
+        domain: {type: string, required: true, note: "Domain to audit (4 to 253 chars)", example: "example.com"}
+    test_request: {body: {domain: "example.com"}}
+    docs_url: https://www.theseoagent.ai/connect/api
+
+  - id: theseoagent.google.seo.keywords.research
+    added: '2026-12-09'
+    capability: google.seo.keywords.research
+    platform: google
+    scope: own_account
+    method: POST
+    path: /api/v1/agents/keyword-research
+    name: "Run live keyword research for a project"
+    summary: "Trigger live keyword discovery, search volume measurement, clustering, and article planning for a workspace project. Returns 202 with job_id and poll_url."
+    people_data: false
+    input:
+      body:
+        project_id: {type: string, required: true, note: "Project UUID from theseoagent.web.seo.projects.list", example: "00000000-0000-0000-0000-000000000000"}
+    test_request: {body: {project_id: "00000000-0000-0000-0000-000000000000"}}
+    docs_url: https://www.theseoagent.ai/connect/api
+
+  - id: theseoagent.web.seo.articles.generate
+    added: '2026-12-09'
+    capability: web.seo.articles.generate
+    platform: web
+    scope: own_account
+    method: POST
+    path: /api/v1/agents/generate
+    name: "Generate a fact-checked SEO article"
+    summary: "Queue a researched, fact-checked SEO article draft for a keyword in a project. Respects the per-project 1/day cap. Returns 202 with job_id and poll_url."
+    people_data: false
+    input:
+      body:
+        project_id: {type: string, required: true, note: "Project UUID", example: "00000000-0000-0000-0000-000000000000"}
+        keyword: {type: string, required: true, note: "Target keyword (2 to 120 chars)", example: "seo mcp server"}
+        guide: {type: string, note: "Optional brief guidance (up to 200 chars)"}
+        custom_instructions: {type: string, note: "Optional extra instructions (up to 500 chars)"}
+    test_request: {body: {project_id: "00000000-0000-0000-0000-000000000000", keyword: "seo mcp server"}}
+    docs_url: https://www.theseoagent.ai/connect/api
+
+  - id: theseoagent.web.seo.articles.publish
+    added: '2026-12-09'
+    capability: web.seo.articles.publish
+    platform: web
+    scope: own_account
+    method: POST
+    path: /api/v1/agents/publish
+    name: "Publish an SEO article to connected CMS"
+    summary: "Synchronously publish a generated article to the project's connected CMS (WordPress, Shopify, Webflow, Ghost, Sanity, Notion, Wix, Framer, or custom webhook)."
+    people_data: false
+    input:
+      body:
+        article_id: {type: string, required: true, note: "Article UUID to publish", example: "00000000-0000-0000-0000-000000000000"}
+        site_connection_ids: {type: array, items: {type: string}, note: "Optional subset of site connection UUIDs (1 to 25)"}
+        request_key: {type: string, note: "Optional UUID idempotency key"}
+    test_request: {body: {article_id: "00000000-0000-0000-0000-000000000000"}}
+    docs_url: https://www.theseoagent.ai/connect/api
