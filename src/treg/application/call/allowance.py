@@ -544,6 +544,7 @@ async def _fold_backlog(org_id: int, budget: list[int], call_id: str | None = No
                         db, org_id, limit=_BACKLOG_FOLD)
                     settled = (await allowance.settled_micro(db, org_id, call_id)
                                if call_id is not None else None)
+                    stops = await left_unbacked(db, org_id, folded)
                     await db.commit()
                     if settled is not None and found is not None:
                         found.append(settled)
@@ -556,6 +557,8 @@ async def _fold_backlog(org_id: int, budget: list[int], call_id: str | None = No
                 current = asyncio.current_task()
                 if current is None or not current.cancelling():
                     await asyncio.shield(release)
+            if stops:
+                await asyncio.shield(freeze(org_id) or asyncio.sleep(0))
             return _Fold.SHORT if folded.claimed < _BACKLOG_FOLD else _Fold.MORE
     except (money_admission.AdmissionTimeout, TimeoutError):
         return _Fold.GAVE_UP
@@ -1281,6 +1284,16 @@ class _ChargeWriter:
             async with session_maker() as db:
                 stops = not await _balance_covers(db, org_id)
         return stops
+
+
+async def left_unbacked(db, org_id: int, folded: allowance.Folded) -> bool:
+    """Whether a fold that applied an overrun leaves the balance short of what the queue owes
+    it plus one refill chunk, read in the fold's transaction. The fold holds the team's credit
+    blocks, so a settlement or a refund that drew on them has committed or waits for this one:
+    what the writer's read could not see, this one does. The cap is not asked: a capped team's
+    overrun froze when it was written."""
+    return folded.overran and not await allowance.balance_covers_queue(
+        db, org_id, cushion_micro=get_settings().money_allowance_chunk_micro)
 
 
 def _overran(charge: allowance.Charge) -> bool:

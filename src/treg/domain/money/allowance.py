@@ -104,13 +104,14 @@ async def record_charges(db: AsyncSession, charges: Sequence[Charge]) -> set[str
 
 class Folded(NamedTuple):
     """One fold: `calls` settle entries written for `charged_micro`, `consumed_micro` of it drawn
-    from blocks, and `orphaned` charges dropped because the team they were admitted for is
-    gone."""
+    from blocks, `orphaned` charges dropped because the team they were admitted for is gone, and
+    whether any of them `overran`."""
 
     calls: int = 0
     charged_micro: int = 0
     consumed_micro: int = 0
     orphaned: int = 0
+    overran: bool = False  # a charge it applied cost more than its call set aside
 
     @property
     def claimed(self) -> int:
@@ -219,7 +220,8 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
     counted = covered if hold is not None and hold.created_at >= _day_start() else 0
     if covered != consumed or consumed != counted:
         await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted)
-    return Folded(len(charges), charged, consumed, orphaned)
+    return Folded(len(charges), charged, consumed, orphaned,
+                  any(row.overrun_micro > 0 for row in charges))
 
 
 async def _lock_team(db: AsyncSession, org_id: int) -> bool:

@@ -464,7 +464,84 @@ async def test_an_overrun_another_writer_hid_is_read_again_once_committed(
 
     monkeypatch.setattr(allowance, "balance_covers_queue", before_the_other_committed)
     assert await _finish(org_id, "over", epoch, 600, billable=True, actual_micro=900) == 900
-    assert len(asked) == 2 and store.counters[org_id]["frozen"] == 1
+    assert len(asked) >= 2 and store.counters[org_id]["frozen"] >= 1
+
+
+async def _postgres_only() -> None:
+    async with session_maker() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("row locks: PostgreSQL only")
+
+
+async def _overrun_beside(org_id, monkeypatch, stage_debit, commit_debit) -> int:
+    """A takes 0.5M and costs 2M. `stage_debit` draws on the blocks and has not committed when
+    A's charge is written; `commit_debit` commits it as A starts folding. Returns A's answer."""
+    epoch = await runtime.take(org_id, 500_000)
+    await stage_debit()
+    fold = runtime._settled
+
+    async def debit_commits_first(org, call_id, amount):
+        await commit_debit()
+        return await fold(org, call_id, amount)
+
+    monkeypatch.setattr(runtime, "_settled", debit_commits_first)
+    return await _finish(org_id, "a", epoch, 500_000, billable=True, actual_micro=2_000_000)
+
+
+async def test_a_fold_that_leaves_the_counter_unbacked_after_a_settlement_stops_it(
+        org_id, store, monkeypatch):
+    """B settles 3M on a 1M hold and has not committed when A's overrun is written, so the
+    writer judges it covered. A's fold sees B, and the counter admits no more calls."""
+    await _postgres_only()
+    caller = await _caller(org_id)
+    mk = _call(org_id, estimate=1_000_000)
+    await call_reserve._platform_reserve(mk, caller, CallMeta(tags={"user": "u"}), "b")
+    checked, release = asyncio.Event(), asyncio.Event()
+    overran = runtime.overran
+
+    async def pauses_before_commit(*args):
+        stopped = await overran(*args)
+        checked.set()
+        await release.wait()
+        return stopped
+
+    monkeypatch.setattr(runtime, "overran", pauses_before_commit)
+    settling = []
+
+    async def stage():
+        settling.append(asyncio.create_task(
+            call_settle._platform_settle(mk, 200, observed_override=3_000_000)))
+        await checked.wait()
+
+    async def commit():
+        release.set()
+        await settling[0]
+
+    assert await _overrun_beside(org_id, monkeypatch, stage, commit) == 2_000_000
+    await _background_done()
+    assert await runtime.take(org_id, 200_000) is None
+
+
+async def test_a_fold_that_leaves_the_counter_unbacked_after_a_refund_stops_it(
+        org_id, store, monkeypatch):
+    """A refund revokes 4M and has not committed when A's overrun is written. A's fold takes
+    what is left, and the counter admits no more calls."""
+    await _postgres_only()
+    refund = []
+
+    async def stage():
+        db = session_maker()
+        block, = await ledger.blocks_of(db, org_id)
+        await ledger.revoke_in_transaction(db, org_id, [ledger.RevokeTarget(block.id, 4_000_000)])
+        refund.append(db)
+
+    async def commit():
+        await refund[0].commit()
+        await refund[0].close()
+
+    assert await _overrun_beside(org_id, monkeypatch, stage, commit) == 1_000_000
+    await _background_done()
+    assert await runtime.take(org_id, 200_000) is None
 
 
 async def test_a_call_written_with_an_overrun_is_answered_from_the_fold(
@@ -3825,7 +3902,7 @@ async def test_a_starved_turn_that_is_over_starts_no_batch_and_no_wait_outlasts_
     async def a_full_batch_each_time(db, team, **kwargs):
         batches.append(time.monotonic())
         await asyncio.sleep(0.15)
-        return SimpleNamespace(calls=0, claimed=allowance_sweep._FOLD_BATCH)
+        return SimpleNamespace(calls=0, overran=False, claimed=allowance_sweep._FOLD_BATCH)
 
     monkeypatch.setattr(allowance_sweep.money_admission, "admit", admit)
     monkeypatch.setattr(allowance, "fold_charges_in_transaction", a_full_batch_each_time)
@@ -3920,8 +3997,8 @@ async def test_a_late_release_of_one_starved_batchs_lease_cannot_free_the_next(
         if len(tokens) == 2:
             await store.release_lease(key, tokens[0])
             kept.append(store.leases.get(key))
-            return SimpleNamespace(calls=0, claimed=0)
-        return SimpleNamespace(calls=0, claimed=allowance_sweep._FOLD_BATCH)
+            return SimpleNamespace(calls=0, overran=False, claimed=0)
+        return SimpleNamespace(calls=0, overran=False, claimed=allowance_sweep._FOLD_BATCH)
 
     monkeypatch.setattr(allowance, "fold_charges_in_transaction", two_batches)
     await allowance_sweep.fold_queued_once(session_maker)
@@ -4005,7 +4082,7 @@ async def test_a_starved_team_whose_first_try_folded_a_batch_still_logs_the_skip
 
     async def a_full_batch_then_another_process(db, team, **kwargs):
         store.leases[key] = "another process"
-        return SimpleNamespace(calls=0, claimed=allowance_sweep._FOLD_BATCH)
+        return SimpleNamespace(calls=0, overran=False, claimed=allowance_sweep._FOLD_BATCH)
 
     monkeypatch.setattr(allowance, "fold_charges_in_transaction",
                         a_full_batch_then_another_process)

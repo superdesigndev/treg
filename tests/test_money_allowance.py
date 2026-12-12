@@ -162,7 +162,8 @@ async def test_a_calls_overrun_comes_out_of_the_balance_and_leaves_the_hold_to_o
         folded = await allowance.fold_charges_in_transaction(db, org_id)
         await db.commit()
         assert (await db.get(Hold, hold_id)).amount_micro == 400
-    assert folded == allowance.Folded(calls=1, charged_micro=1_500, consumed_micro=1_500)
+    assert folded == allowance.Folded(calls=1, charged_micro=1_500, consumed_micro=1_500,
+                                      overran=True)
     assert await _invariant(org_id) == GRANT - 1_500 - 400
     assert await _daily_counter_agrees(org_id) == 1_500 + 400
 

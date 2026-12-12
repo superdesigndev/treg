@@ -636,8 +636,10 @@ past the bound do not make every new team scan them.
   The writer reads it once more after its commit, so of two writers that commit overruns side
   by side the later reader sees both. The read takes no
   lock, because one writer serves every team and must not wait for a busy team's balance row;
-  what it cannot see is met by the next refill, at most a lifetime of the counter away, which
-  adds nothing when the balance is below zero. Freezing for every overrun instead shut a busy
+  what it cannot see is met when the overrun is folded: a fold that applied one reads the cover
+  again in its own transaction, which holds the team's credit blocks, so a settlement or a
+  refund that drew on them has committed or waits; when the balance falls short the counter is
+  frozen before the folding call answers (`left_unbacked`). Freezing for every overrun instead shut a busy
   team out of its own money: every frozen call goes to the one-at-a-time exact path, the frozen
   refill waits in the same queue, and a tool that often costs more than its estimate freezes
   the counter again before that refill can thaw it, until admission times out and the team's
