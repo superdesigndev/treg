@@ -254,16 +254,19 @@ async def added_page(query: str, cat: catalog_store.Catalog, limit: int, opts: c
     return Page(rows, total + len(hub_rows), False, {**stats, **hub_stats}, {}, False)
 
 
-async def free_page(query: str, cat: catalog_store.Catalog, limit: int, *, observed: Observed) -> Page:
-    """The tools a caller may try at no cost (`daily_free.is_sponsored`), for every surface. The
+async def free_page(query: str, cat: catalog_store.Catalog, limit: int, *, observed: Observed,
+                    only: Callable[[dict], bool] | None = None) -> Page:
+    """The tools a caller may try at no cost (`daily_free.is_sponsored`), for every surface, of those
+    `only` keeps (what the team's capability pins allow, where the caller is known). The
     filter runs inside the ranker, before any cut, so a narrow filter never starves the page: best
     match first with words, every one of them with none; equal scores break on the evidence, as on
     the keyword page. No hub or routed row (neither is ever sponsored), no grouping, no judge and no
     experiment record: the filter asks for a list, which is deterministic."""
+    keep = catalog_store.both(daily_free.is_sponsored, only)
     if query.strip():
-        rows, total, tie_truncated = catalog_store.rank_band(query, cat, limit, keep=daily_free.is_sponsored)
+        rows, total, tie_truncated = catalog_store.rank_band(query, cat, limit, keep=keep)
     else:
-        rows = [(ep, 0.0) for ep in cat.endpoints if daily_free.is_sponsored(ep) and not catalog_store.paused(ep)]
+        rows = [(ep, 0.0) for ep in cat.endpoints if keep(ep) and not catalog_store.paused(ep)]
         total, tie_truncated = len(rows), False
     stats = await observed([ep["id"] for ep, _ in rows])
     return Page(catalog_store.rerank(rows, stats, cat)[:limit], total, tie_truncated, stats, {}, False)

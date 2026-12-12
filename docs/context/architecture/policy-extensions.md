@@ -380,11 +380,16 @@ from `routed_children`), so the text can say the filter finds them.
 - **Nothing the team's pins refuse.** A sponsored endpoint whose capability the team pinned to
   another provider (`call.resolve.pinned_away`, the rule a call is refused by) is not offered:
   no mark, no `:free` call line or `call_template`, no `daily_free_routed` that points only at such
-  providers, and a `free` page leaves it out (so that page can come up that many rows short). The
-  pins come with the caller `offers` reads (`SponsoredCall.pins`), no read of their own, so a new
-  pin reaches discovery when that caller is next read, as it reaches `:free`. The team MCP takes
-  the offers and `daily_free_routed` from its access lookup; when that lookup does not answer, it
-  marks every sponsored row as before, with no numbers.
+  providers, and no row on a `free` page: there the offers are asked over every pooled endpoint
+  (`daily_free.pooled_ids`) before the page, and the ranker keeps only those offered, so the
+  ranking, `total` and the `limit` cut all leave it out. The pins come with the caller `offers`
+  reads (`SponsoredCall.pins`), no read of their own, so a new pin reaches discovery when that
+  caller is next read, as it reaches `:free`. The team MCP takes the offers and `daily_free_routed`
+  from its access lookup; when that lookup does not answer, it marks every sponsored row as before,
+  with no numbers. Its `free=true` page is `GET /catalog/search?free=1` asked in-process as the
+  connection's team, so the pins are applied in that one place; the page's offers come with it and
+  its access lookup then asks for the access alone (`daily_free: false`), so the balance is still
+  asked once. When that search does not answer, the page is built in-process without the pins.
 - **The filter.** `free` on `GET /catalog/search` and on the team MCP `catalog_search`
   (`treg catalog search --free` in the binary CLI) is `application.catalog_search.free_page`: the
   ranker scores sponsored endpoints only, before any cut, so a narrow filter never starves the page;

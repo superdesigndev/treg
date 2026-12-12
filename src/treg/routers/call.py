@@ -351,6 +351,7 @@ class CatalogAccessBatch(BaseModel):
     endpoint_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=256)]] = Field(
         max_length=MAX_ACCESS_ENDPOINTS,
     )
+    daily_free: bool = True
 
 
 @app.post("/catalog/endpoints/access", include_in_schema=False)
@@ -361,9 +362,12 @@ async def catalog_endpoints_access(
     """Which credential would serve each endpoint, and `daily_free` (`daily_free.offers`) for the
     sponsored ones the team may call with `:free` and `daily_free_routed` for the routed ones with
     such a provider under them, asked once the access reads are done; or `daily_free_unsupported`,
-    why this request is offered none."""
+    why this request is offered none. With `daily_free` false, the access alone: the asker already
+    holds the offers."""
     from .sponsored import remembered_caller   # sponsored imports this module
     results = await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)
+    if not body.daily_free:
+        return {"results": results}
     if why := daily_free.unsupported(request.headers, CallerSnapshot.capture(caller)):
         return {"results": results, "daily_free_unsupported": why}
 

@@ -240,7 +240,9 @@ gets the same flags when its plan includes a child that can use the team's crede
 its catalog price because a fallback can be metered. V2 (`directory_mcp`) keeps the shared
 `SearchOut` schema.
 
-Team `catalog_search` takes `free` (only sponsored endpoints, words optional) and, with the access
+Team `catalog_search` takes `free` (only sponsored endpoints, words optional; the page is
+`GET /catalog/search?free=1` asked in-process as the team, so what its pins refuse is left out
+before the cut) and, with the access
 lookup's `daily_free`, marks each sponsored row (`daily_free`, `daily_free_note`, a `call_template` on
 `"<id>:free"` until used up) and names routed rows with a sponsored provider under them
 (`daily_free_routed`, never marked themselves); team `catalog_get` says the same, on the paid id once

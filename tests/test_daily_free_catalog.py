@@ -368,6 +368,55 @@ async def test_the_free_filter_leaves_out_what_the_teams_pin_refuses(clients, sp
     assert body["count"] == 3 and body["total"] == 3
 
 
+def _forget_kept_callers() -> None:
+    from treg.api import app
+    app.state._state.pop("sponsored_callers", None)
+
+
+def _pinned_away_by_serp_pin() -> set[str]:
+    cat = store.load()
+    return {ep["id"] for ep in cat.endpoints
+            if ep.get("capability") == "google.serp.organic" and ep["provider"] != "cloro"}
+
+
+@pytest.mark.parametrize("params", [{"q": SEARCH}, {"q": ""}, {"q": "", "sort": "newest"}])
+async def test_the_free_filter_drops_pinned_rows_before_the_page_is_cut(clients, sponsor, params):
+    """The row the pin refuses goes before the ranking, the count and the cut: `limit=1` still
+    shows the best row the team may try, and `total` counts only those."""
+    every = [row["id"] for row in (await _search(clients, free=1, limit=100, **params))["results"]]
+    assert every[0] == SERP or params["q"] == "", "the query leads with the row the pin will refuse"
+    _forget_kept_callers()
+    await _pin_serp_away(clients)
+    expected = [i for i in every if i not in _pinned_away_by_serp_pin()]
+    assert expected and expected != every
+    body = await _search(clients, free=1, limit=1, **params)
+    assert [row["id"] for row in body["results"]] == expected[:1]
+    assert body["count"] == 1 and body["total"] == len(expected)
+    assert SERP not in json.dumps(body["hints"])
+
+
+@pytest.mark.parametrize("query", [SEARCH, ""])
+async def test_mcp_free_search_drops_pinned_rows_before_the_page_is_cut(clients, sponsor, query):
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        every = await _call_tool(client, "catalog_search", {"query": query, "free": True, "limit": 25}, token,
+                                 path="/mcp/")
+    every = [row["endpoint_id"] for row in every["results"]]
+    assert every[0] == SERP or query == ""
+    _forget_kept_callers()
+    await _pin_serp_away(clients)
+    expected = [i for i in every if i not in _pinned_away_by_serp_pin()]
+    assert expected and expected != every
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_search", {"query": query, "free": True, "limit": 1}, token,
+                               path="/mcp/")
+    assert [row["endpoint_id"] for row in out["results"]] == expected[:1]
+    assert out["count"] == 1 and out["total_matches"] == len(expected)
+    assert out["hint"] == (f"{len(expected)} tool{'' if len(expected) == 1 else 's'} marked daily free"
+                           + (f" match{'es' if len(expected) == 1 else ''} {query!r}" if query else ""))
+    assert out["results"][0]["daily_free"]
+
+
 async def test_a_routed_row_is_not_pointed_to_a_provider_the_teams_pin_refuses(clients, sponsor):
     await _pin_serp_away(clients)
     body = await _search(clients, q=QUERY, engine="agent")
@@ -383,6 +432,32 @@ async def test_the_pins_come_with_the_kept_caller(clients, sponsor, monkeypatch)
         raise AssertionError("the pins were read again")
     monkeypatch.setattr(resolve, "capability_pins", no_read)
     assert "daily_free" in _rows(await _search(clients))[SERP], "the kept caller has no pin yet"
+
+
+async def test_the_free_filter_takes_the_pins_from_the_kept_caller(clients, sponsor, monkeypatch):
+    """No read per search: HTTP and the team MCP both filter on the pins kept with the caller, so a
+    pin made since is not seen until the caller is read again."""
+    token = clients.headers["X-Treg-Token"]
+
+    async def mcp_free() -> list[str]:
+        async with paired_mcp_session() as client:
+            out = await _call_tool(client, "catalog_search", {"query": SEARCH, "free": True, "limit": 1}, token,
+                                   path="/mcp/")
+        return [row["endpoint_id"] for row in out["results"]]
+    assert [row["id"] for row in (await _search(clients, free=1, limit=1))["results"]] == [SERP]
+    assert await mcp_free() == [SERP]
+    await _pin_serp_away(clients)
+    from treg.application.call import sponsored as sponsored_call
+    reads = []
+    pins = sponsored_call.capability_pins
+
+    async def counted(*args, **kwargs):
+        reads.append(args)
+        return await pins(*args, **kwargs)
+    monkeypatch.setattr(sponsored_call, "capability_pins", counted)
+    assert [row["id"] for row in (await _search(clients, free=1, limit=1))["results"]] == [SERP]
+    assert await mcp_free() == [SERP]
+    assert reads == []
 
 
 async def test_mcp_offers_nothing_the_teams_pin_refuses(clients, sponsor):

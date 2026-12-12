@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
@@ -383,26 +384,31 @@ async def _search(request: Request, response: Response, q: str, limit: int, adde
         opts = catalog_store.added_options(added_within_days, sort)
     except catalog_store.AddedOptionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    if opts.active:
-        out = await _added_search(request, q, limit, opts, cat, observations, db, free=free)
-    elif free:
-        out = await _free_search(q, limit, cat, observations)
-    elif engine == "agent" and q.strip():
-        out = await _agent_search(request, q, limit, cat, observations)
-    else:
-        out = await _keyword_search(request, q, limit, cat, observations, db)
-    offered = await _daily_free(request, response, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"])
-    if offered.unsupported and free:
-        out = {"query": q, "count": 0, "total": 0, "results": [], "daily_free_unsupported": offered.unsupported,
-               "hints": [f"no daily free for this request: {offered.unsupported}"]}
     if free:
+        # Asked before the page: what the team's capability pins refuse is not the caller's to try,
+        # so it is left out of the ranking, the count and the cut alike.
+        offered = await _daily_free(request, response, db, daily_free.pooled_ids())
+        if offered.unsupported:
+            return {"query": q, "count": 0, "total": 0, "results": [], "daily_free_only": True,
+                    "daily_free_unsupported": offered.unsupported,
+                    "hints": [f"no daily free for this request: {offered.unsupported}"]}
+
+        def only(ep: dict) -> bool:
+            return ep["id"] in offered.rows
+        out = (await _added_search(request, q, limit, opts, cat, observations, db, only=only) if opts.active
+               else await _free_search(q, limit, cat, observations, only))
         out["daily_free_only"] = True
-    if offered.unsupported:
-        return out
-    if free and (refused := [r for r in out["results"] if r["id"] not in offered.rows]):
-        # The team's capability pins refuse these, so they are not the caller's to try.
-        out["results"] = [r for r in out["results"] if r["id"] in offered.rows]
-        out["count"], out["total"] = len(out["results"]), out["total"] - len(refused)
+    else:
+        if opts.active:
+            out = await _added_search(request, q, limit, opts, cat, observations, db, only=None)
+        elif engine == "agent" and q.strip():
+            out = await _agent_search(request, q, limit, cat, observations)
+        else:
+            out = await _keyword_search(request, q, limit, cat, observations, db)
+        offered = await _daily_free(request, response, db,
+                                    [r["id"] for r in out["results"] if r.get("kind") != "hub"])
+        if offered.unsupported:
+            return out
     for row in out["results"]:
         if row.get("kind") != "hub" and row["id"] in offered.rows:
             row["daily_free"] = offered.rows[row["id"]]
@@ -413,8 +419,9 @@ async def _search(request: Request, response: Response, q: str, limit: int, adde
 
 async def _daily_free(request: Request, response: Response, db: AsyncSession,
                       endpoint_ids: list[str]) -> daily_free.Offers:
-    """`daily_free.offers` for this request's caller, asked once the route is done with `db`, whose
-    connection goes back to the pool first; an answer for one caller is never stored by a shared cache."""
+    """`daily_free.offers` for this request's caller. `db`'s connection goes back to the pool before the
+    caller is read (a `free` search asks before its page, which may use `db` again); an answer for one
+    caller is never stored by a shared cache."""
     from .sponsored import remembered_caller   # sponsored imports call, which imports this module
 
     async def who():
@@ -567,7 +574,7 @@ async def _agent_search(request: Request, q: str, limit: int, cat,
 
 async def _added_search(request: Request, q: str, limit: int, opts: catalog_store.AddedOptions, cat,
                         observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
-                        *, free: bool) -> dict:
+                        *, only: Callable[[dict], bool] | None) -> dict:
     """`/catalog/search` with a recently-added option: a flat list of tools, each with its `added`
     day and provider (`application.catalog_search.added_page`)."""
     from ..application import catalog_search as search_app
@@ -575,7 +582,7 @@ async def _added_search(request: Request, q: str, limit: int, opts: catalog_stor
     slug, email = await reader(request, db)
     page = await search_app.added_page(
         q, cat, limit, opts, caller=search_app.Caller(hub_slug=slug, hub_email=email),
-        observed=lambda ids: _observed_or_empty(observations, ids), only=daily_free.is_sponsored if free else None)
+        observed=lambda ids: _observed_or_empty(observations, ids), only=only)
     results = [
         (dict(ep) | {"score": score, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
@@ -598,11 +605,13 @@ async def _added_search(request: Request, q: str, limit: int, opts: catalog_stor
     return out
 
 
-async def _free_search(q: str, limit: int, cat, observations: endpoint_stats.EndpointObservationReader) -> dict:
-    """`/catalog/search?free=1`: only the tools a caller may try at no cost
+async def _free_search(q: str, limit: int, cat, observations: endpoint_stats.EndpointObservationReader,
+                       only: Callable[[dict], bool]) -> dict:
+    """`/catalog/search?free=1`: only the tools a caller may try at no cost, of those `only` keeps
     (`application.catalog_search.free_page`)."""
     from ..application import catalog_search as search_app
-    page = await search_app.free_page(q, cat, limit, observed=lambda ids: _observed_or_empty(observations, ids))
+    page = await search_app.free_page(q, cat, limit, observed=lambda ids: _observed_or_empty(observations, ids),
+                                      only=only)
     results = [
         catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
         | catalog_store.endpoint_context(ep, cat)

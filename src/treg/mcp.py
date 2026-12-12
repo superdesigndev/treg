@@ -1471,6 +1471,7 @@ async def _whose_grant(client: httpx.AsyncClient, slug: str | None, *, oauth: bo
 
 # Bounded fail-open budget for team BYOK/connected-account access annotation on catalog_search.
 ACCESS_LOOKUP_TIMEOUT_S = 2.0
+_SEARCH_LIMIT_MAX = 25
 
 
 def _needs_org_header(token: str) -> bool:
@@ -1482,50 +1483,61 @@ def _needs_org_header(token: str) -> bool:
     return claims is not None and not claims.get("org")
 
 
-async def _mark_connected_rows(out: TeamSearchOut, token: str,
-                               meta: dict[str, str]) -> tuple[str | None, str | None, daily_free.Offers]:
-    """Rows the team's own account or key serves, from `/catalog/endpoints/access` asked with the
-    connection's `meta` header; returns how the lookup went, the team, and the lookup's daily free
-    offers (none when it did not run)."""
+async def _ask_as_team(token: str, meta: dict[str, str], what: str, method: str, path: str,
+                       **kwargs) -> tuple[str | None, str | None, httpx.Response | None]:
+    """`path` asked in-process as the connection's team, with its `meta` header, within
+    `ACCESS_LOOKUP_TIMEOUT_S`: how it went (None when the token speaks for no team that may read
+    the catalog), the team, and the answer when it came."""
     if not token:
-        return None, None, daily_free.Offers()
+        return None, None, None
     from .domain.identity import mcp_oauth
 
     is_oauth = mcp_oauth.looks_like_access_token(token)
     if is_oauth:
         claims = mcp_oauth.read_access_token_any(token, "v1")
         if claims is None or "treg:read" not in mcp_oauth.mcp_permissions(claims.get("scope", "")):
-            return None, None, daily_free.Offers()
-
-    rows = [row for row in out.get("results") or () if row.get("kind") != "hub"]
-    if not rows:
-        return None, None, daily_free.Offers()
+            return None, None, None
     slug = None
     try:
         async with asyncio.timeout(ACCESS_LOOKUP_TIMEOUT_S), _api(token) as client:
             slug = client.headers.get("X-Treg-Org")
             if not slug and is_oauth:
-                return None, None, daily_free.Offers()
+                return None, None, None
             if not slug and _needs_org_header(token):
                 _, slug, _ = await _resolve_org(client)
                 if not slug:
-                    return None, None, daily_free.Offers()
-            response = await client.post(
-                "/catalog/endpoints/access",
-                headers={**({"X-Treg-Org": slug} if slug else {}), **meta},
-                json={"endpoint_ids": [row["endpoint_id"] for row in rows]},
-            )
-        if not response.is_success:
-            return "http_error", slug, daily_free.Offers()
+                    return None, None, None
+            response = await client.request(
+                method, path, headers={**({"X-Treg-Org": slug} if slug else {}), **meta}, **kwargs)
+    except Exception as exc:
+        logging.getLogger("treg.mcp").warning("%s unavailable", what, exc_info=True)
+        return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug, None
+    return ("ok" if response.is_success else "http_error"), slug, response
+
+
+async def _mark_connected_rows(out: TeamSearchOut, token: str, meta: dict[str, str], *,
+                               offers: bool = True) -> tuple[str | None, str | None, daily_free.Offers]:
+    """Rows the team's own account or key serves, from `/catalog/endpoints/access` asked with the
+    connection's `meta` header; returns how the lookup went, the team, and the lookup's daily free
+    offers (none when it did not run, or when `offers` is false: the caller holds them already)."""
+    rows = [row for row in out.get("results") or () if row.get("kind") != "hub"]
+    if not rows:
+        return None, None, daily_free.Offers()
+    status, slug, response = await _ask_as_team(
+        token, meta, "catalog search access", "POST", "/catalog/endpoints/access",
+        json={"endpoint_ids": [row["endpoint_id"] for row in rows], "daily_free": offers})
+    if status != "ok":
+        return status, slug, daily_free.Offers()
+    try:
         answer = response.json()
         results = answer["results"]
         rows_offered, routed = answer.get("daily_free"), answer.get("daily_free_routed")
         offered = daily_free.Offers(rows_offered if isinstance(rows_offered, dict) else {},
                                     answer.get("daily_free_unsupported") or None,
                                     tuple(routed) if isinstance(routed, list) else ())
-    except Exception as exc:
+    except Exception:
         logging.getLogger("treg.mcp").warning("catalog search access unavailable", exc_info=True)
-        return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug, daily_free.Offers()
+        return "error", slug, daily_free.Offers()
     if not isinstance(results, dict):
         return "error", slug, daily_free.Offers()
 
@@ -1556,15 +1568,32 @@ def _not_offered(out: TeamSearchOut, why: str) -> TeamSearchOut:
             "hint": f"no daily free for this connection: {why}"}
 
 
-def _offered_only(out: TeamSearchOut, offered: daily_free.Offers) -> TeamSearchOut:
-    """A `free=true` page without the rows the team's capability pins refuse."""
-    kept = [row for row in out.get("results") or () if row["endpoint_id"] in offered.rows]
-    dropped = len(out.get("results") or ()) - len(kept)
-    if not dropped:
-        return out
-    total = out.get("total_matches")
-    return {**out, "results": kept, "count": len(kept),
-            "total_matches": total - dropped if isinstance(total, int) else total}
+async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: int, added_within_days: int | None,
+                          sort: str | None) -> tuple[search_app.Page | None, daily_free.Offers]:
+    """The team's `free=true` page as `/catalog/search?free=1` answers it for the connection's
+    caller, which leaves what the team's capability pins refuse out of the ranking, the count and
+    the cut, with the offers on it; or no page, and why the caller is offered no daily free. No page
+    and no offers when the token speaks for no team or the ask fails: the page is then built here,
+    without the pins."""
+    params = {"q": query, "limit": limit, "free": "1",
+              **({"added_within_days": added_within_days} if added_within_days is not None else {}),
+              **({"sort": sort} if sort else {})}
+    status, _, response = await _ask_as_team(token, meta, "catalog free search", "GET", "/catalog/search",
+                                             params=params)
+    if status != "ok":
+        return None, daily_free.Offers()
+    try:
+        answer = response.json()
+        if why := answer.get("daily_free_unsupported"):
+            return None, daily_free.Offers(unsupported=why)
+        cat = catalog_store.load()
+        rows = [(cat.by_id[row["id"]], float(row.get("score") or 0.0)) for row in answer["results"]]
+        stats = {row["id"]: row["observed"] for row in answer["results"] if row.get("observed")}
+        offered = {row["id"]: row["daily_free"] for row in answer["results"] if row.get("daily_free")}
+        return search_app.Page(rows, int(answer["total"]), False, stats, {}, False), daily_free.Offers(offered)
+    except Exception:
+        logging.getLogger("treg.mcp").warning("catalog free search unreadable", exc_info=True)
+        return None, daily_free.Offers()
 
 
 def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool) -> None:
@@ -1666,24 +1695,31 @@ async def _run_catalog_search(
     meta: dict = {}
     out = None
     access_status = access_slug = None
+    limit = max(1, min(limit, _SEARCH_LIMIT_MAX))
+    team = surface is _TEAM_SURFACE
+    end_user = _inbound_end_user(ctx) if team else None
+    free_page, free_offers = None, daily_free.Offers()
+    if team and free and end_user is None and not daily_free.unsupported(ctx.headers or {}):
+        free_page, free_offers = await _team_free_page(token, _inbound_meta(ctx), query, limit,
+                                                       added_within_days, sort)
     try:
         result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
-                                            added_within_days=added_within_days, sort=sort, free=free)
-        if surface is _TEAM_SURFACE and not result.get("error") and result.get("results"):
-            end_user = _inbound_end_user(ctx)
+                                            added_within_days=added_within_days, sort=sort, free=free,
+                                            free_page=free_page)
+        if team and not result.get("error") and free_offers.unsupported:
+            result = _not_offered(result, free_offers.unsupported)
+        elif team and not result.get("error") and result.get("results"):
             _attach_search_templates(result, end_user=end_user is not None)
             offered = daily_free.Offers(unsupported=daily_free.unsupported(ctx.headers or {}))
             if end_user is None:
-                access_status, access_slug, looked = await _mark_connected_rows(result, token, _inbound_meta(ctx))
-                offered = offered if offered.unsupported else looked
+                access_status, access_slug, looked = await _mark_connected_rows(
+                    result, token, _inbound_meta(ctx), offers=free_page is None)
+                offered = offered if offered.unsupported else free_offers if free_page is not None else looked
             if offered.unsupported:
                 if free:
                     result = _not_offered(result, offered.unsupported)
             else:
-                looked_up = access_status == "ok"
-                if free and looked_up:
-                    result = _offered_only(result, offered)
-                _mark_daily_free(result, offered, looked_up)
+                _mark_daily_free(result, offered, free_page is not None or access_status == "ok")
         out = result
         return out
     finally:
@@ -1873,17 +1909,18 @@ async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tup
 async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None, surface: _SurfacePolicy,
     added_within_days: int | None = None, sort: str | None = None, free: bool = False,
-    meta: dict | None = None,
+    meta: dict | None = None, free_page: search_app.Page | None = None,
 ) -> SearchOut:
     """The use case is `application.catalog_search`: the shipped ranker's page, the discovery
     experiment's say over it, and the records. This layer resolves who is asking (the hub's lists
     and the experiment's log both need it) and shapes the rows for an agent. With a recently-added
-    option the page is `search_app.added_page` instead: a date list, no judge, no experiment."""
+    option the page is `search_app.added_page` instead: a date list, no judge, no experiment.
+    `free_page`, when given, is the `free=true` page already built for the caller's team."""
     from .application.call.resolve import anonymous_served
     cat = catalog_store.load()
     if meta is not None:
         meta["cat"] = cat
-    limit = max(1, min(limit, 25))
+    limit = max(1, min(limit, _SEARCH_LIMIT_MAX))
     try:
         opts = catalog_store.added_options(added_within_days, sort)
     except catalog_store.AddedOptionError as e:
@@ -1896,7 +1933,9 @@ async def _catalog_search_impl(
         if meta is not None and hub_slug:
             meta["team_slug"] = hub_slug
     from .routers.catalog import _provider_display
-    if opts.active:
+    if free_page is not None:
+        page = free_page
+    elif opts.active:
         page = await search_app.added_page(
             query, cat, limit, opts, caller=search_app.Caller(hub_slug=hub_slug, hub_email=hub_email),
             observed=_observed_stats, only=daily_free.is_sponsored if free else None)
@@ -1970,7 +2009,9 @@ async def _catalog_search_impl(
     if free:
         out["daily_free_only"] = True
     if free and not opts.active:
-        out["hint"] = (f"{total} tools marked daily free" + (f" match {query!r}" if query.strip() else "")
+        one = total == 1
+        out["hint"] = (f"{total} tool{'' if one else 's'} marked daily free"
+                       + (f" match{'es' if one else ''} {query!r}" if query.strip() else "")
                        if results else f"no tool marked daily free matches {query!r}" if query.strip()
                        else "this registry offers no tool marked daily free")
         if results:

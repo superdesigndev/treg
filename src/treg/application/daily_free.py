@@ -42,6 +42,11 @@ def offered() -> bool:
     return forwards() and any(pool.endpoints for pool in policy.registry.sponsor_pools)
 
 
+def pooled_ids() -> list[str]:
+    """Every endpoint a pool opens, while this deployment offers daily free."""
+    return [i for pool in policy.registry.sponsor_pools for i in pool.endpoints] if offered() else []
+
+
 def is_sponsored(endpoint: dict) -> bool:
     return offered() and policy.registry.is_sponsored_endpoint(endpoint.get("id") or "")
 
