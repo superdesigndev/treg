@@ -1835,11 +1835,15 @@ adapters:
     out: {companies: results, count: pagination.total_count}
     miss: "results == []"
   wiza.companies.search:
-    accepts: [[industry], [technology]]
-    in: {industry: body.filters.company_industry, technology: body.filters.technologies}
+    # Industries are older LinkedIn labels ("Computer Software"); places are lower-case names.
+    accepts: [[industry], [technology], [keywords], [country]]
+    in: {}
     in_expr:
-      body.filters.company_industry: "choose(industry, list(obj('v', industry, 's', 'i')), null)"
+      body.filters.company_industry: "objs('v', industry_v1(industry), 's', 'i')"
       body.filters.technologies: "choose(technology, list(obj('v', technology, 's', 'i')), null)"
+      body.filters.company_location: "objs('v', lower(country_name(country_code(list(country)))), 'b', 'country')"
+      body.filters.company_size: "size_bands(employees_min, employees_max, 'linkedin')"
+      body.filters.company_summary: "objs('v', keywords)"
     const: {body.size: 1}
     test_identity: {industry: Computer Software}
     out: {companies: data.companies, count: data.total}
