@@ -1607,7 +1607,8 @@ an invalid extra never disables the primary.
   it. On a hit, `_treg.query_operators` counts the returned posts that fail each `since:`, `until:`
   (before that day, 00:00 UTC), `min_faves:`, `-filter:retweets`, `-filter:replies` or quoted phrase
   the rows' own fields decide, and names in `unchecked` the operators and Boolean grouping it does
-  not judge and the posts it could not judge. Every billed post stays, in order, and the hit/miss
+  not judge and the posts it could not judge. A query with `OR` or parentheses is not judged
+  operator by operator: its operators are named in `unchecked`. Every billed post stays, in order, and the hit/miss
   outcome and billing do not change (`routing/x_operators.py`).
 - **A long provider cursor stays in `raw` only**: a routed endpoint takes no cursor, so
   `output.next_cursor` only serves a direct call to the serving provider. One longer than

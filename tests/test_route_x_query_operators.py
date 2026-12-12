@@ -57,8 +57,32 @@ def test_check_reads_tikhub_row_shape_and_leaves_article_links_unchecked():
 
 def test_boolean_queries_do_not_judge_quoted_phrases():
     note = x_operators.check('("a b" OR "c d") until:2026-12-03', [_post(1, "zz", "2026-12-01")])
+    assert note["operators"] == []
+    assert '"a b"' in note["unchecked"] and "until:2026-12-03" in note["unchecked"]
+
+
+def test_boolean_queries_do_not_judge_branch_local_operators():
+    note = x_operators.check("min_faves:100 OR min_faves:1", [_post(1, "a", "2026-12-01", 5)])
+    assert note["failing"] == 0 and note["operators"] == []
+    assert {"min_faves:100", "min_faves:1"} <= set(note["unchecked"])
+    note = x_operators.check("cats OR dogs -filter:retweets", [_post(1, "RT @x cats", "2026-12-01")])
+    assert note["operators"] == [] and "-filter:retweets" in note["unchecked"]
+    # other operators without OR or parentheses still leave date checks judged
+    note = x_operators.check("cats lang:ja until:2026-12-03", [_post(1, "cats", "2026-12-04")])
     assert [o["operator"] for o in note["operators"]] == ["until:2026-12-03"]
-    assert '"a b"' in note["unchecked"]
+
+
+def test_quoted_phrases_keep_non_latin_characters():
+    note = x_operators.check('"東京 AI"', [_post(1, "大阪 AI", "2026-12-01")])
+    assert note["operators"] == [{"operator": '"東京 AI"', "failing": 1}]
+    note = x_operators.check('"東京"', [_post(1, "大阪の天気", "2026-12-01"),
+                                       _post(2, "東京タワー", "2026-12-01")])
+    assert note["operators"] == [{"operator": '"東京"', "failing": 1}]
+    note = x_operators.check('"привет мир"', [_post(1, "привет всем", "2026-12-01"),
+                                             _post(2, "Привет, мир!", "2026-12-01")])
+    assert note["operators"] == [{"operator": '"привет мир"', "failing": 1}]
+    note = x_operators.check('"café"', [_post(1, "Cafe latte", "2026-12-01")])
+    assert note["operators"] == [{"operator": '"café"', "failing": 0}]
 
 
 async def test_routed_x_search_keeps_every_post_and_discloses_failing_operators(

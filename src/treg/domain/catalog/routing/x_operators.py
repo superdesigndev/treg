@@ -32,8 +32,17 @@ _OTHER_OP = re.compile(
 
 
 def _fold(text: str) -> str:
-    t = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+    # Keep letters and digits of every script (Japanese, Cyrillic, ...), dropping only accents and
+    # punctuation, so a phrase in a non-Latin script is still compared.
+    t = unicodedata.normalize("NFKD", text).casefold()
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return " ".join("".join(c if c.isalnum() else " " for c in t).split())
+
+
+def _unspaced(phrase: str) -> bool:
+    """True when the phrase has a letter from a script written without spaces between words."""
+    return any(unicodedata.category(c) == "Lo" and (ord(c) > 0x2E7F or 0x0E00 <= ord(c) <= 0x0EFF or 0x1000 <= ord(c) <= 0x109F
+                or 0x1780 <= ord(c) <= 0x17FF) for c in phrase)
 
 
 def parse(q: Any) -> dict[str, Any] | None:
@@ -63,6 +72,9 @@ def parse(q: Any) -> dict[str, Any] | None:
             ops["no_retweets"] = True
     structured = bool(_OTHER_OP.search(_FILTER.sub(" ", _DATE_OP.sub(" ", _MIN_FAVES.sub(" ", q))))) or bool(
         re.search(r"(?<!\S)OR(?!\S)|[()]", q))
+    # With OR or parentheses, any operator may sit in one branch only, so no operator is judged
+    # as a constraint every returned post must meet.
+    branchy = bool(re.search(r"(?<!\S)OR(?!\S)|[()]", q))
     for neg, phrase in _QUOTED.findall(q):
         if neg:
             ops["unchecked"].append(f'-"{phrase}"')
@@ -70,6 +82,17 @@ def parse(q: Any) -> dict[str, Any] | None:
             ops["unchecked"].append(f'"{phrase}"')
         elif _fold(phrase):
             ops["phrases"].append((f'"{phrase}"', _fold(phrase)))
+        else:
+            ops["unchecked"].append(f'"{phrase}"')
+    if branchy:
+        for key in ("since", "until", "min_faves"):
+            ops["unchecked"].extend(label for label, _ in ops[key])
+            ops[key] = []
+        if ops["no_retweets"]:
+            ops["unchecked"].append("-filter:retweets")
+        if ops["no_replies"]:
+            ops["unchecked"].append("-filter:replies")
+        ops["no_retweets"] = ops["no_replies"] = False
     if structured:
         ops["unchecked"].append("boolean grouping")
     if not (ops["since"] or ops["until"] or ops["min_faves"] or ops["no_retweets"]
@@ -180,7 +203,13 @@ def check(q: Any, posts: Any) -> dict[str, Any] | None:
             if text is None or not text.strip() or re.fullmatch(r"\s*https://x\.com/i/article/\d+\s*", text):
                 verdicts.append(None)
             else:
-                verdicts.append(f" {phrase} " in f" {_fold(text)} ")
+                folded = _fold(text)
+                if _unspaced(phrase):
+                    # Scripts written without spaces: match the phrase inside the text, ignoring
+                    # spaces.
+                    verdicts.append(phrase.replace(" ", "") in folded.replace(" ", ""))
+                else:
+                    verdicts.append(f" {phrase} " in f" {folded} ")
         tally(label, verdicts)
     if not results and not ops["unchecked"]:
         return None
