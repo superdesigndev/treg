@@ -1885,10 +1885,21 @@ adapters:
     out: {companies: items, count: count}
     miss: "items == []"
   companyenrich.companies.search:
-    accepts: [[technology]]
-    in:  {technology: body.filter.technologies, country: body.filter.country}
-    in_expr: {body.filter.technologies: "list(technology)", body.filter.country: "list(country)", body.pageSize: limit}
+    # Its industry list is its own: an industry reaches its semantic search as words.
+    accepts: [[technology], [keywords], [country], [industry]]
+    in:  {technology: body.filter.technologies}
+    in_expr:
+      body.filter.technologies: "list(technology)"
+      body.filter.country: "upper(country_code(list(country)))"
+      body.filter.state: "list(state)"
+      body.filter.city: "list(city)"
+      body.filter.employees: "size_bands(employees_min, employees_max, 'companyenrich')"
+      body.filter.keywords: "obj('in', list(keywords), 'notIn', list(exclude_keywords))"
+      body.semantic.query: "csv(industry)"
+      body.pageSize: limit
+    soft: [industry]
     max: {limit: 100}
+    test_identity: {technology: stripe, country: US}
     out: {companies: items, next_cursor: nextCursor}
     paging: {cursor: body.cursor}
   icypeas.companies.search:
