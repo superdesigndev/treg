@@ -2011,10 +2011,11 @@ adapters:
     paging: {cursor: queryParams.scroll_token}
     miss: "data == []"
   tomba.companies.search.reveal:
-    accepts: [[industry]]
-    # each filter is {include: [...]} and country is `location_country`; the old flat shape is ignored
+    # Each filter is {include: [...]}; its labels mix current and older LinkedIn spellings, so both go.
+    accepts: [[industry], [keywords], [country]]
     in:  {industry: body.filters.industry.include, country: body.filters.location_country.include}
-    in_expr: {body.filters: "obj('industry', obj('include', list(industry)), 'location_country', obj('include', list(country)))", body.page: "1"}
+    test_identity: {industry: financial services, country: IE}
+    in_expr: {body.filters: "obj('industry', obj('include', union(list(industry), industry_v1(industry)), 'exclude', union(list(exclude_industry), industry_v1(exclude_industry))), 'location_country', choose(country, obj('include', upper(country_code(list(country)))), null), 'location_state', choose(state, obj('include', list(state)), null), 'location_city', choose(city, obj('include', list(city)), null), 'size', choose(coalesce(employees_min, employees_max), obj('include', size_bands(employees_min, employees_max, 'tomba')), null), 'keywords', obj('include', list(keywords), 'exclude', list(exclude_keywords)))", body.page: "1"}
     out: {companies: data.companies, count: meta.total}
     miss: "data.companies == []"
   thecompaniesapi.companies.search:
