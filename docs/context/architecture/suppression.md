@@ -24,6 +24,7 @@ sources:
   - tests/test_suppression_staff.py
   - tests/test_suppression_call.py
   - tests/test_suppression_rehearse.py
+  - tests/test_suppression_catalog_coverage.py
 related:
   - architecture/proxy-model.md
   - architecture/catalog-schema.md
@@ -165,7 +166,11 @@ most once a minute, for an operator's alert.
 ## Which calls are checked
 
 - A catalog row with `people_data: true` (the label, [catalog-schema](catalog-schema.md)), on every
-  key, treg's or the team's own.
+  key, treg's or the team's own. The validator fails a row whose example answer shows a person but
+  is not labelled, and a bare LinkedIn slug parameter the check would not read;
+  `tests/test_suppression_catalog_coverage.py` puts a made-up listed person in each identity input
+  of every labelled row and in its example answer, and fails when the request check or the answer
+  prefilter misses them.
 - An own tool or a full-URL call is matched to the vendor's catalog row by host and path; that
   row's label decides. Removal and data-subject-request rows are labelled `false`, so they are
   never blocked. A path that matches no row on a people vendor host is checked (host only): its

@@ -334,3 +334,50 @@ def test_every_shipped_routed_row_follows_its_capability_or_children():
         expected = (cat.capability_people_data.get(row["capability"]) is True
                     or any(cat.by_id[c]["people_data"] for c in row["routed_children"]))
         assert row["people_data"] is expected, row["id"]
+
+
+@pytest.mark.parametrize(("answer", "sign"), [
+    ({"results": [{"url": "https://www.linkedin.com/in/jane-example"}]}, "a LinkedIn profile URL"),
+    ({"data": {"first_name": "[redacted]", "last_name": "[redacted]", "work_email": None}},
+     "a person's name beside a contact field"),
+    ({"company": {"name": "Acme", "founders": [{"full_name": "Jane Example"}]}},
+     "a list of named people under 'founders'"),
+    ({"company": {"name": "Acme", "email": "info@acme.example", "linkedin_url": "https://www.linkedin.com/company/acme"}},
+     None),
+    ({"posts": [{"author": {"name": "Jane"}, "text": "hello"}]}, None),
+])
+def test_an_answer_that_returns_a_person_is_seen(answer, sign):
+    assert validator.answer_person_sign(answer) == sign
+
+
+def test_an_unlabelled_row_whose_example_returns_a_person_is_flagged(tmp_path, monkeypatch):
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "demo.x.json").write_text('{"people": [{"full_name": "Jane Example"}]}')
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    row = {"id": "demo.x", "people_data": False, "example_file": "demo.x.json"}
+    assert validator.people_answer_errors(row) == [
+        "demo.x: its example answer holds a list of named people under 'people'; set people_data: true, "
+        "or add the row to ANSWER_PEOPLE_EXCEPTIONS with a reason"]
+    assert validator.people_answer_errors({**row, "people_data": True}) == []
+    monkeypatch.setitem(validator.ANSWER_PEOPLE_EXCEPTIONS, "demo.x", "reviewed")
+    assert validator.people_answer_errors(row) == []
+
+
+def test_every_answer_exception_is_still_needed():
+    assert validator.stale_answer_exceptions(cs.load()) == []
+
+
+@pytest.mark.parametrize(("spec", "platform", "flagged"), [
+    ({"type": "string", "note": "the LinkedIn slug, the part after linkedin.com/in/"}, "people", True),
+    ({"type": "string", "note": "Public identifier of the LinkedIn profile"}, "people", True),
+    ({"type": "string", "note": "LinkedIn profile URL or slug", "linkedin": True}, "people", False),
+    ({"type": "string", "note": "Public identifier of the LinkedIn profile"}, "linkedin", False),
+    ({"type": "string", "note": "a LinkedIn company URL or slug"}, "companies", False),
+    ({"type": "string", "note": "LinkedIn article URL, e.g. linkedin.com/pulse/your-article-slug"}, "people", False),
+    ({"type": "object", "note": "a LinkedIn URL or slug",
+      "properties": {"value": {"type": "string", "linkedin": True}}}, "people", False),
+])
+def test_a_bare_linkedin_slug_input_must_be_marked(spec, platform, flagged):
+    row = {"id": "demo.x", "platform": platform, "input": {"body": {"identifier": spec}}}
+    expected = ["demo.x: parameter identifier takes a bare LinkedIn profile slug; mark it linkedin: true"]
+    assert validator.linkedin_mark_errors(row) == (expected if flagged else [])
