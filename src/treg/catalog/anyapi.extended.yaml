@@ -718,7 +718,7 @@ endpoints:
   example_response: examples/anyapi.facebook.marketplace_location_search.json
   observed_time: 1.05
 - id: anyapi.facebook.page_contact
-  people_data: false
+  people_data: true
   platform: facebook
   domain: page
   method: POST
@@ -1518,7 +1518,7 @@ endpoints:
   observed_time: 23.91
 - id: anyapi.maps.contacts
   platform: google
-  people_data: false
+  people_data: true
   domain: contacts
   method: POST
   path: /v1/run/maps.contacts
