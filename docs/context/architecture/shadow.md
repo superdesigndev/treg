@@ -29,8 +29,7 @@ cost. Nothing about the candidate is in the public catalog; it is described only
   never paired.
 - `domain.catalog.shadow.request_identity` reads the served request back into the contract's fields
   through the served adapter's plain `in` map and its `in_read` rules (fields set only by other
-  expressions cannot be read back). A field `in_read` takes from the first of several values (one
-  of two companies) is left out, so the candidate is never asked a narrower question.
+  expressions cannot be read back).
   The candidate's adapter, from the setting, then builds its own request; an identity it does not
   accept is counted as not mappable and never sent.
 - The candidate is called from the worker with its own key (`shadow_provider_key`), at most

@@ -131,15 +131,6 @@ def test_a_request_reads_back_through_in_read():
         assert rules.request_identity(adapter, {}, {param: email}) == {"email": email}
 
 
-def test_a_request_naming_several_companies_reads_back_none():
-    adapter = store.load().adapters["fiber-ai.people.search"]
-    one = rules.request_identity(adapter, {}, {"currentCompanies": [{"domain": "first.example"}]})
-    assert one["company_domain"] == "first.example"
-    two = rules.request_identity(adapter, {}, {"currentCompanies": [{"domain": "first.example"},
-                                                                    {"domain": "second.example"}]})
-    assert "company_domain" not in two
-
-
 def test_a_hunter_answer_its_outcome_plugin_judges_unanswered_is_not_found(caplog):
     adapters = store.load().adapters
     finder, domain_search = adapters["hunter.people.email.find"], adapters["hunter.companies.emails"]
