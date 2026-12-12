@@ -1468,6 +1468,7 @@ adapters:
     in: {domain: body.data.company_website, name: body.data.company_name,
          linkedin_url: body.data.company_linkedin_url}
     out: {name: company.name,
+          address: company.location.raw_address,
           technologies: "strings(company.technology.technology_names)",
           keywords: "strings(company.keywords)",
           domain: "coalesce(company.domain, host(company.website))",
@@ -1486,6 +1487,7 @@ adapters:
     accepts: [[domain], [name]]
     in: {domain: body.company_domain, name: body.company_name}
     out: {name: data.company_name,
+          address: data.company_street,
           domain: "coalesce(data.company_domain, host(data.domain))",
           website: "coalesce(data.domain, fmt('https://{}', null_if(data.company_domain, '')))",
           description: data.company_description, industry: data.company_industry,
@@ -1499,6 +1501,7 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: body.domain, linkedin_url: body.linkedin_url}
     out: {name: company.name,
+          address: "get(flagged(company.locations, 'is_hq'), 'street')",
           keywords: "strings(coalesce(company.categories.keywords, company.categories.specialities))",
           domain: "coalesce(company.domain, host(company.website))",
           website: "coalesce(company.website, fmt('https://{}', null_if(company.domain, '')))",
@@ -1514,6 +1517,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: pathParams.domain}
     out: {name: about.name, domain: domain.domain, industry: about.industry, description: "coalesce(descriptions.primary, descriptions.website)",
+          address: locations.headquarters.address.raw,
           technologies: "strings(technologies.active)",
           employees: "coalesce(about.totalEmployeesExact, about.totalEmployees)", founded: about.yearFounded,
           location: "join(locations.headquarters.city.name, locations.headquarters.country.name)",
@@ -1551,6 +1555,7 @@ adapters:
     accepts: [[domain], [linkedin_url], [linkedin_handle], [name]]
     in:  {domain: queryParams.domain, linkedin_url: queryParams.linkedin, linkedin_handle: queryParams.linkedin, name: queryParams.name}
     out: {name: data.name, domain: data.domain, description: data.description, industry: data.industry,
+          address: data.address,
           technologies: "strings(data.tech)",
           employees: data.people_count, location: "place(coalesce(data.address, data.city), data.country)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)",
@@ -1563,6 +1568,7 @@ adapters:
     in:  {domain: queryParams.domain}
     # clearbit_format=true answers the same fields at the top level instead of under `data`.
     out: {name: "coalesce(data.name, name)", domain: "coalesce(data.domain, domain)",
+          address: data.geo.streetAddress,
           technologies: "strings(data.tech)",
           keywords: "strings(data.tags)",
           description: "coalesce(data.description, description)",
@@ -1579,6 +1585,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: data.name, domain: data.domain, description: data.description,
+          address: data.geo.streetAddress,
           technologies: "strings(data.tech)",
           keywords: "strings(data.tags)",
           industry: "coalesce(data.category.industry, data.category.sector)", employees: data.metrics.employees,
@@ -1594,6 +1601,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: name,
+          address: location.address,
           domain: "coalesce(domain, host(website))",
           website: "coalesce(website, fmt('https://{}', null_if(domain, '')))", description: description,
           industry: "coalesce(reportedIndustry, after(industries[0], '/'), industry)",
@@ -1624,6 +1632,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: organization.name,
+          address: "coalesce(organization.raw_address, organization.street_address)",
           technologies: "strings(organization.technology_names)",
           keywords: "strings(organization.keywords)",
           domain: "coalesce(organization.primary_domain, host(organization.website_url))",
@@ -1663,6 +1672,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
+          address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
           location: "join(brand.address.city, brand.address.country)",
@@ -1675,6 +1685,7 @@ adapters:
     accepts: [[name]]
     in:  {name: queryParams.name}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
+          address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
           location: "join(brand.address.city, brand.address.country)",
@@ -1687,6 +1698,7 @@ adapters:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
+          address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
           location: "join(brand.address.city, brand.address.country)",
@@ -1729,6 +1741,7 @@ adapters:
     in:  {domain: queryParams.website}
     # The catalog example is a preview answer (name and URLs); the full record adds the rest.
     out: {name: name, website: URLs.website, linkedin_url: URLs.linkedin, description: description,
+          address: "get(flagged(officeLocations, 'headquarter'), 'address.line1')",
           technologies: "strings(techStackList, 'productName')",
           industry: "industryList[0]", employees: headcount, founded: "year(founded)",
           location: "join(locality, country)",
@@ -3476,6 +3489,7 @@ adapters:
     in: {domain: body.domains}
     in_expr: {body.domains: "list(domain)"}
     out:
+      address: "get(values(companies), '[0].headquarter')"
       technologies: "strings(get(values(companies), '[0].technologies'))"
       keywords: "strings(get(values(companies), '[0].specialties'))"
       name: "get(values(companies), '[0].name')"

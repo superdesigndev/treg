@@ -522,6 +522,7 @@ contracts:
       employees: {type: string, note: "headcount or a range, as the provider states it", analytics: value}
       founded: {type: integer, analytics: value}
       location: {type: string, analytics: value}
+      address: {type: string, note: "headquarters street address as the provider writes it: a street line, or a full postal address where the provider gives one"}
       country: {type: string, note: "headquarters country as an ISO 3166-1 alpha-2 code (US, GB); null when the provider names none or writes one treg does not recognise", analytics: value}
       linkedin_url: {type: string}
       revenue: {type: string, note: "annual revenue, an amount or a range as the provider states it; not converted to one scale", analytics: value}
