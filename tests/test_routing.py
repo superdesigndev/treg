@@ -5959,6 +5959,8 @@ endpoints:
         assert alpha["cost"]["type"] == "per_result"
         assert alpha["cost"]["bills_miss"] is True
         assert "bills_miss" not in cat.by_id["beta.people.phone.find"]["cost"]
+        assert alpha["bills_miss"] is True
+        assert "bills_miss" not in cat.by_id["beta.people.phone.find"]  # served as before the key existed
         cv = cat.cost_view(alpha["cost"], "alpha")
         assert miss_charge_micro(cv, None, None, 1000) == 0
         routed = [r for r in cat.by_id.values() if r.get("kind") == "routed"]
