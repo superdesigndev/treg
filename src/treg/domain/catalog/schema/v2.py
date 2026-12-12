@@ -467,6 +467,8 @@ def served(row: V2Row, input_schema: dict) -> dict:
     meaning (None, or the default `bill`), money as quoted decimal strings, predicates as written;
     and `cost`, the served cost view's source."""
     out = {key: _plain(getattr(row, key)) for key in RESOLVED_KEYS}
+    if out["bills_miss"] is None:  # a row that does not declare it is served as before the key existed
+        del out["bills_miss"]
     bill = row.bill or Bill()
     out["bill"] = {"miss": bill.miss, "error": bill.error,
                    **({"free_when": _plain(bill.free_when)} if bill.free_when is not None else {})}
