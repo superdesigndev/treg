@@ -168,6 +168,27 @@ async def test_a_calls_overrun_comes_out_of_the_balance_and_leaves_the_hold_to_o
     assert await _daily_counter_agrees(org_id) == 1_500 + 400
 
 
+async def test_an_overrun_the_unheld_balance_cannot_pay_leaves_the_hold_to_the_other_calls(org_id):
+    """The hold stands behind calls the counter already admitted. An overrun larger than the
+    unheld balance takes what is unheld and no more, so the call beside it is still paid from
+    the hold, whichever is folded first."""
+    hold_id = await _open(org_id, 1_000)
+    async with session_maker() as db:
+        await allowance.record_charges(db, [
+            allowance.Charge("over", org_id, "e.metered", 2 * GRANT, reserved_micro=600),
+            allowance.Charge("beside", org_id, "e.metered", 400, reserved_micro=400)])
+        await db.commit()
+        folded = await allowance.fold_charges_in_transaction(db, org_id)
+        await db.commit()
+        assert (await db.get(Hold, hold_id)).amount_micro == 0
+    settles = await _settles(org_id)
+    assert -settles["beside"].amount_micro == 400
+    assert -settles["over"].amount_micro == GRANT - 400
+    assert settles["over"].meta["block_shortfall_micro"] == GRANT + 400
+    assert folded.consumed_micro == GRANT
+    assert await _invariant(org_id) == 0
+
+
 async def test_a_call_rewritten_after_its_fold_is_not_charged_twice(org_id):
     """A fold applies every row it claims. What keeps a folded call from being charged again
     is the rewrite, which takes its row back out of the queue."""
@@ -709,9 +730,10 @@ async def test_a_reserve_refused_for_what_the_queue_owes_leaves_the_team_as_it_w
     await _invariant(org_id)
 
 
-async def test_a_reserve_of_nothing_is_refused_before_a_fold_as_it_is_after(org_id):
+async def test_a_reserve_of_nothing_is_refused_while_the_queue_owes_more_than_the_balance(org_id):
     """A call estimated at zero is still charged what it turns out to cost. A team whose queue
-    owes more than its balance cannot pay for it, whether or not the queue has been applied."""
+    owes more than its balance cannot pay for it. Applied, the queue takes only the unheld
+    balance: the 600 the call in flight set aside is still there for it."""
     async with session_maker() as db:
         await ledger.reserve(db, org_id, "e.metered", 600, call_id="in-flight")
     await _record(org_id, GRANT - 100)
@@ -722,9 +744,10 @@ async def test_a_reserve_of_nothing_is_refused_before_a_fold_as_it_is_after(org_
         await db.rollback()
         await allowance.fold_charges_in_transaction(db, org_id)
         await db.commit()
-        with pytest.raises(ledger.InsufficientBalance) as refused:
-            await ledger.reserve_in_transaction(db, org_id, "e.metered", 0, call_id="zero")
-        assert refused.value.balance_micro == -500
+    assert -(await _settles(org_id))["call-0"].amount_micro == GRANT - 600
+    assert await _invariant(org_id) == 0
+    async with session_maker() as db:
+        assert sum(b.remaining_micro for b in await ledger.blocks_of(db, org_id)) == 600
 
 
 @postgres_only

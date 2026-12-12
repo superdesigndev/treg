@@ -193,15 +193,27 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
                   "for has been deleted", org_id, orphaned)
     folded_at = _now()
     consumed = 0
+    # What a charge owes the balance outright is drawn only from credit no hold stands behind:
+    # the blocks also back the allowance hold and every open reserve, and calls the counter
+    # already admitted are paid from the hold. Short of it, the charge takes less.
+    unheld = (await _unheld_locked(db, org_id)
+              if blocks and any(_outright(row, hold) for row in charges) else None)
     for row in charges:
+        asked = row.amount_micro
+        if unheld is not None:
+            outright = _outright(row, hold)
+            allowed = min(outright, max(0, unheld))
+            unheld -= allowed
+            asked -= outright - allowed
         drawn, shortfall = await _consume_blocks(
-            db, org_id, row.amount_micro, row.call_id, row.endpoint_id, blocks=blocks)
+            db, org_id, asked, row.call_id, row.endpoint_id, blocks=blocks)
         consumed += drawn
         await _entry(
             db, org_id=org_id, kind="settle", amount_micro=-drawn, call_id=row.call_id,
             endpoint_id=row.endpoint_id, created_at=folded_at,
             meta={**(row.meta or {}), "allowance": True, "settled_micro": row.amount_micro,
-                  "consumed_micro": drawn, "block_shortfall_micro": shortfall,
+                  "consumed_micro": drawn,
+                  "block_shortfall_micro": shortfall + row.amount_micro - asked,
                   "charged_at": row.created_at.isoformat()})
         # A tagged call's tag rows, settled at once with the entry, as `settle` leaves them.
         for dim, val in ((row.meta or {}).get("tags") or {}).items():
@@ -222,6 +234,23 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
         await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted)
     return Folded(len(charges), charged, consumed, orphaned,
                   any(row.overrun_micro > 0 for row in charges))
+
+
+def _outright(row, hold: Hold | None) -> int:
+    """What a queued charge takes from the balance rather than the hold (`_charge_parts`)."""
+    if hold is not None and row.hold_created_at in (None, hold.created_at):
+        return row.overrun_micro
+    return row.amount_micro
+
+
+async def _unheld_locked(db: AsyncSession, org_id: int) -> int:
+    """The team's unheld balance, its row held until the transaction ends: the fold writes the
+    row anyway, and a reserve that commits between this read and that write would leave the
+    blocks short of what its hold promises."""
+    with money_stage(db, "lock_balance"):
+        return int((await db.execute(
+            select(Org.balance_micro).where(Org.id == org_id).with_for_update(key_share=True)
+        )).scalar() or 0)
 
 
 async def _lock_team(db: AsyncSession, org_id: int) -> bool:
