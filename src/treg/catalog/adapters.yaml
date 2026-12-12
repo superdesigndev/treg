@@ -1632,8 +1632,8 @@ adapters:
           country: "country_alpha2(country)"}
     miss: "name == null"
   apollo.companies.enrich:
-    accepts: [[domain]]
-    in:  {domain: queryParams.domain}
+    accepts: [[domain], [linkedin_url]]
+    in:  {domain: queryParams.domain, linkedin_url: queryParams.linkedin_url}
     out: {name: organization.name,
           headcount_growth: organization.organization_headcount_twelve_month_growth,
           address: "coalesce(organization.raw_address, organization.street_address)",
