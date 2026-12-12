@@ -638,6 +638,11 @@ past the bound do not make every new team scan them.
   the counter again before that refill can thaw it, until admission times out and the team's
   calls are refused.
 
+  A covered charge has been answered with what it cost before the fold takes its credit. A
+  settlement whose cost passes its own hold therefore draws the part beyond the hold only from
+  what the team's blocks have beyond all its queued charges (`_settle_claimed`); the rest is
+  that settlement's `block_shortfall_micro`.
+
   When the balance may not cover it, the
   counter is frozen, and only a refill that has applied that charge and read the balance
   afterwards may let calls spend again. Three things make that hold. The charge writer, not the

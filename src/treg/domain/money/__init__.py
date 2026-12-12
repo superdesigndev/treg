@@ -508,6 +508,13 @@ def _queued_unbacked(org_id: int):
     return select(queued.c.outright + beyond_hold).scalar_subquery()
 
 
+async def _queued_total(db: AsyncSession, org_id: int) -> int:
+    """All the team's queued call charges will take from its blocks when they are applied."""
+    with money_stage(db, "reserve_queue"):
+        return int((await db.execute(select(func.coalesce(func.sum(CallCharge.amount_micro), 0))
+                                     .where(CallCharge.org_id == org_id))).scalar() or 0)
+
+
 async def _purchased_gate(db: AsyncSession, org_id: int, charged: int) -> None:
     # Locking the purchased blocks serializes purchased-only reserves of one org, in the same
     # primary-key order `_lock_blocks` uses, before the Org row (settle's order too).
@@ -620,9 +627,19 @@ async def _settle_claimed(
     # ONE instant for this settlement — shared by the ledger entry and the tag rows below.
     settled_at = _now()
     settled = reserved if actual_micro is None else max(0, with_margin(int(actual_micro)))
+    draw = settled
+    if settled > reserved and not hold.purchased_only:
+        # A queued charge has been answered with what it cost; it takes its credit when folded.
+        # The part beyond the hold draws only on what the blocks have beyond the queue's claim.
+        if blocks is None:
+            blocks = await _lock_blocks(db, {hold.org_id})
+        draw = min(settled, max(reserved, sum(
+            b.remaining_micro for b in blocks if b.org_id == hold.org_id)
+            - await _queued_total(db, hold.org_id)))
     consumed, shortfall = await _consume_blocks(
-        db, hold.org_id, settled, call_id, hold.endpoint_id, blocks=blocks,
+        db, hold.org_id, draw, call_id, hold.endpoint_id, blocks=blocks,
         purchased_only=hold.purchased_only)
+    shortfall += settled - draw
     # The hold came out of the balance at reserve time; give back whatever the call didn't use. If the
     # observed cost overran the estimate the delta is negative, which correctly takes MORE balance —
     # the next reserve is the gate that stops an overrun from compounding.
