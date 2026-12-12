@@ -1424,7 +1424,7 @@ adapters:
           domain: "coalesce(domain, host(website))",
           website: "coalesce(website, fmt('https://{}', null_if(domain, '')))", description: description,
           industry: industry, employees: company_size.label, founded: founded_year,
-          location: "join(headquarters.city, headquarters.country)", linkedin_url: linkedin_url,
+          location: "coalesce(join(headquarters.city, headquarters.country), headquarters.text)", linkedin_url: linkedin_url,
           company_type: company_type,
           country: "country_alpha2(headquarters.country)"}
     miss: "result == 'not_found'"
