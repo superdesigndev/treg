@@ -15,7 +15,7 @@ from sqlmodel import select
 from .. import analytics, crypto, email as email_sender, health, localrun
 from .. import oauth_providers
 from .. import providers as _providers
-from ..application import call_usage, key_spend
+from ..application import call_usage, key_spend, wrapped as wrapped_app
 from ..application import enterprise_sso
 from ..application import home as home_app
 from ..application import images
@@ -1428,6 +1428,33 @@ async def usage_spend(
         known = oauth_providers.get(option["id"])
         option["name"] = known.display_name if known else option["id"]
     return {"ready": True, "history_from": state["history_from"], **report}
+
+
+@app.get("/orgs/{org_id}/wrapped")
+async def org_wrapped(
+    org_id: int,
+    scope: str = "team",
+    caller: Caller = Depends(require_member),
+) -> dict:
+    """All-time Treg Wrapped telemetry, cited savings, and archetype for an org.
+
+    Non-admin members are strictly forced to `scope=me` (`user_email == caller.email`), even when
+    `scope=team` is passed; admins and owners may toggle `team` vs `me`."""
+    if caller.org_id != org_id:
+        raise HTTPException(status_code=403, detail="not a member of this org")
+    if scope not in ("team", "me"):
+        raise HTTPException(status_code=422, detail="scope must be team or me")
+    effective_scope = scope if _role_at_least(caller.role, "admin") else "me"
+    try:
+        return await wrapped_app.get_org_wrapped(
+            None, caller.org, scope=effective_scope, user_email=caller.email, use_cache=True,
+        )
+    except wrapped_app.WrappedBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="wrapped telemetry is busy; retry shortly",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from None
 
 
 app = APIRouter()
