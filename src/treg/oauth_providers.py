@@ -2224,6 +2224,31 @@ PIAPI = OAuthProvider(
     probe_path="/account/info",  # free; a bad key answers 401 {"message":"Failed to verify api key"}
 )
 
+HEROGPU = OAuthProvider(
+    service="herogpu",
+    display_name="Herogpu",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Herogpu API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://platform.herogpu.com/dashboard",
+    setup_action_label="Get your Herogpu API key",
+    setup_steps=(
+        "Sign in to the Herogpu dashboard and open API Keys.",
+        "Copy your API key.",
+    ),
+    setup_note="Decisions and video are billed by token, speech by the second of audio; the batch list probe is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Run small and open-weight models on an edge inference network: typed decisions over text, speech from text, and answers about a video.",
+    base_url="https://api.herogpu.com/v1",
+    docs_url="https://docs.herogpu.com",
+    probe_path="/batches",  # free; no key answers 401, a bad key 403 "Invalid credentials"
+    probe_reject_statuses=(401, 403),
+)
+
 TINYFISH = OAuthProvider(
     service="tinyfish",
     display_name="TinyFish",
@@ -4890,7 +4915,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         OPENROUTER,
         TYPESAFE,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, GOOGLE_AI, HEROGPU, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
