@@ -13,6 +13,7 @@ from ..infra.db import get_session
 from ..models import Org
 from . import view
 from .auth_helpers import trusted_public_base
+from .responses import billing as B
 from .orgs import _require_admin_of
 from .views import account as account_views
 
@@ -33,7 +34,7 @@ def _translate_billing_error(exc: billing.BillingJourneyError) -> HTTPException:
     return HTTPException(status_code=_BILLING_ERRORS[exc.kind], detail=exc.detail or None)
 
 
-@app.get("/orgs/{org_id}/balance")
+@app.get("/orgs/{org_id}/balance", response_model=B.Balance)
 async def org_balance(
     org_id: int, limit: int = 20, offset: int = 0,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -145,7 +146,7 @@ def _return_base(request: Request) -> str:
     return trusted_public_base(request)
 
 
-@app.get("/billing")
+@app.get("/billing", response_model=B.BillingState, response_model_exclude_unset=True)
 async def billing_get(
     caller: Caller = Depends(require_member),
 ) -> dict:
@@ -156,7 +157,7 @@ async def billing_get(
     return await billing.get_billing_state(org.id)
 
 
-@app.post("/billing/topup")
+@app.post("/billing/topup", response_model=B.TopupCheckout)
 async def billing_topup(
     request: Request, body: TopupIn,
     caller: Caller = Depends(require_member),
@@ -176,7 +177,7 @@ async def billing_topup(
         raise _translate_billing_error(e) from e
 
 
-@app.post("/billing/autotopup")
+@app.post("/billing/autotopup", response_model=B.BillingState, response_model_exclude_unset=True)
 async def billing_autotopup(
     request: Request, body: AutoTopupIn,
     caller: Caller = Depends(require_member),
@@ -199,7 +200,7 @@ async def billing_autotopup(
         raise _translate_billing_error(e) from e
 
 
-@app.get("/billing/history")
+@app.get("/billing/history", response_model=B.PaymentHistory, response_model_exclude_unset=True)
 async def billing_history(
     limit: int = Query(24, ge=1, le=100),
     kind: str = Query("all"),
@@ -214,7 +215,7 @@ async def billing_history(
         raise HTTPException(status_code=422, detail=str(e)) from e
 
 
-@app.post("/billing/portal")
+@app.post("/billing/portal", response_model=B.PortalLink)
 async def billing_portal(
     request: Request,
     caller: Caller = Depends(require_member),

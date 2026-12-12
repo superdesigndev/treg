@@ -23,6 +23,8 @@ from ..models import EnterpriseSSO, Org
 from .auth_helpers import _is_https, _same_origin
 from .auth import _arena_return_target
 from .billing import _return_base
+from .responses.enterprise_sso import (SSOBlockedMembers, SSOCancelScheduled, SSODiscovered, SSODomains,
+                                       SSOEnforced, SSOInvited, SSORestored, SSOStatus, SSOUrl)
 
 
 router = APIRouter()
@@ -61,14 +63,14 @@ def _owner(caller: Caller, org_id: int) -> None:
         raise HTTPException(403, "team owner required")
 
 
-@router.get("/orgs/{org_id}/sso")
+@router.get("/orgs/{org_id}/sso", response_model=SSOStatus)
 async def sso_status(org_id: int, caller: Caller = Depends(require_member)) -> dict:
     if caller.org_id != org_id:
         raise HTTPException(403, "team membership required")
     return await enterprise_billing.status(org_id, include_plans=caller.role == "owner")
 
 
-@router.get("/orgs/{org_id}/sso/domains")
+@router.get("/orgs/{org_id}/sso/domains", response_model=SSODomains)
 async def sso_domains(org_id: int, caller: Caller = Depends(require_member)) -> dict:
     """Read WorkOS's verification state without making the billing card depend on WorkOS."""
     _owner(caller, org_id)
@@ -82,13 +84,13 @@ async def sso_domains(org_id: int, caller: Caller = Depends(require_member)) -> 
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.get("/orgs/{org_id}/sso/blocked")
+@router.get("/orgs/{org_id}/sso/blocked", response_model=SSOBlockedMembers)
 async def sso_blocked_members(org_id: int, caller: Caller = Depends(require_member)) -> dict:
     _owner(caller, org_id)
     return {"members": await enterprise_sso.blocked_members(org_id)}
 
 
-@router.post("/orgs/{org_id}/sso/blocked/{user_id}/restore")
+@router.post("/orgs/{org_id}/sso/blocked/{user_id}/restore", response_model=SSORestored)
 async def sso_restore_member(org_id: int, user_id: int, request: Request,
                              caller: Caller = Depends(require_member)) -> dict:
     _owner(caller, org_id)
@@ -101,7 +103,7 @@ async def sso_restore_member(org_id: int, user_id: int, request: Request,
     return {"restored": user_id}
 
 
-@router.post("/orgs/{org_id}/sso/checkout")
+@router.post("/orgs/{org_id}/sso/checkout", response_model=SSOUrl)
 async def sso_checkout(org_id: int, body: CheckoutIn, request: Request,
                        caller: Caller = Depends(require_member)) -> dict:
     _owner(caller, org_id)
@@ -114,7 +116,7 @@ async def sso_checkout(org_id: int, body: CheckoutIn, request: Request,
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("/orgs/{org_id}/sso/setup/{intent}")
+@router.post("/orgs/{org_id}/sso/setup/{intent}", response_model=SSOUrl)
 async def sso_setup(org_id: int, intent: str, request: Request,
                     caller: Caller = Depends(require_member)) -> dict:
     _owner(caller, org_id)
@@ -142,7 +144,7 @@ async def sso_setup(org_id: int, intent: str, request: Request,
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("/orgs/{org_id}/sso/invite-it")
+@router.post("/orgs/{org_id}/sso/invite-it", response_model=SSOInvited)
 async def sso_invite_it(org_id: int, body: ITContactIn, request: Request,
                         caller: Caller = Depends(require_member)) -> dict:
     _owner(caller, org_id)
@@ -219,7 +221,7 @@ async def sso_start(org_slug: str, request: Request, return_to: str = ""):
     return response
 
 
-@router.post("/auth/sso/discover")
+@router.post("/auth/sso/discover", response_model=SSODiscovered)
 async def sso_discover(body: DiscoverIn, request: Request) -> dict:
     """Email routes a visitor to a connection; only the WorkOS callback can grant access."""
     email = body.email.strip().lower()
@@ -309,7 +311,7 @@ async def sso_callback(request: Request, code: str = "", state: str = "", error:
     return response
 
 
-@router.post("/orgs/{org_id}/sso/enforce")
+@router.post("/orgs/{org_id}/sso/enforce", response_model=SSOEnforced)
 async def sso_enforce(org_id: int, body: EnforceIn, request: Request,
                       caller: Caller = Depends(require_member)) -> dict:
     _owner(caller, org_id)
@@ -321,7 +323,7 @@ async def sso_enforce(org_id: int, body: EnforceIn, request: Request,
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("/orgs/{org_id}/sso/cancel")
+@router.post("/orgs/{org_id}/sso/cancel", response_model=SSOCancelScheduled)
 async def sso_cancel(org_id: int, request: Request,
                      caller: Caller = Depends(require_member)) -> dict:
     _owner(caller, org_id)

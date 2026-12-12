@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .. import oauth_providers, reconcile
+from .responses import admin as resp
 from ..application import enterprise_sso, evidence_retention, referrals as referral_app
 from ..config import get_settings
 from ..infra import kv
@@ -43,7 +44,7 @@ def _tally(items) -> dict:
     return d
 
 
-@app.get("/admin/stats")
+@app.get("/admin/stats", response_model=resp.AdminStats)
 async def admin_stats(_: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)) -> dict:
     """Platform totals for the admin page. Every count runs in the database.
 
@@ -119,7 +120,7 @@ def _page(model, columns, q: str, before: int | None, limit: int):
     return stmt
 
 
-@app.get("/admin/orgs")
+@app.get("/admin/orgs", response_model=list[resp.AdminOrgRow])
 async def admin_orgs(
     q: str = Query("", max_length=200), before: int | None = Query(None, ge=1),
     limit: int = Query(50, ge=1, le=200),
@@ -148,7 +149,7 @@ async def admin_orgs(
     ]
 
 
-@app.get("/admin/orgs/{org_id}")
+@app.get("/admin/orgs/{org_id}", response_model=resp.AdminOrgDetail)
 async def admin_org_detail(
     org_id: int, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
@@ -178,7 +179,7 @@ async def admin_org_detail(
     }
 
 
-@app.get("/admin/users")
+@app.get("/admin/users", response_model=list[resp.AdminUserRow])
 async def admin_users(
     q: str = Query("", max_length=320), before: int | None = Query(None, ge=1),
     limit: int = Query(50, ge=1, le=200),
@@ -204,7 +205,7 @@ async def admin_users(
     ]
 
 
-@app.get("/admin/tools")
+@app.get("/admin/tools", response_model=list[resp.AdminToolRow])
 async def admin_tools(_: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)) -> list[dict]:
     tools = (await db.execute(select(Tool))).scalars().all()
     omap = {o.id: o for o in (await db.execute(  # batched, not one db.get per tool
@@ -214,7 +215,7 @@ async def admin_tools(_: str = Depends(require_superadmin), db: AsyncSession = D
              "host": t.host, "owner": t.owner, "injectors": [b.get("injector") for b in t.bindings]} for t in tools]
 
 
-@app.get("/admin/share")
+@app.get("/admin/share", response_model=resp.AdminShare)
 async def admin_share(
     minutes: int = 60, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
@@ -331,7 +332,7 @@ def _error_reason(text: str | None) -> str | None:
     return body[:120] or None
 
 
-@app.get("/admin/shadow")
+@app.get("/admin/shadow", response_model=resp.AdminShadow)
 async def admin_shadow(days: int = Query(1, ge=1, le=30), _: str = Depends(require_superadmin)) -> dict:
     """The shadow provider report (application.shadow): per capability and served endpoint, how often
     each side answered, how often they agree, the candidate's speed and cost. Counts only."""
@@ -339,7 +340,7 @@ async def admin_shadow(days: int = Query(1, ge=1, le=30), _: str = Depends(requi
     return {"enabled": shadow.spec() is not None, **await shadow.report(days=days)}
 
 
-@app.get("/admin/calls")
+@app.get("/admin/calls", response_model=list[resp.AdminCallRow])
 async def admin_calls(
     limit: int = 50, since_id: int | None = None, provider: str | None = None,
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
@@ -372,7 +373,7 @@ _ERROR_EVIDENCE_TTL_DAYS = evidence_retention.ERROR_EVIDENCE_TTL_DAYS
 _ERROR_EVIDENCE_EXPIRED = evidence_retention.ERROR_EVIDENCE_EXPIRED
 
 
-@app.get("/admin/daily")
+@app.get("/admin/daily", response_model=resp.AdminDaily)
 async def admin_daily(
     days: int = 7, provider: str = "", jobs: str = "web.extract,web.search,google.serp.organic",
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_read_session),
@@ -407,7 +408,7 @@ async def admin_daily(
     return {"provider": provider, "days": sorted(out.values(), key=lambda d: d["day"], reverse=True)}
 
 
-@app.get("/admin/errors")
+@app.get("/admin/errors", response_model=resp.AdminErrors)
 async def admin_errors(
     days: int = 7, limit: int = 100, provider: str | None = None, status: int | None = None,
     tier: str | None = None,
@@ -468,7 +469,7 @@ async def admin_errors(
     }
 
 
-@app.get("/admin/health")
+@app.get("/admin/health", response_model=list[resp.AdminHealthRow])
 async def admin_health(_: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)) -> list[dict]:
     rows = (await db.execute(select(Secret).where(Secret.health_status != "ok"))).scalars().all()
     omap = {o.id: o for o in (await db.execute(  # batched, not one db.get per secret
@@ -497,7 +498,7 @@ reports_router = app
 # Reconciliation: is the money real?
 # Cross-org aggregates over platform spend, so `require_superadmin` and nothing weaker — an org admin
 # may see their own bill (`/orgs/{id}/balance`), never the platform's margin. See reconcile.py.
-@app.get("/admin/reconcile/drift")
+@app.get("/admin/reconcile/drift", response_model=resp.ReconcileDrift)
 async def admin_reconcile_drift(
     since_days: int = 30, min_calls: int = 3,
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
@@ -511,7 +512,7 @@ async def admin_reconcile_drift(
             "flagged": [r for r in rows if r["flagged"]], "endpoints": rows}
 
 
-@app.get("/admin/reconcile/spend")
+@app.get("/admin/reconcile/spend", response_model=resp.ReconcileSpend)
 async def admin_reconcile_spend(
     since_days: int = 30, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
 ) -> dict:
@@ -521,7 +522,7 @@ async def admin_reconcile_spend(
             **await reconcile.provider_spend(db, since)}
 
 
-@app.get("/admin/reconcile/repeats")
+@app.get("/admin/reconcile/repeats", response_model=resp.ReconcileRepeats)
 async def admin_reconcile_repeats(
     since_days: int = 30, top: int = 10,
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
@@ -532,7 +533,7 @@ async def admin_reconcile_repeats(
             **await reconcile.repeat_rate(db, since, top=top)}
 
 
-@app.get("/admin/reconcile/asynctasks")
+@app.get("/admin/reconcile/asynctasks", response_model=resp.ReconcileAsyncTasks)
 async def admin_reconcile_asynctasks(
     since_days: int = 30,
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
@@ -548,7 +549,7 @@ _ARCHIVE_REPORT_TTL_S = 30
 _archive_report_cache: dict = {}
 
 
-@app.get("/admin/archive")
+@app.get("/admin/archive", response_model=resp.AdminArchive)
 async def admin_archive(
     top: int = 50,
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
@@ -620,7 +621,7 @@ async def admin_archive(
     return report
 
 
-@app.get("/admin/archive/keys")
+@app.get("/admin/archive/keys", response_model=resp.AdminArchiveKeys)
 async def admin_archive_keys(
     endpoint_id: str, limit: int = 20,
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
@@ -677,7 +678,7 @@ async def admin_archive_keys(
             } for e in events]}
 
 
-@app.get("/admin/archive/body")
+@app.get("/admin/archive/body", response_model=resp.AdminArchiveBody)
 async def admin_archive_body(
     key_hash: str, version: int,
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
@@ -720,7 +721,7 @@ async def admin_archive_body(
             "body bytes are unavailable (policy, size, pruning or storage failure)"}
 
 
-@app.get("/admin/referrals")
+@app.get("/admin/referrals", response_model=resp.AdminReferrals)
 async def admin_referrals(
     status: str = "", limit: int = Query(200, ge=1, le=1000),
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
@@ -770,7 +771,7 @@ async def admin_referrals(
     }
 
 
-@reads_router.get("/admin/referrals/users")
+@reads_router.get("/admin/referrals/users", response_model=resp.AffiliateState)
 async def admin_referral_user_by_email(
     email: str = Query(min_length=3, max_length=320), _: str = Depends(require_superadmin),
 ) -> dict:
@@ -780,7 +781,7 @@ async def admin_referral_user_by_email(
         raise HTTPException(404, str(exc)) from exc
 
 
-@reads_router.get("/admin/referrals/users/{user_id}")
+@reads_router.get("/admin/referrals/users/{user_id}", response_model=resp.AffiliateState)
 async def admin_referral_user(
     user_id: int = Path(ge=1, le=2_147_483_647), _: str = Depends(require_superadmin),
 ) -> dict:
@@ -821,7 +822,7 @@ class AffiliateIn(BaseModel):
         return value
 
 
-@mutations_router.put("/admin/referrals/users/{user_id}/affiliate")
+@mutations_router.put("/admin/referrals/users/{user_id}/affiliate", response_model=resp.AffiliateChange)
 async def admin_set_referral_affiliate(
     body: AffiliateIn, user_id: int = Path(ge=1, le=2_147_483_647),
     principal: str = Depends(require_superadmin),
@@ -837,7 +838,7 @@ async def admin_set_referral_affiliate(
         raise HTTPException(409, str(exc)) from exc
 
 
-@app.post("/admin/users/{user_id}/superadmin")
+@app.post("/admin/users/{user_id}/superadmin", response_model=resp.SuperadminSet)
 async def admin_set_superadmin(
     user_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
@@ -849,7 +850,7 @@ async def admin_set_superadmin(
     return {"user_id": user_id, "is_superadmin": user.is_superadmin}
 
 
-@app.post("/admin/users/{user_id}/suspend")
+@app.post("/admin/users/{user_id}/suspend", response_model=resp.UserSuspended)
 async def admin_suspend_user(
     user_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
@@ -861,7 +862,7 @@ async def admin_suspend_user(
     return {"user_id": user_id, "suspended": user.suspended}
 
 
-@app.delete("/admin/users/{user_id}")
+@app.delete("/admin/users/{user_id}", response_model=resp.UserDeleted)
 async def admin_delete_user(
     user_id: int, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
@@ -900,7 +901,7 @@ async def admin_delete_user(
     return {"deleted_user": user_id, "deleted_empty_orgs": emptied}
 
 
-@app.post("/admin/orgs/{org_id}/suspend")
+@app.post("/admin/orgs/{org_id}/suspend", response_model=resp.OrgSuspended)
 async def admin_suspend_org(
     org_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
@@ -912,7 +913,7 @@ async def admin_suspend_org(
     return {"org_id": org_id, "suspended": org.suspended}
 
 
-@app.post("/admin/orgs/{org_id}/end-users")
+@app.post("/admin/orgs/{org_id}/end-users", response_model=resp.OrgEndUsers)
 async def admin_set_end_users(
     org_id: int, body: EndUsersIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
@@ -935,7 +936,7 @@ async def admin_set_end_users(
             "end_user_providers": org.end_user_providers or []}
 
 
-@app.delete("/admin/orgs/{org_id}")
+@app.delete("/admin/orgs/{org_id}", response_model=resp.OrgDeleted)
 async def admin_delete_org(
     org_id: int, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
@@ -975,7 +976,7 @@ class CreditIn(BaseModel):
     actor: str | None = None
 
 
-@app.post("/admin/orgs/{org_id}/credit")
+@app.post("/admin/orgs/{org_id}/credit", response_model=resp.OrgCredited)
 async def admin_credit_org(
     org_id: int, body: CreditIn, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:

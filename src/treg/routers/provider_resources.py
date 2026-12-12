@@ -8,12 +8,13 @@ from ..application import provider_resources as provider_resource_app
 from ..caller_metadata import _client_of
 from ..domain.identity.access import Caller, require_member
 from .auth import _client_ip
+from .responses import api_keys as R
 
 
 router = APIRouter()
 
 
-@router.get("/orgs/{org_id}/provider-resources")
+@router.get("/orgs/{org_id}/provider-resources", response_model=list[R.ProviderResource])
 async def list_provider_resources(
     org_id: int,
     request: Request,

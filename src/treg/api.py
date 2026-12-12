@@ -60,6 +60,9 @@ from .models import (
     RunRecord, Tool, ToolRequest, User,
 )
 from .routers import activity as activity_routes
+from .routers.responses import activity as activity_responses
+from .routers.responses import local_runs as local_run_responses
+from .routers.responses import meta as meta_responses
 from .routers import admin as admin_routes
 from .routers import api_keys as api_key_routes
 
@@ -219,7 +222,7 @@ def _app_version() -> str:
     return _app_version_cache[1]
 
 
-@app.get("/meta")
+@app.get("/meta", response_model=meta_responses.Meta)
 async def meta(response: Response) -> dict:
     """Open: what the dashboard needs to render correct, shareable snippets — the public proxy URL
     (so copy/paste snippets use the real domain, not whatever origin the browser happens to be on)
@@ -408,7 +411,7 @@ class CapabilityPinIn(BaseModel):
     provider: str
 
 
-@app.get("/orgs/{org_id}/pins")
+@app.get("/orgs/{org_id}/pins", response_model=list[local_run_responses.CapabilityPinView])
 async def list_capability_pins(
     org_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> list[dict]:
@@ -422,7 +425,7 @@ async def list_capability_pins(
              "created_by": r.created_by, "created_at": r.created_at} for r in rows]
 
 
-@app.post("/orgs/{org_id}/pins")
+@app.post("/orgs/{org_id}/pins", response_model=local_run_responses.CapabilityPinSet)
 async def set_capability_pin(
     org_id: int, body: CapabilityPinIn,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -473,7 +476,7 @@ async def set_capability_pin(
             "alternatives": [p for p in providers if p != body.provider]}
 
 
-@app.delete("/orgs/{org_id}/pins")
+@app.delete("/orgs/{org_id}/pins", response_model=local_run_responses.CapabilityPinCleared)
 async def clear_capability_pin(
     org_id: int, capability: str = Query(..., min_length=1, max_length=200),
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -566,7 +569,7 @@ async def _grant_audit(db: AsyncSession, caller: Caller, tool_name: str, method:
     return rec.id
 
 
-@app.post("/tools/{name}/grant")
+@app.post("/tools/{name}/grant", response_model=local_run_responses.LocalRunGrant)
 async def grant_local_run(
     name: str,
     body: GrantIn,
@@ -663,7 +666,7 @@ async def grant_local_run(
     }
 
 
-@app.post("/tools/{name}/run-report")
+@app.post("/tools/{name}/run-report", response_model=local_run_responses.LocalRunReport)
 async def report_local_run(
     name: str,
     body: RunReportIn,
@@ -707,7 +710,7 @@ async def report_local_run(
 router.routes.extend(resources_routes.skill_router.routes)
 
 
-@app.get("/calls")
+@app.get("/calls", response_model=list[activity_responses.CallRow])
 async def list_calls(
     request: Request, limit: int = 50, days: int | None = None, before_id: int | None = None,
     api_key_id: int | None = None,
@@ -759,7 +762,7 @@ async def list_calls(
 RESULT_PAGE_MAX_CHARS = 2_097_152
 
 
-@app.get("/calls/{call_id}/result")
+@app.get("/calls/{call_id}/result", response_model=activity_responses.CallResult, response_model_exclude_unset=True)
 async def get_call_result(
     call_id: str, request: Request, caller: Caller = Depends(require_member),
     offset: int | None = Query(None, ge=0),
@@ -900,7 +903,7 @@ def _page_result(out: dict, start: int, size: int) -> None:
         out["request"] = None
 
 
-@app.get("/calls/{call_ref}")
+@app.get("/calls/{call_ref}", response_model=activity_responses.CallLookup)
 async def get_call(
     call_ref: str, request: Request, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
@@ -973,7 +976,7 @@ async def get_call(
     }
 
 
-@app.get("/runs")
+@app.get("/runs", response_model=list[activity_responses.RunRow])
 async def list_runs(
     limit: int = 50, api_key_id: int | None = None,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
