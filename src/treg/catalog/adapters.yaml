@@ -1650,8 +1650,8 @@ adapters:
           country: "country_alpha2(organization.country)"}
     miss: "organization.name == null"
   leadmagic.companies.enrich:
-    accepts: [[domain]]
-    in:  {domain: body.company_domain}
+    accepts: [[domain], [linkedin_url], [name]]
+    in:  {domain: body.company_domain, linkedin_url: body.profile_url, name: body.company_name}
     out: {name: companyName, website: websiteUrl, description: description, industry: industry,
           keywords: "strings(specialities)",
           employees: employeeCount, founded: founded_year, location: "locations[0].description",
