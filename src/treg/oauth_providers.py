@@ -841,6 +841,26 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+ADAPTLYPOST = OAuthProvider(
+    service="adaptlypost",
+    display_name="AdaptlyPost",
+    auth_uri="https://harmonious-puzzle-14.authkit.app/oauth2/authorize",
+    token_uri="https://harmonious-puzzle-14.authkit.app/oauth2/token",
+    scopes={"write": ["openid", "profile", "email", "offline_access"]},
+    client_id_setting="adaptlypost_client_id",
+    client_secret_setting="adaptlypost_client_secret",
+    pkce=True,
+    category="Social media",
+    summary=(
+        "Schedule and publish posts to your own social accounts on 15 platforms, read their "
+        "analytics and reply to comments."
+    ),
+    base_url="https://post.adaptlypost.com/post/api/v1",
+    docs_url="https://adaptlypost.com/docs/introduction",
+    resource_label="workspace",
+    probe_path="/me",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4884,6 +4904,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
+        ADAPTLYPOST,
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
