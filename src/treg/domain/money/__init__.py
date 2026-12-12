@@ -323,7 +323,10 @@ async def revoke_in_transaction(
             .order_by(CreditBlock.org_id, CreditBlock.id).with_for_update()
             .execution_options(populate_existing=True)
         )).scalars().all()}
-    # Org after the blocks: the order settlement takes them in.
+    # The blocks, the overrun guard, then Org: the order settlement takes them in. A charge
+    # writer judging an overrun cannot see this take until it commits
+    # (`allowance.balance_covers_queue`).
+    await team_guard.exclusive(db, org_id, guard=team_guard.OVERRUN_GUARD)
     with money_stage(db, "lock_balance"):
         await db.execute(
             select(Org.id).where(Org.id == org_id).with_for_update(key_share=True))

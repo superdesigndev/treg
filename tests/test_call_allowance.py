@@ -534,6 +534,31 @@ async def test_an_overrun_written_beside_a_settlement_in_flight_waits_for_its_fo
     assert answered == 1_000_000
 
 
+async def test_an_overrun_written_beside_a_refund_in_flight_waits_for_its_fold(org_id, store):
+    """A refund has revoked 4M and not committed when A's overrun is written: A's writer cannot
+    see what it took, so it stops the counter, and A is answered with what its fold took."""
+    async with session_maker() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("row locks: PostgreSQL only")
+    epoch = await runtime.take(org_id, 500_000)
+    async with session_maker() as db:
+        block, = await ledger.blocks_of(db, org_id)
+        [revoked] = await ledger.revoke_in_transaction(
+            db, org_id, [ledger.RevokeTarget(block.id, 4_000_000)])
+        assert revoked.revoked_micro == 4_000_000
+        answered = asyncio.create_task(_finish(org_id, "a", epoch, 500_000, billable=True,
+                                               actual_micro=1_500_000))
+        await asyncio.sleep(0.3)
+        await db.commit()
+    answered = await answered
+    await _background_done()
+    await _fold(org_id)
+    async with session_maker() as db:
+        settled = {e.call_id: -e.amount_micro for e in await ledger.entries_of(db, org_id)
+                   if e.kind == "settle"}
+    assert settled == {"a": answered} and answered == 1_000_000
+
+
 async def test_a_hub_step_that_overruns_leaves_the_seller_its_price_and_the_queue_its_credit(
         org_id, store):
     """A 0.8M charge is queued. A hub run holds a 1M seller price and a 2M step that costs 4M.

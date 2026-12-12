@@ -640,7 +640,8 @@ past the bound do not make every new team scan them.
   a capped team's does. When it has it, the next such settlement waits for the charge to commit
   and then draws beside it in the queue. Folds and settlements within their holds take no guard:
   what they draw is already in the queue or out of the balance. A settlement outside the
-  allowance asks the same in its own transaction, which already holds the guard.
+  allowance asks the same in its own transaction, which already holds the guard. A refund's
+  revoke takes the guard too, after its blocks and before it reads the balance and the queue.
   What a read cannot see is met by the next refill, at most a lifetime of the counter away, which
   adds nothing when the balance is below zero. Freezing for every overrun instead shut a busy
   team out of its own money: every frozen call goes to the one-at-a-time exact path, the frozen
