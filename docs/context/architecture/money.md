@@ -167,7 +167,9 @@ admitted with nothing to pay them; what is owed instead counts against the balan
 reserve and refill (`_queued_unbacked`), as a negative balance did. A collection is its
 call's money, not another call: its row keeps the call's provider, tier, tags and margin but not
 what the provider reported, and every count of calls (`spend_since`, the reconcile reports, a
-tag's queued and settled calls and its rollup) leaves out an id carrying `:owed:`. A charge names
+tag's queued and settled calls and its rollup) leaves out an id carrying `:owed:`;
+`GET /calls/{call_ref}` shows a call's collections in its ledger and `charged_micro`
+(`entries_of_call`). A charge names
 the hold its call set money aside from (`callcharge.hold_created_at`, revision 0111), and only
 that hold pays for it: a charge written late, after its hold was closed and another opened,
 comes out of the balance whole, because the hold in its place stands behind the calls it

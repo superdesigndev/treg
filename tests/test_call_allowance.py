@@ -431,9 +431,10 @@ async def test_an_overrun_is_collected_from_what_the_hold_gives_back(org_id, sto
     assert await runtime.take(org_id, 100_000) is None, "no call spends what the team owes"
     await _fold(org_id)
     async with session_maker() as db:
-        taken = sum(-e.amount_micro for e in await ledger.entries_of(db, org_id)
-                    if e.kind == "settle" and e.call_id.startswith("c"))
-    assert taken == 300_000 and await _owed(org_id) == 0
+        entries = await ledger.entries_of_call(db, org_id, "c")
+    assert [e.call_id for e in entries] == ["c", "c:owed:1"], "the call and its collection"
+    assert sum(-e.amount_micro for e in entries if e.kind == "settle") == 300_000
+    assert await _owed(org_id) == 0
     assert await _state(org_id) == (700_000, 0)
 
 

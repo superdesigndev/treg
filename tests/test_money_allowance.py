@@ -935,3 +935,14 @@ async def test_folds_racing_recordings_charge_every_call_once(org_id):
     assert await _invariant(org_id) == GRANT - 100_000
     assert await _daily_counter_agrees(org_id) == 100_000
 
+
+async def test_a_calls_entries_include_every_collection_of_what_it_owed(org_id):
+    """Collections are numbered from 1 with no gap; past one read's worth they are still found,
+    and a call whose id only starts the same is not one of them."""
+    async with session_maker() as db:
+        for call_id in ["c", *(f"c:owed:{n}" for n in range(1, 21)), "c2", "c2:owed:1"]:
+            await ledger._entry(db, org_id=org_id, kind="settle", amount_micro=-1,
+                                call_id=call_id, endpoint_id="e.metered")
+        await db.commit()
+        entries = await ledger.entries_of_call(db, org_id, "c")
+    assert [e.call_id for e in entries] == ["c", *(f"c:owed:{n}" for n in range(1, 21))]

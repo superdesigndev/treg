@@ -1135,6 +1135,26 @@ async def blocks_of(db: AsyncSession, org_id: int) -> list[CreditBlock]:
     return list(rows)
 
 
+_COLLECTIONS_READ = 16
+
+
+async def entries_of_call(db: AsyncSession, org_id: int, call_id: str) -> list[LedgerEntry]:
+    """One call's entries and those of every collection of what it still owed
+    (`{call_id}:owed:{n}`, numbered from 1 with no gap), oldest first, by exact ids on the
+    call-id index."""
+    found: list[LedgerEntry] = []
+    ids, first = [call_id], 1
+    while True:
+        batch = [f"{call_id}{tag_rollup.OWED_INFIX}{n}"
+                 for n in range(first, first + _COLLECTIONS_READ)]
+        rows = (await db.execute(select(LedgerEntry).where(
+            LedgerEntry.org_id == org_id, LedgerEntry.call_id.in_(ids + batch)))).scalars().all()
+        found.extend(rows)
+        if batch[-1] not in {row.call_id for row in rows}:
+            return sorted(found, key=lambda e: (e.created_at, e.id or 0))
+        ids, first = [], first + _COLLECTIONS_READ
+
+
 async def entries_of(db: AsyncSession, org_id: int, *, limit: int = 50, offset: int = 0) -> list[LedgerEntry]:
     rows = (await db.execute(
         select(LedgerEntry).where(LedgerEntry.org_id == org_id)
