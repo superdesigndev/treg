@@ -4879,7 +4879,10 @@ def _token_team_claim(token: str) -> str | None:
 def _mcp_header_teams() -> list[tuple[str, str, str]]:
     """(agent, server name, team slug) for each treg MCP entry `treg mcp install` wrote on this
     machine that carries a team key in its Authorization header. The server name is the one
-    `treg mcp install --name` rewrites. URL-only (OAuth) entries are left to the grants."""
+    `treg mcp install --name` rewrites. URL-only (OAuth) entries are left to the grants.
+
+    An entry is treg's when its name starts with `treg`, or when its URL path is `/mcp/`, the path
+    `mcp install` writes: `--name` accepts any server name."""
     home = Path.home()
     xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     copilot = Path(os.environ.get("COPILOT_HOME") or home / ".copilot")
@@ -4905,7 +4908,11 @@ def _mcp_header_teams() -> list[tuple[str, str, str]]:
         if not isinstance(servers, dict):
             continue
         for name, entry in servers.items():
-            if not str(name).startswith("treg") or not isinstance(entry, dict):
+            if not isinstance(entry, dict):
+                continue
+            url = entry.get("url")
+            if not str(name).startswith("treg") and not (
+                    isinstance(url, str) and urlsplit(url).path.rstrip("/") == "/mcp"):
                 continue
             headers = entry.get("headers") or entry.get("http_headers") or {}
             if not isinstance(headers, dict):

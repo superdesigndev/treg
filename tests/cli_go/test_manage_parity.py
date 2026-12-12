@@ -86,7 +86,7 @@ CASES: dict[str, Case] = {
         config={"identity": True},
         files={".cursor/mcp.json": '{"mcpServers": {"treg": {"url": "https://treg.example/mcp/", "headers": {"Authorization": "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImFjbWUifQ.sig"}}}}'.encode(),
                ".codex/config.toml": '[mcp_servers.treg]\nurl = "https://treg.example/mcp/"\nhttp_headers = { "Authorization" = "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImJldGEtdGVhbSJ9.sig" }\n'.encode(),
-               ".claude.json": '{"mcpServers": {"treg-work": {"url": "https://treg.example/mcp/", "headers": {"Authorization": "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImFjbWUifQ.sig"}}}}'.encode()}),
+               ".claude.json": '{"mcpServers": {"treg-work": {"url": "https://treg.example/mcp/", "headers": {"Authorization": "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImFjbWUifQ.sig"}}, "work": {"url": "https://treg.example/mcp/", "headers": {"Authorization": "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImFjbWUifQ.sig"}}, "other": {"url": "https://other.example/sse", "headers": {"Authorization": "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImFjbWUifQ.sig"}}}}'.encode()}),
     "org_use_not_member": Case(["org", "use", "nope"], {"/orgs": [Canned(200, {}, ORGS)]}, config={"identity": True}),
     "org_use_no_teams": Case(["org", "use", "nope"], {"/orgs": [Canned(200, {}, b"[]")]}),
     "org_use_key_switch": Case(["org", "use", "beta-team"], {"/orgs": [Canned(200, {}, ORGS)]}),

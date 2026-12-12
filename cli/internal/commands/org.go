@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -179,6 +180,9 @@ func envDirOr(name, fallback string) string {
 // mcpHeaderTeams lists (agent, server name, team slug) for each treg MCP entry `treg mcp install`
 // wrote on this machine that carries a team key in its Authorization header. The server name is
 // the one `treg mcp install --name` rewrites. URL-only (OAuth) entries are left to the grants.
+//
+// An entry is treg's when its name starts with `treg`, or when its URL path is `/mcp/`, the path
+// `mcp install` writes: `--name` accepts any server name.
 func mcpHeaderTeams() [][3]string {
 	h, err := os.UserHomeDir()
 	if err != nil {
@@ -213,10 +217,14 @@ func mcpHeaderTeams() [][3]string {
 			servers = objectMap(doc.Value(f.root))
 		}
 		for name, entry := range servers {
-			if !strings.HasPrefix(name, "treg") {
+			e := objectMap(entry)
+			if e == nil {
 				continue
 			}
-			e := objectMap(entry)
+			u, err := url.Parse(ojson.Text(e["url"]))
+			if !strings.HasPrefix(name, "treg") && (err != nil || strings.TrimRight(u.Path, "/") != "/mcp") {
+				continue
+			}
 			headers := objectMap(e["headers"])
 			if headers == nil {
 				headers = objectMap(e["http_headers"])

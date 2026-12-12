@@ -1627,10 +1627,22 @@ def test_org_use_names_mcp_connections_left_on_another_team(monkeypatch, tmp_pat
     assert ('treg MCP entry "treg-work" in Cursor still uses a key for team "team-one"; '
             'rewrite it for "team-two": treg mcp install --name treg-work') in out
 
+    # `--name` accepts any server name; an entry pointing at the treg MCP path is treg's whatever
+    # its name. Another server's entry is not, even with a team key in its header.
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
+        "work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-one')}"}},
+        "other": {"url": "http://x/sse", "headers": {"Authorization": f"Bearer {key('team-one')}"}}}}))
+    cli.cmd_org_use(type("A", (), {"slug": "team-two"})(), cfg)
+    out = capsys.readouterr().out
+    assert ('treg MCP entry "work" in Cursor still uses a key for team "team-one"; '
+            'rewrite it for "team-two": treg mcp install --name work') in out
+    assert '"other"' not in out
+
     # Switched back, and with MCP aligned, nothing is said.
     (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {
         "treg": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}},
-        "treg-work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}}}}))
+        "treg-work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}},
+        "work": {"url": "http://x/mcp/", "headers": {"Authorization": f"Bearer {key('team-two')}"}}}}))
 
     class Aligned(Client):
         def get(self, path, **kwargs):
