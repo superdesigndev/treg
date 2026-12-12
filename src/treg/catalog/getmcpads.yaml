@@ -1,0 +1,151 @@
+# Get MCP Ads Data API: daily performance reports from the ad accounts a team connected to Get MCP
+# Ads, across ad platforms, in one query format. Every row is own_account: a key only reaches the
+# accounts its owner granted it. A gma_test_ key answers with labeled synthetic rows for two demo
+# accounts (meta_ads demo_meta, google_ads demo_google); the test_request values below use them.
+provider: getmcpads
+source:
+  docs: https://www.getmcpads.com/docs/data-api
+  openapi: https://api.getmcpads.com/v1/openapi.json
+  curated: 2026-12-07
+
+limits: "per key: requests per minute, requests and rows per month, and concurrent jobs, set by the plan; past the allowance a 429, never an overage charge"
+pricing_url: https://www.getmcpads.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.getmcpads.com/pricing', checked: '2026-12-07', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included in the Get MCP Ads plan's Data allowance; no per-call charge"}
+  people_data: false
+
+proposed_capabilities:
+  ads.accounts.list: "List the ad accounts you can report on"
+  ads.sources.list: "List the ad platforms you can report on"
+  ads.report.fields: "List the metrics and dimensions a platform's reports accept"
+  ads.report.query: "Run a performance report on your own ad accounts"
+  ads.report.rows: "Read a finished report's rows page by page"
+proposed_people_data:
+  ads.accounts.list: false
+  ads.sources.list: false
+  ads.report.fields: false
+  ads.report.query: false
+  ads.report.rows: false
+
+endpoints:
+  - id: getmcpads.ads.accounts.list
+    added: '2026-12-07'
+    capability: ads.accounts.list
+    platform: ads
+    scope: own_account
+    kind: account
+    method: GET
+    path: /accounts
+    name: "Your reportable ad accounts — source, account id"
+    summary: "List the ad accounts this key can report on, each with its source and account id"
+    note: "`source` and `account_id` are the values a report query takes in `source` and `account_ids`."
+    test_request: {queryParams: {}}
+    docs_url: https://www.getmcpads.com/docs/data-api
+
+  - id: getmcpads.ads.sources.list
+    added: '2026-12-07'
+    capability: ads.sources.list
+    platform: ads
+    scope: own_account
+    method: GET
+    path: /sources
+    name: "Report sources — levels, default fields, connected"
+    summary: "List the ad and analytics sources reports can read, with their levels, default fields and whether your workspace connected each"
+    test_request: {queryParams: {}}
+    docs_url: https://www.getmcpads.com/docs/data-api
+
+  - id: getmcpads.ads.report.fields
+    added: '2026-12-07'
+    capability: ads.report.fields
+    platform: ads
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /catalog/{source}
+    name: "A source's report fields — metrics, dimensions, levels"
+    summary: "List a source's metrics and dimensions with their label, format, description and the report levels that accept each, plus the source's query limits"
+    input:
+      pathParams:
+        source: {type: string, required: true, note: "a source id from getmcpads.ads.sources.list (meta_ads, google_ads, tiktok_ads, linkedin_ads, ...)", example: "meta_ads"}
+    test_request:
+      pathParams: {source: "meta_ads"}
+    miss: {status: [404], means: "no report source with this id"}
+    docs_url: https://www.getmcpads.com/docs/data-api
+
+  - id: getmcpads.ads.report.query
+    added: '2026-12-07'
+    capability: ads.report.query
+    platform: ads
+    scope: own_account
+    method: POST
+    path: /reports/query
+    name: "Ad performance report — spend, clicks, conversions"
+    summary: "Run a report on your own ad accounts and get its rows: chosen metrics such as spend, impressions, clicks and conversions by chosen dimensions, with source, account and currency on every row"
+    note: "Up to 7 account-days answers 200 with the rows; a larger query answers 202 with an extraction id: poll getmcpads.account.jobs.get, then read getmcpads.ads.report.rows. Include `date` in dimensions for daily rows."
+    input:
+      body:
+        source: {type: string, required: true, note: "a source id from getmcpads.ads.sources.list", example: "meta_ads"}
+        account_ids: {type: array, items: {type: string}, required: true, note: "1 to 100 account ids from getmcpads.ads.accounts.list, all of `source`", example: ["act_1234567890"]}
+        date_range: {type: object, required: true, note: "{start, end} as YYYY-MM-DD, both included", example: {start: "2026-12-01", end: "2026-12-01"}}
+        level: {type: string, required: false, enum: [account, campaign, ad_group, ad], example: "campaign"}
+        dimensions: {type: array, items: {type: string}, required: true, note: "1 to 12 dimension names from getmcpads.ads.report.fields; fewer on some sources", example: ["date", "campaign_name"]}
+        metrics: {type: array, items: {type: string}, required: true, note: "1 to 30 metric names from getmcpads.ads.report.fields; distinct from the dimensions", example: ["spend", "impressions", "clicks"]}
+        filters: {type: array, items: {type: object}, required: false, note: "up to 20 {field, operator, value} conditions, combined with AND; operator is one of eq, ne, in, not_in, contains, not_contains, gt, gte, lt, lte; a filtered field must be among the selected columns"}
+    test_request:
+      body: {source: "meta_ads", account_ids: ["demo_meta"], date_range: {start: "2026-12-01", end: "2026-12-01"}, level: "campaign", dimensions: ["date", "campaign_name"], metrics: ["spend"]}
+    miss: {when: {path: response.rows, op: empty}}
+    docs_url: https://www.getmcpads.com/docs/data-api
+
+  - id: getmcpads.account.jobs.get
+    added: '2026-12-07'
+    capability: account.jobs.get
+    platform: account
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /exports/{id}
+    name: "Report extraction status — state, progress, row count"
+    summary: "Get a report extraction's state, progress, row count, expiry and links to its rows"
+    note: "`state` succeeded, failed, blocked and cancelled are final; read the rows only after succeeded."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the `export_id` of a getmcpads.ads.report.query answer (200 or 202); an extraction is kept 7 days, then 404", example: "4b07b603-a3bc-4aa5-a29b-fd455a6c3a6c"}
+    test_request:
+      pathParams: {id: "4b07b603-a3bc-4aa5-a29b-fd455a6c3a6c"}
+    miss: {status: [404], means: "no extraction with this id for this key, or it expired"}
+    docs_url: https://www.getmcpads.com/docs/data-api
+
+  - id: getmcpads.ads.report.rows
+    added: '2026-12-07'
+    capability: ads.report.rows
+    platform: ads
+    scope: own_account
+    method: GET
+    path: /exports/{id}/rows
+    name: "A finished report's rows — columns, rows, next cursor"
+    summary: "Read a finished report extraction's columns and rows, up to 1,000 a page, with the cursor of the next page"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a succeeded extraction id; before it succeeds the rows answer 409 RESULT_NOT_READY", example: "4b07b603-a3bc-4aa5-a29b-fd455a6c3a6c"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 1000, example: 100}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page"}
+    test_request:
+      pathParams: {id: "4b07b603-a3bc-4aa5-a29b-fd455a6c3a6c"}
+      queryParams: {limit: 1}
+    miss: {when: {path: response.rows, op: empty}}
+    docs_url: https://www.getmcpads.com/docs/data-api
+
+  - id: getmcpads.account.usage
+    added: '2026-12-07'
+    capability: account.usage
+    platform: account
+    scope: own_account
+    kind: account
+    method: GET
+    path: /usage
+    name: "Your Data API usage — requests, rows, plan limits"
+    summary: "Get this month's Data API requests and rows for the workspace and this key, with the plan's limits"
+    test_request: {queryParams: {}}
+    docs_url: https://www.getmcpads.com/docs/data-api
