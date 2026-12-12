@@ -638,10 +638,12 @@ past the bound do not make every new team scan them.
   the counter again before that refill can thaw it, until admission times out and the team's
   calls are refused.
 
-  A covered charge has been answered with what it cost before the fold takes its credit. A
-  settlement whose cost passes its own hold therefore draws the part beyond the hold only from
-  what the team's blocks have beyond all its queued charges (`_settle_claimed`); the rest is
-  that settlement's `block_shortfall_micro`.
+  A covered charge has been answered with what it cost before the fold takes its credit, so two
+  things that draw on the blocks leave the queue its claim. A settlement whose cost passes its
+  own hold draws the part beyond the hold only from what the team's blocks have beyond all its
+  queued charges (`_settle_claimed`); the rest is that settlement's `block_shortfall_micro`. And
+  a refund's revoke is bounded by the balance less what the queue owes it (§ Refunds revoke
+  unspent credit).
 
   When the balance may not cover it, the
   counter is frozen, and only a refill that has applied that charge and read the balance
@@ -1687,7 +1689,8 @@ cumulative target per block (the bonus target is `bonus * refunded // paid`).
   UPDATE`), the order settle takes them in, and never touches another block, so a refunded $20
   refill leaves the $10 top-up beside it whole.
 - **Never below zero.** A take is bounded by the block's remaining credit and by the balance read
-  under the Org lock. What is not taken is `shortfall_micro` and is logged; the part still on the
+  under the Org lock, less what queued call charges will take from it (`_queued_unbacked`): a
+  charge answered with its cost and not yet folded keeps that credit. What is not taken is `shortfall_micro` and is logged; the part still on the
   block, held by calls in flight, is `held_micro`, which the operator's re-run takes once they
   finish. Rare: it needs more in flight than the rest of the balance at the moment of refund.
 - **Cumulative, so idempotent.** What each block has given up is read from its own `revoke` entries

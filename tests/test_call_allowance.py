@@ -465,6 +465,24 @@ async def test_a_later_overrun_leaves_a_queued_charge_the_credit_it_was_answered
     assert settled == {"a": -1_500_000, "b": -3_500_000}
 
 
+async def test_a_refund_leaves_a_queued_charge_the_credit_it_was_answered_with(org_id, store):
+    epoch = await runtime.take(org_id, 500_000)
+    assert await _finish(org_id, "a", epoch, 500_000, billable=True,
+                         actual_micro=1_500_000) == 1_500_000
+    async with session_maker() as db:
+        block, = await ledger.blocks_of(db, org_id)
+        revoked, = await ledger.revoke_in_transaction(
+            db, org_id, [ledger.RevokeTarget(block.id, 4_000_000)])
+        await db.commit()
+    assert revoked.revoked_micro == 3_000_000, "the queue owes 1_000_000 of the 4_000_000"
+    await _fold(org_id)
+    async with session_maker() as db:
+        settled = [e.amount_micro for e in await ledger.entries_of(db, org_id)
+                   if e.kind == "settle"]
+    assert settled == [-1_500_000]
+    assert await _state(org_id) == (0, 500_000)
+
+
 async def test_a_call_is_told_what_its_teams_credit_really_paid(org_id, store, monkeypatch):
     """All the team has is set aside; the call costs twice that. The ledger can take only what
     there is and records the rest as a shortfall, and the call is told the same figure."""
