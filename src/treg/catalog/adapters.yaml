@@ -1836,9 +1836,16 @@ adapters:
     out: {companies: data.companies, count: data.total}
     miss: "data.companies == []"
   aiark.companies.search:
-    accepts: [[domain]]
+    # Industries are lower-case LinkedIn labels; places are plain names.
+    accepts: [[domain], [industry], [keywords], [country]]
     in: {domain: body.account.domain.any.include}
-    in_expr: {body.account.domain.any.include: "list(domain)"}
+    in_expr:
+      body.account.domain.any.include: "list(domain)"
+      body.account.industries.any.include: "choose(industry, obj('mode', 'STRICT', 'content', lower(list(industry))), null)"
+      body.account.industries.any.exclude: "choose(exclude_industry, obj('mode', 'STRICT', 'content', lower(list(exclude_industry))), null)"
+      body.account.keyword.any.include: "choose(keywords, obj('sources', items(obj('mode', 'WORD', 'source', 'NAME'), obj('mode', 'WORD', 'source', 'KEYWORD'), obj('mode', 'WORD', 'source', 'DESCRIPTION')), 'content', list(keywords)), null)"
+      body.account.location.any.include: "choose(coalesce(city, state), list(place(city, state, country_name(country_code(first(country))))), country_name(country_code(list(country))))"
+      body.account.employeeSize: "choose(coalesce(employees_min, employees_max), obj('type', 'RANGE', 'range', list(obj('start', employees_min, 'end', employees_max))), null)"
     const: {body.page: 0, body.size: 1}
     test_identity: {domain: example.com}
     out: {companies: content, count: totalElements}
