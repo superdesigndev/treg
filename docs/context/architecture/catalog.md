@@ -1200,7 +1200,9 @@ hands back the nested call's own), so the archived answer can be read later by e
   `carried_by` names other identity keys that ask the same thing: a contract that maps a company's
   `name` and `domain` to each other keeps a child that sends either for a `{name, domain}` request,
   while a child that sends neither is still dropped. On a stand-in key (`q`) it works as described
-  under stand-ins below.
+  under stand-ins below. A candidate is also dropped when it can send none of the values of the
+  variant it matched (each reaches it only through transforms that yield nothing for them,
+  `long_words('AI')`): its request would be a search for anything.
 - `prefer` is the default provider order when the caller sends no `X-Treg-Route-Prefer`. Cost per
   hit ignores time, so a contract may prefer a dearer but faster, more reliable provider. It orders
   only children that express every filter the caller sent (see Ranking).
