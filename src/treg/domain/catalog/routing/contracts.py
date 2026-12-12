@@ -330,9 +330,14 @@ class Adapter:
         return query, ([body] if self.body_array else body)
 
     def read_back(self, doc: dict[str, Any]) -> dict[str, Any]:
-        """The fields `in_read` recovers from a provider request (`{queryParams, body}`)."""
+        """The fields `in_read` recovers from a provider request (`{queryParams, body}`). A field
+        read from the first item of a list holding several (`currentCompanies[0].domain` of two
+        companies) is left out: the first is not what the request asked."""
         out = {}
         for name, expr in self.in_read.items():
+            if any(isinstance(items := P.get_path(doc, path), list) and len(items) > 1
+                   for path in _FIRST_OF.findall(expr)):
+                continue
             try:
                 value = P.evaluate(expr, doc)
             except (TypeError, ValueError, AttributeError, IndexError):
@@ -403,6 +408,9 @@ class Adapter:
         _, words, _, contract_map = self._verdict
         word = self.verdicts.get(raw) or contract_map.get(raw) or raw
         return word if word in words else None
+
+
+_FIRST_OF = re.compile(r"([A-Za-z_][\w.]*)\[0\]")
 
 
 def _verdict_key(value: Any) -> str | None:
