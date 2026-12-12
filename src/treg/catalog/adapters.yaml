@@ -32,9 +32,11 @@ adapters:
           verified: "status == 'safe'", confidence: "confidence / 100"}
     miss: "email == null"
   anymailfinder.people.email.find:
+    # With both, it tries the name and company first and falls back to the profile.
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
     in: {full_name: body.full_name, first_name: body.first_name, last_name: body.last_name,
          domain: body.domain, linkedin_url: body.linkedin_url}
+    in_expr: {body.linkedin_url: linkedin_url}
     out: {email: valid_email, verified: "email_status == 'valid'"}
   enrow.people.email.find:
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
@@ -59,7 +61,8 @@ adapters:
     const: {body.required_fields: work_email}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {email: "matches[0].person.work_email", first_name: "matches[0].person.first_name",
-          last_name: "matches[0].person.last_name"}
+          last_name: "matches[0].person.last_name",
+          verified: "choose(matches[0].person.emails[0].address == matches[0].person.work_email, choose(matches[0].person.emails[0].validation_status, matches[0].person.emails[0].validation_status == 'valid', null), null)"}
   millionphones.people.email.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.social_url}
@@ -99,7 +102,8 @@ adapters:
     in: {linkedin_url: queryParams.profile}
     const: {queryParams.email_type: work, queryParams.include_phone: false}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/routing-fixture"}
-    out: {email: "profile.work_email[0]"}
+    out: {email: "profile.work_email[0]",
+          verified: "choose(key(profile.work_email_status, profile.work_email[0]), key(profile.work_email_status, profile.work_email[0]) == 'Verified', null)"}
     miss: "at_least(status_code != 200, coalesce(profile.work_email, []) == [])"
   dropleads.people.email.find:
     accepts: [[first_name, last_name, domain]]
@@ -124,6 +128,7 @@ adapters:
   trykitt.people.email.find:
     accepts: [[full_name, domain], [first_name, last_name, domain]]
     in: {full_name: body.fullName, domain: body.domain, linkedin_url: body.linkedinStandardProfileURL}
+    in_expr: {body.linkedinStandardProfileURL: linkedin_url}
     const: {body.realtime: true}
     out: {email: email, verified: "validity == 'valid'"}
     miss: "coalesce(email, 'no-results-found') == 'no-results-found'"
@@ -180,13 +185,16 @@ adapters:
     # a mailbox check.
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in:  {linkedin_url: body.linkedin_profile_url, first_name: body.first_name, last_name: body.last_name, domain: body.domain}
+    in_expr: {body.first_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, first_name, null), null), null)",
+              body.last_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, last_name, null), null), null)",
+              body.domain: "choose(split_last(full_name), choose(join(first_name, last_name) == full_name, domain, null), null)"}
     out: {email: email}
   fiber-ai.people.contacts.reveal:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedinUrl}
     const: {body.enrichmentType: {getWorkEmails: true, getPersonalEmails: false, getPhoneNumbers: false},
             body.validateEmails: true}
-    out: {email: "output.profile.emails[0].email"}
+    out: {email: "output.profile.emails[0].email", verified: "choose(output.profile.emails[0].status, output.profile.emails[0].status == 'valid', null)"}
     miss: "output.profile.emails == []"
   moltsets.people.email.find.name:
     accepts: [[full_name, domain], [first_name, last_name, domain]]
@@ -223,25 +231,25 @@ adapters:
     test_identity: {first_name: Peter, last_name: Jackson, domain: company.com}
     in_expr: {body.data: "list(obj('first_name', first_name, 'last_name', last_name, 'website', domain))"}
     # Catch-all, generic, personal and invalid qualifications also return an email; only
-    # nominative@pro is a checked work address.
+    # nominatif@pro (nominative@pro in an English answer) is a checked work address.
     out: {email: "coalesce(data[0].email[0].email, null)", first_name: "data[0].first_name",
           last_name: "data[0].last_name",
-          verified: "coalesce(data[0].email[0].qualification, null) == 'nominative@pro'"}
+          verified: "choose(data[0].email[0].qualification == 'nominatif@pro', true, data[0].email[0].qualification == 'nominative@pro')"}
     miss: "coalesce(data[0].email[0].email, null) == null"
   dropcontact.people.email.find.linkedin:
     accepts: [[linkedin_url]]
     test_identity: {linkedin_url: "https://www.linkedin.com/in/example"}
     in_expr: {body.data: "list(obj('linkedin', linkedin_url))"}
     # Catch-all, generic, personal and invalid qualifications also return an email; only
-    # nominative@pro is a checked work address.
+    # nominatif@pro (nominative@pro in an English answer) is a checked work address.
     out: {email: "coalesce(data[0].email[0].email, null)", first_name: "data[0].first_name",
           last_name: "data[0].last_name",
-          verified: "coalesce(data[0].email[0].qualification, null) == 'nominative@pro'"}
+          verified: "choose(data[0].email[0].qualification == 'nominatif@pro', true, data[0].email[0].qualification == 'nominative@pro')"}
     miss: "coalesce(data[0].email[0].email, null) == null"
   sixtyfour.people.email.find.work:
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
     in: {full_name: body.lead.name, domain: body.lead.domain, linkedin_url: body.lead.linkedin_url}
-    in_expr: {body.lead.name: "coalesce(full_name, join(first_name, last_name))"}
+    in_expr: {body.lead.name: "coalesce(full_name, join(first_name, last_name))", body.lead.linkedin_url: linkedin_url}
     const: {body.mode: PROFESSIONAL}
     out: {email: "email[0].[0]", verified: "email[0].[1] == 'OK'"}
     miss: "email[0].[0] == null"
@@ -498,7 +506,7 @@ adapters:
   tomba.people.phone.find:
     accepts: [[email], [linkedin_url]]
     in:  {email: queryParams.email, linkedin_url: queryParams.linkedin}
-    out: {phone: "coalesce(data.e164_format, data.intl_format, data[0].e164_format, data[0].intl_format)", line_type: "coalesce(data.line_type, data[0].line_type)", country_code: "coalesce(data.country_code, data[0].country_code)"}
+    out: {phone: "coalesce(data.e164_format, data.intl_format, data[0].e164_format, data[0].intl_format)", line_type: "lower(coalesce(data.line_type, data[0].line_type))", country_code: "coalesce(data.country_code, data[0].country_code)"}
     miss: "coalesce(data.e164_format, data[0].e164_format) == null"
   leadsforge.people.phone.find:
     accepts: [[first_name, last_name, domain], [linkedin_url]]
@@ -511,13 +519,16 @@ adapters:
     out: {phone: "phones[0]"}
   leadmagic.people.phone.find:
     accepts: [[linkedin_url], [email]]
-    in:  {linkedin_url: body.profile_url, email: body.work_email}
+    in:  {linkedin_url: body.profile_url}
+    in_expr: {body.work_email: "choose(email_domain(email), email, null)",
+              body.personal_email: "choose(email_domain(email), null, email)"}
+    in_read: {email: "coalesce(body.work_email, body.personal_email)"}
     out: {phone: mobile_number, line_type: "'mobile'"}
     miss: "mobile_number == null"
   findymail.search.phone:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedin_url}
-    out: {phone: phone, line_type: line_type}
+    out: {phone: phone, line_type: lower(line_type)}
     miss: "phone == null"
   aviato.people.phone.find:
     accepts: [[linkedin_url], [email]]
@@ -543,12 +554,12 @@ adapters:
     const: {body.mode: standard, body.enrichmentType.getWorkEmails: false,
             body.enrichmentType.getPersonalEmails: false, body.enrichmentType.getPhoneNumbers: true}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {phone: "data.profile.phoneNumbers[0].number"}
+    out: {phone: "data.profile.phoneNumbers[0].number", line_type: "null_if(data.profile.phoneNumbers[0].type, 'unknown')"}
   fiber-ai.people.phone.find:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedinUrl}
     const: {body.enrichmentType: {getWorkEmails: false, getPersonalEmails: false, getPhoneNumbers: true}}
-    out: {phone: "output.profile.phoneNumbers[0].number"}
+    out: {phone: "output.profile.phoneNumbers[0].number", line_type: "null_if(output.profile.phoneNumbers[0].type, 'unknown')"}
     miss: "coalesce(output.profile.phoneNumbers, []) == []"
   millionphones.people.phone.find:
     accepts: [[linkedin_url], [first_name, last_name, domain]]
@@ -562,14 +573,14 @@ adapters:
          last_name: body.lastName, domain: body.companyDomain}
     const: {body.fields: [mobile]}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {phone: contact.mobilePhone}
+    out: {phone: contact.mobilePhone, line_type: "choose(contact.mobilePhone, 'mobile', null)"}
   surfe.people.phone.find:
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {}
     in_expr: {body.people: "list(obj('linkedinUrl', linkedin_url, 'firstName', first_name, 'lastName', last_name, 'companyDomain', domain))"}
     const: {body.include.mobile: true}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
-    out: {phone: "people[0].mobilePhones[0].mobilePhone"}
+    out: {phone: "people[0].mobilePhones[0].mobilePhone", line_type: "lower(people[0].mobilePhones[0].lineType)"}
   forager.people.phone.find:
     # most_coverage returns every verified number, the highest_quality ones included, for fewer credits.
     accepts: [[linkedin_handle]]
@@ -3296,16 +3307,24 @@ adapters:
 
   # QuickEnrich: free discovery returns profiles and availability flags, not revealed contact data.
   quickenrich.people.email.find:
+    # With all four, it tries the profile first and falls back to the name and company.
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {linkedin_url: queryParams.linkedin_url, first_name: queryParams.first_name, last_name: queryParams.last_name, domain: queryParams.company_url}
+    in_expr: {queryParams.first_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, first_name, null), null), null)",
+              queryParams.last_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, last_name, null), null), null)",
+              queryParams.company_url: "choose(split_last(full_name), choose(join(first_name, last_name) == full_name, domain, null), null)"}
     out: {email: "null_if(data.email, '', 'n/a', 'null', 'none')", first_name: data.first_name, last_name: data.last_name}
     miss: "null_if(data.email, '', 'n/a', 'null', 'none') == null"
   # country_code is the provider's company-context country, not proof of the phone owner's location.
   # A bare 10-digit number with country US or CA gets its +1, so the routed live check can read it.
   quickenrich.people.phone.find:
+    # With all four, it tries the profile first and falls back to the name and company.
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {linkedin_url: queryParams.linkedin_url, first_name: queryParams.first_name, last_name: queryParams.last_name, domain: queryParams.company_url}
-    out: {phone: "with_country_code(null_if(data.employee_phone, '', 'n/a', 'null', 'none'), data.country_code)", line_type: "null_if(data.employee_phone_type, '', 'n/a', 'null', 'none')", country_code: "null_if(data.country_code, '', 'n/a', 'null', 'none')"}
+    in_expr: {queryParams.first_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, first_name, null), null), null)",
+              queryParams.last_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, last_name, null), null), null)",
+              queryParams.company_url: "choose(split_last(full_name), choose(join(first_name, last_name) == full_name, domain, null), null)"}
+    out: {phone: "with_country_code(null_if(data.employee_phone, '', 'n/a', 'null', 'none'), data.country_code)", line_type: "lower(null_if(data.employee_phone_type, '', 'n/a', 'null', 'none'))", country_code: "country_alpha2(null_if(data.country_code, '', 'n/a', 'null', 'none'))"}
     miss: "null_if(data.employee_phone, '', 'n/a', 'null', 'none') == null"
   quickenrich.people.enrich:
     accepts: [[email]]
@@ -4679,7 +4698,7 @@ adapters:
   leadocean.people.phone.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.linkedin_url}
-    out: {phone: data.best.phone}
+    out: {phone: data.best.phone, line_type: "null_if(data.best.type, 'unknown')"}
     miss: "data.best.phone == null"
   leadocean.people.enrich:
     accepts: [[linkedin_url], [email]]

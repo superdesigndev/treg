@@ -188,6 +188,9 @@ endpoints:
     scope: any_account
     method: POST
     path: /v1/contact-details/turbo/sync
+    miss:
+      status: 404
+      means: "`Profile not found`: the LinkedIn URL does not resolve to a known person, an expected outcome and free; do not retry the same URL"
     name: "Find a person's work email by LinkedIn URL (turbo)"
     summary: "Reveal contact details (turbo)"
     platform_request: {body.enrichmentType.getWorkEmails: true, body.enrichmentType.getPersonalEmails: false, body.enrichmentType.getPhoneNumbers: false}

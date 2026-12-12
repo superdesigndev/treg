@@ -1067,6 +1067,25 @@ def test_identity_variants_derive_and_never_cross():
     assert canonical_identity(contract, {"full_name": "Patrick Collison"})[1] is None
 
 
+@pytest.mark.parametrize("eid", ["airscale.people.email.find", "quickenrich.people.email.find",
+                                 "quickenrich.people.phone.find"])
+def test_a_profile_lookup_carries_the_name_only_when_it_is_a_full_name(eid):
+    from treg.domain.catalog.routing.contracts import adapter_accepts
+    cat = catalog_store.load()
+    adapter, contract = cat.adapters[eid], cat.contracts[cat.by_id[eid]["capability"]]
+    url = "https://www.linkedin.com/in/p"
+    fallback = {"first_name": "Pat", "last_name": "Ng", "domain": "acme.example"}
+    for sent, expected in (({"first_name": "Pat", "last_name": "Ng"}, fallback), ({"full_name": "Pat Ng"}, fallback),
+                           ({}, {}), ({"first_name": "Pat"}, {}), ({"last_name": "Ng"}, {}),
+                           ({"last_name": "de la Cruz"}, {}), ({"first_name": "Mary Ann"}, {}),
+                           ({"first_name": "John", "last_name": "Doe", "full_name": "John Q. Doe"}, {})):
+        ident, _ = canonical_identity(contract, {"linkedin_url": url, "domain": "acme.example", **sent})
+        query, body = adapter.to_upstream(ident, adapter_accepts(adapter, ident))
+        names = {k: v for k, v in {**query, **body}.items() if v in ("Pat", "Ng", "acme.example")}
+        got = {{"company_url": "domain"}.get(k, k): v for k, v in names.items()}
+        assert got == expected, sent
+
+
 def test_cost_at_and_ranking_math():
     assert cost_at({"usd": 0.0038, "type": "per_result", "per": 1}, {"limit": 10}) == 38_000
     assert cost_at({"usd": 0.0044, "type": "per_result", "per": 25}, {"limit": 10}) == 110_000, "lusha: 1 credit per 25 rows, minimum 1"
