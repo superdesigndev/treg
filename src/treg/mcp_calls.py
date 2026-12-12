@@ -82,7 +82,7 @@ async def call(request: httpx.Request, *, credential: str, org: str, client: Cli
                end_user: str | None, origin: Origin, catalog_only: bool) -> Reply:
     """Run `request`, a `/call/<rest>` or `/catalog/call/<rest>` request built by `REQUESTS`, as
     the member `credential` and `org` resolve to. `client` and `end_user` are MCP's own: the
-    request's headers never set them."""
+    request's headers never set them, past the user agent the provider receives."""
     prefix = "/catalog/call/" if catalog_only else "/call/"
     raw_path, _, _ = request.url.raw_path.decode("ascii").partition("?")
     rest = raw_path[len(prefix):]
@@ -90,6 +90,8 @@ async def call(request: httpx.Request, *, credential: str, org: str, client: Cli
     body = await request.aread()
     relayed, _, options = call_request.split(request.headers.raw)
     options = replace(options, end_user=end_user)
+    # What the provider's edge sees, as on `/call/`.
+    client = replace(client, user_agent=request.headers.get("user-agent", ""))
     surface = "catalog_call" if catalog_only else "call"
     traffic = org_traffic.adapter_call(surface, request.method)
     status, outcome, call_ref, failure_kind = None, "completed", None, None

@@ -80,6 +80,6 @@ async def test_a_call_tools_headers_cannot_speak_for_the_caller(clients, edge, s
     client = call.client
     assert (client.name, client.version, client.session, client.agent) == ("mcp", "", "", "")
     assert client.mcp_caller != "forged" and client.mcp_client != "forged"
-    assert client.mcp_user_agent == "host-agent/1"
+    assert client.mcp_user_agent == "host-agent/1" and client.user_agent == "forged-agent"
     assert client.hints == ("" if tool == "call_media" else "review,mark,feedback")
     assert call.options.route_option("x-treg-route-prefer") == "kept"
