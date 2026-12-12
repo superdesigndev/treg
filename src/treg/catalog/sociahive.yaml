@@ -607,6 +607,6 @@ endpoints:
         sessionId: {type: string, required: true, note: "a conversation `_id` from sociahive.inbox.conversations.list", example: "507f1f77bcf86cd799439011"}
       body:
         text: {type: string, required: true, minLength: 1, maxLength: 5000, example: "Thanks for reaching out. Here is the link you asked for."}
-      note: "take the conversation over first with sociahive.inbox.takeover, or the reply is refused with a 400. Instagram and Messenger refuse a reply with a 422 once 7 days have passed since the person last wrote. A 201 whose `data.status` is failed means the platform refused the message: read `data.status`"
+      note: "take the conversation over first with sociahive.inbox.takeover, or the reply is refused with a 400. Instagram and Messenger refuse a reply with a 422 once 7 days have passed since the person last wrote. A reply the platform refuses answers 502 with code send_failed and the saved message in `data`"
     unverified: "write action: sends a real message to a person"
     docs_url: https://www.sociahive.com/api/v1/docs
