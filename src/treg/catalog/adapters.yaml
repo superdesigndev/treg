@@ -1917,9 +1917,13 @@ adapters:
     paging: {cursor: body.pagination.token}
     miss: "leads == []"
   crustdata.companies.search:
-    accepts: [[domain]]
+    # One condition is sent as itself, several under `and`; countries are ISO alpha-3 codes and
+    # keywords match the description as exact phrases, any of them.
+    accepts: [[domain], [industry], [keywords], [country]]
     in:  {domain: body.filters.value}
-    in_expr: {body.filters: "obj('field', 'basic_info.primary_domain', 'type', '=', 'value', domain)", body.limit: limit}
+    in_expr:
+      body.filters: "choose(domain, obj('field', 'basic_info.primary_domain', 'type', '=', 'value', domain), obj('op', 'and', 'conditions', items(choose(country, obj('field', 'locations.country', 'type', 'in', 'value', country_alpha3(list(country))), null), choose(state, obj('field', 'locations.state', 'type', '=', 'value', state), null), choose(city, obj('field', 'locations.city', 'type', '=', 'value', city), null), choose(industry, obj('field', 'taxonomy.professional_network_industry', 'type', 'in', 'value', list(industry)), null), choose(exclude_industry, obj('field', 'taxonomy.professional_network_industry', 'type', 'not_in', 'value', list(exclude_industry)), null), choose(employees_min, obj('field', 'headcount.total', 'type', '=>', 'value', employees_min), null), choose(employees_max, obj('field', 'headcount.total', 'type', '=<', 'value', employees_max), null), choose(keywords, obj('op', 'or', 'conditions', conds('basic_info.description', '[.]', list(keywords))), null))))"
+      body.limit: limit
     const: {body.fields: [basic_info.name, basic_info.primary_domain]}
     out: {companies: companies, count: total_count, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
