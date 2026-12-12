@@ -14,11 +14,20 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func
+from sqlalchemy import case, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...models import Org, TagSpend, TagSpendDay, TagSpendRollupCursor, _now
+
+# What the id of a row collecting what an earlier allowance charge still owed carries
+# (`allowance._owe`): its queued charge's, its settle entry's and its tag rows' `hold_id`.
+OWED_INFIX = ":owed:"
+
+
+def a_call(call_id) -> object:
+    """1 for a row of a call, 0 for one collecting what a call owed: summed, a count of calls."""
+    return func.coalesce(func.sum(case((call_id.contains(OWED_INFIX), 0), else_=1)), 0)
 
 CURSOR_ID = "tagspend"
 _WRITE_BATCH = 1_000
@@ -61,7 +70,7 @@ async def settled_sums(db: AsyncSession, start: datetime, end: datetime) -> dict
     Over the `created_at` index, so a caller bounds the window to keep one statement short."""
     rows = (await db.execute(
         select(TagSpend.org_id, TagSpend.dim, TagSpend.val,
-               func.coalesce(func.sum(TagSpend.amount_micro), 0), func.count())
+               func.coalesce(func.sum(TagSpend.amount_micro), 0), a_call(TagSpend.hold_id))
         .where(TagSpend.settled.is_(True), TagSpend.created_at >= start, TagSpend.created_at < end)
         .group_by(TagSpend.org_id, TagSpend.dim, TagSpend.val))).all()
     return {(int(org), dim, val): (int(amount), int(n)) for org, dim, val, amount, n in rows}

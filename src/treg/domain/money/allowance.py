@@ -24,7 +24,6 @@ from ...infra.money_trace import mark_money, money_stage
 from ...models import CallCharge, Hold, LedgerEntry, Org, TagSpend
 from . import (
     OWED_FOR,
-    OWED_INFIX,
     _add_balance,
     _charge_parts,
     _consume_blocks,
@@ -36,6 +35,7 @@ from . import (
     _spent_today_values,
     with_margin,
 )
+from .tag_rollup import OWED_INFIX
 
 FOLD_BATCH = 500
 log = logging.getLogger("treg.ledger")

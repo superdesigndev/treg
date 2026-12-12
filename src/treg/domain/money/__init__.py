@@ -970,14 +970,14 @@ async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, sin
     when it matters; and `CallRecord` only carries the PRIMARY dimension, so a cap on any other
     declared dimension matched nothing and never fired at all.
 
-    Counts BILLABLE calls: a team calling on its own key writes no tag row, and a released call has
-    its rows deleted. That is the right grain for a reseller's plan limit — say so in the docs.
+    Counts BILLABLE calls: a team calling on its own key writes no tag row, a released call has
+    its rows deleted, and a row collecting what a call still owed is that call's money, not a call. That is the right grain for a reseller's plan limit — say so in the docs.
     """
     row = (await db.execute(select(
-        select(func.count()).select_from(TagSpend).where(
+        select(tag_rollup.a_call(TagSpend.hold_id)).where(
             TagSpend.org_id == org_id, TagSpend.dim == dim, TagSpend.val == val,
             TagSpend.created_at >= since).scalar_subquery(),
-        select(func.count()).select_from(CallCharge).where(
+        select(tag_rollup.a_call(CallCharge.call_id)).where(
             *_queued_tag(org_id, dim, val)).scalar_subquery(),
     ))).one()
     return int(row[0] or 0) + int(row[1] or 0)
@@ -995,7 +995,7 @@ def _queued_tag(org_id: int, dim: str, val: str) -> list:
 async def calls_by_tag(db: AsyncSession, org_id: int, dim: str, since: datetime) -> dict[str, int]:
     """Billable call counts for every value of one tag key, grouped in SQL over the same index."""
     rows = (await db.execute(
-        select(TagSpend.val, func.count()).where(
+        select(TagSpend.val, tag_rollup.a_call(TagSpend.hold_id)).where(
             TagSpend.org_id == org_id, TagSpend.dim == dim, TagSpend.created_at >= since)
         .group_by(TagSpend.val)
     )).all()
@@ -1106,7 +1106,6 @@ async def spend_by_tag(db: AsyncSession, org_id: int, dim: str, since: datetime)
 # A settle entry that collects what an earlier allowance charge still owed names that call here
 # (`allowance._owe`). It is money, not a call: counts of calls and provider observations skip it.
 OWED_FOR = "owed_for"
-OWED_INFIX = ":owed:"
 
 
 async def spend_since(db: AsyncSession, org_id: int, since: datetime) -> dict:
@@ -1117,8 +1116,7 @@ async def spend_since(db: AsyncSession, org_id: int, since: datetime) -> dict:
     # statement; a bound `kind` would let a cached generic plan fall back to the heap walk.
     row = (await db.execute(
         select(func.coalesce(func.sum(LedgerEntry.amount_micro), 0),
-               func.coalesce(func.sum(case(
-                   (LedgerEntry.call_id.contains(OWED_INFIX), 0), else_=1)), 0)).where(
+               tag_rollup.a_call(LedgerEntry.call_id)).where(
             LedgerEntry.org_id == org_id, LedgerEntry.kind == literal_column("'settle'"),
             LedgerEntry.created_at >= since)
     )).first()

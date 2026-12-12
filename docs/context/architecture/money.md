@@ -161,7 +161,10 @@ entry's `owed_micro`) that a later fold takes, in part or whole, as the unheld b
 writing nothing while it has none. The blocks also back the allowance hold and every open
 reserve, so an overrun that drew past the unheld balance would leave calls the counter already
 admitted with nothing to pay them; what is owed instead counts against the balance at every
-reserve and refill (`_queued_unbacked`), as a negative balance did. A charge names
+reserve and refill (`_queued_unbacked`), as a negative balance did. A collection is its
+call's money, not another call: its row keeps the call's provider, tier, tags and margin but not
+what the provider reported, and every count of calls (`spend_since`, the reconcile reports, a
+tag's queued and settled calls and its rollup) leaves out an id carrying `:owed:`. A charge names
 the hold its call set money aside from (`callcharge.hold_created_at`, revision 0111), and only
 that hold pays for it: a charge written late, after its hold was closed and another opened,
 comes out of the balance whole, because the hold in its place stands behind the calls it

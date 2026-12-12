@@ -178,7 +178,8 @@ async def test_an_overrun_the_unheld_balance_cannot_pay_is_owed_and_leaves_the_h
     async with session_maker() as db:
         await allowance.record_charges(db, [
             allowance.Charge("over", org_id, "e.metered", 2 * GRANT, reserved_micro=600,
-                             meta={"provider": "p", "observed_micro": 2 * GRANT}),
+                             meta={"provider": "p", "observed_micro": 2 * GRANT,
+                                   "tags": {"customer": "c1"}}),
             allowance.Charge("beside", org_id, "e.metered", 400, reserved_micro=400)])
         await db.commit()
         since = ledger._now()
@@ -192,6 +193,9 @@ async def test_an_overrun_the_unheld_balance_cannot_pay_is_owed_and_leaves_the_h
     assert settles["over"].meta["owed_micro"] == GRANT + 400
     assert folded.consumed_micro == GRANT and await _invariant(org_id) == 0
     assert await _queued_rows(org_id) == {"over:owed:1": GRANT + 400}
+    async with session_maker() as db:
+        assert await ledger.tag_calls_since(db, org_id, "customer", "c1", since) == 1, (
+            "what a call still owes is not another call")
 
     await _fold_now(org_id)
     assert set(await _settles(org_id)) == {"over", "beside"}, "nothing to pay it with yet"
@@ -211,6 +215,10 @@ async def test_an_overrun_the_unheld_balance_cannot_pay_is_owed_and_leaves_the_h
                   if row["provider"] == "p"]
     assert (spend["calls"], spend["provider_reported_micro"]) == (1, 2 * GRANT), (
         "a collection of what a call owed is its money, not another call")
+    async with session_maker() as db:
+        assert await ledger.tag_calls_since(db, org_id, "customer", "c1", since) == 1
+        assert await ledger.calls_by_tag(db, org_id, "customer", since) == {"c1": 1}
+        assert await ledger.tag_spent_since(db, org_id, "customer", "c1", since) == 2 * GRANT
 
 
 async def _queued_rows(org_id: int) -> dict[str, int]:
