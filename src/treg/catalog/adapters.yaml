@@ -1535,6 +1535,8 @@ adapters:
           employees: "coalesce(company.about.totalEmployeesExact, company.about.totalEmployees)",
           founded: company.about.yearFounded,
           location: "join(company.locations.headquarters.city.name, company.locations.headquarters.country.name)",
+          address: company.locations.headquarters.address.raw,
+          technologies: "strings(company.technologies.active)",
           linkedin_url: company.socials.linkedin.url,
           revenue: company.finances.revenue, naics: "company.codes.naics[0]",
           phone: "company.contacts.phones[0].value", company_type: company.about.businessType,
