@@ -2585,6 +2585,33 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
         "without the question (a replay record) nothing is judged"
 
 
+@pytest.mark.parametrize("identity, website, kind", [
+    ({"domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"domain": "hosting.example"}, "https://hosting.example", "hit"),
+    ({"domain": "example.com"}, "https://example.com/index.html", "hit"),
+    ({"domain": "example.com"}, "https://www.example.com/en-us/", "hit"),
+    ({"domain": "hosting.example"}, "https://other.example/about", "hit"),
+    ({"name": "Example Club"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"website": "https://hosting.example/example-club-1ed8b", "domain": "hosting.example"},
+     "hosting.example/example-club-1ed8b", "hit"),
+])
+def test_a_company_answered_for_a_hosting_domain_with_a_tenant_page_is_a_miss(identity, website, kind):
+    """Without any route header: asked for a hosting domain, GetLeads can match a tenant whose
+    website is a page on it. That is another company, so the route moves on. A name lookup, a caller
+    who asked for that page, or the company's own site stays a hit."""
+    cat = catalog_store.load()
+    ep = cat.by_id["getleadsio.companies.enrich"]
+    adapter = cat.adapters["getleadsio.companies.enrich"]
+    raw = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club", "co_website": website,
+        "current_company_industry": "Software Development"}}).encode()
+    outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
+                                       tier="platform", identity=identity)
+    assert outcome.kind == kind
+    if kind == "miss":
+        assert outcome.why == ("tenant_page",)
+
+
 @pytest.mark.parametrize("asked, ended, lost", [
     ("https://shop.fr/fr/idees-cadeaux/251-vernis", "https://shop.fr/", True),
     ("https://shop.fr/fr/idees-cadeaux/251-vernis", "https://shop.fr/en-us/", True),
@@ -2597,36 +2624,6 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
 ])
 def test_lost_path_is_true_only_when_a_deep_page_ended_on_the_home_page(asked, ended, lost):
     assert P.evaluate("lost_path(a, b)", {"a": asked, "b": ended}) is lost
-
-
-@pytest.mark.parametrize("url, page", [
-    ("notion.so/tashkent-sport-community-1ed8b", True),
-    ("https://sites.google.com/view/acme", True),
-    ("https://acme.com/en/about", True),
-    ("stripe.com", False), ("https://www.stripe.com/", False), ("https://stripe.com/en-us", False),
-    ("", False), (None, False),
-])
-def test_site_page_is_true_only_for_a_page_on_another_site(url, page):
-    assert P.evaluate("site_page(u)", {"u": url}) is page
-
-
-def test_getleadsio_answering_a_hosting_domain_with_a_tenant_page_is_a_miss():
-    """GetLeads matches a hosting domain (notion.so) to a tenant whose website is a page on it; that
-    is another company, so the route moves on. The company's own site at the root stays a hit."""
-    cat = catalog_store.load()
-    contract = cat.contracts["companies.enrich"]
-    ep = cat.by_id["getleadsio.companies.enrich"]
-    adapter = cat.adapters["getleadsio.companies.enrich"]
-
-    def outcome(website):
-        raw = json.dumps({"ok": True, "found": True, "company": {
-            "org_domain": "hosting.example", "co_name": "Example Club", "co_website": website,
-            "current_company_industry": "Software Development"}}).encode()
-        return call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
-                                        identity={"domain": "hosting.example"}).kind
-
-    assert outcome("hosting.example/example-club-1ed8b") == "miss"
-    assert outcome("https://hosting.example") == "hit"
 
 
 @pytest.mark.parametrize("doc, miss", [

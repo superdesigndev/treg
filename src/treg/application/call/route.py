@@ -465,6 +465,28 @@ def _site(value) -> str:
     return re.match(r"[^/?#]*", _url_subject(value))[0]
 
 
+_LOCALE_SEGMENT = re.compile(r"[a-z]{2}(?:[-_][a-z]{2})?", re.I)
+_INDEX_SEGMENT = re.compile(r"(?:index|home|default)(?:\.[a-z0-9]+)?", re.I)
+
+
+def _tenant_of(domain, website) -> bool:
+    """`website` is a page on the host `domain` names, not that site itself: a tenant of a hosting
+    domain (`notion.so/acme-club-1ed8b` answered for `notion.so`), so another company. A locale
+    segment first and an index page last are the site itself (`/en-us/`, `/index.html`,
+    `/en-us/index.html`); a domain that names a page, or a website on another host, is not judged
+    here."""
+    site = _site(domain)
+    if not site or site != _subject("domain", domain) or _site(website) != site:
+        return False
+    path = re.split(r"[?#]", _url_subject(website)[len(site):], maxsplit=1)[0]
+    segments = [s for s in path.split("/") if s]
+    if segments and _LOCALE_SEGMENT.fullmatch(segments[0]):
+        segments = segments[1:]
+    if segments and _INDEX_SEGMENT.fullmatch(segments[-1]):
+        segments = segments[:-1]
+    return bool(segments)
+
+
 def _same(key: str, a, b) -> bool:
     """Two values name one subject: equal once normalised."""
     return _subject(key, a) == _subject(key, b)
@@ -681,11 +703,16 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
             off_question = bool(P.evaluate(rule, {**identity, **core}))
         except Exception as exc:  # noqa: BLE001 — a rule that cannot read this answer judges nothing
             log.debug("question_miss failed on %s: %s", endpoint.get("id"), exc)
-    if doc is None or is_miss or empty_core or upstream_failed or provider_error or off_question:
+    # Asked by domain alone, an answer whose website is a page on that domain is about a tenant of
+    # it (notion.so answered with a team hosted there), not the company asked; in any mode.
+    tenant = bool(identity and "website" in contract.output and identity.get("domain")
+                  and identity.get("website") in (None, "") and isinstance(core.get("website"), str)
+                  and _tenant_of(identity["domain"], core["website"]))
+    if doc is None or is_miss or empty_core or upstream_failed or provider_error or off_question or tenant:
         why = tuple(name for name, on in (
             ("non_json", doc is None), ("adapter_miss", is_miss), ("empty_core", empty_core),
             ("expect_failed", bool(upstream_failed)), ("provider_error", provider_error),
-            ("question_miss", off_question)) if on)
+            ("question_miss", off_question), ("tenant_page", tenant)) if on)
         return ChildOutcome(
             "miss", why=why, doc=doc, core=core if off_question else {},
             detail=f"provider reported failure: {upstream_failed}" if upstream_failed else "")
