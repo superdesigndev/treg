@@ -205,7 +205,7 @@ endpoints:
       bodyType: json
       body:
         ids: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "1 to 100 person ids from a search or lookup", example: ["123456789"]}
-    untestable: "needs ids that a search returned; none is published as a fixed example"
+    test_request: {body: {ids: ["123456789"]}}
     price: {value: '0.000361', currency: USD, unit: record, note: "$0.000361 per person returned, at least $0.001 a call."}
     reserve: {entities: {from: body.ids, max: 100}}
     settle: {reported: {header: x-cost-usd, unit: usd}, worst_case: '0.0361'}
@@ -228,7 +228,7 @@ endpoints:
       bodyType: json
       body:
         ids: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "1 to 100 person ids from a search or lookup", example: ["123456789"]}
-    untestable: "needs ids that a search returned; none is published as a fixed example"
+    test_request: {body: {ids: ["123456789"]}}
     price: {value: '0.00095', currency: USD, unit: record, note: "$0.00095 per phone found, at least $0.001 a call."}
     reserve: {entities: {from: body.ids, max: 100}}
     settle: {reported: {header: x-cost-usd, unit: usd}, worst_case: '0.095'}
