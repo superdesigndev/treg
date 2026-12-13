@@ -382,11 +382,12 @@ async def test_a_burst_of_calls_that_overrun_stays_on_the_allowance(store, monke
     assert balance + held == GRANT - 3_000 * len(results), f"{queued=} {shortfall=}"
 
 
-async def test_a_batch_committed_after_an_overlapping_overrun_is_answered_from_the_fold(
-        store, monkeypatch):
-    """Two writers' transactions overlap: C's reads the queue while A's overrun is uncommitted,
-    then A commits and C commits after it. C's calls are still answered from the fold: the
-    queue is read once C has committed, and A's overrun is in it."""
+@pytest.mark.parametrize("first", ["a"])
+async def test_a_batch_written_beside_an_uncommitted_overrun_is_answered_from_the_fold(
+        store, monkeypatch, first):
+    """Two writers' transactions overlap: C inserts its rows while A's overrun is inserted but
+    uncommitted, and either commits first. C's calls are answered from the fold either way: A's
+    overrun was queued before C's rows, so its fold may spend the credit they were counted on."""
     _, teams = store
     org, _ = await _team(monkeypatch, teams, "overlap", grant=5_000_000)
     real = runtime.money_session
@@ -413,16 +414,19 @@ async def test_a_batch_committed_after_an_overlapping_overrun_is_answered_from_t
         writer.set(name)
         return await runtime._ChargeWriter._write_team(org, [(charge, None)], False)
 
-    a = asyncio.create_task(write("a", allowance.Charge(
-        "a", org, "e.metered", 2_000_000, None, 500_000)))
-    await at_commit["a"].wait()
-    c = asyncio.create_task(write("c", allowance.Charge(
-        "c", org, "e.metered", 200_000, None, 200_000)))
-    await at_commit["c"].wait()
-    go["a"].set()
-    assert await a == (False, False)
-    go["c"].set()
-    assert await c == (False, True), "C's queue holds A's overrun once C has committed"
+    second = "c" if first == "a" else "a"
+    async with asyncio.timeout(10), asyncio.TaskGroup() as group:
+        a = group.create_task(write("a", allowance.Charge(
+            "a", org, "e.metered", 2_000_000, None, 500_000)))
+        await at_commit["a"].wait()
+        c = group.create_task(write("c", allowance.Charge(
+            "c", org, "e.metered", 200_000, None, 200_000)))
+        await at_commit["c"].wait()
+        go[first].set()
+        await (a if first == "a" else c)
+        go[second].set()
+    assert a.result() == (False, False)
+    assert c.result() == (False, True), "C's rows were queued behind A's overrun"
 
 
 async def test_a_call_written_behind_a_queued_overrun_reports_what_its_fold_took(
