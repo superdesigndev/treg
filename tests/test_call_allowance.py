@@ -641,6 +641,24 @@ async def test_an_overrun_whose_cover_cannot_be_read_in_time_stops_the_counter_a
     assert store.counters[org_id]["frozen"] == 1
 
 
+async def test_an_entry_committed_while_the_cover_is_read_is_the_answer(
+        org_id, store, monkeypatch):
+    """The lookup gives up and answers the charge; the call's own fold commits its entry while
+    the cover is read. The call answers with what that entry took."""
+    lists = []
+
+    async def gives_up(org, call_id, amount, found, overrun, end):
+        lists.append(found)
+        return amount
+
+    async def fold_commits_meanwhile(org, deadline):
+        lists[0].append(1_000_000)
+
+    monkeypatch.setattr(runtime, "_settled_entry", gives_up)
+    monkeypatch.setattr(runtime, "_stop_if_unbacked", fold_commits_meanwhile)
+    assert await runtime._settled(org_id, "a", 2_000_000, overrun=True) == 1_000_000
+
+
 async def test_a_fold_that_leaves_the_counter_unbacked_after_a_refund_stops_it(
         org_id, store, monkeypatch):
     """A refund revokes 4M and has not committed when A's overrun is written. A's fold takes

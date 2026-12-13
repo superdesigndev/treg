@@ -1546,7 +1546,7 @@ async def _settled(org_id: int, call_id: str, amount: int, overrun: bool = False
                                    end - _COVER_READ_S if overrun else end)
     if overrun and not found:
         await _stop_if_unbacked(org_id, end)
-    return settled
+    return found[0] if found else settled
 
 
 async def _settled_entry(org_id: int, call_id: str, amount: int, found: list[int],
