@@ -230,10 +230,15 @@ def _new_engine(name: str, url: str | None = None, *, pooled: bool = False):
             pool_pre_ping=True, pool_recycle=300, pool_timeout=5,
             pool_size=spec["pool_size"], max_overflow=spec["max_overflow"],
         )
+    server_settings: dict[str, str] = {}
+    if not is_sqlite and (application_name := get_settings().database_application_name):
+        server_settings["application_name"] = application_name
     if name == "read" and not is_sqlite:
         # A guard against accidental writes, including when the URL points at a writable server.
         # Use a replica/read-only database role as the access boundary, not this session default.
-        kwargs["connect_args"] = {"server_settings": {"default_transaction_read_only": "on"}}
+        server_settings["default_transaction_read_only"] = "on"
+    if server_settings:
+        kwargs["connect_args"] = {"server_settings": server_settings}
     engine = create_async_engine(db_url, **kwargs)
     if engine.dialect.driver == "asyncpg":
         _abort_socket_after_close(engine.dialect)

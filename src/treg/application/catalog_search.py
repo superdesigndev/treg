@@ -37,6 +37,7 @@ from ..config import get_settings
 from ..domain.catalog import store as catalog_store
 from ..infra.db import session_maker
 from . import catalog_find as find
+from . import daily_free
 from . import hub as hub_app
 from . import search_experiment
 
@@ -230,19 +231,20 @@ async def request_reply_off_loop(text: str, query: str = "", provider_display=la
 
 
 async def added_page(query: str, cat: catalog_store.Catalog, limit: int, opts: catalog_store.AddedOptions, *,
-                     caller: Caller, observed: Observed) -> Page:
+                     caller: Caller, observed: Observed, only: Callable[[dict], bool] | None = None) -> Page:
     """A recently-added page (catalog.md "`added`"), for every surface: a flat list of tools inside
     the window, best match first when there are words, newest first with `sort=newest` or with no
     words. No routed parent (a choice among tools, not a tool added on a day), no grouping, no
     judge and no experiment record: the options ask for a date list, which is deterministic.
-    Listed hub tools take part on the day treg approved them."""
-    keep = catalog_store.added_keep(opts)
+    Listed hub tools take part on the day treg approved them. `only` narrows the page further
+    (the daily free filter), inside the ranker."""
+    keep = catalog_store.both(catalog_store.added_keep(opts), only)
     async with session_maker() as db:
         hub_rows, hub_stats = await hub_app.search_listed(
             db, query, cat, org_slug=caller.hub_slug, email=caller.hub_email, everything=not query.strip())
     hub_rows = [(ep, score) for ep, score in hub_rows if keep(ep)]
     if opts.newest or not query.strip():
-        rows, total = catalog_store.added_rows(query, cat, opts)
+        rows, total = catalog_store.added_rows(query, cat, opts, only)
         rows = catalog_store.newest_first(rows + hub_rows)[:limit]
         stats = await observed([ep["id"] for ep, _ in rows if ep.get("kind") != "hub"])
     else:
@@ -250,6 +252,24 @@ async def added_page(query: str, cat: catalog_store.Catalog, limit: int, opts: c
         stats = await observed([ep["id"] for ep, _ in rows])
         rows = catalog_store.merge_by_score(catalog_store.rerank(rows, stats, cat), hub_rows)[:limit]
     return Page(rows, total + len(hub_rows), False, {**stats, **hub_stats}, {}, False)
+
+
+async def free_page(query: str, cat: catalog_store.Catalog, limit: int, *, observed: Observed,
+                    only: Callable[[dict], bool] | None = None) -> Page:
+    """The tools a caller may try at no cost (`daily_free.is_sponsored`), for every surface, of those
+    `only` keeps (what the team's capability pins allow, where the caller is known). The
+    filter runs inside the ranker, before any cut, so a narrow filter never starves the page: best
+    match first with words, every one of them with none; equal scores break on the evidence, as on
+    the keyword page. No hub or routed row (neither is ever sponsored), no grouping, no judge and no
+    experiment record: the filter asks for a list, which is deterministic."""
+    keep = catalog_store.both(daily_free.is_sponsored, only)
+    if query.strip():
+        rows, total, tie_truncated = catalog_store.rank_band(query, cat, limit, keep=keep)
+    else:
+        rows = [(ep, 0.0) for ep in cat.endpoints if keep(ep) and not catalog_store.paused(ep)]
+        total, tie_truncated = len(rows), False
+    stats = await observed([ep["id"] for ep, _ in rows])
+    return Page(catalog_store.rerank(rows, stats, cat)[:limit], total, tie_truncated, stats, {}, False)
 
 
 def _leads(row: dict, high: float) -> bool:

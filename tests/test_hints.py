@@ -42,7 +42,7 @@ async def test_header_before_stream_without_changing_response(
     clients, monkeypatch, catalog, status, headers, sample, expected,
 ):
     clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
-    from treg.routers import call
+    from treg.application.call import run as call
     from treg.application.call.types import UpstreamResponse
 
     consumed = []
@@ -82,7 +82,7 @@ async def test_header_before_stream_without_changing_response(
 def _platform_call(monkeypatch, *, tier='platform', own=False, upstream_headers=()):
     """A stubbed 2xx call on treg's platform key (or an own tool, or a routed parent, which runs
     no marketplace target of its own) with a static body."""
-    from treg.routers import call
+    from treg.application.call import run as call
     from treg.application.call.types import UpstreamResponse
 
     async def stream():
@@ -494,7 +494,7 @@ async def test_an_upstream_cannot_speak_as_a_treg_invitation(clients, monkeypatc
     """The hint headers are treg's alone: an upstream's copies are removed before treg decides,
     so a provider (or a team's own tool) cannot put words in treg's hint slot."""
     from treg import analytics
-    from treg.routers import call
+    from treg.application.call import run as call
     from treg.application.call.types import UpstreamResponse
 
     async def stream():

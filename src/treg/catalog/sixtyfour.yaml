@@ -396,7 +396,7 @@ endpoints:
     domain: account
     scope: any_account
     kind: utility
-    people_data: true
+    people_data: false
     method: GET
     path: /job-status/{job_id}
     name: Get a research job

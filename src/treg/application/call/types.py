@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -11,10 +10,9 @@ from typing import (
 )
 
 if TYPE_CHECKING:
+    from ...domain.governance.access import DenyRuleView
     from ...models import Tool
-
-
-CALL_OUTCOME_SINK: ContextVar[dict[str, Any] | None] = ContextVar("treg_call_outcome_sink", default=None)
+    from ...policy import CallAdmissionContext, SponsorGrant
 
 
 Blame = Literal["caller", "treg", "upstream", "org_connection"]
@@ -123,6 +121,16 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "org_concurrency_limit": ("caller", "treg_policy"),
     "org_rate_limit": ("caller", "treg_policy"),
     "org_traffic_paused": ("caller", "treg_policy"),
+    # A sponsored call (`CallInput.sponsored`) this deployment does not pay for: the endpoint is
+    # not sponsored, or the request asks for something a sponsored call cannot carry.
+    "sponsored_not_offered": ("caller", "caller_input"),
+    "sponsored_unsupported": ("caller", "caller_input"),
+    # The policy extension's `sponsor_admission` refused it (a limit, a team rule), or could not
+    # decide (503).
+    "sponsored_refused": ("caller", "treg_policy"),
+    "sponsored_unavailable": ("treg", "treg_capacity"),
+    # It ran past `sponsored.deadline_s` and was stopped (an upstream that kept it open).
+    "sponsored_timeout": ("upstream", "timeout"),
     "opted_out": ("caller", "treg_policy"),
     "suppression_unavailable": ("treg", "treg_capacity"),
     "suppression_body_too_large": ("caller", "caller_input"),
@@ -174,7 +182,12 @@ class IdempotencyFailed(CallFailure):
 
 
 class ResolutionFailed(CallFailure):
-    """The requested tool or marketplace target cannot be resolved."""
+    """The requested tool or marketplace target cannot be resolved. `own_tool_names` are the
+    team's own tools, when the miss looked them up."""
+
+    def __init__(self, *args, own_tool_names: frozenset[str] = frozenset(), **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.own_tool_names = own_tool_names
 
 
 class AuthorizationFailed(CallFailure):
@@ -349,15 +362,77 @@ class CallerSnapshot:
 
 
 @dataclass(frozen=True)
+class SponsoredCall:
+    """What a sponsored call (`policy.on_sponsor`) knows of its caller beyond `CallerSnapshot`: the
+    deny rules that apply to them, the team's capability pins (capability -> provider) and the team
+    facts `CallAdmissionContext` carries. The entry point that serves sponsored calls reads them with
+    the caller and may keep both up to a minute, so the call itself reads no team table."""
+    owner_email: str | None
+    org_has_paid: bool
+    deny_rules: tuple[DenyRuleView, ...] = ()
+    pins: tuple[tuple[str, str], ...] = ()
+
+
+CONTROL_HEADER_PREFIX = b"x-treg-"
+
+
+@dataclass(frozen=True)
+class Origin:
+    """Where the call came from on the network, as the entry that received it resolved it from the
+    connection. An unresolved IP can be `?` from `client_ip.from_headers` or empty."""
+    ip: str = ""
+    asn: str = ""
+
+
+@dataclass(frozen=True)
+class ClientInfo:
+    """What the calling software says about itself: attribution, never authorization."""
+    name: str = ""
+    version: str = ""
+    session: str = ""
+    agent: str = ""
+    user_agent: str = ""
+    # The invitation kinds the client declared it shows (`hints.hints_header`); None when it
+    # declared nothing.
+    hints: str | None = None
+    mcp_client: str | None = None
+    mcp_user_agent: str | None = None
+    mcp_caller: str | None = None
+
+
+@dataclass(frozen=True)
+class CallOptions:
+    """What the caller asks of treg for this call, apart from the request it relays. Each entry
+    fills these from its own protocol; nothing past the entry reads a treg header."""
+    meta: str | None = None
+    idempotency_key: str | None = None
+    end_user: str | None = None
+    authorization_method: str = ""
+    # The routed call's options as (lower-case `x-treg-route-*` name, value) pairs, in the order
+    # sent; `x-treg-route-max-cost` also bounds a call that is not routed.
+    route: tuple[tuple[str, str], ...] = ()
+    run_max_cost: str | None = None
+    max_age: str | None = None
+    keep_reported_charge: str | None = None
+
+    def route_option(self, name: str) -> str | None:
+        wanted = name.lower()
+        return next((value for key, value in self.route if key == wanted), None)
+
+
+@dataclass(frozen=True)
 class CallInput:
     method: str
     raw_rest: str
+    # The headers relayed to the upstream; never a treg control header.
     raw_headers: tuple[tuple[bytes, bytes], ...]
     query_items: tuple[tuple[str, str], ...]
     raw_query: str
     body: RequestBody
     caller: CallerSnapshot
-    client_ip: str
+    origin: Origin = Origin()
+    client: ClientInfo = ClientInfo()
+    options: CallOptions = CallOptions()
     # The reviewed /catalog/call surface accepts only a catalog id — team tools never shadow it.
     catalog_only: bool = False
     # The surface the call came through when it is not `/call/`: "table" (recorded on its audit row).
@@ -369,6 +444,14 @@ class CallInput:
     routed_child: bool = False
     # Set on the one child an own-key fallback sends: it resolves on treg's key only.
     own_key_fallback: bool = False
+    # Set on a sponsored call: treg's key only, no money moved, nothing recorded but its call event.
+    sponsored: SponsoredCall | None = None
+
+    def __post_init__(self) -> None:
+        for name, _ in self.raw_headers:
+            if name.lower().startswith(CONTROL_HEADER_PREFIX):
+                raise ValueError(f"{name!r} is a treg control header; its value belongs in CallOptions "
+                                 "or ClientInfo")
 
 
 class FinalizationState(Enum):
@@ -432,9 +515,14 @@ class CallContext:
     # archived answer was served.
     # A routed parent attributes its order only to children that did (route.py `_note_call`).
     reached_provider: bool = False
+    # The team's own tools, when resolution looked them up before falling through to the catalog.
+    own_tool_names: frozenset[str] = frozenset()
     # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
     # `reached_provider`, never set while the request waits for a connection or for an archive answer.
     dispatched: bool = False
+    # A sponsored call the extension granted: what it was asked and its grant, until
+    # `sponsor_finish` takes them, once, on every path.
+    sponsorship: tuple[CallAdmissionContext, SponsorGrant] | None = None
 
 
 class TrialPlace(NamedTuple):

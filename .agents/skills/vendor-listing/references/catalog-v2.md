@@ -51,6 +51,7 @@ opts out.
 | `docs_url` | the endpoint's docs page, or the docs root when there is none |
 | `domain` | optional grouping, one the catalog already uses: `contacts`, `companies`, `search`, `jobs`, `extract`, `account` |
 | `people_data` | `true` when the tool takes or returns a real person's data (email, phone, LinkedIn, profile), `false` when it does not; a row value wins over its capability's. Which rows must decide: `docs/context/architecture/catalog-schema.md`. Not a price key. A new capability sets `proposed_people_data: {<id>: true}` |
+| `linkedin: true` (on a parameter) | the parameter can take a LinkedIn profile as a bare handle or slug on a row whose platform is not `linkedin`; the opt-out check then reads its value as LinkedIn. See `docs/context/architecture/catalog-schema.md` |
 | `kind` | optional: `account` for an endpoint about the caller's own account, `utility` for a helper (a count, a status check) |
 | `added` | written by `scripts/catalog_added.py`, never by hand |
 

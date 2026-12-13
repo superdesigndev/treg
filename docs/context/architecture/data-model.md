@@ -141,7 +141,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `TrialUsage` | `domain/governance/trial_usage.py`, driven by the call runtime's trial places ([money](money.md), "Trial pools") |
 | `CapacityPolicy`, `CapacitySnapshot` | `treg-worker capacity sweep`, never the call path ([capacity](../ops/capacity.md)) |
 | `OverflowRoute` | `treg-worker overflow sync`; read-only to the call path |
-| `OverflowSpend` | the overflow child's settle transaction (and the shadow probe); not a balance |
+| `OverflowSpend` | `application/call/overflow_budget.py`, the claim and the correction of an overflow attempt; not a balance |
 | `ProviderResource` | `domain/provider_resources.py`, driven by the call runtime; BYOK objects are never written here |
 | `ArenaObservation`, `ArenaObservationDay`, `ArenaInsightState` | `application.arena_insights` |
 | `ArenaVerificationSnapshot` | `application.arena_verification_insights.publish_snapshot` |
@@ -374,7 +374,8 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 - `call_ref` is the `X-Treg-Call-Id` and the ledger's `call_id` on a metered call: one value joins
   audit, money and the builder's records.
 - Id shape: `ids.new_id` mints the call id (`create_call_context`, and `_stamp_call_exit` for a
-  request refused early) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
+  request refused early; a sponsored call's id is `sf1_` and the same 32 hex characters,
+  `ids.new_sponsored_call_id`, with no row under it) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
   characters, a random UUID (version 4) by default. With the deploy switch `time_ordered_ids`
   (`TREG_TIME_ORDERED_IDS`, off by default) a new id is an RFC 9562 version 7 UUID
   (`ids.uuid7_hex`): 48 bits of Unix milliseconds first, then random bits, so new rows land at the
@@ -616,6 +617,10 @@ never raises (call sites sit inside the Stripe webhook, where an exception would
 already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-batches. An empty
 `posthog_key` turns the module off. Server events disable GeoIP and keep person-profile processing
 on for lifecycle and grouped events, because PostHog drops group associations on personless events.
+When person-profile processing is on and `distinct_id` is a real user email (excluding internal
+`*.treg.local` and non-email identifiers), `capture()` also attaches `$set.email` so PostHog
+populates `person.properties.email` without requiring a browser `identify` call or extra database
+lookups.
 Every event carries `build` and `archive_config` (a digest of the archive settings that change what
 a call does) so an analysis can be bounded to one version or configuration. It drains last in the
 lifespan, after `audit.drain()` and `archive.drain()`, because those report their losses into it.

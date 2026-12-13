@@ -4,6 +4,8 @@ status: shipped
 sources:
   - src/treg/application/auth.py
   - src/treg/mcp.py
+  - src/treg/mcp_calls.py
+  - src/treg/application/catalog_reader.py
   - src/treg/jsonshape.py
   - src/treg/domain/identity/health.py
   - src/treg/domain/identity/mcp_oauth.py
@@ -16,6 +18,9 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_mcp_call_origin.py
+  - tests/test_mcp_direct.py
+  - tests/test_in_process_requests.py
   - tests/test_jsonshape.py
   - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
@@ -47,7 +52,9 @@ anything speaking the Model Context Protocol). One deployment, database and enfo
 
 ## The legacy V2 surface
 
-The team `/mcp/` exposes a general `call` tool for catalog endpoints, team tools and skills. V2
+The team `/mcp/` exposes a general `call` tool for catalog endpoints, team tools and skills; its
+`endpoint_id` may carry a call variant (`<id>:free`, [policy extensions](policy-extensions.md),
+"Forwarding"). V2
 accepts only curated catalog ids and splits calls by the catalog's HTTP method, so Claude can treat
 GET, HEAD and OPTIONS as reads and ask approval for POST, PUT, PATCH and DELETE.
 
@@ -218,16 +225,17 @@ itself, so non-destructive; on the team MCP they are open-world because their te
 caller's account for the treg team (a review's reason may be quoted publicly), which is how the
 Codex plugin review reads that hint.
 
-**`catalog_request`** relays to `POST /tool-requests` so rate limits and field caps live in one place,
-carrying the caller's address as `_bearer` resolved it (`client_ip.py`, never client-written
-`X-Forwarded-For`); otherwise every MCP caller would share one rate-limit bucket. The reply's
+**`catalog_request`** files through `application.tool_requests.file`, the function
+`POST /tool-requests` calls, so rate limits and field caps live in one place, with the caller's
+address as `_bearer` resolved it (`client_ip.py`, never client-written `X-Forwarded-For`); otherwise
+every MCP caller would share one rate-limit bucket. The reply's
 `matches` (existing tools the text finds, [find.md](find.md) "A catalog request's matches") reach
 the team surface only. V2 drops them to preserve its output schema.
 `catalog_search` reads the catalog in-process, so it logs its own `SearchMiss` (`source="mcp"` or
 `"claude-connector"`) and runs the [discovery experiment](find.md) with the caller's
 `Context`; the anonymous HTTP route is not part of that experiment. On the team surface only,
-`catalog_search` sends the returned catalog IDs to `POST /catalog/endpoints/access` in process
-with the caller's team and credential, unless the session names an end user (`X-Treg-End-User`),
+`catalog_search` asks `routers.call.endpoints_access`, the answer of
+`POST /catalog/endpoints/access`, for the returned catalog IDs as the caller's team, unless the session names an end user (`X-Treg-End-User`),
 which omits team-connected annotations. MCP OAuth grants need `treg:read` for this check. Search
 returns its catalog results without team annotations when access lookup is unavailable or times out.
 
@@ -237,6 +245,16 @@ and no metered own-key fallback is offered; otherwise it retains its catalog pri
 gets the same flags when its plan includes a child that can use the team's credential and keeps
 its catalog price because a fallback can be metered. V2 (`directory_mcp`) keeps the shared
 `SearchOut` schema.
+
+Team `catalog_search` takes `free` (only sponsored endpoints, words optional; the page is
+`GET /catalog/search?free=1`'s answer (`routers.catalog.search_answer`) read as the team, so what
+its pins refuse is left out before the cut) and, with the access
+lookup's `daily_free`, marks each sponsored row (`daily_free`, `daily_free_note`, a `call_template` on
+`"<id>:free"` until used up) and names routed rows with a sponsored provider under them
+(`daily_free_routed`, never marked themselves); team `catalog_get` says the same, on the paid id once
+used up, and the team instructions end with one sentence on
+`<id>:free` while any pool opens an endpoint. V2 shows none of it
+([policy-extensions](policy-extensions.md) "In the catalog").
 
 Team `catalog_search` adds a compact `call_template` to active routed rows and sole-vendor direct
 rows (direct rows whose capability has no routed parent and no other active capability siblings).
@@ -287,24 +305,35 @@ private handler registry. This keeps clients from opening idle SSE streams.
 
 ## In-process, not over the network
 
-Tools reach the rest of treg through `httpx.ASGITransport` against treg's own app: a real request
-through the real routes without a socket. The enforcement rules (deny rules, pins, per-member tool
-access, the credential ladder, metering) live in those routes; a path that read the database
-directly would be a second implementation of each, drifting quietly. Those requests carry the
-caller's credential (for an OAuth bearer, the identity it is exchanged for), so the call tools
-refuse an `endpoint_id` with a `.` or `..` segment at any depth of percent-encoding (a trailing
+Tools reach the rest of treg without a socket and without a second implementation of its rules (deny
+rules, pins, per-member tool access, the credential ladder, metering): a path that read the database
+directly would drift quietly. The call tools build the request `/call/` would receive
+(`mcp_calls.REQUESTS`) and run it on the call road itself (`mcp_calls.call`), as the member the MCP
+credential proves (for an OAuth bearer, the identity it is exchanged for) and from the MCP request's
+own address and ASN. Only the request's method, path, query, body and non-`x-treg-*` headers reach
+the call, so a tool's `headers` argument can ask for routing (`X-Treg-Route-*`) and reach the
+provider, never set the caller, its address or its attribution. A call variant goes to the
+sponsored service through the same forward `/call/` uses. The account, feedback and history tools
+(`balance`, `my_tools`, `resources_list`, `call_result`, `review`, `mark`, `feedback`,
+`catalog_request`, `hub_mine`, `hub_create`, `hub_update`) call the functions their HTTP routes
+call, as the member the credential proves (`_member`, `require_member` without a request), and
+answer that route's refusals with their bodies. `catalog_get` and the team `catalog_search`
+lookups call the catalog routes' answers (`endpoint_answer`, `search_answer`, `endpoints_access`)
+with a `CatalogReader` built from that member and the connection's own headers. No tool sends a
+request to treg's own HTTP API, and no module of treg does (`tests/test_in_process_requests.py`). The call
+tools refuse an
+`endpoint_id` with a `.` or `..` segment at any depth of percent-encoding (a trailing
 slash and a mid-path empty segment excepted — percent-encoded URLs inside one segment must still
-reach the upstream encoded): httpx collapses dot segments, so `../orgs/...` would otherwise reach a
-management route. `_call_url` also checks the final path stays under the call route. The catalog is the one
+reach the upstream encoded): httpx collapses dot segments, so `../orgs/...` would otherwise leave
+the call route. `_call_url` also checks the final path stays under the call route. The catalog is the one
 exception, read straight from `catalog_store` for speed, not permission.
 
-The in-process client stamps `X-Treg-Client: mcp` or `claude-connector` (attribution, never a gate)
-and forwards `X-Treg-Mcp-Client` (`clientInfo.name`), `X-Treg-Mcp-User-Agent` and the bearer-derived
-`X-Treg-Mcp-Caller`. `tool_called`, `call_intake_failed` and `hint_attached` record those when
-`X-Treg-Client` names an MCP surface. The call tools filter these three headers from their arguments.
-The stateless transport reads the name from `initialize` for that reply. For later requests it uses
-the `clientInfo` supplied on that request or the User-Agent. The internal request keeps httpx's
-own User-Agent (what an own-key upstream sees), and relay drops every `x-treg-*` header.
+A call tool's `ClientInfo` (`_client_info`) names the surface, `mcp` or `claude-connector`
+(attribution, never a gate), the host (`clientInfo.name`), its User-Agent and the bearer-derived
+caller. `tool_called`, `call_intake_failed` and `hint_attached` record those when the client names
+an MCP surface. The stateless transport reads the name from `initialize` for that reply. For later requests it uses
+the `clientInfo` supplied on that request or the User-Agent. Relay drops every `x-treg-*`
+header.
 
 Both surfaces queue `catalog_get_called` and `catalog_search_called` with the tool outcome,
 compacted response size and timing. Search measures the final response, including any connected-key
@@ -608,10 +637,10 @@ the other way costs somebody's balance.
 
 ## Tokens are exchanged, not forwarded
 
-`_internal_auth` validates an OAuth access token and presents it onward as a short-lived, typed
+`_grant` validates an OAuth access token and presents it onward as a short-lived, typed
 `aud=identity` token for its user, pinned to the grant's org, with its explicit expiry enforced. That
 keeps OAuth inside `mcp.py` instead of teaching `require_member` a third token type, and means
-`_resolve_org` must honour the pinned team. For a native identity bearer, `_internal_auth` surfaces
+`_resolve_org` must honour the pinned team. For a native identity bearer, `_grant` surfaces
 the signed team pin via `read_identity_claims`; it never treats a typed browser session as a bearer.
 Test the flow end to end: claims validation can pass while tools still forward the raw bearer.
 

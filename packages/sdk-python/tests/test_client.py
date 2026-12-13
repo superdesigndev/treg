@@ -277,3 +277,20 @@ def test_an_end_user_reads_their_own_calls():
     client.for_end_user("cust_42").calls.result("c_1")
     client.calls.result("c_1")
     assert seen == ["cust_42", "cust_42", None]
+
+
+async def test_search_asks_for_free_tools_only_when_told_and_a_call_variant_stays_in_the_path():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={})
+
+    treg = _client(handler)
+    treg.catalog.search("serp", limit=5)
+    treg.catalog.search("serp", free=True)
+    await _client(handler, cls=AsyncTreg).catalog.search("serp", free=True)
+    treg.call("acme.search:free", params={"q": "x"})
+    assert [dict(r.url.params) for r in seen[:3]] == [
+        {"q": "serp", "limit": "5"}, {"q": "serp", "free": "true"}, {"q": "serp", "free": "true"}]
+    assert seen[3].url.raw_path.startswith(b"/call/acme.search:free?")

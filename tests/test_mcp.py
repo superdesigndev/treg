@@ -11,7 +11,7 @@ The transport is exercised as a real MCP client would: JSON-RPC over the mounted
 
 from __future__ import annotations
 
-from conftest import verified_signup, funded_user, mcp_text_result
+from conftest import verified_signup, funded_user, mcp_text_result, stub_mcp_calls
 from test_archive import platform_on as platform_on, shadow as shadow
 
 import json
@@ -140,10 +140,9 @@ async def test_openai_clients_get_no_review_tool_or_review_instruction(clients):
     ("openai-mcp ", False), ("codex-mcp-client-proxy", False),
 ])
 async def test_client_info_controls_openai_mcp_gates(clients, monkeypatch, client_name, gated):
-    from starlette.datastructures import Headers
-    from starlette.responses import JSONResponse
+    import httpx
 
-    from treg import api, mcp, mcp_skills
+    from treg import mcp, mcp_skills
     from treg.config import get_settings
 
     settings = get_settings()
@@ -152,20 +151,14 @@ async def test_client_info_controls_openai_mcp_gates(clients, monkeypatch, clien
     prior_calls = []
     monkeypatch.setattr(mcp, "_start_prior", lambda prior, token: prior_calls.append(prior.call_id))
 
-    forwarded_hints = []
     endpoint = "tikhub.tiktok.video.comments"
 
-    async def internal_app(scope, receive, send):
-        if scope["path"] == f"/call/{endpoint}":
-            forwarded_hints.append(Headers(scope=scope).get("X-Treg-Hints"))
-            response = JSONResponse({"example": []}, headers={
-                "X-Treg-Hint": "review", "X-Treg-Call-Id": "call_example",
-            })
-            await response(scope, receive, send)
-        else:
-            await app(scope, receive, send)
+    def answer(request):
+        assert request.url.path == f"/call/{endpoint}"
+        return httpx.Response(200, json={"example": []}, headers={
+            "X-Treg-Hint": "review", "X-Treg-Call-Id": "call_example"})
 
-    monkeypatch.setattr(api, "app", internal_app)
+    calls = stub_mcp_calls(monkeypatch, answer)
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as c:
         c.headers["User-Agent"] = "undici"
@@ -198,7 +191,7 @@ async def test_client_info_controls_openai_mcp_gates(clients, monkeypatch, clien
     result = mcp_text_result("call", called)
     assert result["status"] == 200
     assert ("review(" in result.get("hint", "")) is not gated
-    assert forwarded_hints == ["" if gated else mcp._accepted_hints(token)]
+    assert [call.client.hints for call in calls] == ["" if gated else mcp._accepted_hints(token)]
     assert prior_calls == ([] if gated else ["call_previous"])
 
 
@@ -279,18 +272,9 @@ async def test_call_media_returns_native_audio_with_structured_metadata(clients,
 
 
 async def test_call_media_error_places_guidance_before_body(clients, monkeypatch):
-    from starlette.responses import JSONResponse
+    import httpx
 
-    from treg import api
-
-    async def internal_app(scope, receive, send):
-        if scope["path"].startswith("/call/"):
-            response = JSONResponse({"detail": "provider overloaded"}, status_code=503)
-            await response(scope, receive, send)
-        else:
-            await app(scope, receive, send)
-
-    monkeypatch.setattr(api, "app", internal_app)
+    stub_mcp_calls(monkeypatch, lambda request: httpx.Response(503, json={"detail": "provider overloaded"}))
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as c:
         response = await _rpc(c, "tools/call", {"name": "call_media", "arguments": {
@@ -1347,32 +1331,18 @@ async def test_catalog_query_arrays_use_the_endpoints_declared_wire_encoding(mon
     ) == ["docs.python.org,realpython.com"]
     assert _mcp._query_values(None, "tag", ["a", "b"]) == ["a", "b"]
 
-    captured = {}
-
-    class _Client:
-        headers: dict = {}
-
-        async def request(self, method, path, **kwargs):
-            import httpx
-            captured.update(method=method, path=path, **kwargs)
-            return httpx.Response(200, json={"ok": True}, request=httpx.Request(method, path))
-
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def _api(_token, **_kwargs):
-        yield _Client()
+    import httpx
 
     async def _org(_client):
         return 1, "team", None
 
-    monkeypatch.setattr(_mcp, "_api", _api)
     monkeypatch.setattr(_mcp, "_resolve_org", _org)
+    seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await _mcp.call("meta-ad-library.meta-ads.library.search", params={
         "ad_reached_countries": ["US"],
     }, ctx=ctx)
-    assert captured["params"] == [("ad_reached_countries", '["US"]')]
+    assert seen[-1].request.url.params.multi_items() == [("ad_reached_countries", '["US"]')]
 
 
 async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_form(monkeypatch):
@@ -1387,26 +1357,13 @@ async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_
     assert ep is not None, "test endpoint must exist in catalog"
     assert (ep.get("input") or {}).get("bodyType") == "form", "test relies on bodyType: form"
 
-    captured = {}
-
-    class _Client:
-        headers: dict = {}
-
-        async def request(self, method, path, **kwargs):
-            import httpx
-            captured.update(method=method, path=path, **kwargs)
-            return httpx.Response(200, json={"code": 0, "data": []}, request=httpx.Request(method, path))
-
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def _api(_token, **_kwargs):
-        yield _Client()
+    import httpx
 
     async def _org(_client):
         return 1, "team", None
 
-    monkeypatch.setattr(_mcp, "_api", _api)
+    seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"code": 0, "data": []}))
+
     monkeypatch.setattr(_mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await _mcp.call("justoneapi.x.weixin-search-article-v1", params={
@@ -1418,17 +1375,13 @@ async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_
     }, ctx=ctx)
 
     # The body must be form-urlencoded, not JSON
-    assert "content" in captured, "body must be sent as raw content, not kw['json']"
-    assert "json" not in captured, "must not send as JSON when bodyType is form"
-
-    # Verify the Content-Type header
-    headers = captured.get("headers", {})
-    ct = headers.get("content-type", headers.get("Content-Type", ""))
+    request = seen[-1].request
+    ct = request.headers.get("content-type", "")
     assert ct == "application/x-www-form-urlencoded", f"wrong Content-Type: {ct}"
 
     # Verify the body is properly form-encoded
     from urllib.parse import parse_qs
-    body = captured["content"].decode()
+    body = request.content.decode()
     parsed = parse_qs(body)
     assert parsed.get("keyword") == ["人工智能"]
     assert parsed.get("publishTimeType") == ["ALL"]
@@ -2220,21 +2173,11 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
         "X-Treg-Result-State": "empty", "X-Treg-Call-Id": "call_empty_priority", **headers,
     })
 
-    class Client:
-        headers = {}
-
-        async def request(self, *args, **kwargs):
-            return response
-
-    @asynccontextmanager
-    async def api(_token, **_kwargs):
-        yield Client()
-
     async def org(_client):
         return 1, "example", None
 
-    monkeypatch.setattr(mcp, "_api", api)
     monkeypatch.setattr(mcp, "_resolve_org", org)
+    stub_mcp_calls(monkeypatch, lambda request: response)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     result = await mcp.call("tomba.people.email.find", ctx=ctx)
     assert result["result_state"] == "empty"
@@ -2253,7 +2196,6 @@ def provider_failure_call(monkeypatch):
     import httpx
 
     from treg import analytics, mcp
-    from treg.application.call.types import CALL_OUTCOME_SINK
     from treg.config import get_settings
     from treg.domain.catalog.store import Catalog
     from treg.infra.catalog_observations import CachedEndpointObservationReader
@@ -2345,23 +2287,17 @@ def provider_failure_call(monkeypatch):
 
         def respond(request):
             assert request.url.path == f"{route}/{endpoint_id}"
-            if record_outcome:
-                CALL_OUTCOME_SINK.get().update({
-                    "resolved_endpoint_id": endpoint_id,
-                    "capability_pinned": False,
-                    "reached_provider": True,
-                    "finalized": True,
-                    "own_tool_names": frozenset(),
-                    **outcome_overrides,
-                })
-            return response
+            outcome = {
+                "resolved_endpoint_id": endpoint_id,
+                "capability_pinned": False,
+                "reached_provider": True,
+                "finalized": True,
+                "own_tool_names": frozenset(),
+                **outcome_overrides,
+            } if record_outcome else {}
+            return response, outcome
 
-        @asynccontextmanager
-        async def api(_token, **_kwargs):
-            async with AsyncClient(transport=httpx.MockTransport(respond), base_url=mcp._INTERNAL_BASE) as client:
-                yield client
-
-        monkeypatch.setattr(mcp, "_api", api)
+        stub_mcp_calls(monkeypatch, respond)
         tool = mcp.directory_catalog_call_read if directory else mcp.call
         return await tool(endpoint_id, ctx=ctx)
 
@@ -3007,21 +2943,22 @@ async def _record_mcp_result(clients, monkeypatch, source: str | bytes, *, statu
 
 @pytest.fixture
 def archive_page_reads(monkeypatch):
+    from treg.application import call_history
+
     pages = []
-    get = AsyncClient.get
+    result = call_history.result
 
-    async def record(client, url, **kwargs):
-        if str(url).startswith("/calls/") and str(url).endswith("/result"):
-            pages.append(kwargs.get("params"))
-        return await get(client, url, **kwargs)
+    async def record(db, caller, call_id, *, offset=None, limit=None, **kwargs):
+        pages.append({"offset": offset, "limit": limit})
+        return await result(db, caller, call_id, offset=offset, limit=limit, **kwargs)
 
-    monkeypatch.setattr(AsyncClient, "get", record)
+    monkeypatch.setattr(call_history, "result", record)
     return pages
 
 
 async def test_call_result_outlines_only_the_first_raw_page_and_tracks_aggregate_use(
         clients, shadow, monkeypatch, posthog_events, archive_page_reads):
-    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.application.call_history import RESULT_PAGE_MAX_CHARS
     from treg.mcp import _SMALL_CLIENT_OUTLINE_MIN_CHARS
 
     rows = [{"name": "Lin", "markdown": "漢" * 300, "private_field": "private_value"} for _ in range(1_000)]
@@ -3145,7 +3082,7 @@ async def test_call_result_projection_requires_bounded_json(clients, shadow, mon
 
 
 async def test_call_result_does_not_project_a_partial_archive_read(clients, shadow, monkeypatch, archive_page_reads):
-    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.application.call_history import RESULT_PAGE_MAX_CHARS
     from treg.mcp import MCP_RESULT_PAGE_CHARS
     from treg.config import get_settings
 
@@ -3223,16 +3160,12 @@ async def test_call_result_offloads_medium_json_projection_and_outline(clients, 
 
 
 async def test_call_result_does_not_assume_the_receipt_is_a_dict(clients, monkeypatch):
-    from httpx import Response
+    from treg.application import call_history
 
-    get = AsyncClient.get
+    async def read(*args, **kwargs):
+        return ["receipt"]
 
-    async def read(client, url, **kwargs):
-        if str(url).startswith("/calls/") and str(url).endswith("/result"):
-            return Response(200, json=["receipt"])
-        return await get(client, url, **kwargs)
-
-    monkeypatch.setattr(AsyncClient, "get", read)
+    monkeypatch.setattr(call_history, "result", read)
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
         out = await _call_tool(client, "call_result", {"call_id": "receipt", "max_items": 1}, token)
@@ -3408,33 +3341,17 @@ def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scop
     assert v2_out == {"cost_usd": 0.0005}
 
 
-async def test_call_idempotency_key_does_not_mutate_client_headers(monkeypatch):
-    from contextlib import asynccontextmanager
-
+async def test_call_idempotency_key_rides_the_call_request(monkeypatch):
     import httpx
 
     from treg import mcp
 
-    seen_headers: list[dict] = []
-    client_headers: dict[str, str] = {}
-
-    class Client:
-        headers = client_headers
-
-        async def request(self, _method, _url, **kwargs):
-            seen_headers.append(dict(kwargs.get("headers") or {}))
-            return httpx.Response(200, json={"ok": True})
-
-    @asynccontextmanager
-    async def api(_token, **_kwargs):
-        yield Client()
+    seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
 
     async def org(_client):
         return 1, "example", None
 
-    monkeypatch.setattr(mcp, "_api", api)
     monkeypatch.setattr(mcp, "_resolve_org", org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call("tomba.people.email.find", params={"domain": "example.com"}, idempotency_key="k1", ctx=ctx)
-    assert "Idempotency-Key" not in client_headers
-    assert seen_headers[0]["Idempotency-Key"] == "k1"
+    assert seen[0].request.headers["Idempotency-Key"] == "k1"

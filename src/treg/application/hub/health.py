@@ -128,7 +128,7 @@ async def check_as_maker(db: AsyncSession, row: HubTool, upstream_client) -> dic
     """Run `check.json` for one version as its maker, through the runner, and store the verdict on
     the row. Returns the verdict. Does not commit."""
     from ..call.service import create_call_context, execute_call
-    from ..call.types import CallFailure, CallInput, CallerSnapshot
+    from ..call.types import CallFailure, CallInput, CallerSnapshot, CallOptions, ClientInfo, Origin
     from . import runner as hub_runner
 
     caller = await _maker_caller(db, row)
@@ -147,14 +147,14 @@ async def check_as_maker(db: AsyncSession, row: HubTool, upstream_client) -> dic
     snapshot = replace(snapshot, user=UserSnapshot(id=snapshot.user.id, email=CHECK_EMAIL))
     call_input = CallInput(
         method="POST", raw_rest=f"{row.tool_id}@{row.version}",
-        raw_headers=((b"x-treg-client", b"hub-check"), (b"content-type", b"application/json")),
+        raw_headers=((b"content-type", b"application/json"),),
         query_items=(), raw_query="", body=_Bytes(payload),
-        caller=snapshot, client_ip="127.0.0.1", catalog_only=False)
+        caller=snapshot, origin=Origin(ip="127.0.0.1"), client=ClientInfo(name="hub-check"),
+        options=CallOptions(run_max_cost="5.00"), catalog_only=False)
     context = create_call_context(call_input)
     try:
         response, charged = await hub_runner.run_hub_tool(
-            context, row, payload, lambda name: "5.00" if name == hub_runner.RUN_MAX_COST_HEADER else None,
-            upstream_client, execute_call, audit_client="hub-check")
+            context, row, payload, upstream_client, execute_call, audit_client="hub-check")
         raw = b"".join([chunk async for chunk in response.body_stream])
         await response.close()
         body = json.loads(raw) if raw else {}

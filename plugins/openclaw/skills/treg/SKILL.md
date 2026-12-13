@@ -244,6 +244,10 @@ the expected total for the task, and wait for a yes. Then call within that total
 again, and report what each call cost. Keep a running sum of `X-Treg-Cost-Micro` and ask again
 before it passes what they agreed to. `X-Treg-Route-Max-Cost` caps each call, not the task.
 
+- **Tools marked daily free** in `catalog search` and `catalog get` can be tried a few times a day at
+  no cost: add `:free` to the id (`treg call <id>:free`; over MCP, `"<id>:free"` as the
+  `endpoint_id`). Once they are used up the call is refused and says when they reset; drop `:free`
+  and call the tool as usual at its listed price.
 - **Read the `cost` block, not only the headline.** `per_call` is flat. `type: per_result` with
   `unit: row` is priced per returned row, and its `~$/call` figure assumes a 20-row page (your
   `limit` sets the real count). `unit: target`, `domain` or `keyword` is priced per thing you ask

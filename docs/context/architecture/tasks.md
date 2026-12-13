@@ -64,7 +64,7 @@ request with `X-Treg-End-User` finds only a task that an answer gave to that end
   terminal answer) or a pending task.
 - **`GET /tasks/{call_id}`** makes one poll: 409 `task_not_pollable` when the answer named no task,
   and `state: error` `expired` with no poll once the descriptor's `max_age` has passed since the
-  call. Otherwise `routers.call.run_call_input` runs the `CallInput` `treg call` would send
+  call. Otherwise `application.call.run.run_call` runs the `CallInput` `treg call` would send
   (`GET /call/<poll endpoint>?<param>=<task id>`, or the provider's poll URL) with the caller's
   headers, minus the look's own body and transport headers and its `Idempotency-Key` (a replay
   key would answer every later poll with the first one's answer), asking for identity encoding,

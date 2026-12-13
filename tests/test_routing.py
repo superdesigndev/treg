@@ -26,11 +26,12 @@ from treg.application.call import cost as call_cost
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
 from treg.application import catalog_stats
-from treg.application.call.types import ResolutionFailed, UpstreamResponse
+from treg.application.call.types import CallOptions, ClientInfo, Origin, ResolutionFailed, UpstreamResponse
 from treg.config import Settings, get_settings
 from treg.infra.db import session_maker
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import paths as P
+from treg.domain.catalog.routing import plan as plan_mod
 from treg.domain.catalog.routing.contracts import canonical_identity, parse_contracts
 from treg.domain.catalog.routing.plan import UNMEASURED_HIT_PRIOR, Candidate, cost_at, rank, sampled_provider_allowed
 from treg.infra.catalog_observations import CachedEndpointObservationReader
@@ -149,6 +150,9 @@ def test_expression_language():
     marks = {"rows": [{"f": 1}, {"f": True}, {"f": 0}, {"f": False}]}
     assert P.evaluate("where(rows, 'f', true)", marks) == [{"f": True}]
     assert P.evaluate("where(rows, 'f', 0)", marks) == [{"f": 0}]
+    names = {"a": [" x", "y", "x", ""], "b": [{"n": {"v": "x"}}, {"n": {}}, "y"], "c": "x, y,, x", "d": 3}
+    assert [P.evaluate(e, names) for e in ("strings(a)", "strings(b, 'n.v')", "strings(c)", "strings(d)", "strings(e)")] \
+        == [["x", "y"], ["x", "y"], ["x", "y"], None, None]
     socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
     assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
     assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None
@@ -534,6 +538,21 @@ async def test_strict_filters_skip_a_stand_in_provider_that_takes_the_place_only
     if "location" in identity:
         why = next(d["why"] for d in plan.dropped if d["endpoint_id"] == "parallel.people.search")
         assert why.startswith("applies ") and "location only as a hint" in why
+
+
+@pytest.mark.parametrize("titles, kept", [(10, True), (11, False)])
+async def test_a_provider_that_caps_a_list_is_skipped_for_more_values(clients, all_people_search_on, titles, kept):
+    """`max: {title: 10}`: Findymail refuses more than ten job titles, so a search naming more skips
+    it with a named drop instead of sending a request it refuses; ten or fewer keep it."""
+    cat = catalog_store.load()
+    assert cat.adapters["findymail.search.employees"].filter_max == {"title": 10}
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    identity = {"company_domain": "stripe.com", "title": [f"Title {i}" for i in range(titles)]}
+    plan = await call_route.build_plan(cat.by_id["treg.people.search"], identity, caller,
+                                       call_route.RouteOptions.from_headers(lambda key: None))
+    assert ("findymail.search.employees" in [c.endpoint["id"] for c in plan.candidates]) is kept
+    if not kept:
+        assert {"endpoint_id": "findymail.search.employees", "why": "needs at most 10 title"} in plan.dropped
 
 
 def test_a_domain_is_said_only_as_the_whole_host():
@@ -1065,6 +1084,25 @@ def test_identity_variants_derive_and_never_cross():
     ident, variant = canonical_identity(contract, {"linkedin_url": "https://www.linkedin.com/in/x"})
     assert variant == ("linkedin_url",) and "domain" not in ident
     assert canonical_identity(contract, {"full_name": "Patrick Collison"})[1] is None
+
+
+@pytest.mark.parametrize("eid", ["airscale.people.email.find", "quickenrich.people.email.find",
+                                 "quickenrich.people.phone.find"])
+def test_a_profile_lookup_carries_the_name_only_when_it_is_a_full_name(eid):
+    from treg.domain.catalog.routing.contracts import adapter_accepts
+    cat = catalog_store.load()
+    adapter, contract = cat.adapters[eid], cat.contracts[cat.by_id[eid]["capability"]]
+    url = "https://www.linkedin.com/in/p"
+    fallback = {"first_name": "Pat", "last_name": "Ng", "domain": "acme.example"}
+    for sent, expected in (({"first_name": "Pat", "last_name": "Ng"}, fallback), ({"full_name": "Pat Ng"}, fallback),
+                           ({}, {}), ({"first_name": "Pat"}, {}), ({"last_name": "Ng"}, {}),
+                           ({"last_name": "de la Cruz"}, {}), ({"first_name": "Mary Ann"}, {}),
+                           ({"first_name": "John", "last_name": "Doe", "full_name": "John Q. Doe"}, {})):
+        ident, _ = canonical_identity(contract, {"linkedin_url": url, "domain": "acme.example", **sent})
+        query, body = adapter.to_upstream(ident, adapter_accepts(adapter, ident))
+        names = {k: v for k, v in {**query, **body}.items() if v in ("Pat", "Ng", "acme.example")}
+        got = {{"company_url": "domain"}.get(k, k): v for k, v in names.items()}
+        assert got == expected, sent
 
 
 def test_cost_at_and_ranking_math():
@@ -2056,6 +2094,11 @@ async def test_a_429_that_says_the_balance_is_empty_is_not_a_rate_limit(
                            headers={"X-Treg-Route-Exclude": "aviato"})
     assert r.status_code == 502, r.text
     assert r.json()["detail"]["error"] == "route_failed"
+    await audit.drain()
+    async with session_maker() as db:
+        query = select(CallRecord).where(CallRecord.call_ref == r.headers["X-Treg-Call-Id"])
+        rows = (await db.execute(query)).scalars().all()
+    assert [(row.status_code, row.cost_charged_micro) for row in rows] == [(502, 0)]
 
 
 async def test_a_429_beside_a_provider_out_of_credit_is_not_a_rate_limit(
@@ -2157,6 +2200,50 @@ def test_a_per_success_miss_settles_at_zero_when_the_adapter_can_tell():
     assert A._observed_cost_micro(_mk("leadsforge", endpoint_id="leadsforge.people.email.find", cost_type="per_success"), b'{"email": null, "status": "failed"}') == 0
     assert A._observed_cost_micro(_mk("leadsforge", endpoint_id="leadsforge.people.email.find", cost_type="per_call"), b'{"email": null}') is None, "per_call bills the call"
     assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.companies.emails.count", cost_type="per_success"), b'{"data": {}}') is None, "no adapter → no opinion"
+
+
+def test_an_overflow_answer_is_not_judged_a_tenant():
+    """An overflow child settles before the route classifies its answer, so a tenant miss would
+    leave the caller paying for it even when the route then fails: the rule is skipped there."""
+    cat = catalog_store.load()
+    raw = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club",
+        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
+    args = (cat.by_id["getleadsio.companies.enrich"], cat.contracts["companies.enrich"],
+            cat.adapters["getleadsio.companies.enrich"], 200, raw)
+    identity = {"domain": "hosting.example"}
+    assert call_route.child_outcome(*args, tier="platform", identity=identity).kind == "miss"
+    assert call_route.child_outcome(*args, tier="platform", identity=identity, judge_tenant=False).kind == "hit"
+    import inspect
+    walk = inspect.getsource(call_route)
+    assert 'judge_tenant=child.credential_tier != "platform-overflow"' in walk, "the walk passes the overflow tier"
+
+
+def test_a_child_looked_up_by_linkedin_alone_is_not_judged_by_its_website():
+    """Icypeas is sent only the LinkedIn page, so the page it keeps as Stripe's website
+    (`stripe.com/jobs`) says nothing about a domain the caller also sent."""
+    cat = catalog_store.load()
+    ep = cat.by_id["icypeas.companies.enrich"]
+    adapter = cat.adapters["icypeas.companies.enrich"]
+    from pathlib import Path
+    raw = (Path(__file__).resolve().parents[1] / "src" / "treg" / "catalog" / "examples" / "icypeas.companies.enrich.json").read_bytes()
+    identity = {"domain": "stripe.com", "linkedin_url": "https://www.linkedin.com/company/stripe"}
+    outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
+                                       tier="platform", identity=identity)
+    assert outcome.kind == "hit", outcome
+
+
+def test_a_direct_getleadsio_name_lookup_of_a_hosted_company_still_bills():
+    """The tenant rule is the router's, which sees the question: a direct call that finds a company
+    whose website is a page on a hosting domain is a found answer, settled at the estimate."""
+    from test_marketplace_call import _mk
+    from treg.application.call import settle as A
+    body = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club",
+        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
+    rec = _mk("getleadsio", endpoint_id="getleadsio.companies.enrich", cost_type="per_success")
+    assert A._observed_cost_micro(rec, body) is None
+    assert A._observed_cost_micro(rec, b'{"ok": true, "found": false}') == 0
 
 
 async def test_discovery_puts_the_routed_parent_first_and_its_children_under_it(clients: AsyncClient):
@@ -2446,6 +2533,62 @@ def test_country_alpha3_turns_a_name_or_code_into_the_three_letter_code(country,
     assert P.evaluate("country_alpha3(country)", {"country": country}) == sent
 
 
+def test_country_transforms_read_a_list_of_countries():
+    """A search may name several countries; each code-taking provider gets each one spelled its way."""
+    countries = {"country": ["uk", "Germany"]}
+    assert P.evaluate("country_code(country)", countries) == ["gb", "de"]
+    assert P.evaluate("country_alpha3(country)", countries) == ["GBR", "DEU"]
+    assert P.evaluate("upper(country_code(country))", countries) == ["GB", "DE"]
+    assert P.evaluate("country_name(country_code(country))", countries) == ["United Kingdom", "Germany"]
+
+
+def test_industry_v1_names_a_current_linkedin_industry_in_the_legacy_vocabulary():
+    """A v2 label maps to its v1 label by LinkedIn's id, or to its nearest ancestor's; a v1 label is
+    kept; a label with no v1 equivalent is left out rather than sent as a word the provider lacks."""
+    assert P.evaluate("industry_v1(i)", {"i": "Software Development"}) == ["Computer Software"]
+    assert P.evaluate("industry_v1(i)", {"i": ["Wineries", "computer software", "Accommodation Services"]}) == [
+        "Food Production", "Computer Software"]
+    assert P.evaluate("industry_v1(i)", {"i": "Narnian Crafts"}) is None
+
+
+@pytest.mark.parametrize("low, high, scheme, bands", [
+    (51, 500, "linkedin", ["51-200", "201-500"]),
+    (None, 10, "linkedin", ["1-10"]),
+    (20000, None, "linkedin", ["10001+"]),
+    (10, 50, "quickenrich", ["5 - 19", "20 - 99"]),
+    (51, 500, "thecompaniesapi", ["50-200", "200-500"]),
+    (None, None, "linkedin", None),
+    (10, 50, "nobody", None)])
+def test_size_bands_are_every_band_that_overlaps_the_range(low, high, scheme, bands):
+    assert P.evaluate("size_bands(a, b, s)", {"a": low, "b": high, "s": scheme}) == bands
+
+
+def test_company_text_says_a_structured_company_search_as_one_sentence():
+    ident = {"industry": ["Software Development"], "keywords": ["payroll"], "country": ["de"], "city": "Munich",
+             "employees_min": 51, "employees_max": 500}
+    expr = "company_text(industry, keywords, country_name(country_code(country)), state, city, employees_min, employees_max)"
+    assert P.evaluate(expr, ident) == "Software Development companies in Munich, Germany with 51 to 500 employees, about payroll"
+    assert P.evaluate(expr, {"employees_min": 10}) == "companies with at least 10 employees"
+    assert P.evaluate(expr, {}) is None
+
+
+def test_company_search_builders_leave_out_what_was_not_sent():
+    assert P.evaluate("items(a, b, c)", {"a": 1, "c": {"x": 1}}) == [1, {"x": 1}]
+    assert P.evaluate("objs('country', c)", {"c": ["US", "CA"]}) == [{"country": "US"}, {"country": "CA"}]
+    assert P.evaluate("objs('v', c, 'b', 'country')", {"c": "spain"}) == [{"v": "spain", "b": "country"}]
+    assert P.evaluate("objs('v', c)", {}) is None
+    assert P.evaluate("union(list(a), b)", {"a": "financial services", "b": ["Financial Services", "Banking"]}) == [
+        "financial services", "Banking"]
+    assert P.evaluate("add(a, -1)", {"a": 51}) == 50
+    assert P.evaluate("all_of(items(a))", {"a": {"x": 1}}) == {"x": 1}
+    assert P.evaluate("all_of(items(a, b))", {"a": 1, "b": 2}) == {"op": "and", "conditions": [1, 2]}
+    assert P.evaluate("all_of(items(a))", {}) is None
+    assert P.evaluate("semicolons(slug(a))", {"a": "IT Services and IT Consulting"}) == "it-services-and-it-consulting"
+    assert P.evaluate("ampersand(a)", {"a": ["Wine and Spirits"]}) == ["Wine & Spirits"]
+    assert json.loads(P.evaluate("tca_filters('x', a, 'y', b)", {"a": ["one"], "b": None})) == [
+        {"attribute": "x", "operator": "or", "sign": "equals", "values": ["one"]}]
+
+
 @pytest.mark.parametrize("status, error", [
     (511, True), (404, True), ("503", True), (200, False), (301, False), (600, False), (None, False), ("n/a", False)])
 def test_http_error_is_true_only_for_a_4xx_or_5xx_status(status, error):
@@ -2504,6 +2647,41 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
     assert plain.kind == "hit"
     assert call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform").kind == "hit", \
         "without the question (a replay record) nothing is judged"
+
+
+@pytest.mark.parametrize("identity, website, kind", [
+    ({"domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"domain": "hosting.example"}, "https://hosting.example", "hit"),
+    ({"domain": "example.com"}, "https://example.com/index.html", "hit"),
+    ({"domain": "example.com"}, "https://www.example.com/en-us/", "hit"),
+    ({"domain": "hosting.example"}, "https://other.example/about", "hit"),
+    ({"name": "Example Club"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"website": "https://hosting.example/"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/?utm_source=linkedin"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/?org=abc"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"domain": "hosting.example"}, "https://hosting.example/?org=example-club", "miss"),
+    ({"website": "https://hosting.example/?org=example-club"}, "https://hosting.example/?org=example-club", "hit"),
+    ({"domain": "hosting.example"}, "https://hosting.example/?utm_source=x", "hit"),
+    ({"name": "Example Club", "domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"name": "Hosting", "domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/example-club-1ed8b", "domain": "hosting.example"},
+     "hosting.example/example-club-1ed8b", "hit"),
+])
+def test_a_company_answered_for_a_hosting_domain_with_a_tenant_page_is_a_miss(identity, website, kind):
+    """Without any route header: asked for a hosting domain, GetLeads can match a tenant whose
+    website is a page on it. That is another company, so the route moves on. A name lookup, a caller
+    who asked for that page, or the company's own site stays a hit."""
+    cat = catalog_store.load()
+    ep = cat.by_id["getleadsio.companies.enrich"]
+    adapter = cat.adapters["getleadsio.companies.enrich"]
+    raw = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club", "co_website": website,
+        "current_company_industry": "Software Development"}}).encode()
+    outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
+                                       tier="platform", identity=identity)
+    assert outcome.kind == kind
+    if kind == "miss":
+        assert outcome.why == ("tenant_page",)
 
 
 @pytest.mark.parametrize("asked, ended, lost", [
@@ -2625,15 +2803,24 @@ def test_wall_page_does_not_read_a_long_page():
 
 def test_wall_page_stops_after_a_bounded_number_of_values():
     """Every value counts, not only text: millions of empty strings, numbers and nulls are left
-    unjudged in a few milliseconds."""
-    import time
-    flat = [{"text": "Please verify you are human.", "a": [""] * 3_000_000, "b": [0, None] * 1_000_000}]
-    nested = [{"text": "Please verify you are human.", "a": [[0] * 40] * 40_000}]
-    started = time.perf_counter()
+    unjudged once the value budget is spent, never read to the end."""
+    read = [0]
+
+    class Counted(list):
+        def __iter__(self):
+            for value in super().__iter__():
+                read[0] += 1
+                yield value
+
+    wall = "Please verify you are human."
+    flat = [{"text": wall, "a": Counted([""] * 3_000_000), "b": Counted([0, None] * 1_000_000)}]
+    nested = [{"text": wall, "a": Counted([Counted([0] * 40)] * 40_000)}]
     assert P.wall_page(flat) is False
     assert P.wall_page(nested) is False
-    assert time.perf_counter() - started < 0.05
-    assert P.wall_page([{"text": "Please verify you are human.", "a": [0] * 100}]) is True
+    assert read[0] <= P._WALL_NODES_MAX
+    read[0] = 0
+    assert P.wall_page([{"text": wall, "a": Counted([0] * 100)}]) is True
+    assert read[0] == 100, "every value read is counted"
 
 
 def test_a_wall_page_is_a_miss_the_extract_route_moves_on_from_and_a_per_success_child_does_not_bill():
@@ -5202,7 +5389,7 @@ def test_a_child_never_inherits_the_callers_accept_encoding():
     from types import SimpleNamespace
     parent = SimpleNamespace(input=SimpleNamespace(
         raw_headers=((b"accept-encoding", b"gzip, deflate"), (b"x-other", b"kept")),
-        caller=None, client_ip=None, catalog_only=False))
+        caller=None, origin=Origin(), client=ClientInfo(), options=CallOptions(), catalog_only=False))
     child = call_route._child_input(parent, {"id": "x.y", "method": "GET"}, {}, None)
     names = [k.lower() for k, _ in child.raw_headers]
     assert b"accept-encoding" not in names and b"x-other" in names
@@ -5603,3 +5790,138 @@ def test_harvest_company_posts_sends_a_page_it_cannot_name_as_its_url():
     ident, variant = canonical_identity(contract, {"linkedin_id": "1441"})
     query, _ = ad.to_upstream(ident, variant)
     assert {k: v for k, v in query.items() if k != "page"} == {"companyId": "1441"}
+
+
+def test_a_company_hit_is_one_result_however_many_keywords_it_lists():
+    import yaml
+    doc = yaml.safe_load(open("src/treg/catalog/contracts.yaml"))
+    contracts = parse_contracts(doc)
+    enrich = contracts["companies.enrich"]
+    core = {"name": "Stripe", "keywords": ["payments"] * 7, "technologies": ["nginx"] * 38, "emails": ["a@b.c"] * 3}
+    assert call_route._rows(enrich, core) == 1
+    assert call_route._rows(contracts["companies.search"], {"companies": [{}, {}, {}]}) == 3
+    assert call_route._rows(contracts["people.contact.get"], {"emails": ["a@b.c", "d@b.c"]}) == 2
+
+
+def test_a_company_linkedin_handle_becomes_its_company_page():
+    import yaml
+    enrich = parse_contracts(yaml.safe_load(open("src/treg/catalog/contracts.yaml")))["companies.enrich"]
+    def url(handle):
+        return P.evaluate(enrich.derive["linkedin_url"], {"linkedin_handle": handle})
+    assert url("stripe") == "https://www.linkedin.com/company/stripe"
+    assert url("https://www.linkedin.com/company/stripe/") == "https://www.linkedin.com/company/stripe/"
+    assert url("linkedin.com/company/stripe") == "https://linkedin.com/company/stripe"
+    assert url("N/A") is None and url("-") is None
+
+
+@pytest.mark.parametrize("given", [{"country": []}, {"industry": ["", " "]}, {"keywords": [], "limit": 5}])
+def test_an_empty_list_is_no_company_search(given):
+    contract = catalog_store.load().contracts["companies.search"]
+    assert canonical_identity(contract, given)[1] is None
+
+
+def test_employee_bounds_sent_as_digits_read_as_numbers():
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"],
+                                        {"country": "DE", "employees_min": "51", "employees_max": "500"})
+    _, body = cat.adapters["hunter.x.discover-companies"].to_upstream(ident, variant)
+    assert body["headcount"] == ["51-200", "201-500"]
+
+
+_COMPANY_SEARCH_PROVIDERS = ("hunter,icypeas,blitzapi,companyenrich,crustdata,leadmagic,leadocean,aiark,fiber-ai,"
+                             "oceanio,lusha,dropleads,prospeo,tomba,quickenrich,wiza,thecompaniesapi,exa,parallel,"
+                             "theirstack,contactout,datalegion,enrichlayer,akta,aviato,pdl")
+
+
+async def _company_search_plan(monkeypatch, given: dict, headers: dict | None = None):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", _COMPANY_SEARCH_PROVIDERS)
+    for p in _COMPANY_SEARCH_PROVIDERS.split(","):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper().replace('-', '_')}", "TEST-KEY")
+    get_settings.cache_clear()
+
+    class _Org:
+        id = 1
+        platform_overflow_disabled = False
+
+    class _Caller:
+        org_id = 1
+        org = _Org()
+
+    ep = catalog_store.load().by_id["treg.companies.search"]
+    options = call_route.RouteOptions.from_headers(lambda key: (headers or {}).get(key.lower()))
+    return await call_route.build_plan(ep, given, _Caller(), options)
+
+
+def _sent_text(candidate, plan) -> str:
+    q, b = candidate.adapter.to_upstream(plan.identity, candidate.variant)
+    return json.dumps([q, b], ensure_ascii=False)
+
+
+@pytest.mark.parametrize("given, subject", [
+    ({"domain": "stripe.com", "country": "DE"}, "stripe.com"),
+    ({"q": "Fintech startups", "country": "DE"}, "Fintech startups"),
+    ({"name": "Stripe", "industry": "Software Development"}, "Stripe")])
+async def test_a_company_search_never_drops_its_subject_for_a_condition(clients, monkeypatch, given, subject):
+    """A description, name or domain is the search's subject: every provider the plan may call sends
+    it, and one that can send only the country or industry beside it is dropped, not asked about
+    Germany's companies instead."""
+    plan = await _company_search_plan(monkeypatch, given)
+    assert plan.candidates
+    for c in plan.candidates:
+        assert subject.lower() in _sent_text(c, plan).lower(), c.endpoint["id"]
+
+
+async def test_a_preferred_provider_that_cannot_send_the_subject_is_still_dropped(clients, monkeypatch):
+    plan = await _company_search_plan(monkeypatch, {"q": "Fintech startups", "country": "DE"},
+                                      {"x-treg-route-prefer": "icypeas,hunter"})
+    ids = [c.endpoint["id"] for c in plan.candidates]
+    assert "icypeas.companies.search" not in ids
+    assert any(d["endpoint_id"] == "icypeas.companies.search" for d in plan.dropped)
+    assert ids[0] == "hunter.x.discover-companies"
+    assert "Fintech startups" in _sent_text(plan.candidates[0], plan)
+
+
+def test_a_city_with_several_countries_is_asked_in_each():
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"],
+                                        {"industry": "Software Development", "city": "London", "country": ["CA", "GB"]})
+    _, icy = cat.adapters["icypeas.companies.search"].to_upstream(ident, variant)
+    assert icy["query"]["location"]["include"] == ["London, CA", "London, GB"]
+    _, ark = cat.adapters["aiark.companies.search"].to_upstream(ident, variant)
+    assert ark["account"]["location"]["any"]["include"] == ["London, Canada", "London, United Kingdom"]
+
+
+def test_an_exclusion_a_provider_can_send_only_in_part_is_disclosed_not_cut():
+    cat = catalog_store.load()
+    con = cat.contracts["companies.search"]
+    ident, variant = canonical_identity(con, {"country": "US", "exclude_industry": ["Software Development", "Accommodation Services"]})
+    drop = cat.adapters["dropleads.companies.search"]
+    _, body = drop.to_upstream(ident, variant)
+    assert "industriesExclude" not in body["filters"]
+    assert "exclude_industry" in plan_mod.ignored_filters(drop, con, ident, {"country", "exclude_industry"})
+
+
+def test_prospeo_is_sent_only_keywords_it_accepts():
+    cat = catalog_store.load()
+    con = cat.contracts["companies.search"]
+    prospeo = cat.adapters["prospeo.companies.search"]
+    ident, variant = canonical_identity(con, {"country": "US", "exclude_keywords": ["gambling"]})
+    assert "company_keywords" not in prospeo.to_upstream(ident, variant)[1]["filters"]
+    assert "exclude_keywords" in plan_mod.ignored_filters(prospeo, con, ident, {"country", "exclude_keywords"})
+    ident, variant = canonical_identity(con, {"keywords": "AI"})
+    assert plan_mod.unscoped(prospeo, con, ident)  # a search for anything: dropped
+    ident, variant = canonical_identity(con, {"keywords": "AI", "country": "US"})
+    assert not plan_mod.unscoped(prospeo, con, ident)  # still a search by country, the keyword disclosed
+    assert "keywords" in plan_mod.ignored_filters(prospeo, con, ident, {"keywords", "country"})
+    ident, variant = canonical_identity(con, {"keywords": ["payroll software"]})
+    assert not plan_mod.unscoped(prospeo, con, ident)
+
+
+@pytest.mark.parametrize("countries", [["US", "CA"], ["CA", "US"]])
+def test_lusha_asks_the_state_in_every_country_whatever_their_order(countries):
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"], {"state": "Ontario", "country": countries})
+    _, body = cat.adapters["lusha.companies.search"].to_upstream(ident, variant)
+    sent = body["filters"]["companies"]["include"]["locations"]
+    assert sorted(sent, key=lambda x: x["country"]) == [
+        {"country": "Canada", "state": "Ontario"}, {"country": "United States", "state": "Ontario"}]

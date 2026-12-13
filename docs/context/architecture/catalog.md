@@ -11,6 +11,7 @@ sources:
   - src/treg/domain/catalog/routing/ad_hashes.py
   - src/treg/domain/catalog/routing/contracts.py
   - src/treg/domain/catalog/routing/paths.py
+  - src/treg/catalog/linkedin_industries_v1.json
   - src/treg/domain/catalog/routing/plan.py
   - src/treg/domain/catalog/routing/quality.py
   - src/treg/domain/catalog/routing/row_filters.py
@@ -152,7 +153,7 @@ defaults:                              # optional: endpoint keys every row inher
   bill: {miss: charged, error: charged}
   provenance: {source: rate_card_api, source_url: https://..., checked: '2026-07-28', confidence: verified}
 endpoints:
-  - id: tikhub.tiktok.user.profile   # unique across the whole catalog; convention <provider>.<capability>
+  - id: tikhub.tiktok.user.profile   # unique across the whole catalog; convention <provider>.<capability>; never ':'
     capability: tiktok.user.profile
     platform: tiktok                 # must equal the capability's first segment
     domain: user                     # optional section; derived when absent (see "Domain sections")
@@ -223,6 +224,12 @@ one day (400; `invalid_option` on MCP) and caps above `ADDED_DAYS_MAX`, saying s
 optional; newest first with `sort=newest` or no words), runs no judge and writes no experiment
 record. A routed row has `added: null` and is excluded (it is a choice among tools, not a tool); a
 listed hub tool's `added` is its approval day (`HubListing.decided_at`).
+
+#### Daily free - the `free` filter
+
+`free` on `GET /catalog/search`, `treg catalog search --free` (binary CLI) and the `/mcp/` (not
+`/mcp/v2/`) `catalog_search` keeps only sponsored endpoints; every search marks them with
+`daily_free`. Both are in [policy-extensions](policy-extensions.md) ("In the catalog").
 
 ### Domain sections - grouping endpoints for browse
 
@@ -1112,10 +1119,16 @@ hands back the nested call's own), so the archived answer can be read later by e
 - `complete` (opt-in via `X-Treg-Route-Complete`) lists the output fields a full answer carries. An
   answer missing any is weak (the waterfall keeps looking; the fullest so far wins if nothing fuller
   turns up, at most `MAX_WEAK_FALLBACKS` extra providers); an adapter that cannot map them all is
-  asked after every adapter that can. When the list is empty, under half the contract's output is
-  the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
-  domain matches any page on its host and port; two pages on one host stay apart) waits for another
-  provider to report the same subject. A value the caller sent must be matched; one the router
+  asked after every adapter of its credential tier that can, so a team's own key still goes before
+  a platform call that maps more. When the list is empty, under half the contract's output is
+  the thin bar, leaving out the fields `complete_skips` names (fields few providers fill, so
+  adding them does not send a full answer on to a paid fallback). An answer whose subject
+  identity differs from the one asked (a company homepage or domain matches any page on its host
+  and port; two pages on one host stay apart) waits for another provider to report the same
+  subject; this is checked before thinness, so a thin answer about another subject is never the
+  fullest answer that wins when nothing better turns up. Once a second provider confirms the
+  subject, the earlier answer is returned when it is full enough, else the confirming one; when
+  both are thin the walk goes on with the fuller of the two kept as the fallback. A value the caller sent must be matched; one the router
   derived from it only has to fit (a name split is a guess; a full name joined from the name parts
   the caller sent must start with the whole first name it sent and end with the whole last name it
   sent, other words only between or past them). Two such answers agree when no identifier both
@@ -1193,13 +1206,30 @@ hands back the nested call's own), so the archived answer can be read later by e
   settlement) calls it and keeps the charge. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
   same effect on reliability, but a row settled by `settle.reported` still bills the charge the
   provider reported for the wall (Context.dev consumes a credit), once the route answers.
+- A tenant page is a miss in any mode (`route.py::_tenant_answer`, why `tenant_page`). The
+  contract returns a `website` and the caller asked for a site by its host alone (a `domain`, or a
+  `website` at its root; tracking parameters such as `utm_source` or `gclid` do not make it a
+  page, any other parameter does). If the answer's website is a page on that host, past a leading
+  locale segment and a trailing index page, the answer is about a tenant of a hosting domain
+  (notion.so answered with a team hosted there), not the company asked, so the walk goes on. Not
+  judged: a caller who asked for the page itself, a child that cannot be sent a domain or website
+  (Icypeas looks up by LinkedIn page, so the page it keeps as the website says nothing), and an
+  answer that names the company asked (its LinkedIn page, or the name the caller sent), and an
+  answer served through overflow (that child settles before the route classifies it, so a tenant
+  miss would leave the caller paying for it even when the route then fails). Like
+  `question_miss`, it does not change the child's charge: the provider bills a tenant answer, and
+  the routed row's cost note says so (`synthetic.py::_judges_tenants`).
 - `scoping` names identity keys that scope the answer (`company_domain`): a candidate whose adapter
   never sends a supplied one is dropped from the plan, not ranked down, because a title-only search
   asked for one company's CEO bills title-matched strangers as a hit.
   `carried_by` names other identity keys that ask the same thing: a contract that maps a company's
   `name` and `domain` to each other keeps a child that sends either for a `{name, domain}` request,
   while a child that sends neither is still dropped. On a stand-in key (`q`) it works as described
-  under stand-ins below.
+  under stand-ins below. A candidate is also dropped when it can send none of the values of the
+  variant it matched (each reaches it only through transforms that yield nothing for them,
+  `long_words('AI')`) and no other identity value the caller gave: its request would be a search
+  for anything. One that still sends another (a country beside the keyword) stays, the rest
+  disclosed as ignored.
 - `prefer` is the default provider order when the caller sends no `X-Treg-Route-Prefer`. Cost per
   hit ignores time, so a contract may prefer a dearer but faster, more reliable provider. It orders
   only children that express every filter the caller sent (see Ranking).
@@ -1282,7 +1312,7 @@ hands back the nested call's own), so the archived answer can be read later by e
 
 One per endpoint: `accepts` (identity variants), `in` (contract field to `queryParams.x` /
 `body.x`), `in_expr`, `in_read` (an expression that recovers an identity field or filter from the
-provider request for call events, taking precedence over `in`), `const`, `filters` (always sent), `out` (core field to expression), `miss`
+provider request for call events and Arena Insights, taking precedence over `in`), `const`, `filters` (always sent), `out` (core field to expression), `miss`
 (none on a v2 row's adapter: the row's own `miss` rule judges), `test_identity`, `row` (row field to
 expression over one provider row, for a contract with a `row`), and `route: false` for a judge-only adapter (results, stats, cache admission;
 never routing or arena). `verdicts` maps provider words (lower case, spaces and hyphens to `_`) to
@@ -1290,7 +1320,8 @@ the contract's; `verdict` is an expression for a provider that reports the word 
 unmapped word is stored NULL and logged; `tests/test_call_verdict.py` holds every verifier's example
 to a mapped word. `cost_units` gives an upper bound in catalog-priced units, used by both the quote
 and the plan through `routing/plan.py::cost_at`. `max` (`{limit: 8}`) drops the child for a larger
-request (a number, or a string of ASCII digits) rather than letting it answer less than asked.
+request (a number, or a string of ASCII digits) rather than letting it answer less than asked; on a
+list (`{title: 10}`) it drops the child for more values than the provider takes.
 `work_email: true` (a provider that refuses webmail) reads an `email` at a free mailbox
 (`routing/paths.py::personal_email`) as not given: the child takes another identifier it accepts, or
 is dropped. A direct call to the row still relays the address. `single: [title]` (a provider that
@@ -1419,6 +1450,8 @@ an invalid extra never disables the primary.
     answer `weak` and continues at most `MAX_WEAK_FALLBACKS` times, returning the fullest answer:
     unbounded, it would pay the whole ladder on lookups whose honest answer is one row.
     A complete scalar answer satisfies the default minimum of one even when its citations are empty.
+    A hit's row count is its longest list output; an optional list of strings (a company's
+    keywords, technologies or listed emails) describes the one subject and is not counted.
     Under `X-Treg-Route-Merge` the distinct rows of every answer so far, not the latest answer
     alone, are compared with `N`, so the walk stops once the union reaches it.
   - **The routed read is bounded.** The router parses each child's answer, so it reads at most
@@ -1632,6 +1665,29 @@ an invalid extra never disables the primary.
   only when the adapter's matched variant carries `q` or a key the contract's `carried_by` names
   (`{q: [title]}`). crawl4ai answers `{company_domain, q}` through `{company_domain}` and is
   dropped; icypeas answers `{q, title}` through `{title}` and stays.
+  companies.search builds `q` with `company_text`: "<industries> companies in <city, state,
+  country> with <a to b> employees, about <keywords>", so exa and parallel answer a structured
+  company search. Their adapters declare those conditions `soft` (words, never enforced), so
+  `_treg.ignored_filters` names them and strict filters drop exa and parallel.
+- **An empty list names nothing**: an identity value that is an empty list, or a list of blank
+  strings, is not sent (`{country: []}` matches no variant, so the call is refused as before), and
+  an integer filter sent as ASCII digits (up to 18) reaches the adapter as a number, as the
+  parameter check already reads it, so transforms such as `size_bands` see `"51"` as 51.
+- **A company search is any one condition**: companies.search takes `industry` (LinkedIn's current
+  labels), `keywords` and `country`, each a string or a list any of which matches, as identity, so
+  any one of them is a search, and again as filters, beside `state`, `city`, `employees_min`,
+  `employees_max`, `exclude_industry` and `exclude_keywords`, so a provider that drops one ranks
+  below one that applies it. `q`, `name`, `domain` and `technology` are its subject (`scoping`): a
+  provider that cannot send one the caller gave is dropped, even when preferred, so
+  `{domain, country}` never becomes a search for the country alone.
+- **Company conditions in each provider's spelling**: `industry_v1` names LinkedIn's current (v2)
+  industry labels in its legacy (v1) vocabulary, by LinkedIn's shared id or the nearest v2 ancestor
+  with one (`catalog/linkedin_industries_v1.json`, generated from LinkedIn's two public code
+  tables), and leaves out a label with no equivalent; `industry_v1_all` is for an exclusion, which
+  goes whole or not at all, so a provider is never sent part of what the caller excluded. `size_bands(min, max, scheme)` gives a
+  provider's fixed size bands that overlap an employee range. `places(city, state, countries)`
+  asks a city or state in each country given, for providers that take one place string. The country transforms, `lower` and
+  `upper` read a list item by item.
 - **Scoping reads the request this call sends**: `to_upstream` sends a mapped (`in`) field only
   when it is in the matched variant, so `unscoped` counts it only then (`in_expr` always runs, so
   its keys always count). An adapter whose upstream takes filters together declares the combined

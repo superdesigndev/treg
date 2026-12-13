@@ -605,7 +605,8 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
          request_body: bytes | None = None, identity: dict | None = None,
          answer_status: int | None = None, answer_body: bytes | None = None,
          output: dict | None = None, answers_allowed: bool = True, retained_extra: int = 0,
-         route_rule: dict[str, str] | None = None, **columns: Any) -> None:
+         route_rule: dict[str, str] | None = None, input_meta: dict[str, str] | None = None,
+         **columns: Any) -> None:
     """Queue one event. Cheap and never raising: the bodies are read later, in the flusher.
 
     `identity` (a routed parent's caller fields) or `query_items` + `request_body` (a direct
@@ -615,7 +616,8 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
     `retained_extra` (the serialized size of `identity` and `output`, which the caller knows).
     `route_rule` (a routed parent's ordering: `route_order`, which of header, rule, quality or
     default decided it, plus `route_rules_version` and `route_rule` when published rules are on)
-    joins `input_meta`, so analysis can split a segment by the rules it ran under."""
+    joins `input_meta`, so analysis can split a segment by the rules it ran under; so does
+    `input_meta` (a sponsored call's `funding` and `key_slot`)."""
     try:
         if not sink.enabled():
             return
@@ -637,8 +639,9 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
         def build() -> dict:
             out = _derived(endpoint_id, capability, query, request_body, identity,
                            answer_status, answer_body, output, answers_allowed)
-            if route_rule:
-                out["input_meta"] = {**(out.get("input_meta") or {}), **route_rule}
+            if route_rule or input_meta:
+                out["input_meta"] = {**(out.get("input_meta") or {}), **(route_rule or {}),
+                                     **(input_meta or {})}
             return out
 
         sink.emit(event, build, retained_bytes=retained)

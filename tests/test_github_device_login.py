@@ -125,6 +125,37 @@ async def test_unknown_login_id_is_refused(device):
     assert (await c.post("/auth/github/device/poll", json={"login_id": "<x>"})).status_code == 400
 
 
+async def test_device_login_stamps_person_email_in_posthog(monkeypatch, posthog_events):
+    for key, value in {
+        "TREG_GITHUB_CLIENT_ID": "cid", "TREG_GITHUB_DEVICE_CLIENT_ID": "device-cid",
+        "TREG_GITHUB_TOKEN_URL": "http://gh/login/oauth/access_token",
+        "TREG_GITHUB_DEVICE_CODE_URL": "http://gh/login/device/code",
+        "TREG_GITHUB_API_URL": "http://gh", "TREG_SESSION_SECRET": "test-session-secret",
+    }.items():
+        monkeypatch.setenv(key, value)
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite", raising=False)
+    await reset_db()
+    state = {"answers": [{"access_token": "gho_test"}], "created_at": "2020-01-01T00:00:00Z"}
+    app.state.http = AsyncClient(transport=ASGITransport(app=_github(state)), base_url="http://gh")
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
+            started = await _start(c)
+            done = await c.post("/auth/github/device/poll", json={"login_id": started["login_id"]})
+            assert done.status_code == 200 and done.json()["status"] == "ok"
+    finally:
+        await app.state.http.aclose()
+        get_settings.cache_clear()
+
+    signups = await posthog_events("signup_completed")
+    assert len(signups) == 1
+    assert signups[0]["distinct_id"] == "octo@example.com"
+    assert signups[0]["properties"]["client"] == "cli_github"
+    assert signups[0]["properties"]["$process_person_profile"] is True
+    assert signups[0]["properties"]["$geoip_disable"] is True
+    assert signups[0]["properties"]["$set"] == {"email": "octo@example.com"}
+
+
 async def test_an_existing_team_member_gets_the_team_key_through_the_session(device):
     """A bootstrap token cannot mint a team's key; the poll's session cookie can, as email verify's."""
     c, state = device

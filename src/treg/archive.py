@@ -1773,10 +1773,12 @@ def caller_forces_live(headers) -> bool:
     return "no-cache" in cc or "no-store" in cc
 
 
-def caller_max_age_s(headers) -> int | None:
+MAX_AGE_HEADER = "x-treg-max-age"
+
+
+def caller_max_age_s(raw: str | None) -> int | None:
     """`X-Treg-Max-Age`: the caller's own freshness bar in seconds, tightening (never widening)
     the endpoint's window. Malformed values are ignored — a typo must not change behavior."""
-    raw = headers.get("x-treg-max-age")
     if raw is None:
         return None
     try:
@@ -1793,6 +1795,7 @@ async def lookup(
     url: str,
     caller_body: bytes,
     request_headers,
+    max_age: str | None = None,
     cohort: str = "",
     diagnostics: dict | None = None,
     org_id: int | None = None,
@@ -1829,7 +1832,7 @@ async def lookup(
         result_aware = has_result_rules(endpoint_id)
         if not storable(entry):
             return miss("policy_excluded")
-        wanted = caller_max_age_s(request_headers)
+        wanted = caller_max_age_s(max_age)
         keyed_headers = {k: request_headers.get(k, "") for k in ("accept", "accept-language")}
         outcome = None
         for scope in (scopes or [""]):

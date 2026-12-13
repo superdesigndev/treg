@@ -46,6 +46,7 @@ from .infra.catalog_observations import (
     PostgresEndpointObservationReader,
 )
 from .routers import call as call_routes
+from .routers import sponsored_forward
 from .routers import view as view_routes
 
 
@@ -785,6 +786,25 @@ def configure_provider_labels() -> None:
     catalog_store.configure_provider_labels(label)
 
 
+def check_sponsored_endpoints() -> None:
+    """Startup check: a sponsored endpoint the extensions listed that the catalog cannot open stops
+    treg here, instead of deploying as an endpoint that silently stays closed. The catalog is parsed
+    from the files shipped with treg once per process, so the set cannot go stale before a restart.
+    One whose provider has no platform key here is a deployment fact, not a wrong list: it is logged
+    once at error level and closed in the pools for the life of the process, and treg starts."""
+    if endpoints := {e for pool in policy.registry.sponsor_pools for e in pool.endpoints}:
+        from .application.call import sponsored as sponsored_call
+        from .domain.catalog import sponsored
+        from .domain.catalog import store as catalog_store
+        cat = catalog_store.load()
+        sponsored.check_sponsored_endpoints(endpoints, cat, lambda ep: sponsored_call.unservable(ep, cat))
+        if closed := sponsored_call.without_platform_key(endpoints, cat):
+            logging.getLogger("treg").error(
+                "event=sponsored_endpoints_closed reason=no_platform_key endpoints=%s",
+                ", ".join(f"{e} ({provider})" for e, provider in closed.items()))
+            policy.registry.close_sponsored_endpoints(closed)
+
+
 def configure_table_price() -> None:
     """Composition seam: the catalog quotes a price table at what the call runtime's pricer holds
     for its default request, so the domain never imports the call runtime."""
@@ -896,6 +916,7 @@ def _lifespan(role: AppRole):
             await review_targets.warm()
 
             app.state.http = upstream_http_client()
+            app.state.sponsored_forward = sponsored_forward.client()
             ads_task = (
                 asyncio.create_task(adsconv.worker(background_session_maker, app.state.http))
                 if ROLE_BACKGROUND_TASKS[role] and adsconv.enabled()
@@ -993,6 +1014,7 @@ def _lifespan(role: AppRole):
                     await stop_money_trace(trace_runner)
                     await analytics.drain()
                     await app.state.http.aclose()
+                    await app.state.sponsored_forward.aclose()
                     from .infra import provider_rate
                     await provider_rate.drain()
                     await kv.close()
@@ -1041,6 +1063,8 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     )
 
     # Registration order is part of the compatibility surface. add_middleware prepends entries.
+    if role != "control":
+        app.add_middleware(sponsored_forward.SponsoredForwardMiddleware)
     app.add_middleware(_LegacyHostRedirectMiddleware)
     app.add_middleware(_SecurityHeadersMiddleware)
     app.add_middleware(_ClientNoticeMiddleware)
@@ -1082,4 +1106,5 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     app.state.archive_object_store = archive_object_store
     # Last, so an extension's install sees the finished app. A missing required one refuses to start.
     app.state.extensions = policy.load_extensions(app, get_settings().required_extensions)
+    check_sponsored_endpoints()
     return app

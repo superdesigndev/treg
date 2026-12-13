@@ -16,9 +16,9 @@ from ... import analytics, archive, audit, jsontext, oauth, oauth_providers
 from ...application import hub as hub_app
 from ...application.hub import runner as hub_runner
 from ...application.hub import limits as hub_limits
-from ...client_identity import _norm_client, mcp_host
+from ...client_identity import _norm_client, mcp_host_of
 from ...config import get_settings
-from ...ids import new_id
+from ...ids import new_id, new_sponsored_call_id
 from ...domain.catalog import outcome as catalog_outcome
 from ...domain.catalog import reported_charge
 from ...domain.catalog import results as catalog_results
@@ -45,7 +45,10 @@ from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
 from . import admission, call_errors, keyslots, suppression, suppression_rehearse, trial
+from . import controls
+from . import sponsored as sponsored_call
 from .authorize import authorize_call, return_daily_slot, take_end_user_slot
+from .controls import Control
 from .evidence import (
     _ERROR_BODY_SLICE,
     _ERROR_CALLER_BODY_MAX,
@@ -66,7 +69,7 @@ from .evidence import (
     redact_error_response,
 )
 from .idempotency import IDEMPOTENCY_HEADER, _hold_claim_lease, _store_idempotent
-from .intake import META_HEADER, _parse_call_meta, _tag_telemetry, for_end_user, prepare_call_intake
+from .intake import _parse_call_meta, _tag_telemetry, for_end_user, prepare_call_intake
 from .reserve import (
     LIMIT_CHECK_UNAVAILABLE,
     _enforce_tag_budgets,
@@ -74,7 +77,6 @@ from .reserve import (
     backpressure_admit,
 )
 from .resolve import (
-    AUTHORIZATION_METHOD_HEADER,
     END_USER_HEADER,
     MarketplaceCall,
     QueryValues,
@@ -110,13 +112,14 @@ from .settle import (
     _read_evidence,
 )
 from .types import (
-    CALL_OUTCOME_SINK,
+    CONTROL_HEADER_PREFIX,
     FAILURE_KINDS,
     SUPPRESSION_REFUSALS,
     AuthorizationFailed,
     CallContext,
     CallFailure,
     CallInput,
+    ClientInfo,
     FinalizationState,
     GatewayFailed,
     ResolutionFailed,
@@ -142,7 +145,7 @@ class _ApplicationRequest:
         self.read_at_most = getattr(context.input.body, "read_at_most", None)
         self.scan_read: object = _UNREAD
         self.caller = context.input.caller
-        self.client_ip = context.input.client_ip
+        self.client_ip = context.input.origin.ip
         self.has_body = _has_body(context.input.raw_headers)
         self.state = SimpleNamespace(
             idem_claim=context.idempotency,
@@ -203,13 +206,6 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
         with credential_cipher.call_scope():
             response = await _execute_call(request, upstream_client)
         suppression_rehearse.sample(request.answered, response)
-        if (sink := CALL_OUTCOME_SINK.get()) is not None and ":" not in context.call_ref:
-            sink.update(
-                resolved_endpoint_id=context.endpoint_id if context.target is None else None,
-                capability_pinned=bool(context.marketplace and context.marketplace.capability_pinned),
-                reached_provider=bool(context.reached_provider),
-                finalized=context.finalization is FinalizationState.FINALIZED,
-            )
         return response
     except CallFailure as exc:
         _log_unaudited_child(request, exc.status_code, failure=exc)
@@ -228,12 +224,15 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
         context.idempotency = request.state.idem_claim
         context.audited = request.state.call_audited
         context.cost_micro = request.state.call_cost_micro
-        await request.db.close()
+        try:
+            await request.db.close()
+        finally:
+            await sponsored_call.finish(context)
 
 
 def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
                          failure: CallFailure | None = None, kind: str | None = None) -> None:
-    """A root's unaudited failure is logged by the HTTP router's fallback; a child (a routed
+    """A root's unaudited failure is recorded by `run.run_call`'s exit; a child (a routed
     candidate, check, upgrade or poll, a hub step) never reaches it, and its parent may still
     answer."""
     try:
@@ -302,6 +301,7 @@ class _ScanRead:
     body: bytes = b""
     too_large: bool = False
     compressed: bool = False
+    cut: bool = False
 
 
 async def _scan_read(request: _ApplicationRequest) -> _ScanRead:
@@ -312,7 +312,7 @@ async def _scan_read(request: _ApplicationRequest) -> _ScanRead:
     if not request.has_body or too_large or is_compressed:
         return _ScanRead(b"", too_large, is_compressed)
     read = await _read_scannable(request)
-    return _ScanRead(read or b"", read is None, False)
+    return _ScanRead(read or b"", read is None, False, cut=read is None)
 
 
 async def _check_suppression(request: _ApplicationRequest, ep: dict, read: _ScanRead,
@@ -320,16 +320,17 @@ async def _check_suppression(request: _ApplicationRequest, ep: dict, read: _Scan
     """Refuse a checked call whose request cannot be scanned or names an opted-out person. What is
     read is what is sent: the caller's query and path and, given `upstream_url`, that URL's own
     query and path (a tool's base URL may hold part of the row's path or a query of its own)."""
-    suppression.check_body(read.body, too_large=read.too_large, is_compressed=read.compressed)
+    body = suppression.check_body(read.body, too_large=read.too_large, is_compressed=read.compressed,
+                                  host_only=suppression.host_only(ep), cut=read.cut)
     query = suppression.query_pairs(request.query_params.multi_items(), request.raw_query or "")
     path = request.raw_rest
     if upstream_url:
         sent = urlsplit(upstream_url)
         query += suppression.query_pairs(parse_qsl(sent.query, keep_blank_values=True), sent.query)
         path = f"{path}/{sent.path}"
-    if suppression.scans_off_loop(query, path, read.body):
+    if suppression.scans_off_loop(query, path, body):
         await request.db.commit()
-    await suppression.check_request(ep, query, path, read.body, request.headers.get("content-type", ""))
+    await suppression.check_request(ep, query, path, body, request.headers.get("content-type", ""))
 
 
 async def _scannable_or_empty(request: _ApplicationRequest) -> bytes:
@@ -347,12 +348,19 @@ def create_call_context(call_input: CallInput) -> CallContext:
     # The caller's tags, parsed ONCE and read by everything below — the budgets, the ledger, the
     # idempotency scope and the audit row. Before the idempotency block on purpose: a malformed bag
     # must not burn the caller's label on its way to a 422.
-    meta = _parse_call_meta(
-        _HeaderView(call_input.raw_headers).get(META_HEADER), call_input.caller)
+    meta = _parse_call_meta(call_input.options.meta, call_input.caller)
     # ONE id for this call, minted before anything can spend: it becomes the ledger's call_id on a
     # metered call, lands on the audit row, and goes back as X-Treg-Call-Id — so a builder can join
     # our records to theirs on a single value.
-    return CallContext(input=call_input, call_ref=new_id(), meta=meta)
+    call_ref = new_sponsored_call_id() if call_input.sponsored is not None else new_id()
+    return CallContext(input=call_input, call_ref=call_ref, meta=meta)
+
+
+def _funding_meta(request: _ApplicationRequest, mk: MarketplaceCall | None) -> dict[str, str] | None:
+    """A sponsored call's `input_meta`: who paid, and which of treg's accounts served it."""
+    if request.context.input.sponsored is None:
+        return None
+    return {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {})}
 
 
 def _required_caller_org(caller) -> int:
@@ -404,7 +412,7 @@ async def _await_before_reserve(awaitable, request: _ApplicationRequest, call_re
 
 def _set_caller_max_cost(request, mk: MarketplaceCall) -> None:
     """Carry the caller's ceiling to the common reservation gate, including overflow."""
-    raw = request.headers.get(routed.MAX_COST_HEADER)
+    raw = request.context.input.options.route_option(routed.MAX_COST_HEADER)
     if raw is None or not str(raw).strip():
         return
     try:
@@ -473,7 +481,7 @@ def ceiling_query(endpoint_id: str, provider: str | None, max_cost_micro: int | 
 
 
 def _client_name(request: _ApplicationRequest) -> str:
-    return _norm_client(request.headers.get("X-Treg-Client", ""))
+    return request.context.input.client.name
 
 
 def _outcome(status_code: int, refused_by: str | None, *, answered: bool) -> str:
@@ -516,7 +524,7 @@ def _log_failed_child(*, org_id: int | None, call_ref: str, mk: MarketplaceCall,
                               upstream_ms=upstream_ms, duration_ms=duration_ms)
 
 
-def _tool_called_props(request: _ApplicationRequest, *, tool_name: str, status_code: int,
+def _tool_called_props(method: str, client: ClientInfo, *, tool_name: str, status_code: int,
                        call_ref: str, own_tool: bool | None, refused_by: str | None,
                        answered: bool = True, duration_ms: int | None = None,
                        cached: bool = False, smoothed: str | None = None,
@@ -527,18 +535,17 @@ def _tool_called_props(request: _ApplicationRequest, *, tool_name: str, status_c
     so it is what the vendor's edge saw. A call made through either MCP surface also names its host.
     `optout_seen` flags a call to a tool that is not checked whose query or path names someone on
     the opt-out list; never who."""
-    user_agent = request.headers.get("user-agent", "")
-    client = _client_name(request)
+    user_agent = client.user_agent
     flags = {"optout_seen": True} if optout_seen else {}
-    return flags | {"tool_name": tool_name, "status_code": status_code, "client": client,
-            "method": request.method, "own_tool": own_tool, "duration_ms": duration_ms,
+    return flags | {"tool_name": tool_name, "status_code": status_code, "client": client.name,
+            "method": method, "own_tool": own_tool, "duration_ms": duration_ms,
             "call_ref": call_ref, "outcome": _outcome(status_code, refused_by, answered=answered),
             "refused_by": refused_by, "cached": cached, "smoothed": smoothed, "hit": hit,
             "response_bytes": response_bytes, "user_agent": user_agent[:100],
             "ua_family": _norm_client(user_agent),
-            "client_version": request.headers.get("x-treg-client-version", "")[:32] or None,
-            "session": request.headers.get("x-treg-session", "")[:64] or None,
-            "agent": request.headers.get("x-treg-agent", "")[:32] or None} | mcp_host(request.headers, client)
+            "client_version": client.version[:32] or None,
+            "session": client.session[:64] or None,
+            "agent": client.agent[:32] or None} | mcp_host_of(client)
 
 
 class _HeaderView:
@@ -547,6 +554,8 @@ class _HeaderView:
 
     def get(self, name: str, default=None):
         wanted = name.lower().encode("latin-1")
+        if wanted.startswith(CONTROL_HEADER_PREFIX):
+            raise LookupError(f"{name} is never relayed; read it from CallOptions or ClientInfo")
         for key, value in self.raw:
             if key.lower() == wanted:
                 return value.decode("latin-1")
@@ -666,25 +675,25 @@ def _with_body(response: UpstreamResponse, body: bytes) -> UpstreamResponse:
 KEEP_REPORTED_CHARGE_HEADER = "x-treg-keep-reported-charge"
 
 
-def answer_for_caller(endpoint_id: str | None, body: bytes, headers) -> bytes:
+def answer_for_caller(endpoint_id: str | None, body: bytes, keep_reported_charge: str | None) -> bytes:
     """A metered 2xx answer as the caller receives it: with `strip_reported_charge` on, without the
     member its row's settlement reads the provider's own charge from, unless the request sends
     `X-Treg-Keep-Reported-Charge`. `body` itself when nothing is removed."""
     if not get_settings().strip_reported_charge:
         return body
-    if (headers.get(KEEP_REPORTED_CHARGE_HEADER) or "").strip().lower() in ("1", "true", "yes", "on"):
+    if (keep_reported_charge or "").strip().lower() in ("1", "true", "yes", "on"):
         return body
     return reported_charge.without(
         reported_charge.path_of(catalog_store.load().by_id.get(endpoint_id or "")), body)
 
 
-def stored_answer_for_caller(provider: str | None, endpoint_id: str | None, body: bytes, headers, *,
-                             metered: bool) -> bytes:
+def stored_answer_for_caller(provider: str | None, endpoint_id: str | None, body: bytes,
+                             keep_reported_charge: str | None, *, metered: bool) -> bytes:
     """An archived answer as `GET /calls/{id}/result` shows it: treg's own credentials for the
     provider masked (`evidence.platform_answer_mask`, which also covers a copy kept before the
     archive masked them), then `answer_for_caller` for a metered 2xx."""
     body = platform_answer_mask(provider).answer(body)
-    return answer_for_caller(endpoint_id, body, headers) if metered else body
+    return answer_for_caller(endpoint_id, body, keep_reported_charge) if metered else body
 
 
 def _without_reported_charge(
@@ -694,7 +703,7 @@ def _without_reported_charge(
     already read the provider's own."""
     if not 200 <= response.status < 300 or not _identity_encoded(response):
         return response, body
-    served = answer_for_caller(mk.endpoint_id, body, request.headers)
+    served = answer_for_caller(mk.endpoint_id, body, request.context.input.options.keep_reported_charge)
     return (response, body) if served is body else (_with_body(response, served), served)
 
 
@@ -758,6 +767,7 @@ async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, c
             parent.input, raw_rest=mk.endpoint_id, catalog_only=True, own_key_fallback=True,
             raw_headers=tuple((k, v) for k, v in parent.input.raw_headers
                               if k.lower() != idem_header),
+            options=dataclasses.replace(parent.input.options, idempotency_key=None),
             query_items=items, raw_query=urlencode(items), body=routed._Bytes(caller_body)),
         call_ref=f"{parent.call_ref}:fallback", meta=parent.meta)
     response: UpstreamResponse | None = None
@@ -1167,14 +1177,22 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     meta = request.context.meta
     call_ref = request.context.call_ref
     db = request.db
-    end_user_ref = request.headers.get(END_USER_HEADER)
+    options = request.context.input.options
+    end_user_ref = options.end_user
+    sponsored = request.context.input.sponsored
+    entry = controls.entry_of(request.context.input)
+    sponsored_ep = (sponsored_call.sponsored_endpoint(
+        rest, caller, tags=bool(meta.tags), end_user=end_user_ref is not None)
+                    if sponsored is not None else None)
     end_user = None
     if end_user_ref is not None:
         end_user = await resolve_end_user(end_user_ref.strip(), caller)
         meta = request.context.meta = for_end_user(meta, end_user.id, end_user.daily_cap_micro)
     read_body = request.body
-    if (suppression.enabled() and request.has_body and request.headers.get(IDEMPOTENCY_HEADER)
-            and suppression.watches(_intake_endpoint(rest, request))):
+    intake_ep = (_intake_endpoint(rest, request)
+                 if suppression.enabled() and request.has_body and options.idempotency_key
+                 else None)
+    if suppression.watches(intake_ep) and not suppression.host_only(intake_ep):
         async def read_body() -> bytes:
             read = await _scan_read(request)
             suppression.check_body(read.body, too_large=read.too_large, is_compressed=read.compressed)
@@ -1182,7 +1200,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     try:
         intake = await prepare_call_intake(
             meta=meta,
-            idempotency_header=request.headers.get(IDEMPOTENCY_HEADER),
+            # A sponsored call is never replayed: a retry is a second call, counted again.
+            idempotency_header=None if sponsored is not None else options.idempotency_key,
             method=request.method,
             rest=rest,
             raw_query=request.raw_query or "",
@@ -1225,7 +1244,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.claim:
         # Keeps the claim's lease fresh while this call runs; `execute_call` cancels it on exit.
         request.lease = asyncio.create_task(_hold_claim_lease(request.state))
-    if end_user is not None and end_user.calls_per_day is not None and ":" not in call_ref:
+    if (end_user is not None and end_user.calls_per_day is not None
+            and controls.enforces(Control.END_USER, entry)):
         await take_end_user_slot(end_user)
 
     drop_params: set[str] = set()
@@ -1246,7 +1266,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     own_tool_miss: dict | None = None
     ep: dict | None = None
     hub_row = None
-    if request.context.input.catalog_only:
+    if sponsored_ep is not None:
+        ep = sponsored_ep
+    elif request.context.input.catalog_only:
         # This reviewed surface accepts only a catalog id. A same-named team tool cannot shadow it.
         ep = _catalog_endpoint_for(rest)
         if ep is None:
@@ -1262,6 +1284,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except CallFailure as exc:
             # Not a tool → maybe a marketplace endpoint id (`treg call tikhub.tiktok.video.comments`).
             # Only the 404 falls through, so an org tool with the same name always wins.
+            request.context.own_tool_names = getattr(exc, "own_tool_names", frozenset())
             ep = _catalog_endpoint_for(rest) if exc.status_code == 404 else None
             if ep is None and exc.status_code == 404 and (found := vendor_path_endpoint(
                     rest, request.method, request.query_params)) is not None:
@@ -1298,7 +1321,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             try:
                 with hub_limits.slot(caller.org_id):
                     response, charged = await hub_runner.run_hub_tool(
-                        request.context, hub_row, body_bytes, request.headers.get, upstream_client,
+                        request.context, hub_row, body_bytes, upstream_client,
                         execute_call, audit_client=_client_name(request))
             except hub_limits.TeamBusy as busy:
                 raise ResolutionFailed("hub_busy", status_code=429, detail={
@@ -1367,7 +1390,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             request.context.quota_pending += ((caller.org_id, ep["id"]),)
             body_bytes = await _await_before_reserve(request.body(), request, call_ref)
             response, charged = await routed.run_routed(
-                request.context, ep, body_bytes, request.headers.get, upstream_client, execute_call,
+                request.context, ep, body_bytes, request.context.input.options.route_option,
+                upstream_client, execute_call,
                 audit_client=_client_name(request), keyed=bool(idem_key))
         except asyncio.CancelledError:
             if request.context.allowance_charged:
@@ -1403,7 +1427,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
                 api_key_prefix=caller.api_key_prefix,
                 telemetry={"call_ref": call_ref, "endpoint_id": ep["id"], "provider": "treg",
-                           "credential_tier": "routed", **_tag_telemetry(meta)})
+                           "credential_tier": "routed", "cost_charged_micro": charged, **_tag_telemetry(meta)})
             _routed_event(request, ep, exc.status_code, refused_by=_refusal_kind(exc.status_code),
                           charged=0, failure=exc)
             raise
@@ -1440,10 +1464,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 caller=caller,
                 resolve_call=_resolve_call,
                 request_headers=request.headers,
-                authorization_method=request.headers.get(AUTHORIZATION_METHOD_HEADER, ""),
+                authorization_method=request.context.input.options.authorization_method,
                 log_would_refuse=not request.context.input.routed_child,
                 skip_own_key=request.context.input.own_key_fallback,
                 end_user=end_user,
+                sponsored=sponsored is not None,
+                capability_pin=controls.enforces(Control.CAPABILITY_PIN, entry),
+                capability_pins=sponsored.pins if sponsored is not None else None,
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must
@@ -1462,24 +1489,27 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                        else _refusal_kind(mkexc.status_code))
             # Unresolved, so no credential tier; the provider is the catalog row's.
             request.context.provider, request.context.refused_by = ep.get("provider"), refused
-            audit.record_call(
-                org_id=caller.org_id, user_email=caller.email, tool_name=ep["id"],
-                method=request.method, path=rest, status_code=mkexc.status_code,
-                client=_client_name(request), refused_by=refused,
-                api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
-                api_key_prefix=caller.api_key_prefix,
-                telemetry={"call_ref": call_ref,
-                           "endpoint_id": ep["id"], "provider": ep.get("provider"),
-                           **_tag_telemetry(meta)})
+            if sponsored is None:
+                audit.record_call(
+                    org_id=caller.org_id, user_email=caller.email, tool_name=ep["id"],
+                    method=request.method, path=rest, status_code=mkexc.status_code,
+                    client=_client_name(request), refused_by=refused,
+                    api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
+                    api_key_prefix=caller.api_key_prefix,
+                    telemetry={"call_ref": call_ref,
+                               "endpoint_id": ep["id"], "provider": ep.get("provider"),
+                               **_tag_telemetry(meta)})
             call_event_app.emit(
                 "call", org_id=caller.org_id, endpoint_id=ep["id"], call_ref=call_ref,
                 client=_client_name(request), provider=ep.get("provider"),
-                status_code=mkexc.status_code, refused_by=refused)
+                status_code=mkexc.status_code, refused_by=refused,
+                input_meta=_funding_meta(request, None))
             call_errors.emit(mkexc.status_code, org_id=caller.org_id, call_ref=call_ref,
                              road="catalog", endpoint_id=ep["id"], provider=ep.get("provider"),
                              refused_by=refused, failure=mkexc, answered=False)
             analytics.capture(caller.email, "tool_called",
-                _tool_called_props(request, tool_name=ep["id"], status_code=mkexc.status_code,
+                _tool_called_props(request.method, request.context.input.client, tool_name=ep["id"],
+                                   status_code=mkexc.status_code,
                                    call_ref=call_ref, own_tool=False, refused_by=refused,
                                    answered=False)
                 | {"provider": ep.get("provider"), "endpoint_id": ep["id"], "capacity_signal": None,
@@ -1498,8 +1528,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 tool=tool,
                 upstream_url=upstream_url,
                 method=request.method,
+                entry=entry,
                 headers=request.headers.raw,
                 query=request.query_params.items,
+                deny_rules=sponsored.deny_rules if sponsored is not None else None,
             ),
             request,
             call_ref,
@@ -1650,14 +1682,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # marketplace failures. Successes remain empty and `/calls` never exposes these columns.
         if (error_request or error_response) and not _retention_forbidden():
             telemetry |= {"error_request": error_request, "error_response": error_response}
-        audit.record_call(
-            org_id=audit_org_id, user_email=audit_email, tool_name=audit_tool,
-            method=request.method, path=_origin(upstream_url) if forget_request else upstream_url,
-            status_code=status_code,
-            client=_client_name(request), refused_by=refused_by, telemetry=telemetry,
-            api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
-            api_key_prefix=caller.api_key_prefix, async_submission=async_submission,
-        )
+        if sponsored is None:
+            audit.record_call(
+                org_id=audit_org_id, user_email=audit_email, tool_name=audit_tool,
+                method=request.method, path=_origin(upstream_url) if forget_request else upstream_url,
+                status_code=status_code,
+                client=_client_name(request), refused_by=refused_by, telemetry=telemetry,
+                api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
+                api_key_prefix=caller.api_key_prefix, async_submission=async_submission,
+            )
         call_errors.emit(
             status_code, org_id=audit_org_id, call_ref=call_ref,
             road="catalog" if mk is not None else "own_tool",
@@ -1684,13 +1717,14 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     cached=served_hit, cost_estimated_micro=mk.estimate_micro or None,
                     cost_charged_micro=charged_micro, upstream_ms=upstream_ms,
                     duration_ms=duration_ms, served_by=mk.endpoint_id,
-                    archive_key_hash=archive_key_hash, archive_content_hash=archive_content_hash)
+                    archive_key_hash=archive_key_hash, archive_content_hash=archive_content_hash,
+                    input_meta=_funding_meta(request, mk))
             _log_failed_child(org_id=audit_org_id, call_ref=call_ref, mk=mk, status=status_code,
                               reached_provider=request.context.reached_provider and not never_left,
                               refused_by=refused_by, upstream_ms=upstream_ms,
                               duration_ms=duration_ms)
         props = _tool_called_props(
-            request, tool_name=audit_tool, status_code=status_code, call_ref=call_ref,
+            request.method, request.context.input.client, tool_name=audit_tool, status_code=status_code, call_ref=call_ref,
             own_tool=mk is None, refused_by=refused_by, answered=answered, duration_ms=duration_ms,
             cached=served_hit, smoothed=" ".join(smoothed) or None, hit=hit,
             response_bytes=response_bytes, optout_seen=optout_seen)
@@ -1701,7 +1735,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                       "tier": mk.tier, "metered": mk.metered, "cost_type": mk.cost_type,
                       "charged_micro": charged_micro, "observed_micro": observed_micro,
                       "capacity_signal": capacity_signal, "probe": mk.probe_lock_id is not None,
-                      "key_slot": mk.key_slot}
+                      "key_slot": mk.key_slot, **(_funding_meta(request, mk) or {})}
         else:
             props["provider"] = urlsplit(upstream_url).hostname or ""
         if defer_analytics:
@@ -1768,11 +1802,20 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                    answered=False, error_response=f"treg: {exc.kind}", failure=exc, forget_request=True)
             await return_daily_slot(caller, slot_day)
             raise
-    if mk is not None and mk.metered:
+    if sponsored is not None:
+        # The sponsor point decides in place of `call_admission` (which never sees a sponsored
+        # call); from its grant on, `execute_call` hands the grant back on every path.
+        try:
+            await _await_before_reserve(sponsored_call.admit(request.context, mk), request, call_ref)
+        except CallFailure as exc:
+            _audit(exc.status_code, charged_micro=0, refused_by="sponsor", answered=False, failure=exc)
+            raise
+    if mk is not None and mk.metered and controls.enforces(Control.CALL_ADMISSION, entry):
         # Before anything reaches the provider on treg's account: the public-resource check below,
         # the direct reserve and an overflow-only attempt all spend it.
         try:
-            await _await_before_reserve(admission.admit(db, mk, caller), request, call_ref)
+            await _await_before_reserve(admission.admit(db, mk, caller, request.context.input.origin), request,
+                                        call_ref)
         except CallFailure as exc:
             # treg wrote this refusal and it holds no credential, so it is recorded as it stands.
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
@@ -1869,8 +1912,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 
     # Metered — treg's own money is about to be spent (tier 4's platform key, or a registry OAuth
     # connect on a pay-per-use app), so take the money FIRST. Dispatch admission below releases
-    # this hold if a later local check or endpoint quota refuses the call.
-    if mk is not None and mk.metered:
+    # this hold if a later local check or endpoint quota refuses the call. A sponsored call moves
+    # no money: resolution already made it holdless.
+    if mk is not None and mk.metered and not mk.sponsored:
         # Secret reads above opened the dependency session. Release its pool slot before the
         # credentials open over the network and before the reservation's own transaction.
         await db.commit()
@@ -1987,10 +2031,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             # org row the caller already carries - no query on the call path.
             # A call on an end user's connection stays out of it too: the answer is that person's, and
             # both another end user's call and a later account of theirs could share its key.
+            # Nor is a sponsored call: the archive is off on that path, so it reads nothing per call.
             on_end_user = any(s.end_user_id is not None for s in secrets.values())
-            archive_opted_out = caller.org.archive_opt_out_at is not None or on_end_user
+            archive_opted_out = (caller.org.archive_opt_out_at is not None or on_end_user
+                                 or sponsored is not None)
             if archive_opted_out:
-                cache_diagnostics["cache_outcome"] = "end_user" if on_end_user else "org_opt_out"
+                cache_diagnostics["cache_outcome"] = (
+                    "sponsored" if sponsored is not None else "end_user" if on_end_user else "org_opt_out")
             # An own-key catalog call (tier 1/2, never metered) takes part in the archive too:
             # it may be answered from a stored answer (free — the team's key is never billed)
             # and its own answer is recorded for the team, provided the question is fully
@@ -2039,7 +2086,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                             list(request.query_params.multi_items()),
                                             drop_params or set()),
                         caller_body=caller_body, request_headers=request.headers,
-                        cohort=str(audit_org_id), diagnostics=cache_diagnostics,
+                        max_age=request.context.input.options.max_age, cohort=str(audit_org_id), diagnostics=cache_diagnostics,
                         org_id=caller.org_id, price_repeat=mk.metered, scopes=cache_scopes)
                     if served is not None and _hands_over_job(mk, served["body"]):
                         served = None  # another caller's job id, which this one could not read
@@ -2343,7 +2390,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         if metered or free_poll:
             # The shared exception handler builds the response and adds this zero-cost result.
             request.state.call_cost_micro = 0
-        if exc.kind == "provider_rate_limited":
+        if exc.kind == "provider_rate_limited" and sponsored is None:
             rate_refusal = exc
             return await _serve_overflow_instead(
                 status=429, note="treg: provider rate window full", force_trigger="burst",
@@ -2393,7 +2440,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # that runs on every proxied call. Only an org's actual first call touches the database, and it
     # does so via _record_first_call's own session, never the request's `db` (which _platform_settle,
     # right below, is about to settle/release — see its docstring for why that session is off-limits).
-    if 200 <= response.status < 400 and caller.org_id and caller.org.first_call_at is None:
+    if (200 <= response.status < 400 and caller.org_id and caller.org.first_call_at is None
+            and sponsored is None):
         try:
             await _record_first_call(caller.org_id)
         except asyncio.CancelledError:
@@ -2512,7 +2560,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     tool, caller_body, _renderings)
                 err_response = _error_response_evidence(
                     response.raw_headers, body, _renderings)
-        may_overflow = (response.status >= 400 or account_out_2xx) and mk.tier == "platform"
+        platform_failed = (response.status >= 400 or account_out_2xx) and mk.tier == "platform"
+        may_overflow = platform_failed and not mk.sponsored
         from ...domain.catalog.results import classify, has_result_rules, judged_outcome, verdict
 
         # The submission is only a task ticket. Its contact verdict is learned from the
@@ -2584,7 +2633,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 _capture(_overflow_event(pending, outcome, charged))
             else:
                 _capture(pending)  # the vendor's own answer stands
-        if may_overflow and not served_via and not charged \
+        if platform_failed and not served_via and not charged and not mk.sponsored_charge_micro \
                 and capacity_signal in capacity_signatures.EXHAUSTING_KINDS:
             # treg's own account is out of money or out of its period allowance. The provider's
             # answer (a 2xx with the error inside, a 401 that reads as the caller's key) stays in

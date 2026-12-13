@@ -318,7 +318,7 @@ def test_endpoint_for_upstream_uses_the_row_then_the_host(suppression_on):
     prov = oauth_providers.get(people["provider"])
     assert prov and prov.base_url
     unknown_path = f"{prov.base_url.rstrip('/')}/zz-not-a-real-path-zz"
-    assert call_suppression.endpoint_for_upstream(unknown_path, "GET", []) == {"people_data": True}
+    assert call_suppression.endpoint_for_upstream(unknown_path, "GET", []) == {"people_data": True, "host_only": True}
     assert call_suppression.endpoint_for_upstream("https://nothing.example.invalid/x", "GET", []) is None
 
 
@@ -354,7 +354,7 @@ def test_a_legacy_base_url_of_a_people_provider_is_checked(suppression_on, monke
         "https://old.aviato.example/api/social/post/abc/reactions", "GET", QueryValues(()))
     assert found is not None and found["id"] == "aviato.linkedin.post.reactions"
     assert call_suppression.endpoint_for_upstream(
-        "https://old.aviato.example/other/x", "GET", QueryValues(())) == {"people_data": True}
+        "https://old.aviato.example/other/x", "GET", QueryValues(())) == {"people_data": True, "host_only": True}
 
 
 # --- the call path: a people lookup naming an opted-out person is refused before it leaves ---
@@ -561,6 +561,44 @@ async def test_compressed_body_is_415(clients, monkeypatch, forager, suppression
     assert r.status_code == 415, r.text
     assert r.json()["detail"]["error"] == "suppression_body_compressed"
     assert seen == []
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8
+
+
+@pytest.mark.parametrize("case", ["binary", "compressed", "over_cap"])
+async def test_an_unscannable_body_to_a_url_no_catalog_row_matches_is_sent_unscanned(
+        clients, monkeypatch, suppression_on, case):
+    import gzip
+    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", "1048576")
+    get_settings.cache_clear()
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", EMAIL)
+    body, headers = {
+        "binary": (PNG, {"content-type": "image/png"}),
+        "compressed": (gzip.compress(b'{"note": "upload"}'),
+                       {"content-type": "application/json", "content-encoding": "gzip"}),
+        "over_cap": (b"x" * 1_100_000, {"content-type": "application/octet-stream"}),
+    }[case]
+    r, seen = await _send(clients, monkeypatch, "POST", "/call/myhunter/zz-upload", content=body, headers=headers)
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and seen[0][1] == body
+
+
+async def test_an_unscannable_body_does_not_hide_a_listed_person_in_the_query(
+        clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/myhunter/zz-upload?email={EMAIL}",
+                          content=PNG, headers={"content-type": "image/png"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+def test_a_body_cut_part_way_is_refused_even_without_a_catalog_row(suppression_on):
+    with pytest.raises(CallFailure) as refused:
+        call_suppression.check_body(b"", too_large=True, is_compressed=False, host_only=True, cut=True)
+    assert refused.value.kind == "suppression_body_too_large"
 
 
 async def test_idempotent_replay_after_listing_is_refused(clients, monkeypatch, forager, suppression_on):
@@ -1370,3 +1408,53 @@ async def test_agents_never_see_the_linkedin_key(clients, platform_on, monkeypat
         assert r.status_code == 200 and '"linkedin": true' not in r.text and '"linkedin":true' not in r.text
     shown = (await clients.get(f"/catalog/endpoints/{eid}")).json()["endpoint"]["input"]["queryParams"]
     assert shown["social_url"]["note"] and shown["linkedin"] == {"type": "string", "note": "a param so named"}
+
+
+# --- a generic name (`username`, `handle`, ...) is a LinkedIn handle only on a LinkedIn tool ---
+
+HANDLE = "jane-example-1"
+
+
+async def _refuses(endpoint: dict, query=(), body=b"") -> bool:
+    try:
+        await call_suppression.check_request(endpoint, list(query), "", body, "application/json")
+    except CallFailure as exc:
+        assert exc.status_code == 451
+        return True
+    return False
+
+
+async def test_a_generic_name_is_a_handle_only_on_a_linkedin_tool(clients, suppression_on):
+    await _block("linkedin", HANDLE)
+    other = {"id": "x.photos.user", "people_data": True, "platform": "instagram"}
+    assert not await _refuses(other, [("username", HANDLE)])
+    assert not await _refuses(other, body=json.dumps({"user": {"handle": HANDLE}}).encode())
+    assert await _refuses(other, [("username", f"https://www.linkedin.com/in/{HANDLE}/")])
+    assert await _refuses({**other, "platform": "linkedin"}, [("username", HANDLE)])
+
+
+async def test_a_declared_linkedin_field_is_a_handle_on_any_tool(clients, suppression_on, monkeypatch):
+    from treg.domain.catalog import store as catalog_store
+    row = {"id": "x.photos.contacts", "people_data": True, "platform": "instagram",
+           "input": {"queryParams": {"profile": {"type": "string", "linkedin": True}}}}
+    monkeypatch.setitem(catalog_store.load().by_id, row["id"], row)
+    call_suppression.reset()
+    await _block("linkedin", HANDLE)
+    assert await _refuses(row, [("profile", HANDLE)])
+    assert not await _refuses(row, [("username", HANDLE)])
+
+
+async def test_a_routed_linkedin_row_is_a_linkedin_tool(clients, suppression_on):
+    from treg.domain.catalog import store as catalog_store
+    routed = catalog_store.load().by_id["treg.linkedin.user.posts"]
+    assert rules.linkedin_tool(routed)
+    await _block("linkedin", HANDLE)
+    assert await _refuses(routed, [("username", HANDLE)])
+
+
+def test_an_own_tool_marker_is_a_linkedin_tool_by_its_host_or_path(suppression_on):
+    fetchin = call_suppression.endpoint_for_upstream("https://api.fetchin.io/unknown/x", "GET", [])
+    mixed = call_suppression.endpoint_for_upstream("https://api.harvestapi.io/unknown/x", "GET", [])
+    named = call_suppression.endpoint_for_upstream("https://api.harvestapi.io/linkedin/unknown", "GET", [])
+    assert rules.linkedin_tool(fetchin) and rules.linkedin_tool(named)
+    assert mixed == {"people_data": True, "host_only": True}
