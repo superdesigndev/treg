@@ -1267,7 +1267,7 @@ class _ChargeWriter:
         read the balance: a call cost more than it set aside and the balance may not cover it,
         or its own hold no longer stands behind it (closed since, with or without another in its
         place). Second, for a batch with no overrun of its own, whether an overrun of the team
-        was being queued, uncommitted, when its rows were inserted, or once it is committed one
+        was being queued, uncommitted, when it began writing, or once it is committed one
         is still queued or a fold has already applied one of its rows: that fold may have given
         an overrun the credit these calls were counted on."""
         # Bounded like every money transaction: this one holds the team's hold guard, and a
@@ -1278,20 +1278,19 @@ class _ChargeWriter:
             # its transaction at the first write: there the insert comes first and the hold is
             # read under the write lock it took.
             row_locks = db.get_bind().dialect.name == "postgresql"
-            holds = await allowance.holds_behind(db, [org_id]) if row_locks else {}
+            overran = any(_overran(charge) for charge, _ in rows)
+            holds, in_flight = {}, False
+            if row_locks:
+                epoch, in_flight = await allowance.hold_behind_charges(
+                    db, org_id, overran=overran)
+                holds = {} if epoch is None else {org_id: epoch}
             # A charge admitted for a team that has been deleted is nobody's: neither queued
             # nor marked as a paid question.
             if not await allowance.team_exists(db, org_id):
                 log.error("allowance_charges_orphaned org_id=%s dropped=%s: the team they were "
                           "admitted for has been deleted", org_id, len(rows))
                 return False, False
-            overran = any(_overran(charge) for charge, _ in rows)
-            if overran:
-                await allowance.queuing_overrun(db, org_id)
             new = await allowance.record_charges(db, [charge for charge, _ in rows])
-            # After the insert: an overrun queued by a transaction that begins later is written
-            # after these rows, and a fold applies the queue in the order it was written.
-            in_flight = not overran and await allowance.overrun_in_flight(db, org_id)
             if not row_locks:
                 holds = await allowance.holds_behind(db, [org_id])
             # A row that was already there was committed by an earlier attempt, which marked its

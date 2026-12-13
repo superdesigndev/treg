@@ -635,11 +635,12 @@ past the bound do not make every new team scan them.
   stopped the counter if the balance was short, and the call reads the counter before answering.
   An overrun still uncommitted is seen through the team's overrun guard (`team_guard.OVERRUN_GUARD`,
   a transaction-scoped advisory lock): a transaction that queues an overrun holds it exclusive
-  from before its insert, and a batch without one tries it shared once its rows are inserted
-  (`allowance.overrun_in_flight`, without waiting). Refused, the batch is answered from the fold
-  too; taken, it is kept to the commit, so an overrun queued later waits and is written, and
-  folded, after the batch's rows. Batches without an overrun never wait for each other on it;
-  two overrunning writes of one team take turns.
+  from before its insert, and a batch without one tries it shared, without waiting, in the same
+  statement that reads the team's hold (`allowance.hold_behind_charges`, after the hold guard), so
+  the write costs no round trip more. Refused, the batch is answered from the fold too; taken, it
+  is kept to the commit, so an overrun queued later waits and is written, and folded, after the
+  batch's rows. Batches without an overrun never wait for each other on it; two overrunning
+  writes of one team take turns.
   "Covers" is
   `allowance.balance_covers_queue`, read in the transaction that writes the charge, after the
   insert: the balance less all the queue owes it is at least one refill chunk, and the team has

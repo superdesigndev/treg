@@ -246,21 +246,6 @@ def hold_created_at(epoch: int | None) -> datetime | None:
     return None if epoch is None else datetime(1970, 1, 1) + timedelta(microseconds=epoch)
 
 
-async def queuing_overrun(db: AsyncSession, org_id: int) -> None:
-    """Mark this transaction, until it ends, as one that queues an overrun of the team. Before the
-    insert, and waiting for any batch that holds the mark shared (`overrun_in_flight`): that
-    batch's rows are then queued before this overrun."""
-    await team_guard.exclusive(db, org_id, guard=team_guard.OVERRUN_GUARD)
-
-
-async def overrun_in_flight(db: AsyncSession, org_id: int) -> bool:
-    """Whether another transaction is queuing an overrun of the team that this one cannot see
-    yet. Without waiting; when none is, the mark is held shared until this transaction ends, so
-    an overrun queued later is inserted after this transaction's rows."""
-    return org_id not in await team_guard.try_share(
-        db, [org_id], guard=team_guard.OVERRUN_GUARD)
-
-
 async def overrun_queued(db: AsyncSession, org_id: int, call_ids: Sequence[str] = ()) -> bool:
     """Whether a queued charge of the team, not yet applied, cost more than its call set aside,
     or one of `call_ids` is no longer queued: a fold has applied it, whatever it applied beside."""
@@ -294,6 +279,27 @@ async def holds_behind(db: AsyncSession, org_ids: Sequence[int]) -> dict[int, in
             select(Hold.org_id, Hold.created_at)
             .where(Hold.id.in_([allowance_id(org_id) for org_id in org_ids])))).all()
     return {row.org_id: _epoch_of(row.created_at) for row in rows}
+
+
+async def hold_behind_charges(db: AsyncSession, org_id: int, *,
+                              overran: bool) -> tuple[int | None, bool]:
+    """`holds_behind` for one team's charge write on PostgreSQL, and in the statement that reads
+    the hold, the team's overrun guard: taken exclusive by a write that queues an overrun, before
+    its insert, and tried shared, without waiting, by one that does not. Returns the epoch of the
+    team's hold (None without one) and, for a write without an overrun, whether another
+    transaction is queuing one it cannot see yet. A write that took the guard shared keeps it to
+    its commit, so an overrun that begins later waits and is inserted after this write's rows,
+    and a fold applies the queue in the order it was inserted."""
+    with money_stage(db, "lock_allowance"):
+        await team_guard.share(db, org_id, guard=team_guard.HOLD_GUARD)
+        guard = (team_guard.exclusive_now(org_id, guard=team_guard.OVERRUN_GUARD) if overran
+                 else team_guard.try_share_now(org_id, guard=team_guard.OVERRUN_GUARD))
+        row = (await db.execute(select(
+            guard.label("guard"),
+            select(Hold.created_at).where(Hold.id == allowance_id(org_id))
+            .scalar_subquery().label("created_at")))).one()
+    epoch = None if row.created_at is None else _epoch_of(row.created_at)
+    return epoch, not overran and not row.guard
 
 
 async def _guard_hold(db: AsyncSession, org_id: int) -> None:

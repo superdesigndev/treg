@@ -33,7 +33,7 @@ from sqlalchemy.types import Integer
 #   whatever may delete that hold, before it locks the hold row or claims a queued charge, so a
 #   writer holding it shared never waits on a row the deleter has locked.
 # - OVERRUN_GUARD guards no deletion: the allowance charge writer holds it exclusive while it queues
-#   an overrun, and a batch without one tries it shared (`try_share`), so it finds out without
+#   an overrun, and a batch without one tries it shared (`try_share_now`), so it finds out without
 #   waiting whether an overrun is being queued, and one that begins later waits for its commit.
 TEAM_GUARD = 0x7465616D  # "team"
 AUDIT_GUARD = 0x61756474  # "audt"
@@ -88,3 +88,12 @@ async def exclusive_all(db: AsyncSession, org_ids: Iterable[int], *, guard: int)
     for org_id in sorted(set(org_ids)):
         await exclusive(db, org_id, guard=guard)
 
+
+def exclusive_now(org_id: int, *, guard: int):
+    """`exclusive` as a column, to take the guard in a statement that also reads something."""
+    return func.pg_advisory_xact_lock(guard, org_id)
+
+
+def try_share_now(org_id: int, *, guard: int):
+    """`try_share` of one team as a boolean column, for the same use: true when taken."""
+    return func.pg_try_advisory_xact_lock_shared(guard, org_id)
