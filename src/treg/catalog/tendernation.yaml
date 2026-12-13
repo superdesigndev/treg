@@ -3,15 +3,15 @@ source:
   docs: https://tendernation.io/developers
   openapi: https://tendernation.io/api/v1/openapi.json
   curated: '2026-12-13'
-limits: "Free accounts: 30 reads a minute per token. Paid plans and accounts that bought credits: 120. A 429 carries Retry-After."
+limits: "Free accounts: 30 reads a minute per token. Paid plans and accounts that bought credits: 120. Also 600 requests a minute per IP address. A 429 carries Retry-After."
 pricing_url: https://tendernation.io/pricing
 defaults:
   provenance: {source: observed, source_url: 'https://tendernation.io/pricing', checked: '2026-12-13', confidence: verified}
-  settle: {reported: {header: x-credits-charged, unit: credit, missing: 0}}
+  settle: {reported: {header: x-credits-charged, unit: credit}}
 proposed_capabilities:
   economics.procurement.tender.search: "Search public sector tenders by keyword, country, CPV code, value and date"
   economics.procurement.tender.search.count: "Count the tenders a search would return, before paying for rows"
-  economics.procurement.tender.detail: "Get one tender with its description, buyer contact point, value, dates and awards"
+  economics.procurement.tender.detail: "Get one tender with its description, buyer contact address, value, dates and awards"
   economics.procurement.award.search: "Search contract awards by buyer, supplier, company number, CPV division and date"
   economics.procurement.award.search.count: "Count the contract awards a search would return, before paying for rows"
   economics.procurement.buyer.search: "Find public sector buyers by name and country"
@@ -37,16 +37,16 @@ endpoints:
     input:
       queryParams:
         keyword: {type: string, required: false, maxLength: 200, note: "words to match in the title and description", example: "cleaning"}
-        status: {type: string, required: false, enum: [open, closed, awarded, cancelled, withdrawn, draft, pending, in_progress, completed, expired, all], example: "open"}
+        status: {type: string, required: false, enum: [open, closed, awarded, cancelled, withdrawn, draft, pending, in_progress, completed, expired, all], note: "default open", example: "open"}
         countries: {type: string, required: false, note: "comma-separated two-letter country codes, up to 30", example: "GB"}
-        cpv: {type: string, required: false, note: "comma-separated CPV codes, up to 30", example: "90910000"}
-        sources: {type: string, required: false, note: "comma-separated source names, up to 10, such as find_a_tender, contracts_finder or ted", example: "find_a_tender"}
+        cpv: {type: string, required: false, note: "comma-separated CPV codes, up to 30, each up to 12 characters", example: "90910000"}
+        sources: {type: string, required: false, note: "comma-separated source names, up to 10, each up to 40 characters, such as find_a_tender, contracts_finder or ted", example: "find_a_tender"}
         min_value: {type: number, required: false, min: 0, example: 100000}
         max_value: {type: number, required: false, min: 0, example: 5000000}
-        sme_only: {type: boolean, required: false, note: "only tenders marked suitable for small businesses", example: true}
+        sme_only: {type: integer, required: false, enum: [0, 1], note: "1 for only tenders marked suitable for small businesses, 0 for no filter", example: 1}
         published_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
         updated_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
-        limit: {type: integer, required: false, min: 1, max: 100, note: "page size", example: 10}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 10}
         cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
     test_request:
       queryParams: {keyword: "cleaning", countries: "GB", limit: 1}
@@ -67,13 +67,13 @@ endpoints:
     input:
       queryParams:
         keyword: {type: string, required: false, maxLength: 200, example: "cleaning"}
-        status: {type: string, required: false, enum: [open, closed, awarded, cancelled, withdrawn, draft, pending, in_progress, completed, expired, all], example: "open"}
+        status: {type: string, required: false, enum: [open, closed, awarded, cancelled, withdrawn, draft, pending, in_progress, completed, expired, all], note: "default open", example: "open"}
         countries: {type: string, required: false, note: "comma-separated two-letter country codes, up to 30", example: "GB"}
-        cpv: {type: string, required: false, note: "comma-separated CPV codes, up to 30", example: "90910000"}
-        sources: {type: string, required: false, note: "comma-separated source names, up to 10", example: "find_a_tender"}
+        cpv: {type: string, required: false, note: "comma-separated CPV codes, up to 30, each up to 12 characters", example: "90910000"}
+        sources: {type: string, required: false, note: "comma-separated source names, up to 10, each up to 40 characters", example: "find_a_tender"}
         min_value: {type: number, required: false, min: 0, example: 100000}
         max_value: {type: number, required: false, min: 0, example: 5000000}
-        sme_only: {type: boolean, required: false, example: true}
+        sme_only: {type: integer, required: false, enum: [0, 1], note: "1 for only tenders marked suitable for small businesses, 0 for no filter", example: 1}
         published_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
         updated_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
     test_request:
@@ -92,7 +92,7 @@ endpoints:
     method: GET
     path: /tenders/{tender}
     name: "Get a tender"
-    summary: "Get one tender with its full description, status, buyer, value, CPV codes, dates, the notice's contact point and awards"
+    summary: "Get one tender with its full description, status, buyer, value, CPV codes, dates, the buyer organisation's contact address and awards"
     input:
       pathParams:
         tender: {type: string, required: true, note: "the tender id from a search result (data.id)", example: "01a23179-fcec-7292-8a82-3ac42b2b3a83"}
@@ -124,7 +124,7 @@ endpoints:
         country: {type: string, required: false, note: "two-letter country code", example: "GB"}
         min_value: {type: number, required: false, min: 0, example: 100000}
         max_value: {type: number, required: false, min: 0, example: 5000000}
-        limit: {type: integer, required: false, min: 1, max: 100, note: "page size", example: 25}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 25}
         cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
     test_request:
       queryParams: {buyer: "leeds-city-council", limit: 1}
@@ -176,7 +176,7 @@ endpoints:
         q: {type: string, required: false, minLength: 2, maxLength: 120, note: "words in the buyer's name", example: "leeds city council"}
         country: {type: string, required: false, note: "two-letter country code", example: "GB"}
         sort: {type: string, required: false, enum: [live, az], note: "default live, the busiest first", example: "live"}
-        page: {type: integer, required: false, min: 1, max: 10000, example: 1}
+        page: {type: integer, required: false, min: 1, max: 10000, note: "default 1", example: 1}
     test_request:
       queryParams: {q: "leeds city council"}
     price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit a page; an empty page is free."}
@@ -216,9 +216,9 @@ endpoints:
       pathParams:
         slug: {type: string, required: true, note: "the buyer slug from the buyer search", example: "leeds-city-council"}
       queryParams:
-        supplier: {type: string, required: false, maxLength: 200, note: "words in the supplier's name", example: "serco"}
-        min_total: {type: number, required: false, min: 0, note: "smallest total paid, in the buyer's currency", example: 100000}
-        limit: {type: integer, required: false, min: 1, max: 100, note: "page size", example: 50}
+        supplier: {type: string, required: false, maxLength: 200, note: "exact supplier slug from the supplier search", example: "serco"}
+        min_total: {type: number, required: false, min: 0, note: "minimum total paid, in GBP", example: 100000}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 50}
         cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
     test_request:
       pathParams: {slug: "leeds-city-council"}
@@ -240,9 +240,9 @@ endpoints:
       queryParams:
         q: {type: string, required: false, minLength: 2, maxLength: 120, note: "words in the supplier's name", example: "serco"}
         sector: {type: string, required: false, note: "a two-digit CPV division", example: "72"}
-        region: {type: string, required: false, maxLength: 60, note: "a UK region name", example: "London"}
+        region: {type: string, required: false, enum: [london, south-east, east-of-england, south-west, west-midlands, east-midlands, yorkshire-humber, north-west, north-east, wales, scotland, northern-ireland], note: "a UK region slug", example: "london"}
         sort: {type: string, required: false, enum: [wins, value, az], note: "default wins", example: "wins"}
-        page: {type: integer, required: false, min: 1, max: 10000, example: 1}
+        page: {type: integer, required: false, min: 1, max: 10000, note: "default 1", example: 1}
     test_request:
       queryParams: {q: "serco"}
     price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit a page; an empty page is free."}
@@ -283,8 +283,14 @@ endpoints:
         slug: {type: string, required: true, note: "the supplier slug from the supplier search", example: "serco"}
     test_request:
       pathParams: {slug: "serco"}
-    price: {value: '2', currency: credit, per: 1, unit: call, note: "A 404 is free."}
-    miss: {status: [404], means: "no supplier has that slug"}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "A 404, or a supplier with no financial records, is free."}
+    miss:
+      status: [404]
+      ok_when:
+        - {path: response.data.accounts, op: empty}
+        - {path: response.data.insolvency_notices, op: empty}
+        - {path: response.data.payment_practices, op: empty}
+      means: "no supplier has that slug, or it has no financial records"
     people_data: false
     docs_url: https://tendernation.io/developers
 
@@ -299,12 +305,12 @@ endpoints:
     summary: "List public contracts ending within 6 to 24 months, with supplier, buyer, value, end date and a re-tender forecast"
     input:
       queryParams:
-        horizon: {type: integer, required: false, enum: [6, 12, 18, 24], note: "months ahead", example: 12}
+        horizon: {type: integer, required: false, enum: [6, 12, 18, 24], note: "months ahead, default 12", example: 12}
         keyword: {type: string, required: false, maxLength: 120, example: "waste"}
         cpv_division: {type: string, required: false, note: "the first two digits of a CPV code", example: "90"}
         buyer: {type: string, required: false, maxLength: 200, note: "a buyer slug", example: "leeds-city-council"}
         country: {type: string, required: false, note: "two-letter country code", example: "GB"}
-        limit: {type: integer, required: false, min: 1, max: 100, note: "page size", example: 25}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 25}
         cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
     test_request:
       queryParams: {horizon: 12, cpv_division: "90", limit: 1}
@@ -341,12 +347,12 @@ endpoints:
     method: GET
     path: /frameworks
     name: "Search frameworks"
-    summary: "Find UK Government Commercial Agency framework agreements by name or RM number and status, with lots, dates and supplier counts"
+    summary: "Find UK Government Commercial Agency framework agreements by name or RM number and status, with status, dates and supplier counts"
     input:
       queryParams:
         q: {type: string, required: false, maxLength: 120, note: "words in the name, or an RM number", example: "facilities management"}
-        status: {type: string, required: false, enum: [live, open, ending_soon, all], example: "open"}
-        limit: {type: integer, required: false, min: 1, max: 100, note: "page size", example: 25}
+        status: {type: string, required: false, enum: [live, open, ending_soon, all], note: "default live", example: "open"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 25}
         cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
     test_request:
       queryParams: {status: "open", limit: 1}
@@ -368,9 +374,9 @@ endpoints:
       queryParams:
         type: {type: string, required: true, enum: [pre_market, retender, at_risk], example: "retender"}
         keyword: {type: string, required: false, maxLength: 120, example: "cleaning"}
-        horizon: {type: integer, required: false, enum: [6, 12, 18, 24], note: "months ahead", example: 12}
-        limit: {type: integer, required: false, min: 1, max: 100, note: "page size", example: 25}
-        page: {type: integer, required: false, min: 1, max: 10000, example: 1}
+        horizon: {type: integer, required: false, enum: [6, 12, 18, 24], note: "months ahead, default 12; applies only to type retender", example: 12}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 25}
+        page: {type: integer, required: false, min: 1, max: 10000, note: "default 1", example: 1}
     test_request:
       queryParams: {type: "retender", horizon: 12, limit: 1}
     price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit a page; an empty page is free."}
