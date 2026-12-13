@@ -4935,18 +4935,40 @@ ORIONCMD = OAuthProvider(
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Research & public data",
-    summary="Get one safety verdict or A-F security grade for a vendor or domain.",
+    summary="Decide whether to trust a domain and grade its security from A to F.",
     base_url="https://api.orioncmd.com",
     docs_url="https://api.orioncmd.com/llms.txt",
     probe_path="/v1/auth/check",  # free; an invalid key gets a 401 here
-    catalog_targets=(
-        CatalogTarget(host="vendor-safety.orioncmd.com", base_url="https://vendor-safety.orioncmd.com"),
+)
+
+VENDORSAFETY = OAuthProvider(
+    service="vendorsafety",
+    display_name="Vendor Safety",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Vendor Safety API key",
+    # The key rides in the X-API-Key header, never in the URL. This host has its own key,
+    # separate from the OrionCMD key.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://vendor-safety.orioncmd.com/llms.txt",
+    setup_action_label="Get your Vendor Safety API key",
+    setup_steps=(
+        "Request a Vendor Safety API key from support@orioncmd.com (keys are issued by the vendor for now).",
+        "Copy your API key.",
     ),
-    extra_tools=(
-        {"suffix": "vendor-safety", "base_url": "https://vendor-safety.orioncmd.com",
-         "examples": [{"method": "GET", "path": "/v1/vendor-safety",
-                       "note": "One safe / caution / risk / incomplete verdict for a vendor domain."}]},
+    setup_note=(
+        "Priced per call. A call where every check fails and invalid input are not billed. "
+        "The key check on GET /v1/auth/check is free and answers 401 to an invalid key."
     ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Get one safe, caution, risk or incomplete verdict for a vendor or its domain.",
+    base_url="https://vendor-safety.orioncmd.com",
+    docs_url="https://vendor-safety.orioncmd.com/llms.txt",
+    probe_path="/v1/auth/check",  # free; an invalid key gets a 401 here
 )
 
 MAILSECURITYTOOLS = OAuthProvider(
@@ -5008,7 +5030,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
-        PULSEWATCH, ORIONCMD, MAILSECURITYTOOLS,
+        PULSEWATCH, ORIONCMD, VENDORSAFETY, MAILSECURITYTOOLS,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }
