@@ -81,7 +81,7 @@ only what they created; admin/owner manage anything in the org; admin+ can invit
 |---|---|---|
 | `treg org create` | `"NAME"`, `--ref CODE` (optional, binary CLI only) | create a new org; you become its owner (new token, auto-active). `--ref` (default: the code `treg login --ref` kept, then `TREG_REF`) credits an affiliate partner for the new team. A friend's referral code works only as a `?ref=` link, not here |
 | `treg org ls` | — | list your orgs (marks the active one) |
-| `treg org use` | `SLUG` | switch the active org |
+| `treg org use` | `SLUG` | switch the active org. MCP connections do not follow it: afterwards it names any MCP grant or installed MCP entry still on another team |
 | `treg org rename` | `--name "NAME"`, `--slug SLUG` | (admin+) rename the active org and/or change its slug; existing keys keep working |
 | `treg org invite` | `EMAIL`, `--role member\|admin` | (admin+) create a one-time invite **code** to share |
 | `treg org members` | — | (admin+) list members + roles |

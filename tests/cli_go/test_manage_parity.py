@@ -77,6 +77,16 @@ CASES: dict[str, Case] = {
     "org_ls_refused": Case(["org", "ls"], {"/orgs": [Canned(403, {}, b'{"detail": "agent keys cannot list teams"}')]}),
     "org_use_identity": Case(["org", "use", "beta-team"], {"/orgs": [Canned(200, {}, ORGS)], "/auth/cli-token": [DEFAULT_KEY]},
                              config={"identity": True}),
+    # `org use` moves only the CLI: a grant and a header-installed MCP entry left on another team
+    # are named after the switch, the same way by both CLIs.
+    "org_use_names_mcp_left_behind": Case(
+        ["org", "use", "beta-team"],
+        {"/orgs": [Canned(200, {}, ORGS)], "/auth/cli-token": [DEFAULT_KEY],
+         "/oauth/grants": [Canned(200, {}, '[{"grant": "grant-acme", "client": "Agent", "team": "acme"}, {"grant": "grant-beta", "client": "Agent", "team": "beta-team"}]'.encode())]},
+        config={"identity": True},
+        files={".cursor/mcp.json": '{"mcpServers": {"treg": {"url": "https://treg.example/mcp/", "headers": {"Authorization": "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImFjbWUifQ.sig"}}}}'.encode(),
+               ".codex/config.toml": '[mcp_servers.treg]\nurl = "https://treg.example/mcp/"\nhttp_headers = { "Authorization" = "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImJldGEtdGVhbSJ9.sig" }\n'.encode(),
+               ".claude.json": '{"mcpServers": {"treg-work": {"url": "https://treg.example/mcp/", "headers": {"Authorization": "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImFjbWUifQ.sig"}}, "work": {"url": "https://treg.example/mcp/", "headers": {"Authorization": "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImFjbWUifQ.sig"}}, "other": {"url": "https://other.example/sse", "headers": {"Authorization": "Bearer eyJhdWQiOiAiaWRlbnRpdHkiLCAib3JnIjogImFjbWUifQ.sig"}}}}'.encode()}),
     "org_use_not_member": Case(["org", "use", "nope"], {"/orgs": [Canned(200, {}, ORGS)]}, config={"identity": True}),
     "org_use_no_teams": Case(["org", "use", "nope"], {"/orgs": [Canned(200, {}, b"[]")]}),
     "org_use_key_switch": Case(["org", "use", "beta-team"], {"/orgs": [Canned(200, {}, ORGS)]}),
