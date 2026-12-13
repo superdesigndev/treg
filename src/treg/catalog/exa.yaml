@@ -628,8 +628,6 @@ endpoints:
     body_allowlist: true
     name: "Run an Exa research agent"
     summary: "Start an asynchronous web research agent that builds lists, enriches records and answers with cited structured JSON."
-    resource_ownership:
-      requires: {kind: "poll:exa.agent.run.get", param: previousRunId, in: body, optional: true}
     input:
       bodyType: json
       body:
@@ -645,8 +643,7 @@ endpoints:
         outputSchema: {type: object, required: false, note: "JSON Schema for output.structured; bound list sizes with maxItems"}
         systemPrompt: {type: string, required: false, note: "source preferences, exclusions and other behavior rules"}
         input: {type: object, required: false, note: "{data: [records to enrich], exclusion: [records to leave out]}"}
-        previousRunId: {type: string, required: false, note: "a completed run of this team to continue from, such as 'find 10 more'"}
-      note: "Answers at once with {id, status: queued}; poll exa.agent.run.get with that id. A completed run carries output.text, output.structured, output.grounding and costDollars. Exa Connect dataSources are not offered."
+      note: "Answers at once with {id, status: queued}; poll exa.agent.run.get with that id. A completed run carries output.text, output.structured, output.grounding and costDollars. Exa Connect dataSources and previousRunId are not offered."
     test_request:
       body: {query: "What is the official website of the Python Software Foundation?", effort: minimal, budget: {maxCostDollars: 1}, outputSchema: {type: object, properties: {website: {type: string, format: uri}}, required: [website]}}
     cost:
@@ -658,11 +655,14 @@ endpoints:
       settle: usage
       usage: {path: costDollars.total, unit: usd}
       unit: call
-      source: docs
+      source: observed
       source_url: https://exa.ai/docs/agent/quickstart.md
-      checked: '2026-12-14'
-      confidence: documented
+      checked: '2026-12-13'
+      confidence: verified
       note: "Holds budget.maxCostDollars and settles the completed run's costDollars.total. Fixed efforts cost $0.012 (minimal) to $1.00 (xhigh) plus any email or phone enrichment; auto and ultra are metered at $0.10 per compute unit and $0.005 per search, up to the budget."
+    verified: '2026-12-13'
+    example_response: examples/exa.agent.run.json
+    terminal_example_response: examples/exa.agent.run.get.json
     docs_url: https://exa.ai/docs/reference/agent-api/create-a-run
     async:
       id_from: id
@@ -701,4 +701,5 @@ endpoints:
       currency: USD
       unit: call
       note: "Reading a run is not billed; the run is billed when it completes."
+    example_response: examples/exa.agent.run.get.json
     docs_url: https://exa.ai/docs/reference/agent-api/get-a-run

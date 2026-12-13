@@ -461,7 +461,10 @@ def _exa_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc: di
     # REPORTED in dollars: every Exa response carries `costDollars.total` - the search base,
     # the per-result rider beyond 10, deep-mode uplifts and each contents type summed. The
     # catalog holds the base price; this is what makes a 20-result search settle at what Exa
-    # actually charged.
+    # actually charged. An agent run's submission carries the same meter mid-run, a running total
+    # the terminal answer repeats, so it is no separate charge.
+    if mk.async_descriptor:
+        return None
     reported = doc.get("costDollars")
     total = reported.get("total") if isinstance(reported, dict) else None
     if isinstance(total, (int, float)) and not isinstance(total, bool) and total >= 0:
