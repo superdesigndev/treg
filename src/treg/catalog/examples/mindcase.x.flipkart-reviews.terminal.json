@@ -1,0 +1,19 @@
+{
+  "id": "55b94ac8-101f-4bc3-b3ca-cd3fdbfc7da1",
+  "agent": "flipkart/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0005,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.512913+00:00",
+  "completed_at": "2026-12-09T08:13:20.714871+00:00",
+  "created_at": "2026-12-09T08:13:11.506032+00:00",
+  "expires_at": null,
+  "request_id": "req_9b3ba54bb95a4f028904982cc6200247",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0005.",
+  "charged": true,
+  "usd_charged": 0.0005,
+  "billing_status": "settled"
+}

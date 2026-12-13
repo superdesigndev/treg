@@ -1,0 +1,19 @@
+{
+  "id": "bd97dd41-d7e9-4ac2-b2d4-73c5e053797b",
+  "agent": "crypto/wallet-transfers",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.005,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.901950+00:00",
+  "completed_at": "2026-12-09T08:12:20.081794+00:00",
+  "created_at": "2026-12-09T08:12:04.888017+00:00",
+  "expires_at": null,
+  "request_id": "req_3091ee082ff34751a37ec8792051f2bb",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0050.",
+  "charged": true,
+  "usd_charged": 0.005,
+  "billing_status": "settled"
+}

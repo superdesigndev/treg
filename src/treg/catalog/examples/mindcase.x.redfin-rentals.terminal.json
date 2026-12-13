@@ -1,0 +1,19 @@
+{
+  "id": "e502e879-8332-4d7f-af29-908ce385f7fb",
+  "agent": "redfin/rentals",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:15:25.262457+00:00",
+  "completed_at": "2026-12-09T08:15:34.418752+00:00",
+  "created_at": "2026-12-09T08:15:25.255733+00:00",
+  "expires_at": null,
+  "request_id": "req_0a7696fdfb5e4c27bac6a42c7ab9ace1",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

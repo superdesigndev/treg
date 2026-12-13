@@ -1,0 +1,19 @@
+{
+  "id": "ead426c0-ac7c-4d00-9324-03d4b936b23b",
+  "agent": "glassdoor/jobs",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.785238+00:00",
+  "completed_at": "2026-12-09T08:13:25.519468+00:00",
+  "created_at": "2026-12-09T08:13:11.780312+00:00",
+  "expires_at": null,
+  "request_id": "req_3a766a0dd8b94b4e96e528086c3ad6e6",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

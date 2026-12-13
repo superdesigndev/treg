@@ -1,0 +1,19 @@
+{
+  "id": "c7858519-4063-436e-98c1-f0d52129b4f7",
+  "agent": "similarweb/traffic",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:15:25.598558+00:00",
+  "completed_at": "2026-12-09T08:15:33.227820+00:00",
+  "created_at": "2026-12-09T08:15:25.592205+00:00",
+  "expires_at": null,
+  "request_id": "req_422c1586d9aa4ccc8428389d5d51b934",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

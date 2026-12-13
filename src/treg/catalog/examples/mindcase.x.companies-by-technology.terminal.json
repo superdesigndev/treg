@@ -1,0 +1,19 @@
+{
+  "id": "009ebce1-bbfb-44d8-85a7-d447532a25a2",
+  "agent": "companies/by-technology",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.644356+00:00",
+  "completed_at": "2026-12-09T08:12:12.280868+00:00",
+  "created_at": "2026-12-09T08:12:04.638711+00:00",
+  "expires_at": null,
+  "request_id": "req_c9f71d83e0924dad8ce1f8554eb3ba1a",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

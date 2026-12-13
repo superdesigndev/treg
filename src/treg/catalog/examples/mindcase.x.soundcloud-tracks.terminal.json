@@ -1,0 +1,19 @@
+{
+  "id": "15102dca-a1d7-4738-b15f-70c370eebee6",
+  "agent": "soundcloud/tracks",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.001,
+  "error": null,
+  "started_at": "2026-12-09T08:16:31.493936+00:00",
+  "completed_at": "2026-12-09T08:16:40.659714+00:00",
+  "created_at": "2026-12-09T08:16:31.487019+00:00",
+  "expires_at": null,
+  "request_id": "req_2d6f6cff07c34dc6bb3bcf95033ede1e",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0010.",
+  "charged": true,
+  "usd_charged": 0.001,
+  "billing_status": "settled"
+}

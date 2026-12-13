@@ -1,0 +1,1066 @@
+# Mindcase: data for AI agents from public sources, with India coverage no other provider here has:
+# six quick-commerce apps (Blinkit, Zepto, Swiggy Instamart, BigBasket, Flipkart Minutes, Amazon Now)
+# priced and stocked per dark store, and India's government registers (MCA companies, filed financials
+# and directors, GST, EPFO). Plus the LinkedIn, Instagram, X, Reddit, TikTok, Google and Amazon tools
+# agents reach for most.
+#
+# Every tool is one asynchronous job: POST /v1/data/{group}/{slug}/run with {"params": {...}} answers
+# 200 {job_id, status: queued}; GET /v1/jobs/{job_id} is the free status read and GET
+# /v1/jobs/{job_id}/results the free row read. Status words: queued, running, then completed, failed,
+# cancelled or rejected_balance.
+#
+# Billing: one prepaid USD wallet. A job bills per row delivered at the price the public rate card
+# GET https://api.mindcase.co/v1/data/{group}/{slug} publishes (no key needed), plus the per-run fee a
+# few tools name in price.note. A failed or refused job is free. The finished job reports its exact
+# charge as usd_used, which settles the call; the hold is the row cap times the row price.
+# Every row requires its row cap (from 1): Mindcase reads 0 as no limit, which no hold can price.
+#
+# Auth: `Authorization: Bearer <key>`. A bogus key answers 401 invalid_api_key; GET /v1/balance is
+# the free registry probe. An empty wallet answers the run 402.
+provider: mindcase
+source:
+  docs: https://docs.mindcase.co
+  openapi: null # no public OpenAPI document; each tool's schema is GET https://api.mindcase.co/v1/data/{group}/{slug}
+  curated: '2026-12-09'
+limits: "60 requests a minute per key; a 429 asks you to retry after 60 seconds."
+pricing_url: https://mindcase.co/pricing
+
+proposed_capabilities:
+  blinkit.products.search: "Search Blinkit products for the dark store serving a pincode"
+  zepto.products.search: "Search Zepto products for the dark store serving a pincode"
+  instamart.products.search: "Search Swiggy Instamart products for the dark store serving a pincode"
+  bigbasket.products.search: "Search BigBasket products for the store serving a pincode"
+  flipkart-minutes.products.search: "Search Flipkart Minutes products for the store serving a pincode"
+  amazon-now.products.search: "Search Amazon Now products for the dark store serving a pincode"
+  companies.registry.profile: "Get a company's official register record: legal name, number, status, address and legal form"
+  companies.financials: "Get the financial statements a company filed at its register"
+  companies.tax.profile: "Get a business's official tax registration by tax id: legal name, status, address and filings"
+  companies.employer.profile: "Get an employer's official social-security (provident fund) registration and contribution record"
+  companies.employer.search: "Find an employer in an official social-security (provident fund) register by name"
+  people.director.profile: "Get a company director's official register record by director id, with the companies they direct"
+  amazon.product.reviews: "Reviews of an Amazon product"
+  web.scrape.job.cancel: "Cancel a queued or running scraping job"
+proposed_people_data:
+  people.director.profile: true
+  companies.tax.profile: true
+
+defaults:
+  docs_url: https://docs.mindcase.co/apis/overview
+  expect: {path: response.job_id, op: present}
+  settle: {usage: {path: response.usd_used, unit: usd}}
+  miss: {when: {path: response.row_count, op: equals, value: 0}, means: "the finished job found no rows"}
+  bill: {miss: charged}
+  async:
+    id_from: job_id
+    poll:
+      endpoint: mindcase.web.scrape.job.status
+      param: {in: pathParams, name: job_id}
+    status:
+      path: status
+      progress: [queued, running]
+      success: [completed]
+      failure: [failed, rejected_balance]
+      billed_failure: [cancelled]
+    result:
+      fetch: mindcase.web.scrape.job.results
+      fetch_param: {in: pathParams, name: job_id, value_from: id}
+    interval: 5
+    max_age: 86400
+
+endpoints:
+
+  - id: mindcase.blinkit.products.search
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.blinkit.products.search.json
+    terminal_example_response: examples/mindcase.blinkit.products.search.terminal.json
+    capability: blinkit.products.search
+    platform: blinkit
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/blinkit/products/run
+    name: "Blinkit products by pincode: price, MRP, stock"
+    summary: "Search Blinkit by keyword, category, brand or product URL for the store serving an Indian pincode, with price, MRP, discount, stock, rating and search rank"
+    docs_url: https://mindcase.co/api/blinkit/products
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.query": {type: "string", required: false, note: "What to search for (e.g. milk, chocolate).", example: "milk"}
+        "params.category": {type: "string", required: false, enum: ["Atta, Rice & Dal", "Baby Care", "Bakery & Biscuits", "Bath & Body", "Beauty & Cosmetics", "Chicken, Meat & Fish", "Chips & Namkeen", "Cleaners & Repellents", "Dairy, Bread & Eggs", "Drinks & Juices", "Dry Fruits & Cereals", "Electronics", "Feminine Hygiene", "Hair", "Health & Pharma", "Home & Lifestyle", "Ice Creams & More", "Instant Food", "Kitchenware & Appliances", "Oil, Ghee & Masala", "Paan Corner", "Pet Care", "Sauces & Spreads", "Sexual Wellness", "Skin & Face", "Stationery & Games", "Sweets & Chocolates", "Tea, Coffee & Milk Drinks", "Vegetables & Fruits"], note: "Top-level category (e.g. Drinks & Juices)."}
+        "params.sub_category": {type: "string", required: false, note: "Sub-category within it (e.g. Soft Drinks). 339 accepted values, listed by GET https://api.mindcase.co/v1/data/blinkit/products?expand=options."}
+        "params.brand": {type: "string", required: false, note: "Brand as spelled on Blinkit. Sub-brands are returned under the parent (Nivea also returns Nivea Men). 7716 accepted values, listed by GET https://api.mindcase.co/v1/data/blinkit/products?expand=options."}
+        "params.urls": {type: "array", items: {type: "string"}, required: false, note: "One or more product page URLs."}
+        "params.store_id": {type: "string", required: false, note: "Dark store. Pick a city and pincode first. 2492 accepted values, listed by GET https://api.mindcase.co/v1/data/blinkit/products?expand=options."}
+        "params.lat": {type: "number", required: false, min: -90, max: 90, note: "Or target by coordinates: latitude (use with longitude)."}
+        "params.lon": {type: "number", required: false, min: -180, max: 180, note: "Or target by coordinates: longitude (use with latitude)."}
+        "params.city": {type: "string", required: false, note: "City - filters the pincode and store lists. 368 accepted values, listed by GET https://api.mindcase.co/v1/data/blinkit/products?expand=options.", example: "Agra"}
+        "params.pincode": {type: "string", required: false, note: "Pincode - pick a city first; filters the store list. 1530 accepted values, listed by GET https://api.mindcase.co/v1/data/blinkit/products?expand=options.", example: "282003"}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 100000, note: "products to return, from 1. Billed per product delivered.", example: 1}
+      note: "Needs a location: a pincode or city, or lat and lon. Prices and stock are the dark store's, so the same product differs by pincode. Full option lists: GET https://api.mindcase.co/v1/data/blinkit/products?expand=options (free). Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {query: "milk", city: "Agra", pincode: "282003", maxResults: 1}}
+    price: {value: "0.0002", currency: "USD", unit: "record", note: "$0.0002 per product delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/blinkit/products', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 100000, platform_max: 2000}}
+
+  - id: mindcase.zepto.products.search
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.zepto.products.search.json
+    terminal_example_response: examples/mindcase.zepto.products.search.terminal.json
+    capability: zepto.products.search
+    platform: zepto
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/zepto/products/run
+    name: "Zepto products by pincode: price, MRP, stock"
+    summary: "Search Zepto by keyword, category, brand or product URL for the store serving an Indian pincode, with price, MRP, discount, stock, rating and search rank"
+    docs_url: https://mindcase.co/api/zepto/products
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.query": {type: "string", required: false, note: "What to search for (e.g. milk, chocolate).", example: "milk"}
+        "params.category": {type: "string", required: false, enum: ["Apparel Lifestyle", "Atta Rice Oil Dals", "Baby Care", "Bath Body", "Biscuits", "Breakfast Sauces", "Cleaning Essentials", "Cold Drinks Juices", "Dairy Bread Eggs", "Electronics Appliances", "Feminine Hygiene", "Fragrances Grooming", "Frozen Food", "Fruits Vegetables", "Hair Care", "Home Needs", "Ice Creams More", "Jewellery", "Kitchen Dining", "Makeup Beauty", "Masala Dry Fruits More", "Meats Fish Eggs", "Munchies", "Paan Corner", "Packaged Food", "Pet Care", "Pharma Wellness", "Protein Nutrition", "Sexual Wellness", "Skincare", "Stationery Books", "Sweet Cravings", "Tea Coffee More", "Toys Sports"], note: "Top-level category (e.g. Cold Drinks & Juices)."}
+        "params.sub_category": {type: "string", required: false, note: "Sub-category within it (e.g. Soft Drinks). 428 accepted values, listed by GET https://api.mindcase.co/v1/data/zepto/products?expand=options."}
+        "params.brand": {type: "string", required: false, note: "Brand as spelled on Zepto. The brand's URL slug is accepted too. 11344 accepted values, listed by GET https://api.mindcase.co/v1/data/zepto/products?expand=options."}
+        "params.urls": {type: "array", items: {type: "string"}, required: false, note: "One or more product page URLs."}
+        "params.store_id": {type: "string", required: false, note: "Dark store - pick a city and pincode first. 1685 accepted values, listed by GET https://api.mindcase.co/v1/data/zepto/products?expand=options."}
+        "params.lat": {type: "number", required: false, min: -90, max: 90, note: "Or target by coordinates: latitude (use with longitude)."}
+        "params.lon": {type: "number", required: false, min: -180, max: 180, note: "Or target by coordinates: longitude (use with latitude)."}
+        "params.city": {type: "string", required: false, note: "City - filters the pincode and store lists. 140 accepted values, listed by GET https://api.mindcase.co/v1/data/zepto/products?expand=options."}
+        "params.pincode": {type: "string", required: false, note: "Pincode - pick a city first; filters the store list. 935 accepted values, listed by GET https://api.mindcase.co/v1/data/zepto/products?expand=options.", example: "560001"}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 100000, note: "products to return, from 1. Billed per product delivered.", example: 1}
+      note: "Needs a location: a pincode or city, or lat and lon. Prices and stock are the dark store's, so the same product differs by pincode. Full option lists: GET https://api.mindcase.co/v1/data/zepto/products?expand=options (free). Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {query: "milk", pincode: "560001", maxResults: 1}}
+    price: {value: "0.0002", currency: "USD", unit: "record", note: "$0.0002 per product delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/zepto/products', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 100000, platform_max: 2000}}
+
+  - id: mindcase.instamart.products.search
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.instamart.products.search.json
+    terminal_example_response: examples/mindcase.instamart.products.search.terminal.json
+    capability: instamart.products.search
+    platform: instamart
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/instamart/products/run
+    name: "Instamart products by pincode: price, MRP, stock"
+    summary: "Search Instamart by keyword, category, brand or product URL for the store serving an Indian pincode, with price, MRP, discount, stock, rating and search rank"
+    docs_url: https://mindcase.co/api/instamart/products
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.query": {type: "string", required: false, note: "What to search for (e.g. milk, chocolate).", example: "milk"}
+        "params.category": {type: "string", required: false, enum: ["Atta, Rice and Dal", "Baby Care", "Bath and Body", "Biscuits and Cakes", "Cereals and Breakfast", "Chips and Namkeens", "Chocolates", "Cleaners and Repellents", "Cold Drinks and Juices", "Dairy, Bread and Eggs", "Dry Fruits and Seeds Mix", "Electronics and Appliances", "Fashion", "Feminine Hygiene", "Fresh Fruits", "Fresh Vegetables", "Frozen Food", "Hair Care", "Health and Pharma", "Home and Kitchen", "Ice Creams and Frozen Desserts", "Makeup", "Masalas", "Meat and Seafood", "Noodles, Pasta, Vermicelli", "Oils and Ghee", "Paan Corner", "Pet Supplies", "Puja Store", "Sauces and Spreads", "Sexual Wellness", "Skincare", "Sports and Fitness", "Sweet Corner", "Tea, Coffee and Milk drinks", "Toys and Stationery"], note: "Top-level category (e.g. Cold Drinks & Juices)."}
+        "params.sub_category": {type: "string", required: false, note: "Sub-category within it (e.g. Soft Drinks). 526 accepted values, listed by GET https://api.mindcase.co/v1/data/instamart/products?expand=options."}
+        "params.brand": {type: "string", required: false, note: "Brand as spelled on Instamart. The brand's URL slug is accepted too. 4847 accepted values, listed by GET https://api.mindcase.co/v1/data/instamart/products?expand=options."}
+        "params.urls": {type: "array", items: {type: "string"}, required: false, note: "One or more product page URLs."}
+        "params.store_id": {type: "string", required: false, note: "Dark store - pick a city and pincode first. 1197 accepted values, listed by GET https://api.mindcase.co/v1/data/instamart/products?expand=options."}
+        "params.lat": {type: "number", required: false, min: -90, max: 90, note: "Or target by coordinates: latitude (use with longitude)."}
+        "params.lon": {type: "number", required: false, min: -180, max: 180, note: "Or target by coordinates: longitude (use with latitude)."}
+        "params.city": {type: "string", required: false, note: "City - filters the pincode and store lists. 145 accepted values, listed by GET https://api.mindcase.co/v1/data/instamart/products?expand=options.", example: "Agra"}
+        "params.pincode": {type: "string", required: false, note: "Pincode - pick a city first; filters the store list. 816 accepted values, listed by GET https://api.mindcase.co/v1/data/instamart/products?expand=options.", example: "282002"}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 100000, note: "products to return, from 1. Billed per product delivered.", example: 1}
+      note: "Needs a location: a pincode or city, or lat and lon. Prices and stock are the dark store's, so the same product differs by pincode. Full option lists: GET https://api.mindcase.co/v1/data/instamart/products?expand=options (free). Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {query: "milk", city: "Agra", pincode: "282002", maxResults: 1}}
+    price: {value: "0.0002", currency: "USD", unit: "record", note: "$0.0002 per product delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/instamart/products', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 100000, platform_max: 2000}}
+
+  - id: mindcase.bigbasket.products.search
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.bigbasket.products.search.json
+    terminal_example_response: examples/mindcase.bigbasket.products.search.terminal.json
+    capability: bigbasket.products.search
+    platform: bigbasket
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/bigbasket/products/run
+    name: "BigBasket products by pincode: price, MRP, stock"
+    summary: "Search BigBasket by keyword, category, brand or product URL for the store serving an Indian pincode, with price, MRP, discount, stock, rating and search rank"
+    docs_url: https://mindcase.co/api/bigbasket/products
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.query": {type: "string", required: false, note: "What to search for (e.g. milk, chocolate).", example: "milk"}
+        "params.category": {type: "string", required: false, enum: ["Atta, rice, dal & more", "Baby care", "Bakery & batters", "Bath, body & oral care", "Beauty & cosmetics", "Biscuits & cookies", "Cleaners & repellents", "Dairy", "Dry fruits & cereals", "Eggs, meat & fish", "Electronics", "Fashion store", "Feminine hygiene", "Gift store", "Gourmet & world food", "Hair care", "Health & pharmacy", "Home & lifestyle", "Kitchenware & appliances", "Men's grooming", "Namkeen & chips", "Oil, ghee & masala", "Organic store", "Party store", "Sexual wellness", "Stationery & books", "Sweets & chocolates", "The daily spread", "Toy store", "Toys, games & sports", "Travel & automotive", "Travel store"], note: "Top-level category (e.g. Atta, rice, dal & more)."}
+        "params.sub_category": {type: "string", required: false, note: "Sub-category within it (e.g. Aashirvaad). 432 accepted values, listed by GET https://api.mindcase.co/v1/data/bigbasket/products?expand=options."}
+        "params.brand": {type: "string", required: false, note: "Brand - pick from the list. Returns every product that brand sells at the store serving your location. 8446 accepted values, listed by GET https://api.mindcase.co/v1/data/bigbasket/products?expand=options."}
+        "params.urls": {type: "array", items: {type: "string"}, required: false, note: "One or more product page URLs."}
+        "params.lat": {type: "number", required: false, min: -90, max: 90, note: "Or target by coordinates: latitude (use with longitude)."}
+        "params.lon": {type: "number", required: false, min: -180, max: 180, note: "Or target by coordinates: longitude (use with latitude)."}
+        "params.city": {type: "string", required: false, note: "City - filters the pincode list. 384 accepted values, listed by GET https://api.mindcase.co/v1/data/bigbasket/products?expand=options.", example: "Bengaluru"}
+        "params.pincode": {type: "string", required: false, note: "Pincode - pick a city first. 1927 accepted values, listed by GET https://api.mindcase.co/v1/data/bigbasket/products?expand=options.", example: "560095"}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 100000, note: "products to return, from 1. Billed per product delivered.", example: 1}
+      note: "Needs a location: a pincode or city, or lat and lon. Prices and stock are the dark store's, so the same product differs by pincode. Full option lists: GET https://api.mindcase.co/v1/data/bigbasket/products?expand=options (free). Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {query: "milk", city: "Bengaluru", pincode: "560095", maxResults: 1}}
+    price: {value: "0.0002", currency: "USD", unit: "record", note: "$0.0002 per product delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/bigbasket/products', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 100000, platform_max: 2000}}
+
+  - id: mindcase.flipkart-minutes.products.search
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.flipkart-minutes.products.search.json
+    terminal_example_response: examples/mindcase.flipkart-minutes.products.search.terminal.json
+    capability: flipkart-minutes.products.search
+    platform: flipkart-minutes
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/flipkart-minutes/products/run
+    name: "Flipkart Minutes products by pincode: price, MRP, stock"
+    summary: "Search Flipkart Minutes by keyword, category, brand or product URL for the store serving an Indian pincode, with price, MRP, discount, stock, rating and search rank"
+    docs_url: https://mindcase.co/api/flipkart-minutes/products
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.query": {type: "string", required: false, note: "What to search for (e.g. milk, chocolate).", example: "milk"}
+        "params.category": {type: "string", required: false, enum: ["Antiseptics", "Asgard SnB HyperLocal 3.0 (0056)", "Asgard SnB HyperLocal 3.0 (0065)", "Atta Rice Dal", "Bakery Biscuits", "Batteries", "Bedsheets", "Breads And Buns", "Chips", "Cleaning Essentials", "Coffee Powder", "Condoms", "Dhoop Cones", "Diaper & Potty Training", "Edible Oil", "Electronics and Gadgets", "Food Products", "Fresh Fruit", "Fresh Vegetables", "General Toys", "Hair Care", "IceCream Desserts", "Kitchen Tools", "Lips", "Lunch Boxes", "Mixed Dry Fruits", "Mobiles", "Packaged Sweets", "Pens & Stationery", "Perfume", "PetCare", "Rolling Machines", "Sanitary Pad", "Sauce And Dip", "Soft Drink Products", "Speakers and Earphones", "Sports and Fitness", "Wrist Watches", "hloc/2001"], note: "Top-level category (e.g. Antiseptics)."}
+        "params.sub_category": {type: "string", required: false, note: "Sub-category within it (e.g. Adult Diapers). 451 accepted values, listed by GET https://api.mindcase.co/v1/data/flipkart-minutes/products?expand=options."}
+        "params.urls": {type: "array", items: {type: "string"}, required: false, note: "One or more product page URLs."}
+        "params.lat": {type: "number", required: false, min: -90, max: 90, note: "Or target by coordinates: latitude (use with longitude)."}
+        "params.lon": {type: "number", required: false, min: -180, max: 180, note: "Or target by coordinates: longitude (use with latitude)."}
+        "params.city": {type: "string", required: false, note: "City - filters the pincode list. 384 accepted values, listed by GET https://api.mindcase.co/v1/data/flipkart-minutes/products?expand=options.", example: "New Delhi"}
+        "params.pincode": {type: "string", required: false, note: "Pincode - pick a city first. 1927 accepted values, listed by GET https://api.mindcase.co/v1/data/flipkart-minutes/products?expand=options.", example: "110001"}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 100000, note: "products to return, from 1. Billed per product delivered.", example: 1}
+      note: "Needs a location: a pincode or city, or lat and lon. Prices and stock are the dark store's, so the same product differs by pincode. Full option lists: GET https://api.mindcase.co/v1/data/flipkart-minutes/products?expand=options (free). Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {query: "milk", city: "New Delhi", pincode: "110001", maxResults: 1}}
+    price: {value: "0.0002", currency: "USD", unit: "record", note: "$0.0002 per product delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/flipkart-minutes/products', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 100000, platform_max: 2000}}
+
+  - id: mindcase.amazon-now.products.search
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.amazon-now.products.search.json
+    terminal_example_response: examples/mindcase.amazon-now.products.search.terminal.json
+    capability: amazon-now.products.search
+    platform: amazon-now
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/amazon-now/products/run
+    name: "Amazon Now products by pincode: price, MRP, stock"
+    summary: "Search Amazon Now by keyword, category, brand or product URL for the store serving an Indian pincode, with price, MRP, discount, stock, rating and search rank"
+    docs_url: https://mindcase.co/api/amazon-now/products
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.query": {type: "string", required: false, note: "What to search for (e.g. milk, chocolate).", example: "milk"}
+        "params.category": {type: "string", required: false, enum: ["Bath & Body", "Biscuits & Cookies", "Breakfast Foods", "Chicken, Meat & Fish", "Chips & Munchies", "Chocolates & Ice-cream", "Coffee & Tea", "Dairy, Bread & Eggs", "Drinks & Juices", "Electronics", "Feminine Hygiene", "Fresh Fruits", "Fresh Vegetables", "Gifting Store", "Hair Care", "Hardware & Electricals", "Home Lifestyle", "Household Cleaners", "Indian Snacks & Sweets", "Kids Zone", "Kitchen Utilities", "Laundry & Dishcare", "Makeup & Beauty", "Men’s Grooming", "Nutritional Supplements", "Oils, Ghee & Masala", "Oral Care", "PC & Electronics", "Paan Store", "Party Hub", "Pastes & Sauces", "Ready To Eat & Cook", "Rice, Atta & Dal", "Sexual Wellness", "Stationery & Books", "Style Staples", "Tissues & Napkins", "Travel Essentials", "Vehicle Accessories"], note: "Top-level category (e.g. Dairy, Bread & Eggs)."}
+        "params.sub_category": {type: "string", required: false, note: "Sub-category within it (e.g. Butter). Required with a category, since there is no whole-category sweep. 375 accepted values, listed by GET https://api.mindcase.co/v1/data/amazon-now/products?expand=options."}
+        "params.urls": {type: "array", items: {type: "string"}, required: false, note: "One or more Amazon product URLs or bare ASINs."}
+        "params.city": {type: "string", required: false, note: "City - filters the pincode list. 384 accepted values, listed by GET https://api.mindcase.co/v1/data/amazon-now/products?expand=options."}
+        "params.pincode": {type: "string", required: false, note: "Pincode - pick a city first. 1927 accepted values, listed by GET https://api.mindcase.co/v1/data/amazon-now/products?expand=options.", example: "560037"}
+        "params.lat": {type: "number", required: false, min: -90, max: 90, note: "Or target by coordinates: latitude (use with longitude)."}
+        "params.lon": {type: "number", required: false, min: -180, max: 180, note: "Or target by coordinates: longitude (use with latitude)."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 100000, note: "products to return, from 1. Billed per product delivered.", example: 1}
+      note: "Needs a location: a pincode or city, or lat and lon. Prices and stock are the dark store's, so the same product differs by pincode. Full option lists: GET https://api.mindcase.co/v1/data/amazon-now/products?expand=options (free). Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {query: "milk", pincode: "560037", maxResults: 1}}
+    price: {value: "0.0002", currency: "USD", unit: "record", note: "$0.0002 per product delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/amazon-now/products', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 100000, platform_max: 2000}}
+
+  - id: mindcase.companies.registry.profile
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.companies.registry.profile.json
+    terminal_example_response: examples/mindcase.companies.registry.profile.terminal.json
+    capability: companies.registry.profile
+    platform: companies
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/data/mca/company/run
+    name: "Indian company MCA record by CIN or name: directors, capital"
+    summary: "Get an Indian company's Ministry of Corporate Affairs record by CIN or name: status, capital, registered address, board of directors and latest financial summary"
+    docs_url: https://mindcase.co/api/mca/company
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.queries": {type: "array", items: {type: "string"}, required: false, note: "One or more 21-character Corporate Identity Numbers, e.g. L23201MH1952GOI008858. Each CIN returns one row; a CIN that is not in the register returns no row and is not charged.", example: ["L23201MH1952GOI008858"]}
+        "params.include": {type: "array", items: {type: "string"}, required: false, note: "Which optional blocks to fetch. Defaults to [\"directors\",\"financials\"]; drop one to skip that lookup."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 1000, note: "companies to look up, from 1; caps the bill when a name matches several.", example: 1}
+        "params.names": {type: "array", items: {type: "string"}, required: false, note: "One or more company names, or parts of one. Matching is case-insensitive and tries an exact prefix first, then a substring, so \"reliance industries\" finds RELIANCE INDUSTRIES LIMITED."}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {queries: ["L23201MH1952GOI008858"], maxResults: 1}}
+    price: {value: "0.01", currency: "USD", unit: "record", note: "$0.01 per companie delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/mca/company', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 1000, platform_max: 100}}
+
+  - id: mindcase.companies.financials
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.companies.financials.json
+    terminal_example_response: examples/mindcase.companies.financials.terminal.json
+    capability: companies.financials
+    platform: companies
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/mca/company-financials/run
+    name: "Indian company filed financial statements by CIN or name"
+    summary: "Get the multi-year financial statements an Indian company filed with the Ministry of Corporate Affairs: balance sheet, profit and loss, and cash flow, in rupees"
+    docs_url: https://mindcase.co/api/mca/company-financials
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.queries": {type: "array", items: {type: "string"}, required: false, note: "One or more 21-character Corporate Identity Numbers, e.g. L23201MH1952GOI008858. Each CIN returns one row.", example: ["L23201MH1952GOI008858"]}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 100, note: "companies to look up, from 1; each company is one billed row.", example: 1}
+        "params.names": {type: "array", items: {type: "string"}, required: false, note: "One or more company names, or parts of one. Matching is case-insensitive and tries an exact prefix first, then a substring."}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {queries: ["L23201MH1952GOI008858"], maxResults: 1}}
+    price: {value: "1", currency: "USD", unit: "record", note: "$1 per companie delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/mca/company-financials', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 100, platform_max: 5}}
+
+  - id: mindcase.people.director.profile
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.people.director.profile.json
+    terminal_example_response: examples/mindcase.people.director.profile.terminal.json
+    capability: people.director.profile
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/data/mca/director/run
+    name: "Indian company director record by DIN: name, directorships"
+    summary: "Get an Indian company director's Ministry of Corporate Affairs record by Director Identification Number, with the companies they direct"
+    docs_url: https://mindcase.co/api/mca/director
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.queries": {type: "array", items: {type: "string"}, required: false, note: "One or more 8-digit Director Identification Numbers, zero-padded, e.g. 00000001. Each DIN returns one row; a DIN with no directorships returns no row and is not charged.", example: ["00000001"]}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 1000, note: "directors to look up, from 1.", example: 1}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {queries: ["00000001"], maxResults: 1}}
+    price: {value: "0.01", currency: "USD", unit: "record", note: "$0.01 per director delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/mca/director', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 1000, platform_max: 100}}
+
+  - id: mindcase.companies.tax.profile
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.companies.tax.profile.json
+    terminal_example_response: examples/mindcase.companies.tax.profile.terminal.json
+    capability: companies.tax.profile
+    platform: companies
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/data/gst-info/taxpayer/run
+    name: "Indian GST registration by GSTIN: name, status, filings"
+    summary: "Get the public GST record for an Indian GSTIN: legal and trade name, address, status, constitution, return-filing history and HSN and SAC codes"
+    docs_url: https://mindcase.co/api/gst-info/taxpayer
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.gstins": {type: "array", items: {type: "string"}, required: false, note: "One or more 15-character GSTINs. Each is checksum-validated before anything is fetched, so a typo costs nothing. Each GSTIN returns one row.", example: ["27AAECF2014J1ZW"]}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 1000, note: "GSTINs to look up, from 1.", example: 1}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {gstins: ["27AAECF2014J1ZW"], maxResults: 1}}
+    price: {value: "0.05", currency: "USD", unit: "record", note: "$0.05 per taxpayer delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/gst-info/taxpayer', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 1000, platform_max: 100}}
+
+  - id: mindcase.companies.employer.profile
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.companies.employer.profile.json
+    terminal_example_response: examples/mindcase.companies.employer.profile.terminal.json
+    capability: companies.employer.profile
+    platform: companies
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/pf-info/establishment/run
+    name: "Indian employer EPFO record by establishment id"
+    summary: "Get an Indian employer's public EPFO provident-fund record by establishment id: registration, coverage, exemption status and contribution filings"
+    docs_url: https://mindcase.co/api/pf-info/establishment
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.est_ids": {type: "array", items: {type: "string"}, required: false, note: "One or more FULL 15-character EPFO establishment ids, e.g. KDMAL1567124000: five office letters, a 7-digit establishment number and a 3-digit extension. Each id returns one row.", example: ["KDMAL2220876000"]}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 1000, note: "establishments to look up, from 1.", example: 1}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {est_ids: ["KDMAL2220876000"], maxResults: 1}}
+    price: {value: "0.01", currency: "USD", unit: "record", note: "$0.01 per establishment delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/pf-info/establishment', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 1000, platform_max: 100}}
+
+  - id: mindcase.companies.employer.search
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.companies.employer.search.json
+    terminal_example_response: examples/mindcase.companies.employer.search.terminal.json
+    capability: companies.employer.search
+    platform: companies
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/pf-info/listing/run
+    name: "Find Indian employers in the EPFO register by name"
+    summary: "Find Indian employers in the EPFO provident-fund register by name, with each match's establishment id, office and address"
+    docs_url: https://mindcase.co/api/pf-info/listing
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.names": {type: "array", items: {type: "string"}, required: false, note: "One or more establishment or company names to search the EPFO register for, e.g. INFOSYS.", example: ["INFOSYS"]}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 100, note: "matches to return, from 1 to 100; each match is one billed row.", example: 1}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {names: ["INFOSYS"], maxResults: 1}}
+    price: {value: "0.01", currency: "USD", unit: "record", note: "$0.01 per establishment delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/pf-info/listing', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 100}}
+
+  - id: mindcase.linkedin.user.profile
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.linkedin.user.profile.json
+    terminal_example_response: examples/mindcase.linkedin.user.profile.terminal.json
+    capability: linkedin.user.profile
+    platform: linkedin
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/data/linkedin/profiles/run
+    name: "LinkedIn profiles by URL: experience, education, skills"
+    summary: "Get full LinkedIn profiles by profile URL: headline, location, experience, education, skills and current company"
+    docs_url: https://mindcase.co/api/linkedin/profiles
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.queries": {type: "array", items: {type: "string"}, required: true, note: "LinkedIn profile URLs, up to 100; each profile found is one billed row.", maxItems: 100, example: ["https://www.linkedin.com/in/satyanadella"]}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {queries: ["https://www.linkedin.com/in/satyanadella"]}}
+    price: {value: "0.004", currency: "USD", unit: "record", note: "$0.004 per profile delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/linkedin/profiles', checked: '2026-12-09', confidence: verified}
+    reserve: {entities: {from: body.params.queries, max: 100}}
+
+  - id: mindcase.people.search
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.people.search.json
+    terminal_example_response: examples/mindcase.people.search.terminal.json
+    capability: people.search
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/data/linkedin/profiles/run
+    name: "Find people on LinkedIn by title, company and location"
+    summary: "Find people on LinkedIn by keyword, job title, company, location, seniority, industry or school, enriched with full profiles"
+    docs_url: https://mindcase.co/api/linkedin/profiles
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.searchQuery": {type: "string", required: false, note: "By Search mode: keyword full-text search only, a single domain/role keyword (e.g. 'fintech', 'founder', 'product manager'). Do NOT include years, school names, company names, or job titles here.", example: "founder"}
+        "params.maxProfiles": {type: "integer", required: true, min: 25, max: 2500, note: "profiles to enrich: a multiple of 25 (one search page each), up to 2,500.", example: 25}
+        "params.locations": {type: "array", items: {type: "string"}, required: false, maxItems: 70, note: "By Search: filter to profiles in these locations (e.g. 'San Francisco', 'London'). Up to 70 per run.", example: ["Bengaluru"]}
+        "params.seniorityLevel": {type: "array", items: {type: "string", enum: ["100", "110", "120", "130", "200", "210", "220", "300", "310", "320"]}, required: false, note: "By Search: filter to profiles at this seniority level."}
+        "params.function": {type: "array", items: {type: "string", enum: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26"]}, required: false, note: "By Search: filter to profiles in this job function."}
+        "params.industry": {type: "array", items: {type: "string"}, required: false, maxItems: 50, note: "By Search: filter to profiles in this industry. Up to 50 per run. 434 accepted values, listed by GET https://api.mindcase.co/v1/data/linkedin/profiles?expand=options."}
+        "params.yearsOfExperience": {type: "array", items: {type: "string", enum: ["1", "2", "3", "4", "5"]}, required: false, note: "By Search: filter by total career experience. Also the proxy for graduation year: '1' = <1y (just graduated), '2' = 1-2y, '3' = 3-5y, '4' = 6-10y, '5' = >10y."}
+        "params.yearsAtCompany": {type: "array", items: {type: "string", enum: ["1", "2", "3", "4", "5"]}, required: false, note: "By Search: filter to profiles with this tenure at their current company."}
+        "params.companyHeadcount": {type: "array", items: {type: "string", enum: ["A", "B", "C", "D", "E", "F", "G", "H", "I"]}, required: false, note: "By Search: filter to profiles working at companies of this size."}
+        "params.currentCompanies": {type: "array", items: {type: "string"}, required: false, maxItems: 50, note: "By Search: filter to profiles currently at these companies (e.g. Google, Stripe). Up to 50 per run."}
+        "params.pastCompanies": {type: "array", items: {type: "string"}, required: false, maxItems: 50, note: "By Search: filter to profiles who worked at these companies before their current one. Up to 50."}
+        "params.currentJobTitles": {type: "array", items: {type: "string"}, required: false, maxItems: 50, note: "By Search: filter by current job title text (e.g. 'product manager'). Up to 50 per run."}
+        "params.pastJobTitles": {type: "array", items: {type: "string"}, required: false, maxItems: 50, note: "By Search: filter by past job title text. Up to 50 per run."}
+        "params.schools": {type: "array", items: {type: "string"}, required: false, maxItems: 50, note: "By Search: filter to alumni of these schools (e.g. Stanford, MIT). Up to 50 per run."}
+        "params.names": {type: "array", items: {type: "string"}, required: false, maxItems: 50, note: "By Search: filter to profiles by name. One per line, full name (\"Sam Altman\") or first/last only (\"Sam\"). Up to 50 per run."}
+        "params.companyHQLocations": {type: "array", items: {type: "string"}, required: false, maxItems: 70, note: "By Search: filter to profiles whose company is headquartered in these locations. Up to 70 per run."}
+        "params.profileLanguages": {type: "array", items: {type: "string", enum: ["Arabic", "English", "Spanish", "Portuguese", "Chinese", "French", "Italian", "Russian", "German", "Dutch", "Turkish", "Tagalog", "Polish", "Korean", "Japanese", "Malay", "Norwegian", "Danish", "Romanian", "Swedish", "Bahasa Indonesia", "Czech"]}, required: false, note: "By Search: filter to profiles written in these LinkedIn profile languages."}
+        "params.recentlyChangedJobs": {type: "boolean", required: false, note: "By Search: only profiles who recently changed jobs."}
+        "params.recentlyPostedOnLinkedIn": {type: "boolean", required: false, note: "By Search: only profiles who posted on LinkedIn recently."}
+      note: "Needs a profile URL, a search keyword, or at least one search filter Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {searchQuery: "founder", locations: ["Bengaluru"], maxProfiles: 25}}
+    price: {value: "0.006", currency: "USD", unit: "record", base: "0.05", display: {unit: "record", value: "0.004"}, note: "$0.004 per profile plus $0.05 per search page of 25 profiles, and an empty search bills one page. The hold counts $0.006 a profile plus one page; the job's reported charge settles."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/linkedin/profiles', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxProfiles, max: 2500, platform_max: 250}}
+
+  - id: mindcase.instagram.user.profile
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.instagram.user.profile.json
+    terminal_example_response: examples/mindcase.instagram.user.profile.terminal.json
+    capability: instagram.user.profile
+    platform: instagram
+    scope: any_account
+    method: POST
+    path: /v1/data/instagram/profiles/run
+    name: "Instagram profiles by username: followers, bio, posts count"
+    summary: "Get public Instagram profiles by username or URL, or find accounts by keyword: followers, bio, post count, verification and business details"
+    docs_url: https://mindcase.co/api/instagram/profiles
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.usernames": {type: "array", items: {type: "string"}, required: false, note: "Instagram usernames (e.g. natgeo, shopify) or full profile URLs (e.g. https://www.instagram.com/natgeo/) to look up.", example: ["natgeo"]}
+        "params.query": {type: "string", required: false, note: "Keyword to search Instagram accounts by (e.g. coffee, nasa)."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 250, note: "profiles to return, from 1 to 250.", example: 1}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {usernames: ["natgeo"], maxResults: 1}}
+    price: {value: "0.002", currency: "USD", unit: "record", note: "$0.002 per profile delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/instagram/profiles', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 250}}
+
+  - id: mindcase.google.serp.maps
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.google.serp.maps.json
+    terminal_example_response: examples/mindcase.google.serp.maps.terminal.json
+    capability: google.serp.maps
+    platform: google
+    scope: any_account
+    method: POST
+    path: /v1/data/google-maps/places/run
+    name: "Google Maps places by keyword and location: phone, rating"
+    summary: "Find Google Maps places by keyword and location, or by place URL or id: address, phone, website, rating, reviews count, hours and category"
+    docs_url: https://mindcase.co/api/google-maps/places
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.keywords": {type: "string", required: false, note: "What to search for (e.g. 'italian restaurants'). Use this together with Location to discover places. OR leave blank and pass specific URLs in the Place URLs field below.", example: "dental clinic"}
+        "params.location": {type: "string", required: false, note: "Where to search (e.g. 'New York, USA'). One location per run. To search several, run them one at a time. Required for keyword search.", example: "Austin, Texas"}
+        "params.urls": {type: "array", items: {type: "string"}, required: false, note: "Specific Google Maps place URLs or Place IDs (e.g. ChIJreV9aqYWdkgROM_boL6YbwA). Use this when you already know the places, as an alternative to Search Terms + Location."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 10000, note: "places to return, from 1.", example: 1}
+        "params.minimumRating": {type: "string", required: false, enum: ["two", "twoAndHalf", "three", "threeAndHalf", "four", "fourAndHalf"], note: "Skip places rated below this. Leave empty for no filter."}
+        "params.websiteFilter": {type: "string", required: false, enum: ["allPlaces", "withWebsite", "withoutWebsite"], default: "allPlaces", note: "Filter by website presence. Useful for lead generation (find places without a website)."}
+        "params.maxImages": {type: "integer", required: false, note: "images per place; on treg's key pinned to 0, since images bill extra", min: 0, max: 999, example: 0}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    platform_request: {body.params.maxImages: 0}
+    test_request:
+      body: {params: {keywords: "dental clinic", location: "Austin, Texas", maxResults: 1, maxImages: 0}}
+    price: {value: "0.004", currency: "USD", unit: "record", note: "$0.004 per place delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/google-maps/places', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 500}}
+
+  - id: mindcase.x.user.posts
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.x.user.posts.json
+    terminal_example_response: examples/mindcase.x.user.posts.terminal.json
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: POST
+    path: /v1/data/twitter/tweets/run
+    name: "X posts from a handle, a post URL or a search query"
+    summary: "Get X (Twitter) posts from a handle's timeline, one post URL or an advanced search query, with text, author, engagement counts and media"
+    docs_url: https://mindcase.co/api/twitter/tweets
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.inputs": {type: "string", required: false, note: "A Twitter/X handle (e.g. 'elonmusk' for their timeline including retweets) or a single tweet URL to fetch.", example: "NASA"}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 10000, note: "posts to return, from 1.", example: 1}
+        "params.query": {type: "string", required: false, note: "Advanced-search query with X search operators, e.g. 'from:nasa min_retweets:50'."}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {inputs: "NASA", maxResults: 1}}
+    price: {value: "0.00025", currency: "USD", unit: "record", base: "0.003", note: "$0.00025 per post. A run with a search query also bills $0.003, an empty one included; a handle or post URL run does not."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/twitter/tweets', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
+
+  - id: mindcase.instagram.user.posts
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.instagram.user.posts.json
+    terminal_example_response: examples/mindcase.instagram.user.posts.terminal.json
+    capability: instagram.user.posts
+    platform: instagram
+    scope: any_account
+    method: POST
+    path: /v1/data/instagram/posts/run
+    name: "Instagram posts by username, hashtag, keyword or post URL"
+    summary: "Get Instagram posts and reels from a profile, a hashtag, a keyword search or post URLs, with caption, likes, comments, views and media"
+    docs_url: https://mindcase.co/api/instagram/posts
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.handles": {type: "string", required: false, note: "Instagram username (e.g. natgeo) or profile URL to pull posts from.", example: "natgeo"}
+        "params.tab": {type: "string", required: false, enum: ["posts", "reels", "tagged"], default: "posts", note: "Which profile tab to pull: the posts grid (photos + videos), the Reels tab, or posts the profile is tagged in."}
+        "params.postUrls": {type: "array", items: {type: "string"}, required: false, note: "Instagram post or reel URLs. Returns the full record for each."}
+        "params.hashtags": {type: "string", required: false, note: "Hashtag to pull recent posts from, without the # (e.g. travel)."}
+        "params.query": {type: "string", required: false, note: "Search keyword. Returns matching Reels from Instagram search."}
+        "params.maxPages": {type: "integer", required: false, default: 3, note: "Keyword-search result pages to fetch (~10 to 12 reels per page, capped at 8)."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 10000, note: "posts to return in total, from 1.", example: 1}
+        "params.onlyPostsNewerThan": {type: "string", format: "date", required: false, note: "Only posts newer than this date (YYYY-MM-DD); pinned posts come back whatever their date."}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {handles: "natgeo", maxResults: 1}}
+    price: {value: "0.002", currency: "USD", unit: "record", base: "0.003", note: "$0.002 per post plus $0.003 per run, which an empty run also bills."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/instagram/posts', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
+
+  - id: mindcase.people.email.find
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.people.email.find.json
+    terminal_example_response: examples/mindcase.people.email.find.terminal.json
+    capability: people.email.find
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/data/linkedin/emails/run
+    name: "Work email from a LinkedIn profile URL"
+    summary: "Find the work email address for LinkedIn profiles by profile URL"
+    docs_url: https://mindcase.co/api/linkedin/emails
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.urls": {type: "array", items: {type: "string"}, required: true, note: "LinkedIn profile URLs, up to 100.", maxItems: 100, example: ["https://www.linkedin.com/in/satyanadella"]}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {urls: ["https://www.linkedin.com/in/satyanadella"]}}
+    price: {value: "0.025", currency: "USD", unit: "record", note: "Billed per email found; a profile with no email found is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/linkedin/emails', checked: '2026-12-09', confidence: verified}
+    reserve: {entities: {from: body.params.urls, max: 100}}
+
+  - id: mindcase.reddit.subreddit.posts
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.reddit.subreddit.posts.json
+    terminal_example_response: examples/mindcase.reddit.subreddit.posts.terminal.json
+    capability: reddit.subreddit.posts
+    platform: reddit
+    scope: any_account
+    method: POST
+    path: /v1/data/reddit/posts/run
+    name: "Reddit posts from a subreddit, user, post URL or keyword"
+    summary: "Get Reddit posts from a subreddit, user or post URL, or by keyword search, with title, body, author, score, comments count and flair"
+    docs_url: https://mindcase.co/api/reddit/posts
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.urls": {type: "string", required: false, note: "Reddit URL to scrape posts from. Accepts a subreddit (r/technology or the full URL), a single post link, a user profile (returns that user's posts), or a listing feed.", example: "r/technology"}
+        "params.keyword": {type: "string", required: false, note: "Optional. A keyword to search Reddit posts for (e.g. 'gpt5'). Use on its own, or add it alongside the URLs above; both run together."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 10000, note: "posts to return, from 1.", example: 1}
+        "params.sortBy": {type: "string", required: false, enum: ["top", "new", "hot", "relevance", "comments"], default: "top", note: "Sort order for posts."}
+        "params.timeRange": {type: "string", required: false, enum: ["all", "year", "month", "week", "day", "hour"], default: "all", note: "Time window for posts. Only applies when Sort By is \"Top\" (Reddit ignores it for the other sorts). (Preset windows only; no custom date ranges.)"}
+      note: "Needs a Reddit URL (subreddit, user, post or feed), a search keyword, or both Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {urls: "r/technology", maxResults: 1}}
+    price: {value: "0.005", currency: "USD", unit: "record", base: "0.0005", note: "$0.005 per post plus $0.0005 per run, which an empty run also bills."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/reddit/posts', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
+
+  - id: mindcase.linkedin.user.posts
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.linkedin.user.posts.json
+    terminal_example_response: examples/mindcase.linkedin.user.posts.terminal.json
+    capability: linkedin.user.posts
+    platform: linkedin
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/data/linkedin/posts/run
+    name: "LinkedIn posts by profile or company URL, or keyword"
+    summary: "Get LinkedIn posts from a profile, company, post or feed URL, or by keyword search, with text, author, reactions, comments and reposts"
+    docs_url: https://mindcase.co/api/linkedin/posts
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.urls": {type: "string", required: false, note: "LinkedIn URL to scrape posts from: profile, company, post, or feed links.", example: "https://www.linkedin.com/in/satyanadella/"}
+        "params.queries": {type: "string", required: false, note: "Keyword to search LinkedIn posts for."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 10000, note: "posts to return, from 1.", example: 1}
+        "params.postedLimit": {type: "string", required: false, enum: ["any", "1h", "24h", "week", "month", "3months", "6months", "year"], default: "any", note: "Only posts within this time window."}
+        "params.includeQuotePosts": {type: "boolean", required: false, note: "Quote posts (shared with commentary)."}
+        "params.includeReposts": {type: "boolean", required: false, default: true, note: "Reposts (shared without commentary)."}
+        "params.sortBy": {type: "string", required: false, enum: ["relevance", "date"], note: "Sort order for results."}
+        "params.authors": {type: "array", items: {type: "string"}, required: false, note: "Filter posts to specific authors. Accepts profile URLs or company names ('Google')."}
+        "params.mentioning": {type: "array", items: {type: "string"}, required: false, note: "Filter posts that mention specific people or companies. Accepts profile URLs or names."}
+        "params.contentType": {type: "string", required: false, enum: ["all", "videos", "images", "jobs", "live_videos", "documents", "collaborative_articles"], note: "Filter to a specific media type."}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {urls: "https://www.linkedin.com/in/satyanadella/", maxResults: 1}}
+    price: {value: "0.002", currency: "USD", unit: "record", base: "0.001", note: "$0.002 per post plus $0.001 per run."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/linkedin/posts', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
+
+  - id: mindcase.linkedin.company.profile
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.linkedin.company.profile.json
+    terminal_example_response: examples/mindcase.linkedin.company.profile.terminal.json
+    capability: linkedin.company.profile
+    platform: linkedin
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/linkedin/companies/run
+    name: "LinkedIn company pages by URL or search: size, industry"
+    summary: "Get LinkedIn company pages by URL, or search them by keyword, location, size and industry: description, headcount, industry, HQ and website"
+    docs_url: https://mindcase.co/api/linkedin/companies
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.companies": {type: "array", items: {type: "string"}, required: false, maxItems: 100, note: "LinkedIn company URLs to fetch.", example: ["https://www.linkedin.com/company/openai/"]}
+        "params.query": {type: "string", required: false, note: "Keywords to find LinkedIn companies (e.g. 'fintech startup')."}
+        "params.locations": {type: "array", items: {type: "string"}, required: false, note: "Filter to companies in these locations (e.g. 'San Francisco')."}
+        "params.companySize": {type: "array", items: {type: "string", enum: ["1-10", "11-50", "51-200", "201-500", "501-1000", "1001-5000", "5001-10000", "10001+"]}, required: false, note: "Filter to companies in this employee-count band."}
+        "params.industries": {type: "array", items: {type: "string"}, required: false, note: "Filter to companies in this industry. 434 accepted values, listed by GET https://api.mindcase.co/v1/data/linkedin/companies?expand=options."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 1000, note: "companies to return, from 1 to 1,000. With company URLs, each URL found is billed whatever this says.", example: 1}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {companies: ["https://www.linkedin.com/company/openai/"], maxResults: 1}}
+    price: {value: "0.004", currency: "USD", unit: "record", note: "$0.004 per companie delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/linkedin/companies', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 1000, platform_max: 250}}
+
+  - id: mindcase.amazon.product.detail
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.amazon.product.detail.json
+    terminal_example_response: examples/mindcase.amazon.product.detail.terminal.json
+    capability: amazon.product.detail
+    platform: amazon
+    scope: any_account
+    method: POST
+    path: /v1/data/amazon/products/run
+    name: "Amazon product details by ASIN, URL or keyword"
+    summary: "Get full Amazon product details by ASIN, product URL or keyword search on any marketplace: price, rating, reviews count, seller, images and specs"
+    docs_url: https://mindcase.co/api/amazon/products
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.urls": {type: "array", items: {type: "string"}, required: false, note: "Amazon product URLs or bare ASINs from any marketplace (amazon.com, .in, .de, ...). Category/listing pages are not supported; use a keyword search instead.", example: ["https://www.amazon.com/dp/B0G4SW3XXP"]}
+        "params.keywords": {type: "string", required: false, note: "Keyword or phrase to search Amazon for (e.g. 'mechanical keyboard'). Returns the full product detail for each result, with its search rank (1 = top result)."}
+        "params.marketplace": {type: "string", required: false, enum: ["com", "in", "co.uk", "de", "fr", "it", "es", "ca", "com.au", "co.jp", "com.mx", "com.br"], default: "com", note: "Which Amazon site to search. Applies to keyword search only; URLs always use their own marketplace."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 10000, note: "products to return, from 1.", example: 1}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {urls: ["https://www.amazon.com/dp/B0G4SW3XXP"], maxResults: 1}}
+    price: {value: "0.0015", currency: "USD", unit: "record", note: "$0.0015 per product delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/amazon/products', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 500}}
+
+  - id: mindcase.amazon.product.reviews
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.amazon.product.reviews.json
+    terminal_example_response: examples/mindcase.amazon.product.reviews.terminal.json
+    capability: amazon.product.reviews
+    platform: amazon
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/amazon/reviews/run
+    name: "Amazon product reviews by ASIN or URL, filter by stars"
+    summary: "Get Amazon product reviews by ASIN or product URL on any marketplace, with rating, title, text, date, verified-purchase flag and helpful votes"
+    docs_url: https://mindcase.co/api/amazon/reviews
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.urls": {type: "string", required: false, note: "An Amazon product URL or bare ASIN from any marketplace. A full URL uses its own marketplace; a bare ASIN uses the Marketplace setting.", example: "https://www.amazon.com/dp/B08N5WRWNW"}
+        "params.marketplace": {type: "string", required: false, enum: ["com", "in", "de", "co.uk", "fr", "it", "es", "ca", "com.au", "co.jp", "com.mx", "com.br"], default: "com", note: "Which Amazon site to pull reviews from. Applies to bare ASINs only; full URLs always use their own marketplace."}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 10000, note: "reviews to return in total, from 1.", example: 1}
+        "params.deep": {type: "boolean", required: false, default: false, note: "Get reviews past Amazon's 100-per-product limit by reading each star rating (and keyword) separately. Same price per review."}
+        "params.stars": {type: "array", items: {type: "string", enum: ["1", "2", "3", "4", "5"]}, required: false, note: "Deep scrape only: only reviews with these star ratings, given as strings, e.g. [\"5\", \"4\"]. Leave empty for all."}
+        "params.keyword": {type: "string", required: false, note: "Deep scrape only: only reviews that mention this text. Amazon returns at most 100 per star rating for a keyword."}
+        "params.sort": {type: "string", required: false, enum: ["helpful", "recent"], note: "Deep scrape only: the order Amazon lists reviews in."}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {urls: "https://www.amazon.com/dp/B08N5WRWNW", maxResults: 1}}
+    price: {value: "0.001", currency: "USD", unit: "record", note: "$0.001 per review delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/amazon/reviews', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
+
+  - id: mindcase.linkedin.search.jobs
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.linkedin.search.jobs.json
+    terminal_example_response: examples/mindcase.linkedin.search.jobs.terminal.json
+    capability: linkedin.search.jobs
+    platform: linkedin
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/data/linkedin/jobs/run
+    name: "LinkedIn job postings by title, location, company"
+    summary: "Search LinkedIn job postings by title, location, company, workplace type, experience level, salary and posting date"
+    docs_url: https://mindcase.co/api/linkedin/jobs
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.jobTitles": {type: "string", required: false, note: "Job title to search for (e.g. 'product manager').", example: "data engineer"}
+        "params.maxResults": {type: "integer", required: true, min: 1, max: 10000, note: "postings to return, from 1.", example: 1}
+        "params.locations": {type: "string", required: false, note: "Filter to jobs in this location.", example: "Bengaluru"}
+        "params.company": {type: "array", items: {type: "string"}, required: false, maxItems: 10, note: "Filter to jobs at these companies (e.g. Google, Stripe). Up to 10 per run."}
+        "params.workplaceType": {type: "array", items: {type: "string", enum: ["remote", "hybrid", "office"]}, required: false, note: "Filter by where the work happens."}
+        "params.employmentType": {type: "array", items: {type: "string", enum: ["full-time", "part-time", "contract", "internship", "temporary"]}, required: false, note: "Filter by employment type."}
+        "params.experienceLevel": {type: "array", items: {type: "string", enum: ["internship", "entry", "associate", "mid-senior", "director", "executive"]}, required: false, note: "Filter by required experience level."}
+        "params.salary": {type: "array", items: {type: "string", enum: ["40k+", "60k+", "80k+", "100k+", "120k+", "140k+", "160k+", "180k+", "200k+"]}, required: false, note: "Only jobs paying at least this much (USD)."}
+        "params.postedLimit": {type: "string", required: false, enum: ["1h", "24h", "week", "month"], note: "Only jobs posted within this time window."}
+        "params.sortBy": {type: "string", required: false, enum: ["relevance", "date"], note: "Sort order for results."}
+        "params.industryIds": {type: "array", items: {type: "string"}, required: false, maxItems: 20, note: "Filter by industry. Up to 20 per run. 434 accepted values, listed by GET https://api.mindcase.co/v1/data/linkedin/jobs?expand=options."}
+        "params.easyApply": {type: "boolean", required: false, note: "Only jobs you can apply to with one click on LinkedIn."}
+        "params.under10Applicants": {type: "boolean", required: false, note: "Only low-competition jobs (<10 applicants so far)."}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {jobTitles: "data engineer", locations: "Bengaluru", maxResults: 1}}
+    price: {value: "0.001", currency: "USD", unit: "record", base: "0.001", note: "$0.001 per job posting plus $0.001 per search, which an empty search also bills."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/linkedin/jobs', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.maxResults, max: 10000, platform_max: 1000}}
+
+  - id: mindcase.tiktok.user.videos
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.tiktok.user.videos.json
+    terminal_example_response: examples/mindcase.tiktok.user.videos.terminal.json
+    capability: tiktok.user.videos
+    platform: tiktok
+    scope: any_account
+    method: POST
+    path: /v1/data/tiktok/posts/run
+    name: "TikTok videos by username, hashtag, search, sound or URL"
+    summary: "Get TikTok videos from a profile, hashtag, search query, sound or video URLs, with caption, plays, likes, comments, shares and author"
+    docs_url: https://mindcase.co/api/tiktok/posts
+    resource_ownership:
+      produces:
+        - {kind: job, path: job_id}
+    input:
+      bodyType: json
+      body:
+        params: {type: object, required: true, note: "the tool's inputs; every field below goes inside it"}
+        "params.profiles": {type: "string", required: false, note: "TikTok username or handle to scrape posts from (with or without @).", example: "khaby.lame"}
+        "params.hashtags": {type: "string", required: false, note: "Hashtag name to scrape posts for (without #)."}
+        "params.searchQueries": {type: "string", required: false, note: "Free-text search query to find matching TikTok posts."}
+        "params.postURLs": {type: "array", items: {type: "string"}, required: false, note: "Direct TikTok video or post URLs to scrape, one per element."}
+        "params.musics": {type: "string", required: false, note: "TikTok music or sound page URL. Returns posts that use this sound."}
+        "params.resultsPerPage": {type: "integer", required: true, min: 1, max: 10000, note: "videos to return, from 1.", example: 1}
+      note: "Answers 200 with a queued job; poll mindcase.web.scrape.job.status every few seconds, then read rows from mindcase.web.scrape.job.results."
+    test_request:
+      body: {params: {profiles: "khaby.lame", resultsPerPage: 1}}
+    price: {value: "0.002", currency: "USD", unit: "record", note: "$0.002 per post delivered; a failed job is free."}
+    provenance: {source: rate_card_api, source_url: 'https://api.mindcase.co/v1/data/tiktok/posts', checked: '2026-12-09', confidence: verified}
+    reserve: {rows: {param: body.params.resultsPerPage, max: 10000, platform_max: 1000}}
+
+  - id: mindcase.web.scrape.job.status
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.web.scrape.job.status.json
+    kind: utility
+    capability: web.scrape.job.status
+    platform: web
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/jobs/{job_id}
+    name: "Check a Mindcase job's status and charge"
+    summary: "Check a Mindcase job's status, rows delivered, exact charge and why it stopped"
+    resource_ownership:
+      requires: {kind: job, param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "the job_id a Mindcase tool answered with", example: "ec7b862b-00c8-4484-af2d-d34804865696"}
+      note: "status is queued, running, completed, failed, cancelled or rejected_balance; the last four are final. usd_used is what the job cost; stop_message says why it stopped."
+    test_request:
+      pathParams: {job_id: "ec7b862b-00c8-4484-af2d-d34804865696"}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
+    expect: null
+    async: null
+    miss: null
+    bill: null
+
+  - id: mindcase.web.scrape.job.results
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.web.scrape.job.results.json
+    kind: utility
+    capability: web.scrape.job.results
+    platform: web
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /v1/jobs/{job_id}/results
+    name: "Get a finished Mindcase job's rows"
+    summary: "Get every row a finished Mindcase job delivered, with its status and charge"
+    resource_ownership:
+      requires: {kind: job, param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "the job_id a Mindcase tool answered with", example: "ec7b862b-00c8-4484-af2d-d34804865696"}
+      note: "data holds every row in one answer; a job that is still running answers its status with no rows yet."
+    test_request:
+      pathParams: {job_id: "ec7b862b-00c8-4484-af2d-d34804865696"}
+    price: {value: '0', currency: USD, unit: call, note: "Free; the rows were charged when the job finished."}
+    provenance: null
+    settle: null
+    expect: null
+    async: null
+    miss: null
+    bill: null
+
+  - id: mindcase.web.scrape.job.cancel
+    added: '2026-12-09'
+    kind: action
+    capability: web.scrape.job.cancel
+    platform: web
+    scope: any_account
+    people_data: false
+    method: DELETE
+    path: /v1/jobs/{job_id}
+    name: "Cancel a running Mindcase job"
+    summary: "Cancel a queued or running Mindcase job"
+    resource_ownership:
+      requires: {kind: job, param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "the job_id a Mindcase tool answered with", example: "ec7b862b-00c8-4484-af2d-d34804865696"}
+      note: "Rows delivered before the cancel stay billed."
+    price: {value: '0', currency: USD, unit: call, note: "Free; a cancelled job bills the rows it delivered first."}
+    provenance: null
+    settle: null
+    expect: null
+    async: null
+    miss: null
+    bill: null
+
+  - id: mindcase.account.usage
+    added: '2026-12-09'
+    verified: '2026-12-09'
+    example_response: examples/mindcase.account.usage.json
+    kind: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /v1/balance
+    name: "Mindcase wallet balance in USD"
+    summary: "Show the USD left in your Mindcase wallet"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "Free; this is also the registry's probe."}
+    provenance: null
+    settle: null
+    expect: null
+    async: null
+    miss: null
+    bill: null

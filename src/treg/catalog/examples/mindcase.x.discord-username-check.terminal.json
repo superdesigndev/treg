@@ -1,0 +1,19 @@
+{
+  "id": "3dfd9e74-cdbe-42df-9178-35ec46a7d147",
+  "agent": "discord/username-check",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0075,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.119837+00:00",
+  "completed_at": "2026-12-09T08:13:20.351893+00:00",
+  "created_at": "2026-12-09T08:13:11.113412+00:00",
+  "expires_at": null,
+  "request_id": "req_cfc68492490644998bf269f8e2fea7f8",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0075.",
+  "charged": true,
+  "usd_charged": 0.0075,
+  "billing_status": "settled"
+}

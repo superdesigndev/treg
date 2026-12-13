@@ -1,0 +1,19 @@
+{
+  "id": "80d74fd0-f627-4b3b-a107-b34c5a38c3a9",
+  "agent": "greenhouse/jobs",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.670843+00:00",
+  "completed_at": "2026-12-09T08:14:26.301839+00:00",
+  "created_at": "2026-12-09T08:14:18.663676+00:00",
+  "expires_at": null,
+  "request_id": "req_2d1a1cc9e7444643abbf0715de4f85a0",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "f144b1e3-7041-4c1b-9f6f-b445d6d6d5d1",
+  "agent": "crypto/news",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0045,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.836096+00:00",
+  "completed_at": "2026-12-09T08:12:15.497521+00:00",
+  "created_at": "2026-12-09T08:12:04.829648+00:00",
+  "expires_at": null,
+  "request_id": "req_bd671cb832f54a5e82d1432b54bcb5eb",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0045.",
+  "charged": true,
+  "usd_charged": 0.0045,
+  "billing_status": "settled"
+}

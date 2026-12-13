@@ -1,0 +1,19 @@
+{
+  "id": "1aba9223-e9e9-47c7-8209-5b55fb15f58f",
+  "agent": "crypto/projects",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.036,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.858687+00:00",
+  "completed_at": "2026-12-09T08:12:26.150939+00:00",
+  "created_at": "2026-12-09T08:12:04.852721+00:00",
+  "expires_at": null,
+  "request_id": "req_ad521e386a504bd98390c2e470e25b3d",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.04.",
+  "charged": true,
+  "usd_charged": 0.036,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "4c3eeca1-306d-4f2a-ba84-c422534c53a9",
+  "agent": "facebook/photos",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0035,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.352138+00:00",
+  "completed_at": "2026-12-09T08:13:19.010392+00:00",
+  "created_at": "2026-12-09T08:13:11.345246+00:00",
+  "expires_at": null,
+  "request_id": "req_e50cbceedb354839a04064ae4ea62e56",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0035.",
+  "charged": true,
+  "usd_charged": 0.0035,
+  "billing_status": "settled"
+}

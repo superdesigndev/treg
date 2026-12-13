@@ -1,0 +1,19 @@
+{
+  "id": "3174495b-f4ea-4691-b041-8d41dd3ae194",
+  "agent": "tripadvisor/hotels",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:23:17.322207+00:00",
+  "completed_at": "2026-12-09T08:23:47.631519+00:00",
+  "created_at": "2026-12-09T08:23:17.314181+00:00",
+  "expires_at": null,
+  "request_id": "req_5e5c01ad254c4ce98c6adbb2ec208dd1",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

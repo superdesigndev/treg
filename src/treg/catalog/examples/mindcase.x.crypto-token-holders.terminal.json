@@ -1,0 +1,19 @@
+{
+  "id": "3e232b5c-58e8-4a52-86b0-ca99783c3f0f",
+  "agent": "crypto/token-holders",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.878815+00:00",
+  "completed_at": "2026-12-09T08:12:23.120052+00:00",
+  "created_at": "2026-12-09T08:12:04.873145+00:00",
+  "expires_at": null,
+  "request_id": "req_40e5ba378e644fb08934b18bce1bf93d",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

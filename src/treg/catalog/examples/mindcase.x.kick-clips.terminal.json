@@ -1,0 +1,19 @@
+{
+  "id": "c1642e02-beb4-4243-86f9-24c7a9737dbd",
+  "agent": "kick/clips",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.732435+00:00",
+  "completed_at": "2026-12-09T08:14:26.384215+00:00",
+  "created_at": "2026-12-09T08:14:18.725591+00:00",
+  "expires_at": null,
+  "request_id": "req_312b18ba7c0f4067a6d5b28bed965a19",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

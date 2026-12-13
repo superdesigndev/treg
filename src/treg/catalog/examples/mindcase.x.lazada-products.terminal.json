@@ -1,0 +1,19 @@
+{
+  "id": "7468ca71-58f2-4045-8c3c-03755d2d4ab6",
+  "agent": "lazada/products",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.789067+00:00",
+  "completed_at": "2026-12-09T08:15:07.286408+00:00",
+  "created_at": "2026-12-09T08:14:18.781865+00:00",
+  "expires_at": null,
+  "request_id": "req_06e90101114945dfb0d31347085391e3",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

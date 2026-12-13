@@ -1,0 +1,19 @@
+{
+  "id": "313d0632-d776-4050-bf4d-6038cd144562",
+  "agent": "congress/trades",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:12:05.004719+00:00",
+  "completed_at": "2026-12-09T08:12:12.666981+00:00",
+  "created_at": "2026-12-09T08:12:04.998915+00:00",
+  "expires_at": null,
+  "request_id": "req_6203953ae3464aae8c9d53c3698c9fcf",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

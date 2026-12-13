@@ -1,0 +1,19 @@
+{
+  "id": "3fce7243-c0e5-41f6-bf5d-35249e0635c9",
+  "agent": "coingecko/coins",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0015,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.773495+00:00",
+  "completed_at": "2026-12-09T08:12:12.417753+00:00",
+  "created_at": "2026-12-09T08:12:04.765275+00:00",
+  "expires_at": null,
+  "request_id": "req_6095ad6218ba4b32aca253295374b421",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0015.",
+  "charged": true,
+  "usd_charged": 0.0015,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "a56e2663-465e-455c-968d-852e2cbb44f1",
+  "agent": "crypto/exchange-listings",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.001,
+  "error": null,
+  "started_at": "2026-12-09T08:20:59.499118+00:00",
+  "completed_at": "2026-12-09T08:21:07.126790+00:00",
+  "created_at": "2026-12-09T08:20:59.491887+00:00",
+  "expires_at": null,
+  "request_id": "req_8dca4d8613564f7d91b63b5a8cfc7e4a",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0010.",
+  "charged": true,
+  "usd_charged": 0.001,
+  "billing_status": "settled"
+}

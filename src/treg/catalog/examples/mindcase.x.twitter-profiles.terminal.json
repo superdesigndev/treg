@@ -1,0 +1,19 @@
+{
+  "id": "5e2e4343-5ffe-4485-8758-1f24e4618013",
+  "agent": "twitter/profiles",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0005,
+  "error": null,
+  "started_at": "2026-12-09T08:16:32.644424+00:00",
+  "completed_at": "2026-12-09T08:16:40.278135+00:00",
+  "created_at": "2026-12-09T08:16:32.639000+00:00",
+  "expires_at": null,
+  "request_id": "req_3b447369ac16427686f60926b4136fb6",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0005.",
+  "charged": true,
+  "usd_charged": 0.0005,
+  "billing_status": "settled"
+}

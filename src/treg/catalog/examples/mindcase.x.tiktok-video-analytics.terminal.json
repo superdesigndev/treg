@@ -1,0 +1,19 @@
+{
+  "id": "06cace30-3401-43e6-bd5a-943cf865399e",
+  "agent": "tiktok/video-analytics",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:16:31.952636+00:00",
+  "completed_at": "2026-12-09T08:16:33.517190+00:00",
+  "created_at": "2026-12-09T08:16:31.947429+00:00",
+  "expires_at": null,
+  "request_id": "req_a44b9aa242764733bb8b6b660edc17b5",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

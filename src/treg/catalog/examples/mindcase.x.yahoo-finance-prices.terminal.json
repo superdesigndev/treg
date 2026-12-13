@@ -1,0 +1,19 @@
+{
+  "id": "c7ad501f-92f0-4463-8bda-697910ad049c",
+  "agent": "yahoo-finance/prices",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.001,
+  "error": null,
+  "started_at": "2026-12-09T08:17:38.556439+00:00",
+  "completed_at": "2026-12-09T08:18:55.996453+00:00",
+  "created_at": "2026-12-09T08:17:38.550491+00:00",
+  "expires_at": null,
+  "request_id": "req_4613a295c8e44f11bc1271008429152b",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0010.",
+  "charged": true,
+  "usd_charged": 0.001,
+  "billing_status": "settled"
+}

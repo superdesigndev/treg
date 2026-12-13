@@ -1,0 +1,19 @@
+{
+  "id": "e89059be-93cf-4332-8742-6bdd6cec8f8a",
+  "agent": "linkedin/ads-library",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.002,
+  "error": null,
+  "started_at": "2026-12-09T08:14:15.447642+00:00",
+  "completed_at": "2026-12-09T08:14:29.121228+00:00",
+  "created_at": "2026-12-09T08:14:15.437396+00:00",
+  "expires_at": null,
+  "request_id": "req_6e024b62f93f47729484aae1ff9eafbe",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0020.",
+  "charged": true,
+  "usd_charged": 0.002,
+  "billing_status": "settled"
+}

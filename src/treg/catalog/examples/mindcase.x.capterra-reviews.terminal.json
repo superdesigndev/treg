@@ -1,0 +1,19 @@
+{
+  "id": "9982acec-24bb-4723-a649-649d860b323f",
+  "agent": "capterra/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0025,
+  "error": null,
+  "started_at": "2026-12-09T08:12:04.616621+00:00",
+  "completed_at": "2026-12-09T08:12:12.254907+00:00",
+  "created_at": "2026-12-09T08:12:04.609327+00:00",
+  "expires_at": null,
+  "request_id": "req_4f4f12f590254c9e83ca19879d048109",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0025.",
+  "charged": true,
+  "usd_charged": 0.0025,
+  "billing_status": "settled"
+}

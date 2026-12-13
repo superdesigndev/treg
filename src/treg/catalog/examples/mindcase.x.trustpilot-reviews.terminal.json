@@ -1,0 +1,19 @@
+{
+  "id": "d77c026f-5001-487d-aa4c-f2ecb58952cd",
+  "agent": "trustpilot/reviews",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.0008,
+  "error": null,
+  "started_at": "2026-12-09T08:16:32.533307+00:00",
+  "completed_at": "2026-12-09T08:17:02.854122+00:00",
+  "created_at": "2026-12-09T08:16:32.525349+00:00",
+  "expires_at": null,
+  "request_id": "req_074dc994d1a54e3588eac63d3ba15cbb",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0008.",
+  "charged": true,
+  "usd_charged": 0.0008,
+  "billing_status": "settled"
+}

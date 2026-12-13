@@ -1,0 +1,41 @@
+{
+  "status": "completed",
+  "row_count": 1,
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0002.",
+  "charged": true,
+  "usd_charged": 0.0002,
+  "billing_status": "settled",
+  "data": [
+    {
+      "mrp": 27.0,
+      "rank": 1,
+      "brand": "Nandini",
+      "price": 27.0,
+      "images": [
+        "https://cdn.zeptonow.com/production/cms/product_variant/4310abbb-5eae-4990-948e-1e3ac12d686a.png"
+      ],
+      "rating": 4.5,
+      "seller": null,
+      "inStock": true,
+      "storeId": "2ed5a568-da07-4497-b5c7-29237e478a38",
+      "category": "Dairy, Bread & Eggs",
+      "discount": 0.0,
+      "latitude": 13.0059,
+      "packSize": "1 pack (500 ml)",
+      "longitude": 77.5695,
+      "productId": "5dac97a5-0241-4b24-9a5d-8243838257f5",
+      "sponsored": false,
+      "variantId": "25eb526c-9c26-48cd-95a3-8e4058910f8a",
+      "productUrl": "https://www.zepto.com/pn/x/pvid/25eb526c-9c26-48cd-95a3-8e4058910f8a",
+      "stockCount": 49,
+      "description": "Karnatakas highest selling and most preferred milk. Pasteurised Toned milk with Min. 3.0% fat and Min.8.5 % SNF content make this milk the best choice for all purposes and all generation. Available in 200ml/250ml\" 500ml \"1 liter and 6 liters pouches. Homogenised variants also available. To be consumed the same day.",
+      "productName": "Nandini Toned Fresh Milk | Pouch",
+      "ratingCount": 302016,
+      "manufacturer": "Karnataka Co-Operative Milk Producer's Federation Limited Karnataka Co-Operative Milk Producer's Federation Limited, KMF Complex, D.R.College Post, Dr.M.H.Marigowda Road, Bengaluru-560 029.",
+      "specifications": [],
+      "countryOfOrigin": "India"
+    }
+  ]
+}

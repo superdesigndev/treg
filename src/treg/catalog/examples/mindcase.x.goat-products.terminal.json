@@ -1,0 +1,19 @@
+{
+  "id": "d72b6ed1-1995-4281-a819-dffdb2831f98",
+  "agent": "goat/products",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.001,
+  "error": null,
+  "started_at": "2026-12-09T08:13:11.850808+00:00",
+  "completed_at": "2026-12-09T08:13:17.979943+00:00",
+  "created_at": "2026-12-09T08:13:11.843338+00:00",
+  "expires_at": null,
+  "request_id": "req_ff163d31e22140daab517e03274c319e",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.0010.",
+  "charged": true,
+  "usd_charged": 0.001,
+  "billing_status": "settled"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "f8c03a0a-9eab-4571-b673-f46b16e4e039",
+  "agent": "mca/company-financials",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 1.0,
+  "error": null,
+  "started_at": "2026-12-09T07:35:33.839577+00:00",
+  "completed_at": "2026-12-09T07:35:33.935534+00:00",
+  "created_at": "2026-12-09T07:35:33.831013+00:00",
+  "expires_at": null,
+  "request_id": "req_899a3e65b4db42f0a875f00cfd8d8147",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $1.00.",
+  "charged": true,
+  "usd_charged": 1.0,
+  "billing_status": "settled"
+}

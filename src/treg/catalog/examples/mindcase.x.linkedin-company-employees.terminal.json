@@ -1,0 +1,19 @@
+{
+  "id": "2843dad7-7b6b-4eb1-9083-bcd5a2e5db12",
+  "agent": "linkedin/company-employees",
+  "status": "completed",
+  "row_count": 1,
+  "usd_used": 0.054,
+  "error": null,
+  "started_at": "2026-12-09T08:14:18.830499+00:00",
+  "completed_at": "2026-12-09T08:14:29.481593+00:00",
+  "created_at": "2026-12-09T08:14:18.822957+00:00",
+  "expires_at": null,
+  "request_id": "req_30e3939e262043bf9cdaec9d67e213de",
+  "retryable": false,
+  "stop_reason": "completed",
+  "stop_message": "Finished. Everything you asked for was delivered. 1 row delivered. You were charged $0.05.",
+  "charged": true,
+  "usd_charged": 0.054,
+  "billing_status": "settled"
+}
