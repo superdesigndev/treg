@@ -1,0 +1,135 @@
+{
+  "query": {
+    "country": {
+      "input": "US",
+      "iso2": "US",
+      "matched_names": [
+        "United States"
+      ]
+    },
+    "airport": null,
+    "lat": null,
+    "lon": null,
+    "radius_km": null
+  },
+  "checked_at": "2026-12-13T07:29:24.121Z",
+  "verdict": "low",
+  "partial": false,
+  "unavailable": [],
+  "reasons": [
+    {
+      "source": "gdacs",
+      "level": "low",
+      "reason": "Drought is on going in Belize, Costa Rica, Cuba, Dominican Republic, Guatemala, Honduras, Mexico, Nicaragua, El Salvador, United States"
+    }
+  ],
+  "travel_advisory": {
+    "requested": true,
+    "matched": false,
+    "advisories": [],
+    "note": "The State Department does not issue travel advisories for the United States itself."
+  },
+  "airport_status": {
+    "requested": false
+  },
+  "faa_national_summary": {
+    "total_active_events": 7,
+    "ground_stops": 0,
+    "ground_delay_programs": 0,
+    "closures": 7
+  },
+  "earthquakes": {
+    "scope": "M4.5+ worldwide last 7 days, filtered by country name in USGS place",
+    "count": 7,
+    "events": [
+      {
+        "mag": 5.2,
+        "place": "8 km NNW of Minto, Alaska",
+        "time": "2026-12-11T05:00:44.616Z",
+        "lon": -149.4,
+        "lat": 65.228,
+        "depth_km": 5,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026yltogv",
+        "alert": "green",
+        "tsunami": false
+      },
+      {
+        "mag": 5.1,
+        "place": "238 km W of Adak, Alaska",
+        "time": "2026-12-11T13:20:00.264Z",
+        "lon": 179.9356,
+        "lat": 51.6345,
+        "depth_km": 10,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u5lg",
+        "alert": null,
+        "tsunami": true
+      },
+      "… 5 more item(s) truncated"
+    ]
+  },
+  "hazards": {
+    "scope": "GDACS current events matching the country and/or within radius_km of lat+lon",
+    "count": 1,
+    "events": [
+      {
+        "title": "Drought is on going in Belize, Costa Rica, Cuba, Dominican Republic, Guatemala, Honduras, Mexico, Nicaragua, El Salvador, United States",
+        "eventtype": "DR",
+        "eventname": "Central America-2026",
+        "alertlevel": "Orange",
+        "country": "Belize, Costa Rica, Cuba, Dominican Republic, Guatemala, Honduras, Mexico, Nicaragua, El Salvador, United States",
+        "iso3": "BLZ",
+        "lat": 17.822,
+        "lon": -95.014,
+        "fromdate": "Tue, 21 Apr 2026 00:00:00 GMT",
+        "todate": "Fri, 11 Dec 2026 00:00:00 GMT",
+        "iscurrent": true,
+        "severity": "Medium impact for agricultural drought in 667282 km2",
+        "link": "http://www.gdacs.org/report.aspx?eventtype=DR&eventid=1027449"
+      }
+    ]
+  },
+  "sources": {
+    "state_dept": {
+      "status": "ok",
+      "url": "https://cadataapi.state.gov/api/TravelAdvisories",
+      "fetched_at": "2026-12-13T07:29:22.784Z",
+      "elapsed_ms": 445,
+      "cached": false
+    },
+    "faa_nas": {
+      "status": "ok",
+      "url": "https://nasstatus.faa.gov/api/airport-status-information",
+      "fetched_at": "2026-12-13T07:29:22.377Z",
+      "elapsed_ms": 38,
+      "cached": false
+    },
+    "usgs": {
+      "status": "ok",
+      "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson",
+      "fetched_at": "2026-12-13T07:29:22.369Z",
+      "elapsed_ms": 30,
+      "cached": false
+    },
+    "gdacs": {
+      "status": "ok",
+      "url": "https://www.gdacs.org/xml/rss.xml",
+      "fetched_at": "2026-12-13T07:29:24.121Z",
+      "elapsed_ms": 1782,
+      "cached": false
+    }
+  },
+  "attribution": [
+    {
+      "source": "U.S. Department of State Travel Advisories (JSON API, RSS fallback https://travel.state.gov/_res/rss/TAsTWs.xml)",
+      "url": "https://cadataapi.state.gov/api/TravelAdvisories",
+      "license": "U.S. Government work (public domain, 17 U.S.C. 105)"
+    },
+    {
+      "source": "FAA National Airspace System Status",
+      "url": "https://nasstatus.faa.gov/api/airport-status-information",
+      "license": "U.S. Government work (public domain, 17 U.S.C. 105)"
+    },
+    "… 2 more item(s) truncated"
+  ],
+  "note": "Aggregated public-sector data, not official travel guidance. Verify with the issuing agency before acting."
+}

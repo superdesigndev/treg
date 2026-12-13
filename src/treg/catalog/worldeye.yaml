@@ -1,0 +1,92 @@
+# WorldEye Marketplace API (api.worldeyeview.com): live GPS/GNSS interference indicators for an airspace area and a travel disruption verdict for a country, airport or area. Run by Dario Dulovic (WorldEye).
+# Prices below are the list prices published in https://api.worldeyeview.com/openapi.json (x-payment-info, $0.05 per call, x402 v2 USDC on Base);
+# the partner-key price is an open question in the pull request. Invalid input answers 400 and is not charged
+# (documented in https://api.worldeyeview.com/llms.txt).
+# Data attribution (carried in every response under "attribution" and in openapi info.x-attribution):
+#   GNSS: adsb.lol under the Open Database License (ODbL) v1.0, https://opendatacommons.org/licenses/odbl/1-0/ (derived indicators are a Produced Work).
+#   Travel: U.S. State Department travel advisories, FAA National Airspace System status, USGS earthquakes (U.S. Government works, public domain) and GDACS (UN / European Commission JRC).
+provider: worldeye
+source:
+  docs: https://api.worldeyeview.com/llms.txt
+  openapi: https://api.worldeyeview.com/openapi.json
+  curated: 2026-12-13
+pricing_url: https://api.worldeyeview.com/llms.txt
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api.worldeyeview.com/openapi.json', checked: '2026-12-13', confidence: documented}
+proposed_capabilities:
+  airspace.gnss.interference: "Check whether GPS/GNSS is being jammed or degraded in an airspace area right now"
+  travel.disruption.check: "Check whether travel to a country, airport or area is disrupted right now"
+proposed_people_data:
+  airspace.gnss.interference: false
+  travel.disruption.check: false
+endpoints:
+  - id: worldeye.airspace.gnss.interference
+    added: '2026-12-13'
+    capability: airspace.gnss.interference
+    platform: airspace
+    scope: any_account
+    method: GET
+    path: /v1/gnss-corridor-check
+    name: "Check for GPS jamming in an airspace area"
+    summary: "Read live ADS-B telemetry for an airspace corridor or a lat/lon circle and return a GNSS interference verdict (no_interference_indicated, possible_interference, likely_interference or insufficient_data), a severity, aircraft counts and a sample of affected aircraft"
+    note: "Send either corridor or lat+lon, not both. Fewer than 5 aircraft in range answers insufficient_data. Results are indicators, not proof of jamming or spoofing. Data from adsb.lol under ODbL 1.0; the attribution is returned in every response. Invalid input answers 400 and is not charged."
+    input:
+      queryParams:
+        corridor: {type: string, required: false, enum: [eastern-med, baltic, black-sea, persian-gulf, red-sea], note: "a named airspace corridor; use this instead of lat and lon", example: "baltic"}
+        lat: {type: number, required: false, min: -90, max: 90, note: "latitude in decimal degrees; send with lon when no corridor is given", example: 56.0}
+        lon: {type: number, required: false, min: -180, max: 180, note: "longitude in decimal degrees; send with lat when no corridor is given", example: 20.0}
+        radius_nm: {type: integer, required: false, min: 10, max: 250, note: "search radius in nautical miles; defaults to 100 for lat/lon or to the corridor's own radius", example: 150}
+    test_request:
+      queryParams: {corridor: "baltic"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://api.worldeyeview.com/llms.txt
+    verified: '2026-12-13'
+    example_response: examples/worldeye.airspace.gnss.interference.json
+
+  - id: worldeye.travel.disruption.check
+    added: '2026-12-13'
+    capability: travel.disruption.check
+    platform: travel
+    scope: any_account
+    method: GET
+    path: /v1/travel-disruption-check
+    name: "Check if travel to a place is disrupted"
+    summary: "Combine U.S. State Department travel advisories, FAA airport status, USGS earthquakes and GDACS disaster alerts for a country, airport or area into one verdict (normal, low, moderate, high or severe) with the reasons and the underlying events"
+    note: "Send at least one of country, airport, or lat+lon. radius_km needs lat+lon. partial=true means a source was unavailable and the verdict rests on the others. Aggregated public-sector data, not official travel guidance. Invalid input answers 400 and is not charged."
+    input:
+      queryParams:
+        country: {type: string, required: false, minLength: 2, maxLength: 60, note: "ISO 3166-1 alpha-2 code or English country name", example: "US"}
+        airport: {type: string, required: false, minLength: 3, maxLength: 4, note: "3-letter IATA/FAA code or 4-letter ICAO code", example: "JFK"}
+        lat: {type: number, required: false, min: -90, max: 90, note: "latitude in decimal degrees; send with lon", example: 40.64}
+        lon: {type: number, required: false, min: -180, max: 180, note: "longitude in decimal degrees; send with lat", example: -73.78}
+        radius_km: {type: integer, required: false, min: 10, max: 2000, note: "area radius in kilometres, default 500; needs lat and lon", example: 300}
+    test_request:
+      queryParams: {country: "US"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://api.worldeyeview.com/llms.txt
+    verified: '2026-12-13'
+    example_response: examples/worldeye.travel.disruption.check.json
+
+  - id: worldeye.account.identity
+    added: '2026-12-13'
+    kind: account
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/auth/check
+    name: "Check that an API key is valid"
+    summary: "Check that the API key is accepted and return the key's status (free)"
+    input:
+      note: "no parameters: the key rides in the X-API-Key header"
+    test_request: {queryParams: {}}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: free; this is the registry's key check and health probe
+    docs_url: https://api.worldeyeview.com/llms.txt
+    verified: '2026-12-13'
+    example_response: examples/worldeye.account.identity.json
