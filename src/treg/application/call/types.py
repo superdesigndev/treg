@@ -379,7 +379,7 @@ CONTROL_HEADER_PREFIX = b"x-treg-"
 @dataclass(frozen=True)
 class Origin:
     """Where the call came from on the network, as the entry that received it resolved it from the
-    connection (`client_ip.of`, `client_ip.asn_of`); empty when unknown."""
+    connection. An unresolved IP can be `?` from `client_ip.from_headers` or empty."""
     ip: str = ""
     asn: str = ""
 

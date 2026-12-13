@@ -1,9 +1,4 @@
-"""The tool hub, phase 1: the manifest validator, the table, the publish route, and where a hub
-id sits on the call road (behind an own tool and a catalog id, and behind TREG_HUB_ENABLED).
-
-Nothing runs yet. A published tool is stored `unchecked`; the call road answers 501 for it when
-the flag is on and 404 (exactly as today) when the flag is off.
-"""
+"""Hub manifest validation, publication checks and invocation of versioned tools."""
 
 from __future__ import annotations
 

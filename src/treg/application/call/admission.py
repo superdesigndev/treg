@@ -104,7 +104,7 @@ async def admit(db: AsyncSession, mk: MarketplaceCall, caller: CallerSnapshot, o
         platform=str((_catalog_endpoint_for(mk.endpoint_id) or {}).get("platform") or ""),
         funding="billed_oauth" if mk.billed_oauth else "platform",
         estimate_micro=int(mk.estimate_micro or 0),
-        client_ip=origin.ip,
+        client_ip="" if origin.ip == "?" else origin.ip,
         client_asn=origin.asn,
     ))
     if decision is policy.CallDecision.DENY:

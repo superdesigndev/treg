@@ -1,10 +1,4 @@
-"""The tool hub use cases: publish a tool, find the version that serves an id.
-
-Phase 1 of the hub (`.arcterm` plan): a tool is validated and STORED here,
-nothing runs yet. The check run that turns `unchecked` into `live` arrives with the runner, so
-every row this phase writes stays `unchecked` and the call road answers 501 for it — the honest
-shape until the runner exists (CLAUDE.md: never document, or serve, what is not built).
-"""
+"""Publish Hub tools, check their examples and select the version to serve."""
 
 from __future__ import annotations
 

@@ -72,9 +72,12 @@ async def test_a_platform_call_asks_from_the_address_treg_resolved(clients, plat
                                                            "headers": {"CF-Connecting-IP": "6.6.6.6"}},
                                          clients.headers["X-Treg-Token"],
                                          {"CF-Connecting-IP": "203.0.113.9", "X-Edge-Asn": "64501"}, path="/mcp/")
+        assert out["status"] == 200, out
+        out = await _directory_call_tool(session, "call", {"endpoint_id": EP, "params": {"aweme_id": "8"}},
+                                         clients.headers["X-Treg-Token"], path="/mcp/")
     assert out["status"] == 200, out
     assert [(ctx.client_ip, ctx.client_asn) for ctx, _ in admission["asked"]] == [
-        ("203.0.113.8", "64500"), ("203.0.113.9", "64501")]
+        ("203.0.113.8", "64500"), ("203.0.113.9", "64501"), ("", "")]
 
 
 async def test_a_denied_call_is_a_403_with_the_remedy_and_moves_no_money(clients, platform_on, admission):
