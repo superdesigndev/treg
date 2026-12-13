@@ -167,17 +167,6 @@ async def test_concurrent_identical_marks_share_one_receipt(clients):
     assert len(await rows()) == 1
 
 
-async def test_public_demo_cannot_submit_marks(clients):
-    from test_public_demo import _mint_public, _org_with_stripe_tool
-
-    org_id = await _org_with_stripe_tool(clients)
-    token = await _mint_public(clients, org_id)
-    response = await clients.post('/marks', headers={'X-Treg-Token': token},
-                                  json={'call_id': 'id', 'basis': 'bounced', 'items': WRONG})
-    assert response.status_code == 403
-    assert await rows() == []
-
-
 async def test_mcp_mark_relay(clients):
     from test_mcp import _call_tool as team_call, mcp_session
 

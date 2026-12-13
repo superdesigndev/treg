@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
-from .. import audit, oauth_providers
+from .. import audit, call_variant, client_ip, client_notice, oauth_providers
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import agent_payments
 from ..application import catalog_find as find
+from ..application import daily_free
 from ..application import feedback as feedback_app
 from ..application import view_context
+from ..application.catalog_reader import CatalogReader
 from ..config import get_settings
 from ..infra.db import get_session
 from ..domain.capacity.routes_view import view as overflow_routes_view
@@ -339,8 +342,9 @@ def _wallet(ep: dict) -> dict:
 
 
 @app.get("/catalog/search")
-async def catalog_search(request: Request, q: str = "", limit: int = 25,
+async def catalog_search(request: Request, response: Response, q: str = "", limit: int = 25,
                          added_within_days: int | None = None, sort: str = "", engine: str = "",
+                         free: bool = False,
                          observations: endpoint_stats.EndpointObservationReader = Depends(
                              _endpoint_observation_reader),
                          db: AsyncSession = Depends(get_session)) -> dict:
@@ -357,17 +361,98 @@ async def catalog_search(request: Request, q: str = "", limit: int = 25,
 
     `engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the
     judged answer where it runs, the same records), in this route's row shape: the CLI's search.
-    Absent, the route is the plain keyword search it always was."""
+    Absent, the route is the plain keyword search it always was.
+
+    `free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or
+    without words. Whatever the page, a sponsored row carries `daily_free` (`daily_free.offers`), and
+    `daily_free_routed` names the routed rows with a sponsored provider under them that the page
+    does not already list."""
+    from .sponsored import callers_of   # sponsored imports call, which imports this module
+
+    out, private = await search_answer(_reader(request), client_ip.of(request), q, limit, added_within_days, sort,
+                                       engine, free, observations, db, callers_of(request.app))
+    if private:
+        _private(response)
+    token = request.headers.get("x-treg-token", "")
+    if out["results"] and (row := client_notice.legacy_search_row(
+            request.headers, token or client_ip.of(request),
+            get_settings().cli_legacy_search_notice_percent)):
+        out["results"].append(row)
+    return out
+
+
+async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit: int,
+                        added_within_days: int | None, sort: str, engine: str, free: bool,
+                        observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
+                        callers) -> tuple[dict, bool]:
+    """`GET /catalog/search`'s answer for `who_reads` asking from `client_ip`, and whether it is
+    that reader's own (`_private`). Raises the route's `HTTPException`."""
     cat = catalog_store.load()
     limit = max(1, min(limit, 100))
     try:
         opts = catalog_store.added_options(added_within_days, sort)
     except catalog_store.AddedOptionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    if opts.active:
-        return await _added_search(request, q, limit, opts, cat, observations, db)
-    if engine == "agent" and q.strip():
-        return await _agent_search(request, q, limit, cat, observations)
+    if free:
+        # Asked before the page: what the team's capability pins refuse is not the caller's to try,
+        # so it is left out of the ranking, the count and the cut alike.
+        offered, private = await _offers(who_reads, db, daily_free.pooled_ids(), callers)
+        if offered.unsupported:
+            return {"query": q, "count": 0, "total": 0, "results": [], "daily_free_only": True,
+                    "daily_free_unsupported": offered.unsupported,
+                    "hints": [f"no daily free for this request: {offered.unsupported}"]}, private
+
+        def only(ep: dict) -> bool:
+            return ep["id"] in offered.rows
+        out = (await _added_search(who_reads, q, limit, opts, cat, observations, db, only=only) if opts.active
+               else await _free_search(q, limit, cat, observations, only))
+        out["daily_free_only"] = True
+    else:
+        if opts.active:
+            out = await _added_search(who_reads, q, limit, opts, cat, observations, db, only=None)
+        elif engine == "agent" and q.strip():
+            out = await _agent_search(who_reads, client_ip, q, limit, cat, observations)
+        else:
+            out = await _keyword_search(who_reads, q, limit, cat, observations, db)
+        offered, private = await _offers(who_reads, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"],
+                                         callers)
+        if offered.unsupported:
+            return out, private
+    for row in out["results"]:
+        if row.get("kind") != "hub" and row["id"] in offered.rows:
+            row["daily_free"] = offered.rows[row["id"]]
+    if offered.routed:
+        out["daily_free_routed"] = list(offered.routed)
+    return out, private
+
+
+async def _offers(who_reads: CatalogReader, db: AsyncSession, endpoint_ids: list[str],
+                  callers) -> tuple[daily_free.Offers, bool]:
+    """`daily_free.offers` for `who_reads`, and whether the answer is that reader's own, never to
+    be stored by a shared cache. `db`'s connection goes back to the pool before the reader is read
+    (a `free` search asks before its page, which may use `db` again)."""
+    from .sponsored import remembered   # sponsored imports call, which imports this module
+
+    async def who():
+        await db.close()
+        return await remembered(who_reads, callers)
+    offered = await daily_free.offers(endpoint_ids, who, who_reads)
+    return offered, bool(offered.unsupported or any(offer["left"] is not None for offer in offered.rows.values()))
+
+
+def _reader(request: Request) -> CatalogReader:
+    return CatalogReader.of_headers(request.headers, request.cookies)
+
+
+def _private(response: Response) -> None:
+    """An answer for one reader: never stored by a shared cache."""
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization, X-Treg-Token, X-Treg-Org, Cookie"
+
+
+async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
+                          observations: endpoint_stats.EndpointObservationReader, db: AsyncSession) -> dict:
+    """The plain keyword search, the route's answer with no option."""
     # Rank a WIDER band than the page: collapsing a routed group (below) frees rows, and the next
     # jobs down the ranking should fill them rather than the page coming up short.
     ranked, total, tie_truncated = catalog_store.rank_band(q, cat, min(100, limit * 4))
@@ -376,8 +461,8 @@ async def catalog_search(request: Request, q: str = "", limit: int = 25,
     # Listed hub tools: scored with the same tokens and idf, merged
     # by score with no boost; their evidence is the 30-day ok rate of runs by others.
     from ..application import hub as hub_app
-    from .hub_gate import reader
-    slug, email = await reader(request, db)
+    from .hub_gate import reader_of
+    slug, email = await reader_of(who_reads, db)
     hub_ranked, hub_stats = await hub_app.search_listed(db, q, cat, org_slug=slug, email=email)
     if hub_ranked:
         stats = {**stats, **hub_stats}
@@ -442,7 +527,7 @@ async def catalog_search(request: Request, q: str = "", limit: int = 25,
     return out
 
 
-async def _agent_search(request: Request, q: str, limit: int, cat,
+async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit: int, cat,
                         observations: endpoint_stats.EndpointObservationReader) -> dict:
     """`/catalog/search?engine=agent`: `application.catalog_search.search`, the use case behind an
     agent's `catalog_search`, shaped as this route's rows plus the answer's verdict and jobs.
@@ -455,13 +540,9 @@ async def _agent_search(request: Request, q: str, limit: int, cat,
     from ..application import search_experiment
     from ..domain.identity import access
     from ..infra.db import session_maker
-    from .auth import _client_ip   # auth imports web, which imports this module
-    from .hub_gate import reader
+    from .hub_gate import reader_of
 
-    token = request.headers.get("x-treg-token", "")
-    auth = request.headers.get("authorization", "")
-    if not token and auth.lower().startswith("bearer "):
-        token = auth[7:].strip()
+    token = who_reads.credential
 
     async def identify() -> tuple[str | None, int | None, str | None]:
         key = search_experiment.caller_key(token)
@@ -469,18 +550,18 @@ async def _agent_search(request: Request, q: str, limit: int, cat,
             return key, None, None
         try:
             async with session_maker() as s:
-                member = await access.require_member(request, x_treg_token=token, treg_session="", db=s,
-                                                     x_treg_org=request.headers.get("x-treg-org", ""))
+                member = await access.require_member(None, x_treg_token=token, treg_session="", db=s,
+                                                     x_treg_org=who_reads.org)
         except Exception:  # noqa: BLE001 - who is asking is attribution, never a reason to fail a search
             return key, None, None
         return key, (member.org.id if member.org is not None else None), member.email
 
     async with session_maker() as s:
-        slug, email = await reader(request, s)
+        slug, email = await reader_of(who_reads, s)
     page = await search_app.search(
         q, limit, cat=cat, source="cli", caller=search_app.Caller(hub_slug=slug, hub_email=email),
         observed=lambda ids: _observed_or_empty(observations, ids), identify=identify,
-        provider_display=_provider_display, client_ip=_client_ip(request))
+        provider_display=_provider_display, client_ip=client_ip)
     led = catalog_store.led_by(q, cat)
     results = [
         (dict(ep) | {"score": None, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
@@ -503,16 +584,17 @@ async def _agent_search(request: Request, q: str, limit: int, cat,
     return out
 
 
-async def _added_search(request: Request, q: str, limit: int, opts: catalog_store.AddedOptions, cat,
-                        observations: endpoint_stats.EndpointObservationReader, db: AsyncSession) -> dict:
+async def _added_search(who_reads: CatalogReader, q: str, limit: int, opts: catalog_store.AddedOptions, cat,
+                        observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
+                        *, only: Callable[[dict], bool] | None) -> dict:
     """`/catalog/search` with a recently-added option: a flat list of tools, each with its `added`
     day and provider (`application.catalog_search.added_page`)."""
     from ..application import catalog_search as search_app
-    from .hub_gate import reader
-    slug, email = await reader(request, db)
+    from .hub_gate import reader_of
+    slug, email = await reader_of(who_reads, db)
     page = await search_app.added_page(
         q, cat, limit, opts, caller=search_app.Caller(hub_slug=slug, hub_email=email),
-        observed=lambda ids: _observed_or_empty(observations, ids))
+        observed=lambda ids: _observed_or_empty(observations, ids), only=only)
     results = [
         (dict(ep) | {"score": score, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
@@ -533,6 +615,26 @@ async def _added_search(request: Request, q: str, limit: int, opts: catalog_stor
         out["capped_at_days"] = catalog_store.ADDED_DAYS_MAX
         hints.insert(0, f"added_within_days is capped at {catalog_store.ADDED_DAYS_MAX}")
     return out
+
+
+async def _free_search(q: str, limit: int, cat, observations: endpoint_stats.EndpointObservationReader,
+                       only: Callable[[dict], bool]) -> dict:
+    """`/catalog/search?free=1`: only the tools a caller may try at no cost, of those `only` keeps
+    (`application.catalog_search.free_page`)."""
+    from ..application import catalog_search as search_app
+    page = await search_app.free_page(q, cat, limit, observed=lambda ids: _observed_or_empty(observations, ids),
+                                      only=only)
+    results = [
+        catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
+        | catalog_store.endpoint_context(ep, cat)
+        | {"score": score if q.strip() else None, "observed": page.stats.get(ep["id"])}
+        for ep, score in page.rows
+    ]
+    hints = ([f"treg catalog get {results[0]['id']}   # params, cost and an example response"] if results
+             else [f"no tool with daily free matches {q!r}" if q.strip() else "this registry offers no tool with daily free"])
+    if page.total > len(results):
+        hints.append(f"{page.total - len(results)} more - raise limit (max 100)")
+    return {"query": q, "count": len(results), "total": page.total, "results": results, "hints": hints}
 
 
 @app.get("/catalog/find")
@@ -588,15 +690,15 @@ def _related_capabilities(ep: dict, cat) -> list[dict]:
     return sorted(out, key=lambda r: r["capability"])[:5]
 
 
-async def _your_values(request: Request, db: AsyncSession, ep: dict) -> dict:
+async def _your_values(who_reads: CatalogReader, db: AsyncSession, ep: dict) -> dict:
     """The values only this reader may send for a row's `team_label` and `caller_email` fields, so
     a signed-in agent gets its first call right. The route stays open: an anonymous reader, or one
     whose token does not resolve to a team, gets nothing extra, as does a session of one end user.
     Not cached at the edge."""
-    from ..application.call.resolve import END_USER_HEADER, team_label
-    if END_USER_HEADER in request.headers:
+    from ..application.call.resolve import team_label
+    if who_reads.end_user:
         return {}
-    caller = await view.optional_caller(request, db)
+    caller = await view.optional_member(who_reads, db)
     if caller is None:
         return {}
     values = {path: team_label(caller.org_id) for path in ep.get("team_label") or ()}
@@ -650,17 +752,32 @@ async def catalog_endpoint(
     (so a price/verification comparison needs no second call), a paste-ready `call_template`, and the
     captured example response inline — an agent shouldn't have to fetch /catalog/examples to learn
     the response shape it is about to parse."""
+    from .sponsored import callers_of   # sponsored imports call, which imports this module
+
+    answer, private = await endpoint_answer(endpoint_id, _reader(request), observations, db,
+                                            callers_of(request.app))
+    if private:
+        _private(response)
+    return answer
+
+
+async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
+                          observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
+                          callers) -> tuple[dict, bool]:
+    """`GET /catalog/endpoints/{endpoint_id}`'s answer for `who_reads`, and whether it is that
+    reader's own (`_private`). Raises the route's `HTTPException`."""
+    private = False
     cat = catalog_store.load()
     ep = cat.by_id.get(endpoint_id)
     if ep is None:
         # A hub tool (a maker's tool made of tools) answers here too, so an agent that holds the
         # id reads its contract the same way it reads a catalog endpoint. Unlisted: never in
         # search, only by id. Flag off ⇒ the branch does not exist.
-        from .hub_gate import reader
-        slug, email = await reader(request, db)
+        from .hub_gate import reader_of
+        slug, email = await reader_of(who_reads, db)
         hub_view = await _hub_endpoint_view(endpoint_id, db, observations, org_slug=slug, email=email)
         if hub_view is not None:
-            return hub_view
+            return hub_view, private
         # Name the near misses. An id that is one segment off is the common miss, and a bare 404
         # ends the search → get → call loop at its first step with nothing to try next.
         raise HTTPException(status_code=404, detail={
@@ -674,11 +791,9 @@ async def catalog_endpoint(
     view = (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat, detail=True)
             | catalog_store.endpoint_context(ep, cat))
     if ep.get("team_label") or ep.get("caller_email"):
-        personal = await _your_values(request, db, ep)
-        if personal:
-            # One reader's label and email: never stored by a shared cache, never served to another.
-            response.headers["Cache-Control"] = "private, no-store"
-            response.headers["Vary"] = "Authorization, X-Treg-Token, X-Treg-Org, Cookie"
+        personal = await _your_values(who_reads, db, ep)
+        # One reader's label and email: never stored by a shared cache, never served to another.
+        private = private or bool(personal)
         view |= personal
     siblings = _catalog_siblings(cat, ep["capability"], exclude=endpoint_id)
     example = None
@@ -704,8 +819,8 @@ async def catalog_endpoint(
     # Hub tools treg approved for this job sit beside its providers, with a seeded success rate while they are new. Shown for comparison only: they are
     # never a routed child (AGENTS.md non-negotiable 4).
     from ..application import hub as hub_app
-    from .hub_gate import reader
-    slug, email = await reader(request, db)
+    from .hub_gate import reader_of
+    slug, email = await reader_of(who_reads, db)
     siblings += await hub_app.capability_siblings(db, ep.get("capability") or "", org_slug=slug, email=email)
     siblings.sort(key=lambda row: _sibling_sort_key(row, cat))
 
@@ -801,6 +916,11 @@ async def catalog_endpoint(
                                                      "best measured quality first, each at its own price; the answer is "
                                                      "_treg.decision {decided, decided_by, ordered_by}"} if contract and contract.verdict_decisive else {})},
         }
+    offered, offers_private = await _offers(who_reads, db, [endpoint_id], callers)
+    private = private or offers_private
+    if offer := offered.rows.get(endpoint_id):
+        view["daily_free"] = offer if daily_free.used_up(offer) else \
+            offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
     return {
         "endpoint": view | ({"routed_children": ep.get("routed_children")} if ep.get("kind") == "routed" else {}),
@@ -817,7 +937,7 @@ async def catalog_endpoint(
         "hints": [_run_hint(ep)]
                  + ([overflow_hint] if overflow_hint else [])
                  + ([_sibling_hint(siblings[0])] if siblings else []),
-    }
+    }, private
 
 
 @app.get("/catalog/examples/{endpoint_id}", include_in_schema=False)

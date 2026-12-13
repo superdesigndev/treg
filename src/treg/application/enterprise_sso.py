@@ -163,6 +163,7 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
         ))).scalar_one_or_none()
         if identity is not None and (not identity.active or identity.manually_blocked):
             raise EnterpriseSSOError("this team has deactivated the identity")
+        created: set[int] = set()
         if identity is not None:
             user = await db.get(User, identity.user_id)
             if (user is None or user.email != email or identity.connection_id != connection
@@ -182,7 +183,6 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
                         raise signup.BlockedEmailError
                     user = existing_user
                 else:
-                    created: set[int] = set()
                     user = await signup.find_or_create_user(db, email, door="enterprise_sso",
                         created=created, verified=True, reject_unverified_existing=True)
                     if user.id not in created:
@@ -224,6 +224,7 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
             db.add(config)
         _audit(db, org_id, "sso.signin", subject=user.id)
         await db.commit()
+        signup.track_signup(user, created, "enterprise_sso", "")
         return SigninResult(user.id, user.token_version, org.id, org.slug)
 
 

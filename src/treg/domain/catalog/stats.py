@@ -262,6 +262,10 @@ class EndpointObservationReader(Protocol):
 
     async def get_many(self, endpoint_ids: Collection[str]) -> ObservationSnapshot: ...
 
+    def peek_many(self, endpoint_ids: Collection[str]) -> ObservationSnapshot:
+        """Return usable cached observations without starting a refresh or doing I/O."""
+        ...
+
     def pending(self, endpoint_ids: Collection[str]) -> bool:
         """Whether an id `get_many` just left out is still being read (a cold cache), rather than
         unmeasured: a client may ask again shortly instead of showing "no data" for good."""

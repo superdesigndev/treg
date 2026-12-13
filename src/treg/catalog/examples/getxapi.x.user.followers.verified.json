@@ -1,0 +1,49 @@
+{
+  "userName": "OpenAI",
+  "user_count": 20,
+  "has_more": true,
+  "next_cursor": "1884115226122758017|2130698265258098666",
+  "verified_followers": [
+    {
+      "type": "user",
+      "id": "1000000007",
+      "userName": "example_user_7",
+      "name": "Example User 7",
+      "url": "https://x.com/example_user_7",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/example_400x400.jpg",
+      "coverPicture": null,
+      "description": "",
+      "location": "",
+      "followers": 1,
+      "following": 89,
+      "tweets": 12,
+      "listed": 0,
+      "createdAt": "Tue Sep 29 07:54:19 +0000 2015",
+      "canDm": true
+    },
+    {
+      "type": "user",
+      "id": "1000000008",
+      "userName": "example_user_8",
+      "name": "Example User 8",
+      "url": "https://x.com/example_user_8",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/example_400x400.jpg",
+      "coverPicture": null,
+      "description": "",
+      "location": "",
+      "followers": 0,
+      "following": 30,
+      "tweets": 2,
+      "listed": 0,
+      "createdAt": "Thu Feb 24 11:26:04 +0000 2022",
+      "canDm": false
+    },
+    "… 18 more item(s) truncated"
+  ]
+}

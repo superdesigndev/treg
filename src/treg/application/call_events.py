@@ -43,7 +43,7 @@ from .. import call_events as sink
 from ..config import get_settings
 from ..domain.arena import safe_output
 from ..domain.catalog import store as catalog_store
-from ..domain.catalog.params import takes_list, types_of
+from ..domain.catalog.params import list_only, types_of
 from ..domain.catalog.routing import paths as P
 from ..domain.catalog.routing.contracts import Adapter, Contract, canonical_identity
 from ..domain.catalog.routing.segments import SEGMENTERS
@@ -199,7 +199,7 @@ def field_paths(adapter: Adapter, contract: Contract) -> tuple[tuple[str, str, t
     marks: dict[str, Any] = {}
     for i, k in enumerate(fields):
         text = "ZQX%d QZX%d WXQ%d" % (i, i, i)
-        marks[k] = 900 + i if "integer" in kinds[k] else [text] if "array" in kinds[k] else text
+        marks[k] = 900 + i if "integer" in kinds[k] else [text] if kinds[k] == ("array",) else text
     out = []
     for field_name in fields:
         if "boolean" in kinds[field_name]:
@@ -343,7 +343,7 @@ def vendor_identity(adapter: Adapter, contract: Contract, query_items: Iterable[
     given: dict = {}
     for field_name, target in adapter.in_map.items():
         v = P.get_path(doc, target)
-        if isinstance(v, list) and len(v) == 1 and not takes_list(contract.identity_specs.get(field_name)):
+        if isinstance(v, list) and len(v) == 1 and not list_only(contract.identity_specs.get(field_name)):
             v = v[0]
         if isinstance(v, dict) and "object" not in types_of(contract.identity_specs.get(field_name)):
             continue  # the field sits inside this object (`{v: title, s: i}`): read by its path below
@@ -605,7 +605,8 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
          request_body: bytes | None = None, identity: dict | None = None,
          answer_status: int | None = None, answer_body: bytes | None = None,
          output: dict | None = None, answers_allowed: bool = True, retained_extra: int = 0,
-         route_rule: dict[str, str] | None = None, **columns: Any) -> None:
+         route_rule: dict[str, str] | None = None, input_meta: dict[str, str] | None = None,
+         **columns: Any) -> None:
     """Queue one event. Cheap and never raising: the bodies are read later, in the flusher.
 
     `identity` (a routed parent's caller fields) or `query_items` + `request_body` (a direct
@@ -615,7 +616,8 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
     `retained_extra` (the serialized size of `identity` and `output`, which the caller knows).
     `route_rule` (a routed parent's ordering: `route_order`, which of header, rule, quality or
     default decided it, plus `route_rules_version` and `route_rule` when published rules are on)
-    joins `input_meta`, so analysis can split a segment by the rules it ran under."""
+    joins `input_meta`, so analysis can split a segment by the rules it ran under; so does
+    `input_meta` (a sponsored call's `funding` and `key_slot`)."""
     try:
         if not sink.enabled():
             return
@@ -637,8 +639,9 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
         def build() -> dict:
             out = _derived(endpoint_id, capability, query, request_body, identity,
                            answer_status, answer_body, output, answers_allowed)
-            if route_rule:
-                out["input_meta"] = {**(out.get("input_meta") or {}), **route_rule}
+            if route_rule or input_meta:
+                out["input_meta"] = {**(out.get("input_meta") or {}), **(route_rule or {}),
+                                     **(input_meta or {})}
             return out
 
         sink.emit(event, build, retained_bytes=retained)

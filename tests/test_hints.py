@@ -42,7 +42,7 @@ async def test_header_before_stream_without_changing_response(
     clients, monkeypatch, catalog, status, headers, sample, expected,
 ):
     clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
-    from treg.routers import call
+    from treg.application.call import run as call
     from treg.application.call.types import UpstreamResponse
 
     consumed = []
@@ -82,7 +82,7 @@ async def test_header_before_stream_without_changing_response(
 def _platform_call(monkeypatch, *, tier='platform', own=False, upstream_headers=()):
     """A stubbed 2xx call on treg's platform key (or an own tool, or a routed parent, which runs
     no marketplace target of its own) with a static body."""
-    from treg.routers import call
+    from treg.application.call import run as call
     from treg.application.call.types import UpstreamResponse
 
     async def stream():
@@ -107,19 +107,16 @@ def _platform_call(monkeypatch, *, tier='platform', own=False, upstream_headers=
     (b'x-treg-upstream-failed', b'task failed'),
     (b'x-treg-served-via', b'overflow:orthogonal'),
 ])
-@pytest.mark.parametrize('kind', ['compare', 'review', 'mark', 'feedback'])
+@pytest.mark.parametrize('kind', ['review', 'mark', 'feedback'])
 async def test_upstream_failure_or_overflow_skips_invitation(clients, monkeypatch, header, kind):
     from treg import analytics
-    from treg.application import compare, review_targets
+    from treg.application import review_targets
     from treg.infra import kv
 
-    org_id = (await clients.get('/orgs')).json()[0]['org_id']
     _platform_call(monkeypatch, upstream_headers=(header,))
-    monkeypatch.setattr(compare, 'configured', lambda: True)
     monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
     monkeypatch.setattr(hints, 'sampled', lambda *_: True)
     store = kv.store()
-    await store.set_flag(compare.ready_key(org_id), 60)
     take = AsyncMock(wraps=store.take)
     monkeypatch.setattr(store, 'take', take)
     capture = MagicMock()
@@ -134,10 +131,10 @@ async def test_upstream_failure_or_overflow_skips_invitation(clients, monkeypatc
     assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
 
 
-@pytest.mark.parametrize('kind', ['compare', 'review', 'mark', 'feedback'])
+@pytest.mark.parametrize('kind', ['review', 'mark', 'feedback'])
 async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypatch, kind):
     from treg import analytics
-    from treg.application import compare, review_targets
+    from treg.application import review_targets
     from treg.application.call import service as call_service
     from treg.infra import kv
     from test_marketplace_call import _fake_relay
@@ -146,16 +143,13 @@ async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypat
     monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'tinyfish')
     get_settings.cache_clear()
     try:
-        org_id = (await clients.get('/orgs')).json()[0]['org_id']
         monkeypatch.setattr(
             call_service, 'relay',
             _fake_relay(200, b'{"errors":[{"error":"upstream_timeout"}]}'),
         )
-        monkeypatch.setattr(compare, 'configured', lambda: True)
         monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
         monkeypatch.setattr(hints, 'sampled', lambda *_: True)
         store = kv.store()
-        await store.set_flag(compare.ready_key(org_id), 60)
         take = AsyncMock(wraps=store.take)
         monkeypatch.setattr(store, 'take', take)
         capture = MagicMock()
@@ -211,7 +205,6 @@ async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypat
 
 async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, monkeypatch):
     from treg import analytics
-    from treg.application import compare
     from treg.application.call import service as call_service
     from treg.infra import kv
     from test_own_key_fallback import Provider
@@ -220,7 +213,6 @@ async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, mon
     monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'tinyfish')
     get_settings.cache_clear()
     try:
-        org_id = (await clients.get('/orgs')).json()[0]['org_id']
         created = await clients.post('/secrets', json={'name': 'tinyfish', 'value': 'own-tinyfish-key'})
         assert created.status_code in (200, 201), created.text
         provider = Provider(
@@ -228,9 +220,8 @@ async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, mon
             (200, b'{"errors":[{"error":"upstream_timeout"}]}'),
         )
         monkeypatch.setattr(call_service, 'relay', provider.relay)
-        monkeypatch.setattr(compare, 'configured', lambda: True)
+        monkeypatch.setattr(hints, 'sampled', lambda kind, _ref: kind == 'mark')
         store = kv.store()
-        await store.set_flag(compare.ready_key(org_id), 60)
         take = AsyncMock(wraps=store.take)
         monkeypatch.setattr(store, 'take', take)
         capture = MagicMock()
@@ -239,7 +230,7 @@ async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, mon
         response = await clients.post(
             '/call/tinyfish.web.fetch',
             json={'urls': ['https://example.com']},
-            headers={'X-Treg-Hints': 'compare'},
+            headers={'X-Treg-Hints': 'mark'},
         )
 
         assert response.status_code == 200
@@ -503,7 +494,7 @@ async def test_an_upstream_cannot_speak_as_a_treg_invitation(clients, monkeypatc
     """The hint headers are treg's alone: an upstream's copies are removed before treg decides,
     so a provider (or a team's own tool) cannot put words in treg's hint slot."""
     from treg import analytics
-    from treg.routers import call
+    from treg.application.call import run as call
     from treg.application.call.types import UpstreamResponse
 
     async def stream():

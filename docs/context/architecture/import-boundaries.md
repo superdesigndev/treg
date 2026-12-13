@@ -12,6 +12,7 @@ sources:
   - src/treg/application/call/authorize.py
   - src/treg/application/call/idempotency.py
   - src/treg/application/call/overflow.py
+  - src/treg/application/call/overflow_budget.py
   - src/treg/application/call/route.py
   - src/treg/domain/catalog/routing/__init__.py
   - src/treg/application/call/intake.py
@@ -26,7 +27,6 @@ sources:
   - src/treg/domain/governance/__init__.py
   - src/treg/domain/governance/access.py
   - src/treg/domain/governance/budgets.py
-  - src/treg/domain/governance/publicdemo.py
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/usage.py
   - src/treg/domain/identity/__init__.py

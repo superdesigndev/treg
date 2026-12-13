@@ -43,7 +43,8 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
     A key the adapter declares soft (`Adapter.soft`) reaches the provider only as a hint, so its rows
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
     leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
-    used = _used_keys(adapter)
+    # An `always` row filter is applied to the answer's rows, whatever the provider takes.
+    used = _used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
@@ -150,7 +151,18 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
     for k, by in contract.carried_by.items():
         if k not in stand_in and variant & set(by):
             used.add(k)
-    return tuple(k for k in contract.scoping if identity.get(k) not in (None, "") and k not in used)
+    missing = tuple(k for k in contract.scoping if identity.get(k) not in (None, "") and k not in used)
+    # A request whose every identity value this adapter cannot send (`long_words('AI')` for a
+    # provider that takes 3 characters or more) asks the provider nothing: its answer is a search
+    # for anything. Any other identity value it does send (a country beside the keyword) keeps it.
+    if variant and all(_unmappable(adapter, k, identity) for k in variant):
+        def sends(k):
+            return k in adapter.in_map or any(re.search(rf"\b{re.escape(k)}\b", e) for e in (adapter.in_expr or {}).values())
+        others = [k for k in contract.identity_specs
+                  if k not in variant and identity.get(k) not in (None, "", []) and sends(k)]
+        if not any(not _unmappable(adapter, k, identity) for k in others):
+            missing += tuple(k for k in sorted(variant) if k not in missing)
+    return missing
 
 
 def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapter | None = None) -> int | None:
@@ -398,7 +410,8 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
         v = adapter_accepts(ad, identity)
         if v is None:
             # Say what WOULD unlock it — an agent that also knows the LinkedIn URL can add it.
-            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email else k for k in a) + "}"
+            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email
+                                                    else f"one {k}" if k in ad.single else k for k in a) + "}"
                                for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
             continue

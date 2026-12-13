@@ -46,6 +46,7 @@ from .infra.catalog_observations import (
     PostgresEndpointObservationReader,
 )
 from .routers import call as call_routes
+from .routers import sponsored_forward
 from .routers import view as view_routes
 
 
@@ -148,6 +149,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/auth/social/check', ('POST',), 'auth_social_check'),
     ('/auth/cli/start', ('POST',), 'auth_cli_start'),
     ('/auth/cli/poll', ('GET',), 'auth_cli_poll'),
+    ('/auth/github/device/start', ('POST',), 'auth_github_device_start'),
+    ('/auth/github/device/poll', ('POST',), 'auth_github_device_poll'),
     ('/auth/cli/orgs', ('GET',), 'auth_cli_orgs'),
     ('/auth/cli/approve', ('POST',), 'auth_cli_approve'),
     ('/login', ('GET',), 'login_page'),
@@ -196,6 +199,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/skills/recruit/SKILL.md', ('GET',), 'recruit_skill_md'),
     ('/skills/doomscroll/SKILL.md', ('GET',), 'doomscroll_skill_md'),
     ('/skills/follower-analysis/SKILL.md', ('GET',), 'follower_analysis_skill_md'),
+    ('/skills/review-analysis/SKILL.md', ('GET',), 'review_analysis_skill_md'),
     ('/skills/jev-memory/SKILL.md', ('GET',), 'jev_memory_skill_md'),
     ('/skills/rea-growth/SKILL.md', ('GET',), 'rea_growth_skill_md'),
     ('/skills/rea-marketing/SKILL.md', ('GET',), 'rea_marketing_skill_md'),
@@ -257,6 +261,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/suppression', ('POST',), 'suppression_add'),
     ('/admin/suppression/check', ('POST',), 'suppression_check'),
     ('/admin/suppression', ('GET',), 'suppression_list'),
+    ('/admin/suppression/request', ('POST',), 'suppression_add_request'),
+    ('/admin/suppression/request/{request_id}', ('DELETE',), 'suppression_remove_request'),
     ('/admin/suppression/{entry_id}', ('DELETE',), 'suppression_remove'),
     ('/rankings', ('GET',), 'rankings_page'),
     ('/rankings/data/{board}', ('GET',), 'rankings_board'),
@@ -274,6 +280,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/leads-signals', ('GET',), 'leads_signals_page'),
     ('/jobs-api', ('GET',), 'jobs_api_page'),
     ('/local-business', ('GET',), 'local_business_page'),
+    ('/reviews', ('GET',), 'reviews_page'),
     ('/recruit', ('GET',), 'recruit_page'),
     ('/web-access', ('GET',), 'web_access_page'),
     ('/doomscroll', ('GET',), 'doomscroll_page'),
@@ -307,6 +314,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/.well-known/skills/recruit/SKILL.md', ('GET',), 'well_known_recruit_md'),
     ('/.well-known/skills/doomscroll/SKILL.md', ('GET',), 'well_known_doomscroll_md'),
     ('/.well-known/skills/follower-analysis/SKILL.md', ('GET',), 'well_known_follower_analysis_md'),
+    ('/.well-known/skills/review-analysis/SKILL.md', ('GET',), 'well_known_review_analysis_md'),
     ('/connect-demo', ('GET',), 'connect_demo_page'),
     ('/connect-demo/callback', ('GET',), 'connect_demo_callback'),
     ('/help', ('GET',), 'support_page'),
@@ -372,8 +380,6 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/orgs/{org_id}/leave', ('POST',), 'leave_org'),
     ('/orgs/{org_id}', ('DELETE',), 'delete_org'),
     ('/orgs/{org_id}', ('PATCH',), 'rename_org'),
-    ('/orgs/{org_id}/public-token', ('POST',), 'create_public_token'),
-    ('/orgs/{org_id}/public-token', ('DELETE',), 'delete_public_token'),
     ('/orgs/{org_id}/agents', ('POST',), 'create_agent'),
     ('/orgs/{org_id}/agents', ('GET',), 'list_agents'),
     ('/orgs/{org_id}/agents/{user_id}/connection', ('GET',), 'agent_connection'),
@@ -780,6 +786,25 @@ def configure_provider_labels() -> None:
     catalog_store.configure_provider_labels(label)
 
 
+def check_sponsored_endpoints() -> None:
+    """Startup check: a sponsored endpoint the extensions listed that the catalog cannot open stops
+    treg here, instead of deploying as an endpoint that silently stays closed. The catalog is parsed
+    from the files shipped with treg once per process, so the set cannot go stale before a restart.
+    One whose provider has no platform key here is a deployment fact, not a wrong list: it is logged
+    once at error level and closed in the pools for the life of the process, and treg starts."""
+    if endpoints := {e for pool in policy.registry.sponsor_pools for e in pool.endpoints}:
+        from .application.call import sponsored as sponsored_call
+        from .domain.catalog import sponsored
+        from .domain.catalog import store as catalog_store
+        cat = catalog_store.load()
+        sponsored.check_sponsored_endpoints(endpoints, cat, lambda ep: sponsored_call.unservable(ep, cat))
+        if closed := sponsored_call.without_platform_key(endpoints, cat):
+            logging.getLogger("treg").error(
+                "event=sponsored_endpoints_closed reason=no_platform_key endpoints=%s",
+                ", ".join(f"{e} ({provider})" for e, provider in closed.items()))
+            policy.registry.close_sponsored_endpoints(closed)
+
+
 def configure_table_price() -> None:
     """Composition seam: the catalog quotes a price table at what the call runtime's pricer holds
     for its default request, so the domain never imports the call runtime."""
@@ -825,6 +850,8 @@ def configure_agent_payments() -> None:
                 rpc_url=s.agent_payments_x402_rpc_url,
                 cdp_api_key_id=s.agent_payments_x402_cdp_api_key_id,
                 cdp_api_key_secret=s.agent_payments_x402_cdp_api_key_secret,
+                tempo_settlement=s.agent_payments_x402_tempo_settlement,
+                tempo_api_key=s.agent_payments_x402_tempo_key,
                 block_tag=s.agent_payments_x402_block_tag, origin=s.public_url))
     agent_payments.configure(rails)
 
@@ -889,6 +916,7 @@ def _lifespan(role: AppRole):
             await review_targets.warm()
 
             app.state.http = upstream_http_client()
+            app.state.sponsored_forward = sponsored_forward.client()
             ads_task = (
                 asyncio.create_task(adsconv.worker(background_session_maker, app.state.http))
                 if ROLE_BACKGROUND_TASKS[role] and adsconv.enabled()
@@ -986,6 +1014,7 @@ def _lifespan(role: AppRole):
                     await stop_money_trace(trace_runner)
                     await analytics.drain()
                     await app.state.http.aclose()
+                    await app.state.sponsored_forward.aclose()
                     from .infra import provider_rate
                     await provider_rate.drain()
                     await kv.close()
@@ -1034,6 +1063,8 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     )
 
     # Registration order is part of the compatibility surface. add_middleware prepends entries.
+    if role != "control":
+        app.add_middleware(sponsored_forward.SponsoredForwardMiddleware)
     app.add_middleware(_LegacyHostRedirectMiddleware)
     app.add_middleware(_SecurityHeadersMiddleware)
     app.add_middleware(_ClientNoticeMiddleware)
@@ -1075,4 +1106,5 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     app.state.archive_object_store = archive_object_store
     # Last, so an extension's install sees the finished app. A missing required one refuses to start.
     app.state.extensions = policy.load_extensions(app, get_settings().required_extensions)
+    check_sponsored_endpoints()
     return app

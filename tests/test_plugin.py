@@ -173,6 +173,21 @@ def test_no_unsubstituted_placeholder_reaches_the_plugin(variant):
         variant not in {"codex", "claude-directory", "copilot", "antigravity", *STORE_VARIANTS})
 
 
+def test_the_codex_skill_covers_the_connector_tools_and_routed_endpoints():
+    from treg.domain.catalog import store as catalog_store
+    from treg.mcp import _HUB_TOOL_NAMES, _OPENAI_HIDDEN_TOOLS, _V1_TOOL_SCOPES
+
+    text = SKILL.read_text(encoding="utf-8")
+    table_tools = set(re.findall(r"^\| `([a-z_]+)` \|", text, re.MULTILINE))
+    assert table_tools == _V1_TOOL_SCOPES.keys() - _HUB_TOOL_NAMES - _OPENAI_HIDDEN_TOOLS
+    for name in _OPENAI_HIDDEN_TOOLS:
+        assert re.search(rf"\b{name}\b", text, re.IGNORECASE) is None, name
+
+    endpoints = set(re.findall(r"`(treg\.[a-z0-9_.]+)`", text))
+    routed = {ep["id"] for ep in catalog_store.load().endpoints if ep.get("kind") == "routed"}
+    assert endpoints and endpoints <= routed
+
+
 def test_the_connector_points_at_production_over_https():
     """The listing is public. A plugin shipped pointing at a dev box or over http would work for
     exactly one person, and reviewers test from their own machines."""
@@ -465,7 +480,7 @@ def test_hermes_reporting_is_opt_in_only_in_the_portable_package():
     skill = COPILOT_SKILL.read_text()
     hermes, copilot = skill.split("### Hermes\n", 1)[1].split("### GitHub Copilot only\n", 1)
     assert "only when the user explicitly asks" in hermes
-    for name in ("feedback", "review", "mark", "compare", "prior", "initialize", "hint"):
+    for name in ("feedback", "review", "mark", "prior", "initialize", "hint"):
         assert f"`{name}`" in hermes
     assert "When the user asks to verify the connection, call `catalog_get`" in skill
     assert "`endpoint_id: treg.web.search`" in skill and "This free lookup makes no provider call" in skill
@@ -663,7 +678,7 @@ def test_the_antigravity_skill_names_team_mcp_tools_and_keeps_marketplace_safety
     table = text.split("\n## tools\n", 1)[1].split("\n## ", 1)[0]
     rows = dict(re.findall(r"^\| `([a-z_]+)` \| (.+) \|$", table, re.MULTILINE))
     assert rows.keys() == set(_V1_TOOL_SCOPES) - {"hub_create", "hub_update", "hub_mine"}
-    for tool in ("feedback", "review", "mark", "compare"):
+    for tool in ("feedback", "review", "mark"):
         assert "**only when the user asks**" in rows[tool]
     for phrase in ("install.sh", "curl ", "| sh", "npx ", "uvx ", "pip install", "--token",
                    "call at the listed price without asking",

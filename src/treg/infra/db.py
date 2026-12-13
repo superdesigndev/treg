@@ -230,10 +230,15 @@ def _new_engine(name: str, url: str | None = None, *, pooled: bool = False):
             pool_pre_ping=True, pool_recycle=300, pool_timeout=5,
             pool_size=spec["pool_size"], max_overflow=spec["max_overflow"],
         )
+    server_settings: dict[str, str] = {}
+    if not is_sqlite and (application_name := get_settings().database_application_name):
+        server_settings["application_name"] = application_name
     if name == "read" and not is_sqlite:
         # A guard against accidental writes, including when the URL points at a writable server.
         # Use a replica/read-only database role as the access boundary, not this session default.
-        kwargs["connect_args"] = {"server_settings": {"default_transaction_read_only": "on"}}
+        server_settings["default_transaction_read_only"] = "on"
+    if server_settings:
+        kwargs["connect_args"] = {"server_settings": server_settings}
     engine = create_async_engine(db_url, **kwargs)
     if engine.dialect.driver == "asyncpg":
         _abort_socket_after_close(engine.dialect)
@@ -366,6 +371,27 @@ async def only_one_run(key: int) -> AsyncIterator[bool]:
                 if got:
                     await connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": key})
                     await connection.commit()
+    finally:
+        await engine.dispose()
+
+
+@asynccontextmanager
+async def own_connection_session(connect_timeout_s: float, statement_timeout_s: float
+                                 ) -> AsyncIterator[AsyncSession]:
+    """A session on a connection of its own to the primary (the API URL), opened outside every pool
+    and closed after use, for a reader that must still work while the pools are exhausted. Each
+    statement is cut off by the server after `statement_timeout_s`. SQLite: an API session."""
+    bind = session_maker.kw["bind"]
+    if bind.dialect.name != "postgresql":
+        async with session_maker() as db:
+            yield db
+        return
+    engine = create_async_engine(bind.url, poolclass=NullPool, connect_args={
+        "timeout": connect_timeout_s, "command_timeout": statement_timeout_s + 1,
+        "server_settings": {"statement_timeout": str(int(statement_timeout_s * 1000))}})
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as db:
+            yield db
     finally:
         await engine.dispose()
 

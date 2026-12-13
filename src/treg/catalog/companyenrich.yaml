@@ -805,7 +805,7 @@ endpoints:
     name: "Check a background job"
     summary: "Check the progress, credits charged and download link of a bulk enrichment or export job"
     kind: utility
-    people_data: true
+    people_data: false
     resource_ownership:
       requires: {kind: batch, param: id}
     input:
@@ -830,7 +830,7 @@ endpoints:
     name: "Cancel a background job"
     summary: "Stop the remaining work of a job; results already charged stay downloadable"
     kind: utility
-    people_data: true
+    people_data: false
     resource_ownership:
       requires: {kind: batch, param: id}
     input:
@@ -855,7 +855,7 @@ endpoints:
     name: "List every background job on the account"
     summary: "List bulk enrichment and export jobs, newest first, with status and credits charged"
     kind: utility
-    people_data: true
+    people_data: false
     input:
       queryParams:
         pageSize: {type: integer, required: false, min: 1, max: 100, note: "default 20", example: 2}

@@ -450,10 +450,13 @@ return {outcome, retry_after}
 
 
 class Store(Protocol):
-    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+    async def use(self, key: str, ttl_s: int) -> int | None:
         """Count one use of `key` inside a window that starts at its first use and lasts `ttl_s`.
-        True while the window holds `limit` or fewer uses, False past it OR when the store cannot
-        answer: a budget that cannot be checked is spent, never free."""
+        The uses in the window, this one included; None when the store cannot answer."""
+
+    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+        """`use`, True while the window holds `limit` or fewer uses, False past it OR when the
+        store cannot answer: a budget that cannot be checked is spent, never free."""
 
     async def take_first(self, budgets: list[tuple[str, int]], ttl_s: int) -> int | None:
         """`take` on each `(key, limit)` in order until one has room, as one store operation
@@ -679,7 +682,7 @@ class LocalStore:
     async def get_texts(self, keys: list[str]) -> list[str | None]:
         return [await self.get_text(key) for key in keys]
 
-    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+    async def use(self, key: str, ttl_s: int) -> int:
         now = time.monotonic()
         expires, count = self._windows.get(key, (0.0, 0))
         if expires <= now:
@@ -688,7 +691,10 @@ class LocalStore:
             expires, count = now + ttl_s, 0
         count += 1
         self._windows[key] = (expires, count)
-        return count <= limit
+        return count
+
+    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+        return await self.use(key, ttl_s) <= limit
 
     async def take_first(self, budgets: list[tuple[str, int]], ttl_s: int) -> int | None:
         for i, (key, limit) in enumerate(budgets):
@@ -891,17 +897,21 @@ class RedisStore:
             wait_s=settings.kv_pool_wait_s, idle_close_s=settings.kv_idle_close_s,
         ))
 
-    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+    async def use(self, key: str, ttl_s: int) -> int | None:
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 async with self._client.pipeline(transaction=True) as pipe:
                     pipe.incr(key)
                     pipe.expire(key, ttl_s, nx=True)  # the window starts at the first use
                     count, _ = await pipe.execute()
-            return int(count) <= limit
-        except Exception as exc:  # noqa: BLE001 — a store fault is a spent budget, never a call fault
+            return int(count)
+        except Exception as exc:  # noqa: BLE001 — the caller decides what an unanswered count means
             _note_fault(exc)
-            return False
+            return None
+
+    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+        count = await self.use(key, ttl_s)
+        return count is not None and count <= limit
 
     async def take_first(self, budgets: list[tuple[str, int]], ttl_s: int) -> int | None:
         if not budgets:

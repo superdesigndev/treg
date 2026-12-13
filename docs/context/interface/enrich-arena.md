@@ -22,6 +22,7 @@ sources:
   - src/treg/application/arena_insights.py
   - src/treg/domain/arena_insights.py
   - src/treg/alembic/versions/0028_arena_insights.py
+  - src/treg/alembic/versions/0152_arena_observation_day.py
   - tests/test_arena_insights.py
   - src/treg/web/logos/apollo.svg
   - src/treg/web/logos/branddev.svg
@@ -241,11 +242,14 @@ database returns `warming`. No production metrics ship in assets or fixtures.
 
 `application.arena_insights.drain` is the collector, run by the `treg-worker arena insights` cron.
 It must not run in web processes: every web process would contend for the cursor row and walk
-`callrecord` on the money-path database. Once caught up it re-aggregates only every
-`REFRESH_SECONDS`, because each aggregate scans the whole window. The rewind that revisits recent
+`callrecord` on the money-path database. Once caught up it publishes only every
+`REFRESH_SECONDS`, from day rows ("Day rows" below), never from the facts. A statement over
+`STATEMENT_TIMEOUT_MS`, the archive's database fallback included, is cancelled. A failed prune or
+batch ends the whole pass, Web Arena's part included, and the last published results stay. The rewind that revisits recent
 evidence is constrained to Arena endpoints so it rides `ix_callrecord_endpoint_id_created_at`,
 and asks for `min(id + 0)`: PostgreSQL answers a bare `min(id)` by walking the primary key from
-the oldest row, filtering every row until it reaches the last ten minutes (`rewind_query`). The
+the oldest row, filtering every row until it reaches the last ten minutes (`rewind_query`). It
+stops at the cycle's cutoff, so a cycle that finishes days late reads no row written since. The
 batch read has the same trap: `endpoint_id IN (...) AND id > cursor ORDER BY id LIMIT n` walks the
 primary key from the cursor through every endpoint's rows, and to the end of the table once fewer
 than `n` remain before the cycle's cutoff. On PostgreSQL it therefore asks one endpoint at a time
@@ -273,10 +277,33 @@ collects, and a cycle whose rewind finds no recent row hands that to the next on
 - The version is a hash of `domain.arena_insights.RULES_VERSION` and `domain.arena.VERSION`: bump one
   when classification changes and the collector rebuilds. Catalog changes apply at aggregation time,
   not by moving the cursor. `prune` (every pass) drops current-version facts outside the window and
-  every superseded version's facts, and deletes superseded state rows once the current version has
-  a ready payload; a superseded row's cursor is reset with its facts so a rolled-back collector
-  rebuilds before publishing. Partial initial history is withheld; a refresh failure keeps the last
+  every superseded version's facts, in statements of `PRUNE_ROWS` for at most `PRUNE_SECONDS` a
+  pass, and deletes superseded state rows once the current version has
+  a ready payload; a superseded row's cursor and day rows are reset before its facts go, so a
+  rolled-back collector rebuilds before publishing. Partial initial history is withheld; a refresh failure keeps the last
   aggregate and its timestamp.
+
+#### Day rows
+
+A publication sums `ArenaObservationDay`: one row per version, endpoint, task, input and UTC day,
+changed in the transaction that stores a batch's facts, under the state row's lock (`_store`). Its
+cost follows endpoints and days, not calls.
+
+- Counts add up. A revisited fact's stored outcome is subtracted before its new one is added, so
+  reading it again changes nothing.
+- A unique request counts only on the day of its latest decided fact, so days add up to distinct
+  requests. Each request in a batch has that fact read before and after the upsert, one probe of
+  `ix_arenaobservation_request` each, and the difference moves between days. When the fact becomes
+  undecided the request falls back to its previous decided one; that fallback is why decided facts
+  stay for the whole window.
+- The median comes from a histogram of hit durations (`rules.duration_bucket`), each within 0.8% of
+  the measured one. It is the one approximate field.
+- The window is whole UTC days: it starts with the day `WINDOW_DAYS` before the cutoff, and `since`
+  says so.
+
+`ArenaInsightState.rolled_until` says which facts are in the day rows. Until it is `ALL_ROLLED`, a
+batch folds `BACKFILL_ROWS` stored facts instead of collecting, in `created_at` order on
+`ix_arenaobservation_window`.
 
 Coverage is structurally usable results over usable results plus genuine misses, using the latest
 decided observation per endpoint/input/request hash. Wrong requests, rate limits, balances,

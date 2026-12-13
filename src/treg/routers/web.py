@@ -216,7 +216,9 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         + "</script>"
         for b in ld)
     compare_col = ""
+    trust_link = ""
     if _hosted():
+        trust_link = '<a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a>'
         from .. import compare_pages as cp
         compare_col = ('\n      <div class="foot-col"><div class="lab">Compare</div>\n        '
                        + "".join(f'<a href="/compare/{cp.page_slug(k)}">treg vs {_esc_html(cp.short(k))}</a>'
@@ -284,7 +286,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         ><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
         <a href="/resources">Resources</a><a href="/support">Support</a
-        ><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>{compare_col}
+        ><a href="/terms">Terms</a><a href="/privacy">Privacy</a>{trust_link}</div>{compare_col}
     </nav>
   </div>
 </footer>
@@ -3625,6 +3627,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
     ("/local-business", "local-business.html", "0.8"),
+    ("/reviews", "reviews.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
     ("/doomscroll", "doomscroll.html", "0.8"),
@@ -3762,7 +3765,8 @@ def _install_script(ad_link: str = "", channel: str = "") -> PlainTextResponse:
             .replace("{CHANNEL}", channel or "stable")
             .replace("{POSTHOG_KEY}", settings.posthog_key)
             .replace("{POSTHOG_HOST}", settings.posthog_host.rstrip("/"))
-            .replace("{BINARY_PERCENT}", str(settings.cli_binary_install_percent)))
+            .replace("{BINARY_PERCENT}", str(settings.cli_binary_install_percent))
+            .replace("{MIGRATE_PERCENT}", str(settings.cli_binary_migrate_percent)))
     return PlainTextResponse(text, media_type="text/x-shellscript; charset=utf-8")
 
 
@@ -3988,6 +3992,14 @@ async def follower_analysis_skill_md():
     return _serve_md("skills/follower-analysis/SKILL.md")
 
 
+@app.get("/skills/review-analysis/SKILL.md", include_in_schema=False)
+async def review_analysis_skill_md():
+    """The review-analysis skill: a product (or competing apps) in; public reviews across App Store,
+    Google Play, Trustpilot and 13 more live catalog platforms stripped of PII, de-duplicated, sorted
+    by Jev and counted in code out. The skill behind /reviews. Bundled like follower-analysis."""
+    return _serve_md("skills/review-analysis/SKILL.md")
+
+
 @app.get("/skills/doomscroll/SKILL.md", include_in_schema=False)
 async def doomscroll_skill_md():
     """The doomscroll skill: a topic and a window in, the posts worth seeing across platforms out,
@@ -4116,13 +4128,17 @@ async def privacy_page(request: Request):
 @app.get("/connectors/claude", include_in_schema=False)
 async def claude_connector_page(request: Request):
     """Setup, scope, billing, privacy, and removal instructions for the Claude connector."""
-    return _static_page("claude-connector.html", request)
+    base = get_settings().public_url.rstrip("/")
+    return _static_page(
+        "claude-connector.html",
+        request,
+        fill={"{CONNECTOR_URL}": quote(f"{base}/mcp/", safe="")},
+    )
 
 
 @app.get("/plugins/claude", include_in_schema=False)
 async def claude_plugin_page(request: Request):
-    """Install, scope, billing, privacy, and removal instructions for the Claude plugin. The plugin
-    manifest's documentationUrl points here, so the Claude directory listing links to this path."""
+    """Install, scope, billing, privacy, and removal instructions for the Claude Code plugin."""
     return _static_page("claude-plugin.html", request)
 
 
@@ -4379,6 +4395,15 @@ async def local_business_page(request: Request):
     filters, the sources asked about one business, and a lead table whose rows open into a report.
     Built on /jobs-api's chrome and served the same way: canonical, in the sitemap."""
     return _static_page("local-business.html", request)
+
+
+@app.get("/reviews", include_in_schema=False)
+async def reviews_page(request: Request):
+    """Landing page for the Jev × treg Reviews API launch: 2.5B+ public reviews across 16 live
+    platforms sorted by Jev, with live PII-free review clippings, switchable jobs, filterable review
+    dots, pipeline tree, expandable theme report and per-endpoint pricing. Served like /local-business:
+    canonical, in the sitemap."""
+    return _static_page("reviews.html", request)
 
 
 @app.get("/recruit", include_in_schema=False)
@@ -4671,6 +4696,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
     ("/local-business", "Jev × treg Local Business API", "2026-12-02",
      "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
+    ("/reviews", "Jev × treg Reviews API", "2026-12-02",
+     "2.5B+ public reviews across 16 live platforms: pull them live, strip names, remove duplicates, and sort every review with Jev."),
     ("/jobs-api", "Jev × treg Jobs API", "2026-11-16",
      "One API to any job data: find and rank open roles, reach the hiring manager, and check real posted pay."),
     ("/leads-signals", "Claude for Monitor Leads Signal", "2026-09-28",
@@ -5056,7 +5083,8 @@ async def well_known_skills_index():
                        ("lead-signals", "skills/lead-signals/SKILL.md"),
                        ("web-access", "skills/web-access/SKILL.md"), ("recruit", "skills/recruit/SKILL.md"),
                        ("doomscroll", "skills/doomscroll/SKILL.md"),
-                       ("follower-analysis", "skills/follower-analysis/SKILL.md")):
+                       ("follower-analysis", "skills/follower-analysis/SKILL.md"),
+                       ("review-analysis", "skills/review-analysis/SKILL.md")):
         fm = _skill_frontmatter(path)
         entry = {"name": fm.get("name", name), "description": fm.get("description", ""), "files": ["SKILL.md"]}
         if summary := (fm.get("metadata") or {}).get("summary"):
@@ -5108,6 +5136,12 @@ async def well_known_doomscroll_md():
 async def well_known_follower_analysis_md():
     """The seventh entry `index.json` promises; the same file as /skills/follower-analysis/SKILL.md."""
     return _serve_md("skills/follower-analysis/SKILL.md")
+
+
+@app.get("/.well-known/skills/review-analysis/SKILL.md", include_in_schema=False)
+async def well_known_review_analysis_md():
+    """The eighth entry `index.json` promises; the same file as /skills/review-analysis/SKILL.md."""
+    return _serve_md("skills/review-analysis/SKILL.md")
 
 
 @app.get("/connect-demo", include_in_schema=False)

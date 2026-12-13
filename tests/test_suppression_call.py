@@ -144,7 +144,7 @@ async def test_seen_elsewhere_reads_query_and_path_only(clients, suppression_on)
     assert call_suppression.seen_elsewhere([("email", "x@y.com")], "") is False
 
 
-async def test_stale_list_fails_closed_after_three_intervals(clients, suppression_on, monkeypatch):
+async def test_a_stale_list_serves_until_max_age_then_fails_closed(clients, suppression_on, monkeypatch):
     await _block("email", EMAIL)
     now = [call_suppression._clock()]
     monkeypatch.setattr(call_suppression, "_clock", lambda: now[0])
@@ -154,11 +154,18 @@ async def test_stale_list_fails_closed_after_three_intervals(clients, suppressio
         return None
 
     monkeypatch.setattr(call_suppression._list, "refresh", broken_refresh)
+    max_age = get_settings().suppression_max_age_s
+    assert max_age >= 10 * get_settings().suppression_refresh_s
+    now[0] += max_age - 1  # many failed reloads later, the last list still answers
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(PEOPLE, [("email", EMAIL)], "", b"", "")
+    assert exc.value.status_code == 451
     await call_suppression.check_request(PEOPLE, [], "", b"", "")
-    now[0] += 3 * get_settings().suppression_refresh_s + 10
+    now[0] += 2
     with pytest.raises(CallFailure) as exc:
         await call_suppression.check_request(PEOPLE, [], "", b"", "")
     assert exc.value.status_code == 503
+    assert exc.value.kind == "suppression_unavailable"
     assert call_suppression.seen_elsewhere([("email", EMAIL)], "") is False
 
 
@@ -168,12 +175,121 @@ async def test_failed_reload_keeps_the_last_list(clients, suppression_on, monkey
     def boom():
         raise RuntimeError("db down")
 
-    monkeypatch.setattr(call_suppression, "session_maker", boom)
+    monkeypatch.setattr(call_suppression, "own_connection_session", boom)
     await call_suppression._list.refresh()
     assert call_suppression._list.loaded
     with pytest.raises(CallFailure) as exc:
         await call_suppression.check_request(PEOPLE, [("email", EMAIL)], "", b"", "")
     assert exc.value.status_code == 451
+
+
+async def test_a_reload_reads_on_its_own_connection_not_the_api_pool(clients, suppression_on, monkeypatch):
+    await _block("email", EMAIL)
+    opened = []
+    real = call_suppression.own_connection_session
+
+    def spy(connect_s, statement_s):
+        opened.append((connect_s, statement_s))
+        return real(connect_s, statement_s)
+
+    monkeypatch.setattr(call_suppression, "own_connection_session", spy)
+    call_suppression._list.loaded_at = 0.0
+    await call_suppression._list.refresh()
+    assert opened == [(5.0, 5.0)] and call_suppression._list.loaded_at > 0.0
+
+
+async def _meta_status(clients) -> int:
+    return (await clients.get("/meta")).status_code
+
+
+async def test_meta_is_ready_with_the_switch_off(clients):
+    assert not call_suppression.enabled()
+    assert await _meta_status(clients) == 200
+
+
+async def test_meta_is_not_ready_until_the_list_is_loaded(clients, suppression_on):
+    call_suppression._list.next_refresh = call_suppression._clock() + 1000  # no lazy reload here
+    assert await _meta_status(clients) == 503
+    await call_suppression.warm()
+    assert await _meta_status(clients) == 200
+
+
+async def test_meta_is_not_ready_without_a_key(clients, suppression_on, monkeypatch):
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "")
+    get_settings.cache_clear()
+    await call_suppression.warm()
+    assert call_suppression._list.loaded
+    assert await _meta_status(clients) == 503
+
+
+async def test_meta_is_not_ready_when_the_key_check_row_refuses_the_key(clients, suppression_on, monkeypatch):
+    await _block("email", EMAIL)
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "another-key")
+    get_settings.cache_clear()
+    call_suppression.reset()
+    await call_suppression.warm()
+    assert call_suppression._list.loaded and not call_suppression._list.key_ok
+    assert await _meta_status(clients) == 503
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(PEOPLE, [], "", b"", "")
+    assert exc.value.status_code == 503
+
+
+async def test_meta_is_not_ready_when_the_first_load_fails(clients, suppression_on, monkeypatch):
+    def boom(*_):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(call_suppression, "own_connection_session", boom)
+    await call_suppression.warm()
+    assert not call_suppression._list.loaded
+    assert await _meta_status(clients) == 503
+
+
+async def test_a_ready_worker_stays_ready_when_the_list_later_fails(clients, suppression_on, monkeypatch):
+    """Once trusted, a worker stays in service: a stale list or a key-check row that stops vouching
+    refuses people tools 503, and the health check does not take the whole site down with it."""
+    await _block("email", EMAIL)
+    assert await _meta_status(clients) == 200
+    async with session_maker() as db:
+        row = (await db.execute(select(PeopleSuppression).where(
+            PeopleSuppression.kind == rules.KEYCHECK_KIND))).scalar_one()
+        row.extra_digests = rules.keycheck_digest(b"another-key")
+        await db.commit()
+    await call_suppression._list.refresh()
+    assert not call_suppression._list.key_ok
+    assert await _meta_status(clients) == 200
+    call_suppression._list.next_refresh = call_suppression._clock() + 1000
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(PEOPLE, [], "", b"", "")
+    assert exc.value.status_code == 503
+    call_suppression._list.loaded_at = call_suppression._clock() - get_settings().suppression_max_age_s - 1
+    assert await _meta_status(clients) == 200
+
+
+async def test_a_503_refusal_logs_one_line_a_minute_with_its_reason(clients, suppression_on, monkeypatch, caplog):
+    now = [1000.0]
+    monkeypatch.setattr(call_suppression, "_clock", lambda: now[0])
+    call_suppression._list.next_refresh = now[0] + 10_000  # no lazy reload here
+    caplog.set_level("ERROR", logger="treg.suppression")
+
+    async def refuse() -> None:
+        with pytest.raises(CallFailure):
+            await call_suppression.check_request(PEOPLE, [], "", b"", "")
+
+    def lines() -> list[str]:
+        return [r.getMessage() for r in caplog.records if "event=suppression_unavailable" in r.getMessage()]
+
+    for _ in range(3):
+        await refuse()
+    assert lines() == ["event=suppression_unavailable reason=not_loaded refused=1"]
+    now[0] += 61
+    await refuse()
+    assert lines()[-1] == "event=suppression_unavailable reason=not_loaded refused=3"
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "")
+    get_settings.cache_clear()
+    now[0] += 61
+    await refuse()
+    assert lines()[-1] == "event=suppression_unavailable reason=no_key refused=1"
 
 
 async def test_the_list_reloads_on_a_timer_without_people_calls(monkeypatch, suppression_on):
@@ -202,7 +318,7 @@ def test_endpoint_for_upstream_uses_the_row_then_the_host(suppression_on):
     prov = oauth_providers.get(people["provider"])
     assert prov and prov.base_url
     unknown_path = f"{prov.base_url.rstrip('/')}/zz-not-a-real-path-zz"
-    assert call_suppression.endpoint_for_upstream(unknown_path, "GET", []) == {"people_data": True}
+    assert call_suppression.endpoint_for_upstream(unknown_path, "GET", []) == {"people_data": True, "host_only": True}
     assert call_suppression.endpoint_for_upstream("https://nothing.example.invalid/x", "GET", []) is None
 
 
@@ -238,7 +354,7 @@ def test_a_legacy_base_url_of_a_people_provider_is_checked(suppression_on, monke
         "https://old.aviato.example/api/social/post/abc/reactions", "GET", QueryValues(()))
     assert found is not None and found["id"] == "aviato.linkedin.post.reactions"
     assert call_suppression.endpoint_for_upstream(
-        "https://old.aviato.example/other/x", "GET", QueryValues(())) == {"people_data": True}
+        "https://old.aviato.example/other/x", "GET", QueryValues(())) == {"people_data": True, "host_only": True}
 
 
 # --- the call path: a people lookup naming an opted-out person is refused before it leaves ---
@@ -445,6 +561,44 @@ async def test_compressed_body_is_415(clients, monkeypatch, forager, suppression
     assert r.status_code == 415, r.text
     assert r.json()["detail"]["error"] == "suppression_body_compressed"
     assert seen == []
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8
+
+
+@pytest.mark.parametrize("case", ["binary", "compressed", "over_cap"])
+async def test_an_unscannable_body_to_a_url_no_catalog_row_matches_is_sent_unscanned(
+        clients, monkeypatch, suppression_on, case):
+    import gzip
+    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", "1048576")
+    get_settings.cache_clear()
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", EMAIL)
+    body, headers = {
+        "binary": (PNG, {"content-type": "image/png"}),
+        "compressed": (gzip.compress(b'{"note": "upload"}'),
+                       {"content-type": "application/json", "content-encoding": "gzip"}),
+        "over_cap": (b"x" * 1_100_000, {"content-type": "application/octet-stream"}),
+    }[case]
+    r, seen = await _send(clients, monkeypatch, "POST", "/call/myhunter/zz-upload", content=body, headers=headers)
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and seen[0][1] == body
+
+
+async def test_an_unscannable_body_does_not_hide_a_listed_person_in_the_query(
+        clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/myhunter/zz-upload?email={EMAIL}",
+                          content=PNG, headers={"content-type": "image/png"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+def test_a_body_cut_part_way_is_refused_even_without_a_catalog_row(suppression_on):
+    with pytest.raises(CallFailure) as refused:
+        call_suppression.check_body(b"", too_large=True, is_compressed=False, host_only=True, cut=True)
+    assert refused.value.kind == "suppression_body_too_large"
 
 
 async def test_idempotent_replay_after_listing_is_refused(clients, monkeypatch, forager, suppression_on):
@@ -1157,3 +1311,150 @@ async def test_the_key_check_row_never_refuses_a_request(clients, suppression_on
     check = rules.keycheck_digest(KEY.encode())
     assert not any(d in (check, rules.KEYCHECK_KIND) for _, d in call_suppression._list.digests)
     await call_suppression.check_request(PEOPLE, [("q", rules.KEYCHECK_VALUE), ("q", check)], "", b"", "")
+
+
+@pytest.mark.parametrize(("provider", "routed_id", "payload", "expected_param", "answer"), [
+    ("contactout", "treg.people.email.find", {"linkedin_url": "https://www.linkedin.com/in/alex-smith"},
+     "include_phone=false", b'{"profile": {"work_email": ["alex@acme.example"]}}'),
+    ("orbisearch", "treg.people.email.verify", {"email": "alex@acme.example"},
+     "timeout=20", b'{"email": "alex@acme.example", "status": "valid"}'),
+], ids=["bool-query-const", "int-query-const"])
+async def test_routed_child_with_non_string_query_const_passes_suppression_check(
+    clients, monkeypatch, suppression_on, provider, routed_id, payload, expected_param, answer,
+):
+    await clients.post("/secrets", json={"name": provider, "value": f"OWN-{provider.upper()}"})
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{routed_id}", json=payload, answer=answer)
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and expected_param in seen[0][0]
+
+PROFILE = "https://www.linkedin.com/in/jane-example-1"
+DECLARED = {"id": "x.verify", "people_data": True, "path": "/verify/{who}", "input": {
+    "queryParams": {"social_url": {"type": "string", "linkedin": True}, "comment": {"type": "string"}},
+    "pathParams": {"who": {"type": "string", "linkedin": True}},
+    "body": {"person": {"type": "object", "properties": {"social_url": {"type": "string", "linkedin": True}}}}}}
+
+
+@pytest.fixture
+def declared(monkeypatch):
+    from treg.domain.catalog import store as catalog_store
+    monkeypatch.setitem(catalog_store.load().by_id, DECLARED["id"], DECLARED)
+    call_suppression.reset()
+
+
+async def _refused(query=(), path="", body=b"") -> bool:
+    try:
+        await call_suppression.check_request(DECLARED, list(query), path, body, "application/json")
+    except CallFailure as exc:
+        assert exc.status_code == 451
+        return True
+    return False
+
+
+async def test_a_bare_handle_in_a_field_the_row_declares_linkedin_is_refused(clients, suppression_on, declared):
+    await _block("linkedin", PROFILE)
+    for handle in ("jane-example-1", "Jane-Example-1", PROFILE, "linkedin.com/in/jane-example-1/"):
+        assert await _refused([("social_url", handle)])
+    assert await _refused(path="/verify/Jane-Example-1")
+    assert await _refused(body=json.dumps({"person": {"social_url": "jane-example-1"}}).encode())
+
+
+async def test_a_bare_word_elsewhere_or_free_text_is_not_a_handle(clients, suppression_on, declared):
+    await _block("linkedin", PROFILE)
+    assert not await _refused([("comment", "jane-example-1")])
+    assert not await _refused([("social_url", "jane example 1")])
+    assert not await _refused(body=json.dumps({"person": {"comment": "jane-example-1"}}).encode())
+    assert not await _refused([("social_url", "omar-example-2")])
+
+
+@pytest.mark.parametrize("body_spec, body", [
+    ({"type": "object", "properties": {"social_url": {"type": "string", "linkedin": True}}},
+     {"social_url": "jane-example-1"}),
+    ({"people": {"type": "array", "items": {"type": "object", "properties": {
+        "social_url": {"type": "string", "linkedin": True}}}}},
+     {"people": [{"social_url": "omar-example-2"}, {"social_url": "jane-example-1"}]}),
+], ids=["wrapped_body", "array_items"])
+async def test_a_declaration_in_any_body_shape_is_read(clients, suppression_on, monkeypatch, body_spec, body):
+    from treg.domain.catalog import store as catalog_store
+    row = {"id": "x.shapes", "people_data": True, "input": {"body": body_spec}}
+    monkeypatch.setitem(catalog_store.load().by_id, row["id"], row)
+    call_suppression.reset()
+    await _block("linkedin", PROFILE)
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(row, [], "", json.dumps(body).encode(), "application/json")
+    assert exc.value.status_code == 451
+    shown = json.dumps(catalog_store.public_input(row["input"]))
+    assert '"linkedin"' not in shown and "social_url" in shown
+
+
+def test_slug_fields_are_the_adapter_ones_and_the_declared_ones(declared, monkeypatch):
+    from treg.domain.catalog import store as catalog_store
+    assert call_suppression.slug_fields(DECLARED) == {"socialurl", "who", "person.socialurl"}
+    adapted = "millionphones.people.email.find"
+    spec = catalog_store.load().by_id[adapted]["input"]["queryParams"]
+    monkeypatch.setitem(spec, "made_up", {"type": "string", "linkedin": True})
+    call_suppression.reset()
+    assert call_suppression.slug_fields({"id": adapted}) == {"socialurl", "madeup"}
+
+
+async def test_agents_never_see_the_linkedin_key(clients, platform_on, monkeypatch):
+    from treg.domain.catalog import store as catalog_store
+    eid = "millionphones.people.contact.verify"
+    spec = catalog_store.load().by_id[eid]["input"]["queryParams"]
+    monkeypatch.setitem(spec["social_url"], "linkedin", True)
+    monkeypatch.setitem(spec, "linkedin", {"type": "string", "linkedin": True, "note": "a param so named"})
+    for url in (f"/catalog/endpoints/{eid}", "/catalog/search?q=verify+phone+linkedin+profile"):
+        r = await clients.get(url)
+        assert r.status_code == 200 and '"linkedin": true' not in r.text and '"linkedin":true' not in r.text
+    shown = (await clients.get(f"/catalog/endpoints/{eid}")).json()["endpoint"]["input"]["queryParams"]
+    assert shown["social_url"]["note"] and shown["linkedin"] == {"type": "string", "note": "a param so named"}
+
+
+# --- a generic name (`username`, `handle`, ...) is a LinkedIn handle only on a LinkedIn tool ---
+
+HANDLE = "jane-example-1"
+
+
+async def _refuses(endpoint: dict, query=(), body=b"") -> bool:
+    try:
+        await call_suppression.check_request(endpoint, list(query), "", body, "application/json")
+    except CallFailure as exc:
+        assert exc.status_code == 451
+        return True
+    return False
+
+
+async def test_a_generic_name_is_a_handle_only_on_a_linkedin_tool(clients, suppression_on):
+    await _block("linkedin", HANDLE)
+    other = {"id": "x.photos.user", "people_data": True, "platform": "instagram"}
+    assert not await _refuses(other, [("username", HANDLE)])
+    assert not await _refuses(other, body=json.dumps({"user": {"handle": HANDLE}}).encode())
+    assert await _refuses(other, [("username", f"https://www.linkedin.com/in/{HANDLE}/")])
+    assert await _refuses({**other, "platform": "linkedin"}, [("username", HANDLE)])
+
+
+async def test_a_declared_linkedin_field_is_a_handle_on_any_tool(clients, suppression_on, monkeypatch):
+    from treg.domain.catalog import store as catalog_store
+    row = {"id": "x.photos.contacts", "people_data": True, "platform": "instagram",
+           "input": {"queryParams": {"profile": {"type": "string", "linkedin": True}}}}
+    monkeypatch.setitem(catalog_store.load().by_id, row["id"], row)
+    call_suppression.reset()
+    await _block("linkedin", HANDLE)
+    assert await _refuses(row, [("profile", HANDLE)])
+    assert not await _refuses(row, [("username", HANDLE)])
+
+
+async def test_a_routed_linkedin_row_is_a_linkedin_tool(clients, suppression_on):
+    from treg.domain.catalog import store as catalog_store
+    routed = catalog_store.load().by_id["treg.linkedin.user.posts"]
+    assert rules.linkedin_tool(routed)
+    await _block("linkedin", HANDLE)
+    assert await _refuses(routed, [("username", HANDLE)])
+
+
+def test_an_own_tool_marker_is_a_linkedin_tool_by_its_host_or_path(suppression_on):
+    fetchin = call_suppression.endpoint_for_upstream("https://api.fetchin.io/unknown/x", "GET", [])
+    mixed = call_suppression.endpoint_for_upstream("https://api.harvestapi.io/unknown/x", "GET", [])
+    named = call_suppression.endpoint_for_upstream("https://api.harvestapi.io/linkedin/unknown", "GET", [])
+    assert rules.linkedin_tool(fetchin) and rules.linkedin_tool(named)
+    assert mixed == {"people_data": True, "host_only": True}

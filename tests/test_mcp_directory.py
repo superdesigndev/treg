@@ -70,6 +70,22 @@ async def _call_tool(client: AsyncClient, name: str, args: dict, token: str,
     return mcp_text_result(name, response.json())
 
 
+async def _checked_call_reply(client: AsyncClient, name: str, args: dict, token: str,
+                              *, path: str = "/mcp/v2/") -> dict:
+    import jsonschema
+
+    listed = await _rpc(client, "tools/list", token=token, path=path)
+    schema = next(tool["outputSchema"] for tool in listed.json()["result"]["tools"] if tool["name"] == name)
+    response = await _rpc(client, "tools/call", {"name": name, "arguments": args}, token, path=path)
+    payload = response.json()
+    text = mcp_text_result(name, payload)
+    structured = payload["result"]["structuredContent"]
+    for reply in (text, structured):
+        jsonschema.validate(reply, schema)
+        assert list(reply)[-1] == "body"
+    return text
+
+
 async def _modern_rpc(client: AsyncClient, method: str, params=None,
                       token: str = "opaque-test-token"):
     body_params = dict(params or {})
@@ -591,9 +607,9 @@ async def test_catalog_call_parameter_recovery_on_both_surfaces(clients, monkeyp
         raw_kwargs["json" if method == "POST" else "params"] = args["params"]
     raw = await clients.request(method, f"/call/{endpoint}", **raw_kwargs)
     async with paired_mcp_session() as client:
-        team = await _call_tool(client, "call", request, token, path="/mcp/")
-        directory = await _call_tool(client, "catalog_call_read" if method == "GET" else "catalog_call_write",
-                                     request, token)
+        team = await _checked_call_reply(client, "call", request, token, path="/mcp/")
+        directory = await _checked_call_reply(
+            client, "catalog_call_read" if method == "GET" else "catalog_call_write", request, token)
         catalog = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint}, token)
 
     assert raw.status_code == 400 and raw.headers["X-Treg-Error"]
@@ -1337,8 +1353,8 @@ async def test_call_result_guidance_matches_on_team_and_directory(
         token = clients.headers["X-Treg-Token"]
         try:
             async with paired_mcp_session() as client:
-                team = await _call_tool(client, "call", args, token, path="/mcp/")
-                directory = await _call_tool(client, f"catalog_call_{method}", args, token)
+                team = await _checked_call_reply(client, "call", args, token, path="/mcp/")
+                directory = await _checked_call_reply(client, f"catalog_call_{method}", args, token)
         finally:
             get_settings.cache_clear()
 
@@ -1363,16 +1379,11 @@ async def test_call_result_guidance_matches_on_team_and_directory(
         assert "result_state" not in team
 
 
-@pytest.mark.parametrize("kind", ["compare", "review"])
 async def test_paid_2xx_miss_composes_invitation_on_team_and_stays_silent_on_directory(
-    clients, monkeypatch, kind,
+    clients, monkeypatch,
 ):
     from treg import analytics, hints
-    from treg.application import compare
     from treg.application.call import service as call_service
-    from treg.infra import kv
-
-    from test_compare import _compare_on, _org_id, _seed
     from test_marketplace_call import _fake_relay
 
     with monkeypatch.context() as env:
@@ -1382,24 +1393,16 @@ async def test_paid_2xx_miss_composes_invitation_on_team_and_stays_silent_on_dir
         events = []
         env.setattr(analytics, "capture", lambda *args, **kw: events.append((args, kw)))
         env.setattr(call_service, "relay", _fake_relay(200, b'{"results":[],"usage":{"credits":1}}'))
-        cid = None
-        if kind == "compare":
-            _compare_on(env)
-            env.setattr(hints, "sampled", lambda _kind, _ref: False)
-            org_id = await _org_id(clients)
-            await kv.store().set_flag(compare.ready_key(org_id), 60)
-            cid = await _seed(org_id, first="a", call_ref="paired-empty-compare")
-        else:
-            env.setattr(hints, "sampled", lambda candidate, _ref: candidate == "review")
+        env.setattr(hints, "sampled", lambda candidate, _ref: candidate == "review")
 
         base_args = {"endpoint_id": "tavily.web.search", "params": {"query": "example query", "include_usage": True}}
         token = clients.headers["X-Treg-Token"]
         try:
             async with paired_mcp_session() as client:
-                team = await _call_tool(client, "call", {**base_args, "idempotency_key": f"team-{kind}"},
+                team = await _call_tool(client, "call", {**base_args, "idempotency_key": "team-review"},
                                         token, path="/mcp/")
                 directory = await _call_tool(client, "catalog_call_write",
-                                             {**base_args, "idempotency_key": f"v2-{kind}"}, token)
+                                             {**base_args, "idempotency_key": "v2-review"}, token)
         finally:
             get_settings.cache_clear()
 
@@ -1410,14 +1413,9 @@ async def test_paid_2xx_miss_composes_invitation_on_team_and_stays_silent_on_dir
     assert "try other providers automatically" in team["suggestion"]
     assert "try other providers automatically" in directory["suggestion"]
     assert directory["hint"] == empty_prefix
-    assert "compare" not in directory
-    if kind == "compare":
-        assert team["compare"]["comparison_id"] == cid
-        assert team["hint"] == f"{empty_prefix} {hints.compare_inline_hint(cid)}"
-    else:
-        assert "compare" not in team
-        assert team["hint"] == f"{empty_prefix} {hints.review_hint(team['call_id'])}"
+    assert directory.get("compare") is None and team.get("compare") is None
+    assert team["hint"] == f"{empty_prefix} {hints.review_hint(team['call_id'])}"
 
     attached = [a[2] for a, _ in events if a[1] == "hint_attached"]
     assert len(attached) == 1
-    assert attached[0]["kind"] == kind and attached[0]["call_id"] == team["call_id"]
+    assert attached[0]["kind"] == "review" and attached[0]["call_id"] == team["call_id"]

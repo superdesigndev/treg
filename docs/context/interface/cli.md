@@ -142,6 +142,10 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
   supported" below the minimum). The CLI prints the header as-is on stderr, once a day per notice
   (`client-notice` beside the config) and never under `--json`; it holds no release logic itself.
   `test_cli_key_compatibility` checks that refusal leaves credentials and the team unchanged.
+  A Python CLI before 0.31 prints no such header (before 0.28 it sends no version), but prints every
+  search row. For `cli_legacy_search_notice_percent` of those callers (by token, else address), a
+  non-empty `/catalog/search` answer ends with a `treg update` row (`kind: notice`); last, because
+  those CLIs build their "next" line from the first row (`client_notice.legacy_search_row`).
 
 ## Calls
 
@@ -155,7 +159,9 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
 - **`--await [--timeout]`** reads `X-Treg-Async` (a no-op without it), using descriptor semantics from
   `treg.domain.asynctasks`, never a CLI-side copy. It prints the task id and a resumable command to
   stderr, polls every descriptor `interval` and never past `max_age`, skips polling on
-  `terminal_on_submission`, retries network/5xx failures with backoff, and keeps waiting through
+  `terminal_on_submission` and `answered_on_submission` (no job started: no task id is printed and
+  the submission is the answer, exit 0), reads the cost as a reservation only while
+  `X-Treg-Reserved-Micro` (or a replay) marks a hold and as a charge otherwise, retries network/5xx failures with backoff, and keeps waiting through
   unknown statuses after one warning. A descriptor's exact `pending_response` HTTP envelope also
   keeps the wait open at its normal interval. Stdout holds only the terminal response bytes; a fetch-mode
   result prints a retrieval command instead of downloading, and running it writes non-text bytes
@@ -233,7 +239,7 @@ exit status.
 
 `install.sh` reports `cli_install_step` under the same rules. Its `install_step` is `started`,
 then `installed` (with `on_path`) or `failed` with a fixed `reason` (`install_command`,
-`python_version`, `no_installer`); the event carries the installer used, the prior and new CLI
+`python_version`, `no_installer`, `binary_install` when the binary it runs over fails to update); the event carries the installer used, the prior and new CLI
 versions, OS, architecture, whether a short link (`ad_link`) or token (`with_token`) was passed,
 never the token, and the `arm` (`python` or `binary`, [cli-binary](cli-binary.md)) it was given. PostHog types a property name once per project, and `step` is numeric there, so
 new names must not reuse one with another type. The route templates the server's `posthog_key`, so

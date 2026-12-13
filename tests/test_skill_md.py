@@ -141,6 +141,27 @@ async def test_recruit_landing_page_installs_the_skill(clients):
     assert "/skills/recruit/SKILL.md" in r.text
 
 
+async def test_review_analysis_skill_carries_a_working_helper_script(clients, tmp_path):
+    """Every install channel ships SKILL.md alone, so review_analysis.py travels inside it and runs."""
+    import subprocess
+    import sys
+    r = await clients.get("/skills/review-analysis/SKILL.md")
+    assert r.status_code == 200
+    script = tmp_path / "review_analysis.py"
+    script.write_text(r.text.split("```python\n", 1)[1].split("\n```", 1)[0])
+    run = subprocess.run([sys.executable, "-I", str(script), "--selftest"], capture_output=True, text=True)
+    assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr
+
+
+async def test_reviews_landing_page_installs_the_skill(clients):
+    """The /reviews launch page is served with its placeholders filled and points at review-analysis."""
+    r = await clients.get("/reviews")
+    assert r.status_code == 200 and "{BASE}" not in r.text
+    assert "npx skills add superdesigndev/treg --skill review-analysis" in r.text
+    assert "/app?ref=reviews" in r.text
+    assert 'rel="canonical" href="https://treg.to/reviews"' in r.text
+
+
 REPO = Path(__file__).resolve().parents[1]
 PUBLISHED_SKILLS = sorted(
     p

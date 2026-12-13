@@ -54,12 +54,22 @@ def without_elements(text: str, start: int, indexes: set[int]) -> str:
     """`text` without the elements at `indexes` of the array at `start`: kept elements, the
     separator that follows each and the array's own leading and trailing whitespace stay as they
     were. An array with no element left is `[]`."""
-    spans = elements(text, start)
+    return _without(text, start, [(at, end) for at, end, _ in elements(text, start)], indexes, "[]")
+
+
+def without_members(text: str, start: int, indexes: set[int]) -> str:
+    """`text` without the members at `indexes` of the object at `start`, kept as `without_elements`
+    keeps elements. An object with no member left is `{}`."""
+    found, _ = members(text, start)
+    return _without(text, start, [(at, end) for _, at, _, end in found], indexes, "{}")
+
+
+def _without(text: str, start: int, spans: list[tuple[int, int]], indexes: set[int], empty: str) -> str:
     kept = [i for i in range(len(spans)) if i not in indexes]
     if len(kept) == len(spans):
         return text
     if not kept:
-        return text[:start] + "[]" + text[skip(text, spans[-1][1]) + 1:]
+        return text[:start] + empty + text[skip(text, spans[-1][1]) + 1:]
     pieces = [text[:spans[0][0]]]
     for n, i in enumerate(kept):
         pieces.append(text[spans[i][0]:spans[i][1]])

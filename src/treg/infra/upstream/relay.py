@@ -63,7 +63,7 @@ from contextvars import ContextVar
 
 import httpx
 
-from ... import jsontext, oauth_providers
+from ... import client_ip, jsontext, oauth_providers
 from .. import credential_cipher
 from ...application.call.types import GatewayFailed, UpstreamRequest, UpstreamResponse
 from ...config import TREG_USER_AGENT, get_settings
@@ -94,10 +94,10 @@ _TREG_PREFIX = "x-treg-"
 _DROP_REQUEST = _HOP_BY_HOP | _CONTROL
 
 
-def _is_dropped_request_header(name: str, extra: frozenset[str]) -> bool:
-    """Whether a caller header is ours/hop-by-hop and must not reach the upstream."""
-    return (name in _DROP_REQUEST or name in extra or name.startswith(_TREG_PREFIX)
-            or name == get_settings().client_ip_header.strip().lower())
+def _is_dropped_request_header(name: str, extra: frozenset[str], edge: frozenset[str]) -> bool:
+    """Whether a caller header is ours/hop-by-hop, or one of the `edge` headers this deployment
+    reads the caller's address and ASN from, and must not reach the upstream."""
+    return name in _DROP_REQUEST or name in extra or name.startswith(_TREG_PREFIX) or name in edge
 
 
 _IDEMPOTENCY_HEADER = b"idempotency-key"
@@ -251,9 +251,10 @@ async def relay(
     # injection (headers[name]=v) overwrites only its target and leaves the rest untouched.
     # RFC 7230 §6.1: also drop any header NAMED in the caller's own Connection header.
     req_drop = _connection_named(_header_value(request.raw_headers, "connection"))
+    edge = client_ip.edge_headers()
     headers = httpx.Headers(
         [(k, v) for k, v in request.raw_headers
-         if not _is_dropped_request_header(k.decode("latin-1").lower(), req_drop)]
+         if not _is_dropped_request_header(k.decode("latin-1").lower(), req_drop, edge)]
     )
     _drop_browser_cookies(headers)
     # The body is relayed RAW (aiter_raw), and httpx adds its own `Accept-Encoding: gzip,...` when

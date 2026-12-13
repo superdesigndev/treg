@@ -319,6 +319,7 @@ async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkey
     from treg import analytics, worker
     from treg.application import arena_insights
     from treg.infra import object_store
+    await db.reset_db()
     steps = []
     @asynccontextmanager
     async def opened(settings):
@@ -369,26 +370,20 @@ async def test_upload_precedes_pointer_and_call_does_not_wait(clients, r2, monke
     assert props[0]['upload_ms'] >= 0
     assert props[0]['dropped'] is False
     assert props[0]['failure_phase'] is None
-    for phase in ('compare_sem_wait', 'compare', 'record_key_wait', 'record_sem_wait', 'record_db'):
+    for phase in ('record_key_wait', 'record_sem_wait', 'compare', 'record_db'):
         assert props[0][phase + '_ms'] >= 0
 
 
 @pytest.mark.parametrize('phase', ['record_key_wait', 'record_sem_wait', 'record_db'])
 async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monkeypatch, phase):
     # The upstream answer and R2 object succeed even when archive indexing cannot finish.
-    monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', .05)
+    monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', .15)
     blocked = asyncio.Lock()
     await blocked.acquire()
     if phase == 'record_key_wait':
         monkeypatch.setattr(archive, '_get_key_lock', lambda key: blocked)
     elif phase == 'record_sem_wait':
-        comparison_sem = asyncio.Semaphore(2)
-        calls = 0
-        def get_sem():
-            nonlocal calls
-            calls += 1
-            return comparison_sem if calls == 1 else blocked
-        monkeypatch.setattr(archive, '_get_sem', get_sem)
+        monkeypatch.setattr(archive, '_get_sem', lambda: blocked)
     else:
         async def blocked_store(**kwargs):
             await asyncio.Event().wait()
@@ -414,6 +409,84 @@ async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monke
         assert report['record_db_ms'] is None
     if phase == 'record_key_wait':
         assert report['record_sem_wait_ms'] is None
+
+
+async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_work(
+        clients, r2, monkeypatch):
+    monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', 1.2)
+    sem = archive._get_sem()
+    loop = asyncio.get_running_loop()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        await sem.acquire()
+        loop.call_later(1.0, sem.release)
+    started = []
+    real_ignored_matches, real_store_locked = archive._ignored_matches, archive._store_locked
+    async def ignored_matches(*args, **kwargs):
+        started.append('compare')
+        return await real_ignored_matches(*args, **kwargs)
+    async def store_locked(**kwargs):
+        started.append('write')
+        return await real_store_locked(**kwargs)
+    monkeypatch.setattr(archive, '_ignored_matches', ignored_matches)
+    monkeypatch.setattr(archive, '_store_locked', store_locked)
+    reports = []
+    monkeypatch.setattr(service.analytics, 'capture',
+                        lambda who, name, props, **kw: reports.append(props)
+                        if name == 'archive_body_stored' else None)
+    response = await clients.get(URL)
+    assert response.status_code == 200 and response.content == RAW
+    await archive.drain()
+    assert started == []
+    assert await snapshots() == []
+    assert len(reports) == 1
+    assert reports[0]['drop_reason'] == 'record_timeout'
+    assert reports[0]['failure_phase'] == 'record_sem_wait'
+    assert reports[0]['record_db_ms'] is None
+
+
+async def test_a_landed_write_skips_the_change_observation_while_no_slot_is_free(
+        clients, r2, monkeypatch):
+    await archive._store(method='GET', endpoint_id=EP, provider='tikhub', url=URL,
+                         caller_body=b'', headers={}, status_code=200,
+                         media_type='application/json', body=b'{"before":1}',
+                         plan=archive_bodies.WritePlan('db'))
+    free, busy = asyncio.Semaphore(2), asyncio.Semaphore(0)
+    sems = iter([free, busy])
+    monkeypatch.setattr(archive, '_get_sem', lambda: next(sems))
+    observed = []
+    async def observe_change(*args, **kwargs):
+        observed.append(args)
+    monkeypatch.setattr(archive, '_observe_change', observe_change)
+    skipped = archive.change_outcomes['skipped_busy']
+    reports = []
+    await asyncio.wait_for(archive._store(
+        method='GET', endpoint_id=EP, provider='tikhub', url=URL, caller_body=b'',
+        headers={}, status_code=200, media_type='application/json', body=RAW,
+        plan=archive_bodies.WritePlan('db'),
+        observation=archive_bodies.StorageReport(emit=reports.append)), 2)
+    assert observed == []
+    assert archive.change_outcomes['skipped_busy'] == skipped + 1
+    assert len(reports) == 1 and reports[0]['dropped'] is False
+    assert len(await snapshots()) == 2
+
+
+async def test_a_write_admitted_at_once_may_use_the_whole_budget(clients, r2, monkeypatch):
+    monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', 1.2)
+    real_store_locked = archive._store_locked
+    async def slow_store_locked(**kwargs):
+        await asyncio.sleep(0.6)
+        return await real_store_locked(**kwargs)
+    monkeypatch.setattr(archive, '_store_locked', slow_store_locked)
+    reports = []
+    monkeypatch.setattr(service.analytics, 'capture',
+                        lambda who, name, props, **kw: reports.append(props)
+                        if name == 'archive_body_stored' else None)
+    response = await clients.get(URL)
+    assert response.status_code == 200 and response.content == RAW
+    await archive.drain()
+    assert len(await snapshots()) == 1
+    assert len(reports) == 1
+    assert reports[0]['dropped'] is False and reports[0]['failure_phase'] is None
 
 
 @pytest.mark.parametrize('mode', ['both', 'r2'])
@@ -656,6 +729,44 @@ async def test_activity_terminal_reads_release_request_session(clients, r2, monk
     response = await clients.get(path.format(ref=ref))
     assert response.status_code == 200
     assert r2.get_calls > 0
+
+
+@pytest.mark.parametrize("body", [RAW, b"\xff"])
+async def test_call_result_releases_request_session_before_loading_terminal_snapshot(clients, r2, monkeypatch, body):
+    from treg.models import AsyncTaskRecord, CallRecord
+    from treg.timeutil import utcnow_naive
+
+    monkeypatch.setattr(get_settings(), "archive_body_read_terminal", "r2-first")
+    await clients.get(URL)
+    await archive.drain()
+    await audit.drain()
+    async with db.session_maker() as session:
+        call = (await session.execute(select(CallRecord))).scalar_one()
+        ref = call.call_ref
+        call.archive_key_hash = call.archive_content_hash = None
+        session.add(AsyncTaskRecord(call_id=ref, org_id=call.org_id, endpoint_id=EP, provider="tikhub",
+                                    reserved_micro=1, settled_micro=1, status="settled",
+                                    next_check_at=utcnow_naive(), completed_at=utcnow_naive()))
+        await session.commit()
+    path = f"/calls/{ref}/result"
+    missing = (await clients.get(path)).json()
+    assert missing["stored"] is False and "no terminal answer is on file" in missing["note"]
+
+    await archive.store_terminal_response(ref, "tikhub", EP, 201, body)
+    before = r2.get_calls
+    load = archive.load_terminal_snapshots
+
+    async def check_request_connection(tasks):
+        r2.check_io()
+        return await load(tasks)
+
+    monkeypatch.setattr(archive, "load_terminal_snapshots", check_request_connection)
+    response = await clients.get(path, params={"offset": 0})
+    assert response.status_code == 200 and r2.get_calls > before
+    answer = response.json()
+    assert answer["stored"] is True and answer["response"]["status_code"] == 201
+    assert answer["response"]["size_bytes"] == len(body)
+    assert answer["response"]["body_text"] == (RAW.decode() if body == RAW else None)
 
 
 async def test_upload_timeout_and_byte_shedding_are_observable(clients, r2, monkeypatch):
@@ -1074,8 +1185,7 @@ async def test_r2_legacy_admission_restarts_unknown_baseline(clients, r2, monkey
         assert key.result_state == 'found' and key.stable_seen == 1
 
 @pytest.mark.parametrize('phase', [
-    'compare_sem_wait', 'compare', 'record_key_wait', 'record_sem_wait', 'record_db',
-    'observe_sem_wait', 'observe',
+    'record_key_wait', 'record_sem_wait', 'compare', 'record_db', 'observe',
 ])
 async def test_cancelled_record_reports_elapsed_phase(clients, r2, monkeypatch, phase):
     entered = asyncio.Event()
@@ -1093,8 +1203,7 @@ async def test_cancelled_record_reports_elapsed_phase(clients, r2, monkeypatch, 
     def get_sem():
         nonlocal sem_calls
         sem_calls += 1
-        blocked_call = {'compare_sem_wait': 1, 'record_sem_wait': 2, 'observe_sem_wait': 3}.get(phase)
-        return blocked_gate if sem_calls == blocked_call else sem
+        return blocked_gate if phase == 'record_sem_wait' and sem_calls == 1 else sem
     monkeypatch.setattr(archive, '_get_sem', get_sem)
     monkeypatch.setattr(archive, '_get_key_lock',
                         lambda key: blocked_gate if phase == 'record_key_wait' else key_lock)

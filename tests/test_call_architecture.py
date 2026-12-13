@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 
 from treg import archive, archive_bodies
-from treg.application import billing, asynctasks as task_app, compare as compare_app
+from treg.application import billing, asynctasks as task_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
 from treg.application.call import (
-    authorize, idempotency, overflow, reserve, route, service, settle, trial,
+    authorize, idempotency, overflow, overflow_budget, reserve, route, service, settle, trial,
 )
 from treg.domain import money
 from treg.domain.capacity import fair_share, marks as capacity_marks, rate_observe
@@ -54,9 +54,6 @@ _DATAPLANE_DERIVED_WRITES = {
         (service._execute_call, "take_end_user_slot"),
         (authorize.take_end_user_slot, "end_user_rules.take_call_slot"),
     ),
-    "public_demo_ratestore_hit": (
-        (authorize.authorize_call, "publicdemo_policy.enforce_public_demo_ip_cap"),
-    ),
     "first_call_adconversion_outbox": (
         (settle._record_first_call, "adsconv.queue"),
     ),
@@ -85,14 +82,6 @@ _DATAPLANE_DERIVED_WRITES = {
         (settle._note_capacity_recovery, "capacity_marks.clear_sweep_state"),
         (capacity_marks.clear_sweep_state, "ratestore.kv_put"),
     ),
-    # Plan §4.3 step 5: the overflow child's settle folds the aggregator's daily spend delta into
-    # the SAME transaction; shadow mode records the probe's cost on its own short session.
-    "overflow_spend_in_settle": (
-        (settle._platform_settle, "overflow_spend_ledger.add_in_transaction"),
-        (overflow._record_shadow, "overflow_spend_ledger.add_in_transaction"),
-        (overflow._finish_budget, "overflow_spend_ledger.add_in_transaction"),
-        (overflow._preserve_unknown_budget, "overflow_spend_ledger.add_in_transaction"),
-    ),
     # The repeat-hit price needs to know whether a team has paid for a question before: the
     # metered settle marks (org, key) in the SAME transaction as the charge, so the mark lands
     # with the money or not at all.
@@ -100,9 +89,11 @@ _DATAPLANE_DERIVED_WRITES = {
         (settle._platform_settle, "archive.note_org_use_in_transaction"),
         (settle.close_deferred, "archive.note_org_uses_in_transaction"),
     ),
-    "overflow_budget_reservation": (
-        (overflow._maybe_overflow_attempt, "overflow_spend_ledger.reserve_in_transaction"),
-        (overflow._release_budget, "overflow_spend_ledger.release_reservation_in_transaction"),
+    # The aggregators' daily budget row: claimed before an overflow attempt, corrected after it,
+    # each in a short transaction of its own.
+    "overflow_budget": (
+        (overflow_budget.take, "overflow_spend_ledger.reserve_in_transaction"),
+        (overflow_budget._write_waiting, "overflow_spend_ledger.add_in_transaction"),
     ),
     "async_result_ownership": (
         (service._execute_call, "async_task_app.observe_owned_poll"),
@@ -233,13 +224,6 @@ _DATAPLANE_DERIVED_WRITES = {
         (call_allowance.finish, "store.clear_call_in_flight"),
         (call_allowance._ChargeWriter.release_mark, "clear_calls_in_flight"),
     ),
-    # A successful routed answer that samples in for a pairwise comparison leaves a short-lived
-    # marker holding the caller's input in the shared store (one bounded write, no database); the
-    # hourly worker reads it.
-    "comparison_marker": (
-        (service._execute_call, "compare_app.mark_eligible"),
-        (compare_app.mark_eligible, "store.set_text"),
-    ),
     # A refusal for the balance that the database confirmed leaves a self-expiring per-team
     # mark in the shared store (one bounded write, no database), which answers the team's next
     # refusals before the money queue; every balance increase clears it once it is committed.
@@ -265,14 +249,12 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "archive_body_object",
     "auto_topup_task",
     "end_user_call_slot",
-    "public_demo_ratestore_hit",
     "first_call_adconversion_outbox",
     "lazy_stale_hold_reap",
     "holdless_tag_rows",
     "capacity_exhausted_mark",
-    "overflow_spend_in_settle",
     "archive_org_use_in_settle",
-    "overflow_budget_reservation",
+    "overflow_budget",
     "async_result_ownership",
     "async_resource_ownership",
     "end_user_job_ownership",
@@ -288,7 +270,6 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "allowance_counter",
     "allowance_hold_refill",
     "allowance_call_charge",
-    "comparison_marker",
     "allowance_in_flight_mark",
     "empty_balance_mark",
     "own_key_credit_mark",
@@ -300,7 +281,7 @@ _DERIVED_WRITE_FILES = {
     _SRC / "archive_bodies.py": {"_store.put"},
     _SRC / "application" / "billing.py": {"loop.create_task"},
     _SRC / "application" / "call" / "authorize.py": {
-        "publicdemo_policy.enforce_public_demo_ip_cap", "usage_policy.enforce_daily_cap",
+        "usage_policy.enforce_daily_cap",
         "usage_policy.return_daily_slot",
     },
     _SRC / "domain" / "governance" / "usage.py": {"take_daily_slot"},
@@ -331,14 +312,16 @@ _DERIVED_WRITE_FILES = {
         "allowance_runtime.finish", "trial.finish_place",
         "money_admission.admit", "adsconv.queue", "capacity_marks.strike", "capacity_marks.clear",
         "capacity_marks.clear_sweep_state",
-        "overflow_spend_ledger.add_in_transaction", "archive.note_org_use_in_transaction",
+        "archive.note_org_use_in_transaction",
         "archive.note_org_uses_in_transaction",
         "ledger.record_free_tag_calls_in_transaction",
     },
-    _SRC / "application" / "call" / "overflow.py": {
-        "capacity_marks.strike", "overflow_spend_ledger.add_in_transaction",
+    _SRC / "application" / "call" / "overflow_budget.py": {
+        "overflow_spend_ledger.add_in_transaction",
         "overflow_spend_ledger.reserve_in_transaction",
-        "overflow_spend_ledger.release_reservation_in_transaction",
+    },
+    _SRC / "application" / "call" / "overflow.py": {
+        "capacity_marks.strike",
     },
     _SRC / "domain" / "capacity" / "fair_share.py": {"provider_concurrency.try_acquire"},
     _SRC / "infra" / "provider_concurrency.py": {
@@ -349,13 +332,11 @@ _DERIVED_WRITE_FILES = {
     },
     _SRC / "domain" / "capacity" / "rate_observe.py": {"provider_rate.admit", "provider_rate.release"},
     _SRC / "infra" / "provider_rate.py": {"store.rate_window", "store.release_slot"},
-    _SRC / "application" / "compare.py": {"store.set_flag", "store.set_text"},
     _SRC / "application" / "call" / "idempotency.py": {
         "mark_call_in_flight", "renew_call_in_flight",
         "clear_call_in_flight",
     },
     _SRC / "application" / "call" / "service.py": {
-        "compare_app.mark_eligible",
         "org_endpoint_quota.admit",
         "fair_share.acquire",
         "rate_observe.observe",
@@ -374,19 +355,11 @@ _DERIVED_WRITE_FILES = {
     },
     _SRC / "application" / "call" / "route.py": {"async_task_app.remember_routed_task"},
     _SRC / "domain" / "capacity" / "marks.py": {"ratestore.kv_put", "ratestore.kv_pop"},
-    _SRC / "domain" / "governance" / "publicdemo.py": {
-        "ratestore.sweep", "ratestore.rate_check",
-    },
     _SRC / "domain" / "money" / "__init__.py": {
         "reap_stale_holds", "release", "MemberSpend", "empty_balance.credited",
     },
 }
 _EXPECTED_DERIVED_WRITE_SITES = {
-    ("application/call/service.py", "_execute_call", "compare_app.mark_eligible"),
-    ("application/compare.py", "mark_eligible", "store.set_text"),
-    # off the call path: the worker's ready flag, and the API's look after clearing it
-    ("application/compare.py", "_one", "store.set_flag"),
-    ("application/compare.py", "_flag_after_none", "store.set_flag"),
     ("application/call/allowance.py", "_drain", "allowance.close_allowance_in_transaction"),
     ("application/call/allowance.py", "_drain", "money_admission.admit"),
     ("application/call/allowance.py", "_drain", "store.allowance_drop"),
@@ -456,8 +429,6 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("archive.py", "_store", "archive_bodies.prepare"),
     ("archive_bodies.py", "prepare", "_store.put"),
     ("application/billing.py", "maybe_schedule_autotopup", "loop.create_task"),
-    ("application/call/authorize.py", "authorize_call",
-     "publicdemo_policy.enforce_public_demo_ip_cap"),
     ("application/call/authorize.py", "authorize_call", "usage_policy.enforce_daily_cap"),
     ("domain/governance/usage.py", "enforce_daily_cap", "take_daily_slot"),
     ("application/call/service.py", "_execute_call", "return_daily_slot"),
@@ -477,8 +448,6 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_note_capacity_signal", "capacity_marks.strike"),
     ("application/call/settle.py", "_note_capacity_recovery", "capacity_marks.clear"),
     ("application/call/settle.py", "_note_capacity_recovery", "capacity_marks.clear_sweep_state"),
-    ("application/call/settle.py", "_platform_settle", "overflow_spend_ledger.add_in_transaction"),
-    ("application/call/settle.py", "_close", "overflow_spend_ledger.add_in_transaction"),
     ("application/call/settle.py", "_record_free_tag_calls",
      "ledger.record_free_tag_calls_in_transaction"),
     ("application/call/settle.py", "_platform_settle", "archive.note_org_use_in_transaction"),
@@ -487,13 +456,8 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "close_deferred", "archive.note_org_uses_in_transaction"),
     ("application/call/settle.py", "_close_all", "archive.note_org_uses_in_transaction"),
     ("application/call/overflow.py", "_maybe_overflow_attempt", "capacity_marks.strike"),
-    ("application/call/overflow.py", "_record_shadow", "overflow_spend_ledger.add_in_transaction"),
-    ("application/call/overflow.py", "_finish_budget", "overflow_spend_ledger.add_in_transaction"),
-    ("application/call/overflow.py", "_preserve_unknown_budget", "overflow_spend_ledger.add_in_transaction"),
-    ("application/call/overflow.py", "_maybe_overflow_attempt",
-     "overflow_spend_ledger.reserve_in_transaction"),
-    ("application/call/overflow.py", "_release_budget",
-     "overflow_spend_ledger.release_reservation_in_transaction"),
+    ("application/call/overflow_budget.py", "take", "overflow_spend_ledger.reserve_in_transaction"),
+    ("application/call/overflow_budget.py", "_write_waiting", "overflow_spend_ledger.add_in_transaction"),
     ("application/call/service.py", "_execute_call",
      "async_task_app.observe_owned_poll"),
     ("application/call/service.py", "_execute_call",
@@ -528,8 +492,6 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("domain/capacity/marks.py", "strike", "ratestore.kv_put"),
     ("domain/capacity/marks.py", "clear", "ratestore.kv_pop"),
     ("domain/capacity/marks.py", "clear_sweep_state", "ratestore.kv_put"),
-    ("domain/governance/publicdemo.py", "enforce_public_demo_ip_cap", "ratestore.rate_check"),
-    ("domain/governance/publicdemo.py", "enforce_public_demo_ip_cap", "ratestore.sweep"),
     ("domain/money/__init__.py", "reap_stale_holds", "release"),
     ("domain/money/__init__.py", "reserve_in_transaction", "reap_stale_holds"),
     ("application/call/reserve.py", "_enforce_member_spend_cap", "ledger.reap_stale_holds"),

@@ -7,6 +7,7 @@ from __future__ import annotations
 from sqlmodel import select
 
 from tests.test_catalog_find import _abstain, _fake_v2, _on
+from tests.test_mcp import _rpc, mcp_session
 from treg import audit
 from treg import mcp as _mcp
 from treg.application import catalog_find as find
@@ -269,6 +270,44 @@ async def test_a_caller_past_the_judge_cap_gets_the_lexical_page(clients, monkey
     logs, _ = await _rows()
     assert (logs[1].verdict, logs[1].judge_error, logs[1].org_id, logs[1].user_email) == \
         ("keyword:rate_limited", "rate_limited", 7, "agent@example.com")
+
+
+async def test_unresolved_mcp_callers_have_separate_judge_caps_by_address(clients, monkeypatch):
+    _v2(monkeypatch, search_judge_max_per_caller_hour=1, client_ip_header="x-test-client-ip")
+    monkeypatch.setattr(judge_infra, "judge", _fake_v2({JOB: 0.92}))
+    results = []
+    async with mcp_session(clients) as c:
+        for ip, token in (
+            ("192.0.2.1", "unknown-token-a"),
+            ("192.0.2.1", "unknown-token-b"),
+            ("192.0.2.2", "unknown-token-b"),
+        ):
+            c.headers["X-Test-Client-IP"] = ip
+            r = await _rpc(c, "tools/call", {"name": "catalog_search", "arguments": {
+                "query": "work email", "limit": 3,
+            }}, token)
+            assert r.status_code == 200, r.text
+            results.append(r.json()["result"]["structuredContent"]["verdict"])
+
+    assert results == ["strong", "keyword", "strong"]
+    logs, _ = await _rows()
+    assert [row.judge_error for row in logs] == [None, "rate_limited", None]
+    assert all(row.org_id is None and row.user_email is None for row in logs)
+
+
+async def test_unresolved_mcp_missing_address_shares_fallback_bucket(clients, monkeypatch):
+    _v2(monkeypatch, search_judge_max_per_caller_hour=1, client_ip_header="x-test-client-ip")
+    monkeypatch.setattr(judge_infra, "judge", _fake_v2({JOB: 0.92}))
+    async with mcp_session(clients) as c:
+        first = await _rpc(c, "tools/call", {"name": "catalog_search", "arguments": {
+            "query": "work email", "limit": 3,
+        }}, "unknown-token-a")
+    assert first.status_code == 200
+    assert first.json()["result"]["structuredContent"]["verdict"] == "strong"
+    second = await _search("work email again", limit=3)
+    assert second["verdict"] == "keyword"
+    logs, _ = await _rows()
+    assert [row.judge_error for row in logs] == [None, "rate_limited"]
 
 
 async def test_the_cap_guards_every_arm_before_any_judge(clients, monkeypatch):

@@ -146,6 +146,9 @@ def _blocked_email_domains(raw: str) -> frozenset[str]:
 # and as the default of the clients it calls providers with, never a library's own default.
 TREG_USER_AGENT = "treg/1.0 (+https://treg.to)"
 
+# Tempo's x402 facilitator: mainnet, and the testnet one (Base Sepolia in, Moderato out).
+TEMPO_X402_FACILITATORS = ("https://api.tempo.xyz/v1/x402", "https://api.tempo-dev.workers.dev/v1/x402")
+
 
 _PROVIDER_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _CAPABILITY_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]*")
@@ -234,37 +237,6 @@ class Settings(BaseSettings):
     mark_hint_per_hour: int = Field(default=3, ge=1)
     mark_hint_texts: list[str] = Field(default_factory=list)
     ranking_tiers: str = ""
-    # Pairwise comparisons (application/compare.py, docs feedback.md "Pairwise comparisons"): the
-    # hourly `treg-worker compare collect` run asks a second vendor the input of a recent routed
-    # call the call path marked as sampled, on treg's key, and the team's agent is later invited to
-    # judge the two answers blinded. Only the capabilities are configured: A is the vendor that
-    # served, B is chosen per call among the capability's vendors. Off unless capabilities are
-    # listed, `compare_max_per_day` is above 0 and `compare_daily_usd` is above 0.
-    compare_capabilities: list[str] = Field(default_factory=list)
-    # Providers never asked as B (A is whoever served, so this never limits which calls count).
-    compare_exclude: list[str] = Field(default_factory=list)
-    # B's catalog price for one request at most, in micro-USD; a dearer endpoint is never asked.
-    compare_max_b_micro: int = Field(default=100_000, ge=0)
-    # All runs of one UTC day together: B's catalog prices summed (the claims' `b_cost_micro`).
-    compare_daily_usd: float = Field(default=0, ge=0)
-    compare_rate: float = Field(default=0, ge=0, le=1)
-    # Second-vendor calls one run makes, and all runs of one UTC day together (counted in the table).
-    compare_max_per_run: int = Field(default=20, ge=0)
-    compare_max_per_day: int = Field(default=0, ge=0)
-    # How far back a run looks for routed calls; never past the life of a call's eligibility
-    # marker (`compare.MARKER_TTL_S`, two hours).
-    compare_lookback_hours: int = Field(default=2, ge=1, le=2)
-    # Compare invitations a team receives per hour.
-    compare_budget_per_hour: int = Field(default=3, ge=1)
-    # A team holding this many comparisons of one capability and pair in the window is not sampled.
-    compare_team_cap: int = Field(default=10, ge=1)
-    compare_window_days: int = Field(default=14, ge=1)
-    # A team is compared only if its agent answered a review invitation this recently, on a surface
-    # that shows a compare invitation (application/compare._answering_teams). Shortening it acts at
-    # once; lengthening it reaches CLI answers noted in the last `ANSWERING_NOTE_DAYS` (30), and
-    # beyond that only answers made after the change.
-    compare_answer_days: int = Field(default=7, ge=1)
-    compare_max_answer_bytes: int = Field(default=65536, ge=1024)
     # The shared key-value store (Redis protocol). Empty = an in-process fallback; see infra/kv.py.
     kv_url: str = ""
     # Per process: connections the store may hold, how long an operation waits for a free one
@@ -320,6 +292,7 @@ class Settings(BaseSettings):
     suppression_enabled: bool = False
     suppression_key: str = ""
     suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+    suppression_max_age_s: float = Field(default=2700.0, ge=600, le=3600)
     suppression_request_max_bytes: int = Field(default=8_388_608, ge=1_048_576, le=33_554_432)
     suppression_answer_mode: Literal["off", "rehearse"] = "off"
     suppression_rehearse_percent: int = Field(default=1, ge=0, le=100)
@@ -437,6 +410,9 @@ class Settings(BaseSettings):
     # The background pool's own route to `database_url`'s database: a transaction-pooling PgBouncer.
     # Empty keeps it on `database_url`. SQLite has no pools and ignores it.
     background_database_url: str = ""
+    # Sent as `application_name` on every PostgreSQL connection, so `pg_stat_activity` and the
+    # server log can tell this process's queries from another service's. Empty = none sent.
+    database_application_name: str = ""
 
     @field_validator("database_url", "read_database_url", "background_database_url")
     @classmethod
@@ -657,6 +633,8 @@ class Settings(BaseSettings):
     platform_key_blitzapi: str = ""  # x-api-key; monthly record allowance, free key-info balance
     platform_key_mobiusengine_jobs: str = ""  # x-api-key; prepaid USD balance, free GET /v1/balance
     platform_key_hirebase: str = ""  # x-api-key; Growth plan: monthly job allowance then per-job overage
+    platform_key_getxapi: str = ""  # Bearer key; prepaid plan credits, free balance on /account/me
+    platform_key_typesafe: str = ""  # Bearer key; prepaid USD, billed per input token, free model list
     platform_key_anyapi: str = ""  # X-API-Key; prepaid USD wallet, exact charge settles from costUsd
     platform_key_dropleads: str = ""  # X-API-Key; PAYG credits priced in fx.yaml
     platform_key_quickenrich: str = ""  # Bearer; monthly subscription credits, not auto-top-up
@@ -786,7 +764,8 @@ class Settings(BaseSettings):
     # More treg-owned accounts behind a provider, by label (rules: `_parse_platform_pools`):
     # {"tomba": {"b": {"platform_key_tomba": "...", "platform_key_tomba_secret": "..."}}}.
     # `platform_key_<provider>` above stays the `primary` account and the only one every reader
-    # outside the call path uses; the call path spreads platform calls across all of them.
+    # outside the call path uses; the call path spreads platform calls across all of them. A provider
+    # that issues one key per product names each row's account in the catalog (`platform_account`).
     platform_accounts: str = ""
     # Whether DISCOVERY steers to routed rows: `treg.<capability>` first in search, and a routed
     # parent pulled in whenever one of its children matched. `off` leaves every routed endpoint
@@ -886,17 +865,6 @@ class Settings(BaseSettings):
     review_judge_praise: bool = True
     review_judge_praise_days: int = Field(default=28, ge=1, le=90)
     review_judge_praise_per_run: int = Field(default=1000, ge=1, le=10000)
-    # Jev's blind verdicts on stored comparisons (`application.compare_judge`), in the review judge's
-    # run. Off: no comparison is judged (its rollback switch). Only capabilities whose answers can be
-    # judged by reading them; finding or verifying emails and phones, or people, cannot be.
-    compare_judge: bool = True
-    compare_judge_capabilities: list[str] = Field(default_factory=lambda: [
-        "google.serp.organic", "google.serp.maps", "web.search", "web.extract"])
-    compare_judge_per_run: int = Field(default=200, ge=1, le=5000)
-    # Pairs per Jev request (each pair is asked in both orders, so two requests per batch), and each
-    # answer shortened to this many characters (`body_view.shrink`) for the judge.
-    compare_judge_batch: int = Field(default=4, ge=1, le=25)
-    compare_judge_answer_chars: int = Field(default=6000, ge=22, le=20000)
     # Calls before this moment are never read back as their archived answer: older call rows do not
     # say whether they came through `/table/`, whose caller got a reshaped answer. A deployment that
     # had `/table/` on sets it to when the last instance of a build before `callrecord.surface`
@@ -1190,6 +1158,11 @@ class Settings(BaseSettings):
     # legacy EC PEM key.
     agent_payments_x402_cdp_api_key_id: str = ""
     agent_payments_x402_cdp_api_key_secret: str = ""
+    # Tempo's x402 facilitator settles USDC on Base and pays the same amount out on Tempo to this
+    # address. Set: x402 uses Tempo's facilitator; `..._x402_pay_to` is its Base deposit address.
+    agent_payments_x402_tempo_settlement: str = ""
+    # Its API key (scope `mpp:write`). Empty: `agent_payments_tempo_rpc_api_key`.
+    agent_payments_x402_tempo_api_key: str = ""
     # Where settled payments land. `wallet`: the recipient addresses above are treg's own wallet.
     # `stripe`: they are Stripe crypto deposit addresses (`treg-worker agentpay stripe-address`);
     # payments are whole cents and the worker records each one as a Stripe PaymentIntent.
@@ -1220,6 +1193,10 @@ class Settings(BaseSettings):
     def agent_payments_stripe_key(self) -> str:
         return self.agent_payments_stripe_secret_key or self.stripe_secret_key
 
+    @property
+    def agent_payments_x402_tempo_key(self) -> str:
+        return self.agent_payments_x402_tempo_api_key or self.agent_payments_tempo_rpc_api_key
+
     def check_agent_payments(self) -> None:
         """Refuse to configure the payment rails with one error naming every problem. Called where
         the rails are configured, never from `Settings()`: the payment settings live in a shared
@@ -1233,7 +1210,8 @@ class Settings(BaseSettings):
         rails are missing or get wrong."""
         problems = []
         for name in ("agent_payments_tempo_recipient", "agent_payments_x402_pay_to",
-                     "agent_payments_tempo_currency", "agent_payments_x402_asset"):
+                     "agent_payments_tempo_currency", "agent_payments_x402_asset",
+                     "agent_payments_x402_tempo_settlement"):
             value = getattr(self, name)
             if value and not re.fullmatch(r"0x[0-9a-fA-F]{40}", value):
                 problems.append(f"TREG_{name.upper()} as a 0x-prefixed 20-byte address")
@@ -1263,13 +1241,26 @@ class Settings(BaseSettings):
             if stripe and not self.agent_payments_tempo_currency:
                 problems.append("TREG_AGENT_PAYMENTS_TEMPO_CURRENCY (a token Stripe accepts)")
         x402_mainnet = self.agent_payments_x402_network == "eip155:8453"
+        tempo_facilitator = bool(self.agent_payments_x402_tempo_settlement)
         if x402:
             if not self.agent_payments_x402_pay_to:
                 problems.append("TREG_AGENT_PAYMENTS_X402_PAY_TO")
-            if x402_mainnet and not self.agent_payments_x402_cdp_api_key_id:
+            if tempo_facilitator:
+                url = self.agent_payments_x402_facilitator_url.rstrip("/")
+                if url not in TEMPO_X402_FACILITATORS:
+                    # The Tempo API key goes only to Tempo's own host.
+                    problems.append("TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL one of "
+                                    + ", ".join(TEMPO_X402_FACILITATORS) + " (a Tempo settlement address)")
+                if not self.agent_payments_x402_tempo_key:
+                    problems.append("TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY or "
+                                    "TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY (Tempo's facilitator)")
+                if self.agent_payments_x402_cdp_api_key_id:
+                    problems.append("no TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID with Tempo's facilitator")
+            elif x402_mainnet and not self.agent_payments_x402_cdp_api_key_id:
                 problems.append("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID and _SECRET (Base mainnet)")
-            if x402_mainnet and not self.agent_payments_x402_rpc_url:
+            if x402_mainnet and not tempo_facilitator and not self.agent_payments_x402_rpc_url:
                 # Money decisions read the chain; the public endpoint is rate-limited and unpinned.
+                # Through Tempo's facilitator they read the facilitator's answer instead.
                 problems.append("TREG_AGENT_PAYMENTS_X402_RPC_URL (a paid Base mainnet RPC)")
             if x402_mainnet and self.agent_payments_x402_asset.lower() != base_usdc:
                 problems.append(f"TREG_AGENT_PAYMENTS_X402_ASSET={base_usdc} (Base mainnet USDC)")
@@ -1344,6 +1335,14 @@ class Settings(BaseSettings):
     github_authorize_url: str = "https://github.com/login/oauth/authorize"
     github_token_url: str = "https://github.com/login/oauth/access_token"
     github_api_url: str = "https://api.github.com"
+    github_device_code_url: str = "https://github.com/login/device/code"
+    # `treg login --github` (GitHub's device flow). GitHub caps code submissions at 50 an hour per
+    # app, so a separate OAuth app with Device Flow enabled can carry it; empty = github_client_id,
+    # whose app must then have Device Flow enabled. The device flow sends no client secret.
+    github_device_client_id: str = ""
+    # A terminal sign-in passes no browser check, so a new account's signup credit rests on the
+    # GitHub account's age: younger than this many days signs in without the credit. 0 = any age.
+    github_device_min_account_age_days: int = Field(default=30, ge=0)
 
     # Human login via Google OAuth (dashboard sessions). Create a Google "web" OAuth client with an
     # authorized redirect of <public_url>/auth/google/callback; empty disables the Google button.
@@ -1375,6 +1374,9 @@ class Settings(BaseSettings):
     # from deploying, so the operator sets these after the release is on PyPI. Empty = no notice.
     cli_latest_version: str = ""
     cli_min_version: str = ""
+    # The share of callers whose Python CLI is too old to print the notice header and who find a
+    # `treg update` row at the end of their search results instead (client_notice.legacy_search_row).
+    cli_legacy_search_notice_percent: int = Field(default=0, ge=0, le=100)
     # The binary CLI's release channels (application/cli_releases.py). `/cli/latest` answers the stable
     # channel with cli_stable_version and the beta channel with cli_beta_version; an empty one is
     # answered from the newest matching GitHub release of cli_release_repo. Archives are fetched from
@@ -1388,6 +1390,8 @@ class Settings(BaseSettings):
     cli_mirror_base_url: str = ""
     # The share of new installs `/install.sh` sends to the binary CLI (docs/context/interface/cli-binary.md).
     cli_binary_install_percent: int = Field(default=0, ge=0, le=100)
+    # The share of Python CLIs `/install.sh` moves to the binary when it runs over one (`treg update`).
+    cli_binary_migrate_percent: int = Field(default=0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both
@@ -1413,6 +1417,9 @@ class Settings(BaseSettings):
     # use the socket peer). The first X-Forwarded-For entry is client-written and never trusted.
     client_ip_header: str = ""
     trusted_proxy_hops: int = Field(default=1, ge=0, le=5)
+    # A header only the edge can set that carries the client's autonomous system number (digits).
+    # Empty = unknown. Read only to pass it on with a forwarded sponsored call.
+    client_asn_header: str = ""
     # Comma-separated addresses or CIDR blocks that skip every per-IP rate window (an authorized
     # security test, a monitoring probe); per-email, per-user and deployment-wide windows still apply.
     rate_limit_exempt_ips: str = ""
@@ -1420,6 +1427,26 @@ class Settings(BaseSettings):
     # deployment that relies on a private policy extension refuses to start without it. Empty =
     # load whatever is installed, which for a plain install is nothing.
     required_extensions: str = ""
+    # The secret the main service sends with each request it forwards to the sponsored service
+    # (`bootstrap_sponsored`). That service refuses to start without it.
+    sponsored_forward_token: str = Field(default="", repr=False)
+    # The sponsored service's base URL. The main service forwards `/call/<id>:free` there; empty =
+    # this deployment offers no sponsored calls.
+    sponsored_forward_url: str = ""
+
+    @model_validator(mode="after")
+    def _sponsored_forward_configuration(self):
+        if self.sponsored_forward_url:
+            try:
+                url = urlsplit(self.sponsored_forward_url)
+                valid = url.scheme in {"http", "https"} and bool(url.hostname) and not url.query
+            except ValueError:
+                valid = False
+            if not valid:
+                raise ValueError("TREG_SPONSORED_FORWARD_URL must be an http(s) base URL")
+            if not self.sponsored_forward_token:
+                raise ValueError("TREG_SPONSORED_FORWARD_URL needs TREG_SPONSORED_FORWARD_TOKEN")
+        return self
     # Cloudflare Turnstile on the email sign-in form. Both keys empty = OFF, so self-hosted
     # instances load no widget and call no Cloudflare. The site key is public (sent to the
     # browser through /captcha.js); the secret only ever reaches siteverify. `observe` records each
@@ -1623,20 +1650,6 @@ class Settings(BaseSettings):
             raise ValueError("route_provider_sample_pct must map lowercase providers to integer percentages from 0 to 100")
         return v
 
-    @field_validator("compare_capabilities")
-    @classmethod
-    def _compare_capabilities_shape(cls, v: list[str]) -> list[str]:
-        if not all(_CAPABILITY_NAME.fullmatch(c) for c in v):
-            raise ValueError("compare_capabilities must list lowercase capability names")
-        return v
-
-    @field_validator("compare_exclude")
-    @classmethod
-    def _compare_exclude_shape(cls, v: list[str]) -> list[str]:
-        if not all(_PROVIDER_NAME.fullmatch(p) for p in v):
-            raise ValueError("compare_exclude must list lowercase provider names")
-        return v
-
     @field_validator("ranking_tiers")
     @classmethod
     def _ranking_tiers_shape(cls, v: str) -> str:
@@ -1646,12 +1659,6 @@ class Settings(BaseSettings):
     @property
     def ranking_tier_map(self) -> dict[str, dict[str, str]]:
         return _parse_ranking_tiers(self.ranking_tiers)
-
-    @property
-    def compare_configured(self) -> bool:
-        """Capabilities, a daily call limit and a daily spend limit: what a run needs at all."""
-        return bool(self.compare_capabilities and self.compare_max_per_day > 0
-                    and self.compare_daily_usd > 0)
 
     @property
     def route_provider_sample_percentages(self) -> dict[str, int]:

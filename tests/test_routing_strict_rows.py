@@ -4,16 +4,17 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
 
 from treg.application.call import service as call_service
+from treg.application.call.route import _strict_rows
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import row_filters as R
-from treg.domain.catalog.routing.contracts import parse_contracts
+from treg.domain.catalog.routing.contracts import canonical_identity, flags_off, invalid_identity, parse_contracts
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_routing import _relay_by_provider
@@ -617,6 +618,10 @@ def test_the_loader_refuses_a_field_no_providers_row_carries():
         jobs, row_filters=(R.RowFilter("posted_within_days", "within_days", ("posted_on",)),))}
     assert row_filter_fields_unread(wrong, cat.adapters, cat.by_id, example) == [
         "companies.jobs.search.posted_within_days: posted_on"]
+    typo = {**cat.contracts, "companies.news": replace(
+        cat.contracts["companies.news"], row_filters=(R.RowFilter("from", "since", ("attributes.effective_dtae",), True),))}
+    assert row_filter_fields_unread(typo, cat.adapters, cat.by_id, example) == [
+        "companies.news.from: attributes.effective_dtae"]
 
 
 # ---- through the routed call ------------------------------------------------------------------
@@ -761,3 +766,137 @@ async def test_a_strict_emptied_next_page_still_carries_the_cursor(clients: Asyn
     assert r.status_code == 200 and body["_treg"]["outcome"] == "miss" and body["output"]["people"] == [], r.text
     assert body["output"]["next_cursor"] and body["output"]["next_cursor"] != cursor
     assert len(seen) == 2 and seen[1][2].get("cursor") == "p2"
+
+
+def test_a_date_filter_takes_only_a_real_day():
+    contract = parse_contracts({"contracts": {"x": {
+        "identity": [{"q": "string"}], "filters": {"from": {"type": "string", "format": "date", "default": None}},
+        "output": {"items": {"type": "array", "required": True}}, "miss": "items == []"}}})["x"]
+    for fine in ({}, {"from": None}, {"from": ""}, {"from": "2026-11-01"}):
+        assert invalid_identity(contract, {"q": "a", **fine}) == []
+    for bad in ("last week", "2026-11", "2026-02-30", "20261101", "2026-11-01T00:00:00Z", 20261101):
+        assert [i["field"] for i in invalid_identity(contract, {"q": "a", "from": bad})] == ["from"], bad
+
+
+@pytest.mark.parametrize(("day", "kept"), [
+    ("2026-11-01", True), ("2026-11-01T00:00:00", True), ("2026-10-31T23:30:00-02:00", True),
+    ("2026-10-31", False), ("2026-10-31T23:59:59Z", False), ("2026-11", None), (None, None)])
+def test_since_compares_the_rows_day_with_the_day_sent(day, kept):
+    assert R.since("2026-11-01", day) is kept
+
+
+def test_since_reads_the_first_date_a_row_carries():
+    rows = [{"happened": "2026-01-01", "found": "2026-11-20"}, {"happened": None, "found": "2026-11-20"},
+            {"found": "2026-01-01"}, {}]
+    out = _apply("from", "since", ["happened", "found"], "2026-11-01", rows)
+    assert out.rows == [rows[1], rows[3]] and (out.removed, out.unchecked) == (2, 1)
+
+
+def test_an_always_filter_is_judged_without_the_header():
+    contracts = parse_contracts({"contracts": {"x": {
+        "identity": [{"q": "string"}], "filters": {"from": {"type": "string"}, "place": {"type": "string"}},
+        "output": {"items": {"type": "array", "required": True}}, "miss": "items == []",
+        "row_filters": {"from": {"test": "since", "field": "day", "always": True},
+                        "place": {"test": "place", "field": "place"}}}}})
+    sent = {"q": "a", "from": "2026-11-01", "place": "Germany"}
+    old, abroad, good = ({"day": "2026-01-01"}, {"day": "2026-11-02", "place": "Paris, France"},
+                         {"day": "2026-11-02", "place": "Berlin, Germany"})
+    core = {"items": [old, abroad, good]}
+    assert _strict_rows(contracts["x"], sent, sent, core, False)[0]["items"] == [abroad, good]
+    assert _strict_rows(contracts["x"], sent, sent, core, True)[0]["items"] == [good]
+    unsent = {"q": "a"}
+    assert _strict_rows(contracts["x"], unsent, unsent, core, False) == (core, None)
+
+
+# ---- an always filter through the routed call: company news since a day ------------------------
+
+def _event(name, happened, found):
+    return {"id": name, "type": "news_event", "attributes": {"effective_date": happened, "found_at": found}}
+
+
+def _ago(days):
+    return (datetime.now(UTC).date() - timedelta(days=days)).isoformat()
+
+
+SINCE = _ago(30)
+STALE = _event("stale", _ago(600), f"{_ago(5)}T01:00:00Z")      # an old event found lately
+FRESH = _event("fresh", _ago(10), f"{_ago(5)}T01:00:00Z")
+UNDATED = _event("undated", None, f"{_ago(5)}T01:00:00Z")
+NO_NEWS = {"data": [], "total": 0, "count": 0}
+
+
+@pytest.fixture
+def news(monkeypatch, platform_on):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "akta,predictleads")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_AKTA", "AKTA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_PREDICTLEADS", "PREDICTLEADS-KEY")
+    get_settings.cache_clear()
+    seen: list = []
+
+    def answer(akta, predictleads):
+        monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+            {"akta": [akta], "predictleads": [predictleads]}, seen))
+        return seen
+    yield answer
+    get_settings.cache_clear()
+
+
+async def test_news_without_from_sends_no_date_and_keeps_every_row(clients: AsyncClient, news):
+    seen = news((200, NO_NEWS), (200, {"data": [STALE, FRESH]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com"})
+    assert r.status_code == 200 and r.json()["output"]["articles"] == [STALE, FRESH], r.text
+    assert "strict_filtered" not in r.json()["_treg"]
+    assert [p for p, *_ in seen] == ["akta", "predictleads"]
+    assert all(not {"start_date", "found_at_from"} & set(query) for _, _, query, _ in seen)
+
+
+async def test_news_from_drops_old_events_and_is_no_ignored_filter(clients: AsyncClient, news):
+    seen = news((200, NO_NEWS), (200, {"data": [STALE, FRESH, UNDATED]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": SINCE})
+    body = r.json()
+    assert r.status_code == 200 and body["output"]["articles"] == [FRESH, UNDATED], r.text
+    assert seen[0][2]["start_date"] == SINCE and "found_at_from" not in seen[1][2]
+    assert body["raw"]["data"] == [STALE, FRESH, UNDATED]
+    assert body["_treg"]["strict_filtered"]["by"] == {"from": 1} and "ignored_filters" not in body["_treg"]
+
+
+async def test_news_left_with_no_row_is_a_miss(clients: AsyncClient, news):
+    news((200, NO_NEWS), (200, {"data": [STALE]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": SINCE})
+    body = r.json()
+    assert r.status_code == 200 and body["output"]["articles"] == [] and body["raw"]["data"] == [STALE], r.text
+    assert body["_treg"]["outcome"] == "miss"
+    assert [a["outcome"] for a in body["_treg"]["tried"]] == ["miss", "miss"]
+    assert "every row: from 1" in body["_treg"]["tried"][1]["detail"]
+    assert "strict" not in body["_treg"]["tried"][1]["detail"]
+
+
+async def test_an_unreadable_from_is_refused_before_any_provider(clients: AsyncClient, news):
+    seen = news((200, NO_NEWS), (200, {"data": [FRESH]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": "last week"})
+    assert r.status_code == 422 and r.json()["detail"]["error"] == "invalid_identity" and seen == [], r.text
+    assert "from must be a YYYY-MM-DD date" in r.json()["detail"]["message"]
+
+
+async def test_news_from_reaches_the_provider_as_sent_however_old(clients: AsyncClient, news):
+    seen = news((200, NO_NEWS), (200, {"data": [STALE]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": _ago(700)})
+    assert r.status_code == 200 and r.json()["output"]["articles"] == [STALE], r.text
+    assert seen[0][2]["start_date"] == _ago(700)
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-Treg-Route-Strict-Filters": "1"}])
+async def test_news_announced_before_from_and_in_effect_after_it_is_kept(clients: AsyncClient, news, headers):
+    ahead = _event("ahead", _ago(25), f"{_ago(35)}T01:00:00Z")
+    seen = news((200, NO_NEWS), (200, {"data": [ahead]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": SINCE}, headers=headers)
+    assert r.status_code == 200 and r.json()["output"]["articles"] == [ahead], r.text
+    assert seen[1][0] == "predictleads" and "found_at_from" not in seen[1][2]
+
+
+def test_a_date_not_sent_leaves_provider_sampling_as_it_was():
+    contract = catalog_store.load().contracts["companies.news"]
+    def asked(**extra):
+        return flags_off(contract, canonical_identity(contract, {"domain": "example.com", **extra})[0])
+    assert asked() == asked(**{"from": ""}) == {"domain": "example.com", "limit": 10}
+    assert asked(**{"from": SINCE})["from"] == SINCE

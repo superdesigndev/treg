@@ -1,4 +1,5 @@
-"""Ids for ledger entries and calls: 32 lowercase hex characters, random or time-ordered."""
+"""Ids for ledger entries and calls: 32 lowercase hex characters, random or time-ordered. A sponsored
+call's id carries a prefix, since nothing about it is recorded to look up."""
 from __future__ import annotations
 
 import os
@@ -22,3 +23,14 @@ def uuid7_hex() -> str:
 
 def new_id() -> str:
     return uuid7_hex() if get_settings().time_ordered_ids else uuid.uuid4().hex
+
+
+SPONSORED_CALL_PREFIX = "sf1_"
+
+
+def new_sponsored_call_id() -> str:
+    return SPONSORED_CALL_PREFIX + new_id()
+
+
+def is_sponsored_call_id(ref: str | None) -> bool:
+    return bool(ref) and ref.startswith(SPONSORED_CALL_PREFIX)

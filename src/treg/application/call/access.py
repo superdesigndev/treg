@@ -343,8 +343,6 @@ async def _own_key_access(
         if _credential_expired(bound):
             return {"tier": "none", "detail": "a connected credential has expired — reconnect it"}
     billed = _oauth_billed_provider(secrets)
-    if billed and caller.org.public_demo:
-        return _restricted_access()
     note = ""
     if billed:
         estimate, _, _ = _oauth_billed_estimate(billed, endpoint, endpoint.get("method") or "GET", {}, b"")
