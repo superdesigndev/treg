@@ -1383,6 +1383,13 @@ def _read_cover_soon(org_id: int) -> None:
     task.add_done_callback(lambda done: _cover_reads.pop(org_id, None))
 
 
+async def drain() -> None:
+    """Wait for the work a call leaves running once it has answered: its folds, its cover reads
+    and its lease releases."""
+    while pending := [*_background_folds, *_cover_reads.values(), *_lease_releases]:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
 def _overran(charge: allowance.Charge) -> bool:
     return (charge.reserved_micro is not None
             and allowance.charged_micro(charge) > charge.reserved_micro)

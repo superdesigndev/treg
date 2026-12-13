@@ -673,6 +673,16 @@ async def drain_background_writes():
     managed_keys._last_used_claims.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
+    # And the folds, cover reads and lease releases an allowance call leaves running once it has
+    # answered: on the shared loop they would query in the next test, which may count queries.
+    from treg.application.call import allowance as call_allowance
+    try:
+        async with asyncio.timeout(10):
+            await call_allowance.drain()
+    except TimeoutError:
+        for task in (*call_allowance._background_folds, *call_allowance._cover_reads.values(),
+                     *call_allowance._lease_releases):
+            task.cancel()
 
 
 @pytest.fixture
