@@ -1,0 +1,152 @@
+provider: scrapebeaver
+source:
+  docs: https://scrapebeaver.com/docs/rest-api
+  openapi: https://raw.githubusercontent.com/scrapebeaver/scrapebeaver-sdks/main/openapi/openapi.json
+  curated: '2026-12-13'
+limits: "Per-plan concurrency and per-minute limits (Free: 2 at once, 10 a minute), reported at GET /v1/search/limits; over a limit the API answers 429 with Retry-After."
+pricing_url: https://scrapebeaver.com/pricing
+# Same ids and descriptions as serper.yaml's proposals; listed here because the validator only
+# accepts a capability from capabilities.yaml or the file's own proposals.
+proposed_capabilities:
+  google.serp.images: "Get Google Images results for a keyword"
+  google.serp.videos: "Get Google Videos results for a keyword"
+defaults:
+  provenance: {source: docs, source_url: 'https://scrapebeaver.com/pricing', checked: '2026-12-13', confidence: documented}
+endpoints:
+  - id: scrapebeaver.google.serp.organic
+    added: '2026-12-13'
+    capability: google.serp.organic
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/search/light
+    name: "Google Search results"
+    summary: "Search Google for a keyword from a chosen country, language and device and return organic results, plus the knowledge graph, AI Overview, People Also Ask, related searches and local pack when Google shows them."
+    note: "A result whose link is still Google's /goto redirect carries link_status: pending; the real address comes later from the vendor's free /v1/resolve, which treg does not list."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, minLength: 1, maxLength: 500, note: "the keyword. Required unless url is sent.", example: "coffee shops london"}
+        url: {type: string, required: false, note: "a full Google results URL to fetch instead of query; not with query, country, locale, google_domain, num, start, safe, time_range, uule or pages"}
+        country: {type: string, required: false, note: "two-letter country code", example: "GB"}
+        locale: {type: string, required: false, note: "language, e.g. en, en-GB, de; defaults to the country's language", example: "en-GB"}
+        google_domain: {type: string, required: false, note: "Google host, e.g. google.co.uk"}
+        device: {type: string, required: false, enum: [desktop, mobile, iphone, ipad], default: desktop, example: "desktop"}
+        start: {type: integer, required: false, min: 0, max: 190, note: "result offset, a multiple of 10: 0 is page 1, 10 is page 2"}
+        pages: {type: integer, required: false, min: 1, max: 10, default: 1, note: "returns pages 1 to N in one call; each page is billed as one search"}
+        num: {type: integer, required: false, min: 1, max: 100, note: "results per page asked of Google"}
+        time_range: {type: string, required: false, enum: [day, week, month, year]}
+        safe: {type: string, required: false, enum: ["off", moderate, strict], default: "off"}
+        uule: {type: string, required: false, note: "Google UULE string for a postal code, city or state"}
+        ai_overview: {type: boolean, required: false, note: "true also waits for an AI Overview Google loads after the page; first page only, no extra charge"}
+    test_request:
+      body: {query: "what is a stock split", country: "US", locale: "en"}
+    price: {value: '1', currency: credit, per: 1, unit: page, note: "Only a successful page is billed; failed searches (502) and the vendor's retries are free."}
+    provenance: {source: observed, source_url: 'https://api.scrapebeaver.com/v1/account/ledger', checked: '2026-12-13', confidence: verified}
+    reserve: {rows: {param: body.pages, default: {value: 1, source: docs}, max: 10}}
+    miss: {when: {path: response.organic_results, op: empty}}
+    docs_url: https://scrapebeaver.com/docs/google-search/request-and-response
+
+  - id: scrapebeaver.google.serp.news
+    added: '2026-12-13'
+    capability: google.serp.news
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/search/news
+    name: "Google News results"
+    summary: "Search Google News for a keyword and return one page of articles with headline, link, publisher, relative date and ISO publication time."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, example: "electric cars"}
+        country: {type: string, required: false, note: "two-letter country code", example: "GB"}
+        locale: {type: string, required: false, note: "language, e.g. en, en-GB, de", example: "en-GB"}
+        time_range: {type: string, required: false, enum: [day, week, month, year], note: "omitted: any time"}
+        safe: {type: string, required: false, enum: ["off", moderate, strict], default: "off"}
+        start: {type: integer, required: false, min: 0, max: 190, note: "article offset, a multiple of 10: 0 is page 1, 10 is page 2"}
+    test_request:
+      body: {query: "federal reserve rate decision", country: "US", locale: "en"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Only a page with articles is billed."}
+    provenance: {source: observed, source_url: 'https://api.scrapebeaver.com/v1/account/ledger', checked: '2026-12-13', confidence: verified}
+    miss: {when: {path: response.news_results, op: empty}}
+    docs_url: https://scrapebeaver.com/docs/google-news/request-and-response
+
+  - id: scrapebeaver.google.serp.images
+    added: '2026-12-13'
+    capability: google.serp.images
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/search/images
+    name: "Google Images results"
+    summary: "Search Google Images for a keyword and return about a hundred images, each with its address, size, thumbnail, title and the page it is on."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, example: "mid century living room"}
+        country: {type: string, required: false, note: "two-letter country code", example: "GB"}
+        locale: {type: string, required: false, note: "language, e.g. en, en-GB, de", example: "en-GB"}
+        time_range: {type: string, required: false, enum: [day, week, month, year], note: "omitted: any time"}
+        safe: {type: string, required: false, enum: ["off", moderate, strict], default: "off"}
+    test_request:
+      body: {query: "golden retriever", country: "US", locale: "en"}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "2 credits for the whole page of about a hundred images; a failed page is free."}
+    provenance: {source: observed, source_url: 'https://api.scrapebeaver.com/v1/account/ledger', checked: '2026-12-13', confidence: verified}
+    miss: {when: {path: response.image_results, op: empty}}
+    docs_url: https://scrapebeaver.com/docs/google-images/request-and-response
+
+  - id: scrapebeaver.google.serp.videos
+    added: '2026-12-13'
+    capability: google.serp.videos
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/search/videos
+    name: "Google Videos results"
+    summary: "Search Google Videos for a keyword and return one page of videos with their own link, platform, channel, age, length and video id."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, example: "sourdough bread recipe"}
+        country: {type: string, required: false, note: "two-letter country code", example: "GB"}
+        locale: {type: string, required: false, note: "language, e.g. en, en-GB, de", example: "en-GB"}
+        time_range: {type: string, required: false, enum: [day, week, month, year], note: "omitted: any time"}
+        safe: {type: string, required: false, enum: ["off", moderate, strict], default: "off"}
+        start: {type: integer, required: false, min: 0, max: 190, note: "offset, a multiple of 10: 0 is page 1, 10 is page 2"}
+    test_request:
+      body: {query: "OpenAI developer keynote", country: "US", locale: "en"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Only a page with videos is billed."}
+    provenance: {source: observed, source_url: 'https://api.scrapebeaver.com/v1/account/ledger', checked: '2026-12-13', confidence: verified}
+    miss: {when: {path: response.video_results, op: empty}}
+    docs_url: https://scrapebeaver.com/docs/google-videos/request-and-response
+
+  - id: scrapebeaver.google.serp.ai_overview
+    added: '2026-12-13'
+    capability: google.serp.ai_overview
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/search/ai-overview
+    name: "Google AI Overview"
+    summary: "Get the AI Overview Google writes above its results for a query, with its text and the pages it cites, including an overview Google loads after the page."
+    note: "Google writes an overview for some queries only: without one the answer is 200 with no ai_overview and is still billed. scrapebeaver.google.serp.organic with ai_overview: true returns the overview and the organic results for the same price."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, example: "how does sourdough rise"}
+        country: {type: string, required: false, note: "two-letter country code", example: "US"}
+        locale: {type: string, required: false, note: "language, e.g. en", example: "en"}
+        uule: {type: string, required: false, note: "Google UULE string, to ask as if from that place"}
+    test_request:
+      body: {query: "how does sourdough rise", country: "US", locale: "en"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Billed whenever Google's results page came, with or without an overview; a failed page (502) is free."}
+    provenance: {source: observed, source_url: 'https://api.scrapebeaver.com/v1/account/ledger', checked: '2026-12-13', confidence: verified}
+    bill: {miss: charged}
+    miss: {when: {path: response.ai_overview, op: absent}}
+    docs_url: https://scrapebeaver.com/docs/google-ai-overview/request-and-response
