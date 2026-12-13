@@ -219,6 +219,30 @@ def test_a_route_false_adapter_is_never_routed():
     assert C.parse_adapters({"adapters": {"c.find": {"route": False}}})["c.find"].route is False
 
 
+def test_quickenrich_people_search_row_location_is_the_persons_locality():
+    """QuickEnrich rows carry company HQ in city/region_code/country_code and the person's
+    place in locality. Mapping location from the company fields made every employee share the
+    HQ city; use locality (falling back to the HQ place only when locality is empty)."""
+    from treg.domain.catalog import store as catalog_store
+
+    ad = catalog_store.load().adapters["quickenrich.people.search"]
+    assert "locality" in ad.row_map["location"], ad.row_map["location"]
+    people = ad.from_upstream({"data": [
+        {"first_name": "Ada", "last_name": "Lovelace", "title": "Engineer",
+         "company_name": "Example", "company_url": "https://example.com",
+         "employee_linkedin": "https://linkedin.com/in/ada",
+         "city": "South San Francisco", "region_code": "CA", "country_code": "US",
+         "locality": "Seattle, Washington, United States"},
+        {"first_name": "No", "last_name": "Locality", "title": "Engineer",
+         "company_name": "Example", "company_url": "https://example.com",
+         "employee_linkedin": "https://linkedin.com/in/noloc",
+         "city": "South San Francisco", "region_code": "CA", "country_code": "US",
+         "locality": "N/A"},
+    ], "meta": {"next_cursor": None}})["people"]
+    assert people[0]["location"] == "Seattle, Washington, United States"
+    assert people[1]["location"] == "South San Francisco, CA, US"
+
+
 def test_a_row_map_puts_every_provider_row_in_the_contract_shape():
     """`row:` reads each provider row into the contract's keys, so an agent reads the same fields
     whoever answered; a row the map cannot read stays the provider's own, never dropped."""
