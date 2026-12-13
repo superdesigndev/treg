@@ -31,7 +31,7 @@ endpoints:
   body_allowlist: true
   platform_request:
     body.search_type: web
-    body.max_price: 1.5
+    body.max_price: 6.25
     body.response_length: short
   name: Search the open web
   summary: Return ranked live web results.
@@ -44,7 +44,8 @@ endpoints:
         example: What is example.com?
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -57,7 +58,7 @@ endpoints:
         type: number
         required: true
         enum:
-        - 1.5
+        - 6.25
       response_length:
         type: string
         required: true
@@ -69,7 +70,7 @@ endpoints:
       query: What is example.com?
       max_num_results: 1
       search_type: web
-      max_price: 1.5
+      max_price: 6.25
       response_length: short
   example_response: examples/valyu.web.search.json
   cost:
@@ -79,20 +80,20 @@ endpoints:
     table:
     - when:
         body.search_type: web
-      value: 0.0015
+      value: 0.000625
       times: body.max_num_results
     fallback:
-      value: 0.015
+      value: 0.00625
       note: Ten requested results at the highest source rate for this view.
     settle: usage
     usage:
       path: total_deduction_dollars
       unit: credit
     source: observed
-    source_url: https://api.valyu.ai/v1/datasources
-    checked: '2026-09-30'
+    source_url: https://docs.valyu.ai/pricing
+    checked: '2026-11-28'
     confidence: verified
-    note: Web costs one and a half credits per 1,000 results; settle the reported deduction.
+    note: Web costs $0.625 per 1,000 results (0.1 Valyu credits each); settle the reported deduction.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.research.papers.search
   added: '2026-09-29'
@@ -118,7 +119,8 @@ endpoints:
         example: quantum error correction research
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -138,16 +140,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id001 [valyu/valyu-arxiv, valyu/valyu-pubmed, valyu/valyu-medrxiv, valyu/valyu-biorxiv, valyu/valyu-chemrxiv]}
         required: true
         minItems: 1
         maxItems: 5
-        enum: &id001
-        - valyu/valyu-arxiv
-        - valyu/valyu-pubmed
-        - valyu/valyu-medrxiv
-        - valyu/valyu-biorxiv
-        - valyu/valyu-chemrxiv
         example: *id001
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -204,7 +201,8 @@ endpoints:
         example: Apple AAPL stock price
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -224,12 +222,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id002 [valyu/valyu-stocks]}
         required: true
         minItems: 1
         maxItems: 1
-        enum: &id002
-        - valyu/valyu-stocks
         example: *id002
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -286,7 +283,8 @@ endpoints:
         example: Bitcoin BTC price
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -306,12 +304,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id003 [valyu/valyu-crypto]}
         required: true
         minItems: 1
         maxItems: 1
-        enum: &id003
-        - valyu/valyu-crypto
         example: *id003
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -368,7 +365,8 @@ endpoints:
         example: USD EUR exchange rate
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -388,12 +386,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id004 [valyu/valyu-forex]}
         required: true
         minItems: 1
         maxItems: 1
-        enum: &id004
-        - valyu/valyu-forex
         example: *id004
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -450,7 +447,8 @@ endpoints:
         example: Apple 2024 annual 10-K filing
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -470,12 +468,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id005 [valyu/valyu-sec-filings]}
         required: true
         minItems: 1
         maxItems: 1
-        enum: &id005
-        - valyu/valyu-sec-filings
         example: *id005
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -532,7 +529,8 @@ endpoints:
         example: Apple insider transactions
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -552,12 +550,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id006 [valyu/valyu-insider-transactions-US]}
         required: true
         minItems: 1
         maxItems: 1
-        enum: &id006
-        - valyu/valyu-insider-transactions-US
         example: *id006
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -614,7 +611,8 @@ endpoints:
         example: US stocks top gainers today
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -634,13 +632,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id007 [valyu/valyu-commodities, valyu/valyu-market-movers-US]}
         required: true
         minItems: 1
         maxItems: 2
-        enum: &id007
-        - valyu/valyu-commodities
-        - valyu/valyu-market-movers-US
         example: *id007
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -697,7 +693,8 @@ endpoints:
         example: 2028 presidential election winner
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -717,13 +714,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id008 [valyu/valyu-polymarket, valyu/valyu-kalshi]}
         required: true
         minItems: 1
         maxItems: 2
-        enum: &id008
-        - valyu/valyu-polymarket
-        - valyu/valyu-kalshi
         example: *id008
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -780,7 +775,8 @@ endpoints:
         example: Clinical trials for semaglutide in type 2 diabetes
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -800,12 +796,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id009 [valyu/valyu-clinical-trials]}
         required: true
         minItems: 1
         maxItems: 1
-        enum: &id009
-        - valyu/valyu-clinical-trials
         example: *id009
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -862,7 +857,8 @@ endpoints:
         example: Ozempic FDA drug label
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -882,13 +878,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id010 [valyu/valyu-drug-labels, valyu/valyu-who-gho]}
         required: true
         minItems: 1
         maxItems: 2
-        enum: &id010
-        - valyu/valyu-drug-labels
-        - valyu/valyu-who-gho
         example: *id010
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -945,7 +939,8 @@ endpoints:
         example: United States unemployment rate
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -965,13 +960,11 @@ endpoints:
         enum:
         - short
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string, enum: &id011 [valyu/valyu-bls, valyu/valyu-worldbank-indicators]}
         required: true
         minItems: 1
         maxItems: 2
-        enum: &id011
-        - valyu/valyu-bls
-        - valyu/valyu-worldbank-indicators
         example: *id011
     note: The selected Valyu sources are fixed for shared-key calls; use a Valyu own tool for arbitrary source mixes.
   test_request:
@@ -1022,7 +1015,8 @@ endpoints:
     bodyType: json
     body:
       urls:
-        type: array[string]
+        type: array
+        items: {type: string}
         required: true
         minItems: 1
         maxItems: 1
@@ -1098,7 +1092,8 @@ endpoints:
         - proprietary
         - news
       included_sources:
-        type: array[string]
+        type: array
+        items: {type: string}
         required: false
       data_max_price:
         type: number
@@ -1147,7 +1142,8 @@ endpoints:
         example: Briefly explain what example.com is and cite its official page.
       mode:
         type: string
-        required: true
+        required: false
+        default: standard
         enum:
         - fast
         - standard
@@ -1155,12 +1151,11 @@ endpoints:
         - max
         example: fast
       output_formats:
-        type: array[string]
+        type: array
+        items: {type: string, enum: [markdown]}
         required: true
         minItems: 1
         maxItems: 1
-        enum:
-        - markdown
         example:
         - markdown
       research_strategy:

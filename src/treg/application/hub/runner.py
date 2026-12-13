@@ -21,7 +21,7 @@ import math
 import re
 import time
 from dataclasses import dataclass, replace
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlencode
 
 import httpx
@@ -37,7 +37,15 @@ from ...infra.db import session_maker
 from ...infra import money_admission
 from ...infra.money_session import money_session
 from ...models import HubRun, HubTool, Org
-from ..call.types import CallContext, CallFailure, CallInput, ResolutionFailed, UpstreamResponse
+from ..call.types import (
+    SUPPRESSION_REFUSALS,
+    CallContext,
+    CallFailure,
+    CallInput,
+    ResolutionFailed,
+    UpstreamResponse,
+)
+from ..call import allowance as call_allowance
 from ..call.reserve import reserve_admission
 from ..call.settle import hold_admission_wait_s
 
@@ -45,15 +53,16 @@ RUN_MAX_COST_HEADER = "X-Treg-Run-Max-Cost"
 DEFAULT_RUN_MAX_COST_MICRO = 1_000_000      # $1.00 for the whole run, seller price included later
 MAX_PARALLEL = 4                            # steps in flight at once inside one run
 _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-encoding",
-                              b"idempotency-key", b"x-treg-run-max-cost", b"host",
+                              b"idempotency-key", b"host",
                               # The RUNNER reads every step's bytes itself (a script gets `json`
                               # and `text`), so a step must never be answered compressed: the
                               # caller's accept-encoding is dropped and identity is asked below.
                               b"accept-encoding"})
 # Refusals that are the same for every step: no point starting anything else.
-_GLOBAL_REFUSALS = frozenset({"insufficient_balance", "tag_spend_cap_reached",
+_GLOBAL_REFUSALS = frozenset({"insufficient_balance", "tag_spend_cap_reached", "end_user_spend_cap_reached",
                               "platform_daily_cap_reached", "member_spend_cap_reached",
                               "daily_cap_reached"})
+_STEPS_STOP = _GLOBAL_REFUSALS | SUPPRESSION_REFUSALS
 
 
 class _Bytes:
@@ -142,8 +151,8 @@ def masked(specs: dict[str, dict[str, Any]], inputs: dict[str, Any]) -> dict[str
 
 
 async def run_hub_tool(
-    parent: CallContext, tool: HubTool, body_bytes: bytes, get_header: Callable[[str], str | None],
-    upstream_client: httpx.AsyncClient, execute_child, *, audit_client: str = "",
+    parent: CallContext, tool: HubTool, body_bytes: bytes, upstream_client: httpx.AsyncClient,
+    execute_child, *, audit_client: str = "",
 ) -> tuple[UpstreamResponse, int]:
     """Execute one run under `parent`. Returns (the JSON reply, total charged to the caller)."""
     manifest = tool.manifest
@@ -166,7 +175,7 @@ async def run_hub_tool(
     except InputError as exc:
         raise ResolutionFailed("hub_input_invalid", status_code=422, detail={
             "error": "hub_input_invalid", "field": exc.field, "rule": exc.rule}) from exc
-    ceiling = _ceiling(get_header(RUN_MAX_COST_HEADER), manifest["limits"].get("cost_usd"))
+    ceiling = _ceiling(parent.input.options.run_max_cost, manifest["limits"].get("cost_usd"))
     maker = await _maker_snapshot(parent, tool)
     catalog = catalog_store.load()
     own_tools = {u for u in manifest["uses"] if "." not in u}
@@ -238,7 +247,7 @@ async def run_hub_tool(
                     ms = int((time.monotonic() - t0) * 1000)
                     entry = _entry(step, "failed", exc.status_code, ms, 0, key=None,
                                    error=_short(exc.detail))
-                    if exc.kind in _GLOBAL_REFUSALS:
+                    if exc.kind in _STEPS_STOP:
                         entry["global"] = exc.kind
                     return step, entry, exc
                 raw, truncated = await _read(response)
@@ -353,10 +362,14 @@ async def run_hub_tool(
         if stop is not None:
             await _close_price(tool, run_id, price_held, payer_org_id=parent.input.caller.org_id,
                                reserved_at=price_reserved_at, success=False, reason=stop.kind)
+            if stop.kind in SUPPRESSION_REFUSALS:
+                trace = [{k: v for k, v in e.items() if k != "error"} for e in trace]
             detail = {**stop.detail, "run_id": run_id, "recipe": f"{tool.tool_id}@{tool.version}",
                       "charged_micro": spent, "price_micro": 0, "trace": trace}
             await _record(tool, parent, run_id, "failed" if stop.kind == "hub_step_failed" else "stopped",
-                          counted, spent, ms_total, masked(manifest["inputs"], inputs), trace, error=detail)
+                          counted, spent, ms_total,
+                          {} if stop.kind in SUPPRESSION_REFUSALS else masked(manifest["inputs"], inputs),
+                          trace, error=detail)
             _audit_parent(parent, tool, stop.status, spent, audit_client)
             raise ResolutionFailed("hub_run_failed", status_code=stop.status, detail=_public_detail(detail))
 
@@ -409,24 +422,33 @@ async def _reserve_price(parent: CallContext, tool: HubTool, run_id: str, reserv
     caller = parent.input.caller
     if reserve_micro <= 0 or caller.org_id == tool.org_id:
         return 0  # no session and no balance row
-    async with (
-        reserve_admission(caller.org_id),
-        money_session(session_maker()) as s,
-    ):
-        try:
-            await ledger.reserve_in_transaction(
-                s, caller.org_id, tool.tool_id, reserve_micro, call_id=f"{run_id}:price",
-                meta={"tier": "hub_price", "tool_id": tool.tool_id, "version": tool.version,
-                      "maker_org_id": tool.org_id}, tags=dict(getattr(parent.meta, "tags", {}) or {}))
-        except ledger.InsufficientBalance as exc:
-            await s.rollback()
-            raise ResolutionFailed("hub_price_unaffordable", status_code=402, detail={
-                "error": "insufficient_balance", "tool_id": tool.tool_id,
-                "balance_micro": exc.balance_micro, "price_micro": reserve_micro,
-                "message": f"this tool can cost up to ${reserve_micro / 1e6:.6g} per run from its "
-                           f"maker, before its steps; your balance is ${exc.balance_micro / 1e6:.4f}"}) from None
-        await s.commit()
-    return reserve_micro
+    for retry in (True, False):
+        short = None
+        async with (
+            reserve_admission(caller.org_id),
+            money_session(session_maker()) as s,
+        ):
+            try:
+                await ledger.reserve_in_transaction(
+                    s, caller.org_id, tool.tool_id, reserve_micro, call_id=f"{run_id}:price",
+                    meta={"tier": "hub_price", "tool_id": tool.tool_id, "version": tool.version,
+                          "maker_org_id": tool.org_id}, tags=dict(getattr(parent.meta, "tags", {}) or {}))
+            except ledger.InsufficientBalance as exc:
+                await s.rollback()
+                short = exc
+            else:
+                await s.commit()
+                return reserve_micro
+        # The team's allowance counter holds money the balance does not show; outside the
+        # session, since giving it back takes the team's money admission itself.
+        if retry and await call_allowance.onto_balance(caller.org_id, short.required_micro):
+            continue
+        raise ResolutionFailed("hub_price_unaffordable", status_code=402, detail={
+            "error": "insufficient_balance", "tool_id": tool.tool_id,
+            "balance_micro": short.balance_micro, "price_micro": reserve_micro,
+            "message": f"this tool can cost up to ${reserve_micro / 1e6:.6g} per run from its "
+                       f"maker, before its steps; your balance is ${short.balance_micro / 1e6:.4f}"})
+    raise AssertionError("unreachable")
 
 
 async def _close_price(tool: HubTool, run_id: str, held: int, *, success: bool, reason: str = "",
@@ -553,7 +575,9 @@ def _child_input(parent: CallContext, call: str, method: str, inp: dict[str, Any
     items = tuple((k, v if isinstance(v, str) else json.dumps(v)) for k, v in q.items() if v is not None)
     return CallInput(method=method, raw_rest=call, raw_headers=tuple(headers), query_items=items,
                      raw_query=urlencode(items), body=_Bytes(payload), caller=as_who,
-                     client_ip=parent.input.client_ip, catalog_only=False, child_of=parent.call_ref)
+                     origin=parent.input.origin, client=parent.input.client,
+                     options=replace(parent.input.options, idempotency_key=None, run_max_cost=None),
+                     catalog_only=False, child_of=parent.call_ref)
 
 
 async def _maker_snapshot(parent: CallContext, tool: HubTool):
@@ -577,8 +601,7 @@ async def _maker_snapshot(parent: CallContext, tool: HubTool):
                                       project_access=None),
                    user=UserSnapshot(id=caller.user.id, email=f"hub-caller:{caller.org_id}"),
                    api_key_id=None, api_key_name=None, api_key_prefix=None, api_key_generation=None,
-                   org=replace(caller.org, id=org.id, slug=org.slug, demo=org.demo,
-                               public_demo=org.public_demo))
+                   org=replace(caller.org, id=org.id, slug=org.slug, demo=org.demo))
 
 
 MAX_BODY_BYTES = 1_000_000   # a step's answer the runner keeps; beyond it the stream is closed

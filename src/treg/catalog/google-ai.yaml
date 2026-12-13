@@ -7,6 +7,7 @@ pricing_url: https://ai.google.dev/gemini-api/docs/pricing
 proposed_capabilities:
   image-gen.gemini-3-1-flash-image.generate: "Gemini 3.1 Flash Image (Nano Banana 2)"
   image-gen.gemini-3-1-flash-lite-image.generate: "Gemini 3.1 Flash Lite Image (Nano Banana 2 Lite)"
+  image-gen.gemini-nano-banana-3.generate: "Nano Banana 3"
   voice-gen.gemini-3-8-flash-tts.generate: "Gemini 3.8 Flash TTS"
   voice-gen.gemini-3-8-flash-lite-tts.generate: "Gemini 3.8 Flash-Lite TTS"
   music-gen.lyria-3-5.generate: "Lyria 3.5 (full song)"
@@ -21,6 +22,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [gemini-3-pro-image, gemini-3-pro-image-preview]}
     name: "Google: Gemini 3 Pro Image (Nano Banana Pro)"
     summary: "Generate or edit one image with Gemini 3 Pro Image at 1K, 2K or 4K on Google's own API, from a prompt and optional reference image URLs; the image returns inline as base64."
     # The image arrives inline, so a 2K/4K answer is far above the 8 MiB settlement buffer: the
@@ -28,12 +30,13 @@ endpoints:
     spooled_response: true
     input:
       pathParams:
-        model: {type: string, required: true, enum: [gemini-3-pro-image, gemini-3-pro-image-preview], example: gemini-3-pro-image, note: "gemini-3-pro-image is the stable model; the -preview alias is the same model at the same price."}
+        model: {type: string, required: true, example: gemini-3-pro-image, note: "treg's key runs gemini-3-pro-image, the stable model, or its -preview alias, the same model at the same price; your own key can name another model."}
       queryParams:
         fields: {type: string, required: false, example: "candidates(content(parts(text,inlineData)),finishReason),usageMetadata,modelVersion,responseId,promptFeedback", note: "Google's partial-response mask. The example drops the multi-megabyte thoughtSignature and roughly halves the answer; keep usageMetadata in any mask you send."}
       body:
         contents:
           type: array
+          items: {type: object}
           required: true
           example: [{parts: [{text: "A clean editorial illustration of a paper airplane."}]}]
           note: "One user turn: {parts: [{text: prompt}, ...references]}. A reference image is {fileData: {mimeType: image/png, fileUri: <public https URL>}} (Google fetches it; `treg host <file>` prints a URL that works) or {inlineData: {mimeType, data: <base64>}} (a 10 MB request carrying a 7.5 MB image worked live). Up to 14 references; each bills 258 input tokens whatever its size."
@@ -41,7 +44,7 @@ endpoints:
           type: object
           required: true
           properties:
-            responseModalities: {type: array, required: false, example: [IMAGE], note: "[IMAGE] for the image alone. [TEXT, IMAGE] permits a text part but does not guarantee one: a live [TEXT, IMAGE] call asking for a one-sentence description returned only the image."}
+            responseModalities: {type: array, items: {type: string}, required: false, example: [IMAGE], note: "[IMAGE] for the image alone. [TEXT, IMAGE] permits a text part but does not guarantee one: a live [TEXT, IMAGE] call asking for a one-sentence description returned only the image."}
             imageConfig:
               type: object
               required: false
@@ -86,17 +89,19 @@ endpoints:
     scope: any_account
     method: POST
     path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [gemini-3.1-flash-image, gemini-3.1-flash-image-preview]}
     name: "Google: Gemini 3.1 Flash Image (Nano Banana 2)"
     summary: "Generate or edit one image with Gemini 3.1 Flash Image at 512px, 1K, 2K or 4K on Google's own API, from a prompt and optional reference images; the image returns inline as base64."
     spooled_response: true
     input:
       pathParams:
-        model: {type: string, required: true, enum: [gemini-3.1-flash-image, gemini-3.1-flash-image-preview], example: gemini-3.1-flash-image, note: "gemini-3.1-flash-image is the stable model; the -preview alias is the same model at the same price."}
+        model: {type: string, required: true, example: gemini-3.1-flash-image, note: "treg's key runs gemini-3.1-flash-image, the stable model, or its -preview alias, the same model at the same price; your own key can name another model."}
       queryParams:
         fields: {type: string, required: false, example: "candidates(content(parts(text,inlineData)),finishReason),usageMetadata,modelVersion,responseId,promptFeedback", note: "Google's partial-response mask; the example drops the multi-megabyte thoughtSignature. Keep usageMetadata in any mask you send."}
       body:
         contents:
           type: array
+          items: {type: object}
           required: true
           example: [{parts: [{text: "A clean editorial illustration of a paper airplane."}]}]
           note: "One user turn: {parts: [{text: prompt}, ...references]}. A reference image is {fileData: {mimeType: image/png, fileUri: <public https URL>}} (Google fetches it; `treg host <file>` prints a URL that works) or {inlineData: {mimeType, data: <base64>}}."
@@ -104,7 +109,7 @@ endpoints:
           type: object
           required: true
           properties:
-            responseModalities: {type: array, required: false, example: [IMAGE], note: "[IMAGE] for the image alone."}
+            responseModalities: {type: array, items: {type: string}, required: false, example: [IMAGE], note: "[IMAGE] for the image alone."}
             imageConfig:
               type: object
               required: false
@@ -147,6 +152,149 @@ endpoints:
     example_response: examples/google-ai.image-gen.gemini-3-1-flash-image.json
     docs_url: https://ai.google.dev/gemini-api/docs/image-generation
 
+  - id: google-ai.image-gen.gemini-nano-banana-3
+    capability: image-gen.gemini-nano-banana-3.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [gemini-nano-banana-3]}
+    name: "Google: Nano Banana 3"
+    summary: "Generate or edit one image with Nano Banana 3 at 1K, 2K, 4K or 8K on Google's own API, from a prompt and up to 14 reference images, optionally on a transparent background; the image returns inline as base64."
+    spooled_response: true
+    input:
+      pathParams:
+        model: {type: string, required: true, example: gemini-nano-banana-3, note: "treg's key runs gemini-nano-banana-3; your own key can name another model."}
+      queryParams:
+        fields: {type: string, required: false, example: "candidates(content(parts(text,inlineData)),finishReason),usageMetadata,modelVersion,responseId,promptFeedback", note: "Google's partial-response mask; the example drops the multi-megabyte thoughtSignature. Keep usageMetadata in any mask you send."}
+      body:
+        contents:
+          type: array
+          items: {type: object}
+          required: true
+          example: [{parts: [{text: "A clean editorial illustration of a paper airplane."}]}]
+          note: "One user turn: {parts: [{text: prompt}, ...references]}. Up to 14 reference images, each {fileData: {mimeType: image/png, fileUri: <public https URL>}} (Google fetches it; `treg host <file>` prints a URL that works) or {inlineData: {mimeType, data: <base64>}}. Each reference bills 1,120 input tokens."
+        generationConfig:
+          type: object
+          required: true
+          properties:
+            responseModalities: {type: array, items: {type: string}, required: false, example: [IMAGE], note: "[IMAGE] for the image alone."}
+            thinkingConfig:
+              type: object
+              required: false
+              properties:
+                thinkingLevel: {type: string, required: false, enum: [minimal, high], default: high, example: minimal, note: "minimal is faster and bills about 200 thinking tokens instead of about 900."}
+            imageConfig:
+              type: object
+              required: false
+              properties:
+                imageSize: {type: string, required: false, default: "1K", enum: ["1K", "2K", "4K", "8K"], example: "2K", note: "512 is refused with 400. Image tokens per image: 1K 1,120, 2K 1,680, 4K 3,780, 8K 11,340."}
+                aspectRatio: {type: string, required: false, enum: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"], example: "1:1", note: "Omitted, the model picks the frame from the prompt. Pass it whenever the output size matters."}
+                background: {type: string, required: false, enum: [transparent], example: transparent, note: "transparent answers a PNG."}
+      bodyType: json
+    test_request:
+      pathParams: {model: gemini-nano-banana-3}
+      queryParams: {fields: "candidates(content(parts(text,inlineData)),finishReason),usageMetadata,modelVersion,responseId,promptFeedback"}
+      body: {contents: [{parts: [{text: "A clean editorial illustration of a paper airplane."}]}], generationConfig: {responseModalities: [IMAGE], imageConfig: {imageSize: "1K", aspectRatio: "1:1"}}}
+    price:
+      table:
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 1K}], value: '0.07'}
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 2K}], value: '0.09'}
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 4K}], value: '0.15'}
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 8K}], value: '0.38'}
+      fallback:
+        value: '0.4'
+        note: One 8K image with 14 reference images and full thinking; the reported token meters settle.
+      currency: USD
+      note: 'Token-metered at Google''s paid-tier rates: input $1.50/M, text and thinking output $7.50/M, image output $30/M (the image term adds $22.50/M on top of candidatesTokenCount, which already counts it at $7.50/M). The image meter reads 1,120 tokens at 1K, 1,680 at 2K, 3,780 at 4K and 11,340 at 8K, with 500-1,000 thinking tokens at the default level (about $0.041 / $0.058 / $0.121 / $0.344 per image). An 8K answer is about 24 MB and is spooled. The hold per size covers 14 reference images (1,120 input tokens each) and full thinking; usageMetadata settles.'
+    provenance:
+      source: docs
+      source_url: https://ai.google.dev/gemini-api/docs/pricing
+      checked: '2026-12-08'
+      confidence: verified
+    settle:
+      usage:
+        unit: usd
+        terms:
+          - {path: response.usageMetadata.promptTokenCount, rate: '0.0000015'}
+          - {path: response.usageMetadata.candidatesTokenCount, rate: '0.0000075'}
+          - {path: response.usageMetadata.thoughtsTokenCount, rate: '0.0000075'}
+          - path: response.usageMetadata.candidatesTokensDetails[modality=IMAGE].tokenCount
+            rate: '0.0000225'
+    verified: 2026-12-08
+    added: '2026-12-08'
+    example_response: examples/google-ai.image-gen.gemini-nano-banana-3.json
+    docs_url: https://ai.google.dev/gemini-api/docs/image-generation
+
+  - id: google-ai.image-gen.gemini-nano-banana-2-1
+    capability: image-gen.gemini-nano-banana-2-1.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [gemini-nano-banana-2.1]}
+    name: "Google: Nano Banana 2.1"
+    summary: "Generate or edit one image with Nano Banana 2.1 at 1K, 2K or 4K on Google's own API, from a prompt and up to 14 reference images; the image returns inline as base64."
+    spooled_response: true
+    input:
+      pathParams:
+        model: {type: string, required: true, example: gemini-nano-banana-2.1, note: "treg's key runs gemini-nano-banana-2.1; your own key can name another model."}
+      queryParams:
+        fields: {type: string, required: false, example: "candidates(content(parts(text,inlineData)),finishReason),usageMetadata,modelVersion,responseId,promptFeedback", note: "Google's partial-response mask; the example drops the multi-megabyte thoughtSignature. Keep usageMetadata in any mask you send."}
+      body:
+        contents:
+          type: array
+          items: {type: object}
+          required: true
+          example: [{parts: [{text: "A clean editorial illustration of a paper airplane."}]}]
+          note: "One user turn: {parts: [{text: prompt}, ...references]}. Up to 14 reference images, each {fileData: {mimeType: image/png, fileUri: <public https URL>}} (Google fetches it; `treg host <file>` prints a URL that works) or {inlineData: {mimeType, data: <base64>}}. Each reference bills 1,120 input tokens."
+        generationConfig:
+          type: object
+          required: true
+          properties:
+            responseModalities: {type: array, items: {type: string}, required: false, example: [IMAGE], note: "[IMAGE] for the image alone."}
+            imageConfig:
+              type: object
+              required: false
+              properties:
+                imageSize: {type: string, required: false, default: "1K", enum: ["1K", "2K", "4K"], example: "2K", note: "512 is refused with 400. Image tokens per image: 1K 1,120, 2K 1,680, 4K 3,780."}
+                aspectRatio: {type: string, required: false, enum: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"], example: "1:1", note: "Omitted, the model picks the frame from the prompt. Pass it whenever the output size matters."}
+      bodyType: json
+    test_request:
+      pathParams: {model: gemini-nano-banana-2.1}
+      queryParams: {fields: "candidates(content(parts(text,inlineData)),finishReason),usageMetadata,modelVersion,responseId,promptFeedback"}
+      body: {contents: [{parts: [{text: "A clean editorial illustration of a paper airplane."}]}], generationConfig: {responseModalities: [IMAGE], imageConfig: {imageSize: "1K", aspectRatio: "1:1"}}}
+    price:
+      table:
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 1K}], value: '0.07'}
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 2K}], value: '0.09'}
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 4K}], value: '0.15'}
+      fallback:
+        value: '0.165'
+        note: One 4K image with 14 reference images; the reported token meters settle.
+      currency: USD
+      note: 'Token-metered at Google''s paid-tier rates: input $1.50/M, text and thinking output $7.50/M, image output $30/M (the image term adds $22.50/M on top of candidatesTokenCount, which already counts it at $7.50/M). The image meter reads 1,120 tokens at 1K, 1,680 at 2K and 3,780 at 4K, plus about 250 text and 600-900 thinking tokens (about $0.040 / $0.059 / $0.122 per image). A 4K answer is about 12 MB and is spooled. The hold per size covers 14 reference images (1,120 input tokens each) and full thinking; usageMetadata settles.'
+    provenance:
+      source: docs
+      source_url: https://ai.google.dev/gemini-api/docs/pricing
+      checked: '2026-12-08'
+      confidence: verified
+    settle:
+      usage:
+        unit: usd
+        terms:
+          - {path: response.usageMetadata.promptTokenCount, rate: '0.0000015'}
+          - {path: response.usageMetadata.candidatesTokenCount, rate: '0.0000075'}
+          - {path: response.usageMetadata.thoughtsTokenCount, rate: '0.0000075'}
+          - path: response.usageMetadata.candidatesTokensDetails[modality=IMAGE].tokenCount
+            rate: '0.0000225'
+    verified: 2026-12-08
+    added: '2026-12-08'
+    example_response: examples/google-ai.image-gen.gemini-nano-banana-2-1.json
+    docs_url: https://ai.google.dev/gemini-api/docs/image-generation
+
   - id: google-ai.image-gen.gemini-3-1-flash-lite-image
     capability: image-gen.gemini-3-1-flash-lite-image.generate
     platform: image-gen
@@ -154,16 +302,18 @@ endpoints:
     scope: any_account
     method: POST
     path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [gemini-3.1-flash-lite-image]}
     name: "Google: Gemini 3.1 Flash Lite Image (Nano Banana 2 Lite)"
     summary: "Generate or edit one 1K image with Gemini 3.1 Flash Lite Image on Google's own API, the cheapest Gemini image model; the image returns inline as base64."
     input:
       pathParams:
-        model: {type: string, required: true, enum: [gemini-3.1-flash-lite-image], example: gemini-3.1-flash-lite-image, note: "gemini-3.1-flash-lite-image is the stable model; the -preview alias is the same model at the same price."}
+        model: {type: string, required: true, example: gemini-3.1-flash-lite-image, note: "treg's key runs only gemini-3.1-flash-lite-image; your own key can name another model."}
       queryParams:
         fields: {type: string, required: false, example: "candidates(content(parts(text,inlineData)),finishReason),usageMetadata,modelVersion,responseId,promptFeedback", note: "Google's partial-response mask; the example drops the multi-megabyte thoughtSignature. Keep usageMetadata in any mask you send."}
       body:
         contents:
           type: array
+          items: {type: object}
           required: true
           example: [{parts: [{text: "A clean editorial illustration of a paper airplane."}]}]
           note: "One user turn: {parts: [{text: prompt}, ...references]}. A reference image is {fileData: {mimeType: image/png, fileUri: <public https URL>}} (Google fetches it; `treg host <file>` prints a URL that works) or {inlineData: {mimeType, data: <base64>}}."
@@ -171,7 +321,7 @@ endpoints:
           type: object
           required: true
           properties:
-            responseModalities: {type: array, required: false, example: [IMAGE], note: "[IMAGE] for the image alone."}
+            responseModalities: {type: array, items: {type: string}, required: false, example: [IMAGE], note: "[IMAGE] for the image alone."}
             imageConfig:
               type: object
               required: false
@@ -214,15 +364,17 @@ endpoints:
     scope: any_account
     method: POST
     path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [gemini-3.8-flash-tts]}
     name: "Google: Gemini 3.8 Flash TTS"
     summary: "Speak a text in one of 30 prebuilt voices, or a two-speaker dialogue, with Gemini 3.8 Flash TTS on Google's own API; the audio returns inline as base64 WAV (24 kHz mono)."
     spooled_response: true
     input:
       pathParams:
-        model: {type: string, required: true, enum: [gemini-3.8-flash-tts], example: gemini-3.8-flash-tts}
+        model: {type: string, required: true, example: gemini-3.8-flash-tts, note: "treg's key runs only gemini-3.8-flash-tts; your own key can name another model."}
       body:
         contents:
           type: array
+          items: {type: object}
           required: true
           example: [{parts: [{text: "Welcome to treg.", speechMetadata: {style: cheerful}}]}]
           note: "One user turn: {parts: [{text: script}]}. Gemini 3.8 TTS reads `text` as a verbatim transcript: a direction written into it (\"Say cheerfully: ...\") is spoken aloud and billed as audio. Put delivery directions in the part's `speechMetadata.style` ({text: \"Welcome to treg.\", speechMetadata: {style: cheerful}}) and keep `text` to the words to be spoken. For two speakers, give each line its own part with its speaker: [{text: \"Did it finish?\", speechMetadata: {speaker: Joe}}, {text: \"Yes.\", speechMetadata: {speaker: Jane}}], and name both in multiSpeakerVoiceConfig; a single \"Joe: ... Jane: ...\" text answers 400."
@@ -230,7 +382,7 @@ endpoints:
           type: object
           required: true
           properties:
-            responseModalities: {type: array, required: true, example: [AUDIO], note: "Must be [AUDIO]."}
+            responseModalities: {type: array, items: {type: string}, required: true, example: [AUDIO], note: "Must be [AUDIO]."}
             speechConfig:
               type: object
               required: true
@@ -271,15 +423,17 @@ endpoints:
     scope: any_account
     method: POST
     path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [gemini-3.8-flash-lite-tts]}
     name: "Google: Gemini 3.8 Flash-Lite TTS"
     summary: "Speak a text in one of 30 prebuilt voices, or a two-speaker dialogue, with Gemini 3.8 Flash-Lite TTS on Google's own API; the audio returns inline as base64 WAV (24 kHz mono)."
     spooled_response: true
     input:
       pathParams:
-        model: {type: string, required: true, enum: [gemini-3.8-flash-lite-tts], example: gemini-3.8-flash-lite-tts}
+        model: {type: string, required: true, example: gemini-3.8-flash-lite-tts, note: "treg's key runs only gemini-3.8-flash-lite-tts; your own key can name another model."}
       body:
         contents:
           type: array
+          items: {type: object}
           required: true
           example: [{parts: [{text: "Welcome to treg.", speechMetadata: {style: cheerful}}]}]
           note: "One user turn: {parts: [{text: script}]}. Gemini 3.8 TTS reads `text` as a verbatim transcript: a direction written into it (\"Say cheerfully: ...\") is spoken aloud and billed as audio. Put delivery directions in the part's `speechMetadata.style` ({text: \"Welcome to treg.\", speechMetadata: {style: cheerful}}) and keep `text` to the words to be spoken. For two speakers, give each line its own part with its speaker: [{text: \"Did it finish?\", speechMetadata: {speaker: Joe}}, {text: \"Yes.\", speechMetadata: {speaker: Jane}}], and name both in multiSpeakerVoiceConfig; a single \"Joe: ... Jane: ...\" text answers 400."
@@ -287,7 +441,7 @@ endpoints:
           type: object
           required: true
           properties:
-            responseModalities: {type: array, required: true, example: [AUDIO], note: "Must be [AUDIO]."}
+            responseModalities: {type: array, items: {type: string}, required: true, example: [AUDIO], note: "Must be [AUDIO]."}
             speechConfig:
               type: object
               required: true
@@ -328,6 +482,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [lyria-3.5]}
     name: "Google: Lyria 3.5"
     summary: "Compose a full song (about three minutes) from a text prompt with Lyria 3.5 on Google's own API; the MP3 returns inline as base64 with its lyrics or section markers."
     spooled_response: true
@@ -335,10 +490,11 @@ endpoints:
     expect: {json_path: candidates.0.finishReason, equals: STOP}
     input:
       pathParams:
-        model: {type: string, required: true, enum: [lyria-3.5], example: lyria-3.5}
+        model: {type: string, required: true, example: lyria-3.5, note: "treg's key runs only lyria-3.5; your own key can name another model."}
       body:
         contents:
           type: array
+          items: {type: object}
           required: true
           example: [{parts: [{text: "An upbeat lo-fi hip hop instrumental with warm piano chords."}]}]
           note: "One user turn: {parts: [{text: prompt}]}. Describe genre, mood, instruments and tempo; ask for an instrumental or supply lyrics in the prompt. The answer carries an MP3 part (inlineData, audio/mpeg) and a text part with the lyrics or section markers."
@@ -369,6 +525,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [lyria-3-clip-preview]}
     name: "Google: Lyria 3 Clip"
     summary: "Compose a 30-second music clip from a text prompt with Lyria 3 Clip on Google's own API; the MP3 returns inline as base64."
     spooled_response: true
@@ -376,10 +533,11 @@ endpoints:
     expect: {json_path: candidates.0.finishReason, equals: STOP}
     input:
       pathParams:
-        model: {type: string, required: true, enum: [lyria-3-clip-preview], example: lyria-3-clip-preview}
+        model: {type: string, required: true, example: lyria-3-clip-preview, note: "treg's key runs only lyria-3-clip-preview; your own key can name another model."}
       body:
         contents:
           type: array
+          items: {type: object}
           required: true
           example: [{parts: [{text: "An upbeat lo-fi hip hop instrumental with warm piano chords."}]}]
           note: "One user turn: {parts: [{text: prompt}]}. Describe genre, mood, instruments and tempo; ask for an instrumental or supply lyrics in the prompt. The answer carries an MP3 part (inlineData, audio/mpeg) and a text part with the lyrics or section markers."
@@ -410,14 +568,16 @@ endpoints:
     scope: any_account
     method: POST
     path: /models/{model}:generateContent
+    platform_request: {pathParams.model: [gemini-3.8-flash]}
     name: "Google: Gemini 3.8 Flash (video understanding)"
     summary: "Answer a prompt about a public video with Gemini 3.8 Flash on Google's own API, from a https video URL or a public YouTube URL; the answer is text or JSON."
     input:
       pathParams:
-        model: {type: string, required: true, enum: [gemini-3.8-flash], example: gemini-3.8-flash}
+        model: {type: string, required: true, example: gemini-3.8-flash, note: "treg's key runs only gemini-3.8-flash; your own key can name another model."}
       body:
         contents:
           type: array
+          items: {type: object}
           required: true
           example: [{parts: [{fileData: {fileUri: "https://www.youtube.com/watch?v=jNQXAC9IVRw"}}, {text: "Shot list as JSON: shot, start, end, framing, camera_move, visual, dialogue_sfx."}]}]
           note: "One user turn, video part first, then the text prompt. A video part is {fileData: {mimeType, fileUri}}. fileUri is a public https URL Google fetches (15 MB per file; set mimeType, video/mp4 for an mp4; `treg host <file>` prints a URL) or a public YouTube URL (preview; private and unlisted videos are refused; mimeType may be omitted). A file already uploaded with this same key is a File API URI, and a file under 100 MB can be {inlineData: {mimeType, data: <base64>}}. Up to 10 videos. On the video part: videoMetadata {fps, startOffset, endOffset} samples more or fewer frames than 1 a second and clips the video (offsets like \"5s\"); mediaProcessing is STATIC (default) or AGENTIC (the model loads only the segments it needs); mediaResolution is {level: MEDIA_RESOLUTION_LOW|MEDIA_RESOLUTION_MEDIUM|MEDIA_RESOLUTION_HIGH}. The default, 1 frame a second at low resolution, is about 100 tokens a second with audio and suits a summary; it places cuts within about 0.3 s and can read an animated number mid-count. A shot list or on-screen text wants fps 5 at MEDIA_RESOLUTION_HIGH, about 1,350 tokens a second. Above 1 frame a second, refer to a moment as MM:SS.sss, else MM:SS."

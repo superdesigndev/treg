@@ -33,7 +33,7 @@
    "state_code": "CA",
    "postal_code": "94080"
   },
-  "socials": [{"type": "x", "url": "https://x.com/stripe"}, "… further items truncated for the catalog example"],
+  "socials": [{"type": "x", "url": "https://x.com/stripe"}, {"type": "linkedin", "url": "https://linkedin.com/company/stripe"}, "… further items truncated for the catalog example"],
   "employees": {"range": "5001 to 10000", "exact": 17089},
   "email": "jane@example.com",
   "is_nsfw": false,

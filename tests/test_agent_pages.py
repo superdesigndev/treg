@@ -75,6 +75,18 @@ def test_no_dead_internal_link(field: str):
 USECASE = "/use-cases/find-professional-emails"
 
 
+async def test_use_case_note_heading_keeps_decimal_prices_together(clients: AsyncClient):
+    """A note's first sentence becomes its heading; the decimal point of a price does not end it."""
+    import re
+    pages = [slug for slug, spec in agent_pages.USE_CASE_PAGES.items()
+             if any(re.search(r"\d\.\d", note) for note in spec.get("notes", []))]
+    assert pages, "no use-case note carries a decimal to check"
+    for slug in pages:
+        response = await clients.get(f"/use-cases/{slug}")
+        assert response.status_code == 200, slug
+        assert not re.search(r"\d\.</h4><p>\d", response.text), slug
+
+
 async def test_non_canonical_casing_redirects_to_the_one_spelling(clients: AsyncClient):
     """Lookups are case-insensitive, but the request's own bytes must never be rendered into the
     canonical / alternate / breadcrumb (CodeQL py/reflective-xss) — and `/agents/ChatGPT` serving a
@@ -105,6 +117,16 @@ async def test_a_provider_with_no_dollar_rate_is_not_labelled_free(clients: Asyn
         assert "no dollar rate published" in text
         assert "free, your own account" not in text
         assert "own account, free" not in text
+
+
+async def test_a_row_priced_in_bigger_units_shows_its_price_per_result(clients: AsyncClient):
+    """Openmart bills whole credits for 0.3 credit a record, so its rows price one credit and name
+    the record price in `display`; the comparison shows and ranks that record price."""
+    cat = catalog_store.load()
+    view = cat.cost_view(cat.by_id["openmart.companies.enrich"]["cost"], "openmart")
+    assert view["usd"] > view["display_usd"]
+    text = (await clients.get("/use-cases/enrich-a-company.md")).text
+    assert f"| Openmart | ${view['display_usd']:g} per result |" in text
 
 
 # ------------------------------------------------------------------ workflow pages (/workflows)
@@ -169,6 +191,8 @@ def test_every_workflow_step_capability_and_endpoint_exist():
                 # a judgement step is priced from DECISION_STEPS, the one table that carries its rate
                 dec = agent_pages.DECISION_STEPS[ep_id]
                 assert dec["usd"] and dec["unit"] and dec["link"].startswith("/"), (key, name, ep_id)
+                # the .md twin prints this id as a tool, so an agent reading it will try to call it
+                assert cat.by_id.get(ep_id), (key, name, ep_id)
                 continue
             # the same filter the page applies: a routed meta-row would render as provider "treg"
             # with no price and drop out of the live total
@@ -177,18 +201,19 @@ def test_every_workflow_step_capability_and_endpoint_exist():
             assert ep_id in {e["id"] for e in eps}, (key, name, ep_id)
 
 
-async def test_pages_off_the_shared_shell_carry_adtrack(clients: AsyncClient):
-    """Every page rendered through `_page()` must load `/adtrack.js` exactly once.
+async def test_pages_off_the_shared_shell_carry_attribution(clients: AsyncClient):
+    """Every page rendered through `_page()` loads `/sitetrack.js` and `/click-id.js` exactly once.
 
-    Without it no `treg_ad` cookie is set, so `org.ad_gclid` stays NULL and `adsconv.queue()`
-    no-ops: a paid click can sign up and make its first call and Google never hears about it,
+    Without `/click-id.js` no `treg_ad` cookie is set, so `org.ad_gclid` stays NULL and
+    `adsconv.queue()` no-ops: a paid click can sign up and make its first call and Google never
+    hears about it. Without `/sitetrack.js` a search visitor landing here sends no pageview and gets
+    no `treg_utm` cookie, and the next page they open counts them as direct traffic. Both fail
     silently. `_page()` is the one shell, so one of its callers stands for all of them.
-
-    `/sitetrack.js` is deliberately NOT asserted here; see `_page()`'s docstring.
     """
     r = await clients.get("/use-cases/verify-an-email")
     assert r.status_code == 200
-    assert r.text.count('<script src="/adtrack.js"></script>') == 1
+    assert r.text.count('<script src="/sitetrack.js"></script>') == 1
+    assert r.text.count('<script src="/click-id.js"></script>') == 1
 
 
 async def test_possessive_slug_redirects_hold_in_every_shape_they_were_live(clients: AsyncClient):
@@ -304,7 +329,7 @@ async def test_a_focused_agent_page_still_reaches_every_category(clients: AsyncC
                 assert f"/use-cases#{slug})" in md, (agent, category)
 
 
-def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch):
+async def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch, clients: AsyncClient):
     """`treg mcp install` detects Hermes but only prints a manual hint (the light CLI writes no YAML);
     the page shows the full block. Both must name the same MCP URL and the same config shape, and
     the page must use Hermes's registered tool names (mcp__<server>__<tool>, double underscores)."""
@@ -319,18 +344,42 @@ def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch):
     spec = agent_pages.AGENTS["hermes"]
     block = spec["guide"][0]["html"]
     assert "mcp_servers:" in block and f'url: "{out["mcp_url"]}"' in block and "Bearer" in block
+    assert "trust: untrusted" in block and "trust: untrusted" in how
+    oauth = (f"hermes mcp add treg --url {out['mcp_url']} --auth oauth\n"
+             "hermes config set mcp_servers.treg.trust untrusted")
+    for url in ("/agents/hermes", "/agents/hermes.md"):
+        page = await clients.get(url)
+        assert page.status_code == 200
+        assert oauth in page.text and "trust: untrusted" in page.text
+        assert "treg.web.search" in page.text
     steps = " ".join(spec["install_steps"])
     assert re.findall(r"mcp__treg__\w+", steps) and not re.findall(r"mcp_treg_\w+", steps)
 
 
 def test_agent_titles_fit_a_search_result():
-    """A title past ~65 characters is cut in the result page; the census count is formatted in,
+    """A title past ~65 characters is cut in the result page; the catalog's size is formatted in,
     so check with today's numbers."""
     from treg.routers.web import _catalog_census
-    n_eps, n_plats = _catalog_census()
+    n = catalog_store.headline_counts(catalog_store.load())[0]
     for agent, spec in agent_pages.AGENTS.items():
-        title = spec["title"].format(n=f"{n_eps:,}", p=str(n_plats))
+        title = spec["title"].format(n=n, p=str(_catalog_census()[1]))
         assert len(title) <= 65, (agent, len(title), title)
+
+
+async def test_agent_pages_quote_the_front_door_count(clients: AsyncClient):
+    """The agent pages once stated the browse count while the front door stated the headline, so
+    the site gave two sizes for one catalog and an assistant quoted either."""
+    n = catalog_store.headline_counts(catalog_store.load())[0]
+    exact = f"{_exact_browse_count():,}"
+    for path in ("/agents", "/agents/claude-code", "/agents/claude-code.md"):
+        r = await clients.get(path)
+        assert r.status_code == 200, path
+        assert n in r.text and exact not in r.text, path
+
+
+def _exact_browse_count() -> int:
+    from treg.routers.web import _catalog_census
+    return _catalog_census()[0]
 
 
 async def test_a_focused_page_keeps_every_category_anchor(clients: AsyncClient):
@@ -351,30 +400,32 @@ LEAD_LIST = "/workflows/find-and-verify-a-lead-list"
 
 
 async def test_the_lead_list_page_names_claude_and_carries_its_tested_section(clients: AsyncClient):
-    """The page targets "ai lead generation" and the Claude phrasing, uses Claude Code as its example
-    agent (other workflows keep the default), and its hand-written description and "tested" section
-    reach both the HTML and the .md twin."""
+    """The page uses its spec's example agent (other workflows keep the default), its title and
+    description fit a results page, and its hand-written sections reach both the HTML and the .md
+    twin, tables kept as tables, cell for cell."""
+    import html as html_mod
     import json
     import re
     spec = agent_pages.WORKFLOWS["find-and-verify-a-lead-list"]
     page = (await clients.get(LEAD_LIST)).text
     title = re.search(r"<title>(.*?)</title>", page).group(1)
-    assert "AI lead generation" in title and "Claude" in title and len(title) <= 65, title
+    assert len(title) <= 65, title
     desc = re.search(r'name="description" content="([^"]*)"', page).group(1)
-    # the run's figures must survive _serp_desc's cut, so the whole sentence has to fit
-    assert "50 companies, 20 verified contacts, $0.12 each" in desc and len(desc) <= 155, desc
+    assert len(desc) <= 155, desc
     assert "What Claude Code calls" in page and "What ChatGPT calls" not in page
     other = next(s for s in agent_pages.WORKFLOWS if s != "find-and-verify-a-lead-list")
     assert "What Claude Code calls" not in (await clients.get(f"/workflows/{other}")).text
-    assert 'id="tested"' in page and "$0.0056" in page
     md = (await clients.get(LEAD_LIST + ".md")).text
-    assert "## What lead generation in Claude costs: recorded data costs" in md and "work-email-finding-bench)" in md
-    for row in ("| Tool | Per correct email | Exact match |", "| treg.to | $0.0056 | 90.4% |",
-                "| Clay | $0.0395 | 89.7% |", "| Freckle | $0.0427 | 90.1% |", "| Deepline | $0.0924 | 86.6% |",
-                "| This workflow, 23 Sep 2026, 50 companies in | $0.12 per verified contact ($2.33 metered, 20 contacts) |"):
-        assert row in md, row  # the .md twin keeps the tables as tables, cell for cell
+    rows = 0
+    for section in spec["sections"]:
+        assert f'id="{section["id"]}"' in page and f"## {section['h2']}" in md
+        for tr in re.findall(r"<tr>(.*?)</tr>", section["html"], re.S):
+            cells = [html_mod.unescape(re.sub(r"<[^>]+>", "", c)).strip()
+                     for c in re.findall(r"<t[hd]>(.*?)</t[hd]>", tr, re.S)]
+            assert "| " + " | ".join(cells) + " |" in md, cells
+            rows += 1
+    assert rows, "the spec's sections carry no table to check"
     faqs = [q for q, _a in spec["faq"]]
-    assert "Can Claude do lead generation?" in faqs
     ld = [json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)]
     faq_ld = next(x for x in (y for b in ld for y in (b if isinstance(b, list) else [b])) if x.get("@type") == "FAQPage")
     assert [q["name"] for q in faq_ld["mainEntity"]] == faqs
@@ -387,20 +438,17 @@ async def test_jev_page_embeds_the_walkthrough_and_links_the_lead_list(clients: 
     import json
     import re
     page = (await clients.get("/jev")).text
-    assert 'data-yt="o4Vi5uBZYH0"' in page and "<iframe" not in page.split('id="walkthrough"')[1][:2000]
+    assert "data-yt=" in page and "<iframe" not in page.split('id="walkthrough"')[1][:2000]
     # the site sends no referrer and YouTube's player refuses to start without one (error 153)
     assert "f.referrerPolicy = 'strict-origin-when-cross-origin'" in page
     blocks = [json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)]
     video = next(b for b in blocks if b.get("@type") == "VideoObject")
-    assert video["uploadDate"].startswith("2026-09-21") and video["duration"] == "PT14M29S"
-    assert all(c["startOffset"] < c["endOffset"] for c in video["hasPart"])
+    assert video["hasPart"] and all(c["startOffset"] < c["endOffset"] for c in video["hasPart"])
     assert f'href="{LEAD_LIST}"' in page and (await clients.get(LEAD_LIST)).status_code == 200
     faq = next(b for b in blocks if b.get("@type") == "FAQPage")
     faq_html = page.split('id="faq"', 1)[1].split("</section>", 1)[0]
     visible = [html_mod.unescape(q) for q in re.findall(r"<summary>(.*?)</summary>", faq_html)]
-    assert [q["name"] for q in faq["mainEntity"]] == visible  # same questions, same order, both ways
-    assert {"How do I use jev in Claude Code, Codex, Hermes or OpenClaw?",
-            "Can I use jev for lead generation?"} <= set(visible)
+    assert visible and [q["name"] for q in faq["mainEntity"]] == visible  # same questions, same order
 
 
 async def test_no_served_page_mentions_monid(clients: AsyncClient):

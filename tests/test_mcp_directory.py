@@ -70,6 +70,22 @@ async def _call_tool(client: AsyncClient, name: str, args: dict, token: str,
     return mcp_text_result(name, response.json())
 
 
+async def _checked_call_reply(client: AsyncClient, name: str, args: dict, token: str,
+                              *, path: str = "/mcp/v2/") -> dict:
+    import jsonschema
+
+    listed = await _rpc(client, "tools/list", token=token, path=path)
+    schema = next(tool["outputSchema"] for tool in listed.json()["result"]["tools"] if tool["name"] == name)
+    response = await _rpc(client, "tools/call", {"name": name, "arguments": args}, token, path=path)
+    payload = response.json()
+    text = mcp_text_result(name, payload)
+    structured = payload["result"]["structuredContent"]
+    for reply in (text, structured):
+        jsonschema.validate(reply, schema)
+        assert list(reply)[-1] == "body"
+    return text
+
+
 async def _modern_rpc(client: AsyncClient, method: str, params=None,
                       token: str = "opaque-test-token"):
     body_params = dict(params or {})
@@ -168,6 +184,37 @@ async def test_v2_no_slash_path_rejects_a_v1_token_with_the_v2_challenge(monkeyp
         get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("connector_enabled", ["true", "false"])
+async def test_team_no_slash_path_answers_the_v1_challenge(monkeypatch, connector_enabled):
+    """Claude's custom-connector check strips the final slash and does not follow redirects.
+
+    A 307 to `/mcp/` reads to it as "server not found", so `/mcp` must answer the OAuth challenge
+    itself, whether or not the V2 directory surface is enabled.
+    """
+    monkeypatch.setenv("TREG_CLAUDE_CONNECTOR_ENABLED", connector_enabled)
+    get_settings.cache_clear()
+    try:
+        app = create_app("all")
+        async with AsyncClient(transport=ASGITransport(app=app),
+                               base_url="http://registry") as client:
+            responses = [
+                await client.post(path, json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                              "params": {"protocolVersion": "2025-06-18",
+                                                         "capabilities": {},
+                                                         "clientInfo": {"name": "slash-test",
+                                                                        "version": "1"}}},
+                                  headers=MCP_HEADERS)
+                for path in ("/mcp", "/mcp/")
+            ]
+        for response in responses:
+            assert response.status_code == 401
+            challenge = response.headers["www-authenticate"]
+            assert "/.well-known/oauth-protected-resource" in challenge
+            assert "/mcp/v2" not in challenge
+    finally:
+        get_settings.cache_clear()
+
+
 async def test_v2_declares_exact_directory_contract():
     tools = {tool.name: tool for tool in await mcp.directory_mcp.list_tools()}
     # The six tools the directory listing was submitted with; a seventh is a change to that listing.
@@ -191,12 +238,36 @@ async def test_v2_declares_exact_directory_contract():
     assert "method" not in tools["catalog_call_write"].input_schema["properties"]
     assert "authorization_method" in tools["catalog_call_read"].input_schema["properties"]
     assert "authorization_method" in tools["catalog_call_write"].input_schema["properties"]
+    for name in ("catalog_call_read", "catalog_call_write"):
+        assert set(tools[name].output_schema["properties"]) == {
+            "call_id", "status", "retry_after", "endpoint_id", "replayed", "body", "cost_usd",
+            "served_via", "whose_error", "hint", "compare", "did_you_mean", "routed_tool",
+            "suggestion", "upstream_failed", "error", "detail",
+        }
     for tool in tools.values():
         assert tool.output_schema and tool.output_schema.get("properties")
         assert not tool.output_schema.get("required")
     blob = " ".join(tool.description.lower() for tool in tools.values())
     for disallowed in ("use treg first", "official", "anthropic verified", "best provider"):
         assert disallowed not in blob
+
+
+async def test_v2_wire_contract_omits_team_search_templates(clients):
+    token = clients.headers["X-Treg-Token"]
+    arguments = {"query": "find work email"}
+    params = {"name": "catalog_search", "arguments": arguments}
+    async with paired_mcp_session() as client:
+        team = await _rpc(client, "tools/call", params, token, path="/mcp/")
+        listing = await _rpc(client, "tools/list", token=token)
+        search = await _rpc(client, "tools/call", params, token)
+    assert team.status_code == listing.status_code == search.status_code == 200
+    assert any("call_template" in row for row in team.json()["result"]["structuredContent"]["results"])
+    tools = listing.json()["result"]["tools"]
+    schema = next(tool["outputSchema"] for tool in tools if tool["name"] == "catalog_search")
+    assert "call_template" not in json.dumps(schema)
+    result = search.json()["result"]
+    assert result["structuredContent"]["results"]
+    assert b"call_template" not in search.content
 
 
 async def test_v2_does_not_advertise_or_serve_change_subscriptions():
@@ -215,6 +286,31 @@ async def test_v2_does_not_advertise_or_serve_change_subscriptions():
     assert listened.json()["error"] == {
         "code": -32601, "message": "Method not found", "data": "subscriptions/listen",
     }
+
+
+async def test_v2_does_not_expose_team_skills(monkeypatch):
+    monkeypatch.setenv("TREG_MCP_SKILLS_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        assert get_settings().mcp_skills_enabled
+        async with directory_session() as client:
+            requests = (
+                (_modern_rpc, "server/discover", None),
+                (_rpc, "initialize", {
+                    "protocolVersion": "2025-11-25", "capabilities": {},
+                    "clientInfo": {"name": "directory-test", "version": "1"},
+                }),
+            )
+            for rpc, handshake, params in requests:
+                token = "opaque-test-token"
+                hello = await rpc(client, handshake, params, token=token)
+                assert "extensions" not in hello.json()["result"]["capabilities"]
+                listed = await rpc(client, "resources/list", token=token)
+                assert listed.json()["result"]["resources"] == []
+                refused = await rpc(client, "skills/list", token=token)
+                assert refused.json()["error"]["code"] == -32601
+    finally:
+        get_settings.cache_clear()
 
 
 async def test_v2_annotations_separate_safe_and_unsafe_calls():
@@ -313,11 +409,16 @@ async def test_team_and_directory_catalog_search_results_and_prices_match(client
         team = await _call_tool(client, "catalog_search", args, token, path="/mcp/")
         directory = await _call_tool(client, "catalog_search", args, token)
 
-    team_shared = {key: value for key, value in team.items() if key != "next"}
+    team_shared = {
+        key: ([{k: v for k, v in row.items() if k != "call_template"} for row in value]
+              if key == "results" else value)
+        for key, value in team.items() if key != "next"
+    }
     directory_shared = {key: value for key, value in directory.items() if key != "next"}
     assert team_shared == directory_shared
+    assert all("call_template" not in row for row in directory["results"])
     assert team["results"] and all("usd_per_call" in row for row in team["results"])
-    assert team["next"].endswith("then call(...)")
+    assert "call(...)" in team["next"]
     assert "catalog_call_read" in directory["next"]
     assert "catalog_call_write" in directory["next"]
 
@@ -342,10 +443,58 @@ async def test_team_and_directory_endpoint_details_and_balance_match(clients):
         team_balance = await _call_tool(client, "balance", {}, token, path="/mcp/")
         directory_balance = await _call_tool(client, "balance", {}, token)
 
+    team_hint, *team_other_hints = team_endpoint.pop("hints")
+    directory_hint, *directory_other_hints = directory_endpoint.pop("hints")
     assert team_endpoint == directory_endpoint
     assert team_endpoint["endpoint"]["id"] == endpoint_args["endpoint_id"]
-    assert team_endpoint["endpoint"]["cost"] == directory_endpoint["endpoint"]["cost"]
+    assert "`call`" in team_hint and "catalog_call_" not in team_hint
+    assert "`catalog_call_read`" in directory_hint
+    assert "`call`" not in directory_hint and "catalog_call_write" not in directory_hint
+    assert all(label not in hint for hint in (team_hint, directory_hint) for label in ("V1", "V2"))
+    assert all("X-Treg-Route-Max-Cost" not in hint for hint in (team_hint, directory_hint))
+    assert team_other_hints == directory_other_hints
+    assert any(hint.startswith("Top alternative: catalog_get(") for hint in directory_other_hints)
     assert team_balance == directory_balance
+
+
+async def test_routed_catalog_get_explains_the_ceiling_on_both_surfaces(clients):
+    from treg import api as A
+
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": "treg.people.email.find"}
+    async with paired_mcp_session() as client:
+        await _call_tool(client, "catalog_get", args, token, path="/mcp/")
+        await A.app.state.endpoint_observation_reader.wait_for_idle()
+        team = await _call_tool(client, "catalog_get", args, token, path="/mcp/")
+        directory = await _call_tool(client, "catalog_get", args, token)
+    team_hint, = team.pop("hints")
+    directory_hint, = directory.pop("hints")
+    assert team == directory
+    assert "`call`" in team_hint and "catalog_call_" not in team_hint
+    assert "`max_cost_usd`" in team_hint
+    assert "`catalog_call_write`" in directory_hint and "catalog_call_read" not in directory_hint
+    assert "`call`" not in directory_hint and "`max_cost_usd`" not in directory_hint
+    for hint in (team_hint, directory_hint):
+        assert "USD ceiling" in hint
+        assert "`X-Treg-Route-Max-Cost` in `headers`" in hint
+        assert "other routing controls in `headers`" in hint
+        assert "V1" not in hint and "V2" not in hint
+
+
+@pytest.mark.parametrize(("method", "tool"), [
+    ("GET", "catalog_call_read"),
+    ("HEAD", "catalog_call_read"),
+    ("OPTIONS", "catalog_call_read"),
+    ("POST", "catalog_call_write"),
+    ("PUT", "catalog_call_write"),
+    ("PATCH", "catalog_call_write"),
+    ("DELETE", "catalog_call_write"),
+])
+def test_directory_catalog_get_names_the_tool_for_each_http_method(method, tool):
+    ep = {"method": method, "provider": "example"}
+    hint, = mcp._mcp_catalog_hints({}, ep, surface=mcp._DIRECTORY_SURFACE)
+    tools = {"call", "catalog_call_read", "catalog_call_write"}
+    assert {name for name in tools if f"`{name}`" in hint} == {tool}
 
 
 async def test_only_the_team_surface_shows_a_rows_note(clients):
@@ -412,6 +561,327 @@ async def test_team_and_directory_catalog_call_errors_match_or_keep_the_document
     assert "catalog endpoint id" in directory_unknown["hint"]
 
 
+@pytest.mark.parametrize("endpoint,method,args,slot,reason", [
+    ("filtrat-finder.companies.enrich", "POST",
+     {"params": {"url": "https://www.linkedin.com/company/example", "mode": "invalid-private-mode"}},
+     "params={...}", "body.mode must be one of json"),
+    ("filtrat-finder.companies.enrich", "POST",
+     {"body": "not-json"},
+     "params={...}", "requires a JSON request body"),
+    ("perplexity.web.search", "POST",
+     {"params": {"query": "example", "search_type": "web", "max_results": 99}},
+     "params={...}", "body.max_results must be at most 20"),
+    ("dataforseo.google.serp.organic", "POST",
+     {"params": [{"keyword": "coffee", "location_code": "invalid-private-loc", "language_code": "en"}]},
+     "params=[...]", "body.0.location_code must be a whole number"),
+    ("apify.linkedin.search.jobs", "POST",
+     {"query": {"timeout": 90}, "body": "not-json"},
+     "query={...}` and the request body in `body={...}", "requires a JSON request body"),
+    ("brightdata.instagram.user.profile", "POST",
+     {"query": {"dataset_id": "gd_l1vikfch901nx3by4"}, "body": {"input": "invalid-private-list"}},
+     "query={...}` and the request body in `body=[...]", "body.input must be an array"),
+    ("perplexity.web.research.status", "GET", {}, "params={...}", "needs --query id=<value>"),
+    ("perplexity.web.research.cancel", "POST", {}, "query={...}", "needs --query id=<value>"),
+    ("hunter.companies.emails", "GET", {"params": {"domain": "example.com", "limit": "invalid-private-count"}},
+     "params={...}", "queryParams.limit must be a whole number"),
+])
+async def test_catalog_call_parameter_recovery_on_both_surfaces(clients, monkeypatch, endpoint, method, args, slot, reason):
+    from treg.application.call import service
+
+    async def no_relay(*args, **kwargs):
+        pytest.fail("a refused call reached the provider")
+
+    monkeypatch.setattr(service, "relay", no_relay)
+    monkeypatch.setattr(get_settings(), "param_check", "refuse")
+    token = clients.headers["X-Treg-Token"]
+    request = {"endpoint_id": endpoint, **args}
+    raw_kwargs: dict = {}
+    if "query" in args:
+        raw_kwargs["params"] = args["query"]
+    if "body" in args:
+        if isinstance(args["body"], str):
+            raw_kwargs["content"] = args["body"].encode()
+        else:
+            raw_kwargs["json"] = args["body"]
+    elif "params" in args:
+        raw_kwargs["json" if method == "POST" else "params"] = args["params"]
+    raw = await clients.request(method, f"/call/{endpoint}", **raw_kwargs)
+    async with paired_mcp_session() as client:
+        team = await _checked_call_reply(client, "call", request, token, path="/mcp/")
+        directory = await _checked_call_reply(
+            client, "catalog_call_read" if method == "GET" else "catalog_call_write", request, token)
+        catalog = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint}, token)
+
+    assert raw.status_code == 400 and raw.headers["X-Treg-Error"]
+    assert reason in raw.text and "invalid-private-" not in raw.text
+    for result in (team, directory):
+        assert result["status"] == 400 and result["whose_error"] == "treg"
+        assert result["body"] == raw.json()
+        assert slot in result["hint"] and "--query" not in result["hint"]
+    assert "call_template" in team["hint"] and team["call_template"] == catalog["call_template"]
+    assert "call_template" not in directory and f"catalog_get(endpoint_id={endpoint!r})" in directory["hint"]
+
+
+async def test_catalog_call_header_refusal_does_not_blame_body_slot(clients, monkeypatch):
+    from treg.application.call import service
+
+    async def no_relay(*args, **kwargs):
+        pytest.fail("a refused call reached the provider")
+
+    monkeypatch.setattr(service, "relay", no_relay)
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FISHAUDIO", "test-platform-key")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ANYMAILFINDER", "test-platform-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "fishaudio,anymailfinder")
+    get_settings.cache_clear()
+    fish = {"endpoint_id": "fishaudio.tts.s2-1-pro", "params": {"text": "hello", "format": "mp3"}}
+    amf = {"endpoint_id": "anymailfinder.people.email.find",
+           "params": {"domain": "example.com", "full_name": "Jane Doe"},
+           "headers": {"X-Webhook-Url": "https://example.com/hook"}}
+    token = clients.headers["X-Treg-Token"]
+    try:
+        async with paired_mcp_session() as client:
+            fish_team = await _call_tool(client, "call", fish, token, path="/mcp/")
+            amf_team = await _call_tool(client, "call", amf, token, path="/mcp/")
+            amf_dir = await _call_tool(client, "catalog_call_write", amf, token)
+    finally:
+        get_settings.cache_clear()
+
+    assert fish_team["status"] == 400 and fish_team["whose_error"] == "treg"
+    assert fish_team["body"]["detail"]["parameter"] == "headers.model"
+    assert "headers={...}" in fish_team["hint"] and "params={...}" not in fish_team["hint"]
+    assert "call_template" not in fish_team and "catalog_get(endpoint_id='fishaudio.tts.s2-1-pro')" in fish_team["hint"]
+    for result in (amf_team, amf_dir):
+        assert result["status"] == 400 and result["whose_error"] == "treg"
+        assert result["body"]["detail"]["parameter"] == "headers.x-webhook-url"
+        assert "headers={...}" in result["hint"] and "params={...}" not in result["hint"]
+        assert "call_template" not in result
+
+
+async def test_catalog_call_body_refusal_omits_template_when_required_headers_missing(clients, monkeypatch):
+    from treg.application.call import service
+    from treg.domain.catalog import store
+
+    async def no_relay(*args, **kwargs):
+        pytest.fail("a refused call reached the provider")
+
+    monkeypatch.setattr(service, "relay", no_relay)
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FISHAUDIO", "test-platform-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "fishaudio")
+    monkeypatch.setenv("TREG_PARAM_CHECK", "refuse")
+    get_settings.cache_clear()
+    request = {
+        "endpoint_id": "fishaudio.tts.s2-1-pro",
+        "headers": {"model": "s2.1-pro"},
+        "params": {"text": "hello", "temperature": 9},
+    }
+    token = clients.headers["X-Treg-Token"]
+    try:
+        async with paired_mcp_session() as client:
+            team = await _call_tool(client, "call", request, token, path="/mcp/")
+    finally:
+        get_settings.cache_clear()
+
+    assert team["status"] == 400 and team["whose_error"] == "treg"
+    assert team["body"]["detail"]["parameter"] == "body.temperature"
+    assert "params={...}" in team["hint"]
+    assert "call_template" not in team and "catalog_get(endpoint_id='fishaudio.tts.s2-1-pro')" in team["hint"]
+    # Optional headers alone must not block recovery templates, whereas platform_request header rules must.
+    opt_hdr_ep = store.load().by_id["leadsforge.people.email.find.bulk"]
+    assert mcp._recovery_call_template(opt_hdr_ep, "body") is not None
+    assert mcp._recovery_call_template({**opt_hdr_ep, "platform_request": {"headers.X-Mode": "strict"}}, "body") is None
+
+
+@pytest.mark.parametrize("endpoint,wrong_method,expected_method,params", [
+    ("tikhub.tiktok.video.comments", "POST", "GET", {"aweme_id": "7"}),
+    ("crawl4ai.watch.delete", "GET", "DELETE", {"monitor_id": "mon_user_real_id"}),
+])
+async def test_team_method_refusal_keeps_caller_arguments_without_template(
+    clients, endpoint, wrong_method, expected_method, params,
+):
+    token = clients.headers["X-Treg-Token"]
+    raw = await clients.request(wrong_method, f"/call/{endpoint}", params=params)
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "call", {
+            "endpoint_id": endpoint, "method": wrong_method, "query": params,
+        }, token, path="/mcp/")
+
+    assert team["status"] == raw.status_code == 400 and "--method" in raw.text
+    assert team["body"] == raw.json()
+    assert "--method" not in team["hint"]
+    assert "call_template" not in team
+    assert f"Use method={expected_method!r} and keep your original arguments." in team["hint"]
+
+
+async def test_team_parameter_recovery_omits_incomplete_and_team_scoped_templates(clients, monkeypatch):
+    from treg.application.call import service
+
+    async def no_relay(*args, **kwargs):
+        pytest.fail("a refused call reached the provider")
+
+    monkeypatch.setattr(service, "relay", no_relay)
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "test-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "param_check", "refuse")
+    token = clients.headers["X-Treg-Token"]
+    try:
+        async with paired_mcp_session() as client:
+            # Team-scoped endpoint needing caller_email/team_label must fall back to catalog_get.
+            watch = await _call_tool(client, "call", {"endpoint_id": "crawl4ai.watch.create", "params": {}},
+                                     token, path="/mcp/")
+            # Endpoint with an undeclared URL path segment whose template lacks {country} must fall back to catalog_get.
+            loc = await _call_tool(client, "call", {"endpoint_id": "dataforseo.x.serp-bing-locations-country"},
+                                   token, path="/mcp/")
+            # Strict-query GET endpoint called with a body must direct parameters to params={...}, not body={...}.
+            strict_get = await _call_tool(client, "call", {
+                "endpoint_id": "fishaudio.voices.discover",
+                "params": {"self": "false", "licensed": "true"},
+                "body": {"extra": 1},
+            }, token, path="/mcp/")
+    finally:
+        get_settings.cache_clear()
+
+    assert watch["status"] == 400 and "call_template" not in watch
+    assert "catalog_get(endpoint_id='crawl4ai.watch.create')" in watch["hint"]
+    assert loc["status"] == 400 and "call_template" not in loc
+    assert "params={...}" in loc["hint"]
+    assert "catalog_get(endpoint_id='dataforseo.x.serp-bing-locations-country')" in loc["hint"]
+    assert strict_get["status"] == 400
+    assert "takes query parameters in `params={...}`, not a request body" in strict_get["hint"]
+    assert "Send the request body" not in strict_get["hint"]
+
+
+async def test_catalog_call_does_not_add_recovery_to_a_vendor_400(clients, monkeypatch):
+    from treg.application.call import service
+    from test_marketplace_call import _fake_relay
+
+    body = {"detail": {"error": "catalog_parameter_invalid", "parameter": "queryParams.aweme_id"}}
+    monkeypatch.setattr(service, "relay", _fake_relay(400, json.dumps(body).encode()))
+    await clients.post("/secrets", json={"name": "tikhub", "value": "test-key"})
+    request = {"endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "call", request, token, path="/mcp/")
+        directory = await _call_tool(client, "catalog_call_read", request, token)
+
+    for result in (team, directory):
+        assert result["status"] == 400 and result["whose_error"] == "provider"
+        assert result["body"] == body
+        assert "call_template" not in result and "hint" not in result
+
+
+async def test_catalog_call_cost_ceiling_refusal_names_the_available_controls(clients, monkeypatch):
+    from treg.application.call import service
+
+    async def no_relay(*args, **kwargs):
+        pytest.fail("a call over its ceiling reached the provider")
+
+    monkeypatch.setattr(service, "relay", no_relay)
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "test-platform-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    request = {"endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"},
+               "headers": {"X-Treg-Route-Max-Cost": "0.000001"}}
+    token = clients.headers["X-Treg-Token"]
+    try:
+        async with paired_mcp_session() as client:
+            team = await _call_tool(client, "call", request, token, path="/mcp/")
+            directory = await _call_tool(client, "catalog_call_read", request, token)
+    finally:
+        get_settings.cache_clear()
+
+    for result in (team, directory):
+        assert result["status"] == 402 and result["whose_error"] == "treg"
+        assert result["body"]["detail"]["error"] == "route_max_cost"
+        assert 'headers["X-Treg-Route-Max-Cost"]' in result["hint"]
+        assert "count" in result["hint"] and "balance" not in result["hint"]
+        assert "call_template" not in result
+    assert team["body"] == directory["body"]
+    assert "max_cost_usd" in team["hint"] and "max_cost_usd" not in directory["hint"]
+
+
+@pytest.mark.parametrize("endpoint,near", [
+    ("treg.email.find", "treg.people.email.find"),
+    ("lusha.companies-signals", None),
+    ("example.missing-tool", None),
+])
+async def test_catalog_get_unknown_uses_mcp_recovery(clients, monkeypatch, endpoint, near):
+    monkeypatch.setattr(get_settings(), "paused_providers", "lusha")
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint}, token, path="/mcp/")
+        directory = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint}, token)
+
+    assert team == directory and "unknown endpoint" in team["error"]
+    assert "treg catalog search" not in json.dumps(team)
+    if near:
+        assert team["did_you_mean"][0] == near and team["hints"][0].startswith(f"did you mean {near}")
+    else:
+        assert team["did_you_mean"] == [] and "catalog_search(query=" in team["hints"][0]
+
+
+@pytest.mark.parametrize("routed", [True, False])
+async def test_catalog_get_paused_names_an_active_alternative(clients, monkeypatch, routed):
+    from treg import oauth_providers
+    from treg.domain.catalog import store
+
+    endpoint = "exa.web.search"
+    monkeypatch.setattr(get_settings(), "paused_providers", "exa,perplexity")
+    monkeypatch.setattr(get_settings(), "routed_discovery", "on" if routed else "off")
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint}, token, path="/mcp/")
+        directory = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint}, token)
+
+    assert team == directory and team["error"] == "provider_paused"
+    (hint,) = team["hints"]
+    alternative = hint.split("'", 2)[1]
+    assert f"catalog_get(endpoint_id={alternative!r})" in hint
+    row = store.load().by_id[alternative]
+    assert row["capability"] == "web.search" and not row.get("status")
+    assert not oauth_providers.is_paused(row["provider"])
+    assert (alternative == "treg.web.search") is routed
+
+
+async def test_catalog_get_paused_filters_hidden_recovery_targets(clients, monkeypatch):
+    from dataclasses import replace
+    from treg.domain.catalog import store
+
+    rows = store.load().for_capability("companies.enrich")
+    paused = sorted({row["provider"] for row in rows if row["platform"] != "linkedin"})
+    monkeypatch.setattr(get_settings(), "paused_providers", ",".join(paused))
+    monkeypatch.setattr(mcp, "_DIRECTORY_SURFACE", replace(mcp._DIRECTORY_SURFACE,
+                                                         hidden_platforms=frozenset({"linkedin"})))
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": "filtrat-finder.companies.enrich"}
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "catalog_get", args, token, path="/mcp/")
+        directory = await _call_tool(client, "catalog_get", args, token)
+
+    assert team["error"] == directory["error"] == "provider_paused"
+    assert "harvestapi.linkedin.company.profile" in team["hints"][0]
+    assert "hints" not in directory
+
+
+async def test_catalog_get_paused_ranks_platform_eligible_core_sibling_first(clients, monkeypatch):
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    rows = cat.for_capability("google.domain.competitors")
+    assert not cat.platform_eligible(rows[0])
+    assert any(cat.platform_eligible(r) for r in rows[1:])
+    monkeypatch.setattr(get_settings(), "paused_providers", "semrush")
+    monkeypatch.setattr(get_settings(), "routed_discovery", "off")
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "catalog_get", {"endpoint_id": "semrush.google.domain.competitors"},
+                                token, path="/mcp/")
+    assert team["error"] == "provider_paused"
+    alternative = team["hints"][0].split("'", 2)[1]
+    chosen = cat.by_id[alternative]
+    assert cat.platform_eligible(chosen) and chosen["tier"] == "core"
+
+
 async def test_both_mcp_surfaces_preserve_oauth_remediation_fields(clients):
     token = clients.headers["X-Treg-Token"]
     args = {"endpoint_id": "instagram.x.hashtag-search"}
@@ -442,12 +912,13 @@ async def test_v2_search_and_catalog_request_keep_directory_attribution(clients)
             "query": "zzzz-directory-only-miss",
         }, token)
         request = await _call_tool(client, "catalog_request", {
-            "capability": "directory attribution test",
+            "capability": "backlinks",   # a text the team surface answers with matches
         }, token)
     await audit.drain()
 
     assert miss["count"] == 0
     assert request["status"] == "received"
+    assert "matches" not in request and "matches_note" not in request   # the submitted schema
     async with session_maker() as db:
         search_row = (await db.execute(select(SearchMiss))).scalars().one()
         request_row = (await db.execute(select(ToolRequest))).scalars().one()
@@ -713,10 +1184,9 @@ async def test_team_mcp_renders_the_mark_hint_text(clients, monkeypatch):
 
 
 @pytest.mark.parametrize(('path', 'tool'), [('/mcp/', 'call'), ('/mcp/v2/', 'catalog_call_read')])
-async def test_account_out_notice_wins_with_all_sampling_enabled(clients, monkeypatch, path, tool):
+async def test_capacity_refusal_carries_no_sampled_hint(clients, monkeypatch, path, tool):
     from treg import hints
     from treg.application.call import service as call_service
-    from treg.capacity_notice import account_out_notice
     from test_marketplace_call import _fake_relay
 
     monkeypatch.setenv('TREG_PLATFORM_KEY_TIKHUB', 'SYNTHETIC-PLATFORM-KEY')
@@ -729,9 +1199,10 @@ async def test_account_out_notice_wins_with_all_sampling_enabled(clients, monkey
             result = await _call_tool(client, tool, {
                 'endpoint_id': 'tikhub.tiktok.video.comments', 'params': {'aweme_id': '7'},
             }, clients.headers['X-Treg-Token'], path=path)
-        assert result['status'] == 402 and result['whose_error'] == 'treg'
-        # treg's own account answered 402: not the team's balance, so not the balance hint.
-        assert result['hint'] == account_out_notice({'X-Treg-Capacity': 'exhausted', 'X-Treg-Cost-Micro': '0'})
+        # treg's own account answered 402: treg's refusal, never the team's balance hint.
+        assert result['status'] == 503 and result['whose_error'] == 'treg'
+        assert result['body']['detail']['error'] == 'provider_capacity_unavailable'
+        assert 'payment required' not in json.dumps(result) and 'hint' not in result
     finally:
         get_settings.cache_clear()
 
@@ -813,3 +1284,138 @@ async def test_v2_challenges_a_missing_scope_and_confines_catalog_get():
     assert r.status_code == 403, r.text
     assert 'scope="treg:catalog treg:call treg:directory"' in r.headers["www-authenticate"]
     assert "balance_usd" not in json.dumps(walked)
+
+
+@pytest.mark.parametrize(('path', 'tool', 'shown'), [('/mcp/', 'call', True),
+                                                     ('/mcp/v2/', 'catalog_call_read', False)])
+async def test_review_pending_hint_stays_off_the_directory_surface(clients, monkeypatch, path, tool, shown):
+    from treg.application.call import service as call_service
+    from test_marketplace_call import _fake_relay
+
+    note = "This may be because Meta has not yet approved a_scope for treg's app."
+
+    def _note(response, secrets, body, charged, endpoint_id):
+        call_service._set_response_header(response, 'X-Treg-Review-Pending', 'a_scope')
+        call_service._set_response_header(response, 'X-Treg-Review-Pending-Text', note)
+
+    monkeypatch.setenv('TREG_PLATFORM_KEY_TIKHUB', 'SYNTHETIC-PLATFORM-KEY')
+    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'tikhub')
+    get_settings.cache_clear()
+    monkeypatch.setattr(call_service, 'relay', _fake_relay(403, b'{"error":{"code":10}}'))
+    monkeypatch.setattr(call_service, '_note_review_refusal', _note)
+    try:
+        async with paired_mcp_session() as client:
+            result = await _call_tool(client, tool, {
+                'endpoint_id': 'tikhub.tiktok.video.comments', 'params': {'aweme_id': '7'},
+            }, clients.headers['X-Treg-Token'], path=path)
+        assert result['status'] == 403
+        assert (result.get('hint') == note) is shown
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(("kind", "status", "body", "endpoint", "method", "route", "guidance"), [
+    ("miss", 400, b'{"error":true,"error_code":"NO_MATCH"}',
+     "prospeo.people.email.find", "write", "treg.people.email.find", "try other providers automatically"),
+    ("paid_miss", 200, b'{"results":[],"usage":{"credits":1}}',
+     "tavily.web.search", "write", "treg.web.search", "try other providers automatically"),
+    ("rate_limit", 429, b'{"error":"too many requests"}',
+     "tomba.people.email.find", "read", "treg.people.email.find", "rate-limited"),
+    ("outage", 503, b'{"error":"service unavailable"}',
+     "tomba.people.email.find", "read", "treg.people.email.find", "automatic fallback"),
+    ("success", 200, b'{"data":{"email":"person@example.com"}}',
+     "tomba.people.email.find", "read", "treg.people.email.find", "Prefer it next time"),
+])
+async def test_call_result_guidance_matches_on_team_and_directory(
+    clients, monkeypatch, kind, status, body, endpoint, method, route, guidance,
+):
+    from treg.application.call import service
+    from treg.domain.catalog import store
+    from tests.test_marketplace_call import _fake_relay
+
+    provider = endpoint.split(".", 1)[0]
+    with monkeypatch.context() as env:
+        env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}", "TEST-PROVIDER-KEY")
+        env.setenv("TREG_PLATFORM_KEY_TOMBA_SECRET", "TEST-TOMBA-SECRET")
+        env.setenv("TREG_PLATFORM_PROVIDERS", provider)
+        get_settings.cache_clear()
+        env.setattr(service, "relay", _fake_relay(status, body))
+        ep = store.load().by_id[endpoint]
+        params = {
+            "prospeo.people.email.find": {
+                "enrich_mobile": False, "only_verified_email": True, "only_verified_mobile": False,
+                "data": {"linkedin_url": "https://www.linkedin.com/in/example-person"},
+            },
+            "tavily.web.search": {"query": "example query", "include_usage": True},
+            "tomba.people.email.find": {"full_name": "Example Person", "domain": "example.com"},
+        }[endpoint]
+        args = {"endpoint_id": endpoint, "params": params}
+        token = clients.headers["X-Treg-Token"]
+        try:
+            async with paired_mcp_session() as client:
+                team = await _checked_call_reply(client, "call", args, token, path="/mcp/")
+                directory = await _checked_call_reply(client, f"catalog_call_{method}", args, token)
+        finally:
+            get_settings.cache_clear()
+
+    assert "result_state" not in directory
+    for result in (team, directory):
+        assert result["status"] == status, result
+        assert result["routed_tool"] == route and guidance in result["suggestion"]
+        if kind != "success":
+            assert f"catalog_get(endpoint_id={route!r})" in result["suggestion"]
+        if status >= 400:
+            assert result["whose_error"] == "provider"
+        if kind.endswith("miss"):
+            assert "If the user allows other providers" in result["suggestion"]
+            assert "no match" in result["hint"] and "cost_usd shows what was billed" in result["hint"]
+        if kind == "miss":
+            assert ep["miss"]["means"] in result["hint"] and result["cost_usd"] == 0
+        if kind == "paid_miss":
+            assert result["cost_usd"] > 0 and "free" not in result["hint"]
+    if kind.endswith("miss"):
+        assert team["result_state"] == "empty"
+    else:
+        assert "result_state" not in team
+
+
+async def test_paid_2xx_miss_composes_invitation_on_team_and_stays_silent_on_directory(
+    clients, monkeypatch,
+):
+    from treg import analytics, hints
+    from treg.application.call import service as call_service
+    from test_marketplace_call import _fake_relay
+
+    with monkeypatch.context() as env:
+        env.setenv("TREG_PLATFORM_KEY_TAVILY", "TEST-TAVILY-KEY")
+        env.setenv("TREG_PLATFORM_PROVIDERS", "tavily")
+        get_settings.cache_clear()
+        events = []
+        env.setattr(analytics, "capture", lambda *args, **kw: events.append((args, kw)))
+        env.setattr(call_service, "relay", _fake_relay(200, b'{"results":[],"usage":{"credits":1}}'))
+        env.setattr(hints, "sampled", lambda candidate, _ref: candidate == "review")
+
+        base_args = {"endpoint_id": "tavily.web.search", "params": {"query": "example query", "include_usage": True}}
+        token = clients.headers["X-Treg-Token"]
+        try:
+            async with paired_mcp_session() as client:
+                team = await _call_tool(client, "call", {**base_args, "idempotency_key": "team-review"},
+                                        token, path="/mcp/")
+                directory = await _call_tool(client, "catalog_call_write",
+                                             {**base_args, "idempotency_key": "v2-review"}, token)
+        finally:
+            get_settings.cache_clear()
+
+    empty_prefix = "The provider returned no match. cost_usd shows what was billed."
+    assert team["status"] == 200 and directory["status"] == 200
+    assert team["result_state"] == "empty" and "result_state" not in directory
+    assert team["cost_usd"] > 0 and directory["cost_usd"] > 0
+    assert "try other providers automatically" in team["suggestion"]
+    assert "try other providers automatically" in directory["suggestion"]
+    assert directory["hint"] == empty_prefix
+    assert directory.get("compare") is None and team.get("compare") is None
+    assert team["hint"] == f"{empty_prefix} {hints.review_hint(team['call_id'])}"
+
+    attached = [a[2] for a, _ in events if a[1] == "hint_attached"]
+    assert len(attached) == 1
+    assert attached[0]["kind"] == "review" and attached[0]["call_id"] == team["call_id"]

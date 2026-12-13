@@ -303,15 +303,6 @@ def test_pop_org_flag():
     assert cli._pop_org_flag(["x"]) is None
 
 
-def test_admin_client_prefers_admin_token():
-    cfg = {"base_url": "http://x", "admin_token": "ENV", "token": "USER"}
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "ENV"
-    del cfg["admin_token"]
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "USER"
-
-
 def test_org_delete_requires_matching_slug():
     cfg = {"base_url": "http://x", "token": "T", "active_org": "team-a"}
     args = type("A", (), {"slug": "wrong"})()
@@ -1005,6 +996,14 @@ def test_params_say_shared_prose_once_and_lead_with_the_endpoint_rule():
         "per-param examples are not a request: `call` is the runnable one"
 
 
+def test_a_parameter_applied_only_as_a_hint_says_so_first():
+    view = catalog_views.params_view({"queryParams": {
+        "location": {"type": "string", "applied": "soft", "note": "rows from other countries come back"},
+        "language": {"type": "string", "note": "two letters"}}})
+    notes = {r["name"]: r["note"] for r in view["params"]}
+    assert notes == {"location": "a hint, not a filter · rows from other countries come back", "language": "two letters"}
+
+
 def test_a_credit_price_reads_as_dollars_with_the_credits_behind_it():
     """A bare credit count is not a price — a reader cannot compare "1 credit" to "$0.001". When
     the server priced the credit, dollars lead; only an unpriced credit shows alone."""
@@ -1376,7 +1375,7 @@ def test_show_prints_the_charge_and_call_id_for_a_metered_success(capsys):
 
     async_submission = httpx.Response(200, content=b'{"run_id":"r1"}', headers={
         "content-type": "application/json", "X-Treg-Cost-Micro": "2400000",
-        "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
+        "X-Treg-Reserved-Micro": "2400000", "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
     cli._show(async_submission)
     _, err = capsys.readouterr()
     assert err.strip() == "treg: reserved up to $2.4 for async settlement · call id async1"

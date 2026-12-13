@@ -1,42 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: wikipedia-search: 'rust programming language' on en.wikipedia.org · 10 of 2651 hits"
-    ]
-  },
-  "recipe": "wikipedia-search",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 163,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: wikipedia-search: 'rust programming language' on en.wikipedia.org · 10 of 2651 hits"
+      ]
     },
-    "units": 1
+    "recipe": "wikipedia-search",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 163,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "pageid": 29414838,
@@ -56,5 +59,10 @@
       "url": "https://en.wikipedia.org/wiki/Outline_of_the_Rust_programming_language",
       "words": 1080
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "wikipedia-search",
+  "usage": {
+    "credits": 0.15
+  }
 }

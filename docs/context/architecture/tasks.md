@@ -25,6 +25,8 @@ descriptors"). `/tasks/{call_id}` lets a client follow that task by the call id 
 (`X-Treg-Call-Id`) while the registry does the reading: the descriptor is interpreted only by
 `domain.asynctasks`, server-side, so a client in another language never ports it. The Go CLI's
 `call --await` is built on it; the frozen Python CLI still reads `X-Treg-Async` and polls `/call/`.
+`poll_view` recognizes an exact descriptor `pending_response` HTTP envelope as pending for these
+clients; an unrelated non-2xx remains a poll failure.
 
 ## The record
 
@@ -37,27 +39,32 @@ after the answer is read whole, so no connection is held while the provider is t
 - **treg's key.** The body settlement already read (overflow-served and spooled answers excepted),
   as the caller receives it ([proxy-model](proxy-model.md), "The provider's reported charge").
 - **A team's own key.** The answer is read whole up to `_TASK_ANSWER_MAX` (gzip or deflate decoded
-  for reading only) and relayed byte for byte; a larger one streams untouched and gets no record.
+  for reading only) and relayed byte for byte, save, on a row marked `echoes_credential`, a
+  credential it quotes, which is masked for the caller and the record alike
+  ([proxy-model](proxy-model.md), "Answers that quote a credential"); a larger one streams
+  untouched and gets no record.
 - **A routed pending answer** (202). The parent's call id names the child's task: its endpoint,
   descriptor and task id. There is no digest, because that body is treg's own envelope.
 
 A row keeps the team, the caller's tags (the pin snapshot), the endpoint, the descriptor frozen as
 it was, the task id and poll URL as `extract_submission` reads them (none when the answer names no
-task), the SHA-256 of the bytes relayed, and the time. A failed write is logged; the answer goes
+task, fails the row's `expect`, or is `answered_on_submission`), the SHA-256 of the bytes relayed, and the time. A failed write is logged; the answer goes
 out either way and `/tasks/` will not find it. Team deletion deletes the rows; nothing else does.
 
 ## Reading it
 
 Both methods find the row by call id within the caller's team and pin (`pinned_tag_predicates`);
-anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets.
+anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets. A
+request with `X-Treg-End-User` finds only a task that an answer gave to that end user.
 
 - **`POST /tasks/{call_id}`**, body the call's answer as received: no provider call. The body must
   hash to the recorded digest (409 `submission_mismatch`), so what is read is what treg relayed. It
   says what the submission is: not JSON, naming no task, already finished
-  (`terminal_on_submission`, read as the terminal answer) or a pending task.
+  (`terminal_on_submission`, or `answered_on_submission` with no job started, read as the
+  terminal answer) or a pending task.
 - **`GET /tasks/{call_id}`** makes one poll: 409 `task_not_pollable` when the answer named no task,
   and `state: error` `expired` with no poll once the descriptor's `max_age` has passed since the
-  call. Otherwise `routers.call.run_call_input` runs the `CallInput` `treg call` would send
+  call. Otherwise `application.call.run.run_call` runs the `CallInput` `treg call` would send
   (`GET /call/<poll endpoint>?<param>=<task id>`, or the provider's poll URL) with the caller's
   headers, minus the look's own body and transport headers and its `Idempotency-Key` (a replay
   key would answer every later poll with the first one's answer), asking for identity encoding,
@@ -84,8 +91,9 @@ Every key is always present (`null` when it does not apply), so the shape is sta
 | `retry_after`, `max_wait` | seconds before the next look is worth making (the descriptor's `interval`), and the most a waiter waits (`max_age`) |
 | `error` | `kind`, `message`, `http_status`, `retryable`, `by` (`provider` or `treg`) |
 
-Error kinds: `submission_not_json`, `submission_rejected` (no task id, or a poll URL off the
-allow-list), `result_not_retrievable` (a fetch-mode success without the value to fetch by),
+Error kinds: `submission_not_json`, `submission_rejected` (no task id, a poll URL off the
+allow-list, or an id beside an answer that fails the row's `expect`, for which treg recorded no
+ownership to poll by), `result_not_retrievable` (a fetch-mode success without the value to fetch by),
 `poll_failed`, `poll_not_json`, `poll_too_large`, `expired`. `Retry-After` (whole seconds) is set
 on `pending` and on a `retryable` poll failure (a 5xx); answers are `Cache-Control: no-store`.
 

@@ -41,6 +41,23 @@ _REDIRECT_PATHS = {"/", "/login", "/terms", "/privacy", "/support", "/contact", 
 _REDIRECT_ALWAYS = {"/auth/github", "/auth/google", "/oauth/authorize"}
 
 
+class _AdminPortMiddleware:
+    """Answer 404 for `/admin` and everything under it unless the connection arrived on
+    `admin_port`. The accepting socket decides, not anything the request says about itself."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] == "http" and (path == "/admin" or path.startswith("/admin/")):
+            admin_port = get_settings().admin_port
+            server = scope.get("server") or (None, None)
+            if admin_port is not None and server[1] != admin_port:
+                return await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 class _LegacyHostRedirectMiddleware:
     """Redirect marketing pages (301) and auth entries (302) from a legacy host to the canonical
     host. Auth entries get a temporary redirect: their URLs carry one-shot OAuth parameters, and a
@@ -70,6 +87,41 @@ class _LegacyHostRedirectMiddleware:
         return await self.app(scope, receive, send)
 
 
+_CSP_SOURCES = {
+    "default-src": "'self'",
+    "script-src": "'self' {analytics} https://*.posthog.com https://widget.intercom.io "
+                  "https://js.intercomcdn.com https://challenges.cloudflare.com https://cdn.jsdelivr.net "
+                  "https://www.googletagmanager.com",
+    "style-src": "'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+    "font-src": "'self' data: https://fonts.gstatic.com https://js.intercomcdn.com https://fonts.intercomcdn.com",
+    "img-src": "'self' data: blob: https:",
+    "media-src": "'self' blob: https:",
+    "connect-src": "'self' {analytics} https://*.posthog.com https://*.intercom.io wss://*.intercom.io "
+                   "https://*.intercomcdn.com https://*.google-analytics.com https://*.googletagmanager.com "
+                   "https://challenges.cloudflare.com https://cdn.jsdelivr.net",
+    "frame-src": "'self' https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com "
+                 "https://*.intercom.io https://intercom-sheets.com",
+    "worker-src": "'self' blob:",
+    "object-src": "'none'",
+    "base-uri": "'self'",
+    "frame-ancestors": "'none'",
+}
+
+
+def _csp_report_only() -> tuple[str, str | None]:
+    """The report-only Content-Security-Policy for HTML pages, and its Reporting-Endpoints value.
+    Violations go to PostHog's CSP endpoint through the browser analytics host, sampled."""
+    s = get_settings()
+    analytics = s.posthog_page_host
+    directives = [f"{name} {sources.format(analytics=analytics)}" for name, sources in _CSP_SOURCES.items()]
+    if not s.posthog_key:
+        return "; ".join(directives), None
+    report = (f"{analytics}/report/?token={s.posthog_key}"
+              f"&sample_rate={s.csp_report_sample_rate:g}&v=1")
+    directives += [f"report-uri {report}", "report-to csp"]
+    return "; ".join(directives), f'csp="{report}"'
+
+
 class _SecurityHeadersMiddleware:
     """The dashboard is an authenticated app; ship the baseline hardening headers it was missing —
     nosniff, clickjacking protection (X-Frame-Options), and a tight Referrer-Policy. `setdefault`
@@ -92,6 +144,12 @@ class _SecurityHeadersMiddleware:
                 # HSTS pins the browser to https so a spoofed X-Forwarded-Proto can't downgrade the
                 # session cookie onto cleartext (browsers ignore it over http, so dev is unaffected).
                 headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+                if (headers.get("content-type", "").startswith("text/html")
+                        and "content-security-policy" not in headers):
+                    policy, endpoints = _csp_report_only()
+                    headers.setdefault("Content-Security-Policy-Report-Only", policy)
+                    if endpoints:
+                        headers.setdefault("Reporting-Endpoints", endpoints)
             await send(message)
 
         return await self.app(scope, receive, send_with_security_headers)
@@ -242,6 +300,7 @@ class _BodyDecodeMiddleware:
 
 
 for _middleware in (
+    _AdminPortMiddleware,
     _LegacyHostRedirectMiddleware,
     _SecurityHeadersMiddleware,
     _BodyDecodeMiddleware,

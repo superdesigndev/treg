@@ -678,6 +678,19 @@
    "probe": "api/v1/subscription"
   },
   {
+   "provider": "Airscale",
+   "tokens": [
+    "AIRSCALE"
+   ],
+   "base_url": "https://api.airscale.io/v1",
+   "auth": {
+    "shape": "bearer"
+   },
+   "required_headers": {
+    "User-Agent": "treg/1.0 (+https://treg.to)"
+   }
+  },
+  {
    "provider": "OrbiSearch",
    "tokens": [
     "ORBISEARCH"
@@ -1105,17 +1118,6 @@
     "header": "x-api-key"
    },
    "probe": "v2/account/key-info"
-  },
-  {
-   "provider": "Arihaan People API",
-   "tokens": [
-    "ARIHAAN_PEOPLE"
-   ],
-   "base_url": "https://people-api.arihaan.ai",
-   "auth": {
-    "shape": "bearer"
-   },
-   "probe": "v2/balance"
   },
   {
    "provider": "MobiusEngine.ai Jobs Data",

@@ -21,7 +21,7 @@ COST_UNITS = ("call", "result", "row", "record", "keyword", "page", "character",
               "section", "employee", "GB", "ad", "month", "line", "target", "domain", "item",
               "post", "user",
               "api_unit", "analysis_unit", "retrieval_unit", "index_item_unit", "quota_row",
-              "verifier_credit", "step", "credit")
+              "verifier_credit", "step", "credit", "lookup_credit")
 
 KINDS = {
     "P": "provider fact",

@@ -239,6 +239,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.amazon-get-product-detail-v1.json
 - id: justoneapi.x.amazon-get-product-top-reviews-v1
+  people_data: false
   added: '2026-07-28'
   platform: amazon
   method: GET
@@ -307,31 +308,6 @@ endpoints:
       country:
         type: string
         required: false
-        enum:
-        - US
-        - AU
-        - BR
-        - CA
-        - CN
-        - FR
-        - DE
-        - IN
-        - IT
-        - MX
-        - NL
-        - SG
-        - ES
-        - TR
-        - AE
-        - GB
-        - JP
-        - SA
-        - PL
-        - SE
-        - BE
-        - EG
-        - ZA
-        - IE
         note: 'Country code for the Amazon marketplace. Available Values: - `US`: United States - `AU`: Australia - `BR`: Brazil - `CA`: Canada - `CN`: China - `FR`: France - `DE`: Germany - `IN`: India - `IT`: Italy - `MX`: Mexico - `NL`: Netherlands - `SG`: Singapore - `ES`: Spain - `TR`: Turkey - `AE`: United A One of: US, AU, BR, CA, CN, FR, DE, IN, IT, MX, NL, SG.'
         example: US
       sortBy:
@@ -957,6 +933,7 @@ endpoints:
   unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
   capability: ai-search.doubao.answer
 - id: justoneapi.x.douyin-get-user-detail-v3
+  people_data: true
   added: '2026-07-28'
   platform: douyin
   method: GET
@@ -1580,9 +1557,7 @@ endpoints:
       range:
         type: string
         required: false
-        enum:
-        - DAY_30
-        - DAY_90
+        enum: [DAY_30, DAY_90, '30', '90']
         note: 'Time range. Available Values: - `DAY_30`: Last 30 days - `DAY_90`: Last 90 days One of: DAY_30, DAY_90.'
         example: '90'
   test_request:
@@ -1673,19 +1648,13 @@ endpoints:
       liveType:
         type: string
         required: false
-        enum:
-        - ALL
-        - GAME
-        - ECOMMERCE
-        - OTHER
+        enum: [ALL, GAME, ECOMMERCE, OTHER, '1']
         note: 'Live room type filter. Available Values: - `ALL`: All live rooms - `GAME`: Game live rooms - `ECOMMERCE`: E-commerce live rooms - `OTHER`: Other live rooms One of: ALL, GAME, ECOMMERCE, OTHER.'
         example: '1'
       period:
         type: string
         required: false
-        enum:
-        - DAY_30
-        - DAY_90
+        enum: [DAY_30, DAY_90, '30', '90']
         note: 'Live data time period. Available Values: - `DAY_30`: Last 30 days - `DAY_90`: Last 90 days One of: DAY_30, DAY_90.'
         example: '30'
       onlyStarOrder:
@@ -1696,9 +1665,7 @@ endpoints:
       flowType:
         type: string
         required: false
-        enum:
-        - EXCLUDE
-        - INCLUDE
+        enum: [EXCLUDE, INCLUDE, '0']
         note: 'Flow type filter. Available Values: - `EXCLUDE`: Exclude - `INCLUDE`: Include One of: EXCLUDE, INCLUDE.'
         example: '0'
   test_request:
@@ -1734,19 +1701,13 @@ endpoints:
       liveCrowdType:
         type: string
         required: false
-        enum:
-        - AUDIENCE
-        - FANS
+        enum: [AUDIENCE, FANS, '2']
         note: 'Live audience profile type. Available Values: - `AUDIENCE`: Viewer profile - `FANS`: Follower profile One of: AUDIENCE, FANS.'
         example: '2'
       liveType:
         type: string
         required: false
-        enum:
-        - ALL
-        - GAME
-        - ECOMMERCE
-        - OTHER
+        enum: [ALL, GAME, ECOMMERCE, OTHER, '1']
         note: 'Live room type filter. Available Values: - `ALL`: All live rooms - `GAME`: Game live rooms - `ECOMMERCE`: E-commerce live rooms - `OTHER`: Other live rooms One of: ALL, GAME, ECOMMERCE, OTHER.'
         example: '1'
   test_request:
@@ -2268,6 +2229,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-video-distribution-v1.json
 - id: justoneapi.x.douyin-xingtu-gwdata-sp-check-author-display-v1
+  people_data: false
   platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/check_author_display/v1
@@ -2674,6 +2636,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-get-author-spread-info-v1.json
 - id: justoneapi.x.douyin-xingtu-gwdata-sp-item-report-detail-v1
+  people_data: false
   capability: douyin-xingtu.video.report
   platform: douyin-xingtu
   method: GET
@@ -4308,6 +4271,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.kuaishou-get-user-detail-v1.json
 - id: justoneapi.x.kuaishou-get-user-video-list-v2
+  people_data: false
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -4331,6 +4295,7 @@ endpoints:
       userId: '1159110565'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
 - id: justoneapi.x.kuaishou-get-video-comment-v1
+  people_data: false
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -4523,17 +4488,13 @@ endpoints:
       sortOrder:
         type: string
         required: false
-        enum:
-        - RELEVANCE
-        - RECENT
+        enum: [RELEVANCE, RECENT, relevance, recent]
         note: 'Comment sort order. Available Values: - `RELEVANCE`: Sort comments by relevance - `RECENT`: Sort comments from most recent One of: RELEVANCE, RECENT.'
         example: relevance
       postType:
         type: string
         required: false
-        enum:
-        - ACTIVITY
-        - UGC
+        enum: [ACTIVITY, UGC, activity, ugc]
         note: 'LinkedIn post identifier type. Available Values: - `ACTIVITY`: LinkedIn activity post - `UGC`: LinkedIn user-generated content post One of: ACTIVITY, UGC.'
         example: activity
   test_request:
@@ -4569,13 +4530,7 @@ endpoints:
       type:
         type: string
         required: false
-        enum:
-        - ALL
-        - LIKE
-        - PRAISE
-        - EMPATHY
-        - APPRECIATION
-        - INTEREST
+        enum: [ALL, LIKE, PRAISE, EMPATHY, APPRECIATION, INTEREST, all, like, praise, empathy, appreciation, interest]
         note: 'Reaction type filter. Available Values: - `ALL`: All reaction types - `LIKE`: Like reactions - `PRAISE`: Praise reactions - `EMPATHY`: Empathy reactions - `APPRECIATION`: Appreciation reactions - `INTEREST`: Interest reactions One of: ALL, LIKE, PRAISE, EMPATHY, APPRECIATION, INTEREST.'
         example: all
   test_request:
@@ -5574,6 +5529,7 @@ endpoints:
         note: The unique identifier of the Toutiao article.
   untestable: no test value for required param(s) id — none of the verified responses in this provider carries one
 - id: justoneapi.x.toutiao-get-user-detail-v1
+  people_data: true
   added: '2026-07-28'
   platform: toutiao
   method: GET
@@ -5590,6 +5546,7 @@ endpoints:
         note: The unique identifier of the Toutiao user.
   untestable: no test value for required param(s) userId — none of the verified responses in this provider carries one
 - id: justoneapi.x.toutiao-get-user-id-v1
+  people_data: false
   added: '2026-07-28'
   kind: utility
   platform: toutiao
@@ -5729,6 +5686,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.weixin-channels-get-account-videos-v1.json
 - id: justoneapi.x.weixin-channels-get-bound-channel-v1
+  people_data: true
   added: '2026-07-28'
   platform: wechat-channels
   method: GET
@@ -5939,6 +5897,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.weixin-channels-get-video-title-v1.json
 - id: justoneapi.x.weixin-channels-search-account-v1
+  people_data: true
   added: '2026-07-28'
   platform: wechat-channels
   method: POST
@@ -7318,12 +7277,7 @@ endpoints:
       searchType:
         type: string
         required: false
-        enum:
-        - TOP
-        - LATEST
-        - MEDIA
-        - PEOPLE
-        - LISTS
+        enum: [TOP, LATEST, MEDIA, PEOPLE, LISTS, Top, Latest, Media, People, Lists]
         note: 'Search result type. Available Values: - `TOP`: Top search results - `LATEST`: Latest search results - `MEDIA`: Media search results - `PEOPLE`: People search results - `LISTS`: List search results One of: TOP, LATEST, MEDIA, PEOPLE, LISTS.'
         example: Top
       cursor:
@@ -9396,6 +9350,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.x.zhihu-get-user-followers-v1.json
 - id: justoneapi.x.zhihu-get-user-included-articles-v1
+  people_data: false
   platform: zhihu
   method: GET
   path: /api/zhihu/get-user-included-articles/v1

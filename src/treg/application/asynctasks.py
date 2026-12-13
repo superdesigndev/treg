@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 import httpx
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from .. import archive, audit, call_events as event_sink, oauth_providers
 from ..config import TREG_USER_AGENT
@@ -25,10 +26,11 @@ from ..infra.db import session_maker
 from ..infra import money_admission
 from ..infra.money_session import money_session
 from ..infra.upstream.relay import relay
-from ..models import AsyncResourceRecord, AsyncTaskRecord, CallTask, Hold, Org, Tool
+from ..models import AsyncResourceRecord, AsyncTaskRecord, CallTask, EndUserJob, Hold, Org, Tool
 from ..timeutil import utcnow_naive
 from . import call_events as call_event_app
 from .call import cost as call_cost, keyslots
+from .call.evidence import AnswerMask, platform_answer_mask
 from .call.resolve import _host_of
 from .call.types import ResolutionFailed, UpstreamRequest
 
@@ -57,9 +59,13 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
 
     `submission_charge_micro` is what the provider reported charging for the submission itself
     (DataForSEO bills at task_post and its task_get answers report no cost). An `observed` basis
-    freezes it, so the terminal settle bills what the provider charged rather than the estimate."""
+    freezes it. A usage basis can instead freeze the catalog's charge for data returned with the
+    submission, which settlement adds to the terminal usage meter."""
     now = utcnow_naive()
     basis = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms)
+    submission = settlement.non_deferred_charge_micro(basis, json.loads(body))
+    if submission:
+        basis["submission_charge_micro"] = submission
     if ((basis.get("amount") or {}).get("kind") == "observed"
             and isinstance(submission_charge_micro, int)
             and not isinstance(submission_charge_micro, bool) and submission_charge_micro >= 0):
@@ -97,12 +103,18 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
 
 
 async def remember_relayed_task(call_id: str, org_id: int, endpoint_id: str, descriptor: dict,
-                                submission: bytes, tags: dict | None) -> None:
+                                submission: bytes, tags: dict | None,
+                                *, accepted: bool = True) -> None:
     """Write the `CallTask` for an async answer treg relayed: the task it names, read with the
-    descriptor (none when it names none), and the answer's digest."""
+    descriptor (none when it names none, or when the answer is not an `accepted` submission: an
+    id beside a failed `expect` names no job treg recorded ownership of, and an
+    `answered_on_submission` answer started no job), and the answer's digest."""
+    task_id = poll_url = None
     try:
-        found = asynctasks.extract_submission(descriptor or {}, json.loads(submission))
-        task_id, poll_url = found.task_id, found.poll_url
+        document = json.loads(submission)
+        if accepted and asynctasks.answered_on_submission(descriptor, document) is None:
+            found = asynctasks.extract_submission(descriptor or {}, document)
+            task_id, poll_url = found.task_id, found.poll_url
     except (ValueError, asynctasks.ExtractionError):
         task_id = poll_url = None
     await _write_call_task(call_id, org_id, endpoint_id, descriptor, task_id, poll_url,
@@ -202,6 +214,73 @@ async def remember_platform_resources(
     return added
 
 
+def _polled_by(provider: str, endpoint_id: str) -> list[dict]:
+    """The async descriptors this endpoint polls for."""
+    return [descriptor for ep in catalog_store.load().endpoints
+            if ep.get("provider") == provider and (descriptor := ep.get("async") or {})
+            and (descriptor.get("poll") or {}).get("endpoint") == endpoint_id]
+
+
+def names_jobs(mk) -> bool:
+    """Whether this endpoint's answer can name a job, task or result that another call reads by id."""
+    rule = mk.resource_ownership or {}
+    return bool(mk.async_descriptor or rule.get("produces") or rule.get("returns")
+                or _polled_by(mk.provider, mk.endpoint_id))
+
+
+def jobs_named(mk, document: object) -> set[tuple[str, str]]:
+    """The (kind, id) of every job, task and result this answer names. The kinds are those
+    `resource_ownership.requires` and the async descriptors use."""
+    rule = mk.resource_ownership or {}
+    jobs = set()
+    for item in (rule.get("produces") or []) + (rule.get("returns") or []):
+        for value in _dotted(document, item["path"]):
+            found = (parse_qs(urlsplit(str(value)).query).get(item["query"], [])
+                     if item.get("query") else [value])
+            jobs |= {(item["kind"], str(v)) for v in found
+                     if isinstance(v, (str, int)) and not isinstance(v, bool) and v != ""}
+    descriptor = mk.async_descriptor or {}
+    # A submission that started no job names none, whatever id stands beside its answer.
+    if descriptor and asynctasks.answered_on_submission(descriptor, document) is None:
+        try:
+            task_id = asynctasks.extract_submission(descriptor, document).task_id
+        except asynctasks.ExtractionError:
+            task_id = None
+        if task_id is not None:
+            result = descriptor.get("result") or {}
+            jobs.add((f"poll:{(descriptor.get('poll') or {}).get('endpoint')}", task_id))
+            if (result.get("fetch_param") or {}).get("value_from") == descriptor.get("id_from"):
+                jobs.add((f"fetch:{result.get('fetch')}", task_id))
+    for answered in [descriptor, *_polled_by(mk.provider, mk.endpoint_id)]:
+        if (result_id := _result_id(answered, document)) is not None:
+            jobs.add((f"fetch:{answered['result']['fetch']}", result_id))
+    return jobs
+
+
+async def remember_end_user_jobs(mk, org_id: int, end_user_id: int, body: bytes) -> None:
+    """Record the jobs an answer named to an end user: only that end user may read them by id."""
+    try:
+        jobs = jobs_named(mk, json.loads(body))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return
+    if not jobs:
+        return
+    async with session_maker() as db:
+        known = set((await db.execute(select(EndUserJob.kind, EndUserJob.resource_id).where(
+            EndUserJob.org_id == org_id, EndUserJob.end_user_id == end_user_id,
+            EndUserJob.provider == mk.provider,
+            EndUserJob.resource_id.in_({resource_id for _, resource_id in jobs}),
+        ))).tuples())
+        if jobs <= known:
+            return
+        db.add_all(EndUserJob(org_id=org_id, end_user_id=end_user_id, provider=mk.provider,
+                              kind=kind, resource_id=resource_id) for kind, resource_id in jobs - known)
+        try:
+            await db.commit()
+        except IntegrityError:  # a poll at the same moment wrote the same rows
+            await db.rollback()
+
+
 async def observe_owned_poll(call_id: str, status_code: int, body: bytes, *,
                              answers_allowed: bool = False) -> str:
     """Apply a live, org-authorized poll to its original task; never charge the poll itself.
@@ -228,14 +307,16 @@ async def observe_owned_poll(call_id: str, status_code: int, body: bytes, *,
 
 
 async def views_for(
-    org_id: int, call_ids: list[str], *, pinned_tags: dict | None = None,
+    org_id: int, call_ids: list[str], *, pinned_tags: dict | None = None, answers: bool = True,
+    stored_ids: set[str] | None = None,
 ) -> dict[str, dict]:
     """The task's own account of each metered async call, keyed by call id, for activity displays.
 
     The audit row froze the reserve as "charged" at submission; this is where the display learns
     what actually happened (settled amount, refund, 24-hour fallback) and what the caller bought.
     Terminal JSON comes from the archive; a settled task whose recording was shed still reports its
-    money truthfully, only without a link.
+    money truthfully, only without a link. With `answers=False` only money and status are read: no
+    terminal answer is loaded or masked, and no link is derived.
     """
     if not call_ids:
         return {}
@@ -248,8 +329,12 @@ async def views_for(
     if not rows:
         return {}
     documents = await archive.load_terminal_responses(
-        [(row.call_id, row.endpoint_id) for row in rows if row.status == asynctasks.SETTLED])
+        [(row.call_id, row.endpoint_id) for row in rows
+         if row.status == asynctasks.SETTLED]) if answers else {}
+    if stored_ids is not None:
+        stored_ids.update(documents)
     views: dict[str, dict] = {}
+    masks: dict[str, AnswerMask] = {}
     for row in rows:
         view = {
             "status": row.status, "task_id": row.task_id,
@@ -262,6 +347,9 @@ async def views_for(
         }
         body = documents.get(row.call_id)
         if body is not None:
+            if row.provider not in masks:
+                masks[row.provider] = platform_answer_mask(row.provider)
+            body = masks[row.provider].answer(body)
             try:
                 found = asynctasks.artifact(row.descriptor, json.loads(body))
             except ValueError:
@@ -308,10 +396,10 @@ async def _claim_due(call_id: str, now) -> int | None:
         return attempt
 
 
-def _poll_target(row: AsyncTaskRecord) -> tuple[str, str, list[tuple[str, str]]]:
+def _poll_target(row: AsyncTaskRecord) -> tuple[str, str, list[tuple[str, str]], bytes]:
     poll = row.descriptor.get("poll") or {}
     if row.poll_url:
-        return "GET", row.poll_url, []
+        return "GET", row.poll_url, [], b""
     endpoint_id = poll.get("endpoint")
     endpoint = catalog_store.load().by_id.get(endpoint_id)
     if not endpoint:
@@ -322,6 +410,9 @@ def _poll_target(row: AsyncTaskRecord) -> tuple[str, str, list[tuple[str, str]]]
     url = provider.base_url.rstrip("/") + "/" + endpoint["path"].lstrip("/")
     query: list[tuple[str, str]] = []
     param = poll.get("param") or {}
+    if param.get("in") == "body":
+        _, document = asynctasks.poll_inputs(param, row.task_id)
+        return str(endpoint.get("method") or "POST"), url, query, json.dumps(document).encode()
     if param:
         # The declared location decides, never a coincidental placeholder; a path value is
         # percent-encoded so a provider-controlled task id cannot add URL syntax.
@@ -333,14 +424,14 @@ def _poll_target(row: AsyncTaskRecord) -> tuple[str, str, list[tuple[str, str]]]
             url = url.replace(marker, quote(value, safe=""))
         else:
             query.append((name, value))
-    return str(endpoint.get("method") or "GET"), url, query
+    return str(endpoint.get("method") or "GET"), url, query, b""
 
 
 async def _poll(row: AsyncTaskRecord, client: httpx.AsyncClient) -> tuple[int, bytes]:
     provider = oauth_providers.get(row.provider)
     if provider is None:
         raise RuntimeError(f"provider {row.provider!r} is not registered")
-    method, url, query = _poll_target(row)
+    method, url, query, body = _poll_target(row)
     # The query travels as `query_items`: the relay composes the upstream URL from those (it
     # forwards a URL's own query string nowhere), so a query-parameter poll (MiniMax v1
     # `?task_id=`) appended to the URL would reach the provider empty.
@@ -351,12 +442,14 @@ async def _poll(row: AsyncTaskRecord, client: httpx.AsyncClient) -> tuple[int, b
                 base_url=provider.base_url, host=_host_of(provider.base_url),
                 bindings=oauth_providers.platform_bindings(provider, account))
 
-    async def empty():
-        if False:
-            yield b""
+    async def payload():
+        if body:
+            yield body
 
-    request = UpstreamRequest(method=method, raw_headers=(), query_items=tuple(query),
-                              body_stream=empty, has_body=False)
+    headers = ((b"content-type", b"application/json"),
+               (b"content-length", str(len(body)).encode())) if body else ()
+    request = UpstreamRequest(method=method, raw_headers=headers, query_items=tuple(query),
+                              body_stream=payload, has_body=bool(body))
     response = await relay(request, url, tool, [], client, force_identity=True)
     try:
         chunks, size = [], 0
@@ -472,9 +565,19 @@ async def _finish(call_id: str, outcome: str, document: object | None, now, *,
             await db.commit()
             return "backed_off"
         row.completed_at = now
+        # the call package imports this module
+        from .call import allowance as allowance_runtime
+
+        overran = await allowance_runtime.overran(
+            db, row.org_id, row.settled_micro or 0, row.reserved_micro)
         await db.commit()
+        # A settlement past its hold may have used the team's last credit; calls admitted
+        # from the team's allowance counter do not meet the balance gate (money.md).
+        frozen = allowance_runtime.freeze(row.org_id) if overran else None
         if settled is not None:
             settled["micro"] = row.settled_micro
+        if frozen is not None:
+            await asyncio.shield(frozen)
         return row.status
 
 
@@ -511,6 +614,16 @@ def _terminal_event(snapshot: AsyncTaskRecord, result: str, outcome: str, *,
         async_outcome="closed_hold" if result == "closed_hold" else outcome)
 
 
+def _record_terminal(snapshot: AsyncTaskRecord, settled: dict, *,
+                     hit: bool | None = None, verdict: str | None = None) -> None:
+    """Copy what the task closed at onto its submission's call record. `settled` is filled only by
+    the transition out of PENDING, so each task writes it once."""
+    if settled.get("micro") is None and hit is None:
+        return
+    audit.record_async_call_terminal(snapshot.call_id, snapshot.endpoint_id, snapshot.org_id,
+                                     hit=hit, verdict=verdict, charged_micro=settled.get("micro"))
+
+
 async def _answers_allowed(db, org_id: int | None) -> bool:
     """Whether the task owner's events may carry answer columns (no archive opt-out). Read on a
     session the caller already holds, before any network I/O, and only when events are on."""
@@ -531,7 +644,7 @@ def terminal_judgement(endpoint_id: str, outcome: str, status_code: int,
     checkout's catalog."""
     # A confirmed terminal failure produced no contact for this attempt. Count it in
     # routing's P(hit); pending and timed-out jobs still have no known verdict.
-    hit = (classify(endpoint_id, status_code, body).hit if outcome == "success" else
+    hit = (classify(endpoint_id, status_code, body, terminal=True).hit if outcome == "success" else
            False if has_result_rules(endpoint_id) else None)
     # Only a finished answer carries a verdict word; a failure has nothing to judge.
     word = verdict(endpoint_id, status_code, body) if outcome == "success" else None
@@ -575,14 +688,15 @@ async def _finish_terminal(snapshot: AsyncTaskRecord, outcome: str, document: ob
                     hit=terminal_hit if result == expected else None,
                     verdict_word=terminal_verdict if result == expected else None,
                     answers_allowed=answers_allowed, charged_micro=settled.get("micro"))
+    _record_terminal(snapshot, settled,
+                     hit=terminal_hit if result == expected else None,
+                     verdict=terminal_verdict if result == expected else None)
     if result == expected:
-        if terminal_hit is not None:
-            audit.record_async_call_hit(
-                snapshot.call_id, snapshot.endpoint_id, snapshot.org_id, terminal_hit,
-                verdict=terminal_verdict)
         # Only the winning finalizer records evidence; a late poll cannot replace the result
         # whose usage was charged. Archive failure cannot undo the committed money transaction.
         try:
+            if (catalog_store.load().by_id.get(snapshot.endpoint_id) or {}).get("echoes_credential"):
+                body = platform_answer_mask(snapshot.provider).answer(body)
             await archive.store_terminal_response(
                 snapshot.call_id, snapshot.provider, snapshot.endpoint_id, status_code, body)
         except Exception:
@@ -608,14 +722,19 @@ async def _process(call_id: str, client: httpx.AsyncClient, attempt: int, *,
             snapshot.org_id, "release", call_id, "timed_out", None, now, expected_attempt=attempt,
             settled=settled, deadline=deadline)
         _terminal_event(snapshot, result, "timed_out", charged_micro=settled.get("micro"))
+        _record_terminal(snapshot, settled)
         return result
     try:
         async with asyncio.timeout(POLL_TIMEOUT_S):
             status, body = await _poll(snapshot, client)
         if not 200 <= status < 300:
-            # Only a successful poll is evidence. A 404 or 401 body that happens to carry
-            # "status": "succeeded" is an error envelope, not a terminal state; the CLI treats
-            # every non-2xx the same way, and money must not depend on an error page's fields.
+            try:
+                pending_document = json.loads(body)
+            except (ValueError, TypeError):
+                pending_document = None
+            if asynctasks.is_pending_response(snapshot.descriptor, status, pending_document):
+                return await _finish(call_id, "progress", pending_document, utcnow_naive(),
+                                     expected_attempt=attempt)
             log.warning("async poll for call %s returned HTTP %s; backing off", call_id, status)
             return await _finish(call_id, "poll_error", None, utcnow_naive(), expected_attempt=attempt)
         document = json.loads(body)
@@ -644,6 +763,7 @@ async def _process(call_id: str, client: httpx.AsyncClient, attempt: int, *,
                                        None, utcnow_naive(), expected_attempt=attempt,
                                        settled=settled, deadline=deadline)
         _terminal_event(snapshot, result, "account_retired", charged_micro=settled.get("micro"))
+        _record_terminal(snapshot, settled)
         return result
     except money_admission.AdmissionRefused:
         raise
@@ -704,3 +824,50 @@ async def settle_due(*, limit: int = DEFAULT_LIMIT, client: httpx.AsyncClient | 
         released=outcomes.count(asynctasks.RELEASED),
         backed_off=outcomes.count("backed_off"), timed_out=outcomes.count(asynctasks.TIMED_OUT),
     )
+
+
+def _kept_request(basis: dict) -> bool:
+    return bool(((basis.get("amount") or {}).get("request"))
+                or ((basis.get("terms") or {}).get("request")))
+
+
+def _without_request(basis: dict) -> dict:
+    out = dict(basis)
+    for part in ("amount", "terms"):
+        if isinstance(out.get(part), dict) and out[part].get("request"):
+            out[part] = {**out[part], "request": {}}
+    return out
+
+
+async def requests_kept_for(db, org_id: int, call_refs: list[str]) -> tuple[list[str], list[str]]:
+    """An erasure request (application/call_data_erasure.py) -> (finished tasks among `call_refs`
+    whose settlement basis still holds the request, tasks not finished yet)."""
+    if not call_refs:
+        return [], []
+    rows = (await db.execute(
+        select(AsyncTaskRecord.call_id, AsyncTaskRecord.status, AsyncTaskRecord.settlement_basis)
+        .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(call_refs)))).all()
+    kept = sorted(c for c, status, basis in rows
+                  if status in asynctasks.TERMINAL_STATUSES and _kept_request(basis or {}))
+    running = sorted(c for c, status, _ in rows if status not in asynctasks.TERMINAL_STATUSES)
+    return kept, running
+
+
+async def erase_requests(db, org_id: int, call_refs: list[str]) -> int:
+    """Blank the request a finished task's settlement basis froze, in `db` (no commit) -> rows
+    changed. The price rule and every amount stay; a finished task never settles again."""
+    if not call_refs:
+        return 0
+    rows = (await db.execute(
+        select(AsyncTaskRecord.call_id, AsyncTaskRecord.settlement_basis)
+        .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(call_refs),
+               AsyncTaskRecord.status.in_(asynctasks.TERMINAL_STATUSES)))).all()
+    changed = 0
+    for call_id, basis in rows:
+        if not _kept_request(basis or {}):
+            continue
+        await db.execute(update(AsyncTaskRecord).where(AsyncTaskRecord.call_id == call_id)
+                         .values(settlement_basis=_without_request(basis))
+                         .execution_options(synchronize_session=False))
+        changed += 1
+    return changed

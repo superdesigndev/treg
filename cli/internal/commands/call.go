@@ -108,6 +108,11 @@ func (e *Env) call(target, path string, f callFlags) error {
 		if name == "" {
 			return output.Fail("--header needs a name before the colon, got: %s", quote(kv))
 		}
+		if strings.EqualFold(name, "X-Treg-Hints") {
+			// One declaration, the last one typed, whatever its spelling.
+			header = replaceHintsHeader(header, strings.TrimSpace(value))
+			continue
+		}
 		header = setHeader(header, name, strings.TrimSpace(value))
 	}
 	rest := strings.TrimRight(target, "/")
@@ -137,6 +142,18 @@ func (e *Env) call(target, path string, f callFlags) error {
 		return e.awaitTask(c, resp, f.timeout)
 	}
 	return e.Out.ShowCall(resp)
+}
+
+// replaceHintsHeader sets X-Treg-Hints once, replacing a --header of any spelling, so the
+// registry never receives two declarations.
+func replaceHintsHeader(h [][2]string, value string) [][2]string {
+	out := h[:0:0]
+	for _, kv := range h {
+		if !strings.EqualFold(kv[0], "X-Treg-Hints") {
+			out = append(out, kv)
+		}
+	}
+	return append(out, [2]string{"X-Treg-Hints", value})
 }
 
 // setHeader replaces a header of the same name (case-insensitively), as a Python dict keyed by

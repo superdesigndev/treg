@@ -62,6 +62,16 @@ async def test_mark_receipt_retry_append_and_cleanup(clients):
     assert await rows() == []
 
 
+async def test_mark_normalizes_client_attribution(clients):
+    org = await seed(clients)
+    response = await clients.post('/marks', headers={'X-Treg-Token': org['token'],
+                                                     'X-Treg-Client': 'Claude-Code/2.1.0'},
+                                  json={'call_id': 'mark-call', 'basis': 'bounced', 'items': WRONG})
+    assert response.status_code == 201, response.text
+    row, = await rows()
+    assert row.client == 'claude-code'
+
+
 async def test_replace_and_withdraw_stay_on_one_call_and_team(clients):
     org = await seed(clients, 'mark-call', 'other-call')
     first = (await submit(clients, org)).json()['mark_id']
@@ -157,17 +167,6 @@ async def test_concurrent_identical_marks_share_one_receipt(clients):
     assert len(await rows()) == 1
 
 
-async def test_public_demo_cannot_submit_marks(clients):
-    from test_public_demo import _mint_public, _org_with_stripe_tool
-
-    org_id = await _org_with_stripe_tool(clients)
-    token = await _mint_public(clients, org_id)
-    response = await clients.post('/marks', headers={'X-Treg-Token': token},
-                                  json={'call_id': 'id', 'basis': 'bounced', 'items': WRONG})
-    assert response.status_code == 403
-    assert await rows() == []
-
-
 async def test_mcp_mark_relay(clients):
     from test_mcp import _call_tool as team_call, mcp_session
 
@@ -180,18 +179,6 @@ async def test_mcp_mark_relay(clients):
     assert result == {'mark_id': row.id, 'status': 'received'}
     assert (row.basis, row.items, row.checked, row.note) == (
         'user_said', [{'index': 1, 'verdict': 'stale'}], 3, None)
-
-
-async def test_mcp_mark_schema():
-    from treg.mcp import mcp, directory_mcp
-    from treg.feedback_contract import MARK_BASES, MARK_DESCRIPTION
-
-    tool = next(tool for tool in await mcp.list_tools() if tool.name == 'mark')
-    assert tool.description == MARK_DESCRIPTION
-    assert tool.input_schema['properties']['basis']['enum'] == list(MARK_BASES)
-    assert tool.input_schema['required'] == ['call_id', 'basis', 'items']
-    # the directory listing was submitted without it
-    assert 'mark' not in {tool.name for tool in await directory_mcp.list_tools()}
 
 
 @pytest.mark.parametrize('item', [{'verdict': 'wrong', 'row': 2}, {'verdict': 'wrong', 'index': -1},

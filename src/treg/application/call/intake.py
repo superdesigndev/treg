@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,14 +14,15 @@ from ...domain.identity.access import Caller
 from ...caller_metadata import _META_KEY_RE
 from .idempotency import (
     _claim_idempotent,
-    _idem_display,
     _idempotency_key,
+    _lost_claim,
+    _raw_request_fingerprint,
     _replay_idempotent,
     _request_fingerprint,
     resolve_archived_replay,
     _scoped_idempotency_key,
 )
-from .types import IdempotencyFailed, IdempotentReplay, IntakeFailed
+from .types import IdempotentReplay, IntakeFailed
 
 
 # A builder reselling treg through one token stamps their OWN ids on each call —
@@ -32,6 +34,13 @@ META_HEADER = "x-treg-meta"
 _META_MAX_HEADER = 512
 
 
+class TagLimits(NamedTuple):
+    """What the pre-flight pass found on a call's tags: any limit, and a limit that counts calls."""
+
+    limited: bool
+    counted: bool
+
+
 @dataclass(frozen=True)
 class CallMeta:
     """The parsed tag bag for one call. Built ONCE per request (see call_tool) and read by everyone —
@@ -40,6 +49,16 @@ class CallMeta:
 
     tags: dict[str, str]
     primary_dim: str = budget_policy.DEFAULT_PRIMARY_DIM
+    # A tag budget may limit this call. False only once the pre-flight pass found none for any of
+    # its tags (`reserve._enforce_tag_budgets`).
+    tag_limited: bool = True
+    # One of those limits counts calls (`calls_per_day`). False only once the pre-flight pass found
+    # none: only then may a tagged call take from the allowance.
+    tag_counted: bool = True
+    # The end user the call names (`EndUser.id`), for the audit row.
+    end_user_id: int | None = None
+    # What that end user may spend on treg's keys per UTC day. None = no limit.
+    end_user_cap_micro: int | None = None
 
     @property
     def primary_val(self) -> str:
@@ -48,9 +67,18 @@ class CallMeta:
 
 _NO_META = CallMeta(tags={})
 
+# The tag that counts an end user's spend in the ledger, by `EndUser.id`. No caller can send it: a
+# tag key has no hyphen.
+END_USER_TAG = "end-user"
+
+
+def for_end_user(meta: CallMeta, end_user_id: int, cap_micro: int | None) -> CallMeta:
+    return replace(meta, end_user_id=end_user_id, end_user_cap_micro=cap_micro,
+                   tags={**meta.tags, END_USER_TAG: str(end_user_id)})
+
 
 def _tag_telemetry(meta: CallMeta) -> dict:
-    """The tag columns of an audit row, built the one way — the refusal path and the success path
+    """The tag and end-user columns of an audit row, built the one way — the refusal path and the success path
     both write them and had drifted apart once already.
 
     `budget_dim` stays blank unless the PRIMARY dimension actually carries a value: a call tagged
@@ -59,7 +87,8 @@ def _tag_telemetry(meta: CallMeta) -> dict:
     """
     return {"budget_dim": meta.primary_dim if meta.primary_val else "",
             "budget_val": meta.primary_val,
-            "tags": dict(meta.tags) or None}
+            "tags": {k: v for k, v in meta.tags.items() if k != END_USER_TAG} or None,
+            "end_user_id": meta.end_user_id}
 
 
 def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> CallMeta:
@@ -127,6 +156,7 @@ class IntakeResult:
     fingerprint: str
     replay: IdempotentReplay | None
     claim: tuple[int, str, str] | None
+    meta: CallMeta | None = None
 
 
 async def prepare_call_intake(
@@ -138,40 +168,47 @@ async def prepare_call_intake(
     raw_query: str,
     read_body: Callable[[], Awaitable[bytes]],
     caller: Caller,
-    enforce_tag_budgets: Callable[[Caller, CallMeta, AsyncSession], Awaitable[None]],
+    enforce_tag_budgets: Callable[[Caller, CallMeta, AsyncSession], Awaitable[TagLimits]],
     call_ref: str,
+    surface: str | None = None,
+    end_user: str = "",
 ) -> IntakeResult:
     """Run the pre-resolve gates in their frozen order using bounded transactions."""
     # Blocked status and the per-tag call count, BEFORE the replay below: a blocked user must neither
     # take an idempotency lock nor be handed an answer this team cached before they were blocked.
     async with session_maker() as db:
-        await enforce_tag_budgets(caller, meta, db)
+        limits = await enforce_tag_budgets(caller, meta, db)
         await db.commit()
+    # This pass decides, never an earlier one a child inherited with its parent's meta.
+    if meta.tags and (meta.tag_limited, meta.tag_counted) != tuple(limits):
+        meta = replace(meta, tag_limited=limits.limited, tag_counted=limits.counted)
 
     # A retry the caller has labelled: answer it from what we already returned, before resolving
     # anything or reaching a provider. Nothing happens without the header.
     # Scoped by the primary tag: two of a builder's users WILL both send `retry-1`, and without
     # this the second would be served the first's stored response.
     key = _scoped_idempotency_key(
-        _idempotency_key(idempotency_header), meta, pinned_tags=caller.membership.pinned_tags)
+        _idempotency_key(idempotency_header), meta, pinned_tags=caller.membership.pinned_tags,
+        end_user=end_user)
     if not key:
-        return IntakeResult("", "", None, None)
+        return IntakeResult("", "", None, None, meta)
 
     body = await read_body()
     fingerprint = _request_fingerprint(method, rest, body, raw_query)
     async with session_maker() as db:
-        replay = await _replay_idempotent(key, fingerprint, caller, db)
+        raw_fingerprint = _raw_request_fingerprint(method, rest, body, raw_query)
+        replay = await _replay_idempotent(
+            key, fingerprint, caller, db, raw_fingerprint=raw_fingerprint, surface=surface)
         if replay is None:
             # Claim it now, before anything reaches a provider. Two retries can arrive together and both
             # miss the lookup above; the unique constraint is what makes the loser wait instead of making
             # a second upstream call. A check-then-act in Python would leave exactly the window this
             # feature exists to close — the same reasoning as the conditional UPDATE in ledger.reserve.
-            if not await _claim_idempotent(key, fingerprint, rest, caller, db, call_ref=call_ref):
-                raise IdempotencyFailed(
-                    "idempotency_in_progress", status_code=409,
-                    detail=(f"a call with Idempotency-Key {_idem_display(key)!r} "
-                            "is already in progress — retry shortly"))
+            if not await _claim_idempotent(key, fingerprint, rest, caller, db, call_ref=call_ref,
+                                           surface=surface):
+                raise await _lost_claim(key, fingerprint, caller, db, raw_fingerprint=raw_fingerprint,
+                                        surface=surface)
     if replay is not None:
         # Outside the session on purpose: a trimmed row's bytes may come from object storage.
-        return IntakeResult(key, fingerprint, await resolve_archived_replay(replay, key), None)
-    return IntakeResult(key, fingerprint, None, (caller.membership.id, key, call_ref))
+        return IntakeResult(key, fingerprint, await resolve_archived_replay(replay, key), None, meta)
+    return IntakeResult(key, fingerprint, None, (caller.membership.id, key, call_ref), meta)

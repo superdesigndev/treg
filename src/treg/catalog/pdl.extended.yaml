@@ -52,7 +52,7 @@ endpoints:
         phone: {type: string, required: false}
         email: {type: string, required: false, example: "sean@peopledatalabs.com"}
         email_hash: {type: string, required: false, note: "SHA-256 email hash"}
-        profile: {type: string, required: false, note: "a social profile the person has used", example: "linkedin.com/in/seanthorne"}
+        profile: {type: string, required: false, linkedin: true, note: "a social profile the person has used", example: "linkedin.com/in/seanthorne"}
         lid: {type: string, required: false, note: "LinkedIn numerical ID"}
         birth_date: {type: string, required: false, note: "year, or full birth date"}
         min_likelihood: {type: integer, required: false}
@@ -93,7 +93,7 @@ endpoints:
         phone: {type: string, required: false}
         email: {type: string, required: false, example: "sean@peopledatalabs.com"}
         email_hash: {type: string, required: false}
-        profile: {type: string, required: false, example: "linkedin.com/in/seanthorne"}
+        profile: {type: string, required: false, linkedin: true, example: "linkedin.com/in/seanthorne"}
         lid: {type: string, required: false}
         birth_date: {type: string, required: false}
         min_likelihood: {type: integer, required: false}
@@ -150,7 +150,7 @@ endpoints:
         filter_updated: {type: string, required: false}
         request_version: {type: string, required: false}
       body:
-        requests: {type: array, required: true, note: "list of {person_id, metadata?} objects, up to 100"}
+        requests: {type: array, items: {type: object}, required: true, note: "list of {person_id, metadata?} objects, up to 100"}
       bodyType: json
     untestable: "requires real PDL person_ids from a prior enrich/search result; no public well-known ids are documented"
     cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: 1 credit per record returned}
@@ -292,6 +292,7 @@ endpoints:
     example_response: examples/pdl.x.company-clean.json
 
   - id: pdl.x.location-clean
+    people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
@@ -425,6 +426,7 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
   - id: pdl.x.person-subjectrequest
+    people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'

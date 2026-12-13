@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 # `auth` is the provider's DEFAULT shape; a per-variable form (CLIENT_ID/SECRET → oauth2) can override
 # it. Served at GET /providers.json so the CLI can refresh centrally (bundled copy = offline fallback);
 # bump CATALOG_VERSION whenever entries change so a cache can tell it's stale.
-CATALOG_VERSION = 29  # v29: Arihaan People API key detection (v28: JobsPipe and Hirebase)
+CATALOG_VERSION = 29  # v29: Airscale
 # `skills` (optional) matches a SKILL FOLDER name for file-credential skills that have no env var to
 # key on (OAuth token files etc.) — see `match_skill`. Such providers carry `tokens: []` so the env
 # scanner never mis-detects them as a simple bearer key (their real auth is OAuth + extra headers).
@@ -135,6 +135,8 @@ CATALOG: list[dict] = [
     {"provider": "ScrapeCreators", "tokens": ["SCRAPECREATORS"],   "base_url": "https://api.scrapecreators.com",                  "auth": {"shape": "api_key_header", "header": "x-api-key"}},
     {"provider": "Fetchin", "tokens": ["FETCHINIO"], "base_url": "https://api.fetchin.io",
      "auth": {"shape": "api_key_header", "header": "X-API-Key"}, "probe": "api/v1/subscription"},
+    {"provider": "Airscale", "tokens": ["AIRSCALE"], "base_url": "https://api.airscale.io/v1",
+     "auth": {"shape": "bearer"}, "required_headers": {"User-Agent": "treg/1.0 (+https://treg.to)"}},
     {"provider": "OrbiSearch", "tokens": ["ORBISEARCH"], "base_url": "https://api.orbisearch.com",
      "auth": {"shape": "api_key_header", "header": "X-API-Key"}, "probe": "v1/credits"},
     {"provider": "Sumble", "tokens": ["SUMBLE"], "base_url": "https://api.sumble.com/v9",
@@ -193,7 +195,6 @@ CATALOG: list[dict] = [
     {"provider": "Sixtyfour AI", "tokens": ["SIXTYFOUR"],           "base_url": "https://api.sixtyfour.ai",                       "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "check-balance"},
     {"provider": "LeadOcean", "tokens": ["LEADOCEAN"], "base_url": "https://api.leadocean.io", "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "v1/account"},
     {"provider": "BlitzAPI",     "tokens": ["BLITZAPI", "BLITZ_API"], "base_url": "https://api.blitz-api.ai",                    "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "v2/account/key-info"},
-    {"provider": "Arihaan People API", "tokens": ["ARIHAAN_PEOPLE"], "base_url": "https://people-api.arihaan.ai", "auth": {"shape": "bearer"}, "probe": "v2/balance"},
     {"provider": "MobiusEngine.ai Jobs Data", "tokens": ["MOBIUSENGINE_JOBS"], "base_url": "https://jobs-api.arihaan.ai", "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "v1/balance"},
     {"provider": "Olostep",     "tokens": ["OLOSTEP"],             "base_url": "https://api.olostep.com",                         "auth": {"shape": "bearer"}, "probe": "user/credits/info"},
     {"provider": "ScrapeGraphAI", "tokens": ["SCRAPEGRAPHAI", "SGAI"],

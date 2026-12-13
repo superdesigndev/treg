@@ -24,6 +24,7 @@ endpoints:
         example: canva.com
       products:
         type: array
+        items: {type: string}
         required: false
         note: product_id values to fetch reviews for (repeat the param per id); omitted → returns the free product list only, no reviews
       limit:
@@ -209,6 +210,7 @@ endpoints:
 - id: akta.x.request-status
   added: '2026-07-28'
   platform_blocked: "Shared-key request ownership is unavailable; connect your own Akta key."
+  scope: own_account
   kind: utility
   tier: extended
   platform: companies

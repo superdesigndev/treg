@@ -23,6 +23,9 @@ _LOGO = ('<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height
          'fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/>'
          '<rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg>')
 
+_TRUST = '<a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a>'
+
+
 def _e(s: str) -> str:
     return _esc_html(s)
 
@@ -121,7 +124,7 @@ def _shell(*, title: str, description: str, path: str, here: str, body: str, ld:
       <div class="bf-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="bf-col"><div class="lab">Company</div>
-        <a href="/pricing">Pricing</a><a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+        <a href="/pricing">Pricing</a><a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a>{_TRUST if _hosted() else ""}</div>
     </nav>
   </div>
   <div class="bf-tag">© 2026 treg — OpenRouter for agent tools.</div>
@@ -213,7 +216,7 @@ def _shell(*, title: str, description: str, path: str, here: str, body: str, ld:
 <script src="/media/compare/signin.js" defer></script>
 <script src="/sitetrack.js"></script>
 <script src="/media/signin-sso.js" defer></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 </body>
 </html>"""

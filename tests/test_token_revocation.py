@@ -18,6 +18,7 @@ from httpx import ASGITransport, AsyncClient
 from treg.domain.identity import session as sess
 from treg.api import app
 from treg.infra.db import reset_db
+from conftest import email_code
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ async def client():
 
 
 async def _otp_login(c: AsyncClient, email: str) -> str:
-    code = (await c.post("/auth/email/start", json={"email": email})).json()["dev_code"]
+    code = await email_code(c, email)
     return (await c.post("/auth/email/verify", json={"email": email, "code": code})).json()["token"]
 
 
@@ -49,7 +50,7 @@ async def test_revoke_kills_old_identity_token_and_issues_a_fresh_one(client):
 
 
 async def test_revoke_signs_out_other_browser_sessions_but_keeps_the_caller(client):
-    code = (await client.post("/auth/email/start", json={"email": "multi@x.io"})).json()["dev_code"]
+    code = await email_code(client, "multi@x.io")
     verify = await client.post("/auth/email/verify", json={"email": "multi@x.io", "code": code})
     old_cookie = verify.cookies.get("treg_session")
     assert old_cookie
@@ -127,3 +128,40 @@ async def test_typed_credentials_and_safe_legacy_boundary_end_to_end(client):
     assert (await client.get(
         "/invites/mine", headers={"X-Treg-Token": stale_pinned},
     )).status_code == 401
+
+
+def test_each_browser_session_carries_its_own_jti():
+    first = sess.read_session_claims(sess.make_session(7))
+    second = sess.read_session_claims(sess.make_session(7))
+    assert first["jti"] and second["jti"] and first["jti"] != second["jti"]
+    assert "jti" not in sess.read_identity_claims(sess.make_identity(7))
+
+
+async def test_logout_revokes_a_copied_session_cookie(client):
+    """The report's replay: a cookie copied before sign-out no longer works from another client."""
+    code = await email_code(client, "copied@x.io")
+    verify = await client.post("/auth/email/verify", json={"email": "copied@x.io", "code": code})
+    copied = verify.cookies.get(sess.COOKIE)
+    key = verify.json()["token"]
+
+    other = await email_code(client, "copied@x.io")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as laptop:
+        laptop_cookie = (await laptop.post(
+            "/auth/email/verify", json={"email": "copied@x.io", "code": other},
+        )).cookies.get(sess.COOKIE)
+
+    assert (await client.post("/auth/logout")).status_code == 200
+
+    for cookie in (copied, laptop_cookie):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry",
+                               cookies={sess.COOKIE: cookie}) as fresh:
+            status = (await fresh.get("/invites/mine")).status_code
+            assert status == (401 if cookie == copied else 200)  # only the signed-out session dies
+    assert (await client.get("/invites/mine", headers={"X-Treg-Token": key})).status_code == 200
+
+
+async def test_logout_accepts_missing_or_forged_cookies(client):
+    forged = _legacy_token(uid=1, tv=0, aud="session", exp=int(time.time()) + 60, jti="x") + "0"
+    for cookie in ("", "not-a-token", forged):
+        client.cookies.set(sess.COOKIE, cookie)
+        assert (await client.post("/auth/logout")).json() == {"ok": True}
