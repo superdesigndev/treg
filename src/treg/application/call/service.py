@@ -1427,7 +1427,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
                 api_key_prefix=caller.api_key_prefix,
                 telemetry={"call_ref": call_ref, "endpoint_id": ep["id"], "provider": "treg",
-                           "credential_tier": "routed", **_tag_telemetry(meta)})
+                           "credential_tier": "routed", "cost_charged_micro": charged, **_tag_telemetry(meta)})
             _routed_event(request, ep, exc.status_code, refused_by=_refusal_kind(exc.status_code),
                           charged=0, failure=exc)
             raise

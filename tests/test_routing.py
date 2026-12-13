@@ -2094,6 +2094,11 @@ async def test_a_429_that_says_the_balance_is_empty_is_not_a_rate_limit(
                            headers={"X-Treg-Route-Exclude": "aviato"})
     assert r.status_code == 502, r.text
     assert r.json()["detail"]["error"] == "route_failed"
+    await audit.drain()
+    async with session_maker() as db:
+        query = select(CallRecord).where(CallRecord.call_ref == r.headers["X-Treg-Call-Id"])
+        rows = (await db.execute(query)).scalars().all()
+    assert [(row.status_code, row.cost_charged_micro) for row in rows] == [(502, 0)]
 
 
 async def test_a_429_beside_a_provider_out_of_credit_is_not_a_rate_limit(
