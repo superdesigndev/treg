@@ -20,7 +20,7 @@ sources:
   - tests/test_mcp.py
   - tests/test_mcp_call_origin.py
   - tests/test_mcp_direct.py
-  - tests/test_mcp_architecture.py
+  - tests/test_in_process_requests.py
   - tests/test_jsonshape.py
   - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
@@ -320,8 +320,7 @@ call, as the member the credential proves (`_member`, `require_member` without a
 answer that route's refusals with their bodies. `catalog_get` and the team `catalog_search`
 lookups call the catalog routes' answers (`endpoint_answer`, `search_answer`, `endpoints_access`)
 with a `CatalogReader` built from that member and the connection's own headers. No tool sends a
-request to treg's own HTTP API (`tests/test_mcp_architecture.py`). A hub tool's check run is the
-one in-process request left: `hub_app.run_check` posts the check to `/call/` as the maker. The call
+request to treg's own HTTP API, and no module of treg does (`tests/test_in_process_requests.py`). The call
 tools refuse an
 `endpoint_id` with a `.` or `..` segment at any depth of percent-encoding (a trailing
 slash and a mid-path empty segment excepted — percent-encoded URLs inside one segment must still

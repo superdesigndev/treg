@@ -110,8 +110,10 @@ class CallAdmissionContext:
     # deployment's pay-per-use OAuth app) or `sponsored` (the deployment or a sponsor pays)
     funding: str
     estimate_micro: int  # the catalog's public price of this one call
-    client_ip: str = ""  # empty when unknown; the paid path does not fill it yet
-    client_asn: str = ""  # empty when unknown; the paid path does not fill it yet
+    # Where the call was asked from, as treg resolves it (`client_ip.of`, `client_ip.asn_of`); empty
+    # when unknown.
+    client_ip: str = ""
+    client_asn: str = ""
 
 
 class CallDecision(StrEnum):

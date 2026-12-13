@@ -20,11 +20,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import hub as hub_app
 from ..application.call.resolve import END_USER_HEADER
+from ..application.call.types import CallerSnapshot, ClientInfo, Origin
+from ..application.hub.runner import RUN_MAX_COST_HEADER
 from ..config import get_settings
 from ..domain.hub import ManifestError
 from ..domain.identity.access import Caller, _require_can_register, require_member, require_superadmin
 from ..infra.db import get_admin_session, get_session
 from ..models import HubTool
+from . import call_request
 
 app = APIRouter()
 
@@ -62,23 +65,41 @@ class PublishIn(BaseModel):
     data: str | None = Field(default=None, max_length=50_000_000)   # data.csv, read by the script as ctx.data
 
 
-async def publish(body: PublishIn, caller: Caller, db: AsyncSession, *, maker_headers: dict[str, str], app: Any,
+async def publish(body: PublishIn, caller: Caller, db: AsyncSession, *, origin: Origin, app: Any,
                   tool_id: str | None = None) -> dict:
-    """`POST /hub/tools`'s answer, or `PUT /hub/tools/{tool_id}`'s with `tool_id`, for `caller`,
-    whose check runs with `maker_headers` on `app` (`hub_app.run_check`). Raises the routes'
-    `HTTPException`."""
+    """`POST /hub/tools`'s answer, or `PUT /hub/tools/{tool_id}`'s with `tool_id`, for `caller`
+    asking from `origin`, as whom the check runs on the running `app` (`hub_app.run_check`).
+    Raises the routes' `HTTPException`."""
     if tool_id is not None:
         base, _ = hub_app.split_id(tool_id)
         if isinstance(body.manifest, dict) and body.manifest.get("name") != base.split(".", 1)[-1]:
             raise HTTPException(status_code=422, detail={
                 "error": "manifest_invalid", "field": "name",
                 "rule": f"must be {base.split('.', 1)[-1]!r} to update {base!r}"})
-    return await _publish(body, caller, db, maker_headers=maker_headers, app=app, must_exist=tool_id is not None)
+    return await _publish(body, caller, db, origin=origin, app=app, must_exist=tool_id is not None)
 
 
-async def _publish(body: PublishIn, caller: Caller, db: AsyncSession, *, maker_headers: dict[str, str], app: Any,
+def _check_call(maker: CallerSnapshot, origin: Origin, app: Any) -> hub_app.CheckCall:
+    """A check run's call on `app`'s call road, as `maker` from `origin`, attributed to `hub-check`
+    and capped at $5 (`RUN_MAX_COST_HEADER`)."""
+    async def call(rest: str, inputs: dict[str, Any]) -> tuple[int, Any, dict[str, str]]:
+        from .. import mcp_calls   # mcp_calls imports routers.call, which imports the hub's runner
+        request = mcp_calls.REQUESTS.build_request("POST", f"/call/{rest}", json=inputs,
+                                                   headers={RUN_MAX_COST_HEADER: "5.00"})
+        response = (await mcp_calls.call_as(request, maker, client=ClientInfo(name="hub-check"),
+                                            origin=origin, app=app)).response
+        try:
+            body = response.json()
+        except ValueError:
+            body = {"text": response.text[:600]}
+        return response.status_code, body, dict(response.headers)
+    return call
+
+
+async def _publish(body: PublishIn, caller: Caller, db: AsyncSession, *, origin: Origin, app: Any,
                    must_exist: bool) -> dict:
     _require_hub(caller)
+    maker = CallerSnapshot.capture(caller)
     _require_can_register(caller)
     if must_exist:
         name = body.manifest.get("name") if isinstance(body.manifest, dict) else None
@@ -119,7 +140,7 @@ async def _publish(body: PublishIn, caller: Caller, db: AsyncSession, *, maker_h
     # Non-negotiable 3: no database connection is held while the check's upstream calls run.
     # The select above autobegan a transaction; end it (objects stay usable: expire_on_commit=False).
     await db.commit()
-    verdict = await hub_app.run_check(db, row, maker_headers=maker_headers, app=app)
+    verdict = await hub_app.run_check(db, row, call=_check_call(maker, origin, app))
     await db.commit()
     out = {"tool_id": published.tool_id, "version": published.version, "status": row.status,
            "kind": published.kind, "check": verdict}
@@ -150,7 +171,7 @@ async def publish_hub_tool(
     check.json once for real on the maker's balance. Live on pass; `failed` with the reason on
     fail — the version is kept so the maker can read what happened."""
     _refuse_end_user(request)
-    return await publish(body, caller, db, maker_headers=dict(request.headers), app=request.app)
+    return await publish(body, caller, db, origin=call_request.origin(request), app=request.app)
 
 
 @app.put("/hub/tools/{tool_id}")
@@ -161,7 +182,7 @@ async def update_hub_tool(
     """A new version of an existing tool of yours (the same body as POST). The newest live
     version serves by default; `<id>@N` pins an older one for 30 days after a newer one lands."""
     _refuse_end_user(request)
-    return await publish(body, caller, db, maker_headers=dict(request.headers), app=request.app, tool_id=tool_id)
+    return await publish(body, caller, db, origin=call_request.origin(request), app=request.app, tool_id=tool_id)
 
 
 @app.get("/hub/tools/mine")

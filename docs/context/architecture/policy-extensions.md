@@ -86,8 +86,9 @@ credential never asks, and a deployment without a handler reads nothing extra
 (`PolicyRegistry.asks_call_admission`).
 
 The context carries what treg already knows about the call (team, caller, key, endpoint, provider, the
-catalog row's `platform`, `funding`, the raw estimate; `client_ip` and `client_asn` stay empty on this
-path for now) plus two facts read only for this point on the
+catalog row's `platform`, `funding`, the raw estimate, and the call's `Origin` as `client_ip` and
+`client_asn`: the address and ASN treg resolved for the request that asked for it, or for the MCP
+request or the publish behind an MCP call or a hub check run) plus two facts read only for this point on the
 session the call already holds: the team's first owner (the person behind every agent identity) and
 whether the team bought credit it was not refunded for (a purchased block with no `revoke`). That
 session is committed before asking, so no pooled connection waits on the extension, and the reserve's

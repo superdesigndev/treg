@@ -1,5 +1,6 @@
-"""MCP reaches treg's rules through the functions its HTTP routes call, never through a request to
-treg's own HTTP API: such a request's headers would speak for the caller."""
+"""treg never sends a request to its own app: MCP's tools and a hub tool's check run reach treg's
+rules through the functions its HTTP routes call, because such a request's headers would speak for
+the caller."""
 from __future__ import annotations
 
 import ast
@@ -10,8 +11,8 @@ import pytest
 _SRC = Path(__file__).parents[1] / "src" / "treg"
 
 
-@pytest.mark.parametrize("module", ["mcp.py", "mcp_calls.py"])
-def test_mcp_sends_no_request_to_treg_s_own_app(module):
+@pytest.mark.parametrize("module", sorted(str(path.relative_to(_SRC)) for path in _SRC.rglob("*.py")))
+def test_no_module_sends_a_request_to_treg_s_own_app(module):
     tree = ast.parse((_SRC / module).read_text())
     named = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)} | {
         node.id for node in ast.walk(tree) if isinstance(node, ast.Name)} | {

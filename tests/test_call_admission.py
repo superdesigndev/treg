@@ -22,6 +22,7 @@ from test_marketplace_call import EP, EP_MICRO, _balance, platform_on  # noqa: F
 from test_mcp_directory import _call_tool as _directory_call_tool, paired_mcp_session
 from test_routing import ROUTED, _relay_by_provider, enrichment_on  # noqa: F401 - fixture reuse
 from treg.application.call import admission as admission_rules, service as call_service
+from treg.application.call.types import Origin
 
 SIGNUP_EMAIL = "tim@superdesign.dev"  # the `clients` fixture's verified owner
 
@@ -58,6 +59,22 @@ async def test_a_platform_call_asks_with_the_promised_facts(clients, platform_on
     assert ctx.estimate_micro == EP_MICRO and ctx.org_has_paid is False
     assert ctx.org_created_at is not None and ctx.user_id
     assert await _balance(clients) == 1_000_000 - EP_MICRO
+
+
+async def test_a_platform_call_asks_from_the_address_treg_resolved(clients, platform_on, admission, monkeypatch):
+    from treg.config import get_settings
+    monkeypatch.setattr(get_settings(), "client_ip_header", "cf-connecting-ip")
+    monkeypatch.setattr(get_settings(), "client_asn_header", "X-Edge-Asn")
+    r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"CF-Connecting-IP": "203.0.113.8", "X-Edge-Asn": "64500"})
+    assert r.status_code == 200, r.text
+    async with paired_mcp_session() as session:
+        out = await _directory_call_tool(session, "call", {"endpoint_id": EP, "params": {"aweme_id": "7"},
+                                                           "headers": {"CF-Connecting-IP": "6.6.6.6"}},
+                                         clients.headers["X-Treg-Token"],
+                                         {"CF-Connecting-IP": "203.0.113.9", "X-Edge-Asn": "64501"}, path="/mcp/")
+    assert out["status"] == 200, out
+    assert [(ctx.client_ip, ctx.client_asn) for ctx, _ in admission["asked"]] == [
+        ("203.0.113.8", "64500"), ("203.0.113.9", "64501")]
 
 
 async def test_a_denied_call_is_a_403_with_the_remedy_and_moves_no_money(clients, platform_on, admission):
@@ -323,7 +340,7 @@ async def test_reused_facts_still_end_the_callers_transaction(clients, admission
             await db.get(Membership, 1, populate_existing=True)
             assert db.in_transaction()
             mk.estimate_micro = estimate
-            await admission_rules.admit(db, mk, caller)
+            await admission_rules.admit(db, mk, caller, Origin())
             assert not db.in_transaction()
     assert [(ctx.estimate_micro, held) for ctx, held in admission["asked"]] == [(17, 0), (18, 0)]
 
@@ -389,7 +406,7 @@ async def test_a_new_team_on_a_deleted_teams_id_has_its_own_facts(clients, admis
             org = await db.get(Org, 901)
             caller = SimpleNamespace(org_id=901, user=SimpleNamespace(id=1, email=SIGNUP_EMAIL),
                                      org=SimpleNamespace(created_at=org.created_at), api_key_id=None)
-            await admission_rules.admit(db, mk, caller)
+            await admission_rules.admit(db, mk, caller, Origin())
 
     await seed_teams(901)
     await _pay(901)
@@ -426,7 +443,7 @@ async def test_a_failed_read_fails_the_call_and_is_not_kept(clients, admission, 
     async with session_maker() as db:
         for _ in range(2):
             with pytest.raises(OperationalError):
-                await admission_rules.admit(db, SimpleNamespace(), caller)
+                await admission_rules.admit(db, SimpleNamespace(), caller, Origin())
     assert admission["asked"] == []
     monkeypatch.setattr(admission_rules, "_read_team_facts", real)
     assert (await _facts(org_id)).has_paid
