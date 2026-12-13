@@ -56,6 +56,8 @@ _SETTLED_WAIT_S = 1.0
 # The end of that wait kept for one last read of the entry, whatever the folding did with the
 # rest (a fifth of it at most).
 _LAST_READ_S = 0.2
+# The end of that wait kept, for an overrunning call, to read the team's cover again.
+_COVER_READ_S = 0.1
 # Long enough that a counter outlives any pause in refills that still leaves its hold open.
 _COUNTER_TTL_MS = 24 * 3600 * 1000
 _refused_until: dict[int, float] = {}
@@ -1311,17 +1313,52 @@ async def _covers_with_chunk(db, org_id: int) -> bool:
         db, org_id, cushion_micro=get_settings().money_allowance_chunk_micro)
 
 
-async def _stop_if_unbacked(org_id: int) -> None:
+async def _stop_if_unbacked(org_id: int, deadline: float) -> None:
     """For an overrunning call answered from an entry another process's fold wrote: that fold
     froze the counter only in its own process until the store takes it, so read the cover
-    again here and stop the counter before the call's answer lets the next one in."""
+    again here and stop the counter before the call's answer lets the next one in. A cover not
+    read by `deadline` (the event loop's clock) is read on after the call has answered
+    (`_read_cover_soon`): taking it as short would stop a busy team's counter whenever its
+    pool is."""
+    loop = asyncio.get_running_loop()
     try:
-        async with session_maker() as db:
-            covers = await _covers_with_chunk(db, org_id)
-        if not covers:
-            await asyncio.shield(freeze(org_id) or asyncio.sleep(0))
+        async with asyncio.timeout_at(deadline):
+            async with session_maker() as db:
+                covers = await _covers_with_chunk(db, org_id)
+    except TimeoutError:
+        _read_cover_soon(org_id)
+        return
     except Exception:
         log.error("reading the cover of org %s after an overrun failed", org_id, exc_info=True)
+        return
+    if covers:
+        return
+    tried = freeze(org_id)
+    if tried is not None and loop.time() < deadline:
+        await asyncio.wait({tried}, timeout=deadline - loop.time())
+
+
+# A team's cover read after its overrunning call answered, one at a time per team.
+_cover_reads: dict[int, asyncio.Task] = {}
+
+
+def _read_cover_soon(org_id: int) -> None:
+    if org_id in _cover_reads:
+        return
+
+    async def read() -> None:
+        try:
+            async with session_maker() as db:
+                covers = await _covers_with_chunk(db, org_id)
+            if not covers:
+                await asyncio.shield(freeze(org_id) or asyncio.sleep(0))
+        except Exception:
+            log.error("reading the cover of org %s after an overrun failed", org_id,
+                      exc_info=True)
+
+    task = asyncio.ensure_future(read())
+    _cover_reads[org_id] = task
+    task.add_done_callback(lambda done: _cover_reads.pop(org_id, None))
 
 
 def _overran(charge: allowance.Charge) -> bool:
@@ -1504,28 +1541,29 @@ async def _settled(org_id: int, call_id: str, amount: int, overrun: bool = False
     """`_settled_entry`, and for an `overrun` call whose answer no fold of this call read in
     its own transaction, `_stop_if_unbacked` before the answer is given."""
     found: list[int] = []
-    settled = await _settled_entry(org_id, call_id, amount, found, overrun)
+    end = asyncio.get_running_loop().time() + _SETTLED_WAIT_S
+    settled = await _settled_entry(org_id, call_id, amount, found, overrun,
+                                   end - _COVER_READ_S if overrun else end)
     if overrun and not found:
-        await _stop_if_unbacked(org_id)
+        await _stop_if_unbacked(org_id, end)
     return settled
 
 
 async def _settled_entry(org_id: int, call_id: str, amount: int, found: list[int],
-                         overrun: bool) -> int:
+                         overrun: bool, end: float) -> int:
     """What the call's settle entry took, folding the team's queue to get it written.
 
     One fold of the team at a time in this process: a call that finds one open waits for it,
     holding no connection, instead of starting its own. A call that finds another process
     folding reads the entry again shortly. Everything, waits for a pool connection included,
-    shares one deadline, `_SETTLED_WAIT_S`, of which the last `_LAST_READ_S` is kept for one
+    shares one deadline, `end` (the event loop's clock), of which the last `_LAST_READ_S` is kept for one
     more read of the entry: a fold that runs out the time, or another process that settled the
     call meanwhile, still leaves the call that look. `amount`, the charge, when the entry is not
     there by then or cannot be read: the charge is written, and "nothing" would be the one
     answer known to be wrong."""
     budget, started = [_BACKLOG_BATCHES], []
     loop = asyncio.get_running_loop()
-    end = loop.time() + _SETTLED_WAIT_S
-    folding_until = end - min(_LAST_READ_S, _SETTLED_WAIT_S / 5)
+    folding_until = end - min(_LAST_READ_S, max(0.0, end - loop.time()) / 5)
     try:
         async with asyncio.timeout_at(folding_until):
             while True:

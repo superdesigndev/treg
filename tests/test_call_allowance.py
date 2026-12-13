@@ -603,6 +603,44 @@ async def test_an_overrun_another_process_folded_stops_the_counter_before_it_is_
     assert await runtime.take(org_id, 200_000) is None
 
 
+async def test_an_overrun_whose_cover_cannot_be_read_in_time_stops_the_counter_after(
+        org_id, store, monkeypatch):
+    """No entry is found before the deadline and the pool has no connection left for the cover:
+    the call still answers within its deadline, and the cover is read once the pool frees."""
+    monkeypatch.setattr(runtime, "_BACKLOG_FOLD", 2)
+    monkeypatch.setattr(runtime, "_cover_reads", {})
+    store.lease_answer = "busy"
+    lookup, sessions, free = runtime._settled_entry, runtime.session_maker, asyncio.Event()
+
+    class FullPool:
+        async def __aenter__(self):
+            await free.wait()
+            self.db = sessions()
+            return await self.db.__aenter__()
+
+        async def __aexit__(self, *exc):
+            return await self.db.__aexit__(*exc)
+
+    async def then_the_pool_fills(*args):
+        settled = await lookup(*args)
+        monkeypatch.setattr(runtime, "session_maker", FullPool)
+        return settled
+
+    monkeypatch.setattr(runtime, "_settled_entry", then_the_pool_fills)
+    async with session_maker() as db:
+        block, = await ledger.blocks_of(db, org_id)
+        await ledger.revoke_in_transaction(db, org_id, [ledger.RevokeTarget(block.id, GRANT)])
+        await db.commit()
+    started = time.monotonic()
+    assert await runtime._settled(org_id, "not-written", 2_000_000, overrun=True) == 2_000_000
+    assert time.monotonic() - started < runtime._SETTLED_WAIT_S + 0.2
+    reading, = runtime._cover_reads.values()
+    assert store.counters.get(org_id, {}).get("frozen", 0) == 0, "not stopped before it is read"
+    free.set()
+    await reading
+    assert store.counters[org_id]["frozen"] == 1
+
+
 async def test_a_fold_that_leaves_the_counter_unbacked_after_a_refund_stops_it(
         org_id, store, monkeypatch):
     """A refund revokes 4M and has not committed when A's overrun is written. A's fold takes

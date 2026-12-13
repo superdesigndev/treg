@@ -643,7 +643,10 @@ past the bound do not make every new team scan them.
   in that process until the store takes it, so an overrunning call answered from an entry it
   did not apply itself (its own fold applied nothing of it, or it read the entry while another
   process held the lease) reads the cover again and freezes before answering
-  (`_stop_if_unbacked`). Freezing for every overrun instead shut a busy
+  (`_stop_if_unbacked`). That read is kept inside the call's one deadline, its last
+  `_COVER_READ_S`; a cover not read by then is read on after the call has answered (one such
+  read per team at a time), since counting it as short stopped a busy team's counter whenever
+  its pool was. Freezing for every overrun instead shut a busy
   team out of its own money: every frozen call goes to the one-at-a-time exact path, the frozen
   refill waits in the same queue, and a tool that often costs more than its estimate freezes
   the counter again before that refill can thaw it, until admission times out and the team's
