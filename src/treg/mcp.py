@@ -2709,7 +2709,6 @@ async def _catalog_get_impl(
     return finish(out, "ok", status_code)
 
 
-# Everything below spends money or reads a team's data - all of it goes back through the API.
 
 @mcp.tool(
     description=(
