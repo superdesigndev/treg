@@ -17,6 +17,7 @@ test('a failed dashboard sign-out keeps the session, the team and the control', 
   const signedOut = page.waitForResponse(r => r.url().endsWith('/auth/logout'))
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   expect((await signedOut).status()).toBe(200)
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible()
   expect((await page.context().request.get('/auth/me')).status()).toBe(401)
 })
 
