@@ -1,0 +1,99 @@
+# OrionCMD (orioncmd.com): one safety verdict for a vendor or domain from certificate, DNS, email-auth, threat-feed, ransomware-claim and status signals. The composite vendor check is served from vendor-safety.orioncmd.com; its list price is published in https://vendor-safety.orioncmd.com/openapi.json.
+# Prices below are the x402 list prices published in https://api.orioncmd.com/openapi.json (x-payment-info);
+# the partner-key price is an open question in the pull request. Invalid input answers 400 and an
+# unknown target answers 404; neither is charged (documented in https://api.orioncmd.com/llms.txt).
+provider: orioncmd
+source:
+  docs: https://api.orioncmd.com/llms.txt
+  openapi: https://api.orioncmd.com/openapi.json
+  curated: 2026-12-12
+pricing_url: https://api.orioncmd.com/llms.txt
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api.orioncmd.com/openapi.json', checked: '2026-12-12', confidence: documented}
+proposed_capabilities:
+  companies.vendor.safety: "Decide whether a vendor or its domain is safe to do business with"
+  companies.domain.verdict: "Decide whether to trust a domain, link or sender"
+  companies.domain.grade: "Grade a domain's security posture from A to F"
+proposed_people_data:
+  companies.vendor.safety: false
+  companies.domain.verdict: false
+  companies.domain.grade: false
+endpoints:
+  - id: orioncmd.companies.vendor.safety
+    added: '2026-12-12'
+    capability: companies.vendor.safety
+    platform: companies
+    scope: any_account
+    method: GET
+    host: vendor-safety.orioncmd.com
+    path: /v1/vendor-safety
+    name: "Check if a vendor is safe to do business with"
+    summary: "Run certificate, DNS, email-security, ransomware-claim and status checks on one vendor domain and return one verdict: safe, caution, risk or incomplete"
+    note: "incomplete means a signal could not be read. A call where every check fails or the input is invalid is not charged. Ransomware claims are unverified allegations from criminal leak sites."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "the vendor's domain", example: "stripe.com"}
+        vendor: {type: string, required: false, maxLength: 120, note: "vendor display name; defaults to the domain label", example: "Stripe"}
+    test_request:
+      queryParams: {domain: "stripe.com"}
+    price: {value: '0.04', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://vendor-safety.orioncmd.com/llms.txt
+
+  - id: orioncmd.companies.domain.verdict
+    added: '2026-12-12'
+    capability: companies.domain.verdict
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/domain-verdict
+    name: "Decide whether to trust a domain"
+    summary: "Return block, review or no_known_threat for one domain with a 0-100 risk score and reasons from threat-feed, ransomware-claim, registration-age, DNS and TLS signals"
+    note: "no_known_threat means no listed signal, not that the domain is safe. Signals that fail are named in the answer."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "a hostname or URL", example: "example.com"}
+    test_request:
+      queryParams: {domain: "example.com"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://api.orioncmd.com/llms.txt
+
+  - id: orioncmd.companies.domain.grade
+    added: '2026-12-12'
+    capability: companies.domain.grade
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/domain-grade
+    name: "Grade a domain's security from A to F"
+    summary: "Grade one domain A to F from certificate, email-auth, HTTP-header, DNS and registration-expiry checks with a per-category breakdown and the top fixes"
+    note: "The score is OrionCMD's own rubric: TLS 25, email auth 25, HTTP headers 20, DNS 15, registration expiry 15."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "a hostname or URL", example: "example.com"}
+    test_request:
+      queryParams: {domain: "example.com"}
+    price: {value: '0.03', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://api.orioncmd.com/llms.txt
+
+  - id: orioncmd.account.identity
+    added: '2026-12-12'
+    kind: account
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/auth/check
+    name: "Check that an API key is valid"
+    summary: "Check that the API key is accepted and return the key's status (free)"
+    input:
+      note: "no parameters: the key rides in the X-API-Key header"
+    test_request: {queryParams: {}}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: free; this is the registry's key check and health probe
+    docs_url: https://api.orioncmd.com/llms.txt

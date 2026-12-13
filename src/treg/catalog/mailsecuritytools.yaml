@@ -1,0 +1,95 @@
+# Mail Security Tools (mailsecuritytools.com): email-authentication score and a copy-paste DNS fix plan for any domain, read from live DNS (SPF, DKIM, DMARC, MX). Run by Orion CMD LLC.
+# Prices below are the x402 list prices published in https://api.mailsecuritytools.com/openapi.json (x-payment-info);
+# the partner-key price is an open question in the pull request. Invalid input answers 400 and an
+# unknown target answers 404; neither is charged (documented in https://api.mailsecuritytools.com/llms.txt).
+provider: mailsecuritytools
+source:
+  docs: https://api.mailsecuritytools.com/llms.txt
+  openapi: https://api.mailsecuritytools.com/openapi.json
+  curated: 2026-12-12
+pricing_url: https://api.mailsecuritytools.com/llms.txt
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api.mailsecuritytools.com/openapi.json', checked: '2026-12-12', confidence: documented}
+proposed_capabilities:
+  companies.email_security.score: "Score a domain's email authentication (SPF, DKIM, DMARC) from 0 to 100"
+  companies.email_security.fix_plan: "Get the exact SPF, DKIM and DMARC DNS records a domain should publish"
+proposed_people_data:
+  companies.email_security.score: false
+  companies.email_security.fix_plan: false
+endpoints:
+  - id: mailsecuritytools.companies.email_security.score
+    added: '2026-12-12'
+    capability: companies.email_security.score
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/score
+    name: "Score a domain's email security"
+    summary: "Score one domain's SPF, DMARC, DKIM and MX from live DNS as 0-100 and A-F with findings and the top three fixes"
+    note: "DKIM is checked on common selectors only, so a custom selector can read as missing. An unknown domain answers 404 and is not charged."
+    input:
+      queryParams:
+        domain: {type: string, required: true, maxLength: 320, note: "a domain, or an email address or URL on it", example: "example.com"}
+    test_request:
+      queryParams: {domain: "example.com"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://api.mailsecuritytools.com/llms.txt
+
+  - id: mailsecuritytools.companies.email_security.score.bulk
+    added: '2026-12-12'
+    capability: companies.email_security.score
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/bulk-score
+    name: "Score up to 100 domains' email security"
+    summary: "Score up to 100 domains for SPF, DMARC, DKIM and MX in one call with per-domain grade and issues plus grade counts and the worst ten"
+    note: "DKIM is checked on common selectors only. Widespread DNS failure answers 502 and is not charged."
+    input:
+      queryParams:
+        domains: {type: string, required: true, maxLength: 12000, note: "comma-separated domains, at most 100", example: "example.com,example.org"}
+    test_request:
+      queryParams: {domains: "example.com,example.org"}
+    price: {value: '0.50', currency: USD, per: 1, unit: call, note: "one price for up to 100 domains"}
+    people_data: false
+    docs_url: https://api.mailsecuritytools.com/llms.txt
+
+  - id: mailsecuritytools.companies.email_security.fix_plan
+    added: '2026-12-12'
+    capability: companies.email_security.fix_plan
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/fix-plan
+    name: "Get the DNS records that fix a domain's email security"
+    summary: "Read a domain's live MX, NS, SPF, DKIM and DMARC and return the exact records to publish in order, with steps for its DNS host and a staged DMARC rollout"
+    note: "Non-sending domains get a lock-down record set. An unknown domain answers 404 and is not charged."
+    input:
+      queryParams:
+        domain: {type: string, required: true, maxLength: 320, note: "a domain, or an email address or URL on it", example: "example.com"}
+    test_request:
+      queryParams: {domain: "example.com"}
+    price: {value: '1', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://api.mailsecuritytools.com/llms.txt
+
+  - id: mailsecuritytools.account.identity
+    added: '2026-12-12'
+    kind: account
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/auth/check
+    name: "Check that an API key is valid"
+    summary: "Check that the API key is accepted and return the key's status (free)"
+    input:
+      note: "no parameters: the key rides in the X-API-Key header"
+    test_request: {queryParams: {}}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: free; this is the registry's key check and health probe
+    docs_url: https://api.mailsecuritytools.com/llms.txt
