@@ -42,7 +42,7 @@ from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, EndUs
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
-from .types import CALL_OUTCOME_SINK, AuthorizationFailed, ResolutionFailed, ResolvedTarget, TrialPlace
+from .types import AuthorizationFailed, ResolutionFailed, ResolvedTarget, TrialPlace
 
 _param_log = logging.getLogger("treg.param_check")
 
@@ -216,8 +216,6 @@ async def _resolve_call(
         own_tools = (await db.execute(
             select(Tool).where(Tool.org_id == org_id)
         )).scalars().all()
-        if (sink := CALL_OUTCOME_SINK.get()) is not None:
-            sink.setdefault("own_tool_names", frozenset(t.name for t in own_tools))
         first_segment = name.partition(".")[0]
         own_near = sorted({
             t.name for t in own_tools
@@ -235,13 +233,14 @@ async def _resolve_call(
                     "hint": (f"your org has tool {suggested!r} — call "
                              f"/call/{suggested}/<path>"),
                     "did_you_mean": own_near,
-                })
+                }, own_tool_names=frozenset(t.name for t in own_tools))
         # A bare provider name (`treg call tikhub /path`) stays a miss, but points at the
         # marketplace form instead of dead-ending — its endpoints are callable without a tool.
         if oauth_providers.get(name) is not None or name in cat.provider_meta:
             detail += (f" — but {name!r} is a marketplace provider; call its endpoints directly: "
                        f"treg catalog search <what you need> → treg call <endpoint-id>")
-        raise ResolutionFailed("target_not_found", status_code=404, detail=detail)
+        raise ResolutionFailed("target_not_found", status_code=404, detail=detail,
+                               own_tool_names=frozenset(t.name for t in own_tools))
     base = tool.base_url.rstrip("/")
     # No path → the base URL itself, WITHOUT a trailing slash: a base pinned to a full resource
     # (e.g. .../v1/charges) must relay as-is — Stripe 404s `/v1/charges/`.

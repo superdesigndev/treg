@@ -8,6 +8,7 @@ sources:
   - src/treg/routers/call.py
   - src/treg/routers/table.py
   - src/treg/mcp.py
+  - src/treg/mcp_calls.py
   - src/treg/application/call/types.py
   - src/treg/application/call/service.py
   - tests/test_org_traffic.py
@@ -22,8 +23,10 @@ related:
 
 `org_traffic.RequestLogMiddleware` emits one application-owned `request` JSON line per `/call/`,
 `/catalog/call/` and `/table/` root, and each all/dataplane worker emits an `org_traffic_top`
-summary per window. The Uvicorn access log cannot replace it: it has no resolved Caller and never
-sees MCP, whose adapters reach these routes through an in-process HTTP client.
+summary per window. MCP's call tools run the call road without a request to these routes, so
+`mcp_calls` emits the same line through `org_traffic.adapter_call`, with `surface` `call` or
+`catalog_call` and `adapter` the tool. The Uvicorn access log cannot replace either: it has no
+resolved Caller and never sees an MCP call.
 
 ## Logging setup
 

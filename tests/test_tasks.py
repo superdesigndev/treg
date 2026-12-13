@@ -473,13 +473,13 @@ async def test_team_mcp_async_receipt_for_a_dynamic_url(clients, monkeypatch, re
 async def test_team_mcp_omits_async_receipt_for_invalid_descriptor_or_missing_id(
         clients, monkeypatch, replicate_platform, header):
     from test_mcp import _call_tool, mcp_session
-    from treg.routers import call as call_routes
+    from treg.application.call import run as call_run
 
     document = {"status": "starting"}
     if header is not None:
         document["id"] = "t-malformed"
 
-        monkeypatch.setattr(call_routes, "async_descriptor", lambda context: header)
+        monkeypatch.setattr(call_run, "async_descriptor", lambda context: header)
     monkeypatch.setattr(call_service, "relay", Script(document))
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:

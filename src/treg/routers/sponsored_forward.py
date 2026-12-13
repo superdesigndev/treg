@@ -14,6 +14,7 @@ from starlette.requests import Request
 from .. import call_variant, client_ip, policy
 from ..application import daily_free
 from ..application.call import sponsored as sponsored_call
+from ..application.call.types import Origin
 from ..config import get_settings
 from .sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER, MISCONFIGURED
 
@@ -60,6 +61,83 @@ def client() -> httpx.AsyncClient:
     )
 
 
+class Refused(Exception):
+    """The main service's own answer to a call variant it does not forward."""
+
+    def __init__(self, status: int, kind: str, message: str, endpoint_id: str, *,
+                 retry_after_s: int | None = None) -> None:
+        super().__init__(kind)
+        self.status = status
+        self.kind = kind
+        self.message = message
+        self.endpoint_id = endpoint_id
+        self.retry_after_s = retry_after_s
+
+    def body(self) -> dict:
+        return {"detail": {"error": self.kind, "endpoint_id": self.endpoint_id, "message": self.message}}
+
+    def headers(self) -> dict[str, str]:
+        headers = {"X-Treg-Error": "1", "X-Treg-Error-Code": self.kind}
+        if self.retry_after_s is not None:
+            headers["Retry-After"] = str(self.retry_after_s)
+        return headers
+
+
+def sponsored_endpoint(rest: str) -> str | None:
+    """The endpoint a `/call/<rest>` names when `rest` asks for the sponsored variant; None when it
+    names no variant. Raises `Refused` for a variant this deployment does not serve."""
+    try:
+        endpoint_id, variant = call_variant.split(rest)
+    except call_variant.UnknownVariant:
+        raise Refused(400, "unknown_call_variant", call_variant.unknown(rest), rest) from None
+    if variant is None:
+        return None
+    if not daily_free.forwards():
+        raise Refused(400, "sponsored_not_offered", policy.SPONSOR_NOT_OFFERED.message, endpoint_id)
+    return endpoint_id
+
+
+async def forward(http: httpx.AsyncClient, method: str, endpoint_id: str, query: bytes,
+               headers: list[tuple[bytes, bytes]], body, origin: Origin) -> httpx.Response:
+    """Forward one sponsored call and return its answer, streaming: the caller closes it. `headers`
+    are the request's own, and `origin` the client's address and ASN as this service saw them.
+    Raises `Refused` when the forward failed or was refused as a forward."""
+    edge = {name.encode("latin-1") for name in client_ip.edge_headers()}
+    sent = [(name, value) for name, value in headers if name.lower() not in _NOT_SENT_ON and name.lower() not in edge]
+    sent += [(FORWARD_HEADER.encode(), get_settings().sponsored_forward_token.encode()),
+             (CLIENT_IP_HEADER.encode(), origin.ip.encode("ascii", "replace")),
+             (CLIENT_ASN_HEADER.encode(), origin.asn.encode())]
+    url = f"{get_settings().sponsored_forward_url.rstrip('/')}{PREFIX}{endpoint_id}"
+    if query:
+        url = f"{url}?{_ascii(query)}"
+    try:
+        answer = await http.send(http.build_request(method, url, headers=sent, content=body), stream=True)
+    except _ClientGone:
+        raise
+    except httpx.HTTPError as exc:
+        _log.warning("event=sponsored_forward_failed endpoint_id=%s error=%s", endpoint_id, type(exc).__name__)
+        # Paying for the call instead is offered only when nothing ran; once sent, the sponsored
+        # call may still be running and counted, and paying for it too would pay twice.
+        if isinstance(exc, _NOT_SENT):
+            raise Refused(503, "sponsored_unavailable", policy.SPONSOR_UNAVAILABLE.message, endpoint_id,
+                          retry_after_s=RETRY_AFTER_S) from exc
+        raise Refused(503, "sponsored_interrupted", INTERRUPTED, endpoint_id,
+                      retry_after_s=RETRY_AFTER_S) from exc
+    if answer.headers.get("x-treg-error-code") == MISCONFIGURED:
+        # The far end refused the forward itself (a wrong secret, or a URL that points at a main
+        # service): nothing ran, and its own answer would read as the caller's fault.
+        await answer.aclose()
+        _log.warning("event=sponsored_forward_misconfigured endpoint_id=%s status=%d", endpoint_id, answer.status_code)
+        raise Refused(503, MISCONFIGURED, MISCONFIGURED_FORWARD, endpoint_id)
+    if answer.status_code >= 500 and not answer.headers.get("x-treg-call-id"):
+        # Every answer of a call carries its call id; a server error without one is the server's
+        # own (a call its shutdown cancelled, a crash), sent once the call may have run.
+        await answer.aclose()
+        _log.warning("event=sponsored_forward_failed endpoint_id=%s error=ServerError%d", endpoint_id, answer.status_code)
+        raise Refused(503, "sponsored_interrupted", INTERRUPTED, endpoint_id, retry_after_s=RETRY_AFTER_S)
+    return answer
+
+
 class SponsoredForwardMiddleware:
     """Pure ASGI, ahead of the `/call/` route: a request whose path names no call variant passes
     through untouched."""
@@ -72,79 +150,42 @@ class SponsoredForwardMiddleware:
             return await self.app(scope, receive, send)
         if _forwarded(scope):
             _log.warning("event=sponsored_forward_misconfigured reason=forwarded_to_main")
-            return await _refuse(scope, receive, send, 403, MISCONFIGURED, FORWARDED_HERE,
-                                 scope["path"][len(PREFIX):])
+            return await _refuse(scope, receive, send, Refused(403, MISCONFIGURED, FORWARDED_HERE,
+                                                               scope["path"][len(PREFIX):]))
         raw_path = scope.get("raw_path") or scope["path"].encode()
         if not raw_path.startswith(_PREFIX_BYTES):
             # `/%63all/x:free` or `/call%2Fx:free`: routed as `/call/`, but a variant written after
             # a prefix spelled that way is not read here, so it would reach the paid route.
             if call_variant.could_name_one(_ascii(raw_path)):
-                return await _refuse(scope, receive, send, 400, "unrecognized_call_path", UNRECOGNIZED,
-                                     scope["path"][len(PREFIX):])
+                return await _refuse(scope, receive, send, Refused(400, "unrecognized_call_path", UNRECOGNIZED,
+                                                                   scope["path"][len(PREFIX):]))
             return await self.app(scope, receive, send)
         raw_rest = raw_path[len(_PREFIX_BYTES):]
         if b":" not in raw_rest and b"%3" not in raw_rest:
             return await self.app(scope, receive, send)
-        rest = _ascii(raw_rest)
         try:
-            endpoint_id, variant = call_variant.split(rest)
-        except call_variant.UnknownVariant:
-            return await _refuse(scope, receive, send, 400, "unknown_call_variant",
-                                 call_variant.unknown(rest), rest)
-        if variant is None:
+            endpoint_id = sponsored_endpoint(_ascii(raw_rest))
+        except Refused as refused:
+            return await _refuse(scope, receive, send, refused)
+        if endpoint_id is None:
             return await self.app(scope, receive, send)
-        if not daily_free.forwards():
-            return await _refuse(scope, receive, send, 400, "sponsored_not_offered",
-                                 policy.SPONSOR_NOT_OFFERED.message, endpoint_id)
-        base = get_settings().sponsored_forward_url.rstrip("/")
-        await _forward(scope, receive, send, f"{base}{PREFIX}{endpoint_id}", endpoint_id)
+        await _forward(scope, receive, send, endpoint_id)
 
 
-async def _forward(scope, receive, send, url: str, endpoint_id: str) -> None:
+async def _forward(scope, receive, send, endpoint_id: str) -> None:
     request = Request(scope)
-    edge = {name.encode("latin-1") for name in client_ip.edge_headers()}
-    headers = [(name, value) for name, value in scope["headers"]
-               if name.lower() not in _NOT_SENT_ON and name.lower() not in edge]
-    headers += [(FORWARD_HEADER.encode(), get_settings().sponsored_forward_token.encode()),
-                (CLIENT_IP_HEADER.encode(), client_ip.of(request).encode("ascii", "replace")),
-                (CLIENT_ASN_HEADER.encode(), client_ip.asn_of(request.headers).encode())]
-    query = scope.get("query_string") or b""
-    if query:
-        url = f"{url}?{_ascii(query)}"
     has_body = any(name.lower() in (b"content-length", b"transfer-encoding") for name, _ in scope["headers"])
-    http: httpx.AsyncClient = scope["app"].state.sponsored_forward
     try:
-        answer = await http.send(
-            http.build_request(scope["method"], url, headers=headers,
-                               content=_body(receive) if has_body else None),
-            stream=True)
+        answer = await forward(
+            scope["app"].state.sponsored_forward, scope["method"], endpoint_id, scope.get("query_string") or b"",
+            list(scope["headers"]), _body(receive) if has_body else None,
+            Origin(ip=client_ip.of(request), asn=client_ip.asn_of(request.headers)))
     except _ClientGone:
         return
-    except httpx.HTTPError as exc:
-        _log.warning("event=sponsored_forward_failed endpoint_id=%s error=%s", endpoint_id, type(exc).__name__)
-        # Paying for the call instead is offered only when nothing ran; once sent, the sponsored
-        # call may still be running and counted, and paying for it too would pay twice.
-        if isinstance(exc, _NOT_SENT):
-            return await _refuse(scope, receive, send, 503, "sponsored_unavailable",
-                                 policy.SPONSOR_UNAVAILABLE.message, endpoint_id, retry_after_s=RETRY_AFTER_S)
-        return await _refuse(scope, receive, send, 503, "sponsored_interrupted", INTERRUPTED, endpoint_id,
-                             retry_after_s=RETRY_AFTER_S)
-    if answer.headers.get("x-treg-error-code") == MISCONFIGURED:
-        # The far end refused the forward itself (a wrong secret, or a URL that points at a main
-        # service): nothing ran, and its own answer would read as the caller's fault.
-        await answer.aclose()
-        _log.warning("event=sponsored_forward_misconfigured endpoint_id=%s status=%d", endpoint_id, answer.status_code)
-        return await _refuse(scope, receive, send, 503, MISCONFIGURED, MISCONFIGURED_FORWARD, endpoint_id)
-    call_ref = answer.headers.get("x-treg-call-id")
-    if answer.status_code >= 500 and not call_ref:
-        # Every answer of a call carries its call id; a server error without one is the server's
-        # own (a call its shutdown cancelled, a crash), sent once the call may have run.
-        await answer.aclose()
-        _log.warning("event=sponsored_forward_failed endpoint_id=%s error=ServerError%d", endpoint_id, answer.status_code)
-        return await _refuse(scope, receive, send, 503, "sponsored_interrupted", INTERRUPTED, endpoint_id,
-                             retry_after_s=RETRY_AFTER_S)
+    except Refused as refused:
+        return await _refuse(scope, receive, send, refused)
     try:
-        if call_ref:
+        if call_ref := answer.headers.get("x-treg-call-id"):
             scope.setdefault("state", {})["call_ref"] = call_ref
         await send({"type": "http.response.start", "status": answer.status_code,
                     "headers": [(name.lower(), value) for name, value in answer.headers.raw
@@ -180,11 +221,6 @@ async def _body(receive):
             return
 
 
-async def _refuse(scope, receive, send, status: int, kind: str, message: str, endpoint_id: str, *,
-                  retry_after_s: int | None = None) -> None:
-    headers = {"X-Treg-Error": "1", "X-Treg-Error-Code": kind}
-    if retry_after_s is not None:
-        headers["Retry-After"] = str(retry_after_s)
-    response = JSONResponse({"detail": {"error": kind, "endpoint_id": endpoint_id, "message": message}},
-                            status_code=status, headers=headers)
+async def _refuse(scope, receive, send, refused: Refused) -> None:
+    response = JSONResponse(refused.body(), status_code=refused.status, headers=refused.headers())
     await response(scope, receive, send)

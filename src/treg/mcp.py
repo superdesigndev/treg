@@ -9,12 +9,13 @@ a price and make the call without anything being installed first.
 calls an endpoint. Exposing every endpoint as its own MCP tool would flood the model's context with
 2,600 schemas and make the catalog unusable, which is the opposite of the point.
 
-**One implementation of the rules.** Everything that touches money, tenancy or credentials goes back
-through treg's own HTTP API in-process (`httpx.ASGITransport`), rather than reaching into the
-internals a second time. `/call/` already enforces the per-member tool ACL, deny rules, the per-user
-daily cap, the platform daily cap, the balance reserve and the settle — a second entrance that
-re-implemented any of that is exactly how one copy quietly stops being enforced. The cost is one
-in-process round trip with no socket, which measured at well under a millisecond.
+**One implementation of the rules.** Nothing here re-implements what touches money, tenancy or
+credentials. The call tools run the call road `/call/` runs (`mcp_calls`), which enforces the
+per-member tool ACL, deny rules, the daily caps, the balance reserve and the settle, as the caller
+the MCP credential proves and from the MCP request's own address: a tool's arguments reach the
+provider and never speak for the caller. The other tools go back through treg's own HTTP API
+in-process (`httpx.ASGITransport`) - a second entrance that re-implemented any of that is exactly how
+one copy quietly stops being enforced.
 
 The **catalog** is read directly from `catalog_store` rather than through the API, because it is
 already parsed in memory and answering from it takes ~1 ms. That is a performance choice, not a
@@ -69,16 +70,17 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_skills, oauth_providers, policy
+from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_calls, mcp_skills, oauth_providers, policy
 from .application import catalog_find as find_app
 from .application import daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import search_experiment
-from .application.call.types import CALL_OUTCOME_SINK
+from .application.call.types import Origin
 from .domain import asynctasks
 from .domain.catalog import results as catalog_results
 from .domain.catalog import store as catalog_store
+from .routers import call_request
 from .routers.views import catalog as catalog_views
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import printable_ascii
@@ -1263,6 +1265,18 @@ async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
         event_hooks={"request": [pin_caller_ip]},
     ) as client:
         yield client
+
+
+async def _run_call(api: httpx.AsyncClient, slug: str | None, request: httpx.Request, *,
+                    catalog_only: bool) -> mcp_calls.Reply:
+    """A call tool's `request` on the call road, as the caller `api` authenticates for, with the
+    attribution `api` carries and from the address of the MCP request: never as the request's own
+    headers say."""
+    _, client, owned = call_request.split(api.headers.raw)
+    return await mcp_calls.call(
+        request, credential=api.headers["X-Treg-Token"], org=slug or api.headers.get("X-Treg-Org", ""),
+        client=client, end_user=owned.end_user, origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()),
+        catalog_only=catalog_only)
 
 
 _UNSAFE_SEGMENTS = frozenset({".", ".."})
@@ -2917,8 +2931,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         if problem:
             refused("org_lookup_failed", org_problem=problem)
             return problem
-        if slug:
-            extra_headers["X-Treg-Org"] = slug
         # Relay the caller tags off the MCP transport, the same way `_api` forwards the caller's
         # address. A builder proxying MCP sets this header once per session on their own HTTP
         # client; the model never sees it, so it cannot be forgotten or invented.
@@ -2997,12 +3009,9 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         except httpx.InvalidURL:
             refused("invalid_url", team_slug=slug)
             raise
-        outcome: dict[str, Any] = {}
-        sink_token = CALL_OUTCOME_SINK.set(outcome)
-        try:
-            r = await client.request(method, url, **kw)
-        finally:
-            CALL_OUTCOME_SINK.reset(sink_token)
+        reply = await _run_call(client, slug, mcp_calls.REQUESTS.build_request(method, url, **kw),
+                                catalog_only=catalog_only)
+    r, outcome = reply.response, reply.outcome
 
     out: dict[str, Any] = {"status": r.status_code, "endpoint_id": endpoint_id, "body": _body(r)}
     if retry_after := r.headers.get("Retry-After"):
@@ -3567,8 +3576,6 @@ async def _call_media_impl(
                 content=[TextContent(type="text", text=json.dumps(problem))],
                 structuredContent=problem, isError=True,
             )
-        if slug:
-            extra_headers["X-Treg-Org"] = slug
         inbound_meta = (ctx.headers or {}).get("x-treg-meta") or (ctx.headers or {}).get("X-Treg-Meta")
         if inbound_meta:
             extra_headers["X-Treg-Meta"] = str(inbound_meta)
@@ -3585,7 +3592,8 @@ async def _call_media_impl(
         except httpx.InvalidURL:
             refused("invalid_url", team_slug=slug)
             raise
-        response = await client.post(url, **kw)
+        response = (await _run_call(client, slug, mcp_calls.REQUESTS.build_request("POST", url, **kw),
+                                    catalog_only=catalog_only)).response
     metadata: dict[str, Any] = {"status": response.status_code, "endpoint_id": endpoint_id}
     if retry_after := response.headers.get("Retry-After"):
         metadata["retry_after"] = retry_after

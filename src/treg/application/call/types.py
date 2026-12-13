@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -14,9 +13,6 @@ if TYPE_CHECKING:
     from ...domain.governance.access import DenyRuleView
     from ...models import Tool
     from ...policy import CallAdmissionContext, SponsorGrant
-
-
-CALL_OUTCOME_SINK: ContextVar[dict[str, Any] | None] = ContextVar("treg_call_outcome_sink", default=None)
 
 
 Blame = Literal["caller", "treg", "upstream", "org_connection"]
@@ -186,7 +182,12 @@ class IdempotencyFailed(CallFailure):
 
 
 class ResolutionFailed(CallFailure):
-    """The requested tool or marketplace target cannot be resolved."""
+    """The requested tool or marketplace target cannot be resolved. `own_tool_names` are the
+    team's own tools, when the miss looked them up."""
+
+    def __init__(self, *args, own_tool_names: frozenset[str] = frozenset(), **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.own_tool_names = own_tool_names
 
 
 class AuthorizationFailed(CallFailure):
@@ -514,6 +515,8 @@ class CallContext:
     # archived answer was served.
     # A routed parent attributes its order only to children that did (route.py `_note_call`).
     reached_provider: bool = False
+    # The team's own tools, when resolution looked them up before falling through to the catalog.
+    own_tool_names: frozenset[str] = frozenset()
     # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
     # `reached_provider`, never set while the request waits for a connection or for an archive answer.
     dispatched: bool = False

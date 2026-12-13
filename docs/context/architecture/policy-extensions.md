@@ -319,9 +319,9 @@ with no colon or `%3` takes the paid path with no other work.
   the sponsored service, configured without them, would otherwise relay to the vendor. Added: the forward secret, the client address as `client_ip.of` resolves it,
   and the ASN from the header `TREG_CLIENT_ASN_HEADER` names (digits only, else empty, and empty when
   the setting is). Neither service honors an `X-Treg-Free` header, and a paid call never carries the
-  three forward headers past the relay. An MCP `call` reaches the forward with the MCP request's
-  own address and ASN: its `headers` argument cannot set either, nor the forward headers
-  (`client_ip.pin_forwarding`).
+  three forward headers past the relay. An MCP `call` reaches the same forward (`sponsored_forward.forward`)
+  with the MCP request's own address and ASN as its `Origin`: its `headers` argument cannot set
+  either, nor the forward headers (`mcp_calls`).
 - **The answer** is streamed back as sent: status, headers (less hop-by-hop, `date` and `server`)
   and the raw body bytes, so `X-Treg-Call-Id`, `X-Treg-Cost-Micro`, `X-Treg-Error*` and
   `Retry-After` reach the caller unchanged. Each process has one forward client. It waits 3 s to
