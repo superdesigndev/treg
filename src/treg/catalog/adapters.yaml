@@ -1560,7 +1560,7 @@ adapters:
           emails: "strings(data.emails)",
           address: data.address,
           technologies: "strings(data.tech)",
-          employees: data.people_count, location: "place(coalesce(data.address, data.city), data.country)",
+          location: "place(coalesce(data.address, data.city), data.country)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)",
           phone: "data.phones[0]",
           website: "fmt('https://{}', data.domain)",
