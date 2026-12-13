@@ -6,15 +6,19 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import pytest
-
 _SRC = Path(__file__).parents[1] / "src" / "treg"
 
 
-@pytest.mark.parametrize("module", sorted(str(path.relative_to(_SRC)) for path in _SRC.rglob("*.py")))
-def test_no_module_sends_a_request_to_treg_s_own_app(module):
-    tree = ast.parse((_SRC / module).read_text())
-    named = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)} | {
-        node.id for node in ast.walk(tree) if isinstance(node, ast.Name)} | {
-        alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
-    assert not named & {"ASGITransport", "TestClient"}
+def test_no_module_sends_a_request_to_treg_s_own_app():
+    violations = []
+    for path in _SRC.rglob("*.py"):
+        source = path.read_text()
+        if "ASGITransport" not in source and "TestClient" not in source:
+            continue
+        tree = ast.parse(source)
+        named = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)} | {
+            node.id for node in ast.walk(tree) if isinstance(node, ast.Name)} | {
+            alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
+        for name in named & {"ASGITransport", "TestClient"}:
+            violations.append(f"{path.relative_to(_SRC)} uses {name}")
+    assert not violations, sorted(violations)
