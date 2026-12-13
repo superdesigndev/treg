@@ -24,6 +24,7 @@ from treg.application import allowance_sweep
 from treg.application.call import allowance as runtime
 from treg.application.call import reserve as call_reserve
 from treg.application.call import settle as call_settle
+from treg.application.call.intake import CallMeta
 from treg.application.call.resolve import MarketplaceCall
 from treg.application.call.types import ReservationFailed
 from treg.config import get_settings
@@ -378,3 +379,49 @@ async def test_a_burst_of_calls_that_overrun_stays_on_the_allowance(store, monke
     shortfall = sum(int((entry.meta or {}).get("block_shortfall_micro") or 0)
                     for entry in settles)
     assert balance + held == GRANT - 3_000 * len(results), f"{queued=} {shortfall=}"
+
+
+async def test_a_call_written_behind_a_queued_overrun_reports_what_its_fold_took(
+        store, monkeypatch):
+    """A's overrun is queued, and C, which costs what it set aside, is written in the next
+    batch. An exact settlement then takes the credit A's fold needs, so the fold gives C none:
+    C's answer says so rather than its charge."""
+    _, teams = store
+    org, caller = await _team(monkeypatch, teams, "behind", grant=5_000_000)
+
+    async def reserve(ref, amount, tagged=False):
+        mk = _call(org)
+        mk.estimate_micro = mk.settlement_basis["fallback_micro"] = amount
+        meta = CallMeta(tags={"user": "u"} if tagged else {})
+        await call_reserve._platform_reserve(mk, caller, meta, ref, allow_allowance=True)
+        assert bool(mk.allowance_epoch) == (not tagged)
+        return mk
+
+    a, b, c = (await reserve("a", 500_000), await reserve("b", 1_000_000, tagged=True),
+               await reserve("c", 200_000))
+
+    async def queued(ref):
+        async with asyncio.timeout(2):
+            while True:
+                async with session_maker() as db:
+                    if (await db.execute(select(CallCharge.call_id).where(
+                            CallCharge.org_id == org, CallCharge.call_id == ref))).first():
+                        return
+                await asyncio.sleep(0.001)
+
+    async def pay(mk, amount):
+        charged, _ = await call_settle._platform_settle(mk, 200, observed_override=amount)
+        return charged
+
+    async with asyncio.TaskGroup() as group:
+        first = group.create_task(pay(a, 2_000_000))
+        await queued("a")
+        behind = group.create_task(pay(c, 200_000))
+        await queued("c")
+        await asyncio.wait({behind}, timeout=0.005)
+        exact = group.create_task(pay(b, 3_000_000))
+    async with session_maker() as db:
+        took = {e.call_id: -e.amount_micro for e in await ledger.entries_of(db, org)
+                if e.kind == "settle"}
+    assert took == {"a": 2_000_000, "b": 3_000_000, "c": 0}
+    assert {"a": first.result(), "b": exact.result(), "c": behind.result()} == took

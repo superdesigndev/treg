@@ -626,7 +626,10 @@ past the bound do not make every new team scan them.
   else happens to the counter: it stays open. The call itself folds the queue and answers with
   what its fold took, as a frozen call does, since only what it set aside is held for it and
   anything else that draws on the blocks may come first; so does every call written in the same
-  batch, since another writer's charge may be folded before theirs. "Covers" is
+  batch, since another writer's charge may be folded before theirs, and every call written
+  while an earlier overrun of its team is still queued (`allowance.overrun_queued`, read in the
+  same transaction), since that overrun's fold may take the credit these calls were counted on.
+  "Covers" is
   `allowance.balance_covers_queue`, read in the transaction that writes the charge, after the
   insert: the balance less all the queue owes it is at least one refill chunk, and the team has
   no daily cap. A capped team freezes on every overrun, as before: an exact reserve still open

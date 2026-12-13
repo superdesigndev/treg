@@ -1109,8 +1109,9 @@ class _ChargeWriter:
             self._answer(batch, failed, drew, final=False)
             if failed:  # one bounded retry on a fresh transaction, of the teams that failed
                 await asyncio.sleep(0.2)
-                failed, drew, fault = await self._attempt(
+                failed, retried, fault = await self._attempt(
                     [row for row in rows if row[0].org_id in failed], again=True)
+                drew |= retried
             owed = [row for row in rows if row[0].org_id in failed]
             await self._committed([row for row in rows if row[0].org_id not in failed])
             if owed:
@@ -1136,15 +1137,17 @@ class _ChargeWriter:
     async def _attempt(self, rows: list, *, again: bool = False
                        ) -> tuple[frozenset[int], frozenset[int], BaseException | None]:
         """Write the rows. Returns the teams whose rows are not confirmed written, the teams
-        written with a charge the balance may not cover, and the fault: none when every
-        team's rows were written. A fault that names no team leaves them all unconfirmed."""
+        whose calls are answered from the fold (written with a charge the balance may not
+        cover, or behind an overrun still queued), and the fault: none when every team's rows
+        were written. A fault that names no team leaves them all unconfirmed."""
+        owing: set[int] = set()
         try:
-            drew = await self._write(rows, again=again)
+            drew = await self._write(rows, again=again, owing=owing)
         except _Unwritten as exc:
-            return exc.orgs, exc.uncovered, exc.__cause__ or exc
+            return exc.orgs, exc.uncovered | (owing - exc.orgs), exc.__cause__ or exc
         except Exception as exc:  # noqa: BLE001 - whatever the fault, the rows are tried again
             return frozenset(charge.org_id for charge, _ in rows), frozenset(), exc
-        return frozenset(), frozenset(drew or ()), None
+        return frozenset(), frozenset(drew or ()) | frozenset(owing), None
 
     async def _retry(self) -> None:
         delay = 1.0
@@ -1219,7 +1222,7 @@ class _ChargeWriter:
                     await kv.store().mark_calls_in_flight(sorted(self._marked), IN_FLIGHT_MARK_MS)
 
     @staticmethod
-    async def _write(rows: list, *, again: bool = False) -> set[int]:
+    async def _write(rows: list, *, again: bool = False, owing: set[int] | None = None) -> set[int]:
         """Write the rows, one transaction per team, and freeze each team's counter as soon as
         its own rows are committed.
 
@@ -1231,7 +1234,9 @@ class _ChargeWriter:
         Returns the teams with a charge the balance may not cover. Raises `_Unwritten`, after
         every team was tried, naming the teams whose write failed or whose freeze did not reach
         the store. Their rows are then gone through again, which writes nothing twice and sends
-        the freeze again."""
+        the freeze again. `owing` is given the teams whose queue, once written, still holds an
+        overrun not applied: a fold may give that overrun credit this batch's calls were
+        counted on, so they too are answered from the fold."""
         store = kv.store()
         by_team: dict[int, list] = {}
         for row in rows:
@@ -1242,7 +1247,10 @@ class _ChargeWriter:
             # One team's failure is not another's: every team's rows are tried, so a store
             # that does not take one team's freeze keeps no other team's charge in memory.
             try:
-                if await _ChargeWriter._write_team(org_id, by_team[org_id], again):
+                stops, behind = await _ChargeWriter._write_team(org_id, by_team[org_id], again)
+                if behind and owing is not None:
+                    owing.add(org_id)
+                if stops:
                     if (await store.allowance_freeze(org_id, ttl_ms=_COUNTER_TTL_MS) is None
                             and kv.configured()):
                         raise ConnectionError("the store did not take a freeze")
@@ -1254,11 +1262,11 @@ class _ChargeWriter:
         return drew
 
     @staticmethod
-    async def _write_team(org_id: int, rows: list, again: bool) -> bool:
-        """Write one team's rows. True when the team's counter must stop until a refill has read
-        the balance: a call cost more than it set aside and the balance may not cover it, or its
-        own hold no longer stands behind it (closed since, with or without another in its
-        place)."""
+    async def _write_team(org_id: int, rows: list, again: bool) -> tuple[bool, bool]:
+        """Write one team's rows. First, whether the team's counter must stop until a refill has
+        read the balance: a call cost more than it set aside and the balance may not cover it,
+        or its own hold no longer stands behind it (closed since, with or without another in its
+        place). Second, whether an overrun written before this batch is still queued."""
         # Bounded like every money transaction: this one holds the team's hold guard, and a
         # process that stalled here would keep its closes, sweeps and deletion waiting.
         async with money_session(session_maker()) as db:
@@ -1273,7 +1281,7 @@ class _ChargeWriter:
             if not await allowance.team_exists(db, org_id):
                 log.error("allowance_charges_orphaned org_id=%s dropped=%s: the team they were "
                           "admitted for has been deleted", org_id, len(rows))
-                return False
+                return False, False
             new = await allowance.record_charges(db, [charge for charge, _ in rows])
             if not row_locks:
                 holds = await allowance.holds_behind(db, [org_id])
@@ -1285,8 +1293,10 @@ class _ChargeWriter:
                 new -= await allowance.drop_settled_charges(db, sorted(new))
             stops = any(charge.epoch is not None and holds.get(org_id) != charge.epoch
                         for charge, _ in rows)
-            if not stops and any(_overran(charge) for charge, _ in rows):
+            overran = any(_overran(charge) for charge, _ in rows)
+            if not stops and overran:
                 stops = not await _balance_covers(db, org_id)
+            behind = not overran and await allowance.overrun_queued(db, org_id)
             uses = [use for charge, use in rows if use is not None and charge.call_id in new]
             if uses:
                 await archive.note_org_uses_in_transaction(db, uses)
@@ -1296,7 +1306,7 @@ class _ChargeWriter:
             # visible above has committed by now or will read this one when it asks.
             async with session_maker() as db:
                 stops = not await _balance_covers(db, org_id)
-        return stops
+        return stops, behind
 
 
 async def left_unbacked(db, org_id: int, folded: allowance.Folded) -> bool:

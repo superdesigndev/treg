@@ -246,6 +246,12 @@ def hold_created_at(epoch: int | None) -> datetime | None:
     return None if epoch is None else datetime(1970, 1, 1) + timedelta(microseconds=epoch)
 
 
+async def overrun_queued(db: AsyncSession, org_id: int) -> bool:
+    """Whether a queued charge of the team, not yet applied, cost more than its call set aside."""
+    return bool((await db.execute(select(CallCharge.call_id).where(
+        CallCharge.org_id == org_id, CallCharge.overrun_micro > 0).limit(1))).first())
+
+
 async def holds_behind(db: AsyncSession, org_ids: Sequence[int]) -> dict[int, int]:
     """The epoch of each team's allowance hold, for teams that have one, read under each team's
     hold guard held shared. For the transaction that queues charges, as its first statement: a
