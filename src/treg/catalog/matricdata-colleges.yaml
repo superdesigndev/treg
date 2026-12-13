@@ -1,0 +1,189 @@
+# Matric Data Colleges: US college programs, from the US Department of Education (College
+# Scorecard, IPEDS, DAPIP), Census PSEO and BLS (OEWS, Employment Projections).
+# Every route is GET with query parameters and costs 5 cents a call. A caller error (400, 404) is a
+# call and is charged; a 5xx is refunded.
+provider: matricdata-colleges
+source:
+  docs: https://matricdata.com/colleges
+  openapi: https://colleges.matricdata.com/openapi.json
+  curated: 2026-12-13
+pricing_url: https://matricdata.com/plans
+proposed_capabilities:
+  # No platform covers education data, so these sit under economics (official statistics). An `education` platform would fit better: see the pull request.
+  economics.college_program.filters: "List the states, credentials, fields and school types US college programs can be filtered by"
+  economics.search.college_programs: "Search US college programs by school, field, state, credential and net price"
+  economics.college_program.detail: "Get a US college program's earnings, debt, cost and accreditation"
+  economics.college_program.rank: "Rank a US college program among its peers by one earnings or debt measure"
+  economics.field_of_study.summary: "Summarize what US programs in a field of study earn, owe and cost"
+  economics.college.detail: "Get a US college's net price, admission, completion and outcomes, with its programs"
+  economics.field_of_study.occupations: "List the occupations a field of study leads to, with their pay and job outlook"
+proposed_people_data:
+  economics.college_program.filters: false
+  economics.search.college_programs: false
+  economics.college_program.detail: false
+  economics.college_program.rank: false
+  economics.field_of_study.summary: false
+  economics.college.detail: false
+  economics.field_of_study.occupations: false
+defaults:
+  provenance: {source: docs, source_url: 'https://matricdata.com/plans', checked: '2026-12-13', confidence: documented}
+  bill: {miss: charged}
+endpoints:
+  - id: matricdata-colleges.economics.college_program.filters
+    added: '2026-12-13'
+    capability: economics.college_program.filters
+    platform: economics
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /list_facets
+    name: "List program filters"
+    summary: "List the states, credentials, CIP field families and school types of US college programs, each with its program count and Census PSEO coverage"
+    test_request: {queryParams: {}}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://matricdata.com/colleges
+
+  - id: matricdata-colleges.economics.search.college_programs
+    added: '2026-12-13'
+    capability: economics.search.college_programs
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /list_programs
+    name: "Search college programs"
+    summary: "Find US college programs by school name, field of study (CIP), state, credential, school type and net price, with each program's earnings, debt and net price"
+    note: "Without sort, rows come in school name order, not ranked. A broad field (computer science, nursing) needs its 2-digit cip: schools file one field under several 4-digit codes."
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "words of a school name, part of a field title, or a common school name (\"UCLA\", \"UT Austin\")", example: "UT Austin"}
+        cip: {type: string, required: false, note: "a 2-digit CIP family (\"11\") or a 4-digit code (\"1107\" or \"11.07\")", example: "11"}
+        credential: {type: string, required: false, note: "a credential from list_facets (bachelor, associate, master, ...)", example: "bachelor"}
+        state: {type: string, required: false, note: "a 2-letter state code", example: "TX"}
+        control: {type: string, required: false, note: "public, private_nonprofit or private_for_profit", example: "public"}
+        unitid: {type: string, required: false, note: "one school's UNITID, for its programs", example: "228778"}
+        family_income: {type: integer, required: false, min: 0, note: "a family's yearly income in USD; adds the net price for that income band", example: 60000}
+        max_net_price: {type: integer, required: false, min: 0, note: "the school's yearly net price in USD, at most; 0 is no cap", example: 20000}
+        has_pseo: {type: boolean, required: false, note: "true: only programs with Census PSEO earnings", example: false}
+        pseo_status: {type: string, required: false, note: "one PSEO status, as each row shows it (matched, matched_family, ...)", example: "matched"}
+        sort: {type: string, required: false, note: "one measure: earnings_1yr, earnings_4yr, earnings_5yr, earnings_7yr, debt_median, debt_to_earnings, pseo_1yr_p50, pseo_5yr_p50, pseo_10yr_p50, net_price, completion_rate or out_of_state_5yr", example: "earnings_4yr"}
+        sort_order: {type: string, required: false, enum: [desc, asc], default: desc, example: "desc"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {query: "UT Austin", cip: "11", credential: "bachelor", limit: 1}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.programs, op: empty}}
+    people_data: false
+    docs_url: https://matricdata.com/colleges
+
+  - id: matricdata-colleges.economics.college_program.detail
+    added: '2026-12-13'
+    capability: economics.college_program.detail
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /get_program
+    name: "Get a college program"
+    summary: "Get one US college program in full: College Scorecard earnings and debt, Census PSEO earnings percentiles and where graduates work, nursing accreditation, and its school"
+    note: "Net price is per school, not per program."
+    input:
+      queryParams:
+        unitid: {type: string, required: true, note: "the school's UNITID, as list_programs returns it", example: "228778"}
+        cip: {type: string, required: true, note: "a 4-digit CIP code (\"1107\" or \"11.07\")", example: "1107"}
+        credential: {type: string, required: true, note: "a credential from list_facets (bachelor, associate, master, ...)", example: "bachelor"}
+    test_request:
+      queryParams: {unitid: "228778", cip: "1107", credential: "bachelor"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no program has that school, CIP and credential"}
+    people_data: false
+    docs_url: https://matricdata.com/colleges
+
+  - id: matricdata-colleges.economics.college_program.rank
+    added: '2026-12-13'
+    capability: economics.college_program.rank
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /rank_programs
+    name: "Rank a college program"
+    summary: "Give one US college program's rank and percentile among programs at the same field and credential, by one earnings or debt measure, with the peers' minimum, median and maximum"
+    note: "Rank 1 is the highest value whatever the measure: high is good for earnings and bad for debt."
+    input:
+      queryParams:
+        unitid: {type: string, required: true, note: "the school's UNITID, as list_programs returns it", example: "228778"}
+        cip: {type: string, required: true, note: "a 4-digit CIP code", example: "1107"}
+        credential: {type: string, required: true, note: "a credential from list_facets", example: "bachelor"}
+        measure: {type: string, required: false, enum: [earnings_1yr, earnings_4yr, earnings_5yr, earnings_7yr, debt_median, debt_to_earnings, pseo_1yr_p50, pseo_5yr_p50, pseo_10yr_p50], default: earnings_4yr, example: "earnings_4yr"}
+    test_request:
+      queryParams: {unitid: "228778", cip: "1107", credential: "bachelor", measure: "earnings_4yr"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no such program, or the program has no value for that measure"}
+    people_data: false
+    docs_url: https://matricdata.com/colleges
+
+  - id: matricdata-colleges.economics.field_of_study.summary
+    added: '2026-12-13'
+    capability: economics.field_of_study.summary
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /summarize_programs
+    name: "Summarize a field of study"
+    summary: "Summarize what US programs in one field and credential earn, owe and cost: per measure, the program count, 25th percentile, median, 75th percentile and range"
+    input:
+      queryParams:
+        cip: {type: string, required: true, note: "a 4-digit CIP code or a 2-digit family (\"42\" for all psychology)", example: "42"}
+        credential: {type: string, required: true, note: "a credential from list_facets", example: "bachelor"}
+        state: {type: string, required: false, note: "a 2-letter state code", example: "TX"}
+        control: {type: string, required: false, note: "public, private_nonprofit or private_for_profit", example: "public"}
+    test_request:
+      queryParams: {cip: "42", credential: "bachelor"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no program matches that field, credential and filters"}
+    people_data: false
+    docs_url: https://matricdata.com/colleges
+
+  - id: matricdata-colleges.economics.college.detail
+    added: '2026-12-13'
+    capability: economics.college.detail
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /get_school
+    name: "Get a school"
+    summary: "Get one US college with its net price, admission, completion, transfer and 8-year outcomes, its program count and its first 50 programs"
+    input:
+      queryParams:
+        unitid: {type: string, required: true, note: "the school's UNITID, as list_programs returns it", example: "228778"}
+    test_request:
+      queryParams: {unitid: "228778"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no school has that UNITID"}
+    people_data: false
+    docs_url: https://matricdata.com/colleges
+
+  - id: matricdata-colleges.economics.field_of_study.occupations
+    added: '2026-12-13'
+    capability: economics.field_of_study.occupations
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /list_field_occupations
+    name: "List the jobs a field leads to"
+    summary: "List the occupations a field of study prepares for, each with its BLS pay in the US and in one state, and its BLS 10-year job outlook"
+    note: "Pay is for the occupation, not for any program's graduates."
+    input:
+      queryParams:
+        cip: {type: string, required: true, note: "a 4-digit CIP code; a 2-digit family is refused", example: "1107"}
+        state: {type: string, required: false, note: "a 2-letter state code; adds BLS pay in that state", example: "TX"}
+        sort: {type: string, required: false, enum: [annual_median, employment, state_annual_median, state_employment, employment_change_percent, openings_annual], note: "the state_* sorts need state", example: "annual_median"}
+        sort_order: {type: string, required: false, enum: [desc, asc], default: desc, example: "desc"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {cip: "1107", limit: 1}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.occupations, op: empty}}
+    people_data: false
+    docs_url: https://matricdata.com/colleges

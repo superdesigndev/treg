@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Matric Data Colleges</title>
+  <rect width="1024" height="1024" rx="224" fill="#962339"/>
+  <g transform="scale(16)"><path d="M32 13 54 23 32 33 10 23z" fill="#f2f4f1" stroke="#f2f4f1" stroke-width="1.5" stroke-linejoin="round"/><path d="M20 28v9c0 3 5 6 12 6s12-3 12-6v-9l-12 5z" fill="#f2f4f1"/><path d="M52 24v13" stroke="#f2f4f1" stroke-width="2.5" stroke-linecap="round"/><circle cx="52" cy="40" r="3.5" fill="#f2d64b"/></g>
+</svg>
