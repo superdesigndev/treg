@@ -1557,6 +1557,16 @@ an invalid extra never disables the primary.
   thin fallbacks). A thin off-domain answer under Complete or Min-Results is weak first and counts
   toward the weak limit, not the off-domain limit. Off by default because the host comparison is exact: a sibling or staff mail
   domain of the same company reads as off-domain.
+- **Name match on company enrichment by name**: `treg.companies.enrich` asked by `name` alone
+  (no domain, website, email or LinkedIn page) compares the returned `name` with the one asked.
+  Two names match when, after folding case, accents, punctuation and apostrophes, dropping a
+  leading `the` and trailing legal-form words (`Inc`, `LLC`, `GmbH`, `S.A.`...), their words are
+  equal. `_treg.name_match` says the result. A hit naming another company is `weak`: the waterfall
+  goes on, at most `MAX_WEAK_FALLBACKS` more such hits, each attempt at its own price, and the first
+  such answer comes back unaltered, marked `name_match: false` and `weak`, only when no hit names
+  the company asked. Under `X-Treg-Route-Waterfall: 0` the hit stays as it is and is only marked.
+  A lookup keyed by domain, website, email or LinkedIn page is not judged, since its returned name
+  may be a trading or legal name.
 - **The answer says what it ignored**: `ignored_filters` on `_treg` and `X-Treg-Ignored-Filters`.
   `X-Treg-Route-Strict-Filters: 1` drops candidates that cannot express a sent filter
   (`strict: true` in `dropped`) and answers 422 `route_no_candidate`, unbilled, when none is left; a
