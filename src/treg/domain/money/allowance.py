@@ -246,6 +246,19 @@ def hold_created_at(epoch: int | None) -> datetime | None:
     return None if epoch is None else datetime(1970, 1, 1) + timedelta(microseconds=epoch)
 
 
+async def queuing_overrun(db: AsyncSession, org_id: int) -> None:
+    """Mark this transaction, until it ends, as one that queues an overrun of the team. Before the
+    insert, so a writer that finds the mark free (`overrun_in_flight`) once its own rows are
+    inserted queued them first."""
+    await team_guard.share(db, org_id, guard=team_guard.OVERRUN_GUARD)
+
+
+async def overrun_in_flight(db: AsyncSession, org_id: int) -> bool:
+    """Whether another transaction is queuing an overrun of the team that this one cannot see
+    yet: one that began before this read and has not committed."""
+    return not await team_guard.free(db, org_id, guard=team_guard.OVERRUN_GUARD)
+
+
 async def overrun_queued(db: AsyncSession, org_id: int, call_ids: Sequence[str] = ()) -> bool:
     """Whether a queued charge of the team, not yet applied, cost more than its call set aside,
     or one of `call_ids` is no longer queued: a fold has applied it, whatever it applied beside."""

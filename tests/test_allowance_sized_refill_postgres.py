@@ -382,7 +382,7 @@ async def test_a_burst_of_calls_that_overrun_stays_on_the_allowance(store, monke
     assert balance + held == GRANT - 3_000 * len(results), f"{queued=} {shortfall=}"
 
 
-@pytest.mark.parametrize("first", ["a"])
+@pytest.mark.parametrize("first", ["a", "c"])
 async def test_a_batch_written_beside_an_uncommitted_overrun_is_answered_from_the_fold(
         store, monkeypatch, first):
     """Two writers' transactions overlap: C inserts its rows while A's overrun is inserted but

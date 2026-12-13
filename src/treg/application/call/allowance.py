@@ -1266,9 +1266,10 @@ class _ChargeWriter:
         """Write one team's rows. First, whether the team's counter must stop until a refill has
         read the balance: a call cost more than it set aside and the balance may not cover it,
         or its own hold no longer stands behind it (closed since, with or without another in its
-        place). Second, for a batch with no overrun of its own, whether once it is committed
-        an overrun of the team is still queued, or a fold has already applied one of its rows:
-        that fold may have given an overrun the credit these calls were counted on."""
+        place). Second, for a batch with no overrun of its own, whether an overrun of the team
+        was being queued, uncommitted, when its rows were inserted, or once it is committed one
+        is still queued or a fold has already applied one of its rows: that fold may have given
+        an overrun the credit these calls were counted on."""
         # Bounded like every money transaction: this one holds the team's hold guard, and a
         # process that stalled here would keep its closes, sweeps and deletion waiting.
         async with money_session(session_maker()) as db:
@@ -1284,7 +1285,13 @@ class _ChargeWriter:
                 log.error("allowance_charges_orphaned org_id=%s dropped=%s: the team they were "
                           "admitted for has been deleted", org_id, len(rows))
                 return False, False
+            overran = any(_overran(charge) for charge, _ in rows)
+            if overran:
+                await allowance.queuing_overrun(db, org_id)
             new = await allowance.record_charges(db, [charge for charge, _ in rows])
+            # After the insert: an overrun queued by a transaction that begins later is written
+            # after these rows, and a fold applies the queue in the order it was written.
+            in_flight = not overran and await allowance.overrun_in_flight(db, org_id)
             if not row_locks:
                 holds = await allowance.holds_behind(db, [org_id])
             # A row that was already there was committed by an earlier attempt, which marked its
@@ -1295,7 +1302,6 @@ class _ChargeWriter:
                 new -= await allowance.drop_settled_charges(db, sorted(new))
             stops = any(charge.epoch is not None and holds.get(org_id) != charge.epoch
                         for charge, _ in rows)
-            overran = any(_overran(charge) for charge, _ in rows)
             if not stops and overran:
                 stops = not await _balance_covers(db, org_id)
             uses = [use for charge, use in rows if use is not None and charge.call_id in new]
@@ -1310,7 +1316,7 @@ class _ChargeWriter:
                 if not stops:
                     stops = not await _balance_covers(db, org_id)
             else:
-                behind = await allowance.overrun_queued(
+                behind = in_flight or await allowance.overrun_queued(
                     db, org_id, [charge.call_id for charge, _ in rows])
         return stops, behind
 

@@ -35,6 +35,9 @@ from sqlalchemy.types import Integer
 TEAM_GUARD = 0x7465616D  # "team"
 AUDIT_GUARD = 0x61756474  # "audt"
 HOLD_GUARD = 0x686F6C64  # "hold"
+# OVERRUN_GUARD is not a deletion's: the allowance charge writer holds it shared while it queues an
+# overrun, and a writer of charges without one reads whether any transaction holds it (`free`).
+OVERRUN_GUARD = 0x6F767275  # "ovru"
 
 
 def _postgres(db: AsyncSession) -> bool:
@@ -82,3 +85,14 @@ async def exclusive_all(db: AsyncSession, org_ids: Iterable[int], *, guard: int)
     more than one of them uses."""
     for org_id in sorted(set(org_ids)):
         await exclusive(db, org_id, guard=guard)
+
+
+async def free(db: AsyncSession, org_id: int, *, guard: int) -> bool:
+    """Whether no transaction holds the team's guard, or waits for it, read without waiting and
+    without keeping it: taken at session level and let go in the same statement."""
+    if not _postgres(db):
+        return True
+    return bool((await db.execute(
+        text("SELECT CASE WHEN pg_try_advisory_lock(:ns, :id) "
+             "THEN pg_advisory_unlock(:ns, :id) ELSE false END"),
+        {"ns": guard, "id": org_id})).scalar())

@@ -299,7 +299,9 @@ The same trade holds off `org`: the allowance charge writer once took `FOR KEY S
 team's allowance hold row, which every fold and refill updates, and wrote a MultiXact there per
 charge write. It holds a third key, the hold guard (`HOLD_GUARD`), shared instead, and whatever
 may delete the hold takes it exclusive first ([money](money.md), "Allowance: one hold for many
-calls").
+calls"). A fourth key, the overrun guard (`OVERRUN_GUARD`), guards no deletion: the same writer
+holds it shared while it queues an overrun, so another writer can tell one is uncommitted
+([money](money.md), "A call that cost more than it set aside").
 
 Each drop takes ACCESS EXCLUSIVE on the child table and on `org`, bounded by the revision's own
 `SET LOCAL lock_timeout`; a timeout leaves the earlier drops applied (rolling back from there:
