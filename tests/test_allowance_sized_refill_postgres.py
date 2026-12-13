@@ -413,15 +413,24 @@ async def test_a_call_written_behind_a_queued_overrun_reports_what_its_fold_took
         charged, _ = await call_settle._platform_settle(mk, 200, observed_override=amount)
         return charged
 
+    # No fold runs until C is queued and B has taken its credit, whatever the writer's linger.
+    fold = asyncio.Event()
+    settled = runtime._settled
+
+    async def gated(*args, **kwargs):
+        await fold.wait()
+        return await settled(*args, **kwargs)
+
+    monkeypatch.setattr(runtime, "_settled", gated)
     async with asyncio.TaskGroup() as group:
         first = group.create_task(pay(a, 2_000_000))
         await queued("a")
         behind = group.create_task(pay(c, 200_000))
         await queued("c")
-        await asyncio.wait({behind}, timeout=0.005)
-        exact = group.create_task(pay(b, 3_000_000))
+        exact = await pay(b, 3_000_000)
+        fold.set()
     async with session_maker() as db:
         took = {e.call_id: -e.amount_micro for e in await ledger.entries_of(db, org)
                 if e.kind == "settle"}
     assert took == {"a": 2_000_000, "b": 3_000_000, "c": 0}
-    assert {"a": first.result(), "b": exact.result(), "c": behind.result()} == took
+    assert {"a": first.result(), "b": exact, "c": behind.result()} == took
