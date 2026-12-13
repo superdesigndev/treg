@@ -248,15 +248,17 @@ def hold_created_at(epoch: int | None) -> datetime | None:
 
 async def queuing_overrun(db: AsyncSession, org_id: int) -> None:
     """Mark this transaction, until it ends, as one that queues an overrun of the team. Before the
-    insert, so a writer that finds the mark free (`overrun_in_flight`) once its own rows are
-    inserted queued them first."""
-    await team_guard.share(db, org_id, guard=team_guard.OVERRUN_GUARD)
+    insert, and waiting for any batch that holds the mark shared (`overrun_in_flight`): that
+    batch's rows are then queued before this overrun."""
+    await team_guard.exclusive(db, org_id, guard=team_guard.OVERRUN_GUARD)
 
 
 async def overrun_in_flight(db: AsyncSession, org_id: int) -> bool:
     """Whether another transaction is queuing an overrun of the team that this one cannot see
-    yet: one that began before this read and has not committed."""
-    return not await team_guard.free(db, org_id, guard=team_guard.OVERRUN_GUARD)
+    yet. Without waiting; when none is, the mark is held shared until this transaction ends, so
+    an overrun queued later is inserted after this transaction's rows."""
+    return org_id not in await team_guard.try_share(
+        db, [org_id], guard=team_guard.OVERRUN_GUARD)
 
 
 async def overrun_queued(db: AsyncSession, org_id: int, call_ids: Sequence[str] = ()) -> bool:

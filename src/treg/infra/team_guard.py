@@ -32,11 +32,12 @@ from sqlalchemy.types import Integer
 # - HOLD_GUARD, the allowance charge writer's (a team has one allowance hold): exclusive by
 #   whatever may delete that hold, before it locks the hold row or claims a queued charge, so a
 #   writer holding it shared never waits on a row the deleter has locked.
+# - OVERRUN_GUARD guards no deletion: the allowance charge writer holds it exclusive while it queues
+#   an overrun, and a batch without one tries it shared (`try_share`), so it finds out without
+#   waiting whether an overrun is being queued, and one that begins later waits for its commit.
 TEAM_GUARD = 0x7465616D  # "team"
 AUDIT_GUARD = 0x61756474  # "audt"
 HOLD_GUARD = 0x686F6C64  # "hold"
-# OVERRUN_GUARD is not a deletion's: the allowance charge writer holds it shared while it queues an
-# overrun, and a writer of charges without one reads whether any transaction holds it (`free`).
 OVERRUN_GUARD = 0x6F767275  # "ovru"
 
 
@@ -60,8 +61,9 @@ async def share_if_there(db: AsyncSession, org_id: int, *, guard: int = TEAM_GUA
 
 async def try_share(db: AsyncSession, org_ids: Iterable[int], *,
                     guard: int = TEAM_GUARD) -> set[int]:
-    """Hold the guard shared of each team that no deletion holds or waits for, without waiting,
-    until this transaction ends. Returns the teams whose guard this transaction now holds."""
+    """Hold the guard shared of each team whose guard no transaction holds or waits for
+    exclusive, without waiting, until this transaction ends. Returns the teams whose guard this
+    transaction now holds."""
     wanted = sorted(set(org_ids))
     if not wanted or not _postgres(db):
         return set(wanted)
@@ -86,13 +88,3 @@ async def exclusive_all(db: AsyncSession, org_ids: Iterable[int], *, guard: int)
     for org_id in sorted(set(org_ids)):
         await exclusive(db, org_id, guard=guard)
 
-
-async def free(db: AsyncSession, org_id: int, *, guard: int) -> bool:
-    """Whether no transaction holds the team's guard, or waits for it, read without waiting and
-    without keeping it: taken at session level and let go in the same statement."""
-    if not _postgres(db):
-        return True
-    return bool((await db.execute(
-        text("SELECT CASE WHEN pg_try_advisory_lock(:ns, :id) "
-             "THEN pg_advisory_unlock(:ns, :id) ELSE false END"),
-        {"ns": guard, "id": org_id})).scalar())
