@@ -626,9 +626,12 @@ past the bound do not make every new team scan them.
   else happens to the counter: it stays open. The call itself folds the queue and answers with
   what its fold took, as a frozen call does, since only what it set aside is held for it and
   anything else that draws on the blocks may come first; so does every call written in the same
-  batch, since another writer's charge may be folded before theirs, and every call written
-  while an earlier overrun of its team is still queued (`allowance.overrun_queued`, read in the
-  same transaction), since that overrun's fold may take the credit these calls were counted on.
+  batch, since another writer's charge may be folded before theirs, and every call of a batch
+  that, read once the batch has committed, finds an overrun of its team still queued or one of
+  its own rows already applied (`allowance.overrun_queued`), since that overrun's fold may take
+  the credit these calls were counted on. Read after the commit, so a writer in another process
+  that committed its overrun first is seen; a fold that ran before this batch committed has
+  stopped the counter if the balance was short, and the call reads the counter before answering.
   "Covers" is
   `allowance.balance_covers_queue`, read in the transaction that writes the charge, after the
   insert: the balance less all the queue owes it is at least one refill chunk, and the team has

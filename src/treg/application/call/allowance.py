@@ -1266,7 +1266,9 @@ class _ChargeWriter:
         """Write one team's rows. First, whether the team's counter must stop until a refill has
         read the balance: a call cost more than it set aside and the balance may not cover it,
         or its own hold no longer stands behind it (closed since, with or without another in its
-        place). Second, whether an overrun written before this batch is still queued."""
+        place). Second, for a batch with no overrun of its own, whether once it is committed
+        an overrun of the team is still queued, or a fold has already applied one of its rows:
+        that fold may have given an overrun the credit these calls were counted on."""
         # Bounded like every money transaction: this one holds the team's hold guard, and a
         # process that stalled here would keep its closes, sweeps and deletion waiting.
         async with money_session(session_maker()) as db:
@@ -1296,16 +1298,20 @@ class _ChargeWriter:
             overran = any(_overran(charge) for charge, _ in rows)
             if not stops and overran:
                 stops = not await _balance_covers(db, org_id)
-            behind = not overran and await allowance.overrun_queued(db, org_id)
             uses = [use for charge, use in rows if use is not None and charge.call_id in new]
             if uses:
                 await archive.note_org_uses_in_transaction(db, uses)
             await db.commit()
-        if not stops and any(_overran(charge) for charge, _ in rows):
-            # Read again once committed: a writer in another process whose overrun was not
-            # visible above has committed by now or will read this one when it asks.
-            async with session_maker() as db:
-                stops = not await _balance_covers(db, org_id)
+        # Read once committed: a writer in another process whose overrun was not visible above
+        # has committed by now or will read this one when it asks.
+        async with session_maker() as db:
+            if overran:
+                behind = False
+                if not stops:
+                    stops = not await _balance_covers(db, org_id)
+            else:
+                behind = await allowance.overrun_queued(
+                    db, org_id, [charge.call_id for charge, _ in rows])
         return stops, behind
 
 

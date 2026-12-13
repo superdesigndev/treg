@@ -29,6 +29,7 @@ from treg.application.call.resolve import MarketplaceCall
 from treg.application.call.types import ReservationFailed
 from treg.config import get_settings
 from treg.domain import money as ledger
+from treg.domain.money import allowance
 from treg.domain.identity.access import Caller
 from treg.infra import kv, money_admission
 from treg.infra.db import reset_db, session_maker
@@ -379,6 +380,49 @@ async def test_a_burst_of_calls_that_overrun_stays_on_the_allowance(store, monke
     shortfall = sum(int((entry.meta or {}).get("block_shortfall_micro") or 0)
                     for entry in settles)
     assert balance + held == GRANT - 3_000 * len(results), f"{queued=} {shortfall=}"
+
+
+async def test_a_batch_committed_after_an_overlapping_overrun_is_answered_from_the_fold(
+        store, monkeypatch):
+    """Two writers' transactions overlap: C's reads the queue while A's overrun is uncommitted,
+    then A commits and C commits after it. C's calls are still answered from the fold: the
+    queue is read once C has committed, and A's overrun is in it."""
+    _, teams = store
+    org, _ = await _team(monkeypatch, teams, "overlap", grant=5_000_000)
+    real = runtime.money_session
+    at_commit = {"a": asyncio.Event(), "c": asyncio.Event()}
+    go = {"a": asyncio.Event(), "c": asyncio.Event()}
+    writer = contextvars.ContextVar("writer")
+
+    @contextlib.asynccontextmanager
+    async def paused(session):
+        async with real(session) as db:
+            commit = db.commit
+
+            async def held_commit():
+                at_commit[writer.get()].set()
+                await go[writer.get()].wait()
+                await commit()
+
+            db.commit = held_commit
+            yield db
+
+    monkeypatch.setattr(runtime, "money_session", paused)
+
+    async def write(name, charge):
+        writer.set(name)
+        return await runtime._ChargeWriter._write_team(org, [(charge, None)], False)
+
+    a = asyncio.create_task(write("a", allowance.Charge(
+        "a", org, "e.metered", 2_000_000, None, 500_000)))
+    await at_commit["a"].wait()
+    c = asyncio.create_task(write("c", allowance.Charge(
+        "c", org, "e.metered", 200_000, None, 200_000)))
+    await at_commit["c"].wait()
+    go["a"].set()
+    assert await a == (False, False)
+    go["c"].set()
+    assert await c == (False, True), "C's queue holds A's overrun once C has committed"
 
 
 async def test_a_call_written_behind_a_queued_overrun_reports_what_its_fold_took(

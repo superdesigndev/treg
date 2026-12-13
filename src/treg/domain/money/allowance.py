@@ -246,10 +246,17 @@ def hold_created_at(epoch: int | None) -> datetime | None:
     return None if epoch is None else datetime(1970, 1, 1) + timedelta(microseconds=epoch)
 
 
-async def overrun_queued(db: AsyncSession, org_id: int) -> bool:
-    """Whether a queued charge of the team, not yet applied, cost more than its call set aside."""
-    return bool((await db.execute(select(CallCharge.call_id).where(
-        CallCharge.org_id == org_id, CallCharge.overrun_micro > 0).limit(1))).first())
+async def overrun_queued(db: AsyncSession, org_id: int, call_ids: Sequence[str] = ()) -> bool:
+    """Whether a queued charge of the team, not yet applied, cost more than its call set aside,
+    or one of `call_ids` is no longer queued: a fold has applied it, whatever it applied beside."""
+    if (await db.execute(select(CallCharge.call_id).where(
+            CallCharge.org_id == org_id, CallCharge.overrun_micro > 0).limit(1))).first():
+        return True
+    if not call_ids:
+        return False
+    queued = (await db.execute(select(func.count()).select_from(CallCharge).where(
+        CallCharge.call_id.in_(call_ids)))).scalar_one()
+    return queued < len(set(call_ids))
 
 
 async def holds_behind(db: AsyncSession, org_ids: Sequence[int]) -> dict[int, int]:
