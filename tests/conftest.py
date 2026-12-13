@@ -932,8 +932,8 @@ def pytest_collection_modifyitems(config, items):
 def stub_mcp_calls(monkeypatch, respond) -> list:
     """Answer MCP's call tools without the call road. `respond(request)` gets the `httpx.Request`
     a tool built and returns the `httpx.Response` the road would have answered, or a
-    `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `api_headers`
-    of the `_api` client it ran as, and `catalog_only`."""
+    `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `client`
+    attribution it ran with, its `slug` and `catalog_only`."""
     import inspect
     from types import SimpleNamespace
 
@@ -941,9 +941,9 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(api, slug, request, *, catalog_only):
-        seen.append(SimpleNamespace(request=request, api_headers=api.headers, slug=slug,
-                                    catalog_only=catalog_only))
+    async def run(token, slug, request, *, catalog_only, client_name, invites=False):
+        seen.append(SimpleNamespace(request=request, slug=slug, catalog_only=catalog_only,
+                                    client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)
         if inspect.isawaitable(answer):
             answer = await answer

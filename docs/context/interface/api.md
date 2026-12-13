@@ -8,6 +8,8 @@ sources:
   - src/treg/web/media-videos.json
   - src/treg/web/sitetrack.js
   - src/treg/api.py
+  - src/treg/application/call_history.py
+  - src/treg/application/tool_requests.py
   - src/treg/bootstrap_handlers.py
   - src/treg/bootstrap_http.py
   - tests/test_csp_report_only.py

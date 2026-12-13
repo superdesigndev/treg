@@ -531,10 +531,10 @@ async def test_feedback_keeps_a_sponsored_call_id_without_looking_it_up(clients,
     assert (second.call_ids, second.verified_call_ids) == ([SF, paid, "f" * 32], [paid])
 
 
-async def test_mcp_refuses_a_sponsored_call_without_asking_the_api(monkeypatch):
-    def no_api(*args, **kwargs):
-        raise AssertionError("the API must not be asked")
-    monkeypatch.setattr(mcp, "_api", no_api)
+async def test_mcp_refuses_a_sponsored_call_without_reading_the_caller(monkeypatch):
+    def no_grant(*args, **kwargs):
+        raise AssertionError("the caller must not be read")
+    monkeypatch.setattr(mcp, "_grant", no_grant)
     monkeypatch.setattr(mcp, "_bearer", lambda ctx: "token")
     review = await mcp._review_impl(SF, "useful", None, None, surface=mcp._TEAM_SURFACE)
     mark = await mcp.mark(SF, "bounced", [], None)

@@ -22,6 +22,7 @@ from fastapi import HTTPException, Request
 from .. import policy
 from ..application.call.sponsored import read_sponsored_call
 from ..application.call.types import CallerSnapshot, SponsoredCall
+from ..application.catalog_reader import CatalogReader
 from ..client_ip import FORWARDED_ASN_HEADER, FORWARDED_IP_HEADER, SPONSORED_FORWARD_HEADER
 from ..config import get_settings
 from ..domain.identity import session as identity_session
@@ -69,19 +70,24 @@ async def sponsored_call(rest: str, request: Request):
                                     client_ip=client_ip, client_asn=client_asn)
 
 
-async def remembered_caller(request: Request) -> Known | None:
-    """The request's caller as `sponsored_call` knows it, kept the same minute, for what the catalog
-    shows of sponsored endpoints: None when the request names no credential, it is refused, or the
-    read takes too long or fails (a database that refuses connections, a full pool), which is
-    logged once with its type: the page then answers without numbers, as it does without a caller."""
-    credential = _Credential.of(request)
+def callers_of(app) -> SponsoredCallers:
+    """The callers `app` remembers."""
+    callers = getattr(app.state, "sponsored_callers", None)
+    if callers is None:
+        callers = app.state.sponsored_callers = SponsoredCallers()
+    return callers
+
+
+async def remembered(who_reads: CatalogReader, callers: SponsoredCallers) -> Known | None:
+    """`who_reads` as `sponsored_call` knows it, kept the same minute, for what the catalog shows of
+    sponsored endpoints: None when it names no treg token or session, it is refused, or the read
+    takes too long or fails (a database that refuses connections, a full pool), which is logged
+    once with its type: the page then answers without numbers, as it does without a caller."""
+    credential = _Credential(who_reads.token, who_reads.org, who_reads.session)
     if not (credential.token or credential.session):
         return None
-    callers = getattr(request.app.state, "sponsored_callers", None)
-    if callers is None:
-        callers = request.app.state.sponsored_callers = SponsoredCallers()
     try:
-        return await callers.get(request)
+        return await callers.get_for(credential)
     except (HTTPException, TimeoutError):
         return None
     except Exception as exc:  # noqa: BLE001 - what the catalog shows never fails the page
@@ -117,7 +123,7 @@ class _Credential:
 
     def key(self) -> bytes:
         """What the credential proves, so each call of one MCP OAuth connection, which mints a new
-        identity token with its own `exp` (`mcp._internal_auth`), is the same caller. A token only
+        identity token with its own `exp` (`mcp._grant`), is the same caller. A token only
         verifies here while it is live, so an expired one never reaches a cached caller, and every
         claim `require_member` decides on (user, token version, team, scope, SSO team) is in the
         key. Any other credential is keyed on its bytes."""
@@ -141,7 +147,9 @@ class SponsoredCallers:
         self._reads = asyncio.Semaphore(MAX_READS)
 
     async def get(self, request: Request) -> Known:
-        credential = _Credential.of(request)
+        return await self.get_for(_Credential.of(request))
+
+    async def get_for(self, credential: _Credential) -> Known:
         key = credential.key()
         if (known := _fresh(self._known, key)) is not None:
             return known
@@ -149,16 +157,16 @@ class SponsoredCallers:
             raise HTTPException(*refused)
         task = self._reading.get(key)
         if task is None:
-            task = asyncio.create_task(self._read(request, credential, key))
+            task = asyncio.create_task(self._read(credential, key))
             self._reading[key] = task
             task.add_done_callback(functools.partial(self._read_done, key))
         return await asyncio.shield(task)
 
-    async def _read(self, request: Request, credential: _Credential, key: bytes) -> Known:
+    async def _read(self, credential: _Credential, key: bytes) -> Known:
         try:
             async with asyncio.timeout(READ_TIMEOUT_S), self._reads:
                 async with session_maker() as db:
-                    member = await require_member(request, credential.token, credential.org,
+                    member = await require_member(None, credential.token, credential.org,
                                                   credential.session, db)
                     caller = CallerSnapshot.capture(member)
                 known = caller, await read_sponsored_call(caller)
