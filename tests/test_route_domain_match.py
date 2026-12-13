@@ -124,3 +124,10 @@ async def test_an_unknown_value_is_refused(clients: AsyncClient, verifiers_on, m
     monkeypatch.setattr(call_service, "relay", _relay({}, seen))
     r = await clients.post(f"/call/{FIND}", json=ASK, headers={"X-Treg-Route-Domain-Match": "maybe"})
     assert r.status_code == 400 and seen == []
+
+
+async def test_catalog_get_says_strict_domain_match_needs_the_waterfall(clients: AsyncClient, verifiers_on):
+    headers = (await clients.get(f"/catalog/endpoints/{FIND}")).json()["routing"]["headers"]
+    assert "X-Treg-Route-Domain-Match" in headers and "X-Treg-Route-Waterfall" in headers
+    assert "needs the waterfall" in headers["X-Treg-Route-Domain-Match"]
+    assert "X-Treg-Route-Waterfall: 0" in headers["X-Treg-Route-Domain-Match"]

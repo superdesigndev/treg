@@ -907,7 +907,9 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                                                          "end the call: the waterfall goes on (at most two more such hits), each "
                                                          "attempt at its own price, inside X-Treg-Route-Max-Cost; the first "
                                                          "off-domain answer comes back (outcome weak, domain_match false) only when "
-                                                         "nothing on-domain turns up"} if contract and contract.advice_domain_mismatch else {}),
+                                                         "nothing on-domain turns up; it needs the waterfall, so "
+                                                         "X-Treg-Route-Waterfall: 0 with it is refused (422, nothing charged)"}
+                            if contract and contract.advice_domain_mismatch else {}),
                         **({"X-Treg-Route-Confirm": f"true = a hit counts only once a second provider returns the same {contract.confirm}; "
                                                     "each attempt at its own price, inside X-Treg-Route-Max-Cost; the answer is "
                                                     "_treg.confirmation {field, confirmed, confirmed_by}"} if contract and contract.confirm else {}),
