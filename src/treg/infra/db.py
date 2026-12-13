@@ -380,17 +380,20 @@ async def own_connection_session(connect_timeout_s: float, statement_timeout_s: 
                                  ) -> AsyncIterator[AsyncSession]:
     """A session on a connection of its own to the primary (the API URL), opened outside every pool
     and closed after use, for a reader that must still work while the pools are exhausted. Each
-    statement is cut off by the server after `statement_timeout_s`. SQLite: an API session."""
+    statement of the session's first transaction is cut off by the server after
+    `statement_timeout_s`. SQLite: an API session."""
     bind = session_maker.kw["bind"]
     if bind.dialect.name != "postgresql":
         async with session_maker() as db:
             yield db
         return
-    engine = create_async_engine(bind.url, poolclass=NullPool, connect_args={
-        "timeout": connect_timeout_s, "command_timeout": statement_timeout_s + 1,
-        "server_settings": {"statement_timeout": str(int(statement_timeout_s * 1000))}})
+    connect_args: dict = {"timeout": connect_timeout_s, "command_timeout": statement_timeout_s + 1}
+    if application_name := get_settings().database_application_name:
+        connect_args["server_settings"] = {"application_name": application_name}
+    engine = create_async_engine(bind.url, poolclass=NullPool, connect_args=connect_args)
     try:
         async with AsyncSession(engine, expire_on_commit=False) as db:
+            await db.execute(text(f"SET LOCAL statement_timeout = {int(statement_timeout_s * 1000)}"))
             yield db
     finally:
         await engine.dispose()
