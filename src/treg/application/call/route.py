@@ -2152,7 +2152,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # reads as a success, so the call ends here with that answer, charging nothing.
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "not_found", response.status, charged))
             status = response.status if 400 <= response.status < 500 else 404
-            _audit_parent(parent, ep, status, 0, audit_client)
             raise ResolutionFailed("route_not_found", status_code=status, detail={
                 "error": "route_not_found", "endpoint_id": ep["id"], "served_by": cand.endpoint["id"],
                 "tried": [t.view() for t in tried], "charged_micro": spent,
@@ -2181,7 +2180,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if errors <= MAX_ERROR_FALLBACKS and plan.contract.idempotent and any(
                     _free_on_failure(c) and c.endpoint["provider"] not in rejected_by for c in plan.candidates[n + 1:]):
                 continue
-            _audit_parent(parent, ep, response.status, 0, audit_client)   # a failed routed call charges nothing
             raise ResolutionFailed("route_caller_fault", status_code=response.status, detail={
                 "error": "route_caller_fault", "endpoint_id": ep["id"], "served_by": cand.endpoint["id"],
                 "tried": [t.view() for t in tried], "charged_micro": spent,
@@ -2396,7 +2394,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if tried and len(rate_waits) == len(tried):
             wait = min(rate_waits)
             _summarize(parent, tried_count=len(tried))
-            _audit_parent(parent, ep, 429, 0, audit_client)
             raise GatewayFailed("provider_rate_limited", status_code=429, detail={
                 "error": "provider_rate_limited", "endpoint_id": ep["id"], "retry_after_s": wait,
                 "tried": [t.view() for t in tried],
@@ -2410,7 +2407,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             waits = [w for w in rate_limited.values() if w is not None] + rate_waits
             wait = max(1, min(waits)) if waits else 1
             _summarize(parent, tried_count=len(tried))
-            _audit_parent(parent, ep, 429, 0, audit_client)
             raise GatewayFailed("provider_rate_limited", status_code=429, detail={
                 "error": "provider_rate_limited", "endpoint_id": ep["id"], "retry_after_s": wait,
                 "tried": [t.view() for t in tried], "charged_micro": 0,
@@ -2420,17 +2416,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # Only treg's own busy refusals stopped the call: answer that, with its Retry-After,
             # rather than a route_failed that blames the providers.
             _summarize(parent, tried_count=len(tried))
-            _audit_parent(parent, ep, team_busy[-1].status_code, 0, audit_client)
             raise team_busy[-1]
         if admission_refusals and all(t.outcome == "skipped" for t in tried):
             # Nothing ran: the refusal names a remedy, unlike a cost ceiling the caller may never have set.
             _summarize(parent, tried_count=len(tried))
-            _audit_parent(parent, ep, 403, 0, audit_client)
             raise admission.routed_refusal(ep["id"], admission_refusals, [t.view() for t in tried])
         if header_refusals and all(t.outcome == "skipped" for t in tried):
             # Nothing ran, and dropping that header would let a provider serve: say so.
             _summarize(parent, tried_count=len(tried))
-            _audit_parent(parent, ep, header_refusals[0].status_code, 0, audit_client)
             raise header_refusals[0]
         if tried and all(t.outcome == "skipped" for t in tried):
             raise ResolutionFailed("route_max_cost", status_code=402, detail={
@@ -2464,7 +2457,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                        **({"X-Treg-Route-Capped": "true"} if cost_capped else {})}
             return _json(body_out, 200, headers), spent
         _summarize(parent, tried_count=len(tried))
-        _audit_parent(parent, ep, 502, 0, audit_client)   # a failed routed call charges nothing
         raise GatewayFailed("route_failed", status_code=502, detail={
             "error": "route_failed", "endpoint_id": ep["id"], "tried": [t.view() for t in tried], "charged_micro": spent,
             "dropped": plan.dropped,
