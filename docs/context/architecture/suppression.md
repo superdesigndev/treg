@@ -483,8 +483,9 @@ when the call ends, never reloaded); without one nothing is scanned and the answ
 `skipped`. The scan uses rehearse's thread, its one-at-a-time limit and its 1 MiB limit, and holds no
 database connection. A streamed or spooled answer is never read or buffered: observe wraps its
 stream (`_measured`), passes every chunk on unchanged, and when the stream ends counts it `not_whole`
-with its size as it came over the wire (what enforce would have to hold) and `hold_ms`, the time from
-its first chunk to its end (how much later the caller would get the first byte if enforce held it);
+with its size as it came over the wire (what enforce would have to hold) and `hold_ms`, the time spent
+waiting for the provider after its first chunk (how much later the caller would get the first byte if
+enforce held it; the time a chunk spends going to a slow caller is not counted);
 a stream that fails or is dropped part way is counted with reason `cut_short` and what had passed.
 
 The scan decodes the answer, then looks up every value `answers.identifiers` reads, a phone under

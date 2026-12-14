@@ -171,6 +171,23 @@ async def test_a_streamed_answer_over_the_hold_limit_is_counted_as_over(observe,
     assert (event["over_limit"], event["answer_bytes"]) == ("yes", len(ANSWER))
 
 
+async def test_the_hold_time_counts_the_provider_and_not_a_slow_caller(observe, events, monkeypatch):
+    async def body():
+        yield ANSWER[:20]
+        await asyncio.sleep(0.05)
+        yield ANSWER[20:]
+
+    async def close():
+        return None
+
+    response = UpstreamResponse(200, (), body(), close)
+    observation.observe(_answered(None), response)
+    async for _ in response.body_stream:
+        await asyncio.sleep(0.2)
+    (event,) = await _observed(events)
+    assert 50 <= event["hold_ms"] < 200
+
+
 async def test_a_streamed_answer_cut_short_is_counted_with_what_passed(observe, events):
     response = _streamed(ANSWER[:20], fail=True)
     observation.observe(_answered(None), response)

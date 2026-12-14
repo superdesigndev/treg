@@ -56,13 +56,23 @@ def observe(answered: Answered | None, response: UpstreamResponse) -> None:
 
 async def _measured(chunks: AsyncIterator[bytes], endpoint: dict) -> AsyncIterator[bytes]:
     """The streamed answer, unchanged, counted as it passes: its bytes as they come over the wire (what
-    enforce would have to hold), and the time from its first chunk to its end (how much longer the
-    caller would wait for the first byte). Counted once, when the stream ends or is cut short."""
-    size, first, completed = 0, None, False
+    enforce would have to hold), and the time spent waiting for the provider after its first chunk (how
+    much longer the caller would wait for the first byte). The time a chunk spends going to the caller
+    is not counted: enforce would not wait for it. Counted once, when the stream ends or is cut short."""
+    size, waited, completed = 0, None, False
+    upstream = chunks.__aiter__()
     try:
-        async for chunk in chunks:
-            if first is None:
-                first = time.monotonic()
+        while True:
+            asked = time.monotonic()
+            try:
+                chunk = await upstream.__anext__()
+            except StopAsyncIteration:
+                break
+            finally:
+                if waited is not None:
+                    waited += time.monotonic() - asked
+            if waited is None:
+                waited = 0.0
             size += len(chunk)
             yield chunk
         completed = True
@@ -70,8 +80,7 @@ async def _measured(chunks: AsyncIterator[bytes], endpoint: dict) -> AsyncIterat
         try:
             _count(endpoint, {"result": "not_whole", **({} if completed else {"reason": "cut_short"}),
                               "over_limit": "yes" if size > _PLATFORM_BODY_MAX else "no",
-                              "answer_bytes": size,
-                              "hold_ms": round((time.monotonic() - first) * 1000, 2) if first else 0.0})
+                              "answer_bytes": size, "hold_ms": round((waited or 0.0) * 1000, 2)})
         except Exception as exc:  # noqa: BLE001 - a count never reaches the caller's stream
             log.warning("suppression observe failed: %s", type(exc).__name__)
 
