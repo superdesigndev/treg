@@ -2204,7 +2204,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             if errors <= MAX_ERROR_FALLBACKS and plan.contract.idempotent and any(
                     _free_on_failure(c) and c.endpoint["provider"] not in rejected_by
-                    and within_cap(c.endpoint["provider"]) for c in plan.candidates[n + 1:]):
+                    and within_cap(c.endpoint["provider"]) for _, c in queue):
                 continue
             raise ResolutionFailed("route_caller_fault", status_code=response.status, detail={
                 "error": "route_caller_fault", "endpoint_id": ep["id"], "served_by": cand.endpoint["id"],

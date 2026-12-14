@@ -146,6 +146,19 @@ async def test_only_a_relayed_vendor_answer_consumes_a_hop(
         assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit"
 
 
+@pytest.mark.parametrize("order", [["blitzapi", "harvestapi"], ["harvestapi", "blitzapi"]])
+async def test_rejection_considers_the_queue_in_quality_order(clients, enrich_on, monkeypatch, published, order):
+    rule = _rule(capability="people.enrich", match={"input_type": "linkedin_url"}, order=order, max_hops=2)
+    await published(envelope(version=2, rules=[rule]))
+    monkeypatch.setattr(route, "_route_quality_reader", _Reader(HARVEST_FIRST))
+    answers = {"harvest": [(400, {"error": "bad request"})], "blitz": [(200, _example("blitzapi.people.enrich"))]}
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider(answers, seen))
+    r = await clients.post(ENRICH, json=LINKEDIN, headers={"X-Treg-Route-Quality": "1"})
+    assert [s[0] for s in seen] == ["harvest", "blitz"], r.status_code
+    assert r.status_code == 200 and r.json()["_treg"]["provider"] == "blitzapi"
+
+
 @pytest.mark.parametrize("cap", [None, 1])
 async def test_quality_keeps_anonymous_ahead_of_paid(clients, enrichment_on, monkeypatch, published, cap):
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "greenhouse,theirstack")
