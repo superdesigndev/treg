@@ -2314,6 +2314,40 @@ GETXAPI = OAuthProvider(
     probe_path="/account/me",
 )
 
+PALLYY = OAuthProvider(
+    service="pallyy",
+    display_name="Pallyy",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="pallyy_…",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://app.pallyy.com/settings/api-keys",
+    setup_action_label="Get your Pallyy API key",
+    setup_steps=(
+        "Sign in to Pallyy and open Settings, then API Keys. The API is included on every plan, "
+        "the free plan too.",
+        "Create a key and tick the permissions it should have: Edit posts, Publish posts, "
+        "Upload media, Edit notes. A key with none ticked can only read.",
+        "Copy the key (it starts with pallyy_). It is shown once.",
+    ),
+    setup_note=(
+        "Drafting needs Edit posts; scheduling a post that will publish also needs Publish posts. "
+        "A key can be limited to chosen social sets."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Schedule social media posts to your own accounts on ten networks, review the content "
+        "calendar, import media and pin notes to it."
+    ),
+    base_url="https://app.pallyy.com/api/v1",
+    docs_url="https://pallyy.com/docs/api/authentication",
+    # Free: 200 {"userId": ...} for a good key; 401 for a made-up, disabled or revoked one.
+    probe_path="/me",
+)
+
 BRIGHTDATA = OAuthProvider(
     service="brightdata",
     display_name="Bright Data",
@@ -4891,7 +4925,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        TIKHUB, GETXAPI, PALLYY, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
