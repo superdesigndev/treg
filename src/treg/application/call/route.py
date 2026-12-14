@@ -1284,6 +1284,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
         return _complete_order(contract, out) if options.complete else out
 
     orders: dict[str, list[str]] = {}
+    max_hops = None
     if options.prefer:
         ranked = ordered(options.prefer)
     else:
@@ -1294,8 +1295,12 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             ruled = ordered([*rule.order, *(p for p in default if p not in rule.order)])
             orders["rule"] = _endpoints(ruled)
             ranked = ruled
+            max_hops = rule.max_hops
+    if max_hops is not None:
+        route_rule["route_max_hops"] = str(max_hops)
     return Plan(contract=contract, identity=identity, variant=variant, candidates=ranked, dropped=dropped,
-                route_rule=route_rule, orders=orders, would_drop=would_drop, health=health)
+                route_rule=route_rule, orders=orders, would_drop=would_drop, health=health,
+                max_hops=max_hops)
 
 
 _GUARDED_TIERS = ("platform", "anonymous")   # a team's own key is never skipped or reordered for health
@@ -1863,6 +1868,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     quality = await _route_quality(ep["capability"]) if options.decisive or options.quality else None
     ordered_on: str | None = None
     queue = list(enumerate(plan.candidates))
+    # A published rule's `max_hops`: providers this walk actually asked (`reached_provider`), each
+    # counted once however many of its endpoints, retries or polls ran.
+    asked: list[tuple[str, CallContext]] = []
+    hop_capped = False
     # X-Treg-Route-Quality: the whole plan in order of measured answer quality for this identity,
     # the unrated behind in price order. A caller's own X-Treg-Route-Prefer order stands.
     if options.quality and not options.prefer and quality:
@@ -1886,6 +1895,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     quality = None
                 ordered_on = on
         n, cand = queue.pop(0)
+        if plan.max_hops is not None:
+            reached = {provider for provider, c in asked if c.reached_provider}
+            if len(reached) >= plan.max_hops and cand.endpoint["provider"] not in reached:
+                hop_capped = True
+                continue
         if options.max_cost_micro is not None and spent + checks_held + (cand.price_micro or 0) > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
             not_sent.add(id(tried[-1]))
@@ -1916,6 +1930,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                             routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
                             quota_admissions=parent.quota_admissions,
                             quota_pending=parent.quota_pending)
+        asked.append((cand.endpoint["provider"], child))
         bound_s, cancel_s = _child_bound_s(cand), _child_timeout_s(cand)
         loop = asyncio.get_running_loop()
         started = loop.time()
@@ -2383,6 +2398,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         answers.append((cand, doc, core, raw))
         winner = (cand, doc, core, raw)
         break
+    if hop_capped:
+        _summarize(parent, route_rule={**((parent.route_summary or {}).get("route_rule") or {}),
+                                       "route_stop": "max_hops"})
+    hop_note = {"stopped_at_max_hops": plan.max_hops} if hop_capped else {}
     if winner is None and unconfirmed:
         winner = unconfirmed[0][1]   # nobody agreed: the first hit, marked unconfirmed
     if winner is None and undecided:
@@ -2450,6 +2469,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                   **({"verification": failed_checks[-1] if failed_checks else _unchecked("no_hit")}
                                      if options.verify else {}),
                                   **({"capped": True} if cost_capped else {}),
+                                  **hop_note,
                                   **({"dropped": plan.dropped} if plan.dropped else {})}}
             # The event reads the empty answer the caller got, so its counts say 0 rather than
             # nothing (`rows: 0` on a people search that found no one).
@@ -2462,7 +2482,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         _summarize(parent, tried_count=len(tried))
         raise GatewayFailed("route_failed", status_code=502, detail={
             "error": "route_failed", "endpoint_id": ep["id"], "tried": [t.view() for t in tried], "charged_micro": spent,
-            "dropped": plan.dropped,
+            "dropped": plan.dropped, **hop_note,
             "message": f"every candidate for {ep['id']} failed; nothing useful was charged" if spent == 0 else
                        f"every candidate for {ep['id']} failed"},
             # every attempt made was cut by treg's own read cap (the rest were skipped, never asked):
@@ -2631,6 +2651,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                           **({"upgrade": upgrade} if upgrade is not None else {}),
                           **({"ordered_by": "quality" if ordered_on and quality else "price"} if options.quality else {}),
                           **({"capped": True} if cost_capped else {}),
+                          **hop_note,
                           **({"ignored_filters": ignored} if ignored else {}),
                           **({"strict_filtered": strict_filtered} if strict_filtered else {}),
                           **({"limit_exceeded": limit_exceeded} if limit_exceeded else {}),

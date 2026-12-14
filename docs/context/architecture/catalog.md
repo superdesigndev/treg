@@ -1245,7 +1245,8 @@ hands back the nested call's own), so the archived answer can be read later by e
   domain, so a French company on `.com` is not matched.
 - A published route rule ([route-rules.md](route-rules.md)) goes ahead of all three when one matches
   the call's recorded segment and the caller sent no `X-Treg-Route-Prefer`; it changes without a
-  deploy and, like them, only reorders.
+  deploy and, like them, reorders; its optional `max_hops` also ends the walk after that many
+  providers were asked.
 - One order does not fit every kind of request (a free-text `{q}` is answered best by a semantic
   search that a `{company_domain, title}` lookup can never reach), and an order for one kind is a
   published route rule, never a contract field. `prefer_when`, the contract's old list of

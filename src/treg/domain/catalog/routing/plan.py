@@ -305,6 +305,7 @@ class Plan:
     dropped: list[dict] = field(default_factory=list)            # {endpoint_id, why}
     route_rule: dict[str, str] | None = None   # what ordered it (`route_order`, published rule), for the event
     orders: dict[str, list[str]] = field(default_factory=dict)  # endpoint ids by `default` / `rule` order
+    max_hops: int | None = None   # the matched rule's cap on providers asked; never under a caller's prefer header
     health: dict[str, str] = field(default_factory=dict)  # endpoint id -> short-window verdict, when not ok
     # {endpoint_id, parameter, rule, tier}: children kept that the parameter check would drop (log mode)
     would_drop: list[dict] = field(default_factory=list)

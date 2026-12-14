@@ -30,8 +30,8 @@ A routed call's default provider order comes from its contract (`prefer`,
 rule, since contracts no longer carry `prefer_when`. Route rules add one more source an
 operator changes without a deploy: a rule set published to the shared Redis store, read by every
 worker. A rule says which providers a routed capability asks first for one segment of its calls.
-It only reorders: every other candidate still follows in the contract's order, and the waterfall
-falls through to them as before. Like the contract's `prefer`, it never lifts a provider that cannot
+Every other candidate still follows in the contract's order, and the waterfall falls through to
+them as before, unless the rule sets `max_hops` (below). Like the contract's `prefer`, it never lifts a provider that cannot
 express a filter the caller sent ([catalog.md](catalog.md), ranking).
 
 ## Where it applies
@@ -79,6 +79,30 @@ decided on, not a later lookup.
 
 When several rules match, the one matching the most keys wins, then the earliest listed.
 
+## Stopping after `max_hops` providers
+
+A rule may also say how many providers a call may ask: `max_hops`, a whole number from 1 to 50.
+Once that many distinct providers have been asked for the call, the walk asks no new provider and
+ends as it ends when the candidates run out: the best answer kept so far, else the normal miss
+(`200`, `outcome: miss`) or, when every provider asked failed, `route_failed`. Nothing past the cap
+appears in `tried`. Without `max_hops` the rule only reorders.
+
+A hop is a provider the call actually asked: its request left, or its archived answer was served
+(`reached_provider`, as for `route_order` below), whatever the outcome (hit, miss, error, timeout,
+the provider's 429). So:
+
+- A candidate dropped from the plan (no credential, cannot serve the input variant, paused,
+  failing health) is never a hop; neither is one refused before its request left (cost ceiling,
+  treg's rate window, allowance, policy, the relay's address check).
+- A provider counts once per call: another of its endpoints, an async poll, an overflow serving it
+  or a retry of it is not a new hop, and still runs after the cap is reached.
+- A team's own key sorts first whatever the rule says, and its provider counts like any other.
+- `X-Treg-Route-Prefer` replaces the rule and with it the cap. Any other ordering header
+  (`X-Treg-Route-Quality`, `X-Treg-Route-Decisive`) reorders inside the cap. Checks run by
+  `X-Treg-Route-Verify` and the other follow-up lookups are not walk candidates and do not count.
+- The walk's other stops still apply first: the first good answer, the weak-answer bound of
+  `fill_limit_when` and min-results, and the cost ceiling.
+
 ## Publication contract
 
 The private admin publishes; this reader consumes. Key `treg:route-rules:v1`, the complete
@@ -101,8 +125,7 @@ envelope:
 
 - `id`, `capability` and providers are lowercase names; ids are unique; `order` lists distinct
   providers; `match` maps segment keys to non-empty exact strings. No wildcards or negation.
-  `max_hops` is optional, an integer from 1 to 50 (a boolean, float or string is refused); the
-  reader accepts it, and nothing acts on it yet.
+  `max_hops` is optional, an integer from 1 to 50 (a boolean, float or string is refused).
 - At most 50 rules per capability, 200 in all, 32 KB.
 - `enabled: false` publishes "no rules" as a version, the kill switch.
 - On read, every rule must be able to take effect: it names a routed contract; segment keys and
@@ -172,6 +195,11 @@ not. So a rule whose pick was refused, skipped, excluded or already first is `de
   when a read found none published. Absent when the feature is off or the worker has not read yet,
   so "no rule under version 8" and "not read" stay distinct.
 - `route_rule`: the id of the rule that matched, even when a header or quality ordering overrode it.
+- `route_max_hops`: the matched rule's `max_hops`, when it applied to the call (not under
+  `X-Treg-Route-Prefer`).
+- `route_stop`: `max_hops` when the cap ended the walk with a candidate still unasked; absent when
+  the walk ended for any other reason. The caller sees the same as `stopped_at_max_hops` (the cap)
+  in the answer's `_treg` on a hit or a miss, and in the `route_failed` error.
 
 ## Storage
 
