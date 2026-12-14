@@ -137,10 +137,10 @@ async def test_a_call_comes_from_the_address_bearer_recorded(ip_config, call_ori
 
     ip_config(header="cf-connecting-ip")
     token = mcp._bearer(SimpleNamespace(headers={"authorization": "Bearer tok", "cf-connecting-ip": "203.0.113.9"}))
-    await mcp._run_call(token, None, mcp_calls.REQUESTS.build_request("GET", "/call/x"), catalog_only=False,
+    await mcp._run_call(token, mcp._Grant(token), mcp_calls.REQUESTS.build_request("GET", "/call/x"), catalog_only=False,
                         client_name="mcp")
     mcp._bearer(SimpleNamespace(headers=None))  # stdio: no address
-    await mcp._run_call(token, None, mcp_calls.REQUESTS.build_request("GET", "/call/x"), catalog_only=False,
+    await mcp._run_call(token, mcp._Grant(token), mcp_calls.REQUESTS.build_request("GET", "/call/x"), catalog_only=False,
                         client_name="mcp")
     assert [origin.ip for _, origin in call_origins] == ["203.0.113.9", ""]
 
@@ -156,7 +156,7 @@ async def test_concurrent_tool_calls_keep_their_own_address(ip_config, call_orig
     async def tool(ip, gate):
         token = mcp._bearer(SimpleNamespace(headers={"authorization": "Bearer t", "cf-connecting-ip": ip}))
         await gate.wait()  # both calls have recorded an address before either runs one
-        await mcp._run_call(token, None, mcp_calls.REQUESTS.build_request("GET", "/call/x", headers={"X-Probe": ip}),
+        await mcp._run_call(token, mcp._Grant(token), mcp_calls.REQUESTS.build_request("GET", "/call/x", headers={"X-Probe": ip}),
                             catalog_only=False, client_name="mcp")
 
     gate = asyncio.Event()

@@ -54,7 +54,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal, InvalidOperation
-from functools import partial
+from functools import partial, wraps
 from itertools import takewhile
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal, TypedDict
@@ -84,10 +84,10 @@ from .application import search_experiment
 from .application.call.types import ClientInfo, Origin
 from .application.catalog_reader import CatalogReader
 from .application import auth as auth_use_cases
-from .bootstrap_handlers import report_busy, token_refusal
+from .bootstrap_handlers import SATURATED, SATURATED_HEADERS, report_busy, token_refusal
 from .domain.governance import teams
 from .domain.identity.access import Caller, identify, require_member
-from .infra.db import session_maker
+from .infra.db import answers_db_busy, session_maker
 from .domain import asynctasks
 from .domain.catalog import results as catalog_results
 from .domain.catalog import store as catalog_store
@@ -1206,7 +1206,6 @@ async def _grant(token: str) -> _Grant:
         return _Grant(token, (_session.read_identity_claims(token) or {}).get("org") or "")
 
     from .domain.identity import session
-    from .infra.db import session_maker
     from .models import Org, User
 
     async with session_maker() as db:
@@ -1254,6 +1253,28 @@ def _refusal(exc: HTTPException) -> dict:
     return token_refusal(exc.detail) or {"detail": exc.detail}
 
 
+def _db_tool(tool, *, status_key="status"):
+    """Answer a refused DB connection before the SDK turns the exception into tool error text.
+    A CallToolResult preserves the error fields outside the tool's success schema."""
+    @wraps(tool)
+    async def run(*args, **kwargs):
+        try:
+            return await tool(*args, **kwargs)
+        except Exception as exc:
+            if not answers_db_busy(exc):
+                raise
+            analytics.capture_fault(exc, component="db_pool")
+            out = {**SATURATED, "error": "treg_saturated", status_key: 503, "whose_error": "treg",
+                   "retry_after": SATURATED_HEADERS["Retry-After"]}
+            return CallToolResult(content=[TextContent(type="text", text=json.dumps(out))],
+                                  structured_content=out, is_error=True)
+    return run
+
+
+# A write's `status` is a string receipt, e.g. "received".
+_db_write = partial(_db_tool, status_key="status_code")
+
+
 def _invalid(exc: ValidationError) -> dict:
     """The body an HTTP route answers a request body `exc` refused with."""
     return {"detail": jsonable_encoder([{**error, "loc": ("body", *error["loc"])}
@@ -1288,14 +1309,34 @@ def _client_info(token: str, *, client_name: str, invites: bool = False) -> Clie
                       mcp_caller=_mcp_caller_id(token) or None)
 
 
-async def _run_call(token: str, slug: str | None, request: httpx.Request, *, catalog_only: bool,
+async def _call_grant(token: str, method: str, endpoint_id: str, *, catalog_only: bool,
+                      surface: _SurfacePolicy, refused, variant: str | None = None) -> _Grant | dict:
+    """The credential and team for this call, or the refusal to return before sending it."""
+    try:
+        grant = await _grant(token)
+        _, slug, problem = await _resolve_org(grant)
+    except Exception as exc:
+        if not answers_db_busy(exc):
+            raise
+        route = "/catalog/call" if catalog_only else "/call"
+        url = _call_url(route, f"{endpoint_id}:{variant}" if variant else endpoint_id)
+        reply = await mcp_calls.intake_saturated(
+            mcp_calls.REQUESTS.build_request(method, url), exc, catalog_only=catalog_only,
+            client=_client_info(token, client_name=surface.client_name))
+        return {**_call_receipt(endpoint_id, reply, surface), "body": _body(reply.response)}
+    if problem:
+        refused("org_lookup_failed", org_problem=problem)
+        return problem
+    return replace(grant, team=slug or grant.team)
+
+
+async def _run_call(token: str, grant: _Grant, request: httpx.Request, *, catalog_only: bool,
                     client_name: str, invites: bool = False) -> mcp_calls.Reply:
-    """A call tool's `request` on the call road, as the member `token` proves in team `slug`, with
+    """A call tool's `request` on the call road, as the member `grant` proves, with
     MCP's attribution and from the address of the MCP request: never as the request's own headers
     say."""
-    grant = await _grant(token)
     return await mcp_calls.call(
-        request, credential=grant.credential, org=slug or grant.team,
+        request, credential=grant.credential, org=grant.team,
         client=_client_info(token, client_name=client_name, invites=invites), end_user=_caller_end_user.get(),
         origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), catalog_only=catalog_only, app=_app())
 
@@ -1556,6 +1597,9 @@ async def _ask_as_team(token: str, meta: dict[str, str], what: str,
     except HTTPException:
         return "http_error", slug, None
     except Exception as exc:
+        if answers_db_busy(exc):
+            analytics.capture_fault(exc, component="db_pool")
+            return "error", slug, None
         logging.getLogger("treg.mcp").warning("%s unavailable", what, exc_info=True)
         return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug, None
     return "ok", slug, answer
@@ -1735,6 +1779,7 @@ def _capture_catalog_search(
         pass
 
 
+@_db_tool
 async def _run_catalog_search(
     query: str, ctx: Context, limit: int, *, surface: _SurfacePolicy,
     added_within_days: int | None, sort: str | None, free: bool = False,
@@ -2252,6 +2297,7 @@ async def _feedback_impl(
     return await _record_feedback(token, feedback_app.FeedbackIn, body, feedback_app.feedback_from)
 
 
+@_db_write
 async def _record_feedback(token: str, shape: type[BaseModel], body: dict, record, *,
                            client: str | None = None) -> dict:
     """`body` read as `shape` and recorded by `record` as the member `token` proves, answered as its
@@ -2322,6 +2368,7 @@ async def hub_update(
                                    tool_id)
 
 
+@_db_write
 async def _hub_publish_impl(ctx: Context, body: dict, tool_id: str | None = None) -> HubPublishOut:
     """`body` published as the member the bearer proves, as `POST /hub/tools` publishes it, or as
     `PUT /hub/tools/{tool_id}` with `tool_id`: its check runs as that member in the bearer's team."""
@@ -2355,6 +2402,7 @@ async def _hub_publish_impl(ctx: Context, body: dict, tool_id: str | None = None
                                 idempotent_hint=True),
     structured_output=True,
 )
+@_db_tool
 async def hub_mine(ctx: Context) -> HubMineOut:
     from .application import hub as hub_app
 
@@ -2371,6 +2419,7 @@ async def hub_mine(ctx: Context) -> HubMineOut:
 
 
 
+@_db_write
 async def _catalog_request_impl(
     capability: str, ctx: Context, note: str = "", *, surface: _SurfacePolicy
 ) -> RequestOut:
@@ -2583,6 +2632,7 @@ async def _endpoint_answer(endpoint_id: str, reader: CatalogReader) -> tuple[int
     return 200, jsontext.scrub_surrogates(jsonable_encoder(answer))
 
 
+@_db_tool
 async def _catalog_get_impl(
     endpoint_id: str, ctx: Context | None, *, surface: _SurfacePolicy
 ) -> CatalogGetOut:
@@ -3004,10 +3054,11 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     # "choose an org (send X-Treg-Org)" 400 — a header hint an MCP caller cannot act on.
     # `_resolve_org` honours the pinned/active team and, when there genuinely is no answer,
     # NAMES the teams so the agent can ask the human.
-    _, slug, problem = await _resolve_org(await _grant(token))
-    if problem:
-        refused("org_lookup_failed", org_problem=problem)
-        return problem
+    grant = await _call_grant(token, method, endpoint_id, catalog_only=catalog_only,
+                              surface=surface, refused=refused, variant=variant)
+    if isinstance(grant, dict):
+        return grant
+    slug = grant.team
     # Relay the caller tags off the MCP transport, the same way the call's origin is the MCP
     # request's address. A builder proxying MCP sets this header once per session on their own HTTP
     # client; the model never sees it, so it cannot be forgotten or invented.
@@ -3086,18 +3137,14 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     except httpx.InvalidURL:
         refused("invalid_url", team_slug=slug)
         raise
-    reply = await _run_call(token, slug, mcp_calls.REQUESTS.build_request(method, url, **kw),
+    reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request(method, url, **kw),
                             catalog_only=catalog_only, client_name=surface.client_name,
                             invites=surface.invites)
     r, outcome = reply.response, reply.outcome
 
-    out: dict[str, Any] = {"status": r.status_code, "endpoint_id": endpoint_id, "body": _body(r)}
-    if retry_after := r.headers.get("Retry-After"):
-        out["retry_after"] = retry_after
-    if call_id := r.headers.get("X-Treg-Call-Id"):
-        out["call_id"] = call_id
-    if r.headers.get("X-Treg-Idempotent-Replay") == "true":
-        out["replayed"] = True
+    out = _call_receipt(endpoint_id, reply, surface)
+    out["body"] = _body(r)
+    if out.get("replayed"):
         out["hint"] = ("this is the stored answer from the earlier call with the same "
                        "idempotency_key — nothing was charged for it")
     # Set by /call/ on a METERED call only — a team's own key is never charged, and its absence
@@ -3170,12 +3217,26 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "reason": None if rendered else (reason or "error"),
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, r, surface)
-    if surface is _TEAM_SURFACE and outcome.get("local_saturated") is True and r.status_code == 503:
-        out["whose_error"] = "treg"
     _call_recovery_guidance(out, r, ep, surface)
     _call_alternatives_guidance(out, r, ep, surface, outcome=outcome, token=token, slug=slug, ctx=ctx)
     # Clients that truncate the reply still see the receipt and recovery guidance.
     out["body"] = out.pop("body")
+    return out
+
+
+def _call_receipt(endpoint_id: str, reply: mcp_calls.Reply, surface: _SurfacePolicy) -> dict[str, Any]:
+    r = reply.response
+    out: dict[str, Any] = {"status": r.status_code, "endpoint_id": endpoint_id}
+    if retry_after := r.headers.get("Retry-After"):
+        out["retry_after"] = retry_after
+    if call_id := r.headers.get("X-Treg-Call-Id"):
+        out["call_id"] = call_id
+    if r.headers.get("X-Treg-Idempotent-Replay") == "true":
+        out["replayed"] = True
+    if r.status_code >= 400:
+        empty = r.headers.get("X-Treg-Result-State") == "empty"
+        saturated = surface is _TEAM_SURFACE and r.status_code == 503 and reply.outcome.get("local_saturated") is True
+        out["whose_error"] = "treg" if saturated or (r.headers.get("X-Treg-Error") and not empty) else "provider"
     return out
 
 
@@ -3308,9 +3369,6 @@ def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | Non
 
 def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _SurfacePolicy) -> None:
     if r.status_code >= 400:
-        empty = r.headers.get("X-Treg-Result-State") == "empty"
-        # Whose fault it was matters to an agent deciding whether to retry elsewhere.
-        out["whose_error"] = "treg" if r.headers.get("X-Treg-Error") and not empty else "provider"
         review = r.headers.get("X-Treg-Review-Pending-Text")
         if review and surface is not _DIRECTORY_SURFACE:
             out["hint"] = review
@@ -3646,12 +3704,12 @@ async def _call_media_impl(
                                           "idempotency-key", "x-treg-meta", "x-treg-hints",
                                           "x-treg-end-user", "x-treg-mcp-caller", "x-treg-mcp-client",
                                           "x-treg-mcp-user-agent")}
-    _, slug, problem = await _resolve_org(await _grant(token))
-    if problem:
-        refused("org_lookup_failed", org_problem=problem)
+    grant = await _call_grant(token, "POST", endpoint_id, catalog_only=catalog_only,
+                              surface=surface, refused=refused)
+    if isinstance(grant, dict):
         return CallToolResult(
-            content=[TextContent(type="text", text=json.dumps(problem))],
-            structuredContent=problem, isError=True,
+            content=[TextContent(type="text", text=json.dumps(grant))],
+            structuredContent=grant, isError=True,
         )
     inbound_meta = (ctx.headers or {}).get("x-treg-meta") or (ctx.headers or {}).get("X-Treg-Meta")
     if inbound_meta:
@@ -3667,17 +3725,12 @@ async def _call_media_impl(
     try:
         url = _call_url(route, endpoint_id)
     except httpx.InvalidURL:
-        refused("invalid_url", team_slug=slug)
+        refused("invalid_url", team_slug=grant.team)
         raise
-    response = (await _run_call(token, slug, mcp_calls.REQUESTS.build_request("POST", url, **kw),
-                                catalog_only=catalog_only, client_name=surface.client_name)).response
-    metadata: dict[str, Any] = {"status": response.status_code, "endpoint_id": endpoint_id}
-    if retry_after := response.headers.get("Retry-After"):
-        metadata["retry_after"] = retry_after
-    if call_id := response.headers.get("X-Treg-Call-Id"):
-        metadata["call_id"] = call_id
-    if response.headers.get("X-Treg-Idempotent-Replay") == "true":
-        metadata["replayed"] = True
+    reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request("POST", url, **kw),
+                            catalog_only=catalog_only, client_name=surface.client_name)
+    response = reply.response
+    metadata = _call_receipt(endpoint_id, reply, surface)
     _apply_charge_receipt(metadata, response, surface=surface)
     cat = catalog_store.load()
     ep = cat.by_id.get(endpoint_id)
@@ -3717,6 +3770,7 @@ async def call_media(
     )
 
 
+@_db_tool
 async def _resources_list_impl(
     provider: str, kind: str, ctx: Context, *, surface: _SurfacePolicy,
 ) -> ResourcesOut:
@@ -3978,6 +4032,7 @@ def _outline_result_text(text: str) -> dict[str, Any]:
     return jsonshape.build_outline(jsonshape.parse_json(text))
 
 
+@_db_tool
 async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: int = 0,
                             max_chars: int = MCP_RESULT_PAGE_CHARS, fields: list[str] | None = None,
                             max_items: int | None = None) -> CallResultOut:
@@ -4196,6 +4251,7 @@ async def balance(ctx: Context) -> BalanceOut:
     return _not_for_end_users(ctx) or await _balance_impl(ctx, surface=_TEAM_SURFACE)
 
 
+@_db_tool
 async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
     token = _bearer(ctx)
     if not token:
@@ -4230,6 +4286,7 @@ async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
     annotations=_READS,
     structured_output=True
 )
+@_db_tool
 async def my_tools(ctx: Context) -> MyToolsOut:
     if refused := _not_for_end_users(ctx):
         return refused

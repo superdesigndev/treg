@@ -941,8 +941,8 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, slug, request, *, catalog_only, client_name, invites=False):
-        seen.append(SimpleNamespace(request=request, slug=slug, catalog_only=catalog_only,
+    async def run(token, grant, request, *, catalog_only, client_name, invites=False):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)
         if inspect.isawaitable(answer):

@@ -11,6 +11,7 @@ from conftest import funded_user
 from treg.config import get_settings
 from treg.domain.hub import ManifestError, price_label, validate, validate_check
 from treg.domain.catalog import store as catalog_store
+from test_call_admission import admission  # noqa: F401 - fixture reuse
 from tests.test_marketplace_call import platform_on  # noqa: F401 — tier 4 on, so catalog steps resolve
 
 from treg.application.call import service as call_service
@@ -790,13 +791,15 @@ async def test_health_is_failing_after_three_failed_runs_and_clears_on_a_pass(cl
     assert (await clients.get(f"/hub/tools/{tool_id}/health")).json()["health"] == "ok"
 
 
-async def test_the_scheduled_check_runs_as_the_maker_and_records_its_verdict(clients: AsyncClient, hub_on, platform_on, monkeypatch):
+async def test_the_scheduled_check_runs_as_the_maker_and_records_its_verdict(
+        clients: AsyncClient, hub_on, platform_on, monkeypatch, admission):
     from treg.application.hub.health import CHECK_EMAIL, check_as_maker
     from treg.api import app
     from treg.infra.db import session_maker
     from treg.models import HubRun, HubTool
     from sqlalchemy import select
     pub = await _live_tool_with_readme(clients, monkeypatch)
+    admission["asked"].clear()
     tool_id = pub["tool_id"]
     balance_before = (await clients.get(f"/orgs/{(await clients.get('/orgs')).json()[0]['org_id']}/balance")).json()["balance_micro"]
     async with session_maker() as s:
@@ -804,6 +807,7 @@ async def test_the_scheduled_check_runs_as_the_maker_and_records_its_verdict(cli
         v = await check_as_maker(s, row, app.state.http)
         await s.commit()
     assert v["status"] == "passed" and v["scheduled"] is True and v["run_id"]
+    assert [ctx.client_ip for ctx, _ in admission["asked"]] == [""]
     async with session_maker() as s:
         runs = (await s.execute(select(HubRun).where(HubRun.run_id == v["run_id"]))).scalars().all()
     assert len(runs) == 1 and runs[0].caller_email == CHECK_EMAIL and runs[0].price_micro == 0

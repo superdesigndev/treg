@@ -516,6 +516,16 @@ async def test_a_paid_call_is_unchanged_whatever_internal_headers_it_carries(
 
 # ---- MCP ---------------------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("value", [None, "", "u-1"])
+def test_forward_round_trips_blank_call_headers(value):
+    from treg.application.call.types import CallOptions, ClientInfo
+    from treg.routers.call_request import headers_of, split
+
+    client = ClientInfo(hints=value)
+    options = CallOptions(end_user=value, route=(("x-treg-route-prefer", ""), ("x-treg-route-prefer", "next")))
+    assert split(headers_of(client, options)) == ((), client, options)
+
+
 async def _mcp_call(clients, args: dict, headers: dict | None = None) -> dict:
     from test_mcp import _call_tool, mcp_session
 
@@ -533,6 +543,15 @@ async def test_mcp_call_takes_the_variant_through_the_same_forward(clients, spon
     [ctx] = sponsor["asked"]
     assert (ctx.endpoint_id, ctx.client_ip, ctx.client_asn) == (EP, "203.0.113.51", "64502")
     await _no_call_record()
+
+
+async def test_mcp_free_call_refuses_a_blank_end_user_like_http(clients, sponsored_service, platform_on, sponsor):
+    headers = {"X-Treg-End-User": ""}
+    response = await clients.get(f"/call/{EP}:free", params=QUERY, headers=headers)
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY}, headers)
+    assert out["status"] == response.status_code == 400
+    assert out["body"]["detail"]["error"] == response.json()["detail"]["error"] == "sponsored_unsupported"
+    assert sponsor["asked"] == []
 
 
 FORGED = {"X-Forwarded-For": "6.6.6.6", "fly-client-ip": "6.6.6.6", EDGE_ASN: "66666",
