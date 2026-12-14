@@ -103,6 +103,7 @@ import logging
 import string
 import unicodedata
 from collections import Counter
+from collections.abc import Callable
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -1571,7 +1572,8 @@ def _header(response: UpstreamResponse, name: str) -> str | None:
 
 
 async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
-                     execute_child, *, audit_client: str = "", keyed: bool = False) -> tuple[UpstreamResponse, int]:
+                     execute_child, *, elapsed_ms: Callable[[], int], audit_client: str = "",
+                     keyed: bool = False) -> tuple[UpstreamResponse, int]:
     """Execute a routed call under `parent`. Returns (the assembled response, total charged).
 
     A child that charges nothing releases its hold at once, before the next child reserves. Every
@@ -1589,7 +1591,10 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
     charge_mark = (parent.routed_root or parent).allowance_mark
     try:
         response, spent = await _run_routed(parent, ep, body_bytes, get_header, upstream_client,
-                                            execute_child, pending, audit_client=audit_client)
+                                            execute_child, pending)
+        # A 202 counts as a success, but its ticket says nothing about time to a completed answer.
+        _audit_parent(parent, ep, response.status, spent, audit_client,
+                      duration_ms=None if response.status == 202 else elapsed_ms())
     except CallFailure as exc:
         released = sum(int(a.get("charged_micro") or 0) for a in (exc.detail.get("tried") or [])
                        if isinstance(a, dict)) if isinstance(exc.detail, dict) else 0
@@ -1698,7 +1703,7 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
 
 
 async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
-                      execute_child, pending: list, *, audit_client: str = "") -> tuple[UpstreamResponse, int]:
+                      execute_child, pending: list) -> tuple[UpstreamResponse, int]:
     try:
         given = json.loads(body_bytes or b"{}")
     except ValueError as exc:
@@ -2152,7 +2157,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 _summarize(parent, served_by=cand.endpoint["id"], tried_count=len(tried))
                 # No link: the caller got the submission's ticket, and the answer filed later
                 # under this ref is not what was delivered.
-                _audit_parent(parent, ep, 202, spent, audit_client)
                 return _json(body_out, 202, {
                     "X-Treg-Served-By": cand.endpoint["id"],
                     "X-Treg-Providers-Tried": ",".join(t.provider for t in tried),
@@ -2516,7 +2520,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # The event reads the empty answer the caller got, so its counts say 0 rather than
             # nothing (`rows: 0` on a people search that found no one).
             _summarize(parent, hit=False, tried_count=len(tried), output=body_out["output"])
-            _audit_parent(parent, ep, 200, spent, audit_client)
             headers = {"X-Treg-Providers-Tried": ",".join(t.provider for t in tried), "X-Treg-Route-Outcome": "miss",
                        **({"X-Treg-Route-Incomplete": "true"} if incomplete else {}),
                        **({"X-Treg-Route-Capped": "true"} if cost_capped else {})}
@@ -2704,7 +2707,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                check_verdict=(verification or {}).get("verdict")
                if (verification or {}).get("checked") else None)
     parent.served_call_ref, parent.served_content_hash = served_ref, served_hash if served_ref else None
-    _audit_parent(parent, ep, 200, spent, audit_client)
     return _json(body_out, 200, {"X-Treg-Served-By": served, "X-Treg-Providers-Tried": ",".join(t.provider for t in tried),
                                  **({"X-Treg-Merged-From": ",".join(merged_from)} if merged_from else {}),
                                  **({"X-Treg-Ignored-Filters": ",".join(ignored)} if ignored else {}),
@@ -3047,7 +3049,8 @@ def _summarize(parent: CallContext, **outcome) -> None:
     parent.route_summary = {**(parent.route_summary or {}), **outcome}
 
 
-def _audit_parent(parent: CallContext, ep: dict, status: int, charged: int, client: str) -> None:
+def _audit_parent(parent: CallContext, ep: dict, status: int, charged: int, client: str, *,
+                  duration_ms: int | None) -> None:
     if parent.input.sponsored is not None:
         return
     c = parent.input.caller
@@ -3059,6 +3062,7 @@ def _audit_parent(parent: CallContext, ep: dict, status: int, charged: int, clie
                       # routed parent row without its pin would hide the caller's own call.
                       telemetry={"call_ref": parent.call_ref, "endpoint_id": ep["id"], "provider": "treg",
                                  "credential_tier": "routed", "cost_charged_micro": charged,
+                                 "duration_ms": duration_ms,
                                  # Which child's answer the caller received; None for a miss/failure.
                                  "served_call_ref": parent.served_call_ref,
                                  "served_content_hash": parent.served_content_hash,

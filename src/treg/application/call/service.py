@@ -1384,6 +1384,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # A first-party routed endpoint (treg.<capability>): the router picks children and runs
         # each through THIS use case again (child contexts, own hold ids), then assembles one
         # answer. The parent owns the idempotency label and the X-Treg-* stamping below.
+        started = _now_ms()
+
+        def elapsed_ms() -> int:
+            return _now_ms() - started
+
         try:
             if suppression.watches(ep):
                 await _check_suppression(request, ep, await _await_before_reserve(
@@ -1392,7 +1397,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             body_bytes = await _await_before_reserve(request.body(), request, call_ref)
             response, charged = await routed.run_routed(
                 request.context, ep, body_bytes, request.context.input.options.route_option,
-                upstream_client, execute_call,
+                upstream_client, execute_call, elapsed_ms=elapsed_ms,
                 audit_client=_client_name(request), keyed=bool(idem_key))
         except asyncio.CancelledError:
             if request.context.allowance_charged:
@@ -1430,6 +1435,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     api_key_prefix=caller.api_key_prefix,
                     telemetry={"call_ref": call_ref, "endpoint_id": ep["id"], "provider": "treg",
                                "credential_tier": "routed", "cost_charged_micro": charged,
+                               "duration_ms": elapsed_ms(),
                                **_tag_telemetry(meta)})
             _routed_event(request, ep, exc.status_code, refused_by=_refusal_kind(exc.status_code),
                           charged=0, failure=exc)
