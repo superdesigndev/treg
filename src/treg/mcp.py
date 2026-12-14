@@ -2615,15 +2615,14 @@ def _compact_routing(routing: dict[str, Any]) -> dict[str, Any]:
 def _mcp_catalog_hints(out: dict[str, Any], raw_ep: dict[str, Any], *, surface: _SurfacePolicy) -> list[str]:
     if surface is _TEAM_SURFACE:
         tool = "call"
-        ceiling_arg = "the `max_cost_usd` argument or "
+        ceiling = "`max_cost_usd`"
     else:
         tool = "catalog_call_read" if raw_ep["method"] in _DIRECTORY_READ_METHODS else "catalog_call_write"
-        ceiling_arg = ""
+        ceiling = "`X-Treg-Route-Max-Cost` in `headers`"
     auth = catalog_store.provider_auth_hint(raw_ep)
     primary = f"Pass the JSON in `call_template` as arguments to `{tool}` ({auth})."
     if (out.get("routing") or {}).get("plan"):
-        primary += (f" Set a USD ceiling with {ceiling_arg}`X-Treg-Route-Max-Cost` in `headers`."
-                    " Pass other routing controls in `headers`.")
+        primary += f" Set a USD ceiling with {ceiling}. Pass other routing controls in `headers`."
     hints_out = [primary]
     if overflow := catalog_store.overflow_billing_hint(raw_ep["provider"], out):
         hints_out.append(overflow)
@@ -2872,6 +2871,12 @@ async def _catalog_get_impl(
 
 # Everything below spends money or reads a team's data - all of it goes back through the API.
 
+MAX_COST_USD_DESCRIPTION = (
+    "Per-call USD ceiling on metered calls. Use a finite, strictly positive number (> 0). "
+    "Do not also set `X-Treg-Route-Max-Cost` in `headers`."
+)
+
+
 @mcp.tool(
     description=(
         "Call something through treg. `params` is the request body for a POST (an object, or an "
@@ -2898,11 +2903,10 @@ async def _catalog_get_impl(
         "For requests `params` can't express, the explicit slots mirror the CLI's flags: `query` "
         "is ALWAYS the query string (a list value expands to repeated keys), `body` is ALWAYS the "
         "request body (object/array → JSON; a STRING is sent raw, with `content_type` naming what "
-        "it is — sniffed as application/json when it parses as JSON), `headers` adds per-call "
-        "request headers (upstream headers like Google Ads' login-customer-id, or routing controls "
-        "like X-Treg-Route-*), and `max_cost_usd` sets a USD ceiling on metered calls billed "
-        "from the team's treg balance. It maps to X-Treg-Route-Max-Cost, which refuses with 402 "
-        "before charging if the estimate exceeds it. Calls on a team's own key are unmetered. "
+        "it is — sniffed as application/json when it parses as JSON). Use `max_cost_usd` to set "
+        "a USD ceiling on metered calls. If the estimate exceeds it, treg returns 402 before "
+        "charging the team's balance. Calls on a team's own key are unmetered. Use `headers` "
+        "for other routing controls and upstream headers like Google Ads' login-customer-id. "
         "Injected credentials always win over caller headers. Use `query` + `body` "
         "together for endpoints that split a POST across both (Bright Data's ?dataset_id=… + array "
         "body, or POST pathParams). Giving `body` implies POST. For multipart requests, put "
@@ -2922,7 +2926,7 @@ async def call(endpoint_id: str, params: dict | list | None = None,
                headers: dict | None = None, content_type: str | None = None,
                form: dict | None = None, uploads: list[dict] | None = None,
                authorization_method: str | None = None,
-               max_cost_usd: StrictFloat | None = None,
+               max_cost_usd: Annotated[StrictFloat | None, Field(description=MAX_COST_USD_DESCRIPTION)] = None,
                prior: Annotated[Any, Field(description=PRIOR_DESCRIPTION)] = None,
                ctx: Context = None) -> TeamCallOut:  # type: ignore[assignment]
     # `prior` takes any value and is parsed here, so a malformed one (a string, a list, a bad
@@ -3894,9 +3898,7 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
     error = detail.get("error") if isinstance(detail, dict) else None
     if r.status_code == 402:
         if error == "route_max_cost":
-            ceiling = '`headers["X-Treg-Route-Max-Cost"]`'
-            if surface is _TEAM_SURFACE:
-                ceiling = f"`max_cost_usd` or {ceiling}"
+            ceiling = "`max_cost_usd`" if surface is _TEAM_SURFACE else '`headers["X-Treg-Route-Max-Cost"]`'
             out["hint"] = (f"The call exceeds its USD ceiling. Raise it with {ceiling} if the budget allows, "
                            "or narrow the filters or result count if the endpoint supports them.")
         return

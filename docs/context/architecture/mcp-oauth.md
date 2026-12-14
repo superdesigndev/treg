@@ -90,16 +90,16 @@ For catalog endpoints, MCP `catalog_get` returns `call_template` as a JSON strin
 arguments. Its hints name only the tools available on that surface: `call` on the team surface,
 and `catalog_call_read` (GET, HEAD, OPTIONS) or `catalog_call_write` (POST, PUT, PATCH, DELETE) on
 V2. Both say whether the provider needs a key and format any overflow
-disclosure from the quoted price, unit and relay. For a routed endpoint, both surfaces show how to
-set a USD ceiling with `headers["X-Treg-Route-Max-Cost"]` and put other routing controls in
-`headers`, and the team surface also names `max_cost_usd`. Multipart templates put fields in `form`
+disclosure from the quoted price, unit and relay. For a routed endpoint, the hint recommends
+`max_cost_usd` on team MCP and `headers["X-Treg-Route-Max-Cost"]` on V2 for the USD ceiling.
+Both put other routing controls in `headers`. Multipart templates put fields in `form`
 and name the files to supply in `uploads`. Hub tools keep the example in `endpoint.call_template`.
 Direct endpoint siblings carry the advertised USD price where known, the compact price quote
 including any trial limit, all available observations and the team count and shares when reviews
 are present. Routed endpoints show `routing.plan` and `routing.also` for comparison.
 
-Use the team surface's `call.max_cost_usd` argument or `headers["X-Treg-Route-Max-Cost"]` on
-either surface to cap any call billed from the team's treg balance. If a team-surface caller
+To cap a call billed from the team's treg balance, set `call.max_cost_usd` on team MCP to a
+finite, strictly positive number. Both surfaces accept the ceiling header. If a team caller
 supplies both, the values must match. The V2 tool schemas stay fixed: `TeamCallOut` adds
 `result_state` and `call_template` only on `/mcp/` and composes 2xx empty-result guidance ahead of
 any rendered invitation in `hint` (keeping `compare` inline), while V2 keeps its `CallOut` output
@@ -140,8 +140,8 @@ Rows needing a team label, caller email, headers, or omitted path/body parameter
 `catalog_get`. V2 points to `catalog_get`
 for every such recovery. The hint uses MCP arguments (`params`, `query`, `body`,
 `form`/`uploads`, or `headers`) matching the endpoint's input shape. The original refusal body is
-preserved, and the caller decides whether to retry. A `route_max_cost` refusal names the ceiling
-controls available on that surface and suggests narrowing filters or result count when supported.
+preserved, and the caller decides whether to retry. A `route_max_cost` refusal recommends the same
+ceiling control as `catalog_get` and suggests narrowing filters or result count when supported.
 
 When an endpoint id misses, `catalog_get` suggests nearby available catalog ids or points to
 `catalog_search(query=...)`. If the provider is paused, the hint names an available routed

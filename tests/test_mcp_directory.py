@@ -495,12 +495,12 @@ async def test_routed_catalog_get_explains_the_ceiling_on_both_surfaces(clients)
     directory_hint, = directory.pop("hints")
     assert team == directory
     assert "`call`" in team_hint and "catalog_call_" not in team_hint
-    assert "`max_cost_usd`" in team_hint
+    assert "`max_cost_usd`" in team_hint and "X-Treg-Route-Max-Cost" not in team_hint
     assert "`catalog_call_write`" in directory_hint and "catalog_call_read" not in directory_hint
     assert "`call`" not in directory_hint and "`max_cost_usd`" not in directory_hint
+    assert "`X-Treg-Route-Max-Cost` in `headers`" in directory_hint
     for hint in (team_hint, directory_hint):
         assert "USD ceiling" in hint
-        assert "`X-Treg-Route-Max-Cost` in `headers`" in hint
         assert "other routing controls in `headers`" in hint
         assert "V1" not in hint and "V2" not in hint
 
@@ -817,11 +817,11 @@ async def test_catalog_call_cost_ceiling_refusal_names_the_available_controls(cl
     for result in (team, directory):
         assert result["status"] == 402 and result["whose_error"] == "treg"
         assert result["body"]["detail"]["error"] == "route_max_cost"
-        assert 'headers["X-Treg-Route-Max-Cost"]' in result["hint"]
         assert "count" in result["hint"] and "balance" not in result["hint"]
         assert "call_template" not in result
     assert team["body"] == directory["body"]
-    assert "max_cost_usd" in team["hint"] and "max_cost_usd" not in directory["hint"]
+    assert "`max_cost_usd`" in team["hint"] and "X-Treg-Route-Max-Cost" not in team["hint"]
+    assert 'headers["X-Treg-Route-Max-Cost"]' in directory["hint"] and "max_cost_usd" not in directory["hint"]
 
 
 @pytest.mark.parametrize("endpoint,near", [

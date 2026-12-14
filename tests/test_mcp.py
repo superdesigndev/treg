@@ -2390,6 +2390,20 @@ def test_cli_and_mcp_call_templates_keep_explicit_bodies(body):
     }
 
 
+async def test_call_schema_describes_max_cost_usd_without_enforcing_positivity(clients):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        listing = await _modern_rpc(c, "tools/list", token=token)
+    call = next(tool for tool in listing.json()["result"]["tools"] if tool["name"] == "call")
+    assert "`max_cost_usd`" in call["description"] and "X-Treg-Route-Max-Cost" not in call["description"]
+    ceiling = call["inputSchema"]["properties"]["max_cost_usd"]
+    assert "finite, strictly positive number (> 0)" in ceiling["description"]
+    assert "Do not also set `X-Treg-Route-Max-Cost` in `headers`" in ceiling["description"]
+    assert ceiling["anyOf"] == [{"type": "number"}, {"type": "null"}]
+    assert "exclusiveMinimum" not in ceiling and "minimum" not in ceiling
+    assert "max_cost_usd" not in call["inputSchema"]["required"]
+
+
 async def test_call_max_cost_usd_enforces_a_metered_platform_ceiling(clients, platform_on, monkeypatch):
     from treg.application.call import service as call_service
     from test_marketplace_call import EP, EP_MICRO, _fake_relay
@@ -2415,7 +2429,11 @@ async def test_call_max_cost_usd_enforces_a_metered_platform_ceiling(clients, pl
         allowed = await _call_tool(c, "call", {
             **args, "max_cost_usd": 0.001, "headers": {"x-TrEg-rOuTe-Max-Cost": "1e-3"},
         }, token=token)
+        header_only = await _call_tool(c, "call", {
+            **args, "headers": {"X-Treg-Route-Max-Cost": "0.001"},
+        }, token=token)
     assert allowed["status"] == 200 and allowed["cost_usd"] == EP_MICRO / 1_000_000
+    assert header_only["status"] == 200
 
 
 @pytest.mark.parametrize("ceiling", [True, 0, -1, float("nan"), float("inf"), -float("inf")])
