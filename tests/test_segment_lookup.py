@@ -1,12 +1,15 @@
 """Segment lookup: a request's company country, industry and size band from an in-memory table."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import struct
 
 import pytest
 
 from treg.application import call_events as ev
+from treg.application.call import segment_lookup as app
 from treg.domain.catalog.routing import segment_lookup as T
 
 NAMES = ("company_country", "company_industry", "company_size")
@@ -18,6 +21,18 @@ def _key(domain: str) -> int:
 
 def _table(rows: dict, names=NAMES, kind="company_domain") -> bytes:
     return T.encode(kind, names, rows)
+
+
+@pytest.fixture
+def on(monkeypatch):
+    monkeypatch.setenv("TREG_SEGMENT_LOOKUP_ENABLED", "true")
+    monkeypatch.setenv("TREG_KV_URL", "redis://kv.invalid:6379")
+    monkeypatch.setenv("TREG_CALL_EVENTS_HMAC_SECRET", "test-secret")
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    yield
+    app.reset()
+    get_settings.cache_clear()
 
 
 def test_a_table_round_trips_and_reads_unknown_for_what_it_lacks():
@@ -70,3 +85,52 @@ def test_decode_aligns_keys_whatever_the_header_length():
         offsets.add((8 + int.from_bytes(body[4:8], "little")) % 8)
         assert T.decode(body).keys.flags.aligned
     assert len(offsets) > 1
+
+
+async def test_the_reader_loads_the_published_table_and_keeps_it_on_failure(on, monkeypatch):
+    body = _table({_key("acme.de"): ("DE", None, "1-10")})
+    sha = hashlib.sha256(body).hexdigest()
+    meta = app.META_KEY.format("company_domain")
+    data = {meta: json.dumps({"schema_version": 1, "key": "company_domain", "version": 1, "sha256": sha}),
+            app.TABLE_KEY.format("company_domain", sha): base64.b64encode(body).decode()}
+    reads = []
+
+    class Client:
+        async def get(self, key):
+            reads.append(key)
+            value = data.get(key)
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(app, "_client", lambda: Client())
+    app.reset()
+    assert app.lookup("company_domain", ev.keyed("acme.de")) is None                # nothing loaded yet
+    await app.warm()
+    assert app.lookup("company_domain", ev.keyed("acme.de"))["company_size"] == "1-10"
+    reads.clear()
+    await app.warm()
+    assert reads == [meta]                                                            # same digest: body not read again
+    other = "0" * 64                                                                  # names a body that does not hash to it
+    data[meta] = json.dumps({"schema_version": 1, "version": 2, "sha256": other})
+    data[app.TABLE_KEY.format("company_domain", other)] = base64.b64encode(body).decode()
+    await app.warm()
+    assert app.lookup("company_domain", ev.keyed("acme.de"))["company_country"] == "DE"  # last table kept
+    data[meta] = ConnectionError("down")
+    await app.warm()
+    assert app.loaded("company_domain")                                               # a failed read keeps it
+    del data[meta]
+    await app.warm()
+    assert not app.loaded("company_domain")                                           # withdrawn
+    data[meta] = json.dumps({"schema_version": 1, "version": 1, "sha256": sha})
+    await app.warm()
+    assert app.lookup("company_domain", ev.keyed("acme.de"))["company_country"] == "DE"  # republished from v1
+
+
+def test_enabling_requires_the_hmac_secret():
+    from treg.config import Settings
+    with pytest.raises(ValueError, match="hmac"):
+        Settings(segment_lookup_enabled=True, kv_url="redis://kv.invalid:6379", call_events_hmac_secret="")

@@ -8,6 +8,7 @@ sources:
   - src/treg/application/call_events.py
   - src/treg/domain/catalog/routing/segments.py
   - src/treg/domain/catalog/routing/segment_lookup.py
+  - src/treg/application/call/segment_lookup.py
   - src/treg/application/call/service.py
   - src/treg/application/call/types.py
   - src/treg/infra/upstream/relay.py
@@ -61,6 +62,15 @@ lacks. The table names its own fields and their values, so a new value needs no 
 treg records only the fields `segment_lookup.KINDS` lists for the kind and ignores the rest.
 treg-internal builds the company table from stored `companies.enrich` answers. A lookup is a binary
 search in memory, and no domain is stored.
+
+With `TREG_SEGMENT_LOOKUP_ENABLED` (off by default; it refuses to start without the HMAC secret,
+which must equal the builder's) each worker loads the tables the treg-internal admin publishes to
+the kv Redis: per key kind, base64 of the table under `treg:segment-lookup:v1:<kind>:table:<sha256>`,
+then the pointer `treg:segment-lookup:v1:<kind>:meta` naming that digest. A worker loads them before
+serving and re-reads the pointers every `segment_lookup_refresh_s` on a connection of its own,
+downloading only a new table; a failed read keeps the last table, and a read that finds no pointer
+drops it (a withdrawal; the next publication may restart at version 1). Nothing on the call path
+waits on Redis.
 
 When several rules match, the one matching the most keys wins, then the earliest listed.
 
