@@ -1921,7 +1921,7 @@ upstream retry or extra ledger operation is introduced.
 - **An answer withheld for the people opt-out** (enforce mode, [suppression](suppression.md#enforce-mode)):
   451 `opted_out_answer`, 502 `suppression_answer_unreadable` or 503 `suppression_answer_timeout`
   is a `CallFailure` raised before the settle, so the hold is released once and treg absorbs what
-  the provider charged its key. A team past its hourly count of such refusals on treg's key is
+  the provider charged its key. A team past its hourly count of such withheld answers on treg's key is
   paused for an hour (429, before any hold). An answer with rows removed settles from the provider's
   own bytes, at the normal price.
 - **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`

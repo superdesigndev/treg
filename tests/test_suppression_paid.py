@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from treg.application.call import suppression, suppression_paid
+from treg.application.call import suppression, suppression_paid, suppression_scan
 from treg.application.call.types import CallFailure
 from treg.config import get_settings
 from treg.infra import kv
@@ -60,6 +60,32 @@ async def test_over_the_limit_the_team_is_paused_and_other_teams_are_not(monkeyp
     await suppression_paid.note(1, "x.find", "q2")
     assert await _refusal(1, params_hash="new") == "429 suppression_refusal_limit"
     assert await _refusal(2, params_hash="new") is None
+
+
+async def test_a_withheld_answer_with_no_listed_person_counts_but_is_not_remembered(monkeypatch):
+    monkeypatch.setattr(get_settings(), "suppression_paid_refusals_per_hour", 1)
+    await suppression_paid.note(1, "x.find", "q", remember=False)
+    assert await _refusal(1, params_hash="q") is None and suppression_paid._memory == {}
+    await suppression_paid.note(1, "x.find", "q", remember=False)
+    assert await _refusal(1, params_hash="q") == "429 suppression_refusal_limit"
+
+
+async def test_a_paid_scan_timeout_counts_toward_the_pause(clients, enforce, monkeypatch):
+    monkeypatch.setattr(get_settings(), "suppression_paid_refusals_per_hour", 1)
+    await _block(*JANE)
+
+    def fails(*a):
+        raise ValueError("scan failed")
+
+    monkeypatch.setattr(suppression_scan, "judge", fails)
+    calls: list = []
+    _vendor(monkeypatch, ONE_PERSON, calls=calls)
+    for n in range(2):
+        refused = await clients.get(f"/call/{EP}?aweme_id={n}")
+        assert refused.json()["detail"]["error"] == "suppression_answer_timeout"
+    assert suppression_paid._memory == {}
+    paused = await clients.get(f"/call/{EP}?aweme_id=9")
+    assert paused.status_code == 429 and calls == [1, 1]
 
 
 class _Down:

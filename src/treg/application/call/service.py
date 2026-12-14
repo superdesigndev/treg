@@ -2464,8 +2464,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             _audit(exc.status_code, charged_micro=0 if metered else None,
                    refused_by=_refusal_kind(exc.status_code), duration_ms=_now_ms() - started,
                    failure=exc, error_response=f"treg: {exc.kind}", forget_request=True)
-            if exc.kind == "opted_out_answer" and metered:
-                await suppression_paid.note(caller.org_id, mk.endpoint_id, mk.params_hash)
+            if metered:
+                await suppression_paid.note(caller.org_id, mk.endpoint_id, mk.params_hash,
+                                            remember=exc.kind == "opted_out_answer")
             raise
         if exc.kind == "provider_rate_limited" and sponsored is None:
             rate_refusal = exc

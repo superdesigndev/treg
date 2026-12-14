@@ -2,8 +2,9 @@
 
 A question whose answer on treg's key was withheld for a listed person is remembered by the worker
 for an hour and answered 451 again before the provider is called; a list reload that removes an
-entry forgets every one. A team with more than `suppression_paid_refusals_per_hour` such refusals in
-an hour has its people tools on treg's key paused for an hour (429). The count and the pause live in
+entry forgets every one. A team with more than `suppression_paid_refusals_per_hour` answers on
+treg's key withheld in an hour (for a listed person, a scan past the time limit, or an answer the
+scan cannot read) has its people tools on treg's key paused for an hour (429). The count and the pause live in
 the shared store, else in this worker (docs/context/architecture/suppression.md)."""
 from __future__ import annotations
 
@@ -24,8 +25,9 @@ _clock = time.monotonic
 
 PAUSED = {
     "error": "suppression_refusal_limit",
-    "message": ("Too many answers for this team named people who have opted out, and treg paid for "
-                "them. People tools on treg's key are paused for up to an hour. Your own keys still work."),
+    "message": ("Too many answers for this team were withheld for the people opt-out, and treg paid "
+                "for them. People tools on treg's key are paused for up to an hour. Your own keys still "
+                "work."),
 }
 
 
@@ -46,14 +48,15 @@ def _current_memory() -> dict[tuple[int, str, str], float]:
     return _memory
 
 
-async def note(org_id: int, endpoint_id: str, params_hash: str) -> None:
-    """After an answer on treg's key was withheld for a listed person."""
-    memory = _current_memory()
-    now = _clock()
-    if len(memory) >= _MEMORY_MAX:
-        for question in [q for q, until in memory.items() if until <= now] or list(memory):
-            memory.pop(question, None)
-    memory[(org_id, endpoint_id, params_hash)] = now + HOUR_S
+async def note(org_id: int, endpoint_id: str, params_hash: str, *, remember: bool = True) -> None:
+    """After an answer on treg's key was withheld. `remember` only when a listed person was found."""
+    if remember:
+        memory = _current_memory()
+        now = _clock()
+        if len(memory) >= _MEMORY_MAX:
+            for question in [q for q, until in memory.items() if until <= now] or list(memory):
+                memory.pop(question, None)
+        memory[(org_id, endpoint_id, params_hash)] = now + HOUR_S
     count = await kv.store().use(_count_key(org_id), HOUR_S)
     shared = count is not None
     if count is None:

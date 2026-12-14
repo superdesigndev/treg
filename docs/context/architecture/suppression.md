@@ -623,11 +623,14 @@ replay commits before it.
 - Each worker remembers a question (team, endpoint, `params_hash`) whose answer was withheld as
   `opted_out_answer` for an hour, and answers the same question 451 before the hold and before the
   provider is called. A list reload that loses an entry (`list_shrinks`) forgets every one.
-- Each such refusal counts against the team in the shared store. Past
-  `suppression_paid_refusals_per_hour` (20) in an hour, the team's calls to people tools on treg's
-  key answer 429 `suppression_refusal_limit` for an hour: "Too many answers for this team named
-  people who have opted out, and treg paid for them. People tools on treg's key are paused for up to
-  an hour. Your own keys still work." With the store down the count and the pause are this worker's.
+- Every answer withheld on treg's key counts against the team in the shared store:
+  `opted_out_answer`, and also `suppression_answer_timeout` and `suppression_answer_unreadable`,
+  because treg paid for those too and a caller retries them; only `opted_out_answer` is remembered.
+  Past `suppression_paid_refusals_per_hour` (20) in an hour, the team's calls to people tools on
+  treg's key answer 429 `suppression_refusal_limit` for an hour: "Too many answers for this team
+  were withheld for the people opt-out, and treg paid for them. People tools on treg's key are paused
+  for up to an hour. Your own keys still work." With the store down the count and the pause are this
+  worker's.
 - Own-key calls are never remembered, counted or paused, and other tools are untouched.
 
 Each answer that holds a listed value sends `optout_answer_enforced` (endpoint id, result, reason,
