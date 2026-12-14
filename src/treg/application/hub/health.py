@@ -149,7 +149,7 @@ async def check_as_maker(db: AsyncSession, row: HubTool, upstream_client) -> dic
         method="POST", raw_rest=f"{row.tool_id}@{row.version}",
         raw_headers=((b"content-type", b"application/json"),),
         query_items=(), raw_query="", body=_Bytes(payload),
-        caller=snapshot, origin=Origin(ip="127.0.0.1"), client=ClientInfo(name="hub-check"),
+        caller=snapshot, origin=Origin(), client=ClientInfo(name="hub-check"),
         options=CallOptions(run_max_cost="5.00"), catalog_only=False)
     context = create_call_context(call_input)
     try:
