@@ -638,19 +638,15 @@ def test_mixed_page_keeps_plain_templates_only_outside_the_free_filter(sponsor):
         assert page["daily_free_note"] == mcp._DAILY_FREE_NOTE
 
 
-async def test_the_team_instructions_say_how_while_a_sponsor_offers_tools(clients, sponsor, monkeypatch):
+async def test_the_team_instructions_never_mention_daily_free_while_a_sponsor_offers_tools(clients, sponsor):
     token = clients.headers["X-Treg-Token"]
     async with paired_mcp_session() as client:
         offered = (await _rpc(client, "initialize", INIT, token, path="/mcp/")).json()["result"]["instructions"]
         openai = (await _rpc(client, "initialize", INIT, token, {"User-Agent": "codex-mcp-client/0.171.0"},
                              path="/mcp/")).json()["result"]["instructions"]
-        v2 = (await _rpc(client, "initialize", INIT, token, path="/mcp/v2/")).json()["result"].get("instructions") or ""
-        monkeypatch.setattr(policy, "registry", policy.PolicyRegistry())
-        bare = (await _rpc(client, "initialize", INIT, token, path="/mcp/")).json()["result"]["instructions"]
-    assert offered == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION} {mcp._DAILY_FREE_INSTRUCTION}"
-    assert openai == f"{mcp._BASE_INSTRUCTIONS} {mcp._DAILY_FREE_INSTRUCTION}"
-    assert bare == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
-    assert mcp._DAILY_FREE_INSTRUCTION not in v2
+    assert offered == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
+    assert openai == mcp._BASE_INSTRUCTIONS
+    assert ":free" not in offered + openai
 
 
 # ---- a request that can never make a sponsored call ----------------------------------------------

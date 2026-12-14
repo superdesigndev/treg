@@ -424,6 +424,6 @@ from `routed_children`), so the text can say the filter finds them.
   the plain id for `own_key`, and a `free=true` page drops templates on used-up rows. Search takes the
   numbers from the `/catalog/endpoints/access` lookup it already makes, which also says
   `daily_free_unsupported`; the connection's `X-Treg-Meta` goes with that lookup and with
-  `catalog_get`'s. While `daily_free.offered`, its instructions end with how to call one, unless
-  the connection's headers rule it out; the team and key are not read at `initialize`. The Python
-  CLI builds the same text with these builders, so a release older than them shows the field only under `--json`.
+  `catalog_get`'s. The connection's instructions never mention daily free; only an agent shown a
+  marked row learns of `:free`. The Python CLI builds the same text with these builders, so a
+  release older than them shows the field only under `--json`.

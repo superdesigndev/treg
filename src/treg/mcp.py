@@ -454,25 +454,6 @@ class _SkillsGate:
         return result
 
 
-class _DailyFreeInstructions:
-    """While this deployment has tools a team may try at no cost (`policy.on_sponsor`), the
-    instructions end with how to call one, unless the deployment or the connection's own headers
-    rule its sponsored calls out (`daily_free.unsupported`). Outermost, so it sees the instructions every other gate
-    left."""
-
-    async def __call__(
-        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
-    ) -> HandlerResult:
-        result = await call_next(ctx)
-        if ctx.method not in ("initialize", "server/discover") or daily_free.unsupported(
-                CatalogReader.of_headers(getattr(ctx.request, "headers", None) or {})):
-            return result
-        if isinstance(result, dict):
-            return {**result, "instructions": f"{result.get('instructions') or ''} {_DAILY_FREE_INSTRUCTION}".lstrip()}
-        said = getattr(result, "instructions", None) or ""
-        return result.model_copy(update={"instructions": f"{said} {_DAILY_FREE_INSTRUCTION}".lstrip()})
-
-
 class _OpenAIClientGate:
     """For OpenAI's clients only: no `review` or `mark` tool and no sentence about them
     in the instructions."""
@@ -615,10 +596,6 @@ _BASE_INSTRUCTIONS = (
     "plus your team's own tools. Start with catalog_search and describe what you want to do. "
     f"{_SEARCH_CALL_GUIDANCE}"
 )
-_DAILY_FREE_INSTRUCTION = (
-    "Tools marked daily free can be tried a few times a day at no cost: call them with "
-    "`<id>:free`; once used up, call without it."
-)
 _DAILY_FREE_NOTE = (
     'While daily_free calls remain, use endpoint_id "<id>:free". The call_template includes :free '
     "unless own_key is set, which keeps the plain id for your team's key. "
@@ -651,7 +628,7 @@ mcp = MCPServer(
     ),
     instructions=f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION}",
     extensions=[mcp_skills.extension],
-    middleware=[_DailyFreeInstructions(), _StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
+    middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS, _TEAM_SURFACE),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS, _TEAM_SURFACE), _CallBodyLast(),
                 _HubToolsGate(), _OpenAIClientGate(), _PriorReviewGate()],
