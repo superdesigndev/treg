@@ -86,6 +86,8 @@ def _relay_by_provider(answers: dict[str, list[tuple[int, dict]]], seen: list):
         provider = next((p for p in answers if p != "*" and p in upstream_url), "*")  # "*": any other vendor
         if (on_send := relay_module.ON_SEND.get()) is not None:
             on_send()  # as the real relay does once its local checks pass
+        if (on_write := relay_module.ON_WRITE.get()) is not None:
+            on_write()  # as the real transport does when it starts writing the request
         body = b""
         async for chunk in request.body_stream():
             body += chunk

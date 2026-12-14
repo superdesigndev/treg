@@ -87,16 +87,20 @@ ends as it ends when the candidates run out: the best answer kept so far, else t
 (`200`, `outcome: miss`) or, when every provider asked failed, `route_failed`. Nothing past the cap
 appears in `tried`. Without `max_hops` the rule only reorders.
 
-A hop is a provider the call actually asked: its request left, or its archived answer was served
-(`reached_provider`, as for `route_order` below), whatever the outcome (hit, miss, error, timeout,
-the provider's 429). So:
+A hop is a provider the call actually asked (`route._asked`), whatever the outcome (hit, miss,
+error, timeout, the provider's 429): the transport began writing its request (`dispatched`, the
+relay's `ON_WRITE`), its archived answer was served, or an overflow aggregator answered for it.
+So:
 
 - A candidate dropped from the plan (no credential, cannot serve the input variant, paused,
   failing health) is never a hop; neither is one refused before its request left (cost ceiling,
-  treg's rate window, allowance, policy, the relay's address check).
-- A provider counts once per call: another of its endpoints, an async poll, an overflow serving it
-  or a retry of it is not a new hop, and still runs after the cap is reached.
+  treg's rate window, allowance, policy, the relay's address check), nor one whose request never
+  got a connection (a pool timeout, a refused connect).
+- A provider counts once per call: another of its endpoints, an async poll, a direct attempt and
+  the overflow after it, or a retry of it is not a new hop, and still runs after the cap.
 - A team's own key sorts first whatever the rule says, and its provider counts like any other.
+  `X-Treg-Route-Quality` and `X-Treg-Route-Decisive` reorder within each credential band, so they
+  never put treg's key ahead of the team's.
 - `X-Treg-Route-Prefer` replaces the rule and with it the cap. Any other ordering header
   (`X-Treg-Route-Quality`, `X-Treg-Route-Decisive`) reorders inside the cap. Checks run by
   `X-Treg-Route-Verify` and the other follow-up lookups are not walk candidates and do not count.

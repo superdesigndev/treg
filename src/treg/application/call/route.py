@@ -1868,10 +1868,19 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     quality = await _route_quality(ep["capability"]) if options.decisive or options.quality else None
     ordered_on: str | None = None
     queue = list(enumerate(plan.candidates))
-    # A published rule's `max_hops`: providers this walk actually asked (`reached_provider`), each
-    # counted once however many of its endpoints, retries or polls ran.
+    # A published rule's `max_hops`: providers this walk actually asked (`_asked`), each counted
+    # once however many of its endpoints, retries or polls ran.
     asked: list[tuple[str, CallContext]] = []
     hop_capped = False
+
+    def hops() -> set[str]:
+        return {provider for provider, c in asked if _asked(c)}
+
+    def within_cap(provider: str) -> bool:
+        if plan.max_hops is None:
+            return True
+        done = hops()
+        return provider in done or len(done) < plan.max_hops
     # X-Treg-Route-Quality: the whole plan in order of measured answer quality for this identity,
     # the unrated behind in price order. A caller's own X-Treg-Route-Prefer order stands.
     if options.quality and not options.prefer and quality:
@@ -1894,11 +1903,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     quality = None
                 ordered_on = on
         n, cand = queue.pop(0)
-        if plan.max_hops is not None:
-            reached = {provider for provider, c in asked if c.reached_provider}
-            if len(reached) >= plan.max_hops and cand.endpoint["provider"] not in reached:
-                hop_capped = True
-                continue
+        if not within_cap(cand.endpoint["provider"]):
+            hop_capped = True
+            continue
         if options.max_cost_micro is not None and spent + checks_held + (cand.price_micro or 0) > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
             not_sent.add(id(tried[-1]))
@@ -2916,6 +2923,13 @@ async def _run_upgrade(parent: CallContext, ep: dict, key: str, output: dict, re
     return {**view, "upgraded": True}, ({**output, **{k: v for k, v in found.items() if v is not None}},
                                         doc.get("raw"), meta.get("served_by"), child.served_call_ref,
                                         child.served_content_hash), cost
+
+
+def _asked(child: CallContext) -> bool:
+    """Whether a routed child counts as a provider asked, for a rule's `max_hops`: the transport
+    began writing its request (`dispatched`, so not one that never got a connection), its archived
+    answer was served, or an overflow aggregator answered for it."""
+    return child.dispatched or child.cached or child.credential_tier == "platform-overflow"
 
 
 def _by_quality(queue: list, quality, slice_: str) -> list:
