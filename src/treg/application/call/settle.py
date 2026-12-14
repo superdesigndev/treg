@@ -26,7 +26,6 @@ from ...domain import money as ledger
 from ...domain.asynctasks import answered_on_submission, json_path
 from ...domain.money import settlement as settlement_basis
 from ...domain.catalog import store as catalog_store
-from ...domain.catalog.schema.v2 import is_v2
 from ...infra.db import DB_BUSY_ERRORS, is_db_busy, session_maker
 from ...infra import money_admission
 from ...infra.money_session import money_session
@@ -576,18 +575,6 @@ def reads_provider_answer(provider: str, endpoint_id: str) -> bool:
     `_READ_LATER`)."""
     return provider in _CREDIT_HEADERS or any(
         _reader(readers, provider, endpoint_id) is not None for readers in (_READ_FIRST, _READ_LATER))
-
-
-def settles_from_answer(ep: dict, cat) -> bool:
-    """Whether the settle can charge a call to `ep` something other than its listed price: a figure,
-    a count or a verdict it reads off the provider's answer. A v2 row reads one through any `settle`
-    form; a row in today's spelling through its cost's `reported_charge` or `settle`, or a provider
-    rule (`reads_provider_answer`)."""
-    if is_v2(ep):
-        return ep.get("settle") is not None
-    provider = ep["provider"]
-    cost = cat.cost_view(ep.get("cost"), provider) or {}
-    return bool(cost.get("reported_charge") or cost.get("settle") or reads_provider_answer(provider, ep["id"]))
 
 
 def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int | None:
@@ -1226,6 +1213,10 @@ async def _platform_settle(
         mk.settled_free = _paid_nothing(decision)
         if mk.sponsored:
             mk.sponsored_charge_micro = decision.charged_micro
+            if decision.billable and (decision.actual_micro or 0) > mk.estimate_micro:
+                logging.getLogger("treg").error(
+                    "event=sponsored_charged_above_price endpoint=%s provider=%s actual_micro=%s "
+                    "price_micro=%s", mk.endpoint_id, mk.provider, decision.actual_micro, mk.estimate_micro)
         elif decision.charged_micro:
             logging.getLogger("treg.ledger").error(
                 "holdless call on %s computed a charge of %s micro; nothing was held, treg absorbs it",

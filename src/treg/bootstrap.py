@@ -797,7 +797,7 @@ def check_sponsored_endpoints() -> None:
         from .domain.catalog import sponsored
         from .domain.catalog import store as catalog_store
         cat = catalog_store.load()
-        sponsored.check_sponsored_endpoints(endpoints, cat, lambda ep: sponsored_call.unservable(ep, cat))
+        sponsored.check_sponsored_endpoints(endpoints, cat, sponsored_call.unservable)
         if closed := sponsored_call.without_platform_key(endpoints, cat):
             logging.getLogger("treg").error(
                 "event=sponsored_endpoints_closed reason=no_platform_key endpoints=%s",
