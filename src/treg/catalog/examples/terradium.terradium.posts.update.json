@@ -1,7 +1,6 @@
 {
   "result": {
-    "buildStatus": "not_dispatched",
-    "note": "The post is updated in Terradium, but the site build could not be triggered: ghapp: project has no connected repository",
+    "buildStatus": "not_configured",
     "readingTime": 1,
     "slug": "how-to-brew-pour-over-coffee-at-home",
     "sourceUpdated": true,
