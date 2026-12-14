@@ -1,0 +1,51 @@
+{
+  "url": "https://terradium.io/",
+  "host": "terradium.io",
+  "checkedAt": "2026-12-14T12:42:14.368346375Z",
+  "bots": [
+    {
+      "token": "OAI-SearchBot",
+      "operator": "OpenAI (ChatGPT search)",
+      "purpose": "search",
+      "allowed": true,
+      "group": "*"
+    },
+    {
+      "token": "ChatGPT-User",
+      "operator": "OpenAI (ChatGPT browsing)",
+      "purpose": "user",
+      "allowed": true,
+      "group": "*"
+    },
+    "… 11 more item(s) truncated"
+  ],
+  "allowed": 13,
+  "total": 13,
+  "checks": [
+    {
+      "id": "robots.present",
+      "group": "robots",
+      "label": "robots.txt found",
+      "blocking": false,
+      "status": "pass",
+      "detail": "Your site serves a robots.txt."
+    },
+    {
+      "id": "robots.ai_search",
+      "group": "robots",
+      "label": "AI search crawlers allowed",
+      "blocking": false,
+      "status": "pass",
+      "detail": "ChatGPT, Claude and Perplexity's search and browsing crawlers may fetch this page."
+    },
+    "… 10 more item(s) truncated"
+  ],
+  "score": {
+    "pass": 11,
+    "warn": 1,
+    "fail": 0,
+    "total": 12
+  },
+  "grade": "A",
+  "reachable": true
+}

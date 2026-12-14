@@ -1,0 +1,53 @@
+{
+  "site": "https://terradium.io",
+  "text": "# Terradium\n\n> Connect Claude Code, Cursor or any MCP client to Terradium. It checks how ChatGPT, Gemini, Perplexity and Google answer about you, writes articles that close the gaps, and publishes them. No plan: pay per call, from $0.015.\n\n## Pages\n\n- [AI visibility your agent runs, priced per call](https://terradium.io/): Connect Claude Code, Cursor or any MCP client to Terradium. It checks how ChatGPT, Gemini, Perplexity and Google answer about you, writes articles that close the gaps, and pub… [9872 chars total]",
+  "source": "sitemap",
+  "found": 460,
+  "pages": [
+    {
+      "url": "https://terradium.io/",
+      "title": "AI visibility your agent runs, priced per call",
+      "description": "Connect Claude Code, Cursor or any MCP client to Terradium. It checks how ChatGPT, Gemini, Perplexity and Google answer about you, writes articles that close the gaps, and publishes them. No plan:…",
+      "section": "Pages"
+    },
+    {
+      "url": "https://terradium.io/about",
+      "title": "About",
+      "description": "Terradium is a GEO/AEO platform: content built to be cited by AI engines, tracking across ChatGPT, Perplexity, AI Overviews and Gemini, and AI attribution.",
+      "section": "Pages"
+    },
+    "… 38 more item(s) truncated"
+  ],
+  "report": {
+    "valid": true,
+    "errors": 0,
+    "warnings": 0,
+    "issues": [],
+    "title": "Terradium",
+    "summary": "Connect Claude Code, Cursor or any MCP client to Terradium. It checks how ChatGPT, Gemini, Perplexity and Google answer about you, writes articles that close the gaps, and publishes them. No plan: pay per call, from $0.015.",
+    "sections": [
+      "Pages",
+      "Tools",
+      "… 5 more item(s) truncated"
+    ],
+    "links": [
+      {
+        "section": "Pages",
+        "name": "AI visibility your agent runs, priced per call",
+        "url": "https://terradium.io/",
+        "notes": "Connect Claude Code, Cursor or any MCP client to Terradium. It checks how ChatGPT, Gemini, Perplexity and Google answer about you, writes articles that close the gaps, and publishes them. No plan:…",
+        "line": 7
+      },
+      {
+        "section": "Pages",
+        "name": "About",
+        "url": "https://terradium.io/about",
+        "notes": "Terradium is a GEO/AEO platform: content built to be cited by AI engines, tracking across ChatGPT, Perplexity, AI Overviews and Gemini, and AI attribution.",
+        "line": 8
+      },
+      "… 38 more item(s) truncated"
+    ],
+    "bytes": 9874
+  },
+  "reachable": true
+}

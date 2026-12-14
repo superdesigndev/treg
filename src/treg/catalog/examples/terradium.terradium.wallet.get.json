@@ -1,0 +1,32 @@
+{
+  "result": {
+    "balance_usd": "2.00",
+    "billingUrl": "https://app.terradium.io/billing",
+    "free": [
+      "get_* / list_* reads",
+      "set_brand_profile",
+      "… 12 more item(s) truncated"
+    ],
+    "low_balance": false,
+    "month_to_date_spend_usd": "0.00",
+    "note": "Paid steps are charged from the balance when called and refunded if they fail. Pass dryRun:true to a paid tool for its price without spending.",
+    "paid": [
+      "generate_draft / generate_plan_item / generate_for_gap (article)",
+      "start_keyword_job (keyword_job)",
+      "… 2 more item(s) truncated"
+    ],
+    "prices": [
+      {
+        "key": "article",
+        "price_usd": "0.50",
+        "unit": "article"
+      },
+      {
+        "key": "image",
+        "price_usd": "0.20",
+        "unit": "image"
+      },
+      "… 6 more item(s) truncated"
+    ]
+  }
+}

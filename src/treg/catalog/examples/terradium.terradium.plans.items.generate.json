@@ -1,0 +1,15 @@
+{
+  "result": {
+    "billing": {
+      "balance_after_usd": "1.50",
+      "charged": true,
+      "price_usd": "0.50",
+      "replayed": false,
+      "usage_id": "8f3c506b-ec3c-4167-85e7-11032130996c"
+    },
+    "note": "Writing started. Poll list_sessions for progress.",
+    "sessionId": "fbb9bfbf-e9b7-498d-a94e-a5663d26cc66",
+    "status": "planning",
+    "title": "Pour-Over vs French Press: Which Brew Method Suits You?"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "result": {
+    "usage": [
+      {
+        "at": "2026-12-14T12:44:16.702872Z",
+        "detail": "Best Coffee Beans for Cold Brew",
+        "id": "8b2a6637-4734-4d6a-9285-a30a7538ad66",
+        "price_key": "article",
+        "price_usd": "0.50",
+        "project_id": "3b8e7c41-92d5-4f0a-b6e1-57c9a2d8f310",
+        "quantity": 1,
+        "source": "mcp",
+        "status": "charged",
+        "tool": "generate_draft"
+      },
+      {
+        "at": "2026-12-14T12:44:16.666836Z",
+        "detail": "Pour-Over vs French Press: Which Brew Method Suits You?",
+        "id": "8f3c506b-ec3c-4167-85e7-11032130996c",
+        "price_key": "article",
+        "price_usd": "0.50",
+        "project_id": "3b8e7c41-92d5-4f0a-b6e1-57c9a2d8f310",
+        "quantity": 1,
+        "source": "mcp",
+        "status": "charged",
+        "tool": "generate_draft"
+      }
+    ]
+  }
+}

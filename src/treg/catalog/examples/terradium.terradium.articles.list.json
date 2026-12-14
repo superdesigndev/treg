@@ -1,0 +1,17 @@
+{
+  "result": {
+    "sessions": [
+      {
+        "id": "bd281185-0f06-48ec-a4e2-2481d654a863",
+        "status": "planning",
+        "title": "Best Coffee Beans for Cold Brew"
+      },
+      {
+        "id": "fbb9bfbf-e9b7-498d-a94e-a5663d26cc66",
+        "status": "planning",
+        "title": "Pour-Over vs French Press: Which Brew Method Suits You?"
+      },
+      "… 1 more item(s) truncated"
+    ]
+  }
+}

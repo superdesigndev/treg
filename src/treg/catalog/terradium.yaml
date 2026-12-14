@@ -1,0 +1,538 @@
+# Terradium: autopilot blog posting. An agent plans a content calendar, Terradium researches,
+# writes and improves each article (strategy -> SEO research -> writer -> improver), and the
+# article is published to the customer's site on its date: to Terradium's built-in CMS (served by
+# a public content API) or to the customer's own site through a signed webhook.
+#
+# Every agent row is one tool of Terradium's REST surface: `POST /agent/tools/<tool name>` with the
+# tool's arguments as a JSON object. Success is 200 `{"result": ...}`; a failure is
+# `{"error": {code, message, hint, details}}` with 401 (bad key), 402 (`insufficient_balance`,
+# `spend_cap_reached`, `key_spend_limit_reached`), 409 (`idempotency_key_reused`) or 422 (anything
+# else, including `project_required` when an account-wide key reaches several projects and no
+# `projectId` was sent). `GET /agent/tools` lists the tools and their input schemas; it is the probe.
+#
+# BYOK ONLY. Every agent row is `scope: own_account`: it reads or writes the caller's own Terradium
+# projects, plans and posts, so it is never served on a treg key and there is no platform key slot.
+#
+# Billing is a prepaid USD wallet, no subscription, $2 free credit at signup. Of the rows here only
+# generate_draft and generate_plan_item cost money: $0.50 an article, charged when the call is
+# accepted and refunded if writing fails. A paid call's answer carries `result.billing`
+# (charged, price_usd, balance_after_usd, usage_id, replayed), which settles it. `dryRun: true`
+# returns the price and whether the balance covers it, with no `billing` block and no charge.
+# A retried call with the same Idempotency-Key (header or `idempotency_key`) within 24 hours
+# answers `replayed: true, charged: false`.
+#
+# The three `web.*` rows are Terradium's free public tools (no account, per-IP limits). They are
+# POSTs, so they cannot be `platform_auth: anonymous`, which the validator keeps to GETs. They
+# ignore an Authorization header, so they work through any connected Terradium key.
+#
+# Left out of this core file, on purpose:
+#   AI visibility (run_sample, get_overview, get_prompt_metrics, list_answers, list_gaps, ...)
+#                                 treg already lists AI-answer and SERP data from other providers
+#   start_keyword_job, get_keyword_job, plan_from_keyword_job
+#                                 keyword research is also on treg already; add_plan_items takes
+#                                 any keyword list
+#   project setup (set_project_details, set_project_context, set_brand_entity, prompts, topics)
+#                                 one-time onboarding, done in the app
+#   create_topup_link             a payment link for a person, not a job for an agent
+#   POST /public/tools/free-check the free AI visibility checker needs a Cloudflare Turnstile token
+provider: terradium
+source:
+  docs: https://terradium.io/setup/rest.md
+  openapi: null  # the REST surface publishes its input schemas at GET /agent/tools (authenticated)
+  curated: '2026-12-14'
+limits: "agent API: no published per-key rate limit; spend is bounded by the wallet balance, the account's monthly spend cap and an optional per-key monthly limit. Free public tools, per IP: crawler check 10/min, llms.txt generate 5/min, llms.txt validate 10/min (429 over)."
+pricing_url: https://terradium.io/pricing
+
+defaults:
+  provenance: {source: docs, source_url: 'https://terradium.io/pricing.json', checked: '2026-12-14', confidence: documented}
+  price: {value: '0', currency: USD, unit: call}
+
+proposed_capabilities:
+  terradium.projects.list: "List the projects your Terradium key can act on"
+  terradium.wallet.get: "Get your Terradium wallet balance, spend cap and prices"
+  terradium.prices.list: "List the price of every paid Terradium action"
+  terradium.usage.list: "List what your Terradium account has spent"
+  terradium.plans.create: "Create an editorial calendar for a site"
+  terradium.plans.items.add: "Schedule articles into an editorial calendar"
+  terradium.plans.list: "List a site's editorial calendars"
+  terradium.plans.get: "Get one editorial calendar"
+  terradium.plans.items.list: "List the scheduled articles in an editorial calendar"
+  terradium.plans.status.set: "Turn an editorial calendar's autopilot on or off"
+  terradium.articles.generate: "Have an SEO article researched and written for a site"
+  terradium.plans.items.generate: "Write the article one calendar entry calls for"
+  terradium.articles.list: "List article generations and their status"
+  terradium.posts.list: "List a site's published blog posts"
+  terradium.posts.get: "Get a published blog post's markdown"
+  terradium.posts.update: "Rewrite a published blog post at its URL"
+  terradium.posts.publish: "Publish a finished article now"
+  terradium.publishing.get: "Get a site's auto-publish settings"
+  terradium.publishing.set: "Turn auto-publish on or off and set the review window"
+  web.ai_crawlers.check: "Check which AI crawlers a site's robots.txt allows"
+  web.llms_txt.generate: "Generate an llms.txt file for a website"
+  web.llms_txt.validate: "Validate a website's llms.txt file"
+
+endpoints:
+  # ── setup and account ────────────────────────────────────────────────────────
+
+  - id: terradium.terradium.projects.list
+    added: '2026-12-14'
+    kind: utility
+    capability: terradium.projects.list
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/list_projects
+    name: "Your Terradium projects — id, name, domain"
+    summary: "List the projects (sites) your Terradium key can act on, with id, name and domain, and whether the key is locked to one"
+    input:
+      bodyType: json
+      body: {}
+      note: "pass a returned id as `projectId` to every project tool when the key reaches more than one project"
+    test_request: {body: {}}
+    example_response: examples/terradium.terradium.projects.list.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.wallet.get
+    added: '2026-12-14'
+    kind: account
+    capability: terradium.wallet.get
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/get_wallet
+    name: "Your Terradium wallet — balance, spend cap, prices"
+    summary: "Get the prepaid wallet balance, monthly spend cap, month-to-date spend, schedules paused for lack of balance, and the price table"
+    input:
+      bodyType: json
+      body: {}
+    test_request: {body: {}}
+    example_response: examples/terradium.terradium.wallet.get.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.prices.list
+    added: '2026-12-14'
+    kind: account
+    capability: terradium.prices.list
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/get_prices
+    name: "Terradium price list — USD per paid action"
+    summary: "List the current USD price of every paid Terradium action, with its unit"
+    input:
+      bodyType: json
+      body: {}
+    test_request: {body: {}}
+    example_response: examples/terradium.terradium.prices.list.json
+    docs_url: https://terradium.io/pricing
+
+  - id: terradium.terradium.usage.list
+    added: '2026-12-14'
+    kind: account
+    capability: terradium.usage.list
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/list_usage
+    name: "Your Terradium spend — paid actions, prices, refunds"
+    summary: "List what the account has spent, one row per paid action, newest first, with price, refund and status"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; without it an account-wide key lists every project"}
+        all_projects: {type: boolean, required: false, note: "include every project on the account"}
+        tool: {type: string, required: false, note: "only this tool, e.g. generate_draft", example: "generate_plan_item"}
+        since: {type: string, required: false, note: "a date (YYYY-MM-DD) or an RFC 3339 time"}
+        until: {type: string, required: false, note: "a date or an RFC 3339 time, exclusive"}
+        before: {type: string, required: false, note: "page cursor: `next_before` from the previous answer"}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 50, example: 5}
+    test_request: {body: {limit: 5}}
+    example_response: examples/terradium.terradium.usage.list.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  # ── plan the calendar ────────────────────────────────────────────────────────
+
+  - id: terradium.terradium.plans.create
+    added: '2026-12-14'
+    kind: action
+    capability: terradium.plans.create
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/create_plan
+    name: "Create a Terradium content calendar for a site"
+    summary: "Create an empty editorial calendar with a start date and a 14-day, 30-day or custom span, as a draft"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        name: {type: string, required: true, example: "January coffee guides"}
+        planType: {type: string, required: false, enum: [14-day, 30-day, custom], default: 30-day, example: "14-day"}
+        startDate: {type: string, format: date, required: false, note: "defaults to today (UTC)", example: "2027-01-04"}
+        customDuration: {type: integer, required: false, min: 1, note: "days the plan spans; only read when planType is custom"}
+      note: "a plan is created as a draft and writes nothing until terradium.plans.status.set makes it active"
+    unverified: "write action: creates a plan in the connected Terradium account"
+    example_response: examples/terradium.terradium.plans.create.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.plans.items.add
+    added: '2026-12-14'
+    kind: action
+    capability: terradium.plans.items.add
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/add_plan_items
+    name: "Schedule articles into a Terradium calendar by date"
+    summary: "Schedule up to 400 articles into a plan in one call, each with a date, title, primary keyword and content type"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        planId: {type: string, required: true, note: "a plan id from create_plan or list_plans"}
+        items:
+          type: array
+          required: true
+          minItems: 1
+          maxItems: 400
+          items: {type: object}
+          note: "each item: {title, primaryKeyword} required; date (YYYY-MM-DD, defaults to the plan's start), secondaryKeywords, language, contentType (blog, pillar, guide, landing, product, category, tutorial), searchVolume, keywordDifficulty, searchIntent and notes optional. A date outside the plan's window stretches the plan"
+          example: [{date: "2027-01-04", title: "Pour-Over vs French Press: Which Brew Method Suits You?", primaryKeyword: "pour over vs french press", contentType: "blog"}]
+    unverified: "write action: adds articles to a plan in the connected Terradium account"
+    example_response: examples/terradium.terradium.plans.items.add.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.plans.list
+    added: '2026-12-14'
+    capability: terradium.plans.list
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/list_plans
+    name: "Your Terradium content calendars — dates, status"
+    summary: "List a project's editorial calendars with name, type, start and end dates and status"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+      note: "only a plan with status active is written and published by the scheduler"
+    test_request: {body: {}}
+    example_response: examples/terradium.terradium.plans.list.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.plans.get
+    added: '2026-12-14'
+    capability: terradium.plans.get
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/get_plan
+    name: "Terradium content calendar by plan id — dates, status"
+    summary: "Get one editorial calendar's name, type, dates and status"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        planId: {type: string, required: true, note: "a plan id from list_plans"}
+    unverified: "the body takes a plan id from the connected account"
+    example_response: examples/terradium.terradium.plans.get.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.plans.items.list
+    added: '2026-12-14'
+    capability: terradium.plans.items.list
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/list_plan_items
+    name: "Scheduled articles in a Terradium calendar by plan id"
+    summary: "List the scheduled articles in one plan: date, title, keywords, content type and whether each is written yet"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        planId: {type: string, required: true, note: "a plan id from list_plans"}
+      note: "an item with status planned is one terradium.plans.items.generate can write; `contentSessionId` links a written item to its generation"
+    unverified: "the body takes a plan id from the connected account"
+    example_response: examples/terradium.terradium.plans.items.list.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.plans.status.set
+    added: '2026-12-14'
+    kind: action
+    capability: terradium.plans.status.set
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/set_plan_status
+    name: "Turn a Terradium calendar's autopilot on or off"
+    summary: "Move a plan between draft, active, completed and archived; an active plan's articles are written and published on their dates"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        planId: {type: string, required: true, note: "a plan id from list_plans"}
+        status: {type: string, required: true, enum: [draft, active, completed, archived], example: "active"}
+      note: "active starts real spend: each article is charged $0.50 from the wallet as it is written, and a plan pauses when the balance runs out. Whether a written article goes live on its own is terradium.publishing.set"
+    unverified: "write action: activating a plan starts paid writing and publishing to a live site, so it needs a deliberate manual test"
+    example_response: examples/terradium.terradium.plans.status.set.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  # ── write ─────────────────────────────────────────────────────────────────────
+
+  - id: terradium.terradium.articles.generate
+    added: '2026-12-14'
+    kind: action
+    capability: terradium.articles.generate
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/generate_draft
+    name: "Write an SEO and AI-search article by title and keywords"
+    summary: "Have Terradium research, write and improve one article for a project from a working title and keywords; returns a session id while it writes"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        title: {type: string, required: true, note: "the working title, or the question the article should win", example: "Best Coffee Beans for Cold Brew"}
+        keywords: {type: array, required: false, items: {type: string}, example: ["cold brew coffee beans"]}
+        format: {type: string, required: false, enum: [listicle, comparison, how_to], example: "listicle"}
+        promptId: {type: string, required: false, note: "a tracked AI-visibility question this article targets, for attribution"}
+        dryRun: {type: boolean, required: false, note: "true returns the price and whether the balance covers it; nothing is charged or written", example: true}
+        idempotency_key: {type: string, required: false, minLength: 8, maxLength: 128, note: "a retry with the same key and arguments within 24 hours returns the first answer without charging again; the Idempotency-Key header does the same"}
+      note: "the article is written in the background in a few minutes; terradium.articles.list shows its status and, once completed, the contentId terradium.posts.publish takes. With auto-publish on it goes live after the review window"
+    test_request: {body: {title: "Best Coffee Beans for Cold Brew", keywords: ["cold brew coffee beans"], format: "listicle", dryRun: true}}
+    price: {value: '0.50', currency: USD, unit: call, note: "one article, featured image included; refunded if writing fails; free with dryRun: true"}
+    provenance: {source: docs, source_url: 'https://terradium.io/pricing.json', checked: '2026-12-14', confidence: documented}
+    settle: {reported: {path: response.result.billing.price_usd, unit: usd, missing: 0}}
+    bill:
+      free_when:
+        any:
+          - {path: body.dryRun, op: equals, value: true}
+          - {path: response.result.billing.charged, op: equals, value: false}
+    example_response: examples/terradium.terradium.articles.generate.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.plans.items.generate
+    added: '2026-12-14'
+    kind: action
+    capability: terradium.plans.items.generate
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/generate_plan_item
+    name: "Write the article a Terradium calendar entry calls for"
+    summary: "Write one scheduled plan item now, using its title, keywords and content type as the brief; returns a session id while it writes"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        itemId: {type: string, required: true, note: "a plan item id from list_plan_items", example: "b1bf382b-4e30-4daf-b1bb-bc62aaa05b81"}
+        dryRun: {type: boolean, required: false, note: "true returns the price and whether the balance covers it; nothing is charged or written", example: true}
+        idempotency_key: {type: string, required: false, minLength: 8, maxLength: 128, note: "a retry with the same key and arguments within 24 hours returns the first answer without charging again; the Idempotency-Key header does the same"}
+      note: "an active plan writes its items on their dates by itself; call this to write one ahead of its date"
+    test_request: {body: {itemId: "b1bf382b-4e30-4daf-b1bb-bc62aaa05b81", dryRun: true}}
+    price: {value: '0.50', currency: USD, unit: call, note: "one article, featured image included; refunded if writing fails; free with dryRun: true"}
+    provenance: {source: docs, source_url: 'https://terradium.io/pricing.json', checked: '2026-12-14', confidence: documented}
+    settle: {reported: {path: response.result.billing.price_usd, unit: usd, missing: 0}}
+    bill:
+      free_when:
+        any:
+          - {path: body.dryRun, op: equals, value: true}
+          - {path: response.result.billing.charged, op: equals, value: false}
+    example_response: examples/terradium.terradium.plans.items.generate.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.articles.list
+    added: '2026-12-14'
+    capability: terradium.articles.list
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/list_sessions
+    name: "Your Terradium article generations — status, contentId"
+    summary: "List a project's recent article generations, newest first, with title, status and, once completed, the contentId to publish"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 5}
+      note: "status moves planning, researching, writing, improving, completed (or failed, refunded)"
+    test_request: {body: {limit: 5}}
+    example_response: examples/terradium.terradium.articles.list.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  # ── publish, review, edit ────────────────────────────────────────────────────
+
+  - id: terradium.terradium.posts.list
+    added: '2026-12-14'
+    capability: terradium.posts.list
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/list_posts
+    name: "Your published Terradium blog posts — slug, title, URL"
+    summary: "List a project's published articles, newest first, with slug, title, publish date and live URL"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 5}
+    test_request: {body: {limit: 5}}
+    example_response: examples/terradium.terradium.posts.list.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.posts.get
+    added: '2026-12-14'
+    capability: terradium.posts.get
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/get_post
+    name: "Published Terradium blog post by slug — markdown, URL"
+    summary: "Get one published article's markdown, title, live URL and the contentId it was published from"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        slug: {type: string, required: true, note: "a slug from list_posts", example: "how-to-brew-pour-over-coffee-at-home"}
+    unverified: "the body takes a slug from the connected account"
+    example_response: examples/terradium.terradium.posts.get.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.posts.update
+    added: '2026-12-14'
+    kind: action
+    capability: terradium.posts.update
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/update_post
+    name: "Rewrite a published Terradium blog post by slug"
+    summary: "Replace a published article's markdown or title in place, keeping its slug and live URL"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        slug: {type: string, required: true, note: "a slug from list_posts", example: "how-to-brew-pour-over-coffee-at-home"}
+        title: {type: string, required: false, note: "the new title; the slug and URL stay"}
+        markdown: {type: string, required: false, note: "the whole replacement body, not a patch; read it with terradium.posts.get first"}
+    unverified: "write action: changes a live public page"
+    example_response: examples/terradium.terradium.posts.update.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.posts.publish
+    added: '2026-12-14'
+    kind: action
+    capability: terradium.posts.publish
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/publish_now
+    name: "Publish a finished Terradium article now by contentId"
+    summary: "Publish a finished article immediately to the project's destination: the built-in CMS or the site's signed webhook"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        contentId: {type: string, required: true, note: "the contentId of a completed generation, from list_sessions"}
+      note: "refused with 422 while the site fails, or has not yet had, its GEO readiness check; the check runs from the Terradium dashboard"
+    unverified: "write action: publishes to a live site, so it needs a deliberate manual test"
+    example_response: examples/terradium.terradium.posts.publish.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.publishing.get
+    added: '2026-12-14'
+    kind: account
+    capability: terradium.publishing.get
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/get_publishing
+    name: "Terradium auto-publish settings — on/off, window, target"
+    summary: "Get whether finished articles publish on their own, how long they wait first, and where they go: built-in CMS or webhook"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+    test_request: {body: {}}
+    example_response: examples/terradium.terradium.publishing.get.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  - id: terradium.terradium.publishing.set
+    added: '2026-12-14'
+    kind: action
+    capability: terradium.publishing.set
+    platform: terradium
+    scope: own_account
+    method: POST
+    path: /agent/tools/set_publishing
+    name: "Turn Terradium auto-publish on or off, set review window"
+    summary: "Turn auto-publish of finished articles on or off and set how many hours each waits for review first"
+    input:
+      bodyType: json
+      body:
+        projectId: {type: string, required: false, note: "a project id from list_projects; required when the key reaches more than one project"}
+        autoPublish: {type: boolean, required: false, example: true}
+        reviewWindowHours: {type: integer, required: false, min: 0, max: 168, note: "0 means never: articles stay drafts", example: 12}
+      note: "send only the fields to change. The destination (built-in CMS or webhook) is set in the Terradium dashboard"
+    unverified: "write action: decides whether articles go live on a public site"
+    example_response: examples/terradium.terradium.publishing.set.json
+    docs_url: https://terradium.io/setup/rest.md
+
+  # ── free public tools ────────────────────────────────────────────────────────
+
+  - id: terradium.web.ai_crawlers.check
+    added: '2026-12-14'
+    capability: web.ai_crawlers.check
+    platform: web
+    scope: any_account
+    method: POST
+    path: /public/tools/crawler-check
+    name: "AI crawler access check by URL — robots.txt, llms.txt"
+    summary: "Check whether a site's robots.txt allows 13 AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended and more), with an llms.txt check and server-rendering heuristic"
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, note: "a site or page address; a bare domain works", example: "https://terradium.io"}
+      note: "a blocked search or browsing crawler fails, a blocked training crawler warns. Results are cached 24 hours per URL"
+    test_request: {body: {url: "https://terradium.io"}}
+    example_response: examples/terradium.web.ai_crawlers.check.json
+    docs_url: https://terradium.io/tools/ai-crawler-checker
+
+  - id: terradium.web.llms_txt.generate
+    added: '2026-12-14'
+    capability: web.llms_txt.generate
+    platform: web
+    scope: any_account
+    method: POST
+    path: /public/tools/llms-txt/generate
+    name: "Generate an llms.txt file for a website by URL"
+    summary: "Generate a validated llms.txt for a site from its sitemap and the titles and descriptions of up to 40 of its pages"
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, example: "https://terradium.io"}
+      note: "no model is used; the file is built from robots.txt, the sitemap and page metadata. Cached 24 hours per origin"
+    test_request: {body: {url: "https://terradium.io"}}
+    example_response: examples/terradium.web.llms_txt.generate.json
+    docs_url: https://terradium.io/tools/llms-txt-generator
+
+  - id: terradium.web.llms_txt.validate
+    added: '2026-12-14'
+    capability: web.llms_txt.validate
+    platform: web
+    scope: any_account
+    method: POST
+    path: /public/tools/llms-txt/validate
+    name: "Validate a website's llms.txt by URL or text"
+    summary: "Grade an llms.txt file against the llmstxt.org format, from a site URL or pasted text, and check up to 20 of its links"
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: false, note: "the site, or the llms.txt URL itself; one of url or text", example: "https://terradium.io"}
+        text: {type: string, required: false, maxLength: 524288, note: "the file's contents, instead of a URL"}
+        links: {type: boolean, required: false, default: true, note: "false skips the link checks"}
+    test_request: {body: {url: "https://terradium.io"}}
+    example_response: examples/terradium.web.llms_txt.validate.json
+    docs_url: https://terradium.io/tools/llms-txt-validator

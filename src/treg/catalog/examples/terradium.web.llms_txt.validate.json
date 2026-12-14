@@ -1,0 +1,58 @@
+{
+  "source": "url",
+  "url": "https://terradium.io/llms.txt",
+  "found": true,
+  "status": 200,
+  "report": {
+    "valid": true,
+    "errors": 0,
+    "warnings": 1,
+    "issues": [
+      {
+        "level": "warning",
+        "message": "The file is 115 KB. llms.txt is meant to be short enough to read in one go.",
+        "fix": "Keep llms.txt to an index of links, and put the full text in /llms-full.txt."
+      }
+    ],
+    "title": "Terradium",
+    "summary": "AI visibility platform your agent runs over MCP or REST. Checks how Google AI Overviews, ChatGPT, Perplexity and Gemini answer about a brand, writes articles that close the gaps, and publishes them to a built-in CMS or a signed webhook. No plan: every paid call is priced from a prepaid wallet.",
+    "sections": [
+      "Free tools",
+      "When to use this",
+      "… 9 more item(s) truncated"
+    ],
+    "links": [
+      {
+        "section": "Free tools",
+        "name": "AI crawler checker",
+        "url": "https://terradium.io/tools/ai-crawler-checker",
+        "notes": "checks whether robots.txt allows 13 AI crawlers (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended and others), whether llms.txt is valid, and whether a page is server-rendered. Free, no sign-up. API: `POST https://api.terradium.io/api/v1/public/tools/crawler-check` with `{\"url\": \"example.com\"}`. Live badge: [`https://api.terradium.io/api/v1/public/tools/crawler-badge/{host}.svg`](https://api.terradium.io/api/v1/public/tools/crawler-badge/{host}.svg).",
+        "line": 20
+      },
+      {
+        "section": "Free tools",
+        "name": "AI visibility checker",
+        "url": "https://terradium.io/tools/ai-visibility-checker",
+        "notes": "asks ChatGPT and Google AI Overviews one question and reports whether each answer mentions a brand and cites its domain. Free, no sign-up for one question; an email unlocks up to 10 questions and a weekly re-check. Browser only (it needs a Cloudflare Turnstile check).",
+        "line": 21
+      },
+      "… 407 more item(s) truncated"
+    ],
+    "bytes": 118356
+  },
+  "links": [
+    {
+      "url": "https://terradium.io/tools/ai-crawler-checker",
+      "line": 20,
+      "status": 200,
+      "ok": true
+    },
+    {
+      "url": "https://terradium.io/tools/ai-visibility-checker",
+      "line": 21,
+      "status": 200,
+      "ok": true
+    },
+    "… 18 more item(s) truncated"
+  ]
+}

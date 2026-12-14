@@ -3392,6 +3392,41 @@ CLORO = OAuthProvider(
 )
 
 
+TERRADIUM = OAuthProvider(
+    service="terradium",
+    display_name="Terradium",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="td_mcp_…",
+    # Terradium reads the key from Authorization: Bearer. The header keeps it out of logged URLs.
+    setup_url="https://app.terradium.io/agents",
+    setup_action_label="Get your Terradium API key",
+    setup_steps=(
+        "Sign up at app.terradium.io. New accounts get $2 of free credit, no card.",
+        "Open Agents and choose Create API key. A key reaches every project on the account, or one.",
+        "Copy the key (td_mcp_…) and paste it here.",
+    ),
+    setup_note=(
+        "Articles are $0.50 each, charged from your prepaid Terradium wallet and refunded if writing "
+        "fails. Plans, reads, publishing and edits are free. Connecting spends nothing: the probe "
+        "is the free tool list."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "Autopilot blog posting: plan a content calendar, have Terradium research and write SEO and "
+        "AI-search articles, and publish them to your site on schedule, by CMS or signed webhook."
+    ),
+    base_url="https://api.terradium.io/api/v1",
+    docs_url="https://terradium.io/setup/rest.md",
+    # GET /agent/tools lists the tools a key may call; free. Checked 2026-12-14: a bogus
+    # "td_mcp_" key and no key both get HTTP 401 with WWW-Authenticate: Bearer realm="terradium".
+    probe_path="/agent/tools",
+)
+
+
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
     display_name="CompanyEnrich",
@@ -4895,7 +4930,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, TERRADIUM,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,

@@ -1,0 +1,13 @@
+{
+  "result": {
+    "billing": {
+      "balance_after_usd": "1.00",
+      "charged": true,
+      "price_usd": "0.50",
+      "replayed": false,
+      "usage_id": "8b2a6637-4734-4d6a-9285-a30a7538ad66"
+    },
+    "sessionId": "bd281185-0f06-48ec-a4e2-2481d654a863",
+    "status": "planning"
+  }
+}

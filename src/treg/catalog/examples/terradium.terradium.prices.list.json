@@ -1,0 +1,17 @@
+{
+  "result": {
+    "prices": [
+      {
+        "key": "article",
+        "price_usd": "0.50",
+        "unit": "article"
+      },
+      {
+        "key": "image",
+        "price_usd": "0.20",
+        "unit": "image"
+      },
+      "… 6 more item(s) truncated"
+    ]
+  }
+}

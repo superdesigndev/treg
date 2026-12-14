@@ -1,0 +1,14 @@
+{
+  "result": {
+    "locked": false,
+    "note": "This key reaches every project on the account, including ones created later. Pass projectId to project tools; with exactly one active project it may be omitted.",
+    "projects": [
+      {
+        "active": true,
+        "domain": "acmecoffee.example",
+        "id": "3b8e7c41-92d5-4f0a-b6e1-57c9a2d8f310",
+        "name": "Acme Coffee"
+      }
+    ]
+  }
+}

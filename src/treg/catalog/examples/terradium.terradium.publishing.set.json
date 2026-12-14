@@ -1,0 +1,9 @@
+{
+  "result": {
+    "autoPublish": true,
+    "publishTarget": "terradium",
+    "reviewWindowHours": 12,
+    "summary": "Finished articles publish to the built-in CMS 12 hours after they are generated, once the site passes its GEO readiness checks.",
+    "webhookConfigured": false
+  }
+}
