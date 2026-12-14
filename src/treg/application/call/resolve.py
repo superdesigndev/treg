@@ -563,9 +563,11 @@ class MarketplaceCall:
     cost_terms: dict | None = None
     capability_pinned: bool = False
     # A sponsored call (`CallInput.sponsored`): reserved with no hold whatever its price, and its
-    # settle keeps what the team would have been charged here instead of charging it.
+    # settle keeps what the team would have been charged here (`sponsored_charge_micro`) plus the
+    # raw provider cost (`sponsored_cost_micro`, in `estimate_micro` units) instead of charging it.
     sponsored: bool = False
     sponsored_charge_micro: int | None = None
+    sponsored_cost_micro: int | None = None
 
     @property
     def free_owned_poll(self) -> bool:

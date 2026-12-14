@@ -63,7 +63,7 @@ def sponsor(request, monkeypatch):
     """A deployment that sponsors EP (or the endpoints a test passes as its param): admission
     answers `state["answer"]` (a grant by default) and records what it was asked; finish records
     each grant it is handed back."""
-    state: dict = {"answer": None, "raise": None, "asked": [], "finished": [], "done": asyncio.Event()}
+    state: dict = {"answer": None, "raise": None, "asked": [], "finished": [], "costs": [], "done": asyncio.Event()}
 
     async def admission(ctx):
         state["asked"].append(ctx)
@@ -73,8 +73,9 @@ def sponsor(request, monkeypatch):
             return state["answer"]
         return policy.SponsorGrant(handle=("taken", len(state["asked"])))
 
-    async def finish(ctx, grant, outcome):
+    async def finish(ctx, grant, outcome, *, cost_micro=None):
         state["finished"].append((ctx, grant, outcome))
+        state["costs"].append(cost_micro)
         state["done"].set()
 
     async def balance(ctx):
@@ -245,6 +246,7 @@ async def test_finish_reports_whether_a_paid_call_would_have_been_charged(
     assert r.status_code == status, r.text
     assert r.headers["X-Treg-Cost-Micro"] == "0"
     assert [o for _, _, o in sponsor["finished"]] == [outcome]
+    assert sponsor["costs"] == [EP_MICRO if outcome is policy.SponsorOutcome.SERVED else 0]
     await _nothing_recorded(await _org_id(clients))
 
 
@@ -259,10 +261,14 @@ def crawl4ai_on(monkeypatch):
 
 @pytest.mark.parametrize("sponsor", [[REPORTED]], indirect=True)
 @pytest.mark.parametrize("margin", ["0", "0.5"])
-@pytest.mark.parametrize(("charged", "logged"), [("0.150", []), ("0.300", [
-    f"event=sponsored_charged_above_price endpoint={REPORTED} provider=crawl4ai actual_micro=300 price_micro=150"])])
+@pytest.mark.parametrize(("charged", "expected_cost", "logged"), [
+    ("0.150", 150, []),
+    ("0.100", 100, []),
+    ("0.300", 300, [
+        f"event=sponsored_charged_above_price endpoint={REPORTED} provider=crawl4ai actual_micro=300 price_micro=150"]),
+])
 async def test_a_charge_above_the_price_is_logged(
-        clients, free, crawl4ai_on, sponsor, monkeypatch, caplog, margin, charged, logged):
+        clients, free, crawl4ai_on, sponsor, monkeypatch, caplog, margin, charged, expected_cost, logged):
     monkeypatch.setenv("TREG_PLATFORM_MARGIN", margin)
     get_settings.cache_clear()
     rows = {"rows": [{"title": "Rust (programming language)"}]}
@@ -270,6 +276,7 @@ async def test_a_charge_above_the_price_is_logged(
     r = await free.post(f"/call/{REPORTED}", json={"query": "rust"})
     assert r.status_code == 200, r.text
     assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.SERVED]
+    assert sponsor["costs"] == [expected_cost]
     assert [m for m in caplog.messages if "sponsored_charged_above_price" in m] == logged
 
 
@@ -403,6 +410,7 @@ async def test_a_call_cancelled_after_its_settle_still_finishes_failed(sponsor):
     def context():
         return SimpleNamespace(sponsorship=("ask", grant),
                                marketplace=SimpleNamespace(sponsored_charge_micro=EP_MICRO,
+                                                           sponsored_cost_micro=EP_MICRO,
                                                            estimate_micro=EP_MICRO))
 
     async def cut_short():
@@ -417,6 +425,7 @@ async def test_a_call_cancelled_after_its_settle_still_finishes_failed(sponsor):
         await task
     await sponsored_call.finish(context())
     assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.FAILED, policy.SponsorOutcome.SERVED]
+    assert sponsor["costs"] == [EP_MICRO, EP_MICRO]
 
 
 # ---- refusals --------------------------------------------------------------------------------------

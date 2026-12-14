@@ -30,6 +30,7 @@ it silently closed. Extensions find them by feature detection
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
@@ -205,7 +206,7 @@ def _valid_refusal(refusal: SponsorRefusal) -> bool:
 SignupCreditHandler = Callable[[SignupCreditContext], Awaitable[CreditDecision]]
 CallAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[CallDecision]]
 SponsorAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[SponsorGrant | SponsorRefusal]]
-SponsorFinishHandler = Callable[[CallAdmissionContext, SponsorGrant, SponsorOutcome], Awaitable[None]]
+SponsorFinishHandler = Callable[..., Awaitable[None]]  # (ctx, grant, outcome) or (..., cost_micro=...)
 SponsorBalanceHandler = Callable[[SponsorBalanceContext], Awaitable[Mapping[str, PoolBalance]]]
 _NO_BALANCE: Mapping[str, PoolBalance] = MappingProxyType({})
 
@@ -217,6 +218,15 @@ class _Sponsor:
     admission: SponsorAdmissionHandler
     finish: SponsorFinishHandler
     balance: SponsorBalanceHandler
+    finish_takes_cost: bool = False
+
+
+def _takes_cost(handler: SponsorFinishHandler) -> bool:
+    try:
+        inspect.signature(handler).bind(None, None, None, cost_micro=0)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _pool_of(pools: tuple[SponsorPool, ...]) -> Mapping[str, SponsorPool]:
@@ -296,7 +306,7 @@ class PolicyRegistry:
             raise TypeError("every pool must be a SponsorPool")
         if problems := _pool_problems(pools):
             raise ValueError(f"sponsor pools are invalid: {', '.join(problems)}")
-        self._sponsor = _Sponsor(pools, _pool_of(pools), admission, finish, balance)
+        self._sponsor = _Sponsor(pools, _pool_of(pools), admission, finish, balance, _takes_cost(finish))
 
     def close_sponsored_endpoints(self, endpoint_ids: Iterable[str]) -> None:
         """Take `endpoint_ids` out of their pools for the life of the process, so nothing reads them
@@ -380,12 +390,18 @@ class PolicyRegistry:
             return answer
         return _failed("sponsor_admission", "BadOutcome", SPONSOR_UNAVAILABLE, "unavailable")
 
-    async def sponsor_finish(self, ctx: CallAdmissionContext, grant: SponsorGrant, outcome: SponsorOutcome) -> None:
+    async def sponsor_finish(self, ctx: CallAdmissionContext, grant: SponsorGrant, outcome: SponsorOutcome,
+                             *, cost_micro: int | None = None) -> None:
         """Call once for every grant, on every path. The handler runs to its budget even when the
-        caller is cancelled, so counters a grant took are given back."""
+        caller is cancelled, so counters a grant took are given back. When the handler accepts a
+        `cost_micro` keyword argument, it receives the call's raw settled cost in the units of
+        `ctx.estimate_micro` (defaulting to `0` on `FAILED` or `ctx.estimate_micro` on `SERVED`)."""
         if self._sponsor is None:
             return
-        task = asyncio.create_task(_finish(self._sponsor.finish, ctx, grant, outcome))
+        cost = (0 if outcome is SponsorOutcome.FAILED else max(0, ctx.estimate_micro)) \
+            if cost_micro is None else max(0, int(cost_micro))
+        extra = {"cost_micro": cost} if self._sponsor.finish_takes_cost else {}
+        task = asyncio.create_task(_finish(self._sponsor.finish, ctx, grant, outcome, extra))
         _finishing.add(task)
         task.add_done_callback(_finishing.discard)
         global _unfinished
@@ -414,10 +430,10 @@ async def drain_sponsor_finishes() -> None:
 
 
 async def _finish(handler: SponsorFinishHandler, ctx: CallAdmissionContext, grant: SponsorGrant,
-                  outcome: SponsorOutcome) -> None:
+                  outcome: SponsorOutcome, extra: dict[str, int]) -> None:
     try:
         async with asyncio.timeout(SPONSOR_FINISH_BUDGET_S):
-            await handler(ctx, grant, outcome)
+            await handler(ctx, grant, outcome, **extra)
     except Exception as exc:  # noqa: BLE001 - nothing left to decide; report it
         _failed("sponsor_finish", type(exc).__name__, None, "dropped")
 
