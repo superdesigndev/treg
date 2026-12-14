@@ -243,15 +243,24 @@ A direct row whose resolved tier is `tool` or `credential` sets `own_key: true` 
 `no_key_needed: true`. It shows `usd_per_call: 0.0` only when the selected bindings are unmetered
 and no metered own-key fallback is offered; otherwise it retains its catalog price. A routed row
 gets the same flags when its plan includes a child that can use the team's credential and keeps
-its catalog price because a fallback can be metered. V2 (`directory_mcp`) keeps the shared
-`SearchOut` schema.
+its catalog price metadata because a fallback can be metered. V2 (`directory_mcp`) keeps the
+shared `SearchOut` schema.
+
+Team `catalog_search` rows add `usd_range: [lo, hi]` for distinct finite USD bounds. Routed rows
+use the child-price range, and price tables use the computed floor and ceiling. A routed range
+describes provider quotes, and billed misses can add to the waterfall's total even when
+`usd_per_call` is `null`. `price_varies: true` flags ranges, billed misses, variable or maximum
+quotes, and input or output meters declared in the catalog. A missing flag alone cannot guarantee
+the same charge for every input. A direct row served on an unmetered own key with no paid fallback
+shows `usd_per_call: 0.0` and omits both keys.
 
 Team `catalog_search` takes `free` (only sponsored endpoints, words optional; the page is
 `GET /catalog/search?free=1`'s answer (`routers.catalog.search_answer`) read as the team, so what
 its pins refuse is left out before the cut) and, with the access
 lookup's `daily_free`, marks each sponsored row (`daily_free`, `daily_free_note`, a `call_template` on
 `"<id>:free"` until used up) and names routed rows with a sponsored provider under them
-(`daily_free_routed`, never marked themselves); team `catalog_get` says the same, on the paid id once
+(`daily_free_routed`, never marked themselves). The price fields still describe the paid call
+after the free allowance runs out. Team `catalog_get` says the same, on the paid id once
 used up, and the team instructions end with one sentence on
 `<id>:free` while any pool opens an endpoint. V2 shows none of it
 ([policy-extensions](policy-extensions.md) "In the catalog").
@@ -261,11 +270,11 @@ rows (direct rows whose capability has no routed parent and no other active capa
 Multi-vendor direct rows, direct children under a routed tool, hub tools, retired or paused tools,
 multipart tools, tools requiring headers or team/caller values, end-user-blocked team-account
 tools, and rows whose compact template omits required path/input parameters or fails strict query
-or platform constraints keep their existing guidance. Pass the JSON as arguments to `call` after
-replacing example values with real inputs. Read `usd_per_call` for a fixed price and use
-`max_cost_usd` to cap spend on metered or variable-price routed calls. `catalog_get` supplies
-optional filters, the full provider ranking and detailed pricing. Template generation uses the
-in-memory catalog alongside the existing connection marks.
+or platform constraints omit the template. Pass the JSON as arguments to `call` with real inputs
+when `usd_per_call` is fixed or spend is capped with `max_cost_usd`. Use `catalog_get` when the
+template is absent or when you need pricing details, the routing plan, optional parameters or the
+full provider ranking. Tell the human the price or cap before any call over $0.01 or a batch loop.
+Template generation uses the in-memory catalog alongside the connection marks.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command

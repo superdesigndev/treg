@@ -590,11 +590,21 @@ _CATALOG_DOMAINS_SUMMARY = (
     "image and video generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) and voice"
 )
 
+_CALL_PRICE_NOTICE = (
+    "Tell the human the price or cap before any call over $0.01 or a batch loop. For a batch, include "
+    "the expected total and stay within the agreed budget."
+)
+_SEARCH_CALL_GUIDANCE = (
+    "Use a search row's call_template as arguments to call(...) with real inputs when usd_per_call "
+    "is fixed or you cap spend with max_cost_usd. Use catalog_get when the row has no template, "
+    "when price_varies is true and you need pricing details or a routing plan, or when you need "
+    "optional parameters or the full provider ranking. "
+    f"{_CALL_PRICE_NOTICE}"
+)
 _BASE_INSTRUCTIONS = (
     f"treg serves external and live data and generative models: {_CATALOG_DOMAINS_SUMMARY}, "
-    "plus your team's own tools. Flow: catalog_search (say what you want to do, not a vendor "
-    "name), then catalog_get (parameters, price, measured reliability), then call. When several "
-    "providers cover one job, catalog_get ranks them by measured success, speed and price; you pick."
+    "plus your team's own tools. Start with catalog_search and describe what you want to do. "
+    f"{_SEARCH_CALL_GUIDANCE}"
 )
 _DAILY_FREE_INSTRUCTION = (
     "Tools marked daily free can be tried a few times a day at no cost: call them with "
@@ -691,6 +701,8 @@ class SearchOut(TypedDict, total=False):
 class TeamSearchResult(SearchResult, total=False):
     own_key: bool | None         # True when the team's connected account or key serves this row
     call_template: str | None
+    usd_range: list[float] | None
+    price_varies: bool | None
     daily_free: str | None       # a tool the team may try at no cost: its numbers, then the price
 
 
@@ -1600,6 +1612,8 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str, meta: dict[str, s
         if tier in ("tool", "credential"):
             if access.get("metered") is False and not access.get("fallback"):
                 row["usd_per_call"] = 0.0
+                row.pop("usd_range", None)
+                row.pop("price_varies", None)
         elif tier != "routed" or access.get("own_key") is not True:
             continue
         row["own_key"] = True
@@ -1902,26 +1916,23 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
             row["call_template"] = template
             attached = True
     if attached:
-        out["next"] = (
-            "Use a row's call_template as arguments to call(...), replacing example values with real inputs. "
-            "usd_per_call is the per-call price when fixed. Set max_cost_usd to cap spend on metered or "
-            "variable-price routed calls. Use catalog_get for rows without a template, optional filters, "
-            "full provider ranking, or detailed pricing."
-        )
+        out["next"] = _SEARCH_CALL_GUIDANCE
 
 
 @mcp.tool(
     description=(
         f"Search {_ENDPOINTS} API endpoints by WHAT YOU WANT TO DO. Use plain task words: "
         "'work email', 'backlinks for a domain', 'tiktok comments', 'keyword search volume'; a "
-        "provider or platform name lists what it offers. Returns each endpoint's id, provider, price "
-        "per call, and whether treg can serve it without you owning an API key. Read `verdict`: "
+        "provider or platform name lists what it offers. Returns each endpoint's id, provider, "
+        "price quote, and whether treg can serve it without you owning an API key. When present, "
+        "usd_range shows the price span and price_varies signals variable pricing. Read `verdict`: "
         "strong = these do it; closest = nearest, check catalog_get; none = not in the catalog, file "
         "catalog_request. Use it when a task needs data or an API you have no key for. "
         f"Covers {_CATALOG_DOMAINS_SUMMARY}. "
         "Recently added tools: added_within_days=N (1-365; 30 is a good default) keeps tools added "
         "in the last N days, sort='newest' lists newest first; with either, query may be empty. "
         "free=true keeps only tools marked daily free (a few calls a day at no cost); query may be empty."
+        f" {_SEARCH_CALL_GUIDANCE}"
     ),
     annotations=_READS,
     structured_output=True
@@ -1953,6 +1964,45 @@ async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tup
     except Exception:
         logging.getLogger("treg.mcp").warning("search experiment: identity unresolved", exc_info=True)
         return key, None, None
+
+
+def _search_usd_range(ep: dict, cost: dict) -> list[float] | None:
+    routed = ep.get("kind") == "routed"
+    bounds = ep.get("cost_range_usd") if routed else [cost.get("usd_min"), cost.get("usd")]
+    if not isinstance(bounds, list) or len(bounds) != 2:
+        return None
+    if not all(type(value) in (int, float) and math.isfinite(value) for value in bounds):
+        return None
+    lo, hi = (round(float(value), 9) for value in bounds)
+    return [lo, hi] if lo < hi else None
+
+
+def _search_price_fields(ep: dict, cost: dict) -> TeamSearchResult:
+    fields: TeamSearchResult = {}
+    if usd_range := _search_usd_range(ep, cost):
+        fields["usd_range"] = usd_range
+    price = ep.get("price") or {}
+    table = price.get("table") or cost.get("table") or ()
+    settle = ep.get("settle") if isinstance(ep.get("settle"), dict) else {}
+    contactout = cost.get("contactout") if isinstance(cost.get("contactout"), dict) else {}
+    metered = cost.get("type") not in (None, "free") and (
+        cost.get("type") == "per_result"
+        or cost.get("unit") in ("character", "utf8_byte")
+        or any(cost.get(key) for key in (
+            "usage", "quantity", "reserve", "reported_charge", "octen_rates",
+            "modifiers", "tavily_rates", "enrichlayer", "sumble",
+        ))
+        or cost.get("settle") == "modifiers"
+        or contactout.get("job") not in (None, "reverse")
+        or bool(price.get("rates"))
+        or bool(ep.get("reserve"))
+        or bool(settle.keys() & {"count", "reported", "usage", "plugin"})
+        or any(row.get("times") for row in table)
+    )
+    if (usd_range or cost.get("varies") or ep.get("miss_billed_by")
+            or cost.get("display_suffix") == "+" or cost.get("display_prefix") == "up to " or metered):
+        fields["price_varies"] = True
+    return fields
 
 
 async def _catalog_search_impl(
@@ -2037,6 +2087,7 @@ async def _catalog_search_impl(
             **({"job": ep["capability"]} if page.judged and ep.get("capability") else {}),
             **({"more_providers": hidden[ep["id"]]} if page.judged and ep["id"] in hidden else {}),
             "usd_per_call": cat.advertised_usd(cost),
+            **(_search_price_fields(ep, cost) if surface is _TEAM_SURFACE and ep.get("kind") != "hub" else {}),
             # BOTH halves of tier 4's own truth, not just the price side: `platform_eligible` says
             # the row is priceable, `platform_key_for` says this deploy actually holds an enabled
             # key; an eligible-but-keyless row would refuse at call time.
@@ -2055,6 +2106,11 @@ async def _catalog_search_impl(
             "samples": obs.get("samples") or 0,
         })
     out = {"query": query, "count": len(results), "total_matches": total, "results": results}
+    next_step = (
+        f"catalog_get(endpoint_id) for parameters and pricing, then {surface.next_call}. {_CALL_PRICE_NOTICE}"
+        if surface is _TEAM_SURFACE else
+        f"catalog_get(endpoint_id) for parameters and the exact price, then {surface.next_call}"
+    )
     if free:
         out["daily_free_only"] = True
     if free and not opts.active:
@@ -2064,8 +2120,7 @@ async def _catalog_search_impl(
                        if results else f"no tool marked daily free matches {query!r}" if query.strip()
                        else "this registry offers no tool marked daily free")
         if results:
-            out["next"] = ("catalog_get(endpoint_id) for parameters and the exact price, then "
-                           f"{surface.next_call}")
+            out["next"] = next_step
         return out
     if opts.active:
         out["sort"] = "newest" if opts.newest or not query.strip() else "best"
@@ -2079,8 +2134,7 @@ async def _catalog_search_impl(
                           if results else f"no tool{' matching ' + repr(query) if query.strip() else ''} "
                                           f"was added{within or ' yet'}"))
         if results:
-            out["next"] = ("catalog_get(endpoint_id) for parameters and the exact price, then "
-                           f"{surface.next_call}")
+            out["next"] = next_step
         return out
     if page.verdict is not None:
         out["verdict"] = page.verdict
@@ -2133,8 +2187,7 @@ async def _catalog_search_impl(
         hint = _verdict_hint(page, cat)
         if hint:
             out["hint"] = hint
-        out["next"] = ("catalog_get(endpoint_id) for parameters and the exact price, then "
-                       f"{surface.next_call}")
+        out["next"] = next_step
     return out
 
 
@@ -2398,9 +2451,10 @@ async def _catalog_request_impl(
 @mcp.tool(
     description=(
         "One endpoint in full: its parameters, the exact price per call, whether treg serves it on "
-        "its own key, and the other providers that answer the same capability — with the success "
-        "rate and speed treg has measured across real calls. Read this BEFORE call() so you can "
-        "tell the human what it will cost."
+        "its own key, and the other providers that answer the same capability - with the success "
+        "rate and speed treg has measured across real calls. Use this when a search row has no "
+        "call_template, when price_varies is true and you need pricing details or a routing plan, "
+        "or when you need optional parameters or the full provider ranking."
     ),
     annotations=_READS,
     structured_output=True
@@ -2722,8 +2776,9 @@ async def _catalog_get_impl(
         "tools; `params` are its inputs, see catalog_get for them). treg injects the credential "
         "server-side and relays the provider's "
         "response unchanged, so you never hold an API key. Catalog calls on treg's key are metered "
-        "from the team's prepaid balance; a team's own tool is never metered. Tell the human the "
-        "price (from catalog_get) before calling anything that costs more than a cent.\n\n"
+        "from the team's prepaid balance; a team's own tool is never metered. Use pricing from "
+        "catalog_search or catalog_get. "
+        f"{_SEARCH_CALL_GUIDANCE}\n\n"
         "`idempotency_key`: pass the SAME key when you are repeating a call whose answer you did "
         "not receive — a timeout, a dropped connection, an error on your side after the request "
         "went out. treg returns the stored answer, does not call the provider again, and charges "

@@ -68,7 +68,11 @@ when the API or CLI changes. Its feedback section links `{BASE}/feedback.md`; th
 `scripts/build_plugin.py` generates the plugin skills from `src/treg/web/skill.md` or a connector-only
 template for the host, and `tests/test_plugin.py` runs it with `--check` so a stale copy fails. The
 shared connector-only edition lives in `src/treg/web/connector-skill.md` and ships through team MCP
-and the Codex plugin. Both guides describe MCP's `async_task` polling guidance and
+and the Codex plugin. Both guides teach direct calls from Team MCP search's `call_template`
+when pricing is fixed or capped, and direct readers to `catalog_get` for missing templates,
+pricing details, optional parameters and full provider comparison. They ask agents to tell
+the human the price or cap before any call over $0.01 or a batch loop. Both guides also describe
+MCP's `async_task` polling guidance and
 `call_result` recovery of a direct task's stored terminal answer after settlement.
 The catalog's size (`{ENDPOINTS}`, `{PROVIDERS}`, rounded down) is the exception: `--check` accepts
 any size there, so a listing pull request never touches the copies, and the next regeneration

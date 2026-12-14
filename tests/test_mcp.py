@@ -129,7 +129,7 @@ async def test_openai_clients_get_no_review_tool_or_review_instruction(clients):
         instructions, names = await surface(ua)
         assert not {"review", "mark"} & names and "catalog_search" in names, ua
         assert "review(" not in instructions and "mark(" not in instructions, ua
-        assert "catalog_search" in instructions, ua
+        assert "catalog_search" in instructions and "call_template as arguments to call" in instructions, ua
     instructions, names = await surface("claude-code/2.1.291 (cli)")
     assert {"review", "mark"} <= names and "review(" in instructions and "mark(" in instructions
     assert "compare" not in names and "compare(" not in instructions
@@ -375,6 +375,95 @@ async def test_catalog_search_returns_priced_results(clients):
     first = out["results"][0]
     assert first["endpoint_id"] and first["provider"]
     assert "usd_per_call" in first and "no_key_needed" in first
+
+
+async def test_catalog_search_keeps_provider_quotes_when_misses_are_billed(clients):
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        response = await _rpc(c, "tools/call", {
+            "name": "catalog_search", "arguments": {"query": "search the web"},
+        }, token)
+    payload = response.json()
+    for out in (mcp_text_result("catalog_search", payload), payload["result"]["structuredContent"]):
+        row = next(r for r in out["results"] if cat.by_id[r["endpoint_id"]].get("miss_billed_by"))
+        assert row["usd_per_call"] is None and row["price_varies"] is True
+        assert row["usd_range"] == cat.by_id[row["endpoint_id"]]["cost_range_usd"]
+
+
+@pytest.mark.parametrize("paid_fallback", [False, True])
+async def test_catalog_search_own_key_pricing(clients, monkeypatch, paid_fallback):
+    from treg.config import get_settings
+    from treg.domain.catalog import store
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "companyenrich")
+    monkeypatch.setattr(settings, "platform_key_companyenrich", "test-platform-key")
+    monkeypatch.setattr(settings, "own_key_fallback", paid_fallback)
+    token = clients.headers["X-Treg-Token"]
+    saved = await clients.post("/secrets", json={"name": "companyenrich", "value": "test-team-key"})
+    assert saved.status_code == 200, saved.text
+
+    cat = store.load()
+    async with mcp_session(clients) as c:
+        response = await _rpc(c, "tools/call", {
+            "name": "catalog_search", "arguments": {"query": "companyenrich companies", "limit": 25},
+        }, token)
+    payload = response.json()
+    for out in (mcp_text_result("catalog_search", payload), payload["result"]["structuredContent"]):
+        ranged = []
+        for row in out["results"]:
+            if row["provider"] != "companyenrich":
+                continue
+            ep = cat.by_id[row["endpoint_id"]]
+            cost = cat.cost_view(ep["cost"], ep["provider"])
+            if cost.get("usd_min") is not None and cost["usd_min"] < cost["usd"] and cat.platform_eligible(ep):
+                ranged.append((row, cost))
+        assert ranged
+        for row, cost in ranged:
+            assert row["own_key"] is True
+            if paid_fallback:
+                assert row["usd_per_call"] == cat.advertised_usd(cost)
+                assert row["usd_range"] == [cost["usd_min"], cost["usd"]]
+                assert row["price_varies"] is True
+            else:
+                assert row["usd_per_call"] == 0.0
+                assert {"usd_range", "price_varies"}.isdisjoint(row)
+
+
+async def test_team_mcp_guidance_allows_a_priced_search_template(clients):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        init = await _rpc(c, "initialize", {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"},
+        }, token)
+        listing = await _rpc(c, "tools/list", token=token)
+        out = await _call_tool(c, "catalog_search", {"query": "find work email"}, token)
+        no_template = await _call_tool(c, "catalog_search", {
+            "query": "hunter email finder", "limit": 1,
+        }, token)
+
+    tools = {tool["name"]: tool for tool in listing.json()["result"]["tools"]}
+    direct_guidance = out["next"]
+    assert any("call_template" in row for row in out["results"])
+    for phrase in ("call_template as arguments to call", "usd_per_call is fixed", "max_cost_usd",
+                   "when the row has no template", "price_varies is true and you need pricing details",
+                   "optional parameters", "full provider ranking", "$0.01", "batch loop", "agreed budget"):
+        assert phrase in direct_guidance
+    assert direct_guidance in init.json()["result"]["instructions"]
+    assert direct_guidance in tools["catalog_search"]["description"]
+    assert "free=true keeps only tools marked daily free" in tools["catalog_search"]["description"]
+    assert "Read this BEFORE call()" not in tools["catalog_get"]["description"]
+    assert "no call_template" in tools["catalog_get"]["description"]
+    assert "price_varies is true" in tools["catalog_get"]["description"]
+    assert direct_guidance in tools["call"]["description"]
+    assert "pricing from catalog_search or catalog_get" in tools["call"]["description"]
+    assert "call_template" not in no_template["results"][0]
+    assert no_template["next"].startswith("catalog_get(endpoint_id)")
+    assert "$0.01" in no_template["next"] and "batch loop" in no_template["next"]
 
 
 async def test_no_key_needed_is_false_when_the_deploy_holds_no_key(clients):

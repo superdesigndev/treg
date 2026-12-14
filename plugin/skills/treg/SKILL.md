@@ -34,14 +34,19 @@ settings and wait for sign-in.
    `treg.people.email.verify`. treg selects a provider and can fall back when it fails or misses.
    If you need provider-specific inputs or options, choose a provider from `catalog_get`'s
    `siblings` or, for a routed endpoint, its `routing.plan`.
-3. Read `catalog_get` for the chosen endpoint before calling. Check the pricing and fill in its
-   `call_template` with the task's values. Use `query` for explicit URL parameters and `body` for
-   the payload. Keep `params` where the template uses that shorthand.
+3. Use a search row's `call_template` directly with `call` when `usd_per_call` is fixed or you
+   cap spend with `max_cost_usd`. Use `catalog_get` when the row has no template, when
+   `price_varies` is true and you need pricing details or a routing plan, or when you need optional
+   parameters or the full provider ranking. Replace example values with real inputs. Use `query`
+   for explicit URL parameters and `body` for the payload. Keep `params` where the template uses
+   that shorthand.
 
 ## Budget
 
-Use the price and billing unit from `catalog_get` to estimate the total for the requested volume.
-Agree on that budget with the human before the first paid call, including any planned batch loop.
+Use the fixed price from `catalog_search`, the pricing details from `catalog_get`, or a spend cap
+to estimate the total. When present, `usd_range` spans provider quotes on a routed row, and billed
+misses can add to the total. Tell the human the price or cap before any call over $0.01 or a batch
+loop. Agree on the total before the first paid call, including any planned batch loop.
 For metered calls, set a positive USD ceiling with `max_cost_usd` on `call`, or use
 `X-Treg-Route-Max-Cost` in `headers`, including on `call_media`. treg refuses reservations above
 that ceiling. Track `cost_usd` across calls and get agreement before exceeding the task budget.

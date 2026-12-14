@@ -65,9 +65,11 @@ Gmail dots) share it.
 
 **Over MCP** (`{BASE}/mcp/`), tools replace the CLI, and everything here maps onto them:
 
-- search the catalog → `catalog_search`, then `catalog_get` for the exact parameters and price. On
-  `verdict: none`, file `catalog_request` rather than rephrasing. Its reply's `matches` names
-  existing tools the text finds; one may already do the job.
+- Search with `catalog_search`. Use a row's `call_template` directly with `call` when
+  `usd_per_call` is fixed or you cap spend with `max_cost_usd`. Replace example values with real
+  inputs. Use `catalog_get` when the row has no template, when `price_varies` is true and you
+  need pricing details or a routing plan, or when you need optional parameters or the full
+  provider ranking. On `verdict: none`, file `catalog_request` and check its `matches`.
 - what is new → `catalog_search` with `added_within_days` (30 is a good default) or
   `sort: "newest"`; `query` may then be empty.
 - call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools;
@@ -294,13 +296,17 @@ pin a job to one provider (`treg org pin`), and then calls to the job's other pr
 ## Money
 
 <!--store:money-->
-**Call at the listed price without asking, then report what it cost.** Prices are visible before a
-call (`treg catalog get`, MCP `catalog_get`) and most are fractions of a cent. Before a generation
-task or a loop over many inputs, tell the human the expected total, then keep a running sum of
-`X-Treg-Cost-Micro` and stop before it passes what they agreed to. `X-Treg-Route-Max-Cost` caps
-each call, not the loop.
+**Call at the listed price without asking, then report what it cost.** Do this for a single call
+with a clear price of $0.01 or less. Use the price from `catalog_search`, `catalog_get`, or
+`treg catalog get`. Before any call over $0.01 or a batch loop, tell the human the price or cap.
+Before a generation task or a batch loop, agree on the expected total, then track `cost_usd` over
+MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 <!--/store:money-->
 
+- **For variable pricing**, `usd_range` shows a price span when available. On a routed row it
+  spans provider quotes, and billed misses can add to the total. Use `catalog_get` for the billing
+  unit, optional inputs that affect the price, or the routing plan. Set `max_cost_usd` on metered
+  MCP calls to cap each call's reservation and a routed call's waterfall.
 - **Tools marked daily free** in `catalog search` and `catalog get` can be tried a few times a day at
   no cost: add `:free` to the id (`treg call <id>:free`; over MCP, `"<id>:free"` as the
   `endpoint_id`). Once they are used up the call is refused and says when they reset; drop `:free`
