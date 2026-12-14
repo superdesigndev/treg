@@ -12300,7 +12300,7 @@ endpoints:
   summary: 'Instagram: get user profile (v3)'
   price: {value: '0.008', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss: {when: {path: response.data.username, op: absent}}
+  miss: {when: {any: [{path: response.data.username, op: absent}, {path: response.data.valid, op: equals, value: false}]}}
   input:
     queryParams:
       username:
