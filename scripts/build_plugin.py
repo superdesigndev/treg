@@ -234,6 +234,7 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 | `catalog_get` | inspect a tool's inputs, price, observed reliability and other providers for the job |
 | `call` | use a catalog tool or one of your own tools from `my_tools` |
 | `call_media` | get native MCP audio from an audio-producing tool |
+| `task_status` | poll an async task once by its submission's call ID |
 | `call_result` | read a past call's result by `call_id`, or list recent calls |
 | `balance` | check the team's prepaid balance and holds |
 | `my_tools` | list your own tools registered by your team |
@@ -261,11 +262,13 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
    needed. For a routed list, send `output.next_cursor` as `cursor` with the same body. A null cursor
    ends pagination. Verify found email addresses with `X-Treg-Route-Verify: true` on the routed find,
    or call `treg.people.email.verify` on the address. Count verification in the budget.
-5. Search for `video-gen`, `image-gen`, `voice-gen` or `music-gen` tools as needed. For async media,
-   read `endpoint.async` in `catalog_get` for the task ID path, poll inputs, terminal statuses and
-   result location. A pending routed call includes `body._treg.async` with its task ID and poll
-   instructions. Call the poll tool about every 30–60 seconds and download the result promptly.
-   Report the amount as reserved until settlement confirms the charge or releases the hold.
+5. Search for `video-gen`, `image-gen`, `voice-gen` or `music-gen` tools as needed.
+   Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
+   Follow `async_task.hint`. For a catalog poll, wait the indicated interval and pass the
+   submission's `call_id` to `task_status`. Pass decoded `fetch_call` JSON to `call` or download
+   `result_url` promptly. Follow the recovery hint for a stored answer, which can name a routed
+   child. Own-key tasks have no stored terminal snapshot. Report the amount as reserved until
+   settlement confirms the charge or releases the hold.
 
 ## Money and approval
 

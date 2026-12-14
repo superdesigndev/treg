@@ -24,6 +24,7 @@ TOOLS = [
     ("resources_list", {}, "resources"),
     ("call_result", {}, "calls"),
     ("call_result", {"call_id": "no-such-call"}, "error"),
+    ("task_status", {"call_id": "no-such-call"}, "error"),
     ("feedback", {"category": "other", "message": "direct"}, "feedback_id"),
     ("review", {"call_id": "no-such-call", "usefulness": "useful"}, "detail"),
     ("mark", {"call_id": "no-such-call", "basis": "user_said", "items": [{"verdict": "wrong"}]}, "detail"),
@@ -79,6 +80,10 @@ async def test_pool_timeout_on_first_db_access(clients, monkeypatch, posthog_eve
     assert faults == [(error, "db_pool")]
     is_call = tool in ("call", "call_media")
     for out in (json.loads(result["content"][0]["text"]), result["structuredContent"]):
+        if tool == "task_status":
+            assert out["state"] == "error" and out["error"] == "task_status_failed"
+            assert out["retry_after_s"] == 2 and out["detail"] == SATURATED["detail"]
+            continue
         assert out["whose_error"] == "treg" and out["retry_after"] == "2"
         body = out["body"] if is_call else out
         assert body["treg_saturated"] is True and body["detail"] == SATURATED["detail"]

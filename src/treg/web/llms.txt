@@ -112,9 +112,10 @@ for `https://api.dataforseo.com/v3/serp/...`), runs the catalog tool on that pat
 would; a path no catalog tool lists is a 404 with `X-Treg-Error: 1`, never relayed.
 
 The MCP server at `{BASE}/mcp/` takes a bearer header or OAuth, and offers `catalog_search`,
-`catalog_get`, `call`, `call_media` (audio), `call_result`, `resources_list`, `balance`,
+`catalog_get`, `call`, `call_media` (audio), `task_status`, `call_result`, `resources_list`, `balance`,
 `my_tools`, `catalog_request`, `feedback`, `review` and `mark`.
-`call_result` reads a call whose answer you never received (`GET {BASE}/calls/<call id>/result`
+`task_status` checks a pending catalog task using the submission's `call_id`.
+`call_result` reads a stored answer that was lost, truncated or omitted (`GET {BASE}/calls/<call id>/result`
 over HTTP, whole). Over MCP a long answer comes in pages of `max_chars` characters; `page.next_offset`
 is the `offset` of the next page, and the pages' `body_text` join into the whole answer.
 If your client cuts the reply, use the smaller `max_chars` in `page.note`. The first page of a long

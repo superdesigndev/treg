@@ -525,6 +525,15 @@ def enter_call(request: Request, caller: Caller) -> None:
     )
 
 
+def note_call_exit(request: Request, exc: CallEnded) -> None:
+    request.state.call_ref = exc.call_ref
+    request.state.call_cost_micro = exc.cost_micro
+    request.state.call_audited = True
+    request.state.idem_claim = None
+    if exc.failure_kind:
+        request.state.call_failure_kind = exc.failure_kind
+
+
 async def run_call_input(request: Request, call_input: CallInput, *, finish) -> Response:
     """`run_call` for an HTTP request: `finish(request, result)` makes the response, and an exit
     without an answer, already recorded, becomes the exception its handler answers."""
@@ -536,12 +545,7 @@ async def run_call_input(request: Request, call_input: CallInput, *, finish) -> 
         return await run_call(call_input, request.app.state.http, exit_path=request.url.path,
                               traffic=org_traffic.of(request.scope), finish=respond)
     except CallEnded as exc:
-        request.state.call_ref = exc.call_ref
-        request.state.call_cost_micro = exc.cost_micro
-        request.state.call_audited = True
-        request.state.idem_claim = None
-        if exc.failure_kind:
-            request.state.call_failure_kind = exc.failure_kind
+        note_call_exit(request, exc)
         if not isinstance(exc, CallRefused):
             # Saturation answers from its own handler, a crash as Starlette's bare 500.
             raise exc.__cause__ from None

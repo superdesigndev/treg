@@ -17,6 +17,7 @@ settings and wait for sign-in.
 | `catalog_get` | Read a tool's inputs, pricing, call template, and alternatives with measured reliability and speed. |
 | `call` | Run a catalog tool by endpoint ID or one of the team's own tools by `<tool-name>/<path>`. |
 | `call_media` | Get native MCP audio from an audio-producing tool, such as text-to-speech. |
+| `task_status` | Poll an async task once by its submission's call ID. |
 | `call_result` | List recent calls or read a stored response by call ID. |
 | `resources_list` | List durable provider resources the team created on treg's credentials, such as voices. |
 | `balance` | Check the team's prepaid balance and holds. |
@@ -53,8 +54,12 @@ that ceiling. Track `cost_usd` across calls and get agreement before exceeding t
 
 ## Recover a response
 
-If `call` or `call_media` returns `async_task`, follow its polling hint. For a directly submitted
-task treg settles in the background, pass its `call_id` to `call_result` to read the stored answer.
+Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
+Follow the `async_task.hint` from `call` or `call_media`. For a catalog poll, wait the indicated
+interval and pass the submission's `call_id` to `task_status`. If it returns `fetch_call`,
+pass the decoded JSON as arguments to `call`. Follow the recovery hint for a stored answer,
+which can name a routed child. For own-key tasks, use the result URL or the original
+`poll_call`. The provider bills these checks and treg keeps no terminal snapshot.
 
 If a response timed out, dropped, or was truncated, check `call_result` first. Pass the `call_id`
 if you have it. Otherwise omit it to list recent calls and find the matching entry with

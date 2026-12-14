@@ -29,7 +29,7 @@ from .types import CallInput
 
 class Entry(Enum):
     HTTP = "http"                              # `/call/`, `/catalog/call/` and `/table/` (`run.run_call`)
-    MCP = "mcp"                                # the team `/mcp/` `call` and `call_media` tools
+    MCP = "mcp"                                # team `/mcp/` tools: call, call_media, task_status
     SPONSORED = "sponsored"                    # `<id>:free`, forwarded to the sponsored service
     ROUTED_CHILD = "routed_child"              # one candidate (or its poll) of a `treg.<capability>` call
     OWN_KEY_FALLBACK = "own_key_fallback"      # the `{call_ref}:fallback` child on treg's key

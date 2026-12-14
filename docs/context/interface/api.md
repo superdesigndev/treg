@@ -427,13 +427,16 @@ with lazy loading forbidden: failure evidence is admin-only. Async status and fi
 follow the provider task an async call started, for the team and pin that made it: the first
 reads the submission without a provider call, the second makes one ordinary poll on the call
 road. Both answer one stable JSON shape (`state` pending, succeeded, failed or error, the
-terminal response, result or fetch command, resume line) with `Retry-After` from the
-descriptor's interval. Unknown and other teams' ids are 404 `task_not_found` with
+terminal response, result or structured `fetch` with `endpoint`, `name` and `value`, CLI
+`fetch_command`, resume line). Pending and retryable answers carry `Retry-After` from the
+poll or the descriptor's interval. Cap and quota refusals stop retries.
+Unknown and other teams' ids are 404 `task_not_found` with
 `X-Treg-Error: 1`. Mechanism and fields: [tasks](../architecture/tasks.md).
 
-Team MCP `call` and `call_media` expose pending submissions as `async_task`. Use its
-`poll_call` as JSON arguments for a catalog poll, or read a settled direct task's stored answer
-with `call_result`. See [MCP](../architecture/mcp-oauth.md).
+Team MCP `call` and `call_media` expose pending submissions as `async_task`. For a catalog poll,
+wait the indicated interval and pass the submission's `call_id` to `task_status` for one poll.
+For stored answers, use `call_result` with the owning submission or routed child ID. See
+[MCP](../architecture/mcp-oauth.md).
 
 ## `402 payment_required` - a keyless call that can pay (off by default)
 
