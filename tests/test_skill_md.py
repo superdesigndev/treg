@@ -30,7 +30,7 @@ async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
                    "cap spend with `max_cost_usd`", "`catalog_get` when the row has no template",
                    "`price_varies` is true", "optional parameters or the full provider ranking",
                    "`usd_range` shows a price span", "before any call over $0.01 or a batch loop",
-                   "**Tools marked daily free**"):
+                   "Only a row marked `daily_free`"):
         assert phrase.lower() in body.lower()
     assert "agree on the expected total" in body
 

@@ -303,10 +303,11 @@ MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
   spans provider quotes, and billed misses can add to the total. Use `catalog_get` for the billing
   unit, optional inputs that affect the price, or the routing plan. Set `max_cost_usd` on metered
   MCP calls to cap each call's reservation and a routed call's waterfall.
-- **Tools marked daily free** in `catalog search` and `catalog get` can be tried a few times a day at
-  no cost: add `:free` to the id (`treg call <id>:free`; over MCP, `"<id>:free"` as the
-  `endpoint_id`). Once they are used up the call is refused and says when they reset; drop `:free`
-  and call the tool as usual at its listed price.
+- **Daily free.** Only a row marked `daily_free` in `catalog search` or `catalog get` takes `:free`.
+  When the tool your task needs is marked, add `:free` to its id (`treg call <id>:free`; over MCP,
+  `"<id>:free"` as the `endpoint_id`) to call it at no cost. Never call a tool just to try it free.
+  Once used up the call is refused and says when it resets; drop `:free` and call the tool as usual
+  at its listed price.
 - **Read the `cost` block, not only the headline.** `per_call` is flat. `type: per_result` with
   `unit: row` is priced per returned row, and its `~$/call` figure assumes a 20-row page (your
   `limit` sets the real count). `unit: target`, `domain` or `keyword` is priced per thing you ask
