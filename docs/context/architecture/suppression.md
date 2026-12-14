@@ -189,7 +189,7 @@ tool's base URL may hold part of the row's path or a query of its own), and the 
 form decoded, otherwise text). A query or form pair whose raw text holds a `+` is read twice, as a
 space and as a literal `+` (`jane+work@acme.com`). Because a `+` before an address may be a space,
 an email whose local part holds a `+` is also read from after each `+` (`find+jane.doe+work@acme.com`
-is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key that may hold an identifier is read as a value under its object's path, never as a bare LinkedIn name (`key_may_name`: an `@`, a `/in/` path, a JSON escape, a `%` or a `&`, seven or more digits, or JSON text; one search over an object's keys first, so most objects cost one pattern run; a reader that learns a new
+is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value, and every object key that may hold an identifier is read as a value under its object's path, never as a bare LinkedIn name (`key_may_name`: an `@`, a `/in/` path, a JSON escape, a `%` or a `&`, seven or more digits, or JSON text, all one pattern; one search over an object's keys first, so most objects cost one pattern run; a reader that learns a new
 spelling, such as `%40`, `&#64;` or a %-coded LinkedIn URL, must widen `key_may_name` with it, and
 `test_a_skipped_key_never_holds_an_identifier` fails until it does). Any value that is
 itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
@@ -301,8 +301,11 @@ LinkedIn name, and for phones where its object's values are. So `{"jane@example.
 because its mistake removes too much; a nearer list may hold the parts of one person, and a person
 left without their email cannot be seen by a second scan. Every row that holds the value goes. An
 object of two or more members, each keyed by an email, a LinkedIn profile URL or a phone written as one
-(with `+`, brackets or spaced groups; never a date, an id or a bare run of digits), whose values
-are similar objects, is such a list too: its member is the row, removed with its key.
+(with `+`, brackets, spaced groups, or dashed or dotted groups ending in four digits; never a date, an
+id or a bare run of digits), whose values are similar objects, is such a list too: its member is the
+row, removed with its key. A key is judged as it reads decoded, so `jane%40example.com` is an email
+key. A listed key whose object is not such a list (one member, or members that are not similar
+objects) has no row, and the answer is withheld (`no_row`).
 
 **When not to cut.** `answers.remove` is the whole rule: it finds the rows, removes them with every other
 byte kept, and reads the result again. Each of these withholds the whole answer:
@@ -387,6 +390,9 @@ every field.
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
 - An identifier in an object key in another spelling than a value would have (a bare LinkedIn name as a
   key) is not read.
+- A phone written as a bare run of digits in an object key (`{"4155550100": {...}}`) is not read as a
+  phone unless the path or the tool says phone: such keys are mostly numeric ids. A person listed only
+  by that phone, filed under it, stays.
 - A copy of the person tied to them only by a value under a company or place field, or by a phone that
   stands under no phone key in the removed row.
 - On a company tool's plain lists, the listed email goes from every list that holds it, but the same
