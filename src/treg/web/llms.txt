@@ -220,6 +220,9 @@ catalog search. Over MCP: `hub_create`. The skill below has the whole guide.
 - [Building treg into your product]({BASE}/integrate.md): call methods, tagging from your backend,
   per-customer limits, invoicing from the ledger, isolating a customer.
 - [Feedback]({BASE}/feedback.md): what to report and how.
+<!--hosted-->
+- [Human docs]({BASE}/docs): guides, integrations and the API reference.
+<!--/hosted-->
 
 ## Optional
 
