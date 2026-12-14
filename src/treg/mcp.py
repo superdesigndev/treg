@@ -81,6 +81,7 @@ from .application import daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import search_experiment
+from .application import call_events as call_events_app
 from .application.call.types import ClientInfo, Origin
 from .application.catalog_reader import CatalogReader
 from .application import auth as auth_use_cases
@@ -89,8 +90,11 @@ from .domain.governance import teams
 from .domain.identity.access import Caller, identify, require_member
 from .infra.db import session_maker
 from .domain import asynctasks
+from .domain.catalog import params as catalog_params
 from .domain.catalog import results as catalog_results
 from .domain.catalog import store as catalog_store
+from .domain.catalog.routing import paths as routing_paths
+from .domain.catalog.routing.contracts import adapter_accepts, canonical_identity, invalid_identity
 from .routers.views import catalog as catalog_views
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import _norm_client, printable_ascii
@@ -3173,6 +3177,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if surface is _TEAM_SURFACE and outcome.get("local_saturated") is True and r.status_code == 503:
         out["whose_error"] = "treg"
     _call_recovery_guidance(out, r, ep, surface)
+    if (surface is _TEAM_SURFACE and out.get("routed_tool") and "call_template" not in out
+            and (out.get("result_state") == "empty" or r.status_code >= 400 or upstream_failed)
+            and not (headers or authorization_method or "content" in kw or "files" in kw)):
+        _call_routed_guidance(out, r, cat, query_pairs, kw.get("json"), max_cost_usd=max_cost_usd)
     _call_alternatives_guidance(out, r, ep, surface, outcome=outcome, token=token, slug=slug, ctx=ctx)
     # Clients that truncate the reply still see the receipt and recovery guidance.
     out["body"] = out.pop("body")
@@ -3294,7 +3302,7 @@ def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | Non
                 f"catalog_get(endpoint_id={routed!r}) for its inputs, then call {routed} to try "
                 "other providers automatically (billed per answer)."
             )
-        elif r.status_code >= 400:
+        elif r.status_code >= 400 or (surface is _TEAM_SURFACE and r.headers.get("X-Treg-Upstream-Failed")):
             reason = "rate-limited" if r.status_code == 429 else "unavailable"
             out["suggestion"] = (
                 f"This provider is {reason}. Check catalog_get(endpoint_id={routed!r}) for its "
@@ -3304,6 +3312,194 @@ def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | Non
             out["suggestion"] = (f"{routed} does this job: treg picks the provider, falls back when one "
                                  "fails or misses, and charges only the answer. Prefer it next time unless "
                                  "you need options only this provider has.")
+
+
+def _coerce_query_value(spec: dict[str, Any] | None, value: Any) -> tuple[bool, Any]:
+    """Coerce a wire query/path string into its declared JSON type when the field is non-string."""
+    if not isinstance(value, str) or not isinstance(spec, dict):
+        return True, value
+    kinds = catalog_params.types_of(spec)
+    if not kinds or "string" in kinds:
+        return True, value
+    for kind in kinds:
+        fits, parsed = catalog_params._read(kind, value, text=True)
+        if not fits or parsed is None:
+            continue
+        if kind == "integer" and type(parsed) is not int:
+            continue
+        if kind == "number" and (
+            not isinstance(parsed, (int, float)) or isinstance(parsed, bool) or not math.isfinite(parsed)
+        ):
+            continue
+        return True, parsed
+    return False, value
+
+
+def _has_domain_url_chars(value: Any) -> bool:
+    if isinstance(value, str):
+        return "://" in value or "/" in value or ":" in value
+    if isinstance(value, list):
+        return any(isinstance(item, str) and ("://" in item or "/" in item or ":" in item) for item in value)
+    return False
+
+
+def _reverse_routed_inputs(
+    adapter: Any, contract: Any, query_pairs: list[tuple[str, str]], body: dict | list | None,
+) -> dict[str, Any] | None:
+    """Strictly read a direct child call's query/JSON inputs back into routed contract params."""
+    query = dict(query_pairs)
+    doc_body: Any = body[0] if isinstance(body, list) and adapter.body_array and len(body) == 1 else body
+    if not isinstance(doc_body, dict):
+        doc_body = {}
+    doc = {"queryParams": query, "body": doc_body, "pathParams": query}
+    specs = {**contract.identity_specs, **(contract.filters or {})}
+    given: dict[str, Any] = {}
+
+    by_target: dict[str, list[str]] = {}
+    for field_name, target in adapter.in_map.items():
+        by_target.setdefault(target, []).append(field_name)
+
+    for target, fields in by_target.items():
+        v = routing_paths.get_path(doc, target)
+        if v in (None, ""):
+            continue
+        from_query = target.startswith(("queryParams.", "pathParams."))
+        if len(fields) == 1:
+            field_name = fields[0]
+            spec = specs.get(field_name)
+            if isinstance(v, dict) and "object" not in catalog_params.types_of(spec):
+                continue
+            if from_query:
+                ok, v = _coerce_query_value(spec, v)
+                if not ok:
+                    return None
+            given[field_name] = v
+            continue
+        # Many-to-one in_map target (e.g. linkedin_url vs linkedin_handle): never populate both.
+        url_fields = [f for f in fields if (specs.get(f) or {}).get("format") == "url"]
+        other_fields = [f for f in fields if f not in url_fields]
+        if len(url_fields) == 1 and len(other_fields) == 1 and isinstance(v, str):
+            text = v.strip()
+            if text.lower().startswith(("http://", "https://")):
+                chosen = url_fields[0]
+            elif "://" not in text and "/" not in text:
+                chosen = other_fields[0]
+            else:
+                return None
+            given[chosen] = v
+        else:
+            return None
+
+    for target, expr in (adapter.in_expr or {}).items():
+        if isinstance(expr, str) and expr in specs and expr not in given:
+            v = routing_paths.get_path(doc, target)
+            if v in (None, ""):
+                continue
+            if target.startswith(("queryParams.", "pathParams.")):
+                ok, v = _coerce_query_value(specs.get(expr), v)
+                if not ok:
+                    return None
+            if isinstance(v, (str, int, float, bool)):
+                given[expr] = v
+
+    for field_name, target, steps in call_events_app.field_paths(adapter, contract):
+        if field_name in given:
+            continue
+        v = call_events_app._descend(routing_paths.get_path(doc, target), steps)
+        if v in (None, ""):
+            continue
+        if target.startswith(("queryParams.", "pathParams.")):
+            ok, v = _coerce_query_value(specs.get(field_name), v)
+            if not ok:
+                return None
+        if isinstance(v, (str, int, float, bool)):
+            given[field_name] = v
+
+    halves: dict[str, dict[str, Any]] = {}
+    for target, expr in (adapter.in_expr or {}).items():
+        if isinstance(expr, str) and (m := call_events_app._NAME_HALF.fullmatch(expr.strip())):
+            halves.setdefault(m.group(2), {})[m.group(1)] = routing_paths.get_path(doc, target)
+    for field_name, got in halves.items():
+        first, last = got.get("first"), got.get("last")
+        if (field_name in contract.identity_specs and field_name not in given
+                and isinstance(first, str) and first.strip()):
+            given[field_name] = (f"{first.strip()} {last.strip()}"
+                                 if isinstance(last, str) and last.strip() else first.strip())
+
+    for field_name, expr in (adapter.in_read or {}).items():
+        if field_name in specs and field_name not in given:
+            try:
+                v = routing_paths.evaluate(expr, doc)
+            except (TypeError, ValueError, AttributeError, IndexError):
+                continue
+            if isinstance(v, (str, int, float, bool)) and v != "":
+                given[field_name] = v
+
+    if any(_has_domain_url_chars(given.get(k)) for k in ("domain", "company_domain") if k in given):
+        return None
+    return given
+
+
+def _call_routed_guidance(out: dict[str, Any], r: httpx.Response, cat: catalog_store.Catalog,
+                          query_pairs: list[tuple[str, str]], body: dict | list | None,
+                          *, max_cost_usd: float | None) -> None:
+    routed_ep = cat.by_id.get(out["routed_tool"])
+    endpoint_id = out["endpoint_id"]
+    if (not routed_ep or routed_ep.get("kind") != "routed"
+            or endpoint_id not in routed_ep.get("routed_children", ())
+            or not (contract := cat.contracts.get(routed_ep["capability"]))
+            or not (adapter := cat.adapters.get(endpoint_id))):
+        return
+    if len(dict(query_pairs)) != len(query_pairs):
+        return
+
+    try:
+        given = _reverse_routed_inputs(adapter, contract, query_pairs, body)
+        if not given:
+            return
+        specs = {**contract.identity_specs, **(contract.filters or {})}
+        if "cursor" in given or invalid_identity(contract, given):
+            return
+        for k, v in given.items():
+            if k not in specs or catalog_params.check(specs[k], v):
+                return
+            kinds = catalog_params.types_of(specs[k])
+            if kinds and not any(catalog_params.holds(kind, v) for kind in kinds):
+                return
+        identity, supplied = canonical_identity(contract, given)
+        variant = supplied if supplied in adapter.accepts else adapter_accepts(adapter, identity)
+        if supplied is None or variant is None:
+            return
+        mapped_query, mapped_body = adapter.to_upstream(identity, variant)
+
+        # The reverse reader can recognize partial inputs. Offer a retry only if the child adapter
+        # reproduces every supplied query pair and JSON field (including nested values and types).
+        # Matching fixed adapter values can stay implicit, as can unsupplied contract defaults.
+        if any(k not in mapped_query or catalog_store.wire_value(mapped_query[k]) != v for k, v in query_pairs):
+            return
+        if isinstance(body, list) and adapter.body_array and len(body) == 1:
+            body, mapped_body = body[0], mapped_body[0]
+        if body is not None and (
+            not isinstance(body, dict) or not isinstance(mapped_body, dict)
+            or not body.keys() <= mapped_body.keys()
+            or json.dumps(body, sort_keys=True) != json.dumps({k: mapped_body[k] for k in body}, sort_keys=True)
+        ):
+            return
+        args = {"endpoint_id": routed_ep["id"], "method": routed_ep["method"], "params": given}
+        if max_cost_usd is not None:
+            args["max_cost_usd"] = max_cost_usd
+        out["call_template"] = json.dumps(args, separators=(",", ":"), allow_nan=False)
+    except (TypeError, ValueError, AttributeError, IndexError, ArithmeticError, RecursionError):
+        return
+
+    if out.get("result_state") == "empty":
+        out["suggestion"] = ("This provider found no match. If the user allows other providers, pass "
+                             "`call_template` directly to `call(...)` to try other providers automatically "
+                             "(billed per answer).")
+    else:
+        reason = "rate-limited" if r.status_code == 429 else "unavailable"
+        out["suggestion"] = (f"This provider is {reason}. Pass `call_template` directly to `call(...)` "
+                             "for automatic fallback.")
 
 
 def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _SurfacePolicy) -> None:

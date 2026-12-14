@@ -107,6 +107,13 @@ schema, never invites, and carries empty-result guidance in `hint` and `suggesti
 On both surfaces, the call receipt, attribution and recovery guidance appear before `body` in
 the text and structured replies so clients can read them when a long reply is truncated.
 
+When a direct catalog call misses or fails and names a `routed_tool`, team `call` can return a
+`call_template` with arguments for that routed endpoint. It reads the caller's query and structured
+JSON body through the provider's adapter, checks them against the routed contract, and requires
+the adapter to reproduce every supplied field. The template carries the mapped inputs and any
+`max_cost_usd` ceiling. Calls with custom headers, explicit authorization methods, or other body
+encodings keep the `catalog_get` guidance. An existing parameter-recovery template takes priority.
+
 On team `/mcp/`, `call` may name up to two alternative providers in `suggestion` when the resolved
 direct catalog tool reached its provider and returned 424, 429 or 5xx with a call ID. The adapter
 reads the root call's outcome in process. It skips poll and utility calls, pinned capabilities,
