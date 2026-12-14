@@ -1871,7 +1871,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     # A published rule's `max_hops`: providers this walk actually asked (`_asked`), each counted
     # once however many of its endpoints, retries or polls ran.
     asked: list[tuple[str, CallContext]] = []
-    hop_capped = False
+    cap_skipped = False   # a candidate was left unasked because of max_hops
+    walked_out = False    # the walk ran out of candidates rather than stopping on an answer or a bound
 
     def hops() -> set[str]:
         return {provider for provider, c in asked if _asked(c)}
@@ -1904,7 +1905,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 ordered_on = on
         n, cand = queue.pop(0)
         if not within_cap(cand.endpoint["provider"]):
-            hop_capped = True
+            cap_skipped = True
             continue
         if options.max_cost_micro is not None and spent + checks_held + (cand.price_micro or 0) > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
@@ -2405,6 +2406,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         answers.append((cand, doc, core, raw))
         winner = (cand, doc, core, raw)
         break
+    else:
+        walked_out = True
+    # The cap ended the walk only when it left a candidate unasked and nothing else stopped it.
+    hop_capped = cap_skipped and walked_out
     if hop_capped:
         _summarize(parent, route_rule={**((parent.route_summary or {}).get("route_rule") or {}),
                                        "route_stop": "max_hops"})

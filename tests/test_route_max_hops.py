@@ -86,3 +86,31 @@ async def test_rejection_keeps_caller_fault_when_no_retry_is_allowed(clients, en
     monkeypatch.setattr(service, "relay", _relay_by_provider({"leadmagic": [(400, {"error": "bad"})]}, []))
     r = await clients.post(FIND, json=PERSON)
     assert (r.status_code, r.json()["detail"]["error"]) == (400, "route_caller_fault")
+
+
+async def test_later_hit_at_same_provider_ends_the_walk(clients, enrichment_on, monkeypatch, events_on, published):
+    await published(envelope(version=2, rules=[_rule(order=["tomba", "hunter"], max_hops=1)]))
+    ratings = _rated({"tomba.people.email.find": (0.98, 0.99), "hunter.people.email.find": (0.9, 0.9),
+                      "tomba.people.email.find.linkedin": (0.8, 0.8)}, "all")
+    monkeypatch.setattr(route, "_route_quality_reader", _Reader(ratings))
+    monkeypatch.setattr(service, "relay", _relay_by_provider({"tomba": [(200, {}), (200, HIT)]}, []))
+    body = {**PERSON, "linkedin_url": "https://www.linkedin.com/in/jeandupont"}
+    r = await clients.post(FIND, json=body, headers={"X-Treg-Route-Quality": "1"})
+    meta = r.json()["_treg"]
+    event = next(e for e in await _flushed(events_on) if e["call_ref"] == r.headers["x-treg-call-id"])
+    assert [t["provider"] for t in meta["tried"]] == ["tomba", "tomba"]
+    assert meta["outcome"] == "hit"
+    assert (meta.get("stopped_at_max_hops"), event["input_meta"].get("route_stop")) == (None, None)
+
+
+@pytest.mark.parametrize("cap,rows,stopped", [(1, 2, 1), (2, 5, None)])
+async def test_search_keeps_partial_rows_or_stops_at_limit(clients, people_search_on, monkeypatch, published,
+                                                         cap, rows, stopped):
+    rule = _rule(capability="people.search", match={"input_type": "q"}, order=["exa", "parallel"], max_hops=cap)
+    await published(envelope(version=2, rules=[rule]))
+    answers = {"exa": [(200, {"results": [_person(0), _person(1)]})],
+               "parallel": [(200, {"entities": [_person(i) for i in (1, 2, 3, 4)]})]}
+    monkeypatch.setattr(service, "relay", _relay_by_provider(answers, []))
+    r = await clients.post("/call/treg.people.search", json={"q": "head of tax in phoenix", "limit": 5})
+    assert len(r.json()["output"]["people"]) == rows
+    assert r.json()["_treg"].get("stopped_at_max_hops") == stopped

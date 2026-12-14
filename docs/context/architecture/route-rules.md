@@ -103,9 +103,9 @@ So:
 - A team's own key sorts first whatever the rule says, and its provider counts like any other.
   `X-Treg-Route-Quality` and `X-Treg-Route-Decisive` reorder within each credential band, so they
   never put treg's key ahead of the team's.
-- `X-Treg-Route-Prefer` replaces the rule and with it the cap. Any other ordering header
-  (`X-Treg-Route-Quality`, `X-Treg-Route-Decisive`) reorders inside the cap. Checks run by
-  `X-Treg-Route-Verify` and the other follow-up lookups are not walk candidates and do not count.
+- `X-Treg-Route-Prefer` replaces the rule and with it the cap. Quality and Decisive reorder inside
+  the cap. Checks run by `X-Treg-Route-Verify` and the other follow-up lookups are not walk
+  candidates and do not count.
 - The walk's other stops still apply: the first good answer, the weak-answer bound of
   `fill_limit_when` and min-results, and the cost ceiling. A provider's 4xx stays
   `route_caller_fault` when no free-on-failure candidate within the cap is left to retry.
@@ -156,7 +156,8 @@ envelope:
 | Lower version, or different content at the same version | Keep the last valid snapshot. |
 
 Unlike [org admission](org-flow-control.md), a failure keeps the last rules instead of bypassing
-them: a rule only orders candidates, so a stale one costs ordering, never correctness.
+them: a rule orders candidates and, with `max_hops`, bounds how many are asked, so a stale one
+costs ordering or coverage, never correctness.
 
 ## Reading
 
@@ -204,9 +205,10 @@ not. So a rule whose pick was refused, skipped, excluded or already first is `de
 - `route_rule`: the id of the rule that matched, even when a header or quality ordering overrode it.
 - `route_max_hops`: the matched rule's `max_hops`, when it applied to the call (not under
   `X-Treg-Route-Prefer`).
-- `route_stop`: `max_hops` when the cap ended the walk with a candidate still unasked; absent when
-  the walk ended for any other reason. The caller sees the same as `stopped_at_max_hops` (the cap)
-  in the answer's `_treg` on a hit or a miss, and in the `route_failed` error.
+- `route_stop`: `max_hops` when the cap left a candidate unasked and the walk then ran out of
+  candidates; absent when it ended on an answer or another bound, even after the cap skipped one.
+  The caller sees the same as `stopped_at_max_hops` (the cap) in the answer's `_treg` on a hit or
+  a miss, and in the `route_failed` error.
 
 ## Storage
 
