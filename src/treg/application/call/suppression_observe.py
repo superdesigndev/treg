@@ -7,23 +7,19 @@ import functools
 import logging
 import threading
 import time
-from collections import defaultdict
 from collections.abc import AsyncIterator
 
 from ... import analytics
 from ...config import get_settings
 from ...domain import suppression as rules
-from ...domain.suppression import answers
-from ..phone_keys import keys_of_digits
-from . import suppression
-from .evidence import _decompress_for_scan
+from . import suppression, suppression_scan
 from .settle import _PLATFORM_BODY_MAX
 from .suppression_rehearse import SCAN_MAX, Against, Answered, busy, held, in_thread, start
 from .types import UpstreamResponse
 
 TASK = "suppression-observe"
 EVENT = "optout_answer_observed"
-SHARED_ROWS = 3
+SHARED_ROWS = suppression_scan.SHARED_ROWS
 FLUSH_S = 60.0
 _ONE_BY_ONE = frozenset({"would_cut", "would_cut_value", "would_withhold", "would_pass", "error"})
 log = logging.getLogger("treg.suppression")
@@ -106,51 +102,27 @@ def check(body: bytes, encoding: str, slug_fields: frozenset[str], against: Agai
     it took, and `shared_rows`: for each listed value in more than `SHARED_ROWS` rows, how many.
     Counts and booleans only."""
     started = time.thread_time()
-    found = _check(body, encoding, slug_fields, against, phone_tool, plain_lists, linkedin_tool)
+    found = _counts(suppression_scan.judge(
+        body, encoding, suppression_scan.Flags(slug_fields, phone_tool, plain_lists, linkedin_tool),
+        against, SCAN_MAX))
     return found | {"cpu_ms": round((time.thread_time() - started) * 1000, 2)}
 
 
-def _check(body: bytes, encoding: str, slug_fields: frozenset[str], against: Against, phone_tool: bool,
-           plain_lists: bool, linkedin_tool: bool) -> dict:
-    raw = _decompress_for_scan(body, encoding)
-    if raw is not None and len(raw) > SCAN_MAX:
-        return {"result": "too_large", "answer_bytes": len(raw)}
-    text = rules.body_text(raw) if raw is not None else None
-    if text is None:
-        return {"result": "unreadable"}
-    started = time.perf_counter()
-    values = _listed(text, slug_fields, phone_tool, against, linkedin_tool)
-    timed = {"prefilter_ms": round((time.perf_counter() - started) * 1000, 2)}
-    if not values:
+def _counts(judged: suppression_scan.Judgement) -> dict:
+    if judged.result in ("too_large", "unreadable"):
+        return {"result": judged.result, **({"answer_bytes": judged.answer_bytes} if judged.answer_bytes else {})}
+    timed = {"prefilter_ms": judged.prefilter_ms}
+    if judged.result == "no_hit":
         return {"result": "no_hit"} | timed
-    listed = frozenset().union(*values)
-    removal = answers.remove(text, slug_fields, lambda *one: one in listed, keys_of_digits,
-                             phone_tool=phone_tool, plain_lists=plain_lists, linkedin_tool=linkedin_tool)
-    rows = answers.rows_holding(text, slug_fields, values,
-                                phone_tool=phone_tool, linkedin_tool=linkedin_tool)
-    timed["shared_rows"] = [n for n in rows if n > SHARED_ROWS]
-    if removal.values:
-        return {"result": "would_cut_value", "values": removal.values} | timed
-    if removal.text is None:
-        left = {"left_over": list(removal.left)} if removal.left else {}
-        return {"result": "would_withhold", "reason": removal.reason, **left} | timed
-    if removal.rows:
-        return {"result": "would_cut", "rows": removal.rows} | timed
+    timed["shared_rows"] = list(judged.shared_rows)
+    if judged.result == "would_cut_value":
+        return {"result": "would_cut_value", "values": judged.values} | timed
+    if judged.result == "would_withhold":
+        left = {"left_over": list(judged.left)} if judged.left else {}
+        return {"result": "would_withhold", "reason": judged.reason, **left} | timed
+    if judged.result == "would_cut":
+        return {"result": "would_cut", "rows": judged.rows} | timed
     return {"result": "would_pass"} | timed
-
-
-def _listed(text: str, slug_fields: frozenset[str], phone_tool: bool, against: Against,
-            linkedin_tool: bool) -> list[frozenset[tuple[str, str]]]:
-    """The listed values the answer holds: for each, every reading of it in the answer. Reads what the
-    row rule can ask about (`answers.identifiers`); a phone is looked up under each of its keys."""
-    k, digests = against
-    found: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
-    for kind, norm in answers.identifiers(text, slug_fields, phone_tool=phone_tool, linkedin_tool=linkedin_tool):
-        for one in sorted({norm} | keys_of_digits(norm)) if kind == "phone" else (norm,):
-            if suppression.is_listed(k, digests, kind, one):
-                found[kind, one].add((kind, norm))
-                break
-    return [frozenset(readings) for readings in found.values()]
 
 
 class _Tally:

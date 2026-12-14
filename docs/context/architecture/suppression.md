@@ -11,6 +11,7 @@ sources:
   - src/treg/application/call/suppression.py
   - src/treg/application/call/suppression_rehearse.py
   - src/treg/application/call/suppression_observe.py
+  - src/treg/application/call/suppression_scan.py
   - src/treg/routers/suppression.py
   - src/treg/alembic/versions/0145_peoplesuppression.py
   - src/treg/alembic/versions/0153_peoplesuppression_request_id.py
@@ -488,7 +489,8 @@ waiting for the provider after its first chunk (how much later the caller would 
 enforce held it; the time a chunk spends going to a slow caller is not counted);
 a stream that fails or is dropped part way is counted with reason `cut_short` and what had passed.
 
-The scan decodes the answer, then looks up every value `answers.identifiers` reads, a phone under
+The judgement is `suppression_scan.judge`, a module of its own so that a check acting on it reads the
+same function. The scan decodes the answer, then looks up every value `answers.identifiers` reads, a phone under
 each key `keys_of_digits` gives it, with `call/suppression.is_listed`. Each listed value is kept with
 every reading of it in the answer. With none, the result is `no_hit` and the row rule does not run.
 Otherwise `answers.remove` runs with those readings as the list (on a company tool with plain lists,
