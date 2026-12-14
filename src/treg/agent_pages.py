@@ -642,7 +642,9 @@ AGENTS["claude"] = {
     "install_steps": [
         "In Claude, send this in the chat: <code>set up treg &mdash; https://treg.to/llms.txt</code>",
         "It reads that page and sets itself up. If it asks for a key, give it your team token from "
-        "the treg.to dashboard (header <code>X-Treg-Token</code>).",
+        "the treg.to dashboard (header <code>X-Treg-Token</code>). You can also use the "
+        "<a href=\"/connectors/claude\">Claude.ai connector guide</a> or the "
+        "<a href=\"/plugins/claude\">Claude plugin setup</a>.",
         "Your first team starts with $1.00 of free calls. No card, no subscription, no seats.",
         "Ask for what you want done. Claude searches the catalog, tells you the price, and calls the "
         "endpoint. You never hold a provider key.",

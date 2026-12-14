@@ -5,16 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude for people search: lead enrichment for agents | treg.to</title>
 <meta name="description" content="People search and lead enrichment for agents: find contacts and verified work emails from $0.0005 a call. Real run: 27 people, 20 verified emails, $0.58.">
-<link rel="canonical" href="https://treg.to/people-search"/>
+<link rel="canonical" href="{BASE}/people-search"/>
 <meta property="og:title" content="Claude for people search: lead enrichment for agents | treg.to"/>
 <meta property="og:description" content="People search and lead enrichment for agents: find contacts and verified work emails from $0.0005 a call. Real run: 27 people, 20 verified emails, $0.58."/>
-<meta property="og:url" content="https://treg.to/people-search"/>
+<meta property="og:url" content="{BASE}/people-search"/>
 <meta property="og:type" content="website"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta property="og:image" content="{BASE}/media/og.png"/>
 <meta property="og:image:width" content="1200"/>
 <meta property="og:image:height" content="630"/>
 <meta name="twitter:image" content="{BASE}/media/og.png"/>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"treg People Search","url":"{BASE}/people-search","applicationCategory":"DeveloperApplication","operatingSystem":"Any (CLI, MCP, HTTP API)","description":"People search and lead enrichment for agents: find contacts and verified work emails from $0.0005 a call across multiple providers through one key.","image":"{BASE}/media/og.png","publisher":{"@type":"Organization","name":"Treg","url":"{BASE}/"}}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Treg","item":"{BASE}/"},{"@type":"ListItem","position":2,"name":"People Search","item":"{BASE}/people-search"}]}
+</script>
 <link rel="icon" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -76,11 +82,11 @@
     padding: 6px 14px; border-radius: 999px; margin-bottom: 26px;
   }
   .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
-  .hero h1 {
+  .hero h1, .hero #heroB {
     font-family: var(--display); font-weight: 500; letter-spacing: -.03em;
     font-size: clamp(42px, 7vw, 78px); line-height: 1.04; margin: 0 auto 22px; max-width: 16ch; text-wrap: balance;
   }
-  .hero h1 .hl { color: var(--green); font-weight: 600; }
+  .hero h1 .hl, .hero #heroB .hl { color: var(--green); font-weight: 600; }
   .hero p.sub { max-width: 54ch; margin: 0 auto 34px; color: var(--muted); font-size: 18px; text-wrap: balance; }
   .hero p.sub strong { color: var(--ink); font-weight: 500; }
   .ctas { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
@@ -572,8 +578,8 @@
 </nav>
 
 <header class="hero">
-  <h1 id="heroA"><span class="hw ag-line"><span class="ag" id="agWrap"><img id="agLogo" src="media/people-search/claude-code.png" alt=""><span id="agName">Claude</span></span> for</span><br><span class="hw hl">people search.</span></h1>
-  <h1 id="heroB" hidden><span class="hw">Run GTM</span> <span class="hw">from your</span><br><span class="hw"><span class="vh">Claude Code, Codex, OpenClaw and Hermes</span><span class="hero-agents" aria-hidden="true"><img src="media/people-search/claude-code.png" alt="Claude Code"><img src="media/people-search/codex.png" alt="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes"></span></span> <span class="hw hl">terminal.</span></h1>
+  <h1 id="heroA"><span class="hw ag-line"><span class="ag" id="agWrap"><img id="agLogo" src="media/people-search/claude-code.png" alt=""><span id="agName">Claude</span></span> for</span> <br><span class="hw hl">people search.</span></h1>
+  <h2 id="heroB" hidden><span class="hw">Run GTM</span> <span class="hw">from your</span> <br><span class="hw"><span class="vh">Claude Code, Codex, OpenClaw and Hermes</span><span class="hero-agents" aria-hidden="true"><img src="media/people-search/claude-code.png" alt="Claude Code"><img src="media/people-search/codex.png" alt="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes"></span></span> <span class="hw hl">terminal.</span></h2>
   <p class="sub">One skill gives your agent <strong>1B+ contacts</strong> across Apollo, Hunter, Tomba, People&nbsp;Data&nbsp;Labs — {PROVIDERS} providers behind one token. It finds the companies, the people, and their <strong>verified work emails</strong>. You pay per answer, misses are free. <a href="#receipt" style="color:var(--green);text-decoration:underline;text-underline-offset:3px">27-person receipt: 20 verified emails for $0.58</a></p>
   <div class="ctas">
     <a class="pill dark" href="/app?ref=people-search" id="ctaHero">Setup treg</a>
