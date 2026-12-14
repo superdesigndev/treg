@@ -481,8 +481,11 @@ answers rehearse would read (`suppression_rehearse.held`: a people tool's 2xx an
 media, on every key). It needs `TREG_SUPPRESSION_ENABLED` and a trusted list (`trusted_list()`, read
 when the call ends, never reloaded); without one nothing is scanned and the answer is counted
 `skipped`. The scan uses rehearse's thread, its one-at-a-time limit and its 1 MiB limit, and holds no
-database connection. A streamed or spooled answer is never read or buffered, so a team's own tool is
-counted `not_whole`.
+database connection. A streamed or spooled answer is never read or buffered: observe wraps its
+stream (`_measured`), passes every chunk on unchanged, and when the stream ends counts it `not_whole`
+with its size as it came over the wire (what enforce would have to hold) and `hold_ms`, the time from
+its first chunk to its end (how much later the caller would get the first byte if enforce held it);
+a stream that fails or is dropped part way is counted with reason `cut_short` and what had passed.
 
 The scan decodes the answer, then looks up every value `answers.identifiers` reads, a phone under
 each key `keys_of_digits` gives it, with `call/suppression.is_listed`. Each listed value is kept with
@@ -503,14 +506,14 @@ Each result is an `optout_answer_observed` event under the server's own id, with
 | `would_pass` | one by one | a value was listed but enforce would find no position to act on |
 | `error` | one by one | the scan failed; its text is kept nowhere |
 | `no_hit` | per minute | |
-| `not_whole` | per minute | `over_limit`, as in rehearse |
+| `not_whole` | per minute | `over_limit`: whether the bytes that passed were more than 8 MiB; `reason` `cut_short`; `hold_ms` |
 | `skipped` | per minute | `reason`: `off` (switch off), `no_list` (not trusted) or `busy` (a scan was running) |
 | `too_large`, `unreadable` | per minute | as in rehearse |
 
 A scan reports `answer_bytes`, `prefilter_ms` (the lookups' clock time) and `cpu_ms` (its own
 thread's CPU time). The common results are summed per process, per endpoint, result, reason and
-`over_limit`, and sent as one event with `count`, the sums of `answer_bytes`, `prefilter_ms` and
-`cpu_ms`, and `cpu_ms_max`, when the first result after a minute arrives; a process that stops loses
+`over_limit`, and sent as one event with `count`, the sums of `answer_bytes`, `prefilter_ms`,
+`cpu_ms` and `hold_ms`, and `answer_bytes_max`, `cpu_ms_max` and `hold_ms_max`, when the first result after a minute arrives; a process that stops loses
 what it had not sent. So `count` summed over the events is the number of answers, whichever way they
 were sent.
 

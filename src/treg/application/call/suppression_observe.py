@@ -8,6 +8,7 @@ import logging
 import threading
 import time
 from collections import defaultdict
+from collections.abc import AsyncIterator
 
 from ... import analytics
 from ...config import get_settings
@@ -16,7 +17,8 @@ from ...domain.suppression import answers
 from ..phone_keys import keys_of_digits
 from . import suppression
 from .evidence import _decompress_for_scan
-from .suppression_rehearse import SCAN_MAX, Against, Answered, busy, held, in_thread, over_limit, start
+from .settle import _PLATFORM_BODY_MAX
+from .suppression_rehearse import SCAN_MAX, Against, Answered, busy, held, in_thread, start
 from .types import UpstreamResponse
 
 TASK = "suppression-observe"
@@ -38,7 +40,7 @@ def observe(answered: Answered | None, response: UpstreamResponse) -> None:
         endpoint, body, encoding = answer.endpoint, answer.body, answer.encoding
         against = suppression.trusted_list()
         if body is None:
-            _count(endpoint, {"result": "not_whole", "over_limit": over_limit(answer.content_length, encoding)})
+            response.body_stream = _measured(response.body_stream, endpoint)
         elif against is None:
             _count(endpoint, {"result": "skipped", "reason": "no_list" if suppression.enabled() else "off",
                               "answer_bytes": len(body)})
@@ -50,6 +52,28 @@ def observe(answered: Answered | None, response: UpstreamResponse) -> None:
             start(_observe(endpoint, body, encoding, against), TASK)
     except Exception as exc:  # noqa: BLE001 - an observation never reaches a call, and its error may quote the answer
         log.warning("suppression observe failed: %s", type(exc).__name__)
+
+
+async def _measured(chunks: AsyncIterator[bytes], endpoint: dict) -> AsyncIterator[bytes]:
+    """The streamed answer, unchanged, counted as it passes: its bytes as they come over the wire (what
+    enforce would have to hold), and the time from its first chunk to its end (how much longer the
+    caller would wait for the first byte). Counted once, when the stream ends or is cut short."""
+    size, first, completed = 0, None, False
+    try:
+        async for chunk in chunks:
+            if first is None:
+                first = time.monotonic()
+            size += len(chunk)
+            yield chunk
+        completed = True
+    finally:
+        try:
+            _count(endpoint, {"result": "not_whole", **({} if completed else {"reason": "cut_short"}),
+                              "over_limit": "yes" if size > _PLATFORM_BODY_MAX else "no",
+                              "answer_bytes": size,
+                              "hold_ms": round((time.monotonic() - first) * 1000, 2) if first else 0.0})
+        except Exception as exc:  # noqa: BLE001 - a count never reaches the caller's stream
+            log.warning("suppression observe failed: %s", type(exc).__name__)
 
 
 async def _observe(endpoint: dict, body: bytes, encoding: str, against: Against) -> None:
@@ -121,8 +145,8 @@ def _listed(text: str, slug_fields: frozenset[str], phone_tool: bool, against: A
 
 
 class _Tally:
-    """The common results of one minute, per endpoint, sent as one event each: `count` answers, and
-    the sums of their sizes, prefilter and CPU times."""
+    """The common results of one minute, per endpoint, sent as one event each: `count` answers, the
+    sums of their sizes, prefilter, CPU and hold times, and the largest size, CPU and hold time."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -132,12 +156,14 @@ class _Tally:
     def add(self, endpoint_id: str | None, found: dict) -> list[dict]:
         key = (endpoint_id, found["result"], found.get("reason"), found.get("over_limit"))
         with self._lock:
-            sums = self._sums.setdefault(key, {"count": 0, "answer_bytes": 0, "prefilter_ms": 0.0,
-                                               "cpu_ms": 0.0, "cpu_ms_max": 0.0})
+            sums = self._sums.setdefault(key, {"count": 0, "answer_bytes": 0, "answer_bytes_max": 0,
+                                               "prefilter_ms": 0.0, "cpu_ms": 0.0, "cpu_ms_max": 0.0,
+                                               "hold_ms": 0.0, "hold_ms_max": 0.0})
             sums["count"] += 1
-            for name in ("answer_bytes", "prefilter_ms", "cpu_ms"):
+            for name in ("answer_bytes", "prefilter_ms", "cpu_ms", "hold_ms"):
                 sums[name] += found.get(name, 0)
-            sums["cpu_ms_max"] = max(sums["cpu_ms_max"], found.get("cpu_ms", 0))
+            for name in ("answer_bytes", "cpu_ms", "hold_ms"):
+                sums[f"{name}_max"] = max(sums[f"{name}_max"], found.get(name, 0))
             if time.monotonic() - self._since < FLUSH_S:
                 return []
             due, self._sums, self._since = self._sums, {}, time.monotonic()

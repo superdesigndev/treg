@@ -140,10 +140,45 @@ async def test_an_own_key_answer_still_streams_and_is_counted(clients: AsyncClie
     call = asyncio.create_task(clients.get(CALL))
     while not started:
         await asyncio.sleep(0)
-    (event,) = await _observed(events)
-    assert (event["result"], event["over_limit"], event["count"]) == ("not_whole", "unknown", 1)
+    assert await _observed(events) == []
     finish.set()
     assert (await call).content == ANSWER
+    (event,) = await _observed(events)
+    assert (event["result"], event["over_limit"], event["count"]) == ("not_whole", "no", 1)
+    assert event["answer_bytes"] == event["answer_bytes_max"] == len(ANSWER)
+    assert event["hold_ms_max"] >= 0 and "reason" not in event
+
+
+def _streamed(*chunks: bytes, fail: bool = False) -> UpstreamResponse:
+    async def body():
+        for chunk in chunks:
+            yield chunk
+        if fail:
+            raise ConnectionError
+
+    async def close():
+        return None
+
+    return UpstreamResponse(200, (), body(), close)
+
+
+async def test_a_streamed_answer_over_the_hold_limit_is_counted_as_over(observe, events, monkeypatch):
+    monkeypatch.setattr(observation, "_PLATFORM_BODY_MAX", 30)
+    response = _streamed(ANSWER[:20], ANSWER[20:])
+    observation.observe(_answered(None), response)
+    assert b"".join([chunk async for chunk in response.body_stream]) == ANSWER
+    (event,) = await _observed(events)
+    assert (event["over_limit"], event["answer_bytes"]) == ("yes", len(ANSWER))
+
+
+async def test_a_streamed_answer_cut_short_is_counted_with_what_passed(observe, events):
+    response = _streamed(ANSWER[:20], fail=True)
+    observation.observe(_answered(None), response)
+    with pytest.raises(ConnectionError):
+        async for _ in response.body_stream:
+            pass
+    (event,) = await _observed(events)
+    assert (event["result"], event["reason"], event["answer_bytes"]) == ("not_whole", "cut_short", 20)
 
 
 async def test_with_no_trusted_list_nothing_is_scanned_and_the_skip_is_counted(
