@@ -379,6 +379,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/call/route_health.py` | architecture/catalog.md |
 | `src/treg/application/call/route_rules.py` | architecture/route-rules.md |
 | `src/treg/application/call/run.py` | architecture/money.md, architecture/org-flow-control.md, architecture/proxy-model.md, architecture/table.md, interface/api.md |
+| `src/treg/application/call/segment_lookup.py` | architecture/route-rules.md |
 | `src/treg/application/call/service.py` | architecture/archive.md, architecture/hub.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, architecture/suppression.md, interface/api.md |
 | `src/treg/application/call/settle.py` | architecture/ads-conversions.md, architecture/archive.md, architecture/import-boundaries.md, architecture/money.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/application/call/sponsored.py` | architecture/policy-extensions.md |
@@ -524,6 +525,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/domain/catalog/routing/quality.py` | architecture/catalog.md |
 | `src/treg/domain/catalog/routing/row_filters.py` | architecture/catalog.md |
 | `src/treg/domain/catalog/routing/rules.py` | architecture/route-rules.md |
+| `src/treg/domain/catalog/routing/segment_lookup.py` | architecture/route-rules.md |
 | `src/treg/domain/catalog/routing/segments.py` | architecture/call-events.md, architecture/route-rules.md |
 | `src/treg/domain/catalog/routing/synthetic.py` | architecture/catalog.md |
 | `src/treg/domain/catalog/schema/__init__.py` | architecture/catalog-schema.md |
@@ -1083,7 +1085,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/policy-extensions.md` | `policy.py`, `bootstrap.py`, `signup.py`, `admission.py`, `promotions.py`, `sponsored.py`, `sponsored.py`, `bootstrap_sponsored.py`, `sponsored.py`, `sponsored_forward.py`, `daily_free.py`, `catalog_reader.py`, `call_variant.py`, `test_policy.py`, `test_call_admission.py`, `test_sponsored_scope.py`, `test_sponsored_call.py`, `test_sponsored_service.py`, `test_daily_free_catalog.py`, `test_sponsored_forward.py` |
 | `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `test_own_key_fallback.py`, `0143_org_own_key_fallback_disabled.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `controls.py`, `test_call_controls.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `suppression.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `jsonspans.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `usage.py`, `call.py`, `call_request.py`, `run.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
 | `architecture/replay.md` | `__init__.py`, `__main__.py`, `records.py`, `engine.py`, `fixtures.py`, `differ.py`, `test_replay.py`, `catalog_dump.py`, `test_catalog_dump.py` |
-| `architecture/route-rules.md` | `rules.py`, `route_rules.py`, `route.py`, `call_events.py`, `segments.py`, `service.py`, `types.py`, `relay.py`, `kv.py`, `config.py`, `models.py`, `0096_route_rule_version.py`, `test_route_rules.py` |
+| `architecture/route-rules.md` | `rules.py`, `route_rules.py`, `route.py`, `call_events.py`, `segments.py`, `segment_lookup.py`, `segment_lookup.py`, `service.py`, `types.py`, `relay.py`, `kv.py`, `config.py`, `models.py`, `0096_route_rule_version.py`, `test_route_rules.py` |
 | `architecture/sdks.md` | `index.ts`, `_client.py`, `sdk-release.yml`, `api.py`, `end_users.py`, `call.py`, `catalog.py`, `connections.py` |
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |

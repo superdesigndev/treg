@@ -1271,6 +1271,9 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     route_rule: dict[str, str] = {}
     if decision is not None:
         route_rule["route_rules_version"] = str(decision.version)
+        # The company fields the decision saw, so the parent event records those rather than a
+        # table swapped in mid-call (call_events.emit drops its own lookup when these ride along).
+        route_rule.update({k: v for k, v in meta.items() if k in call_events.LOOKUP_KEYS})
     if rule is not None:
         route_rule["route_rule"] = rule.id
 
