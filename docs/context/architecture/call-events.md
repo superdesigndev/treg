@@ -128,7 +128,9 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   segment set (`segments:` on the contract, below), plus `page_kind` and, for a page number or an
   offset, `page` on a later page (a cursor is opaque and not recorded). A routed
   parent also carries `route_order` and `route_retry_order` (what decided its order) and, with published rules on,
-  `route_rules_version` and `route_rule` ([route-rules.md](route-rules.md)).
+  `route_rules_version` and `route_rule` ([route-rules.md](route-rules.md)). A sponsored call carries
+  `funding` (`sponsored`) and `key_slot` (the platform key slot that served it)
+  ([policy-extensions.md](policy-extensions.md)).
 - `answer_keys`: `{field: hmac}` for output fields declared `analytics: key`.
 - `answer_values`: `{field: value}` for output fields declared `analytics: value`, as strings
   (capped length), exactly as the adapter produced them, plus `<field>_calling_code` beside every
@@ -275,6 +277,9 @@ Every failed call (status 400 or above) also writes one `call_error` line on the
 logger: `call_error` followed by JSON. `call_errors.emit` runs where an attempt's outcome is final,
 so each attempt logs once; the router's fallback covers a root nothing audited and `execute_call`
 a child. It is a log line, not a column.
+
+For HTTP calls refused by the main service during sponsored forwarding, `_refuse` records the
+failure kind and any recognized catalog id. Both `org_id` and `call_ref` are null at this point.
 
 | Field | Value |
 | --- | --- |

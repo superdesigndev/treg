@@ -141,9 +141,9 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `TrialUsage` | `domain/governance/trial_usage.py`, driven by the call runtime's trial places ([money](money.md), "Trial pools") |
 | `CapacityPolicy`, `CapacitySnapshot` | `treg-worker capacity sweep`, never the call path ([capacity](../ops/capacity.md)) |
 | `OverflowRoute` | `treg-worker overflow sync`; read-only to the call path |
-| `OverflowSpend` | the overflow child's settle transaction (and the shadow probe); not a balance |
+| `OverflowSpend` | `application/call/overflow_budget.py`, the claim and the correction of an overflow attempt; not a balance |
 | `ProviderResource` | `domain/provider_resources.py`, driven by the call runtime; BYOK objects are never written here |
-| `ArenaObservation`, `ArenaInsightState` | `application.arena_insights` |
+| `ArenaObservation`, `ArenaObservationDay`, `ArenaInsightState` | `application.arena_insights` |
 | `ArenaVerificationSnapshot` | `application.arena_verification_insights.publish_snapshot` |
 | `RankingsSnapshot` | `application.rankings.refresh`, replacing the row whole |
 | `AdClickStash` | `application.signup.stash_ad_click` |
@@ -372,7 +372,8 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 - `call_ref` is the `X-Treg-Call-Id` and the ledger's `call_id` on a metered call: one value joins
   audit, money and the builder's records.
 - Id shape: `ids.new_id` mints the call id (`create_call_context`, and `_stamp_call_exit` for a
-  request refused early) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
+  request refused early; a sponsored call's id is `sf1_` and the same 32 hex characters,
+  `ids.new_sponsored_call_id`, with no row under it) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
   characters, a random UUID (version 4) by default. With the deploy switch `time_ordered_ids`
   (`TREG_TIME_ORDERED_IDS`, off by default) a new id is an RFC 9562 version 7 UUID
   (`ids.uuid7_hex`): 48 bits of Unix milliseconds first, then random bits, so new rows land at the
@@ -413,7 +414,7 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 **Failure evidence.** `error_request` / `error_response` hold redacted, truncated failure evidence
 on every tier; `/calls` never fetches them, `GET /admin/errors` reads them, and
 `application/evidence_retention.py` (the `treg-worker admin purge-evidence` cron) blanks them past
-retention. Purging never runs on a request. Captured provider headers use an allowlist. Unmetered
+retention, and marks them `<erased>` on an erasure request (archive.md, "Erasing specific call data"). Purging never runs on a request. Captured provider headers use an allowlist. Unmetered
 uploads are buffered for evidence only with a declared `Content-Length` up to 64 KiB; a failed
 streaming response keeps at most the first 8 KiB while all bytes reach the caller.
 
@@ -456,6 +457,8 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The row keeps `archive_key_hash` /
   `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` after its session
   closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.
+  The trim reads a page's bodies in groups of at most `_TRIM_READ_BYTES` (one answer alone when it is
+  larger), sized before any body is read, so the worker's memory does not grow with the answers' size.
   On PostgreSQL only one run goes at a time (`infra.db.only_one_run`). The trim does not re-read the
   live day each run: it starts after `resume_after`, the last id up to which every row was decided,
   which the worker saves in `Ephemeral` after each committed page. A row stays undecided while it
@@ -464,7 +467,7 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   before its update; a dead claim is passed over and kept. The walk stops at the first page whose
   rows were all claimed less than `min_age_s` ago (the claim time is `expires_at` less the window:
   a lease renewal rewrites `created_at`, never `expires_at`), and at the budget, checked before
-  every update. A row passed over before its archive link existed keeps its own copy until it
+  every group of bodies and every update. A row passed over before its archive link existed keeps its own copy until it
   expires.
 
 ## Caller tags (`X-Treg-Meta`)
@@ -529,6 +532,10 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
   transactions, SQLite `PRAGMA query_only`); these guard accidents, not deliberate SQL. Failures
   never fall back to the primary. Authorization always stays on the primary. Replication and lag
   are the operator's job ([deploy](../ops/deploy.md), Optional read replica).
+- `own_connection_session()` is a session on a connection of its own to the primary, outside every
+  pool, closed after use, with a connect timeout and a server statement timeout: for a reader that
+  must still work while the pools are exhausted (the opt-out list reload, [suppression](suppression.md)).
+  It costs one extra connection per process while it runs. SQLite: an API session.
 
 ### Statements that commit on their own
 
@@ -551,7 +558,8 @@ plainly.
 It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
 (`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), demand touches and
-running-total flushes, and the arena observations (`ArenaObservation`, `ArenaInsightState`). Each
+running-total flushes, and the arena observations (`ArenaObservation`,
+`ArenaObservationDay`, `ArenaInsightState`). Each
 is already best-effort or recomputed, and a lost one costs a statistic or a cache entry a later
 call makes again.
 
@@ -605,25 +613,40 @@ batch commits without waiting for the WAL flush ("Commits that do not wait for t
 The same lossy discipline, with PostHog's `/batch/` as the sink. `capture()` is synchronous and
 never raises (call sites sit inside the Stripe webhook, where an exception would 500 and retry an
 already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-batches. An empty
-`posthog_key` turns the module off. Every event carries `build` and `archive_config` (a digest of
-the archive settings that change what a call does) so an analysis can be bounded to one version or
-configuration. It drains last in the lifespan, after `audit.drain()` and `archive.drain()`, because
-those report their losses into it. Server events never carry URLs, search data, bodies or amounts
-beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_called`'s
-`failure_kind` is likewise a fixed failure name, never the refusal's detail
+`posthog_key` turns the module off. Server events disable GeoIP and keep person-profile processing
+on for lifecycle and grouped events, because PostHog drops group associations on personless events.
+When person-profile processing is on and `distinct_id` is a real user email (excluding internal
+`*.treg.local` and non-email identifiers), `capture()` also attaches `$set.email` so PostHog
+populates `person.properties.email` without requiring a browser `identify` call or extra database
+lookups.
+Every event carries `build` and `archive_config` (a digest of the archive settings that change what
+a call does) so an analysis can be bounded to one version or configuration. It drains last in the
+lifespan, after `audit.drain()` and `archive.drain()`, because those report their losses into it.
+Server events never carry URLs, search data, bodies or amounts beyond their declared fields;
+`funnel_surface` accepts only fixed names. `tool_called`'s `failure_kind` is likewise a fixed
+failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+It distinguishes the requested `variant` from `call_template_variant` and reports `daily_free_offered`,
+`daily_free_left` and `daily_free_used_up`. Unknown balances leave both balance fields null.
 `catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
 is present only when the first result is in the public catalog. It carries no query text.
+The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
+`daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
+rows, exhausted rows, routed ids and templates actually using `:free` on the returned page.
 Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
 The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
 OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
 token refreshes.
 
-`mcp_call_refused` counts preflight refusals for the MCP call tools by fixed `failure_kind`.
-It records endpoint, provider and capability only for a resolved catalog row, plus a suggestion
-count for unknown endpoints. `mcp_hint_rendered` records whether a hint header became an invitation
+`mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
+`variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a
+suggestion count for unknown endpoints. Sponsored calls report `funding=sponsored` on `tool_called`,
+including parameter and admission refusals. `sponsored_charge_micro` is the charge computed for the
+sponsor. A sponsor refusal can include an internal `sponsor_refusal_reason` label.
+
+`mcp_hint_rendered` records whether a hint header became an invitation
 in the tool result, with a fixed drop reason when it did not. `mcp_call_result_called` records
 call history and result reads, including paging. `mcp_alternatives_suggested` records the failed
 catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered

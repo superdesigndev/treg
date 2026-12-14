@@ -68,6 +68,16 @@ def _check_name(name: str) -> str:
 Name = Annotated[str, AfterValidator(_check_name)]
 
 
+def _check_tool_name(name: str) -> str:
+    try:
+        return name_rules.check_tool_name(name)
+    except ValueError as exc:
+        raise PydanticCustomError("name", str(exc)) from exc
+
+
+ToolName = Annotated[str, AfterValidator(_check_tool_name)]
+
+
 class SecretIn(BaseModel):
     name: Name
     value: str
@@ -210,7 +220,7 @@ def _secret_view(s: Secret) -> dict:
 
 
 class ToolIn(BaseModel):
-    name: Name
+    name: ToolName
     base_url: str
     bundle_id: int | None = None
     # Multi-binding (explicit) — each: {secret_id, injector, location, name, format, secret_field}
@@ -229,7 +239,7 @@ class ToolIn(BaseModel):
 
 
 class ToolUpdate(BaseModel):
-    name: Name | None = None  # a rename; a connection's tool renames the connection with it
+    name: ToolName | None = None  # a rename; a connection's tool renames the connection with it
     base_url: str | None = None
     bindings: list[dict] | None = None
     health_check: dict | None = None
@@ -361,9 +371,8 @@ async def create_tool(
 async def list_tools(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
-    rows = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
     # The per-member tool ACL hides what it gates: a restricted member's listing shows only their tools.
-    return [_tool_view(t) for t in access_policy.usable_tools(caller, rows)]
+    return [_tool_view(t) for t in await access_policy.usable_tools_of(db, caller)]
 
 
 @app.get("/tools/by-name/{name}")
@@ -472,7 +481,7 @@ class SkillSecretIn(BaseModel):
 
 
 class SkillToolIn(BaseModel):
-    name: Name
+    name: ToolName
     base_url: str
     bindings: list[dict] = []  # each binding's "secret" is a local_name, resolved server-side
     health_check: dict | None = None  # optional {method, path, expect_status}

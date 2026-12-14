@@ -1,0 +1,49 @@
+{
+  "userName": "OpenAI",
+  "user_count": 4,
+  "has_more": true,
+  "next_cursor": "0|2130698269951524858",
+  "following": [
+    {
+      "type": "user",
+      "id": "1983192256128659456",
+      "userName": "soraofficialapp",
+      "name": "Sora",
+      "url": "https://x.com/soraofficialapp",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/1983301834489114630/RtJHHC7d_normal.jpg",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/1983192256128659456/1763223660",
+      "description": "all the other sora handles were taken. \nfollow for all things Sora and the Sora app.",
+      "location": "",
+      "followers": 28569,
+      "following": 4,
+      "tweets": 35,
+      "listed": 225,
+      "createdAt": "Tue Oct 28 15:21:04 +0000 2025",
+      "canDm": false
+    },
+    {
+      "type": "user",
+      "id": "1803847768781524992",
+      "userName": "OpenAINewsroom",
+      "name": "OpenAI Newsroom",
+      "url": "https://x.com/OpenAINewsroom",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/1885410297101381632/3Gs7_1gs_normal.jpg",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/1803847768781524992/1775859869",
+      "description": "The official newsroom for @OpenAI.",
+      "location": "",
+      "followers": 191951,
+      "following": 3,
+      "tweets": 175,
+      "listed": 3105,
+      "createdAt": "Thu Jun 20 17:51:12 +0000 2024",
+      "canDm": false
+    },
+    "… 2 more item(s) truncated"
+  ]
+}

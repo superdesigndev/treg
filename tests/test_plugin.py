@@ -173,6 +173,37 @@ def test_no_unsubstituted_placeholder_reaches_the_plugin(variant):
         variant not in {"codex", "claude-directory", "copilot", "antigravity", *STORE_VARIANTS})
 
 
+def test_the_codex_skill_covers_the_connector_tools_and_routed_endpoints():
+    from treg.domain.catalog import store as catalog_store
+    from treg.mcp import _HUB_TOOL_NAMES, _OPENAI_HIDDEN_TOOLS, _V1_TOOL_SCOPES
+
+    text = SKILL.read_text(encoding="utf-8")
+    table_tools = set(re.findall(r"^\| `([a-z_]+)` \|", text, re.MULTILINE))
+    assert table_tools == _V1_TOOL_SCOPES.keys() - _HUB_TOOL_NAMES - _OPENAI_HIDDEN_TOOLS
+    for name in _OPENAI_HIDDEN_TOOLS:
+        assert re.search(rf"\b{name}\b", text, re.IGNORECASE) is None, name
+
+    endpoints = set(re.findall(r"`(treg\.[a-z0-9_.]+)`", text))
+    routed = {ep["id"] for ep in catalog_store.load().endpoints if ep.get("kind") == "routed"}
+    assert endpoints and endpoints <= routed
+
+
+@pytest.mark.parametrize("variant", [variant for variant in ALL_SKILLS if variant != "claude-directory"])
+def test_team_plugin_skills_allow_priced_search_templates(variant):
+    body = " ".join(ALL_SKILLS[variant].read_text(encoding="utf-8").split())
+    for phrase in ("`call_template` directly with `call`", "`usd_per_call` is fixed",
+                   "cap spend with `max_cost_usd`", "`catalog_get` when the row has no template",
+                   "`price_varies` is true", "optional parameters", "full provider ranking",
+                   "$0.01 or a batch loop"):
+        assert phrase in body
+
+
+@pytest.mark.parametrize("variant", sorted(set(ALL_SKILLS) - {"claude-directory"}))
+def test_team_skill_mirrors_distinguish_polling_from_recovery(variant):
+    text = ALL_SKILLS[variant].read_text(encoding="utf-8")
+    assert "Pending -> `task_status`. Lost, truncated or omitted -> `call_result`." in text
+
+
 def test_the_connector_points_at_production_over_https():
     """The listing is public. A plugin shipped pointing at a dev box or over http would work for
     exactly one person, and reviewers test from their own machines."""
@@ -548,7 +579,7 @@ def test_the_directory_skill_names_only_the_directory_tools():
     named = set(re.findall(r"\|\s*`([a-z_]+)`\s*\|", text))
     assert named == tools
     for absent in ("`call`", "call_media", "my_tools", "resources_list", "`feedback`", "`review`",
-                   "`mark`", "`compare`", "call_result"):
+                   "`mark`", "`compare`", "call_result", "task_status"):
         assert absent not in text, absent
 
 

@@ -292,13 +292,20 @@ class Settings(BaseSettings):
     suppression_enabled: bool = False
     suppression_key: str = ""
     suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+    suppression_max_age_s: float = Field(default=2700.0, ge=600, le=3600)
     suppression_request_max_bytes: int = Field(default=8_388_608, ge=1_048_576, le=33_554_432)
-    suppression_answer_mode: Literal["off", "rehearse"] = "off"
+    suppression_answer_mode: Literal["off", "rehearse", "observe"] = "off"
     suppression_rehearse_percent: int = Field(default=1, ge=0, le=100)
 
     # Published route rules (docs/context/architecture/route-rules.md); off keeps the YAML order.
     route_rules_enabled: bool = False
     route_rules_refresh_s: float = Field(default=30.0, ge=1, le=300)
+    # Segment fields read from tables by a key the request carries, such as a company's country,
+    # industry and size by its domain (application/call/segment_lookup.py): tables the admin
+    # publishes to the kv Redis; off records none of their fields.
+    segment_lookup_enabled: bool = False
+    segment_lookup_refresh_s: float = Field(default=900.0, ge=60, le=86_400)
+    segment_lookup_max_bytes: int = Field(default=64_000_000, ge=1_000_000, le=256_000_000)
 
     @model_validator(mode="after")
     def _route_rules_configuration(self):
@@ -311,6 +318,12 @@ class Settings(BaseSettings):
                 valid = False
             if not valid:
                 raise ValueError("enabled route rules require a valid Redis kv_url")
+        if self.segment_lookup_enabled and not self.kv_url.startswith(("redis://", "rediss://", "unix://")):
+            raise ValueError("enabled segment lookup requires a Redis kv_url")
+        if self.segment_lookup_enabled and not self.call_events_hmac_secret:
+            # Tables are keyed by this secret's HMAC of the domain: without it every company
+            # would look unknown and match `unknown` rules.
+            raise ValueError("enabled segment lookup requires call_events_hmac_secret")
         return self
 
     # Optional same-org admission in front of a balance session (settlement, reserve, release).
@@ -409,6 +422,9 @@ class Settings(BaseSettings):
     # The background pool's own route to `database_url`'s database: a transaction-pooling PgBouncer.
     # Empty keeps it on `database_url`. SQLite has no pools and ignores it.
     background_database_url: str = ""
+    # Sent as `application_name` on every PostgreSQL connection, so `pg_stat_activity` and the
+    # server log can tell this process's queries from another service's. Empty = none sent.
+    database_application_name: str = ""
 
     @field_validator("database_url", "read_database_url", "background_database_url")
     @classmethod
@@ -629,6 +645,8 @@ class Settings(BaseSettings):
     platform_key_blitzapi: str = ""  # x-api-key; monthly record allowance, free key-info balance
     platform_key_mobiusengine_jobs: str = ""  # x-api-key; prepaid USD balance, free GET /v1/balance
     platform_key_hirebase: str = ""  # x-api-key; Growth plan: monthly job allowance then per-job overage
+    platform_key_getxapi: str = ""  # Bearer key; prepaid plan credits, free balance on /account/me
+    platform_key_typesafe: str = ""  # Bearer key; prepaid USD, billed per input token, free model list
     platform_key_anyapi: str = ""  # X-API-Key; prepaid USD wallet, exact charge settles from costUsd
     platform_key_dropleads: str = ""  # X-API-Key; PAYG credits priced in fx.yaml
     platform_key_quickenrich: str = ""  # Bearer; monthly subscription credits, not auto-top-up
@@ -759,7 +777,8 @@ class Settings(BaseSettings):
     # More treg-owned accounts behind a provider, by label (rules: `_parse_platform_pools`):
     # {"tomba": {"b": {"platform_key_tomba": "...", "platform_key_tomba_secret": "..."}}}.
     # `platform_key_<provider>` above stays the `primary` account and the only one every reader
-    # outside the call path uses; the call path spreads platform calls across all of them.
+    # outside the call path uses; the call path spreads platform calls across all of them. A provider
+    # that issues one key per product names each row's account in the catalog (`platform_account`).
     platform_accounts: str = ""
     # Whether DISCOVERY steers to routed rows: `treg.<capability>` first in search, and a routed
     # parent pulled in whenever one of its children matched. `off` leaves every routed endpoint
@@ -1329,6 +1348,14 @@ class Settings(BaseSettings):
     github_authorize_url: str = "https://github.com/login/oauth/authorize"
     github_token_url: str = "https://github.com/login/oauth/access_token"
     github_api_url: str = "https://api.github.com"
+    github_device_code_url: str = "https://github.com/login/device/code"
+    # `treg login --github` (GitHub's device flow). GitHub caps code submissions at 50 an hour per
+    # app, so a separate OAuth app with Device Flow enabled can carry it; empty = github_client_id,
+    # whose app must then have Device Flow enabled. The device flow sends no client secret.
+    github_device_client_id: str = ""
+    # A terminal sign-in passes no browser check, so a new account's signup credit rests on the
+    # GitHub account's age: younger than this many days signs in without the credit. 0 = any age.
+    github_device_min_account_age_days: int = Field(default=30, ge=0)
 
     # Human login via Google OAuth (dashboard sessions). Create a Google "web" OAuth client with an
     # authorized redirect of <public_url>/auth/google/callback; empty disables the Google button.
@@ -1360,6 +1387,9 @@ class Settings(BaseSettings):
     # from deploying, so the operator sets these after the release is on PyPI. Empty = no notice.
     cli_latest_version: str = ""
     cli_min_version: str = ""
+    # The share of callers whose Python CLI is too old to print the notice header and who find a
+    # `treg update` row at the end of their search results instead (client_notice.legacy_search_row).
+    cli_legacy_search_notice_percent: int = Field(default=0, ge=0, le=100)
     # The binary CLI's release channels (application/cli_releases.py). `/cli/latest` answers the stable
     # channel with cli_stable_version and the beta channel with cli_beta_version; an empty one is
     # answered from the newest matching GitHub release of cli_release_repo. Archives are fetched from
@@ -1400,6 +1430,9 @@ class Settings(BaseSettings):
     # use the socket peer). The first X-Forwarded-For entry is client-written and never trusted.
     client_ip_header: str = ""
     trusted_proxy_hops: int = Field(default=1, ge=0, le=5)
+    # A header only the edge can set that carries the client's autonomous system number (digits).
+    # Empty = unknown. Read only to pass it on with a forwarded sponsored call.
+    client_asn_header: str = ""
     # Comma-separated addresses or CIDR blocks that skip every per-IP rate window (an authorized
     # security test, a monitoring probe); per-email, per-user and deployment-wide windows still apply.
     rate_limit_exempt_ips: str = ""
@@ -1407,6 +1440,26 @@ class Settings(BaseSettings):
     # deployment that relies on a private policy extension refuses to start without it. Empty =
     # load whatever is installed, which for a plain install is nothing.
     required_extensions: str = ""
+    # The secret the main service sends with each request it forwards to the sponsored service
+    # (`bootstrap_sponsored`). That service refuses to start without it.
+    sponsored_forward_token: str = Field(default="", repr=False)
+    # The sponsored service's base URL. The main service forwards `/call/<id>:free` there; empty =
+    # this deployment offers no sponsored calls.
+    sponsored_forward_url: str = ""
+
+    @model_validator(mode="after")
+    def _sponsored_forward_configuration(self):
+        if self.sponsored_forward_url:
+            try:
+                url = urlsplit(self.sponsored_forward_url)
+                valid = url.scheme in {"http", "https"} and bool(url.hostname) and not url.query
+            except ValueError:
+                valid = False
+            if not valid:
+                raise ValueError("TREG_SPONSORED_FORWARD_URL must be an http(s) base URL")
+            if not self.sponsored_forward_token:
+                raise ValueError("TREG_SPONSORED_FORWARD_URL needs TREG_SPONSORED_FORWARD_TOKEN")
+        return self
     # Cloudflare Turnstile on the email sign-in form. Both keys empty = OFF, so self-hosted
     # instances load no widget and call no Cloudflare. The site key is public (sent to the
     # browser through /captcha.js); the secret only ever reaches siteverify. `observe` records each

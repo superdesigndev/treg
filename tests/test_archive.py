@@ -1328,10 +1328,8 @@ async def test_the_smaller_page_hint_keeps_the_body_after_a_large_outline(client
 @pytest.mark.parametrize("emoji_count", [30_000, 28_375])
 async def test_hosted_chat_outlines_json_paged_only_by_the_byte_budget(
         clients: AsyncClient, shadow, monkeypatch, emoji_count):
-    from contextlib import asynccontextmanager
-
     from test_mcp import _record_mcp_result, _rpc, mcp_session
-    from treg import mcp
+    from treg.application import call_history
     from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES, MCP_RESULT_PAGE_CHARS
 
     source = '{"text":"' + "😀" * emoji_count + '"}'
@@ -1339,22 +1337,13 @@ async def test_hosted_chat_outlines_json_paged_only_by_the_byte_budget(
     call_id = await _record_mcp_result(clients, monkeypatch, source)
     token = clients.headers["X-Treg-Token"]
     result_limits: list[int] = []
-    real_api = mcp._api
+    real_result = call_history.result
 
-    @asynccontextmanager
-    async def recording_api(*args, **kwargs):
-        async with real_api(*args, **kwargs) as inner:
-            real_get = inner.get
+    async def recording_result(*args, limit=None, **kwargs):
+        result_limits.append(limit)
+        return await real_result(*args, limit=limit, **kwargs)
 
-            async def get(url, *g_args, **g_kwargs):
-                if str(url).endswith("/result"):
-                    result_limits.append(int((g_kwargs.get("params") or {}).get("limit", 0)))
-                return await real_get(url, *g_args, **g_kwargs)
-
-            inner.get = get
-            yield inner
-
-    monkeypatch.setattr(mcp, "_api", recording_api)
+    monkeypatch.setattr(call_history, "result", recording_result)
     async with mcp_session(clients) as client:
         client.headers["User-Agent"] = "Claude-User"
         rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {"call_id": call_id}}, token)
@@ -1369,35 +1358,24 @@ async def test_hosted_chat_outlines_json_paged_only_by_the_byte_budget(
 
 
 async def test_optional_outline_refetch_failure_keeps_first_page(clients: AsyncClient, shadow, monkeypatch):
-    from contextlib import asynccontextmanager
-
     from test_mcp import _record_mcp_result, _rpc, mcp_session
-    from treg import mcp
+    from treg.application import call_history
     from treg.mcp import MCP_RESULT_PAGE_CHARS
 
     source = json.dumps({"items": [{"title": f"row-{i}", "body": "x" * 200} for i in range(250)]}, separators=(",", ":"))
     call_id = await _record_mcp_result(clients, monkeypatch, source)
     token = clients.headers["X-Treg-Token"]
-    real_api = mcp._api
+    real_result = call_history.result
     calls = 0
 
-    @asynccontextmanager
     async def failing_second_read(*args, **kwargs):
-        async with real_api(*args, **kwargs) as inner:
-            real_get = inner.get
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("transient archive failure")
+        return await real_result(*args, **kwargs)
 
-            async def get(url, *g_args, **g_kwargs):
-                nonlocal calls
-                if str(url).endswith("/result"):
-                    calls += 1
-                    if calls == 2:
-                        raise RuntimeError("transient archive failure")
-                return await real_get(url, *g_args, **g_kwargs)
-
-            inner.get = get
-            yield inner
-
-    monkeypatch.setattr(mcp, "_api", failing_second_read)
+    monkeypatch.setattr(call_history, "result", failing_second_read)
     async with mcp_session(clients) as client:
         rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {"call_id": call_id}}, token)
     rendered = rpc.json()["result"]
@@ -1409,31 +1387,20 @@ async def test_optional_outline_refetch_failure_keeps_first_page(clients: AsyncC
 
 
 async def test_toml_starting_with_bracket_skips_full_outline_read(clients: AsyncClient, shadow, monkeypatch):
-    from contextlib import asynccontextmanager
-
     from test_mcp import _record_mcp_result, _rpc, mcp_session
-    from treg import mcp
+    from treg.application import call_history
 
     source = '[project]\nname = "treg"\ndescription = "' + ("x" * 12_000) + '"\n'
     call_id = await _record_mcp_result(clients, monkeypatch, source, media_type=b"application/toml")
     token = clients.headers["X-Treg-Token"]
     result_limits: list[int] = []
-    real_api = mcp._api
+    real_result = call_history.result
 
-    @asynccontextmanager
-    async def recording_api(*args, **kwargs):
-        async with real_api(*args, **kwargs) as inner:
-            real_get = inner.get
+    async def recording_result(*args, limit=None, **kwargs):
+        result_limits.append(limit)
+        return await real_result(*args, limit=limit, **kwargs)
 
-            async def get(url, *g_args, **g_kwargs):
-                if str(url).endswith("/result"):
-                    result_limits.append(int((g_kwargs.get("params") or {}).get("limit", 0)))
-                return await real_get(url, *g_args, **g_kwargs)
-
-            inner.get = get
-            yield inner
-
-    monkeypatch.setattr(mcp, "_api", recording_api)
+    monkeypatch.setattr(call_history, "result", recording_result)
     async with mcp_session(clients) as client:
         rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
             "call_id": call_id, "max_chars": 8_000,

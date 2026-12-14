@@ -86,6 +86,7 @@ sources:
   - src/treg/routers/admin.py
   - src/treg/routers/billing.py
   - src/treg/routers/call.py
+  - src/treg/application/call/run.py
   - src/treg/routers/orgs.py
   - src/treg/routers/referrals.py
   - tests/test_call_architecture.py
@@ -120,7 +121,7 @@ fallback") sends the call once more as an ordinary tier-4 child, metered like an
 An endpoint declared `platform_auth: anonymous` is also unmetered: after the own-key tiers miss,
 `_anonymous_offer` relays its verified public route with no credential and creates no reserve,
 settle or release entry. These calls still pass authorization and any per-member daily call cap
-(default unlimited). The public-demo team cannot use the real anonymous fallback.
+(default unlimited).
 
 On an oauth-billed provider a **`free` catalog price is a bug, never a fact**: the upstream charges
 whatever the route costs. The estimator falls through to the provider rate rather than reserve
@@ -465,9 +466,10 @@ past the bound do not make every new team scan them.
 
 `application/call/allowance.py` is the whole runtime:
 
-- **take.** `store.allowance_take`. On a miss, one process takes a short lease and refills; the
-  others retry the take for a bounded time. Anything else (the store cannot answer, the wait
-  ran out, the refill failed) returns the call to the exact path, which is always correct.
+- **take.** `store.allowance_take`. On a miss, one process takes a short lease and refills; every
+  call retries the take for a bounded time, the one that ran the refill too, since the others
+  may take what it added first. Anything else (the store cannot answer, the wait ran out, the
+  refill failed) returns the call to the exact path, which is always correct.
 - **A busy team is refilled before a call has to wait.** A take that leaves the counter within
   half its lifetime of the deadline, or under a quarter of a chunk, answers its epoch negated:
   the call has its money, and that one caller (the store asks one at a time, and again only
@@ -1399,10 +1401,16 @@ there is logged (`holdless_tag_rows_lost`) and costs one call in that count, nev
 budget that counts calls (`calls_per_day`) or caps spend keeps the call's $0 hold, since the cap
 reads the tag rows the hold writes at reserve; a pinned token keeps it too, since its reads find
 its calls by the tags on their entries. A `calls_per_day` added mid-day still counts that day's
-earlier holdless calls, whose rows were written at settle. Overflow children always reserve, since their aggregator spend is recorded
-in the settle transaction; `_child` never inherits the parent's flags. Cancellation of a holdless
+earlier holdless calls, whose rows were written at settle. Overflow children always reserve, since the aggregator's fee is charged
+through the child's own hold; `_child` never inherits the parent's flags. Cancellation of a holdless
 parent releases nothing unless `mk.overflow_hold_possible` (set before the child reserve starts),
 in which case it releases only `{call_ref}:overflow`.
+
+A sponsored call ([policy-extensions.md](policy-extensions.md)) is holdless by construction and
+never reaches `_platform_reserve`: no Hold, LedgerEntry, money admission, daily-cap or member-limit
+read, and no tag rows (it carries no tags). `_platform_settle` writes no money and keeps the charge a
+paid call would have paid in `mk.sponsored_charge_micro`, which decides the sponsor's outcome.
+`tool_called` reports that amount as `sponsored_charge_micro` separately from the team's `charged_micro`.
 
 The audit row froze the reserve as `cost_charged_micro` at submission, so displays must not read it
 alone. `application.asynctasks.views_for` joins the org's tasks, loads archived terminal JSON,
@@ -1893,7 +1901,7 @@ afterwards: the reserve IS the charge, and a wrong count is a wrong bill. A row 
 
 `_platform_settle` uses its own short session and never turns a served response into a 500. A pool
 timeout, a PostgreSQL deadlock (`DBAPIError` with `orig.sqlstate == "40P01"`, never message
-matching) or a refused connection (`DB_BUSY_ERRORS`) gets one retry of the whole settlement/release transaction, including overflow spend, in a fresh
+matching) or a refused connection (`DB_BUSY_ERRORS`) gets one retry of the whole settlement/release transaction in a fresh
 session. A second failure leaves the hold to the reaper and preserves the upstream response. No
 upstream retry or extra ledger operation is introduced.
 
@@ -2114,7 +2122,7 @@ still pay the provider twice.
   store that restarted gets them back within one period), and clears one only once its charge
   is known written, even after the call has answered or been cancelled.
   A process that dies leaves it to expire before the claim reads stale.
-- A reserve admission 429 never reaches `_store_idempotent`; `_stamp_call_exit` releases its pending
+- A reserve admission 429 never reaches `_store_idempotent`; `run_call`'s exit record releases its pending
   claim (both MCP surfaces too). If that cleanup fails twice, the row stays pending until the
   stale-claim resolver stores 410 `idempotency_outcome_unknown` when no money evidence exists.
 
@@ -2319,8 +2327,8 @@ pre-reservation guard only: provider-reported settlement can still exceed the es
 The overflow child (`application.call.overflow`) is an ordinary metered cycle on its own hold
 (`{call_ref}:overflow`): reserve at the route's aggregator price, settle with `observed_override` =
 the aggregator's in-band charge (0% markup), and `cost_source: "aggregator"` + `served_via` in the
-ledger meta. `OverflowSpend` (per aggregator per UTC day) is updated in the same settle transaction;
-it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
+ledger meta. `OverflowSpend` (per aggregator per UTC day) is corrected in a transaction of its own after
+the settle, so a wait for that shared row holds no team's money lease or balance row; it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
 Skip-direct places no parent hold and leaves `payer_org_id` empty; child cancellation requires the
 authenticated caller and releases under that org.
 

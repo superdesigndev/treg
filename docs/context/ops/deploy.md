@@ -8,12 +8,14 @@ sources:
   - scripts/build-web.sh
   - scripts/frontend-e2e-server.sh
   - src/treg/__main__.py
+  - src/treg/bootstrap_sponsored.py
   - src/treg/maintenance.py
   - src/treg/alembic/env.py
   - src/treg/alembic/versions/0034_managed_api_keys.py
   - src/treg/alembic/versions/0035_default_key_generation.py
   - src/treg/alembic/versions/0036_activity_key_indexes.py
   - src/treg/worker.py
+  - src/treg/application/db_watch.py
   - src/treg/web/selfhost.sh
   - src/treg/config.py
   - src/treg/infra/db.py
@@ -78,6 +80,48 @@ revision behind head is refused; an unknown newer revision (code older than sche
 above this build's head) warns and serves, because additive revisions tolerate rollback; any other
 unknown stamp is refused. Startup never creates tables, stamps or runs release
 tasks. If `TREG_SECRET_KEY` is empty on a non-SQLite database, `verify_db()` raises.
+
+## The sponsored service
+
+A deployment whose policy extension grants sponsored calls may serve them from a second process
+([policy extensions](../architecture/policy-extensions.md), "The sponsored service"), from the same
+build:
+
+```
+uvicorn --factory treg.bootstrap_sponsored:create_sponsored_app --host 0.0.0.0 --port $PORT
+```
+
+It runs no release phase, so deploy it after the main service's `python -m treg upgrade`; its
+lifespan's `verify_db()` refuses a database behind its build. Give it the main service's settings
+(database, platform keys, extensions and their configuration, call events, the shared key-value
+store and `TREG_ORG_FLOW_CONTROL_ENABLED`, without which an operator's pause misses sponsored calls), plus
+`TREG_SPONSORED_FORWARD_TOKEN`, the secret the main service forwards with, and
+`TREG_DATABASE_APPLICATION_NAME`. Keep it off the public internet: only the main service should
+reach it. `GET /healthz` answers without the secret and reads nothing.
+
+On the main service, `TREG_SPONSORED_FORWARD_URL` is the sponsored service's base URL (private
+network address); it refuses to start without `TREG_SPONSORED_FORWARD_TOKEN` beside it. Unset, every
+`:free` call is a 400 with no call id, which is also how to stop forwarding. `TREG_CLIENT_ASN_HEADER` names a header
+only the edge sets with the client's ASN; unset, the ASN is unknown.
+
+A pooled endpoint whose provider has no platform key on a service is not offered there: each
+service logs `event=sponsored_endpoints_closed reason=no_platform_key` at error level at startup,
+naming the endpoints and providers, and starts. Give both services the same platform keys.
+
+To prove the forward before any endpoint is sponsored, deploy both services with an extension that
+opens no pool and make one `:free` call through the main service with a member's key:
+
+| Answer | Meaning |
+| --- | --- |
+| 400 `sponsored_not_offered` with an `X-Treg-Call-Id` starting `sf1_` | The forward works: the sponsored service answered. |
+| 503 `sponsored_misconfigured` | The far end refused the forward: the secrets differ, or the URL points at a main service. The main service logs `event=sponsored_forward_misconfigured`. |
+| 503 `sponsored_unavailable` | The sponsored service could not be reached at the URL. |
+| 400 `sponsored_not_offered` with no call id | The main service did not forward: the URL is unset or no extension registered a sponsor. |
+
+`TREG_DATABASE_APPLICATION_NAME` sets `application_name` on every PostgreSQL connection, also
+through PgBouncer, so `pg_stat_activity` and a server log whose `log_line_prefix` has `%a` tell the
+two services' queries apart. `pg_stat_statements` keys by database role, not by application name: it
+cannot split them while both use one role.
 
 ## Schema upgrade safety
 
@@ -690,7 +734,7 @@ into a restart.
 ## Worker commands
 
 `treg-worker` (console script in the `[server]` extra) hosts scheduled commands without importing
-the database stack into the light `treg` CLI. Each calls `verify_db()` first and needs only its own
+the database stack into the light `treg` CLI. Each calls `verify_db()` first unless noted and needs only its own
 job's credentials. `treg-worker --help` lists them; what follows is what a scheduler must know.
 
 Unlike active commands, `treg-worker compare collect` remains a compatibility no-op: it accepts
@@ -747,6 +791,14 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
   set. A run reads the replica when the read database URL is set and prints one JSON line of counts
   per step.
+- **`db long-queries`** prints one JSON line: `longest_s` and the client statements running longer
+  than `--min-seconds`, and `oldest_xact_s` and the client transactions open longer than that,
+  idle ones included (each 0 when none). Run it every minute against the primary and alert on both:
+  PostgreSQL logs a slow statement only when it ends, and one long read can use up the disk's IOPS
+  and stall every commit before then; a transaction left open between short statements is never
+  logged, yet holds back vacuum on every table, the hottest included. It skips `verify_db()`, so it
+  also runs mid-release. Its role must see other roles' sessions (superuser or
+  `pg_read_all_stats`), or it misses them.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are

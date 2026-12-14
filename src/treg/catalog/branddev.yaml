@@ -104,6 +104,7 @@ endpoints:
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
   - id: branddev.brand.retrieve-by-email
+    people_data: true
     domain: companies
     capability: companies.enrich
     platform: companies

@@ -309,31 +309,6 @@ async def test_e4_member_tool_acl(
     )
 
 
-async def test_e5_public_demo_catalog_call_is_resolution_refusal(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    org_id = (await matrix_clients.get("/orgs")).json()[0]["org_id"]
-    published = await matrix_clients.post(f"/orgs/{org_id}/public-token")
-    assert published.status_code == 200, published.text
-    owner_token = matrix_clients.headers["X-Treg-Token"]
-    before = await snapshot(matrix_clients, fake_provider)
-    matrix_clients.headers["X-Treg-Token"] = published.json()["token"]
-    try:
-        response = await matrix_clients.get(f"/call/{EP}?aweme_id=7")
-    finally:
-        matrix_clients.headers["X-Treg-Token"] = owner_token
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=404,
-            treg_error=True,
-            audit={"refused_by": "resolution", "cost_charged_micro": None},
-            upstream_hits=0,
-        ),
-    )
-
-
 # D group: idempotency makes retries safe and concurrent duplicates lose the claim.
 
 

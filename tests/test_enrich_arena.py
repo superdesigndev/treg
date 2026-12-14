@@ -68,13 +68,13 @@ async def test_wiza_async_email_finder_completes_inside_arena(clients, monkeypat
     quote = await plan(clients, providers=["wiza"])
     assert quote["providers"] == [{
         "provider": "wiza", "endpoint_id": "wiza.people.email.find", "tier": "platform",
-        "price_type": "per_success", "estimate_micro": 75_000,
+        "price_type": "per_success", "estimate_micro": 50_000,
     }]
     result = await finish(clients, quote)
     attempt = result["results"][0]
     assert attempt["state"] == "hit"
     assert attempt["output"]["email"] == "test@example.com"
-    assert attempt["reserved_micro"] == 75_000
+    assert attempt["reserved_micro"] == 50_000
     assert attempt["charged_micro"] == 50_000
     assert [call[1] for call in seen] == ["POST", "GET"]
     get_settings.cache_clear()
@@ -134,7 +134,7 @@ async def test_wiza_arena_timeout_is_shown_as_pending_with_reservation(clients, 
     result = await finish(clients, await plan(clients, mode="waterfall", providers=["wiza"]))
     attempt = result["results"][0]
     assert attempt["state"] == "pending"
-    assert attempt["reserved_micro"] == 75_000
+    assert attempt["reserved_micro"] == 50_000
     assert attempt["charged_micro"] is None and result["charge_pending"] is True
     assert attempt["call_ref"] and attempt["task_id"] == "778"
     assert len(seen) == 1

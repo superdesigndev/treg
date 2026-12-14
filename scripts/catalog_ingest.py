@@ -222,7 +222,7 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
         fresh_notes = {key: ep[key].get("note") for key in (("cost", "price") if fresh_price_note else ("cost",))
                        if isinstance(ep.get(key), dict)}
         carried_fields = [
-            "verified", "example_response", "unverified", "name", "kind", "platform_blocked",
+            "verified", "example_response", "unverified", "name", "kind", "platform_blocked", "platform_account",
             # Reviewed per-row facts no spec carries: a price read from the provider's own bill
             # (`cost`, the verifier's `observed_cost`), the success rule (`expect`), why a row
             # cannot be tested, and a retired/broken `status`. Dropping them on a re-ingest

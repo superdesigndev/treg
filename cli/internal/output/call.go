@@ -101,7 +101,7 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	}
 	if cost := h.Get("X-Treg-Cost-Micro"); cost != "" {
 		if n, err := strconv.ParseInt(strings.TrimSpace(cost), 10, 64); err == nil {
-			if h.Get("X-Treg-Async") != "" {
+			if IsHold(h) {
 				m.Set("reserved_micro", n)
 			} else {
 				m.Set("charged_micro", n)
@@ -191,13 +191,13 @@ func (p *Printer) chargeLine(r *api.Response) {
 	if err != nil {
 		return
 	}
-	async := h.Get("X-Treg-Async") != ""
+	held := IsHold(h)
 	line := "treg: charged " + USD(micro)
-	if async {
+	if held {
 		line = "treg: reserved up to " + USD(micro) + " for async settlement"
 	}
 	if h.Get("X-Treg-Idempotent-Replay") != "" {
-		if async {
+		if held {
 			line += " by the original call (this is a replay - nothing new reserved)"
 		} else {
 			line += " by the original call (this is a replay - nothing new charged)"
@@ -212,6 +212,14 @@ func (p *Printer) chargeLine(r *api.Response) {
 	} else if failed := h.Get("X-Treg-Upstream-Failed"); failed != "" {
 		fmt.Fprintf(p.Err, "treg: the provider reported this request as failed (%s); the body carries no result\n", failed)
 	}
+}
+
+// IsHold reports whether an async answer's cost header is a hold awaiting settlement. One the
+// provider finished or never started (no X-Treg-Reserved-Micro) is settled: its cost is a charge.
+// A replay does not say which it was, so it keeps the cautious word.
+func IsHold(h http.Header) bool {
+	return h.Get("X-Treg-Async") != "" &&
+		(h.Get("X-Treg-Reserved-Micro") != "" || h.Get("X-Treg-Idempotent-Replay") != "")
 }
 
 func (p *Printer) callGuidance(r *api.Response) {
