@@ -1,0 +1,348 @@
+﻿provider: capytoolkit
+source:
+  docs: https://api-market.capytoolkit.com/pricing
+  openapi: https://api-market.capytoolkit.com/openapi.json
+  curated: '2026-12-09'
+limits: "Most endpoints take 1 to 10 items per call; seo takes up to 5 start URLs and 200 pages and recall up to 200 notices. JSON Lines inputs take up to 100 lines. A request body is at most 450,000 bytes and a call stops after about four minutes."
+pricing_url: https://api-market.capytoolkit.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://api-market.capytoolkit.com/pricing', checked: '2026-12-09', confidence: documented}
+proposed_capabilities:
+  web.capture.evidence: "Capture a page as an evidence bundle with screenshots, HTML, hashes and a timestamp token"
+  web.extract.tables: "Extract tables from a PDF as flat rows"
+  web.brand_kit.read: "Read a site's logo, colours and fonts into a brand kit"
+  web.recalls.list: "Recall and enforcement notices for products"
+  companies.compliance.packaging: "Check packaging data against EU packaging rules"
+  companies.compliance.register: "Check a company's EPR registration"
+  companies.permit_leads.list: "Newly issued building permits with contractor details"
+  ai-judge.text.drift: "Measure how far a text's writing style has drifted from an author's reference samples"
+endpoints:
+  - id: capytoolkit.companies.enrich
+    added: '2026-12-03'
+    domain: companies
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company
+    name: "Company registry record and filed accounts"
+    summary: "Look up a company in Norway, France or Finland by its national number or name and get one row with its legal form, status, address, industry, VAT number as published and filed accounts"
+    input:
+      body:
+        companies: {type: array, required: true, items: {type: object}, note: "1 to 10 objects, each {country, id?, name?}; country is NO, FR or FI; give id or name", example: [{country: FR, id: '383474814'}]}
+        maxMatchesPerName: {type: integer, required: false, min: 1, max: 2, note: "matches returned per name query, default 1", example: 1}
+        financialsYears: {type: integer, required: false, min: 1, max: 5, note: "years of Norwegian accounts, default 3", example: 3}
+    test_request:
+      body: {companies: [{country: FR, id: '383474814'}]}
+    price: {value: '0.015', currency: USD, per: 1, unit: row, note: 'per company row; not_found, not_supported, blocked, timeout and failed rows are free'}
+    reserve: {entities: {from: body.companies, max: 10}}
+    settle: {reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}, worst_case: '0.30'}
+    miss: {when: {path: response.0.status, op: in, value: [not_found, not_supported, blocked, timeout, failed]}, means: "no company on record for this number or name"}
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+
+  - id: capytoolkit.web.audit
+    added: '2026-12-03'
+    capability: web.page.audit
+    platform: web
+    scope: any_account
+    method: POST
+    path: /audit
+    name: "AI readiness audit of a website"
+    summary: "Audit up to 5 sites for AI crawler access, llms.txt, schema identity and quotable text, with four group scores, a grade and a fix list"
+    input:
+      body:
+        startUrls: {type: array, required: true, items: {type: string}, note: "1 to 5 http or https URLs", example: ["https://example.com/"]}
+        maxPagesPerSite: {type: integer, required: false, min: 1, max: 10, note: "pages read per site, default 5", example: 5}
+        maxConcurrency: {type: integer, required: false, min: 1, max: 5, note: "sites read at once, default 5", example: 5}
+        respectRobotsTxt: {type: boolean, required: false, note: "obey robots.txt, default true", example: true}
+        sampleFromSitemap: {type: boolean, required: false, note: "sample pages from the sitemap, default true", example: true}
+        includePageDetails: {type: boolean, required: false, note: "include per-page details, default true", example: true}
+        requestTimeoutSecs: {type: integer, required: false, min: 5, max: 60, note: "per-request timeout, default 20", example: 20}
+    test_request:
+      body: {startUrls: ["https://example.com/"]}
+    price: {value: '0.06', currency: USD, per: 1, unit: row, note: 'per site row; an unreachable site is free'}
+    reserve: {entities: {from: body.startUrls, max: 5}}
+    settle: {reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}, worst_case: '0.30'}
+    miss: {when: {path: response.0.reachable, op: equals, value: false}, means: "the site could not be reached; the row is free"}
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+
+  - id: capytoolkit.ai-judge.text.drift
+    added: '2026-12-03'
+    capability: ai-judge.text.drift
+    platform: ai-judge
+    scope: any_account
+    method: POST
+    path: /score
+    name: "Authorship drift score for new texts"
+    summary: "Compare up to 20 new English texts with three to twenty samples by one author and report how far each text's style has moved, with the features that moved and a confidence level"
+    input:
+      body:
+        referenceTexts: {type: string, required: true, minLength: 1, maxLength: 100000, note: "three to twenty samples separated by a line holding the separator", example: "Sample one. ---DOC--- Sample two. ---DOC--- Sample three."}
+        textsToScore: {type: string, required: true, minLength: 1, maxLength: 100000, note: "1 to 20 texts separated by a line holding the separator", example: "A text to score."}
+        separator: {type: string, required: false, minLength: 3, maxLength: 40, note: "a line holding only this string splits documents", example: "---DOC---"}
+        minWords: {type: integer, required: false, min: 50, max: 5000, note: "shortest text scored; shorter rows are free, default 120", example: 120}
+        mattrWindow: {type: integer, required: false, min: 20, max: 200, note: "moving-average window for vocabulary richness, default 50", example: 50}
+        includeMetrics: {type: boolean, required: false, note: "return the full feature set, default true", example: true}
+    test_request:
+      body:
+        referenceTexts: |-
+          Our team moved to a four-day week in January. The change began as a trial and became permanent after three months. We tracked output rather than hours, and the numbers held steady. Support tickets were answered in the same time, and the release schedule did not slip. The hardest part was the calendar. Meetings that used to fill five days simply moved into four, so we cut the ones that no longer earned their place. Each team now keeps one shared document that lists its weekly priorities, and anyone can read it. We still meet on Monday morning for twenty minutes, and we still write down what changed. The policy is not perfect. Some weeks are busy, and people work longer days. But nobody has asked to go back, and the trial cost us nothing to run.
+          ---DOC---
+          The reading room on the second floor opens at nine. It holds forty desks, two long tables and a shelf of reference books that cannot leave the building. Most people come for the quiet. A few come for the newspapers, which arrive before the doors do and are folded on the rack by the window. The staff keep a list of items left behind, and at the end of each month anything unclaimed goes to a charity shop. Last year the library added four power sockets along the far wall, because students asked for them in a survey. The change was small and the complaints stopped. On Thursdays a volunteer runs a writing group from six to eight, and the room stays open an hour later. It is a plain space, and that is the point.
+          ---DOC---
+          The shop repairs about twenty bicycles a week. Most jobs are small: a new inner tube, a brake adjustment, a chain that has come off. The owner keeps a notebook of every repair, with the date, the part and the price, because he says the notebook answers questions that memory cannot. Parts are ordered on Tuesday and arrive on Thursday. In summer the queue grows, and he stops taking new work on Friday afternoon so that nothing sits over the weekend. Customers can wait if they like, and many do, because the shop has a bench outside and the street is quiet. He charges by the job, not by the hour, and the price is written on the wall. Nobody has asked him to change it.
+        textsToScore: |-
+          The implementation of a four-day working week, which was initially conceived as a provisional arrangement of limited duration, has subsequently been ratified as a permanent organisational convention, predominantly on the basis of an assessment of output rather than of temporal attendance; the relevant metrics, it should be noted, remained essentially stable throughout the period of observation. The principal difficulty, somewhat unexpectedly, was the recalibration of the calendar: meetings that had previously occupied the entirety of a five-day cycle were consolidated within a compressed framework, and a proportion of them, whose contribution was arguably marginal, were discontinued. Each team now maintains a centralised document of weekly priorities, accessible to all interested parties, and a brief Monday assembly is retained for the purposes of coordination; the persistence of certain longer working days is acknowledged, although no formal request for reversion has been received.
+        separator: '---DOC---'
+        minWords: 120
+        mattrWindow: 50
+        includeMetrics: false
+    price: {value: '0.03', currency: USD, per: 1, unit: row, note: 'per scored text; too_short and unsupported_language rows are free'}
+    settle: {reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}, worst_case: '0.60'}
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+
+  - id: capytoolkit.web.page.seo_audit
+    added: '2026-12-06'
+    capability: web.page.audit
+    platform: web
+    scope: any_account
+    method: POST
+    path: /seo
+    name: Bulk technical SEO audit of a site
+    summary: Crawl up to 200 pages of a site and get one row per URL with titles, meta descriptions, canonicals, headings, links and structured data, plus the issues to fix
+    input:
+      body:
+        startUrls:
+          type: array
+          required: true
+          items: {type: string}
+          note: 1 to 5 http or https URLs
+          example: ['https://example.com/']
+        maxUrls: {type: integer, required: false, min: 1, max: 200, note: 'URLs audited in all, default 50', example: 50}
+        maxConcurrency: {type: integer, required: false, min: 1, max: 10, note: 'URLs read at once, default 5', example: 5}
+        followSitemaps: {type: boolean, required: false, note: 'sample pages from sitemaps, default true', example: true}
+        includeUrlPatterns:
+          type: array
+          required: false
+          items: {type: string}
+          note: up to 20 regexes of at most 200 characters
+          example: [/docs/]
+        excludeUrlPatterns:
+          type: array
+          required: false
+          items: {type: string}
+          note: up to 20 regexes of at most 200 characters
+          example: [/tag/]
+    test_request:
+      body:
+        startUrls: ['https://example.com/']
+        maxUrls: 3
+    price: {value: '0.005', currency: USD, per: 1, unit: row, note: per audited URL; a page that fails to load or is skipped by robots.txt is free}
+    reserve:
+      entities: {from: body.startUrls, max: 5}
+    settle:
+      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
+      worst_case: '1.00'
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+  - id: capytoolkit.companies.compliance.packaging
+    added: '2026-12-06'
+    capability: companies.compliance.packaging
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /ppwr
+    name: PPWR packaging compliance check
+    summary: 'Check one packaging specification per SKU against the nine EU PPWR rules: heavy metals, PFAS, recycled content, empty space, labelling and documentation, with the article, the limit and a readiness score'
+    input:
+      body:
+        packagingItems: {type: string, required: true, minLength: 10, maxLength: 100000, note: 'one packaging item per line, each a JSON object with packagingId, format, material and weightGrams', example: '{"packagingId":"tray-01","format":"sales","material":"pp","weightGrams":18.4}'}
+        includePassing: {type: boolean, required: false, note: 'keep passing checks in each row''s findings, default true', example: true}
+    test_request:
+      body: {packagingItems: '{"packagingId":"tray-01","format":"sales","material":"pp","weightGrams":18.4}'}
+    price: {value: '0.01', currency: USD, per: 1, unit: row, note: per valid packaging item; an invalid line is free}
+    settle:
+      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
+      worst_case: '1.00'
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+  - id: capytoolkit.web.recalls.list
+    added: '2026-12-06'
+    capability: web.recalls.list
+    platform: web
+    scope: any_account
+    method: POST
+    path: /recall
+    name: Product recall and enforcement notices
+    summary: Read the EU Safety Gate, openFDA food, drug and device recalls, the US CPSC and RappelConso in one call and return one row per notice, marked against a brand, barcode or keyword watchlist
+    input:
+      body:
+        mode:
+          type: string
+          required: false
+          enum: [recent, barcode-check]
+          note: recent lists notices in the window; barcode-check answers one row per watched barcode, default recent
+          example: recent
+        sources:
+          type: array
+          required: false
+          items: {type: string}
+          note: 1 to 6 of eu-safety-gate, fda-food, fda-drug, fda-device, cpsc, rappel-conso; default all
+          example: [eu-safety-gate, fda-food]
+        sinceDays: {type: integer, required: false, min: 1, max: 90, note: 'days back, default 30', example: 30}
+        maxNotices: {type: integer, required: false, min: 1, max: 200, note: 'most notice rows returned, default 50', example: 50}
+        watchBrands:
+          type: array
+          required: false
+          items: {type: string}
+          note: brand or company names to match, up to 50
+          example: [Acme]
+        watchBarcodes:
+          type: array
+          required: false
+          items: {type: string}
+          note: barcodes to match, up to 500
+          example: ['8006363031677']
+        watchKeywords:
+          type: array
+          required: false
+          items: {type: string}
+          note: keywords to match, up to 50
+          example: [coffee]
+        riskLevels:
+          type: array
+          required: false
+          items: {type: string}
+          note: 'risk levels to keep: serious, moderate, low, other, unknown'
+          example: [serious]
+        excludeKeywords:
+          type: array
+          required: false
+          items: {type: string}
+          note: keywords that drop a notice, up to 50
+          example: [toy]
+        recallAgeDays: {type: integer, required: false, min: 0, max: 365, note: 'oldest recall age kept in barcode-check, default 0', example: 0}
+        includeUnmatched: {type: boolean, required: false, note: 'keep notices that do not match the watchlist, default true', example: true}
+    test_request:
+      body:
+        sources: [fda-food]
+        sinceDays: 7
+        maxNotices: 3
+    price: {value: '0.02', currency: USD, per: 1, unit: row, note: per notice; a notice that matches the watchlist counts two units; status rows and unmatched barcode checks are free}
+    settle:
+      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
+      worst_case: '8.00'
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+  - id: capytoolkit.web.brand_kit.read
+    added: '2026-12-06'
+    capability: web.brand_kit.read
+    platform: web
+    scope: any_account
+    method: POST
+    path: /brand-kit
+    name: Brand kit from a website
+    summary: 'Read up to 10 sites and return one brand kit each: logo, colour palette, fonts, design tokens and the pages they came from.'
+    price: {value: '0.02', currency: USD, per: 1, unit: row, note: per site with a brand kit; a site with no kit is free}
+    settle:
+      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
+      worst_case: '0.20'
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+    test_request:
+      body:
+        websites: ['https://www.apify.com/']
+  - id: capytoolkit.web.capture.evidence
+    added: '2026-12-06'
+    capability: web.capture.evidence
+    platform: web
+    scope: any_account
+    method: POST
+    path: /capture
+    name: Web evidence capture bundle
+    summary: Capture up to 10 URLs as a bundle each with a full-page PNG, a PDF with a metadata cover, rendered and original HTML, headers and an RFC 3161 token.
+    price: {value: '0.10', currency: USD, per: 1, unit: row, note: per captured URL; a blocked or failed page is free}
+    settle:
+      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
+      worst_case: '1.00'
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+    test_request:
+      body:
+        urls: ['https://example.com/']
+  - id: capytoolkit.companies.profile
+    added: '2026-12-06'
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company-profile
+    name: Company profile from a website
+    summary: 'Read up to 10 company sites and return one profile each: name, address, logo, language, socials, tech stack with evidence and the company inboxes and phones it publishes.'
+    price: {value: '0.01', currency: USD, per: 1, unit: row, note: per profiled company; an unreachable or blocked site is free}
+    settle:
+      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
+      worst_case: '0.10'
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+    test_request:
+      body:
+        websites: ['https://stripe.com/']
+  - id: capytoolkit.companies.compliance.register
+    added: '2026-12-06'
+    capability: companies.compliance.register
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /epr
+    name: EPR register check for France
+    summary: Look up producers in the French SYDEREP REP producer list and return one row per registration with its IDU, filiere, SIRET, source name and the list's update date. France only; German checks return a free not_supported row.
+    price: {value: '0.01', currency: USD, per: 1, unit: row, note: per registration row; an invalid check is free}
+    settle:
+      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
+      worst_case: '1.00'
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+    test_request:
+      body: {checks: '{"register":"FR_REP","registrationNumber":"FR466444_01JRMF"}'}
+  - id: capytoolkit.web.extract.tables
+    added: '2026-12-06'
+    capability: web.extract.tables
+    platform: web
+    scope: any_account
+    method: POST
+    path: /pdf
+    name: PDF table extraction to rows
+    summary: Read up to 10 PDFs and return one flat row per table row, with buyer-named columns and named document fields.
+    price: {value: '0.01', currency: USD, per: 1, unit: row, note: per PDF that produces rows; a document with no tables is free}
+    settle:
+      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
+      worst_case: '0.10'
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+    test_request:
+      body:
+        pdfUrls: ['https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf']
+  - id: capytoolkit.companies.permit_leads.list
+    added: '2026-12-06'
+    capability: companies.permit_leads.list
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /permits
+    name: Building permit leads from NYC and Chicago
+    summary: Return newly issued building permits as one clean row each, with the contractor business name, trade and the New York licence record.
+    price: {value: '0.01', currency: USD, per: 1, unit: row, note: per issued permit returned; permits dropped by filters are free}
+    settle:
+      reported: {header: x-proxy-cost-usd, unit: usd, missing: 0}
+      worst_case: '1.00'
+    people_data: false
+    docs_url: https://api-market.capytoolkit.com/openapi.json
+    test_request:
+      body:
+        jurisdictions: [CHI]
+        daysBack: 7
+        maxPermits: 3
