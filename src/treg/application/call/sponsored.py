@@ -4,6 +4,7 @@ recorded but its call event (docs/context/architecture/policy-extensions.md, "Sp
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Iterable
 
 from ... import policy
@@ -29,13 +30,16 @@ def unservable(ep: dict, cat: Catalog) -> str | None:
     alone: the call path's own rules, each asked where it decides.
     A method the sponsored service does not route (`METHODS`), a row only a team's authorization
     or account serves or one treg's key cannot (`resolve.sponsored_refusal`), or a charge the
-    settle reads off the answer (`settle.settles_from_answer`)."""
+    settle reads off the answer (`settle.settles_from_answer`), unless the row's `cost.flat` says
+    that charge is always its listed price or nothing (`finish` logs it when it is not)."""
     method = (ep.get("method") or "GET").upper()
     if method not in METHODS:
         return f"{method}, which a sponsored call cannot send"
     if why := sponsored_refusal(ep):
         return why
-    return "settled from the answer" if settle.settles_from_answer(ep, cat) else None
+    if settle.settles_from_answer(ep, cat) and (ep.get("cost") or {}).get("flat") is not True:
+        return "settled from the answer"
+    return None
 
 
 def without_platform_key(endpoint_ids: Iterable[str], cat: Catalog) -> dict[str, str]:
@@ -142,7 +146,8 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
 async def finish(context: CallContext) -> None:
     """Hand the grant back once: `SERVED` when the settle found a charge a paid call would have
     paid, else `FAILED`. A call cancelled before it returned (its deadline, a shutdown) is `FAILED`
-    whatever the settle found: no caller gets its answer."""
+    whatever the settle found: no caller gets its answer. A charge above the price the call was
+    admitted at is logged: the sponsor budgets by that price."""
     sponsorship, context.sponsorship = context.sponsorship, None
     if sponsorship is None:
         return
@@ -150,5 +155,9 @@ async def finish(context: CallContext) -> None:
     task = asyncio.current_task()
     served = (mk is not None and (mk.sponsored_charge_micro or 0) > 0
               and not (task is not None and task.cancelling()))
+    if mk is not None and (mk.sponsored_charge_micro or 0) > (mk.estimate_micro or 0):
+        logging.getLogger("treg").error(
+            "event=sponsored_charged_above_price endpoint=%s provider=%s charged_micro=%s price_micro=%s",
+            mk.endpoint_id, mk.provider, mk.sponsored_charge_micro, mk.estimate_micro)
     await policy.registry.sponsor_finish(
         *sponsorship, policy.SponsorOutcome.SERVED if served else policy.SponsorOutcome.FAILED)

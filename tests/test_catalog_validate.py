@@ -1489,6 +1489,22 @@ def test_bills_miss_is_true_and_only_on_a_per_success_or_per_result_price():
         assert any("bills_miss" in e for e in errors), bad
 
 
+def test_flat_is_true_and_only_on_a_per_call_or_per_success_price():
+    base = {
+        "type": "per_success", "value": 0.15, "currency": "credit", "per": 1,
+        "unit": "call", "source": "observed", "source_url": "https://example.com/pricing",
+        "checked": "2026-12-14", "confidence": "verified",
+    }
+    ok: list[str] = []
+    validator.check_cost(base | {"flat": True}, "catalog:test", ok, [])
+    validator.check_cost(base | {"type": "per_call", "flat": True}, "catalog:test", ok, [])
+    assert ok == []
+    for bad in (base | {"flat": False}, base | {"flat": "yes"}, base | {"type": "per_result", "flat": True}):
+        errors: list[str] = []
+        validator.check_cost(bad, "catalog:test", errors, [])
+        assert any("cost.flat" in e for e in errors), bad
+
+
 def test_a_v2_row_ships_priced_on_core_with_its_miss_on_the_row(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(validator, "CATALOG", tmp_path)
     _entity_row_catalog(tmp_path, "tikhub.google.keywords.ideas", "      reserve: {entities: {}}\n")

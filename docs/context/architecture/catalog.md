@@ -427,6 +427,9 @@ cost:
   provider reports a debit as a negative number, so the multiplier is explicit rather than "any
   negative number is a charge". A header absent on a free route or failed request settles as
   unreported, not zero.
+- **`cost.flat: true`** on a `per_call` or `per_success` row the settle charges from the answer: the
+  provider's reported charge is always the listed `value` or nothing. Only sponsored scope reads it
+  ([policy-extensions](policy-extensions.md), Scope); the settle still charges what the answer says.
 - **`cost.modifiers`**: each rule names a parameter location (`query`, `body`, `lookups`), a match
   (`truthy`, `present`) and exactly one credit effect (free, fixed credits, or credits per requested
   result). `reserve_only: true` keeps a documented rider that repeat live balance evidence shows is

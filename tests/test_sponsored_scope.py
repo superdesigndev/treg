@@ -27,6 +27,7 @@ def _ep(cost=FIXED, **row):
     {**FIXED, "type": "per_success", "currency": "credit", "value": 5},
     {k: v for k, v in FIXED.items() if k not in ("per", "unit")},
     {**FIXED, "display": {"unit": "success"}, "bills_miss": True},
+    {**FIXED, "flat": True},
 ])
 def test_a_synchronous_fixed_price_per_call_is_in_scope(cost):
     assert sponsored.fixed_price_per_call(_ep(cost)) is True
@@ -121,6 +122,20 @@ def test_every_provider_rule_of_the_settle_names_the_rows_it_reads(key):
     endpoint_id = key if rest else f"{provider}.anything"
     assert settle.reads_provider_answer(provider, endpoint_id) is True
     assert settle.settles_from_answer(_ep(id=endpoint_id, provider=provider), catalog_store.load()) is True
+
+
+def test_a_flat_row_the_settle_charges_from_the_answer_can_be_opened():
+    cat = catalog_store.load()
+    assert sponsored_call.unservable(cat.by_id["crawl4ai.wikipedia.search.articles"], cat) is None
+    assert sponsored_call.unservable(cat.by_id["crawl4ai.wikipedia.article.detail"], cat) == \
+        "settled from the answer"
+
+
+def test_every_flat_row_is_one_the_settle_charges_from_the_answer():
+    cat = catalog_store.load()
+    flat = [ep for ep in cat.by_id.values() if (ep.get("cost") or {}).get("flat")]
+    assert flat
+    assert [ep["id"] for ep in flat if not settle.settles_from_answer(ep, cat)] == []
 
 
 def test_a_rule_for_one_endpoint_leaves_its_providers_other_rows_alone():

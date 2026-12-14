@@ -187,9 +187,13 @@ made: `cost.type` `per_call` or `per_success`, a positive `value` per one call, 
 `display.variable`. And the settle must charge it that price or nothing: an endpoint the settle can
 charge from the provider's answer is refused (`call.settle.settles_from_answer`, the settle's own
 rules: any v2 `settle` form, a `reported_charge` or `settle` in today's `cost`, a credit header or a
-provider reader in `_CREDIT_HEADERS`, `_READ_FIRST` or `_READ_LATER`). The rule keeps the
-deployment's spend per call known in advance, so a sponsor can budget by the public price; a miss
-the listed `per_success` price does not bill (the generic miss rule) still settles at nothing.
+provider reader in `_CREDIT_HEADERS`, `_READ_FIRST` or `_READ_LATER`), unless its `cost.flat`
+says the provider charges the listed price or nothing. The rule keeps the deployment's spend per
+call known in advance, so a sponsor can budget by the public price; a miss the listed `per_success`
+price does not bill (the generic miss rule) still settles at nothing. A sponsored call the settle
+found charged above the price it was admitted at (a `flat` row whose provider charged more) logs
+`event=sponsored_charged_above_price` (`call.sponsored.finish`); taking the endpoint out of the
+extension's list is the operator's call.
 A sponsored call must also be able to reach it (`call.sponsored.unservable`, asking each rule where
 the call path decides it): its method is one the sponsored service routes (`METHODS`, GET and
 POST), and the catalog lets the call path serve it on treg's own key

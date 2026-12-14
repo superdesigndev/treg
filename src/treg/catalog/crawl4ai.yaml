@@ -4430,6 +4430,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
+      flat: true
       source: observed
       source_url: https://api.crawl4ai.com/recipes
       checked: '2026-10-31'

@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable
 from .store import Catalog
 
 _FIXED_PRICE_KEYS = frozenset({
-    "type", "value", "currency", "per", "unit", "display", "bills_miss",
+    "type", "value", "currency", "per", "unit", "display", "bills_miss", "flat",
     "note", "source", "source_url", "checked", "confidence",
 })
 
