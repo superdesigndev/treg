@@ -4075,6 +4075,39 @@ ICYPEAS = OAuthProvider(
 )
 
 
+FIRMABLE = OAuthProvider(
+    service="firmable",
+    display_name="Firmable",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Firmable partner API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://developer.firmable.ai/pricing",
+    setup_action_label="See Firmable pricing",
+    setup_steps=(
+        "Firmable issues the partner key and partner ID directly. Contact support@firmable.ai.",
+    ),
+    setup_note=(
+        "Company and person profiles cost $0.25 each, a work email $0.10, a tech stack $2.00, "
+        "an AI adoption profile $0.25 and a yes/no answer $0.0625. Listing decision tools is free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Company and people data across 13 markets, with the source and date on every fact: "
+        "profiles, tech stack, yes/no decisions and AI adoption."
+    ),
+    base_url="https://api.firmable.com",
+    docs_url="https://docs.firmable.com",
+    # GET /decisions lists the decision tools: free. A valid key gets 200 with the tool list;
+    # an invalid key gets 401 {"error":"token-invalid"}. TO CONFIRM with a partner key.
+    probe_path="/decisions",
+)
+
+
 MAPSDATA = OAuthProvider(
     service="mapsdata",
     display_name="MapsData",
@@ -4899,7 +4932,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
