@@ -238,6 +238,11 @@ one indexed row.
 
 ## Catalog endpoint access
 
+`GET /catalog/endpoints/{id}` also accepts `<id>:free`. It returns the base catalog row and
+uses the sponsored call template while available. An exhausted offer keeps the plain template
+and shows the balance. An unoffered `:free` request keeps the plain template and adds a hint
+about the listed price. Unknown variants return 404.
+
 `GET /catalog/endpoints/{id}/access` previews which service tier would serve a catalog endpoint
 for the caller's team. It accepts an optional `authorization_method`. The shared access use case
 checks team capability pins (`tier: "restricted"` when pinned to another provider), the selected
@@ -292,7 +297,7 @@ OpenAPI) requires an exact catalog id and skips own-tool resolution, so a same-n
 cannot shadow the catalog endpoint; from the credential ladder on it is the same call.
 `/call/<endpoint_id>:<variant>` (`:free`, or `%3Afree`) never reaches this route: the main service
 forwards it before authentication ([policy-extensions](../architecture/policy-extensions.md),
-"Forwarding").
+"Forwarding"). The internal sponsored outcome header never reaches HTTP or MCP callers.
 
 A pool with no slot within 5 s, or a database that refuses a new connection (`DB_BUSY_ERRORS`),
 answers `503 {"treg_saturated": true}` with `Retry-After: 2` (`_pool_saturated`), still captured as a `db_pool` fault and a `tool_called` event, and releases an

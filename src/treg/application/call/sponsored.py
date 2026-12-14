@@ -131,6 +131,7 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         return
     kind = "sponsored_unavailable" if answer.status == 503 else "sponsored_refused"
     raise AuthorizationFailed(kind, status_code=answer.status, retry_after_s=answer.retry_after_s,
+                              sponsor_reason=answer.reason,
                               detail={"error": kind, "endpoint_id": mk.endpoint_id, "message": answer.message})
 
 

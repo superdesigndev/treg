@@ -92,7 +92,9 @@ def _assert_refusal(p, failure_kind, tool, endpoint=None, count=None):
 async def test_scope_refused_once_per_request(clients, posthog_events, path, version, tool, surface, scopes):
     team = await _team(clients)
     token = _access(clients.headers["X-Treg-Token"], team["org_id"], version=version)
-    params = {"name": tool, "arguments": {"endpoint_id": READ_ID + "?secret=caller-value"}}
+    variant = "free" if path == "/mcp/" else None
+    asked = f"{READ_ID}:free" if variant else READ_ID
+    params = {"name": tool, "arguments": {"endpoint_id": asked + "?secret=caller-value"}}
     async with paired_mcp_session() as client:
         response = await _rpc(client, "tools/call", params, token, {"User-Agent": UA}, path=path)
         other = await _rpc(client, "tools/call", {"name": "balance", "arguments": {}},
@@ -103,6 +105,7 @@ async def test_scope_refused_once_per_request(clients, posthog_events, path, ver
     captured, = await posthog_events(REFUSED)
     p = _assert_event(captured, token, source=surface.event_source, auth_kind="oauth")
     _assert_refusal(p, "insufficient_scope", tool, endpoint=READ_ID)
+    assert p["variant"] == variant
     assert "caller-value" not in json.dumps(p)
 
     async def unexpected(_ctx):
@@ -276,6 +279,16 @@ async def test_invalid_url_raises_and_records_only_the_preflight_refusal(clients
     captured, = await posthog_events(REFUSED)
     p = _assert_event(captured, token, auth_kind="identity", slug=team["slug"])
     _assert_refusal(p, "invalid_url", tool)
+
+
+async def test_media_forward_refusal_has_the_catalog_id(clients, posthog_events):
+    result = await mcp._call_media_impl(f"{WRITE_ID}:free", body={}, headers=None, idempotency_key=None,
+                                        ctx=_context(clients.headers["X-Treg-Token"]), catalog_only=False,
+                                        surface=mcp._TEAM_SURFACE)
+    assert result.is_error
+    [event] = await posthog_events(REFUSED)
+    _assert_refusal(event["properties"], "sponsored_not_offered", "call_media", endpoint=WRITE_ID)
+    assert event["properties"]["variant"] == "free" and not await posthog_events()
 
 
 async def test_media_preflight_and_sdk_validation(clients, posthog_events):

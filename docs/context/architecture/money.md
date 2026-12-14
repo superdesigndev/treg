@@ -1410,6 +1410,7 @@ A sponsored call ([policy-extensions.md](policy-extensions.md)) is holdless by c
 never reaches `_platform_reserve`: no Hold, LedgerEntry, money admission, daily-cap or member-limit
 read, and no tag rows (it carries no tags). `_platform_settle` writes no money and keeps the charge a
 paid call would have paid in `mk.sponsored_charge_micro`, which decides the sponsor's outcome.
+`tool_called` reports that amount as `sponsored_charge_micro` separately from the team's `charged_micro`.
 
 The audit row froze the reserve as `cost_charged_micro` at submission, so displays must not read it
 alone. `application.asynctasks.views_for` joins the org's tasks, loads archived terminal JSON,

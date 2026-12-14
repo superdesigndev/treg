@@ -21,6 +21,7 @@ from sqlmodel import select
 from treg import archive, audit, crypto, mcp, policy
 from treg.api import app as registry_app
 from treg.application.call import keyslots, service as call_service, sponsored as sponsored_call
+from treg.application.call.run import answer_headers
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import PRIMARY_SLOT, get_settings
 from treg.infra.db import _engines, session_maker
@@ -39,6 +40,12 @@ EP_MICRO = 15_000                     # $0.015 a call
 NOT_SPONSORED = "serpapi.youtube.search.videos"
 REPORTED = "crawl4ai.wikipedia.search.articles"   # POST, the provider reports its charge
 QUERY = {"engine": "google", "q": "coffee"}
+
+
+async def test_upstream_cannot_forge_an_internal_outcome():
+    answer = SimpleNamespace(raw_headers=((b"X-Treg-Sponsored-Outcome", b"provider-finalized"),
+                                          (b"x-treg-sponsored-outcome", b"db_pool"), (b"retry-after", b"1")))
+    assert await answer_headers(SimpleNamespace(answer=answer), guidance=False) == ((b"retry-after", b"1"),)
 
 
 @pytest.fixture
@@ -135,7 +142,7 @@ async def _nothing_recorded(org_id: int) -> None:
 
 # ---- the call ------------------------------------------------------------------------------------
 
-async def test_a_sponsored_call_costs_nothing_and_records_nothing(clients, free, platform_on, sponsor):
+async def test_a_sponsored_call_costs_nothing_and_records_nothing(clients, free, platform_on, sponsor, posthog_events):
     org_id = await _org_id(clients)
     before = await _balance(clients)
     r = await free.get(f"/call/{EP}", params=QUERY)
@@ -144,6 +151,11 @@ async def test_a_sponsored_call_costs_nothing_and_records_nothing(clients, free,
     assert SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
     assert "X-Treg-Hint" not in r.headers and "X-Treg-Review" not in r.headers
     assert await _balance(clients) == before
+    [event] = await posthog_events()
+    props = event["properties"]
+    assert props["funding"] == "sponsored" and props["charged_micro"] == 0
+    assert props["sponsored_charge_micro"] == EP_MICRO
+    assert "sponsor_refusal_reason" not in props
     await _nothing_recorded(org_id)
     [(_, grant, outcome)] = sponsor["finished"]
     assert grant.handle == ("taken", 1) and outcome is policy.SponsorOutcome.SERVED
@@ -330,7 +342,7 @@ async def _boom(*args, **kwargs):
 
 @pytest.mark.parametrize("failure", ["provider", "deadline", "unexpected"])
 async def test_a_failing_sponsored_call_logs_one_call_error_with_its_id_and_writes_no_record(
-        clients, free, platform_on, sponsor, monkeypatch, call_error_lines, failure):
+        clients, free, platform_on, sponsor, monkeypatch, call_error_lines, posthog_events, failure):
     if failure == "provider":
         monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(500, {"error": "down"})] * 3}, []))
     elif failure == "deadline":
@@ -343,6 +355,9 @@ async def test_a_failing_sponsored_call_logs_one_call_error_with_its_id_and_writ
     assert SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
     [line] = call_error_lines()
     assert (line["call_ref"], line["status"]) == (r.headers["X-Treg-Call-Id"], r.status_code)
+    [event] = await posthog_events()
+    assert event["properties"]["call_ref"] == line["call_ref"]
+    assert event["properties"]["funding"] == "sponsored"
     await _nothing_recorded(await _org_id(clients))
 
 
@@ -408,11 +423,12 @@ async def test_a_call_cancelled_after_its_settle_still_finishes_failed(sponsor):
 
 @pytest.mark.parametrize(("refusal", "kind"), [
     (policy.SponsorRefusal(429, "Used up for today. They reset at 00:00 UTC.", retry_after_s=3600), "sponsored_refused"),
-    (policy.SponsorRefusal(400, "Not open to sponsored calls."), "sponsored_refused"),
+    (policy.SponsorRefusal(400, "Not open to sponsored calls.", reason="not_eligible"), "sponsored_refused"),
     (policy.SponsorRefusal(403, "Not for this team until it pays once."), "sponsored_refused"),
-    (policy.SponsorRefusal(503, "Counting is down.", retry_after_s=5), "sponsored_unavailable"),
+    (policy.SponsorRefusal(503, "Counting is down.", retry_after_s=5, reason="store_down"), "sponsored_unavailable"),
 ])
-async def test_a_refusal_is_answered_as_written(clients, free, platform_on, sponsor, monkeypatch, refusal, kind):
+async def test_a_refusal_is_answered_as_written(
+        clients, free, platform_on, sponsor, monkeypatch, refusal, kind, posthog_events):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": []}, seen))
     sponsor["answer"] = refusal
@@ -423,7 +439,32 @@ async def test_a_refusal_is_answered_as_written(clients, free, platform_on, spon
     assert r.headers.get("Retry-After") == (str(refusal.retry_after_s) if refusal.retry_after_s is not None else None)
     assert SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
     assert seen == [] and sponsor["finished"] == []
+    [event] = await posthog_events()
+    props = event["properties"]
+    assert props["funding"] == "sponsored" and props["failure_kind"] == kind
+    assert props["refused_by"] == "sponsor" and props["endpoint_id"] == EP
+    assert props.get("sponsor_refusal_reason") == refusal.reason
+    if refusal.reason:
+        assert refusal.reason not in r.text and refusal.reason not in str(r.headers)
+    else:
+        assert "sponsor_refusal_reason" not in props
     await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("endpoint", [EP, NOT_SPONSORED, "unknown.private-input"])
+async def test_sponsored_early_refusal_is_counted_once_without_private_ids(
+        clients, free, platform_on, sponsor, posthog_events, endpoint):
+    r = await free.get(f"/call/{endpoint}", params=QUERY, headers={"X-Treg-End-User": "private-user"})
+    expected = "sponsored_unsupported" if endpoint == EP else "sponsored_not_offered"
+    assert r.status_code == 400 and r.json()["detail"]["error"] == expected
+    [event] = await posthog_events()
+    props = event["properties"]
+    assert props["funding"] == "sponsored" and props["failure_kind"] == expected
+    assert props["refused_by"] == "request" and props["call_ref"] == r.headers["X-Treg-Call-Id"]
+    assert props["endpoint_id"] == (endpoint if endpoint in (EP, NOT_SPONSORED) else None)
+    assert props["provider"] == ("serpapi" if props["endpoint_id"] else None)
+    assert "private-input" not in str(props) and "private-user" not in str(props)
+    assert "sponsor_refusal_reason" not in props
 
 
 async def test_a_failing_extension_refuses_with_503(clients, free, platform_on, sponsor):

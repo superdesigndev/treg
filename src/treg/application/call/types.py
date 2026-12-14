@@ -159,6 +159,7 @@ class CallFailure(Exception):
         parameter: str | None = None,
         rule: str | None = None,
         log_kind: str | None = None,
+        sponsor_reason: str | None = None,
     ) -> None:
         super().__init__(str(detail))
         self.kind = kind
@@ -171,6 +172,7 @@ class CallFailure(Exception):
             named if isinstance(named, str) else None)
         self.rule = rule
         self.log_kind = log_kind
+        self.sponsor_reason = sponsor_reason
 
 
 class IntakeFailed(CallFailure):

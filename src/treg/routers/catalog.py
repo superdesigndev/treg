@@ -763,11 +763,20 @@ async def catalog_endpoint(
 
 async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                           observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
-                          callers) -> tuple[dict, bool]:
+                          callers, *, include_daily_free: bool = True) -> tuple[dict, bool]:
     """`GET /catalog/endpoints/{endpoint_id}`'s answer for `who_reads`, and whether it is that
     reader's own (`_private`). Raises the route's `HTTPException`."""
     private = False
     cat = catalog_store.load()
+    variant = None
+    if include_daily_free:
+        try:
+            base, variant = call_variant.split(endpoint_id)
+        except call_variant.UnknownVariant:
+            pass
+        else:
+            if variant == call_variant.SPONSORED and base in cat.by_id:
+                endpoint_id = base
     ep = cat.by_id.get(endpoint_id)
     if ep is None:
         # A hub tool (a maker's tool made of tools) answers here too, so an agent that holds the
@@ -916,11 +925,18 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                                                      "best measured quality first, each at its own price; the answer is "
                                                      "_treg.decision {decided, decided_by, ordered_by}"} if contract and contract.verdict_decisive else {})},
         }
-    offered, offers_private = await _offers(who_reads, db, [endpoint_id], callers)
-    private = private or offers_private
-    if offer := offered.rows.get(endpoint_id):
-        view["daily_free"] = offer if daily_free.used_up(offer) else \
-            offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
+    template = catalog_store.call_template(ep)
+    hints = [_run_hint(ep)]
+    if include_daily_free:
+        offered, offers_private = await _offers(who_reads, db, [endpoint_id], callers)
+        private = private or offers_private
+        if offer := offered.rows.get(endpoint_id):
+            view["daily_free"] = offer if daily_free.used_up(offer) else \
+                offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
+            if variant == call_variant.SPONSORED and not daily_free.used_up(offer):
+                template = view["daily_free"]["call_template"]
+        elif variant == call_variant.SPONSORED:
+            hints.append(daily_free.not_offered_hint(endpoint_id))
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
     return {
         "endpoint": view | ({"routed_children": ep.get("routed_children")} if ep.get("kind") == "routed" else {}),
@@ -932,9 +948,9 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         **({"observed_pending": True} if _observation_pending(observations, observed_ids) else {}),
         **({"related_capabilities": rel} if (rel := _related_capabilities(ep, cat)) else {}),
         **({"routing": routing} if routing is not None else {}),
-        "call_template": catalog_store.call_template(ep),
+        "call_template": template,
         "example_response": example,
-        "hints": [_run_hint(ep)]
+        "hints": hints
                  + ([overflow_hint] if overflow_hint else [])
                  + ([_sibling_hint(siblings[0])] if siblings else []),
     }, private
@@ -1093,12 +1109,14 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
 
     async def facts(db: AsyncSession, caller) -> tuple[str | None, str | None]:
         access = None if e.get("kind") == "routed" else \
-            await view.quietly(view_context.endpoint_access(db, caller, endpoint_id))
+            await view.quietly(view_context.endpoint_access(db, caller, e["id"]))
         return access, await view.quietly(view_context.pinned_provider(db, caller, e.get("capability")))
 
     access, pin = await view.quietly(view.with_caller(request, facts)) or (None, None)
     page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda capability: pin, limit=limit,
                                               base_url=get_settings().public_url)
+    if endpoint_id != e["id"] and "daily_free" not in e:
+        help_lines.insert(0, daily_free.not_offered_hint(e["id"]))
     return toon.printed(page, help_lines, catalog_views.GET_GROUPS)
 
 

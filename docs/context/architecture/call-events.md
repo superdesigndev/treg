@@ -278,6 +278,9 @@ logger: `call_error` followed by JSON. `call_errors.emit` runs where an attempt'
 so each attempt logs once; the router's fallback covers a root nothing audited and `execute_call`
 a child. It is a log line, not a column.
 
+For HTTP calls refused by the main service during sponsored forwarding, `_refuse` records the
+failure kind and any recognized catalog id. Both `org_id` and `call_ref` are null at this point.
+
 | Field | Value |
 | --- | --- |
 | `org_id`, `call_ref`, `step` | the team, the `X-Treg-Call-Id`, and `r2`/`v`/`u`/`p1`/`s1` on a child, `s1.0` on a hub `for_each` item (null on a root) |

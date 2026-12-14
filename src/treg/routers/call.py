@@ -12,6 +12,7 @@ from starlette.background import BackgroundTask
 from starlette.requests import ClientDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import call_variant
 from ..application import agent_payments, daily_free
 from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
@@ -42,6 +43,7 @@ from ..application.call.types import (
     CallerSnapshot,
     CallFailure,
     CallInput,
+    FinalizationState,
     Origin,
     SponsoredCall,
     UpstreamResponse,
@@ -506,7 +508,11 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
 
 async def _sponsored_answer(request: Request, result: CallResult) -> Response:
     result.answer.raw_headers = await answer_headers(result, guidance=False)
-    return AnswerResponse(result.answer)
+    response = AnswerResponse(result.answer)
+    if result.context.reached_provider:
+        finalized = result.context.finalization is FinalizationState.FINALIZED
+        response.headers[call_variant.SPONSORED_OUTCOME] = "provider-finalized" if finalized else "provider"
+    return response
 
 
 def enter_call(request: Request, caller: Caller) -> None:

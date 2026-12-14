@@ -615,9 +615,13 @@ _DAILY_FREE_INSTRUCTION = (
     "`<id>:free`; once used up, call without it."
 )
 _DAILY_FREE_NOTE = (
-    "Rows marked daily_free can be tried a few times a day at no cost: call them with endpoint_id "
-    "\"<id>:free\" (a call_template on such a row already does). Once used up, call the same id "
-    "without :free at its listed price."
+    'While daily_free calls remain, use endpoint_id "<id>:free". The call_template includes :free '
+    "unless own_key is set, which keeps the plain id for your team's key. "
+    "Once used up, call without :free at the listed price."
+)
+_DAILY_FREE_USED_UP_NOTE = (
+    'Daily free calls for these rows are currently used up. Try "<id>:free" after reset '
+    "or call the plain id at its listed price."
 )
 _DAILY_FREE_ROUTED_TOO = (
     " Some providers under a treg.<job> row have it too: catalog_search with free=true lists them."
@@ -1142,11 +1146,17 @@ def _capture_call_refused(
         elif scope is not None:
             token = _bearer_from_scope(scope)
             host = ("", Headers(raw=scope.get("headers", [])).get("user-agent", ""))
-        ep = None
+        ep = variant = None
         if isinstance(raw_endpoint_id, str):
-            ep = catalog_store.load().by_id.get(raw_endpoint_id.partition("?")[0])
+            try:
+                base, variant = call_variant.split(raw_endpoint_id.partition("?")[0])
+            except call_variant.UnknownVariant:
+                pass
+            else:
+                ep = catalog_store.load().by_id.get(base)
         _capture_mcp_event("mcp_call_refused", token, {
             "tool": tool,
+            "variant": variant,
             "failure_kind": _org_failure_kind(org_problem) if org_problem is not None else failure_kind,
             "endpoint_id": ep["id"] if ep is not None else None,
             "provider": ep.get("provider") if ep is not None else None,
@@ -1708,14 +1718,14 @@ async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: i
     return search_app.Page(rows, int(answer["total"]), False, stats, {}, False), daily_free.Offers(offered)
 
 
-def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool) -> None:
+def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool, *, free: bool) -> None:
     """`daily_free` on each row the team may try at no cost, with its numbers where the access
-    lookup brought them, and the row's call_template on `<id>:free` until they are used up. A routed
+    lookup brought them. Own keys keep priority in templates. A routed
     row is never marked; one with a sponsored provider under it that the page does not list is named
     in `daily_free_routed`. When the lookup answered (`looked_up`), its offers decide, so a row the
     team's capability pins refuse is neither marked nor named; otherwise every sponsored row is."""
     cat = catalog_store.load()
-    marked, routed = False, []
+    marked, available, routed = False, False, []
     shown = {row["endpoint_id"] for row in out.get("results") or ()}
     for row in out.get("results") or ():
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
@@ -1731,20 +1741,39 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
         offer = offered.rows.get(row["endpoint_id"]) or {"sponsored_by": pool.label}
         row["daily_free"] = catalog_views.daily_free(
             offer, catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
-        if row.get("call_template") and not daily_free.used_up(offer):
-            row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
         marked = True
+        if daily_free.used_up(offer):
+            if free:
+                row.pop("call_template", None)
+            continue
+        available = True
+        if row.get("call_template") and row.get("own_key") is not True:
+            row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
     if routed:
         out["daily_free_routed"] = routed
     if marked:
-        out["daily_free_note"] = _DAILY_FREE_NOTE + (_DAILY_FREE_ROUTED_TOO if routed else "")
+        note = _DAILY_FREE_NOTE if available else _DAILY_FREE_USED_UP_NOTE
+        out["daily_free_note"] = note + (_DAILY_FREE_ROUTED_TOO if routed else "")
     elif routed:
         out["daily_free_note"] = _DAILY_FREE_ROUTED_NOTE
+
+
+def _template_variant(row: dict) -> str | None:
+    template = row.get("call_template")
+    if not isinstance(template, str) or not template:
+        return None
+    try:
+        parsed = json.loads(template)
+        endpoint_id = parsed.get("endpoint_id") if isinstance(parsed, dict) else None
+        return call_variant.split(endpoint_id)[1] if isinstance(endpoint_id, str) else None
+    except (ValueError, TypeError, call_variant.UnknownVariant):
+        return None
 
 
 def _capture_catalog_search(
     out: SearchOut | None, *, query: str, started: float, surface: _SurfacePolicy,
     host: tuple[str, str], token: str, meta: dict, access_status: str | None, access_slug: str | None,
+    free: bool, offered: daily_free.Offers,
 ) -> None:
     if not analytics.enabled():
         return
@@ -1766,6 +1795,7 @@ def _capture_catalog_search(
         by_id = cat.by_id if cat is not None else {}
         first = results[0] if results else {}
         top_id = first.get("endpoint_id")
+        marked = [row for row in results if row.get("daily_free")]
         props = {
             **_ANON_MCP_PROPS,
             "source": surface.event_source,
@@ -1783,6 +1813,13 @@ def _capture_catalog_search(
             "total_matches": out.get("total_matches") if out else None,
             "routed_shown": sum(1 for row in results if (by_id.get(row.get("endpoint_id")) or {}).get("kind") == "routed"),
             "connected_shown": sum(1 for row in results if row.get("own_key") is True),
+            "free_only": free,
+            "daily_free_shown": len(marked),
+            "daily_free_used_up_shown": sum(daily_free.used_up(offered.rows.get(row["endpoint_id"], {}))
+                                            for row in marked),
+            "daily_free_routed_shown": len(out.get("daily_free_routed") or ()) if out else 0,
+            "daily_free_template_shown": sum(_template_variant(row) == call_variant.SPONSORED for row in marked),
+            "daily_free_unsupported": bool(offered.unsupported),
             "access_status": access_status,
             "top_endpoint_id": top_id if top_id in by_id and first.get("kind") != "hub" else None,
             "response_bytes": (
@@ -1811,33 +1848,35 @@ async def _run_catalog_search(
     limit = max(1, min(limit, _SEARCH_LIMIT_MAX))
     team = surface is _TEAM_SURFACE
     end_user = _inbound_end_user(ctx) if team else None
-    free_page, free_offers = None, daily_free.Offers()
-    if team and free and end_user is None and not daily_free.unsupported(CatalogReader.of_headers(ctx.headers or {})):
-        free_page, free_offers = await _team_free_page(token, _inbound_meta(ctx), query, limit,
-                                                       added_within_days, sort)
+    unsupported = daily_free.unsupported(CatalogReader.of_headers(ctx.headers or {})) if team else None
+    free_page, offered = None, daily_free.Offers(unsupported=unsupported)
+    if team and free and end_user is None and not unsupported:
+        free_page, offered = await _team_free_page(token, _inbound_meta(ctx), query, limit,
+                                                   added_within_days, sort)
     try:
         result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
                                             added_within_days=added_within_days, sort=sort, free=free,
                                             free_page=free_page)
-        if team and not result.get("error") and free_offers.unsupported:
-            result = _not_offered(result, free_offers.unsupported)
+        if team and free and not result.get("error") and offered.unsupported:
+            result = _not_offered(result, offered.unsupported)
         elif team and not result.get("error") and result.get("results"):
             _attach_search_templates(result, end_user=end_user is not None)
-            offered = daily_free.Offers(unsupported=daily_free.unsupported(CatalogReader.of_headers(ctx.headers or {})))
             if end_user is None:
                 access_status, access_slug, looked = await _mark_connected_rows(
                     result, token, _inbound_meta(ctx), offers=free_page is None)
-                offered = offered if offered.unsupported else free_offers if free_page is not None else looked
+                if not offered.unsupported and free_page is None:
+                    offered = looked
             if offered.unsupported:
                 if free:
                     result = _not_offered(result, offered.unsupported)
             else:
-                _mark_daily_free(result, offered, free_page is not None or access_status == "ok")
+                _mark_daily_free(result, offered, free_page is not None or access_status == "ok", free=free)
         out = result
         return out
     finally:
         _capture_catalog_search(out, query=query, started=started, surface=surface, host=host, token=token,
-                                meta=meta, access_status=access_status, access_slug=access_slug)
+                                meta=meta, access_status=access_status, access_slug=access_slug,
+                                free=free, offered=offered)
 
 
 _PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
@@ -2595,7 +2634,7 @@ def _mcp_catalog_hints(out: dict[str, Any], raw_ep: dict[str, Any], *, surface: 
 def _capture_catalog_get(
     out: CatalogGetOut | None, *, outcome: str, status_code: int | None, started: float,
     surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
-    cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None,
+    cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None, variant: str | None,
 ) -> None:
     if not analytics.enabled():
         return
@@ -2625,6 +2664,7 @@ def _capture_catalog_get(
 
         host_name, host_ua = host
         plan = (out.get("routing") or {}).get("plan") if outcome == "ok" and out is not None else None
+        offer = (out.get("endpoint") or {}).get("daily_free") if out else None
         props = {
             **_ANON_MCP_PROPS,
             "source": surface.event_source,
@@ -2635,6 +2675,11 @@ def _capture_catalog_get(
             "outcome": outcome,
             "status_code": status_code,
             "endpoint_id": endpoint_id,
+            "variant": variant,
+            "daily_free_offered": offer is not None,
+            "daily_free_left": offer.get("left") if offer else None,
+            "daily_free_used_up": daily_free.used_up(offer) if offer and offer.get("left") is not None else None,
+            "call_template_variant": _template_variant(out) if out and raw_ep else None,
             "capability": capability,
             "provider": provider,
             "kind": kind,
@@ -2676,7 +2721,8 @@ def _paused_catalog_alternative(cat: catalog_store.Catalog, ep: dict, surface: _
     return catalog_store.rerank(siblings, {}, cat)[0][0]
 
 
-async def _endpoint_answer(endpoint_id: str, reader: CatalogReader) -> tuple[int, Any]:
+async def _endpoint_answer(endpoint_id: str, reader: CatalogReader, *,
+                           include_daily_free: bool = True) -> tuple[int, Any]:
     """`GET /catalog/endpoints/{endpoint_id}`'s status and body for `reader`, as JSON values."""
     from .routers.catalog import endpoint_answer
     from .routers.sponsored import callers_of
@@ -2684,7 +2730,7 @@ async def _endpoint_answer(endpoint_id: str, reader: CatalogReader) -> tuple[int
     try:
         async with session_maker() as db:
             answer, _ = await endpoint_answer(endpoint_id, reader, _app().state.endpoint_observation_reader, db,
-                                              callers_of(_app()))
+                                              callers_of(_app()), include_daily_free=include_daily_free)
     except HTTPException as exc:
         return exc.status_code, {"detail": exc.detail}
     return 200, jsontext.scrub_surrogates(jsonable_encoder(answer))
@@ -2701,13 +2747,18 @@ async def _catalog_get_impl(
     token = _bearer(ctx) if ctx is not None else ""
     host = _caller_host.get() if ctx is not None else ("", "")
     cat = catalog_store.load()
-    raw_ep = cat.by_id.get(endpoint_id)
+    try:
+        base, variant = call_variant.split(endpoint_id)
+    except call_variant.UnknownVariant:
+        base, variant = endpoint_id, None
+    team = surface is _TEAM_SURFACE
+    raw_ep = cat.by_id.get(base if team else endpoint_id)
     team_slug = None
 
     def finish(out: CatalogGetOut, outcome: str, status_code: int | None = None) -> CatalogGetOut:
         _capture_catalog_get(
             out, outcome=outcome, status_code=status_code, started=started, surface=surface,
-            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep,
+            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant,
         )
         return out
 
@@ -2735,16 +2786,17 @@ async def _catalog_get_impl(
         meta = _inbound_meta(ctx) if surface is _TEAM_SURFACE and ctx is not None else {}
         reader = CatalogReader(token=grant.credential, org=slug, end_user=_caller_end_user.get() is not None,
                                tagged=any(value.strip() for value in meta.values()))
-        status_code, out = (await _endpoint_answer(endpoint_id, reader)
-                            if _plain_id(endpoint_id) else (404, None))
+        status_code, out = (await _endpoint_answer(endpoint_id, reader, include_daily_free=team)
+                            if _plain_id(base) and (team or variant is None) else (404, None))
     except Exception:
         _capture_catalog_get(
             None, outcome="error", status_code=None, started=started, surface=surface,
-            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep,
+            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant,
         )
         raise
     if status_code == 404:
-        near = catalog_store.near_ids(endpoint_id, cat, keep=lambda ep: _catalog_recovery_visible(ep, surface))
+        near = catalog_store.near_ids(base if team else endpoint_id, cat,
+                                      keep=lambda ep: _catalog_recovery_visible(ep, surface))
         return finish({
             "error": f"unknown endpoint {endpoint_id!r}",
             "hints": ["did you mean " + ", ".join(near) + "?" if near else
@@ -2804,6 +2856,8 @@ async def _catalog_get_impl(
         elif isinstance(offer, dict):
             hints.append(f'Its call_template says endpoint_id "{raw_ep["id"]}:free": a few calls a day at no '
                          "cost. Once used up, call the same id without :free at its listed price.")
+        elif variant == call_variant.SPONSORED:
+            hints.append(daily_free.not_offered_hint(base))
         siblings = out.get("siblings") or []
         if siblings:
             top = siblings[0]
@@ -3200,6 +3254,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                             catalog_only=catalog_only, client_name=surface.client_name,
                             invites=surface.invites)
     r, outcome = reply.response, reply.outcome
+    if forward_refusal := outcome.get("forward_refusal"):
+        refused(forward_refusal, team_slug=grant.team)
 
     out = _call_receipt(endpoint_id, reply, surface)
     out["body"] = _body(r)
@@ -3276,7 +3332,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "reason": None if rendered else (reason or "error"),
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, r, surface)
-    _call_recovery_guidance(out, r, ep, surface)
+    _call_recovery_guidance(out, r, ep, surface, variant=variant)
     if (surface is _TEAM_SURFACE and out.get("routed_tool") and "call_template" not in out
             and (out.get("result_state") == "empty" or r.status_code >= 400 or upstream_failed)
             and not (headers or authorization_method or "content" in kw or "files" in kw)):
@@ -3798,11 +3854,11 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
         return
 
 
-def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None) -> str | None:
+def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, variant: str | None = None) -> str | None:
     if ep.get("team_label") or ep.get("caller_email") or slot_kind == "headers":
         return None
     try:
-        template = _mcp_call_template(ep)
+        template = _mcp_call_template(ep, variant=variant or "")
         args = json.loads(template)
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
@@ -3830,7 +3886,7 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None) -> str | 
 
 
 def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
-                            surface: _SurfacePolicy) -> None:
+                            surface: _SurfacePolicy, *, variant: str | None = None) -> None:
     if (r.status_code not in (400, 402) or out.get("whose_error") != "treg"
             or r.headers.get("X-Treg-Idempotent-Replay")):
         return
@@ -3886,11 +3942,12 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         )
         return
 
-    if surface is _TEAM_SURFACE and (template := _recovery_call_template(ep, slot_kind)):
+    if surface is _TEAM_SURFACE and (template := _recovery_call_template(ep, slot_kind, variant=variant)):
         out["call_template"] = template
         hint = "Use `call_template` for the retry arguments."
     else:
-        hint = f"Use catalog_get(endpoint_id={ep['id']!r}) for the retry arguments."
+        retry_id = f"{ep['id']}:{variant}" if variant else ep["id"]
+        hint = f"Use catalog_get(endpoint_id={retry_id!r}) for the retry arguments."
     if slot_kind == "url":
         slot = "params" if method in ("GET", "HEAD", "DELETE") else "query"
         hint = f"Send path and query parameters in `{slot}={{...}}`. {hint}"
@@ -3980,6 +4037,8 @@ async def _call_media_impl(
         raise
     reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request("POST", url, **kw),
                             catalog_only=catalog_only, client_name=surface.client_name)
+    if forward_refusal := reply.outcome.get("forward_refusal"):
+        refused(forward_refusal, team_slug=grant.team)
     response = reply.response
     metadata = _call_receipt(endpoint_id, reply, surface)
     _apply_charge_receipt(metadata, response, surface=surface)

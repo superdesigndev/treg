@@ -155,8 +155,9 @@ that cannot be finished:
   asking: a store that hangs slows one request per process in that time, not every search.
 - `sponsor_admission(CallAdmissionContext) -> SponsorGrant | SponsorRefusal`, budget 250 ms (it may count in
   a store of its own several times). With no handler, the 400 `SPONSOR_NOT_OFFERED`. A raise, a timeout
-  or anything but a grant or a well-formed refusal (status 400, 403, 429 or 503, a non-empty message, a
-  non-negative integer `retry_after_s`) is the 503 `SPONSOR_UNAVAILABLE`: unlike the restricting points
+  or anything but a grant or a well-formed refusal (status 400, 403, 429 or 503, a non-empty message,
+  optional non-negative integer `retry_after_s` and optional nonblank string `reason`) is the 503
+  `SPONSOR_UNAVAILABLE`: unlike the restricting points
   it fails closed, because the failure would otherwise spend the deployment's money without the limits
   the extension exists to apply. A refusal's message reaches the caller as written. 403 is for a team
   that cannot get a sponsored call at all until it changes something (a payment, say): not a limit
@@ -226,7 +227,9 @@ differences, and the paid path is untouched:
 - Authorization keeps the path check, the member's tool permissions and the deny rules from the
   `SponsoredCall`; it skips the member daily cap and `call_admission`.
 - `sponsor_admission` is asked where a paid call would reserve. A refusal answers with its status,
-  message and `Retry-After` (`sponsored_refused`, or `sponsored_unavailable` for a 503). A grant runs
+  message and `Retry-After` (`sponsored_refused`, or `sponsored_unavailable` for a 503). The optional
+  machine label `SponsorRefusal.reason` travels through `CallFailure.sponsor_reason` to internal
+  telemetry only. It never enters a response header, body or public failure kind. A grant runs
   the call holdless on treg's key: no hold, no spend cap, no `CallRecord`, no idempotency record,
   archive off. The response reports a cost of 0. The settle still decides what a paid call would have
   been charged, and `sponsor_finish` gets `served` when that is above 0 and the call was not
@@ -319,7 +322,8 @@ with no colon or `%3` takes the paid path with no other work.
   three forward headers past the relay. An MCP `call` reaches the same forward (`sponsored_forward.forward`)
   with the MCP request's own address and ASN as its `Origin`: its `headers` argument cannot set
   either, nor the forward headers (`mcp_calls`).
-- **The answer** is streamed back as sent: status, headers (less hop-by-hop, `date` and `server`)
+- **The answer** is streamed back as sent: status, headers (less hop-by-hop, `date`, `server`
+  and the internal `X-Treg-Sponsored-Outcome`)
   and the raw body bytes, so `X-Treg-Call-Id`, `X-Treg-Cost-Micro`, `X-Treg-Error*` and
   `Retry-After` reach the caller unchanged. Each process has one forward client. It waits 3 s to
   connect and, for an answer, 10 s past the sponsored call's deadline, so a sponsored call always
@@ -333,7 +337,12 @@ with no colon or `%3` takes the paid path with no other work.
   is the far end refusing the forward itself (a wrong secret, or a URL that points at a main
   service): nothing ran, so it becomes the 503 `sponsored_misconfigured`, which offers the paid call
   and is logged as `event=sponsored_forward_misconfigured`. None of the main service's own refusals
-  here writes a record or carries a call id.
+  here writes a call record or carries a call id. HTTP records these exits as `call_error` without
+  resolving a caller. MCP records them as `mcp_call_refused`.
+- **Internal attribution.** After verifying the forward, the sponsored service signals database
+  saturation or provider contact and settlement finalization in `X-Treg-Sponsored-Outcome`.
+  `answer_headers` discards upstream copies first. Both main-service adapters remove the header.
+  `mcp_calls._sponsored` uses only this signal to populate the corresponding call outcome.
 - **No second hop.** Only a main service sends the forward secret, so a `/call/` request that
   carries it (compared in constant time) reached a main service through a forward URL that points
   at one. The main service refuses it before anything else, the 403 `sponsored_misconfigured`, rather
@@ -355,8 +364,9 @@ from `routed_children`), so the text can say the filter finds them.
   `limit` from the balance (null when there are none), and `sponsored_by`, the pool's label (null for
   the deployment's own). `catalog get` adds `call_template` on `<id>:free` while `left` is not 0;
   at 0 it has none, so the call line goes back to the paid one. The endpoint's own `call_template`
-  stays the paid line. Unless `daily_free.offered`, nothing changes, field or text, and `free`
-  lists nothing. Numbers make
+  stays the paid line for a plain lookup. A lookup of `<id>:free` returns the same catalog detail
+  and selects the sponsored template while available. An unoffered variant gets the plain template
+  and a hint about the listed price. Without `daily_free.offered`, `free` lists nothing. Numbers make
   the answer `Cache-Control: private, no-store`.
 - **One balance per answer.** `daily_free.offers` reads the caller when the answer lists a sponsored
   endpoint or a routed row with an unlisted sponsored provider under it, and asks `sponsor_balance`
@@ -410,7 +420,8 @@ from `routed_children`), so the text can say the filter finds them.
   call without it), naming no time since the balance cannot say which cap ran out (the call's own 429
   says when), and `call` and `access` are the paid ones. The team MCP says the same in `daily_free`
   on rows and on `catalog_get`, `daily_free_note` (with `free=true` for routed rows),
-  `daily_free_routed`, and `call_template`s on `"<id>:free"` until used up; its search takes the
+  `daily_free_routed`, and `call_template`s on `"<id>:free"` until used up. Search templates keep
+  the plain id for `own_key`, and a `free=true` page drops templates on used-up rows. Search takes the
   numbers from the `/catalog/endpoints/access` lookup it already makes, which also says
   `daily_free_unsupported`; the connection's `X-Treg-Meta` goes with that lookup and with
   `catalog_get`'s. While `daily_free.offered`, its instructions end with how to call one, unless

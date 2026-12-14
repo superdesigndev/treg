@@ -1513,7 +1513,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                    call_ref=call_ref, own_tool=False, refused_by=refused,
                                    answered=False)
                 | {"provider": ep.get("provider"), "endpoint_id": ep["id"], "capacity_signal": None,
-                   "failure_kind": mkexc.log_kind or mkexc.kind},
+                   "failure_kind": mkexc.log_kind or mkexc.kind, **(_funding_meta(request, None) or {})},
                 groups={"team": caller.org.slug})
             raise
         tool, upstream_url, drop_params = mk.tool, mk.upstream, mk.consumed
@@ -1730,12 +1730,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             response_bytes=response_bytes, optout_seen=optout_seen)
         if failure is not None:
             props["failure_kind"] = failure.log_kind or failure.kind
+            if failure.sponsor_reason is not None:
+                props["sponsor_refusal_reason"] = failure.sponsor_reason
         if mk is not None:
             props |= {"provider": mk.provider, "endpoint_id": mk.endpoint_id,
                       "tier": mk.tier, "metered": mk.metered, "cost_type": mk.cost_type,
                       "charged_micro": charged_micro, "observed_micro": observed_micro,
                       "capacity_signal": capacity_signal, "probe": mk.probe_lock_id is not None,
                       "key_slot": mk.key_slot, **(_funding_meta(request, mk) or {})}
+            if mk.sponsored:
+                props["sponsored_charge_micro"] = mk.sponsored_charge_micro
         else:
             props["provider"] = urlsplit(upstream_url).hostname or ""
         if defer_analytics:

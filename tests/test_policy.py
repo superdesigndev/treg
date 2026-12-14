@@ -422,6 +422,7 @@ async def test_the_sponsor_points_get_the_call_context_and_the_handle_comes_back
     policy.SponsorRefusal(400, "Not open for free calls."),
     policy.SponsorRefusal(403, "Add funds, then call without :free."),
     policy.SponsorRefusal(503, "Try later.", retry_after_s=0),
+    policy.SponsorRefusal(429, "Try later.", reason="limit_reached"),
 ])
 async def test_a_valid_refusal_reaches_the_caller_as_written(refusal):
     async def refuse(ctx):
@@ -444,9 +445,9 @@ async def _grants_a_decision(ctx):
     return policy.CallDecision.ALLOW
 
 
-def _refusing(status, message="no", retry=None):
+def _refusing(status, message="no", retry=None, reason=None):
     async def refuse(ctx):
-        return policy.SponsorRefusal(status, message, retry)
+        return policy.SponsorRefusal(status, message, retry, reason)
     return refuse
 
 
@@ -454,6 +455,7 @@ def _refusing(status, message="no", retry=None):
     (_slow_grant, "TimeoutError"), (_raises, "ValueError"), (_grants_a_decision, "BadOutcome"),
     (_refusing(401), "BadOutcome"), (_refusing(429, " "), "BadOutcome"), (_refusing(429, retry=-1), "BadOutcome"),
     (_refusing(429, retry=True), "BadOutcome"), (_refusing(403, retry=60), "BadOutcome"), (_refusing(429, retry=1.5), "BadOutcome"),
+    (_refusing(429, reason=" "), "BadOutcome"), (_refusing(429, reason=1), "BadOutcome"),
 ])
 async def test_a_failing_admission_refuses_with_503_never_grants(monkeypatch, caplog, faults, handler, error):
     monkeypatch.setattr(policy, "SPONSOR_ADMISSION_BUDGET_S", 0.01)
