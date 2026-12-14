@@ -246,10 +246,13 @@ def crawl4ai_on(monkeypatch):
 
 
 @pytest.mark.parametrize("sponsor", [[FLAT]], indirect=True)
+@pytest.mark.parametrize("margin", ["0", "0.5"])
 @pytest.mark.parametrize(("charged", "logged"), [("0.150", []), ("0.300", [
-    f"event=sponsored_charged_above_price endpoint={FLAT} provider=crawl4ai charged_micro=300 price_micro=150"])])
+    f"event=sponsored_charged_above_price endpoint={FLAT} provider=crawl4ai actual_micro=300 price_micro=150"])])
 async def test_a_flat_endpoint_charged_above_its_price_is_logged(
-        clients, free, crawl4ai_on, sponsor, monkeypatch, caplog, charged, logged):
+        clients, free, crawl4ai_on, sponsor, monkeypatch, caplog, margin, charged, logged):
+    monkeypatch.setenv("TREG_PLATFORM_MARGIN", margin)
+    get_settings.cache_clear()
     rows = {"rows": [{"title": "Rust (programming language)"}]}
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, rows, {"x-c4-cost": charged})]}, []))
     r = await free.post(f"/call/{FLAT}", json={"query": "rust"})

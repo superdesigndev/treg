@@ -192,7 +192,8 @@ says the provider charges the listed price or nothing. The rule keeps the deploy
 call known in advance, so a sponsor can budget by the public price; a miss the listed `per_success`
 price does not bill (the generic miss rule) still settles at nothing. A sponsored call the settle
 found charged above the price it was admitted at (a `flat` row whose provider charged more) logs
-`event=sponsored_charged_above_price` (`call.sponsored.finish`); taking the endpoint out of the
+`event=sponsored_charged_above_price` (`call.settle`, raw provider amounts, before the platform
+margin); taking the endpoint out of the
 extension's list is the operator's call.
 A sponsored call must also be able to reach it (`call.sponsored.unservable`, asking each rule where
 the call path decides it): its method is one the sponsored service routes (`METHODS`, GET and
