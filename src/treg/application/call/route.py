@@ -2459,9 +2459,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # Nothing ran, and dropping that header would let a provider serve: say so.
             _summarize(parent, tried_count=len(tried))
             raise header_refusals[0]
-        if tried and all(t.outcome == "skipped" for t in tried) and not hop_capped:
+        if tried and all(t.outcome == "skipped" for t in tried) and not (plan.max_hops is not None and hops()):
             # Under max_hops an attempt that was asked can still read as skipped (the provider's
-            # account was out): that is the cap's stop, answered as route_failed below.
+            # account was out): a provider was asked, so it is route_failed below, not a ceiling.
             raise ResolutionFailed("route_max_cost", status_code=402, detail={
                 "error": "route_max_cost", "endpoint_id": ep["id"],
                 "max_cost_micro": options.max_cost_micro, "charged_micro": spent,

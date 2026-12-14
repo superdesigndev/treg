@@ -159,6 +159,20 @@ async def test_rejection_considers_the_queue_in_quality_order(clients, enrich_on
     assert r.status_code == 200 and r.json()["_treg"]["provider"] == "blitzapi"
 
 
+async def test_out_of_credits_is_not_a_cost_limit_when_the_last_candidate_was_asked(
+        clients, enrichment_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"], max_hops=1)]))
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider(
+        {"leadmagic": [(402, {"error": "insufficient_credits"})]}, seen))
+    r = await clients.post(FIND, json=PERSON, headers={
+        "X-Treg-Route-Exclude": "hunter,tomba,leadsforge,findymail,aviato,fiber-ai"})
+    assert [s[0] for s in seen] == ["leadmagic"]
+    detail = r.json()["detail"]
+    assert (r.status_code, detail["error"]) == (502, "route_failed")
+    assert "stopped_at_max_hops" not in detail
+
+
 @pytest.mark.parametrize("cap", [None, 1])
 async def test_quality_keeps_anonymous_ahead_of_paid(clients, enrichment_on, monkeypatch, published, cap):
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "greenhouse,theirstack")
