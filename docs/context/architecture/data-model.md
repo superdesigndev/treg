@@ -634,7 +634,7 @@ It distinguishes the requested `variant` from `call_template_variant` and report
 is present only when the first result is in the public catalog. It carries no query text.
 The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
 `daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
-rows, exhausted rows, routed ids and templates actually using `:free` on the returned page.
+rows, exhausted rows, marked routed rows and templates actually using `:free` on the returned page.
 Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
 The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
 OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across

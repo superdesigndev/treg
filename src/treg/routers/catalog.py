@@ -364,9 +364,8 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
     Absent, the route is the plain keyword search it always was.
 
     `free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or
-    without words. Whatever the page, a sponsored row carries `daily_free` (`daily_free.offers`), and
-    `daily_free_routed` names the routed rows with a sponsored provider under them that the page
-    does not already list."""
+    without words. Whatever the page, a row the caller may call with `:free` carries `daily_free`
+    (`daily_free.offers`)."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
     out, private = await search_answer(_reader(request), client_ip.of(request), q, limit, added_within_days, sort,
@@ -421,8 +420,6 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
     for row in out["results"]:
         if row.get("kind") != "hub" and row["id"] in offered.rows:
             row["daily_free"] = offered.rows[row["id"]]
-    if offered.routed:
-        out["daily_free_routed"] = list(offered.routed)
     return out, private
 
 

@@ -5,7 +5,7 @@ team that can make sponsored calls (docs/context/architecture/policy-extensions.
 catalog")."""
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Container, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from .. import policy
@@ -21,13 +21,11 @@ Known = tuple[CallerSnapshot, SponsoredCall]
 
 @dataclass(frozen=True)
 class Offers:
-    """`rows`: each sponsored endpoint asked about that the caller may call with `:free` ->
-    `{left, limit, sponsored_by}`. `routed`: the routed endpoints asked about with such a sponsored
-    provider under them that is not asked about itself. `unsupported`: why this request can never
-    make a sponsored call; it is then offered nothing at all."""
+    """`rows`: each endpoint asked about that the caller may call with `:free` (`pools_of`) ->
+    `{left, limit, sponsored_by}`. `unsupported`: why this request can never make a sponsored call;
+    it is then offered nothing at all."""
     rows: dict[str, dict] = field(default_factory=dict)
     unsupported: str | None = None
-    routed: tuple[str, ...] = ()
 
 
 def forwards() -> bool:
@@ -42,22 +40,42 @@ def offered() -> bool:
     return forwards() and any(pool.endpoints for pool in policy.registry.sponsor_pools)
 
 
+def pools_of(endpoint: dict, pins: Iterable[tuple[str, str]] = ()) -> tuple[policy.SponsorPool, ...]:
+    """The pools that pay for a sponsored call of `endpoint` the team's capability `pins` allow: the
+    one that opens it, or for a routed row those of its sponsored children
+    (`sponsored.routed_children`). Empty when none does."""
+    registry = policy.registry
+    if endpoint.get("kind") == "routed":
+        ids: Iterable[str] = sponsored_call.routed_children(endpoint, pins)
+    else:
+        ids = () if pinned_away(endpoint, pins) else (endpoint.get("id") or "",)
+    return tuple({pool.id: pool for i in ids if (pool := registry.sponsor_pool(i)) is not None}.values())
+
+
 def pooled_ids() -> list[str]:
-    """Every endpoint a pool opens, while this deployment offers daily free."""
-    return [i for pool in policy.registry.sponsor_pools for i in pool.endpoints] if offered() else []
+    """Every endpoint a sponsored call may name while this deployment offers daily free: those a
+    pool opens, and the routed rows with one of them under them."""
+    if not offered():
+        return []
+    routed = [e["id"] for e in catalog_store.load().by_id.values() if e.get("kind") == "routed" and pools_of(e)]
+    return [i for pool in policy.registry.sponsor_pools for i in pool.endpoints] + routed
 
 
 def is_sponsored(endpoint: dict) -> bool:
-    return offered() and policy.registry.is_sponsored_endpoint(endpoint.get("id") or "")
+    return offered() and bool(pools_of(endpoint))
 
 
-def under_routed(endpoint: dict, shown: Container[str] = ()) -> bool:
-    """A routed endpoint (`treg.<job>`) with a sponsored provider among its children that is not
-    already in `shown`, the page's own rows. The routed row itself is never sponsored: a call through
-    it is always paid."""
-    registry = policy.registry
-    return offered() and any(registry.is_sponsored_endpoint(child) and child not in shown
-                             for child in endpoint.get("routed_children") or ())
+def terms(pools: Iterable[policy.SponsorPool], balances: Mapping[str, policy.PoolBalance] | None = None) -> dict:
+    """`{left, limit, sponsored_by}` for a row its `pools` pay for: the calls left and the limit
+    summed over them (None unless `balances` has numbers for every one), and the sponsor when one
+    pays for them all."""
+    pools = tuple(pools)
+    found = [(balances or {}).get(pool.id) for pool in pools]
+    known = all(found) and bool(found)
+    labels = {pool.label for pool in pools}
+    return {"left": sum(b.left for b in found) if known else None,
+            "limit": sum(b.limit for b in found) if known else None,
+            "sponsored_by": next(iter(labels)) if len(labels) == 1 else None}
 
 
 def used_up(offer: dict) -> bool:
@@ -92,39 +110,23 @@ def unsupported(reader: CatalogReader, caller: CallerSnapshot | None = None) -> 
 
 async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known | None]],
                  reader: CatalogReader) -> Offers:
-    """The offers for each sponsored endpoint among `endpoint_ids`, and the routed ones among them
-    with a sponsored provider under them that `endpoint_ids` does not list. `who()` is asked only
-    when there is either, and none are made to a request `unsupported` rules out, nor on an endpoint
-    the team's capability pins refuse (`SponsoredCall.pins`, read with the caller). `left` and
-    `limit` are None when `who()` names no team or the balance has no numbers for the endpoint's
-    pool, and `sponsored_by` is None for the deployment's own pool."""
-    registry = policy.registry
+    """The offers for each endpoint among `endpoint_ids` a sponsored call may name (`pools_of`).
+    `who()` is asked only when there is one, and none are made to a request `unsupported` rules out,
+    nor on an endpoint the team's capability pins refuse (`SponsoredCall.pins`, read with the
+    caller). The numbers are `terms`', None when `who()` names no team."""
     if not offered():
         return Offers()
     if why := unsupported(reader):
         return Offers(unsupported=why)
-    asked = list(endpoint_ids)
     cat = catalog_store.load()
-    pools = {i: pool for i in asked if (pool := registry.sponsor_pool(i)) is not None}
-    under = {i: children for i in asked if (children := [
-        child for child in (cat.by_id.get(i) or {}).get("routed_children") or ()
-        if registry.is_sponsored_endpoint(child) and child not in asked])}
-    if not pools and not under:
+    asked = {i: ep for i in endpoint_ids if (ep := cat.by_id.get(i)) is not None and pools_of(ep)}
+    if not asked:
         return Offers()
     known = await who()
     if known is not None and (why := unsupported(reader, known[0])):
         return Offers(unsupported=why)
     pins = known[1].pins if known is not None else ()
-
-    def open_to_team(endpoint_id: str) -> bool:
-        return not pinned_away(cat.by_id.get(endpoint_id) or {"provider": ""}, pins)
-    pools = {i: pool for i, pool in pools.items() if open_to_team(i)}
-    routed = tuple(i for i, children in under.items() if any(open_to_team(child) for child in children))
+    pools = {i: found for i, ep in asked.items() if (found := pools_of(ep, pins))}
     balances: Mapping[str, policy.PoolBalance] = (
-        await registry.sponsor_balance(balance_context(*known)) if known is not None and pools else {})
-    out = {}
-    for endpoint_id, pool in pools.items():
-        left = balances.get(pool.id)
-        out[endpoint_id] = {"left": left.left if left else None, "limit": left.limit if left else None,
-                            "sponsored_by": pool.label}
-    return Offers(out, routed=routed)
+        await policy.registry.sponsor_balance(balance_context(*known)) if known is not None and pools else {})
+    return Offers({i: terms(found, balances) for i, found in pools.items()})

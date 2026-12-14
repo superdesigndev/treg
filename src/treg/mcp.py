@@ -75,7 +75,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_calls, mcp_skills, oauth_providers, policy
+from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_calls, mcp_skills, oauth_providers
 from .application import catalog_find as find_app
 from .application import daily_free
 from .application import feedback as feedback_app
@@ -605,14 +605,6 @@ _DAILY_FREE_USED_UP_NOTE = (
     'Daily free calls for these rows are currently used up. Try "<id>:free" after reset '
     "or call the plain id at its listed price."
 )
-_DAILY_FREE_ROUTED_TOO = (
-    " Some providers under a treg.<job> row have it too: catalog_search with free=true lists them."
-)
-_DAILY_FREE_ROUTED_NOTE = (
-    "Some providers under a treg.<job> row have daily free, a few calls a day at no cost: "
-    "catalog_search with free=true lists them; call one with endpoint_id \"<id>:free\", and once "
-    "used up, without :free at its listed price."
-)
 _REVIEW_INSTRUCTION = (
     "If a call result invites a review, rate that one call with review(call_id, usefulness, "
     "reason?) after using it, then continue. If you later learn a result was wrong (a bounce, "
@@ -700,7 +692,6 @@ class TeamSearchOut(SearchOut, total=False):
     results: list[TeamSearchResult] | None
     daily_free_only: bool | None  # free=true: only tools the team may try at no cost
     daily_free_note: str | None   # how to call a row marked daily_free
-    daily_free_routed: list[str] | None  # routed rows with a provider marked daily free under them
 
 
 class RequestOut(TypedDict, total=False):
@@ -1677,8 +1668,7 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str, meta: dict[str, s
     if status != "ok":
         return status, slug, daily_free.Offers()
     results = answer["results"]
-    offered = daily_free.Offers(answer.get("daily_free") or {}, answer.get("daily_free_unsupported"),
-                                tuple(answer.get("daily_free_routed") or ()))
+    offered = daily_free.Offers(answer.get("daily_free") or {}, answer.get("daily_free_unsupported"))
 
     marked = False
     for row in rows:
@@ -1738,26 +1728,20 @@ async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: i
 
 
 def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool, *, free: bool) -> None:
-    """`daily_free` on each row the team may try at no cost, with its numbers where the access
-    lookup brought them. Own keys keep priority in templates. A routed
-    row is never marked; one with a sponsored provider under it that the page does not list is named
-    in `daily_free_routed`. When the lookup answered (`looked_up`), its offers decide, so a row the
-    team's capability pins refuse is neither marked nor named; otherwise every sponsored row is."""
+    """`daily_free` on each row the team may try at no cost (`daily_free.pools_of`), a routed one
+    included, with its numbers where the access lookup brought them. Own keys keep priority in
+    templates. When the lookup answered (`looked_up`), its offers decide, so a row the team's
+    capability pins refuse is not marked; otherwise every such row is."""
     cat = catalog_store.load()
-    marked, available, routed = False, False, []
-    shown = {row["endpoint_id"] for row in out.get("results") or ()}
+    marked, available = False, False
     for row in out.get("results") or ():
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
         if ep is None:
             continue
-        if ep.get("kind") == "routed":
-            if (row["endpoint_id"] in offered.routed) if looked_up else daily_free.under_routed(ep, shown):
-                routed.append(row["endpoint_id"])
+        pools = daily_free.pools_of(ep)
+        if not pools or (looked_up and row["endpoint_id"] not in offered.rows):
             continue
-        pool = policy.registry.sponsor_pool(row["endpoint_id"])
-        if pool is None or (looked_up and row["endpoint_id"] not in offered.rows):
-            continue
-        offer = offered.rows.get(row["endpoint_id"]) or {"sponsored_by": pool.label}
+        offer = offered.rows.get(row["endpoint_id"]) or daily_free.terms(pools)
         row["daily_free"] = catalog_views.daily_free(
             offer, catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
         marked = True
@@ -1768,13 +1752,8 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
         available = True
         if row.get("call_template") and row.get("own_key") is not True:
             row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
-    if routed:
-        out["daily_free_routed"] = routed
     if marked:
-        note = _DAILY_FREE_NOTE if available else _DAILY_FREE_USED_UP_NOTE
-        out["daily_free_note"] = note + (_DAILY_FREE_ROUTED_TOO if routed else "")
-    elif routed:
-        out["daily_free_note"] = _DAILY_FREE_ROUTED_NOTE
+        out["daily_free_note"] = _DAILY_FREE_NOTE if available else _DAILY_FREE_USED_UP_NOTE
 
 
 def _template_variant(row: dict) -> str | None:
@@ -1836,7 +1815,8 @@ def _capture_catalog_search(
             "daily_free_shown": len(marked),
             "daily_free_used_up_shown": sum(daily_free.used_up(offered.rows.get(row["endpoint_id"], {}))
                                             for row in marked),
-            "daily_free_routed_shown": len(out.get("daily_free_routed") or ()) if out else 0,
+            "daily_free_routed_shown": sum((by_id.get(row["endpoint_id"]) or {}).get("kind") == "routed"
+                                           for row in marked),
             "daily_free_template_shown": sum(_template_variant(row) == call_variant.SPONSORED for row in marked),
             "daily_free_unsupported": bool(offered.unsupported),
             "access_status": access_status,

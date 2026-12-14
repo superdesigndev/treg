@@ -144,6 +144,7 @@ from ...domain.catalog.routing.plan import (
 from ... import oauth_providers
 from .. import asynctasks as async_task_app
 from . import admission, async_bridge, keyslots
+from . import sponsored as sponsored_call
 from . import allowance as allowance_runtime
 from . import idempotency
 from . import route_health
@@ -284,6 +285,9 @@ _GLOBAL_REFUSALS = frozenset({"insufficient_balance", "free_credit_excludes_vide
 _TEAM_BUSY = frozenset({"money_admission_timeout", "money_statement_timeout", "team_backpressure",
                         "platform_cap_unavailable", "tag_budget_unavailable",
                         "member_spend_cap_unavailable"})
+
+
+SPONSOR_REFUSALS = frozenset({"sponsored_refused", "sponsored_unavailable"})
 
 
 MAX_TEAM_BUSY_TRIES = 2  # candidates asked while the team's own money queue or budget read is busy
@@ -1100,11 +1104,13 @@ def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
 
 
 async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptions, *,
-                     probe: bool = False, credentials: CatalogCredentials | None = None) -> Plan:
+                     probe: bool = False, credentials: CatalogCredentials | None = None,
+                     sponsored: tuple[str, ...] | None = None) -> Plan:
     """Candidates for this org: adapters that accept the identity, own keys first, exhausted
     providers dropped, ranked by expected cost per hit. Reads only; nothing reserved. `probe`: this
     plan will be run, so it may take a failing child's probe turn (`route_health.probe`); a
-    preview never does."""
+    preview never does. `sponsored`: a sponsored call's children (`sponsored.routed_children`), the
+    only candidates, each on treg's key."""
     cat = catalog_store.load()
     contract = cat.contracts.get(ep["capability"])
     if contract is None:
@@ -1118,6 +1124,8 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                        + " | ".join("{" + ", ".join(v) + "}" for v in contract.identity),
             "variants": [list(v) for v in contract.identity]})
     raw, dropped = candidates_for(contract, cat.for_capability(ep["capability"]), cat.adapters, identity)
+    if sponsored is not None:
+        raw = [(e, ad, v) for e, ad, v in raw if e["id"] in sponsored]
     # A provider that caps a filter (`max: {limit: 8}`) or the values of a list (`max: {title: 10}`)
     # is skipped for a request above the cap rather than answering less than was asked; the drop says so.
     capped = []
@@ -1154,7 +1162,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     own: set[str] = set()
     own_tools: set[str] = set()
     tool_hosts: set[str] = set()  # hosts the team registered a tool for (a row on another host is not covered)
-    if ids and caller.org_id is not None:
+    if ids and caller.org_id is not None and sponsored is None:
         from sqlalchemy import select as _select
         from ...models import Tool
         # Reuse preloaded credentials without checking out a DB session in batch previews.
@@ -1184,7 +1192,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     would_drop: list[dict] = []
     for e, ad, v in raw:
         st = stats.get(e["id"]) or {}
-        anonymous = _anonymous_offer(e, caller.org) is not None
+        anonymous = sponsored is None and _anonymous_offer(e, caller.org) is not None
         tier = (
             # a row on an approved second host (Lever EU) is the team's tool only on that host, as
             # resolve calls it there; any other row is called on the provider's main host
@@ -1462,7 +1470,7 @@ def _child_input(parent, ep: dict, query: dict[str, str], body: dict,
                      raw_query=urlencode(items), body=_Bytes(payload), caller=parent.input.caller,
                      origin=parent.input.origin, client=parent.input.client, options=options,
                      catalog_only=parent.input.catalog_only,
-                     routed_child=True)
+                     routed_child=True, sponsored=parent.input.sponsored)
 
 
 # A routed call parses each child's answer, so it holds the whole of it, as settlement does: an
@@ -1614,7 +1622,8 @@ async def _allow_children(parent: CallContext, keyed: bool) -> str | None:
     if parent.routed_allowance is not None:
         return None
     org_id = parent.input.caller.org_id
-    allowed = ":" not in parent.call_ref and allowance_runtime.routed_listed(org_id)
+    allowed = (":" not in parent.call_ref and parent.input.sponsored is None
+               and allowance_runtime.routed_listed(org_id))
     mark = None
     if allowed and keyed:
         if await idempotency.mark_in_flight(parent.call_ref):
@@ -1724,6 +1733,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `fill_limit_when`: the caller's `limit` is how many rows it wants, so a shorter answer
         # goes on to the next provider and the rows add up, within MAX_WEAK_FALLBACKS and the cost cap.
         options.min_results, options.merge = target, True
+    sponsored = parent.input.sponsored
+    if sponsored is not None:
+        if options.verify or options.upgrade:
+            raise ResolutionFailed("catalog_parameter_invalid", status_code=422, rule="unsupported", detail={
+                "error": "route_sponsored_unsupported", "endpoint_id": ep["id"],
+                "message": f"{VERIFY_HEADER} and {UPGRADE_HEADER} do not work with :free; drop them, or call "
+                           f"{ep['id']} without :free. Nothing was counted."})
+        options.max_cost_micro = None
     if options.verify_name and (contract is None or contract.check_name is None or not options.waterfall):
         # Refused before anything is planned or held, like strict below.
         owned = sorted(f"treg.{cap}" for cap, c in catalog_store.load().contracts.items() if c.check_name)
@@ -1807,7 +1824,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     await capacity_view.load()
     if get_settings().overflow_mode != "off":
         await overflow_routes_view.load()
-    plan = await build_plan(ep, given, parent.input.caller, options, probe=True)
+    plan = await build_plan(ep, given, parent.input.caller, options, probe=True,
+                            sponsored=sponsored_call.routed_children(ep, sponsored.pins) if sponsored else None)
     for drop in plan.would_drop:
         would_refuse(drop["endpoint_id"], drop["parameter"], drop["rule"], drop["tier"], "routed_plan")
     if resume:
@@ -1848,6 +1866,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     admission_refusals: list[admission.AdmissionDenied] = []  # treg money the team may not use
     header_refusals: list[CallFailure] = []  # a parent header one provider refuses on treg's key
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
+    sponsor_refusals: list[CallFailure] = []
     unconfirmed: list[tuple[str, tuple]] = []   # X-Treg-Route-Confirm: hits waiting for a second provider
     off_domain: list[tuple] = []   # X-Treg-Route-Domain-Match: strict: hits at another mail domain, the first kept as the fallback
     # X-Treg-Route-Verify: name: who was asked about; the check looks `full_name` up once when it was not sent.
@@ -1933,7 +1952,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         ignored = cand.ignored
         remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
         child = CallContext(input=_child_input(parent, cand.endpoint, query, body, remaining), call_ref=f"{parent.call_ref}:r{n}",
-                            meta=parent.meta, deferred_settles=pending,
+                            meta=parent.meta, deferred_settles=None if sponsored else pending,
                             routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
                             quota_admissions=parent.quota_admissions,
                             quota_pending=parent.quota_pending)
@@ -1989,6 +2008,12 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if exc.kind == "provider_capacity":
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "treg's account is used up"))
+                continue
+            if exc.kind in SPONSOR_REFUSALS:
+                tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
+                                     exc.status_code, 0, "no daily free call left here"))
+                _unsent(not_sent, child, tried[-1])
+                sponsor_refusals.append(exc)
                 continue
             if (header := _platform_header_refusal(exc)) is not None:
                 # A header the parent carries that this provider refuses on treg's key (a key it
@@ -2446,6 +2471,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "tried": [t.view() for t in tried], "charged_micro": 0,
                 "message": f"every provider asked for {ep['id']} answered with its rate limit; nothing "
                            f"was charged, try again in {wait} s"}, retry_after_s=wait)
+        if sponsor_refusals and all(t.outcome == "skipped" for t in tried):
+            _summarize(parent, tried_count=len(tried))
+            raise sponsor_refusals[0]
         if team_busy and all(t.outcome == "skipped" for t in tried):
             # Only treg's own busy refusals stopped the call: answer that, with its Retry-After,
             # rather than a route_failed that blames the providers.
@@ -3020,6 +3048,8 @@ def _summarize(parent: CallContext, **outcome) -> None:
 
 
 def _audit_parent(parent: CallContext, ep: dict, status: int, charged: int, client: str) -> None:
+    if parent.input.sponsored is not None:
+        return
     c = parent.input.caller
     audit.record_call(org_id=c.org_id, user_email=c.email, tool_name=ep["id"], method="POST", path=ep["path"],
                       status_code=status, client=client,
