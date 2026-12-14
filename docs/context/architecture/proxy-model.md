@@ -13,6 +13,8 @@ sources:
   - src/treg/api.py
   - src/treg/bootstrap_http.py
   - src/treg/application/call/authorize.py
+  - src/treg/application/call/controls.py
+  - tests/test_call_controls.py
   - src/treg/application/call/idempotency.py
   - src/treg/application/call/intake.py
   - src/treg/application/call/resolve.py
@@ -32,9 +34,10 @@ sources:
   - src/treg/client_identity.py
   - src/treg/call_surface.py
   - src/treg/domain/governance/access.py
-  - src/treg/domain/governance/publicdemo.py
   - src/treg/domain/governance/usage.py
   - src/treg/routers/call.py
+  - src/treg/routers/call_request.py
+  - src/treg/application/call/run.py
   - src/treg/application/hub/limits.py
   - tests/test_ssrf_public_addresses.py
   - tests/test_ssrf_pinned_connection.py
@@ -69,8 +72,16 @@ finalization. `application.call.resolve` selects the target and credential;
 upstream API. AGENTS.md non-negotiable 4 states the contract and names each change treg may make;
 this fragment holds each one's exact rules, bounds and switches, and maps them to code.
 
+Which team-level control (pause, flow limits, suspension, SSO, tool access, deny rules,
+member cap, capability pin, endpoint allowance, `call_admission`, end user, tags, the opt-outs)
+applies to which way into a call (`/call/`, the MCP tools, `:free`, a routed child, the own-key
+fallback, a hub step, an arena leg, a provider read) is one table, with a reason per cell:
+`application/call/controls.py`. Each control runs where it always has and asks the table for the
+call's entry; `tests/test_call_controls.py` makes a real call through every entry with every control
+set and checks every cell.
+
 Two operator admissions sit on this road and are specified elsewhere:
-[published Org flow control](org-flow-control.md) runs in `run_call_surface` after identity and
+[published Org flow control](org-flow-control.md) runs in `application.call.run.run_call` after identity and
 before money admission (root calls only; routing children take no extra slot or token), and the
 [exact org/endpoint allowance](org-endpoint-quota.md) runs inside the call application after
 canonical resolution and money admission, immediately before a cache hit is returned or a
@@ -95,6 +106,13 @@ Archive participation (own-key recording, rollout, `tool_called` cache fields) i
 Everything not listed here is relayed verbatim: method, path, every query pair including
 duplicates, caller headers, caller cookies, body bytes.
 
+treg's own request headers never reach the call application as headers. Each entry reads them once
+(`routers.call_request.split` for HTTP) into the typed `CallInput.client` (`ClientInfo`) and
+`CallInput.options` (`CallOptions`), and the caller's network origin into `CallInput.origin`;
+`CallInput` refuses `raw_headers` that still hold an `x-treg-*` name. A child call (routed
+candidate, hub step, own-key fallback) takes its origin and client from its parent, and the options
+its parent passes it, instead of re-reading headers.
+
 Inside `relay()`:
 
 1. **Hop-by-hop headers** (`_HOP_BY_HOP`, plus any header the caller's `Connection` header names,
@@ -106,9 +124,9 @@ Inside `relay()`:
 2. **treg's control and edge headers** are dropped: every `x-treg-*` header by prefix (so a future
    control header is covered without being listed), `_CONTROL` (ngrok, `x-forwarded-*`,
    `x-real-ip`, `forwarded`, `via`, Cloudflare's `cf-*` family, `true-client-ip`, `cdn-loop`) and
-   whatever `TREG_CLIENT_IP_HEADER` names. The MCP layer re-sends the caller's address in that
-   header on in-process calls; a Cloudflare-fronted provider answers any request still carrying it
-   with 403 error 1000. `_drop_browser_cookies` drops `Cookie` whole when the request came from a
+   whatever `TREG_CLIENT_IP_HEADER` and `TREG_CLIENT_ASN_HEADER` name, in any casing
+   (`client_ip.edge_headers`). An MCP call tool's `headers` argument may carry them too; a
+   Cloudflare-fronted provider answers any request still carrying them with 403 error 1000. `_drop_browser_cookies` drops `Cookie` whole when the request came from a
    browser (a `Sec-Fetch-Site`/`Sec-Fetch-Mode` header, or a `treg_` cookie in it): that jar is
    treg's own site's (the session, analytics and support-chat ids, which carry the user's email),
    never the upstream's. A Cookie an agent writes itself is relayed as sent.
@@ -326,10 +344,13 @@ result. Deferred tasks, spooled or unread streaming bodies, and overflow replies
 classification header. Both direct exits replace or remove upstream copies of the header.
 
 `routers.call._relay_answer` removes upstream `X-Treg-Routed-Tool`. With routed discovery enabled,
-`_routed_alternative` emits it for a direct catalog child on success, a miss, 429, or 5xx.
-`run_call_input` emits it on typed provider and upstream pool availability failures in
+`application.call.run.routed_alternative` names it for a direct catalog child on success, a miss,
+429, or 5xx, and `run_call` on typed provider and upstream pool availability failures in
 `_ROUTED_FALLBACK_FAILURE_KINDS`. Caller, team and billing refusals follow their own remedies.
 The header suggests a separate call with that route's inputs.
+
+`answer_headers` also removes every upstream copy of `X-Treg-Sponsored-Outcome`. Only the
+[sponsored service](policy-extensions.md) sets it for the main service, which consumes it before relay.
 
 ### The provider's reported charge
 
@@ -375,7 +396,7 @@ the call starts and with no session open; the database work around it is short s
 
 `* /call/{rest:path}` -> `routers.call.call_tool()` -> `routers.call.run_call_surface()` (shared
 with `/catalog/call/` and `/table/`, which differ only in `finish`: see [table](table.md)) ->
-`service.execute_call()` -> `resolve_call_target(...)` -> `ResolvedTarget(tool, upstream)`. Each
+`application.call.run.run_call()` -> `service.execute_call()` -> `resolve_call_target(...)` -> `ResolvedTarget(tool, upstream)`. Each
 resolution use case owns and closes its read session.
 
 Resolution is scoped to the caller's org (`Tool.org_id == org_id`), so orgs may reuse tool names and
@@ -501,9 +522,9 @@ and never to raw own-tool relays.
 
 ### Authorization and deny rules
 
-After resolution `application.call.authorize` runs path, tool/project ACL, deny, member cap and
-public-demo gates in that order, with no hold and no upstream access, and closes its session before
-reserve.
+After resolution `application.call.authorize` runs path, tool/project ACL, deny and member cap gates
+in that order, each where the controls table has the call's entry run it, with no hold and no
+upstream access, and closes its session before reserve.
 
 The path gate refuses with `400 invalid_target` an upstream path holding a `.` or `..` segment in
 any spelling (`%2e%2e`, twice-encoded, behind `%2f` or `\`; `access.has_dot_segment`): the upstream
@@ -614,6 +635,10 @@ Exceptional exits are recorded once, guarded by the audit marker:
 | Pool timeout after identity | `tool_called`, `outcome=gateway_failed`, `failure_kind=db_pool` |
 | Unexpected exception while awaiting `execute_call` | `tool_called`, `failure_kind=unexpected_exception`; Starlette still returns the bare 500 |
 
+For sponsored calls, `_Exit._record` emits `tool_called` for failures before the normal audit,
+including refusals before catalog resolution. A parameter or sponsor refusal already recorded
+by the service keeps that single event. None of these sponsored exits writes a call record.
+
 Exceptions outside `execute_call` and body-stream failures after the handler returns are outside
 this contract. Never relabel a stream failure as a new 500 after headers were sent.
 
@@ -683,6 +708,18 @@ name the label, never a credential, so reordering accounts or regenerating a key
    409 `platform_account_split`.
 2. Otherwise an account not out of capacity whose smoothing bucket would wait least, ties rotating;
    an account the sweep read below its drain mark (`low`) is passed over while another is not.
+   Only accounts serving the endpoint count (`serving`). For a provider that issues one key per
+   product, each catalog row names its account (`platform_account`, an account label or
+   `primary`), so a renamed row keeps its key and the private setting never names an endpoint. Such
+   a provider never pools: a row is served by the account it names, a row naming none by the
+   primary, and an account no row names serves nothing. A row never borrows another account's key,
+   which the provider would refuse or bill as another product: with its account out it is refused,
+   its probe goes to that account (`probe_slot`), and a row whose account is not configured is
+   refused 503 `platform_account_unavailable` before any hold. `check_accounts` warns on either
+   disagreement and starts anyway: the catalog is public and the accounts are private, so neither
+   may block a deploy. CI fails a pull request that changes a provider's set of names
+   (`scripts/catalog_platform_account.py`) unless it carries the `platform-account-change` label,
+   so the private setting is changed on purpose, not discovered by refused calls.
    Rule 1 runs during resolution (`pinned`); rule 2 runs right before relay (`assign`) and takes
    the bucket's token with no await between, so a burst that resolved together still spreads.
    `Idempotency-Key` does not pin an account: few providers read the header, and a pin would hold
@@ -867,7 +904,8 @@ absorb, or treg's own rate window refusing it before it was sent, forced trigger
 runs a child cycle after the primary's settle released its hold:
 
 1. Pick a route from `domain.capacity.routes_view`, skipping an aggregator marked unhealthy or
-   without a key; check `OverflowSpend` against `overflow_daily_budget_usd` on a short session.
+   without a key; claim the estimate from the day's `OverflowSpend` budget on a short session, or give up
+   soon if that shared row is busy ([capacity](../ops/capacity.md)).
 2. **Child hold**, own id `{call_ref}:overflow`, through the ordinary `_platform_reserve`. Never the
    parent's id: release-by-id is a conditional claim, and `_finish_cancelled_call` releases both ids
    exactly once.
@@ -875,9 +913,10 @@ runs a child cycle after the primary's settle released its hold:
    caller's original query and buffered body; the key (`Settings.overflow_key_<name>`) is never
    logged.
 4. `parse` yields vendor status, body and the real in-band cost; `_platform_settle(child,
-   observed_override=cost, overflow_spend=...)` charges exactly the aggregator's price and folds the
-   day's spend into the same transaction (`overflow_spend_in_settle`, the one allowlisted overflow
-   write).
+   observed_override=cost, overflow_via=...)` charges exactly the aggregator's price. The
+   budget claim is then corrected to the real spend (`application/call/overflow_budget.py`), never
+   inside the settle: one row every team shares must not be waited for under a team's money lease
+   ([capacity](../ops/capacity.md), "Daily budget").
 5. The vendor's body is the answer, with `X-Treg-Served-Via: overflow:<name>`, the child's
    `X-Treg-Cost-Micro` and the parent's `X-Treg-Call-Id`; the child's audit row has
    `credential_tier="platform-overflow"`. MCP carries the same disclosure as `served_via` (an MCP
@@ -921,8 +960,8 @@ unless `_submission_rejected` finds no accepted submission (not JSON, `expect` f
 which settles at once at the provider's reported charge else zero, or `terminal_on_submission`
 finds a success word in the submission, which settles like a synchronous call. A persistence
 failure releases the hold with an alert. The caller receives the provider's body either way; a
-"still working" submission is not archived. `routers/call._attach_async_descriptor` adds
-`X-Treg-Async`, also on an idempotent replay, so a retried `--await` polls the running task.
+"still working" submission is not archived. `routers.call._relay_answer` adds
+`X-Treg-Async` (`application.call.run.async_descriptor`), also on an idempotent replay, so a retried `--await` polls the running task.
 Settlement: [money](money.md).
 
 Tier 4 only: endpoints used as an async descriptor's poll or fetch utility accept only task/result

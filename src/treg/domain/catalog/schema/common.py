@@ -27,6 +27,7 @@ class ParamSpec(Model):
     minItems: int | None = None
     maxItems: int | None = None
     format: str | None = None
+    linkedin: bool | None = None
     items: ParamSpec | None = None
     properties: dict[str, ParamSpec] | None = None
     item_required_all: list[str] | None = None
@@ -130,6 +131,7 @@ class RowBase(Model):
 
     platform_auth: Literal["anonymous"] | None = field(kind="A")
     platform_blocked: str | None = field(kind="A")
+    platform_account: str | None = field(kind="A", pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")
     platform_request: dict[str, Json] | None = field(kind="A")
     team_label: list[str] | None = field(kind="A")
     caller_email: list[str] | None = field(kind="A")

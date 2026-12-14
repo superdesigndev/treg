@@ -1,0 +1,29 @@
+{
+  "status": "success",
+  "woeid": 23424977,
+  "location": "United States",
+  "as_of": "2026-12-09T16:17:12Z",
+  "created_at": "2026-12-08T08:59:00Z",
+  "trends_count": 5,
+  "trends": [
+    {
+      "rank": 1,
+      "name": "Sonic 4",
+      "is_hashtag": false,
+      "tweet_volume": 129218,
+      "query": "\"Sonic+4\"",
+      "search_url": "https://x.com/search?q=%22Sonic+4%22&src=trend_click",
+      "promoted": false
+    },
+    {
+      "rank": 2,
+      "name": "#justinsocidev",
+      "is_hashtag": true,
+      "tweet_volume": null,
+      "query": "#justinsocidev",
+      "search_url": "https://x.com/search?q=%23justinsocidev&src=trend_click",
+      "promoted": false
+    },
+    "… 3 more item(s) truncated"
+  ]
+}

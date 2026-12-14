@@ -775,6 +775,42 @@ class IdempotencyTrimResult:
     stopped: str = ""
 
 
+# One trim page can hold a thousand answers of up to `archive_max_body_bytes` each, so their number
+# does not bound the worker's memory; their size does.
+_TRIM_READ_BYTES = 16 * 1024 * 1024
+
+
+async def _rows_matching_archive(db: AsyncSession, wanted: dict[int, str], left,
+                                 ) -> tuple[list[tuple[int, int]], set[int]]:
+    """`(id, size)` of each row in `wanted` (id -> archived sha256) whose own bytes have that hash,
+    and the ids not read because `left()`, the seconds still allowed, ran out between groups.
+
+    Sizes are read first (`length` of a stored value reads no body), then the bodies at most
+    `_TRIM_READ_BYTES` at a time, or one at a time when a single answer is larger. Each group is
+    dropped before the next is read."""
+    sizes = (await db.execute(select(IdempotentCall.id, func.length(IdempotentCall.response_body)).where(
+        IdempotentCall.id.in_(wanted), IdempotentCall.response_body.is_not(None),
+    ).order_by(IdempotentCall.id))).all()
+    groups: list[list[int]] = []
+    room = 0
+    for row_id, size in sizes:
+        if not groups or size > room:
+            groups.append([])
+            room = _TRIM_READ_BYTES
+        groups[-1].append(row_id)
+        room -= size
+    same: list[tuple[int, int]] = []
+    for n, ids in enumerate(groups):
+        if left() <= 0:
+            return same, {i for group in groups[n:] for i in group}
+        bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
+                                   .where(IdempotentCall.id.in_(ids)))).all()
+        same += sorted((b.id, len(b.response_body)) for b in bodies
+                       if b.response_body is not None and archive.content_hash(b.response_body) == wanted[b.id])
+        del bodies
+    return same, set()
+
+
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
@@ -789,7 +825,8 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
 
     `min_age_s`: the archive records a moment after the call and can shed a recording under load,
     so a row is looked at only once it is ten minutes old. Paged like `prune_expired_idempotency`:
-    a fixed upper id, id pages without bodies first, bodies read only for qualifying rows.
+    a fixed upper id, id pages without bodies first, bodies read only for qualifying rows and at
+    most `_TRIM_READ_BYTES` at a time.
 
     `after` starts the walk past an id an earlier pass already decided; `resume_after` is the last id
     up to which every row was decided here, so the next pass starts there instead of re-reading the
@@ -892,11 +929,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                     on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
             if wanted:
-                bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
-                                           .where(IdempotentCall.id.in_(wanted)))).all()
-                same = sorted((b.id, len(b.response_body)) for b in bodies
-                              if b.response_body is not None
-                              and archive.content_hash(b.response_body) == wanted[b.id][1])
+                same, unread = await _rows_matching_archive(
+                    db, {i: pair[1] for i, pair in wanted.items()}, left)
+                if unread:
+                    undecided |= unread
+                    out_of_time = True
                 if same and not dry_run:
                     # Hold the keys only for the updates below, after the bodies are read and
                     # hashed, so row retention cannot delete an answer between the check above and
@@ -946,3 +983,27 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
         await asyncio.sleep(max(0.0, min(pause_s, left())))
     return IdempotencyTrimResult(cutoff, upper_id, examined, trimmed, freed, batches, complete,
                                  after, resume_after, stopped)
+
+
+ERASED_REPLAY_DETAIL = {
+    "error": "erased",
+    "message": "This call's stored answer was erased on request. Send a new Idempotency-Key to call again.",
+}
+
+
+async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> int:
+    """An erasure request (application/call_data_erasure.py), in `db` (no commit) -> rows changed.
+
+    A finished claim of the team's on one of `call_refs` keeps its money and its key, but its
+    stored answer and archive pointer go and a retry gets a 410 saying so, the shape an abandoned
+    claim gets: never an empty success, and never the archived answer the erasure removed."""
+    if not call_refs:
+        return 0
+    body = json.dumps({"detail": ERASED_REPLAY_DETAIL}, separators=(",", ":")).encode()
+    result = await db.execute(update(IdempotentCall).where(
+        IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(call_refs),
+        IdempotentCall.status == "done",
+    ).values(response_status=410, response_body=body, response_media_type="application/json",
+             archive_key_hash=None, archive_content_hash=None
+    ).execution_options(synchronize_session=False))
+    return int(result.rowcount or 0)

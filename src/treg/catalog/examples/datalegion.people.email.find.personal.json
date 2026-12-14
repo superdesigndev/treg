@@ -1,0 +1,30 @@
+{
+  "matches": [
+    {
+      "person": {
+        "legion_id": "a1b2c3d4-e5f6-5a1b-8c3d-4e5f6a1b2c3d",
+        "full_name": "jane doe",
+        "linkedin_url": "linkedin.com/in/jane-doe",
+        "job_title": "software engineer",
+        "company_name": "techcompany",
+        "emails": [
+          {
+            "address": "jane.doe.qx81@gmail.com",
+            "confidence": "high"
+          },
+          {
+            "address": "janedoe84.qx81@yahoo.com",
+            "confidence": "low"
+          }
+        ]
+      },
+      "match_metadata": {
+        "matched_on": [
+          "linkedin_url"
+        ],
+        "match_type": "exact",
+        "match_confidence": "high"
+      }
+    }
+  ]
+}

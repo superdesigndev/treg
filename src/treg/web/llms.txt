@@ -49,7 +49,8 @@ holds those accounts and bills a fraction of a cent per call.
       treg          # check: account, team, balance, own tools, next commands
 
   Handed a token? `curl -fsSL {BASE}/install.sh | sh -s -- --token <token>` does all of it without a
-  browser. `treg login --email you@company.com` signs in with an emailed code; an invited person runs
+  browser. `treg login --email you@company.com` signs in with an emailed code, and the binary CLI's
+  `treg login --github` with a code typed on github.com; an invited person runs
   `treg accept`. Given an affiliate partner's code, the binary CLI takes `--ref <code>` on `treg login` (or
   `sh -s -- --ref <code>` on the installer) so the new team is credited to that partner; the Python CLI has no `--ref`. Asked to share the human's own keys and skills with the team? `treg scan` shows what
   would be registered and sends nothing; register only what they approve with
@@ -94,8 +95,10 @@ skill's "Pay with a wallet" section has the rules.
     treg catalog get <id>                          # parameters, price, reliability, a ready call line
     treg call <id> --query key=value               # or --data '{...}' for a JSON body
 
-Over MCP the same three steps are `catalog_search`, `catalog_get` and `call`. Over HTTP a catalog
-tool is `GET {BASE}/call/<id>?key=value` with the header `X-Treg-Token: <token>`, and one of your own
+Over MCP, use a `catalog_search` row's `call_template` with `call` when the price is fixed or
+capped via `max_cost_usd`. Use `catalog_get` when the row has no template or you need pricing
+details, optional parameters or the full provider ranking. Over HTTP a catalog tool is
+`GET {BASE}/call/<id>?key=value` with the header `X-Treg-Token: <token>`, and one of your own
 tools is `{BASE}/call/<tool-name>/<path>`, or its upstream URL behind the prefix:
 `{BASE}/call/https://api.stripe.com/v1/charges`. A team token (an agent token or a dashboard API
 key) carries its team; with a personal sign-in token, also send `X-Treg-Org: <team-slug>`. Method,
@@ -109,9 +112,10 @@ for `https://api.dataforseo.com/v3/serp/...`), runs the catalog tool on that pat
 would; a path no catalog tool lists is a 404 with `X-Treg-Error: 1`, never relayed.
 
 The MCP server at `{BASE}/mcp/` takes a bearer header or OAuth, and offers `catalog_search`,
-`catalog_get`, `call`, `call_media` (audio), `call_result`, `resources_list`, `balance`,
+`catalog_get`, `call`, `call_media` (audio), `task_status`, `call_result`, `resources_list`, `balance`,
 `my_tools`, `catalog_request`, `feedback`, `review` and `mark`.
-`call_result` reads a call whose answer you never received (`GET {BASE}/calls/<call id>/result`
+`task_status` checks a pending catalog task using the submission's `call_id`.
+`call_result` reads a stored answer that was lost, truncated or omitted (`GET {BASE}/calls/<call id>/result`
 over HTTP, whole). Over MCP a long answer comes in pages of `max_chars` characters; `page.next_offset`
 is the `offset` of the next page, and the pages' `body_text` join into the whole answer.
 If your client cuts the reply, use the smaller `max_chars` in `page.note`. The first page of a long
@@ -152,11 +156,11 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 - Choosing a provider yourself: first the one whose inputs match what you hold, then measured
   reliability, then price. `treg catalog get <id>` compares the job's ten most reliable and cheapest
   providers with all three, and its `help` names the command that lists them all.
-- Call at the listed price without asking, then report what the call cost: the `X-Treg-Cost-Micro`
-  response header, or `cost_usd` over MCP (on a generation task, the amount reserved until the task
-  finishes). Before a generation task or a loop over many inputs, tell the human the expected
-  total, then keep a running sum of the cost and stop before it passes what they agreed to. The
-  `X-Treg-Route-Max-Cost` header caps each call, not the loop.
+- For a single call with a clear price of $0.01 or less, call at the listed price and report what
+  it cost (`X-Treg-Cost-Micro` over HTTP or `cost_usd` over MCP). A generation task's initial amount
+  is reserved until settlement. Tell the human the price or cap before any call over $0.01 or a
+  batch loop. Agree on the expected total before a generation task or batch loop, track the
+  charges, and stop before exceeding the agreed total. `X-Treg-Route-Max-Cost` caps each call.
 - `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) means the provider found no
   match. Report the actual charge, including for 2xx misses. `X-Treg-Upstream-Failed`
   (`upstream_failed` over MCP) flags a failure reported within a 2xx.

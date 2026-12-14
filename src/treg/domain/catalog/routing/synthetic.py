@@ -16,6 +16,12 @@ ROUTED_PROVIDER = "treg"
 _DECLARED = ("type", "format", "items", "enum", "min", "max", "minLength", "maxLength", "minItems", "maxItems")
 
 
+def _judges_tenants(contract) -> bool:
+    """The router rules out a tenant page (`route.py::_tenant_answer`): the contract returns a
+    website and can be asked for a site by its domain or website."""
+    return "website" in contract.output and any({"domain", "website"} & set(v) for v in contract.identity)
+
+
 def _placeholder(declared: object) -> object:
     types = declared if isinstance(declared, list) else [declared]
     return "…" if "string" in types else next((_PLACEHOLDERS[t] for t in types if t in _PLACEHOLDERS), "…")
@@ -117,7 +123,10 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                              f"({len(billed_miss)} of {len(kids)} do), up to X-Treg-Route-Max-Cost (default "
                              f"${max_usd:g}); X-Treg-Route-Waterfall: 0 pays for one provider only"
                              if billed_miss else "; misses are free")
-                          if lo is not None else "children unpriced")},
+                          if lo is not None else "children unpriced")
+                         + (". An answer about a tenant of the site asked (its website a page on that host, "
+                            "such as a team page on notion.so) is a miss its provider still bills"
+                            if lo is not None and _judges_tenants(contract) else "")},
         "miss_billed_by": billed_miss,
         "cost_range_usd": [lo, hi],
         "tier": "core",

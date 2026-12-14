@@ -151,7 +151,18 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
     for k, by in contract.carried_by.items():
         if k not in stand_in and variant & set(by):
             used.add(k)
-    return tuple(k for k in contract.scoping if identity.get(k) not in (None, "") and k not in used)
+    missing = tuple(k for k in contract.scoping if identity.get(k) not in (None, "") and k not in used)
+    # A request whose every identity value this adapter cannot send (`long_words('AI')` for a
+    # provider that takes 3 characters or more) asks the provider nothing: its answer is a search
+    # for anything. Any other identity value it does send (a country beside the keyword) keeps it.
+    if variant and all(_unmappable(adapter, k, identity) for k in variant):
+        def sends(k):
+            return k in adapter.in_map or any(re.search(rf"\b{re.escape(k)}\b", e) for e in (adapter.in_expr or {}).values())
+        others = [k for k in contract.identity_specs
+                  if k not in variant and identity.get(k) not in (None, "", []) and sends(k)]
+        if not any(not _unmappable(adapter, k, identity) for k in others):
+            missing += tuple(k for k in sorted(variant) if k not in missing)
+    return missing
 
 
 def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapter | None = None) -> int | None:
@@ -294,6 +305,7 @@ class Plan:
     dropped: list[dict] = field(default_factory=list)            # {endpoint_id, why}
     route_rule: dict[str, str] | None = None   # what ordered it (`route_order`, published rule), for the event
     orders: dict[str, list[str]] = field(default_factory=dict)  # endpoint ids by `default` / `rule` order
+    max_hops: int | None = None   # the matched rule's cap on providers asked; never under a caller's prefer header
     health: dict[str, str] = field(default_factory=dict)  # endpoint id -> short-window verdict, when not ok
     # {endpoint_id, parameter, rule, tier}: children kept that the parameter check would drop (log mode)
     would_drop: list[dict] = field(default_factory=list)
@@ -399,7 +411,8 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
         v = adapter_accepts(ad, identity)
         if v is None:
             # Say what WOULD unlock it — an agent that also knows the LinkedIn URL can add it.
-            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email else k for k in a) + "}"
+            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email
+                                                    else f"one {k}" if k in ad.single else k for k in a) + "}"
                                for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
             continue

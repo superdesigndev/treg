@@ -52,9 +52,7 @@ class Org(SQLModel, table=True):
     previous_slug: str | None = Field(default=None, index=True)
     suspended: bool = Field(default=False)  # a suspended org's members are locked out (403)
     demo: bool = Field(default=False)  # a demo team seeded by onboarding: labeled and one-click removable
-    # A team whose token is published (e.g. on the landing page): non-admin members are locked to
-    # /call + reads, and may never act as a user (see identity.access.require_member /
-    # require_identity).
+    # Retained unused column (`org.public_demo` is NOT NULL without a server default).
     public_demo: bool = Field(default=False)
     # Hosts an end user may be sent back to after connecting an account through this team's connect
     # link (exact host, https only). Null or empty: no return redirect, the callback page says done.
@@ -318,8 +316,10 @@ class PeopleSuppression(SQLModel, table=True):
     """A person who asked treg never to return their contact details: one identifier per row, kept
     only as HMAC digests of its normalized forms (`domain.suppression`), never the address itself. A
     phone has more than one form: `digest` keys its full international number and `extra_digests`
-    the others. One `keycheck` row is no person: it proves which key wrote the list. Written only by
-    `application.suppression`; the call runtime reads every digest into memory."""
+    the others. The entries of one opt-out request share a random `request_id`; an entry added alone,
+    and the key-check row, have the empty one. One `keycheck` row is no person: it proves which key
+    wrote the list. Written only by `application.suppression`; the call runtime reads every digest
+    into memory."""
 
     id: int | None = Field(default=None, primary_key=True)
     kind: str                                     # email | phone | linkedin | keycheck (one row)
@@ -330,7 +330,10 @@ class PeopleSuppression(SQLModel, table=True):
     added_by: str = Field(default="")             # the staff member's email
     request_received_at: NaiveUTC | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
-    __table_args__ = (UniqueConstraint("kind", "digest", name="uq_peoplesuppression_kind_digest"),)
+    # The opt-out request this entry came with: random, holds nothing about the person. Appended last.
+    request_id: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    __table_args__ = (UniqueConstraint("kind", "digest", "request_id",
+                                       name="uq_peoplesuppression_kind_digest_request"),)
 
 
 class SignupPromoClaim(SQLModel, table=True):
@@ -2450,8 +2453,8 @@ class OverflowRoute(SQLModel, table=True):
 class OverflowSpend(SQLModel, table=True):
     """Per-aggregator, per-UTC-day overflow accounting: what the aggregator charged treg
     (`cost_micro`) and the delta against what the caller would have paid direct (`delta_micro`,
-    may be negative). Written INSIDE the child's settle transaction (allowlist entry
-    `overflow_spend_in_settle`) and, in shadow mode, by the shadow probe — never anywhere else. The
+    may be negative). Written only by `application/call/overflow_budget.py`, in
+    short transactions of its own (allowlist entry `overflow_budget`). The
     $20/day/aggregator budget (`Settings.overflow_daily_budget_usd`) is checked against it before a
     child hold is placed. Not money: balances move only through domain/money.
     """

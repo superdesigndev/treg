@@ -47,7 +47,7 @@ Everything else in this file is guidance; these are the contract, and they win o
    [proxy-model](docs/context/architecture/proxy-model.md), and a new case goes there and is named
    here.
    - To the request: the injected credential (on treg's shared key, one of treg's accounts for the
-     provider, fixed for anything that account created; with companions such as Meta's
+     provider, among those serving the endpoint and fixed for anything that account created; with companions such as Meta's
      `appsecret_proof` or a credential path segment); the transport headers listed in
      `src/treg/infra/upstream/relay.py`; on treg's shared key only, the re-scoped
      `Idempotency-Key`, treg's own `User-Agent` and the `client_header` and `partner_header` values
@@ -60,8 +60,8 @@ Everything else in this file is guidance; these are the contract, and they win o
      that quotes a credential reaches the caller as received and, on treg's key, is archived as
      received (stored copies are masked when read); marking the row is the remedy. Also: platform
      tokens (`issued_token`) on an end user's connection are masked; upstream copies of treg's own
-     `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State` and
-     `X-Treg-Routed-Tool` are removed; the reported-charge member is removed behind
+     `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State`, `X-Treg-Routed-Tool`
+     and `X-Treg-Sponsored-Outcome` are removed; the reported-charge member is removed behind
      `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying treg's account
      is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
      A team's own key is relayed unchanged.
@@ -75,6 +75,9 @@ Everything else in this file is guidance; these are the contract, and they win o
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
    There is no adjustment entry; an ops correction is a grant.
+6. Every new way into a call and every new team-level control fills its column or row of
+   `src/treg/application/call/controls.py`, a reason per cell, and `tests/test_call_controls.py`
+   passes.
 
 **Changing an invariant means editing this file in the same PR.** Routed endpoints once shipped
 while this file still said "no router", and agents built against a constitution that was wrong.
@@ -130,7 +133,8 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
   exceptions: only money writes `org.balance_micro`, the daily-spend counter (`spent_today_*`) and
   the auto-top-up fields; the call runtime may persist an OAuth token refresh into `secret`; audit
   writes `callrecord`, domains only read it (`application/evidence_retention.py` also updates it,
-  blanking the two evidence columns past retention).
+  blanking the two evidence columns past retention or on an erasure request, with the erased
+  call's archive pointers, params hash and the path part of its upstream URL).
 - **Named only-writers.** `domain/referrals.py` (the referral affiliate flag and its events),
   `application/showcase.py` (the `Showcase*` tables), `application/images.py` (the avatar keys),
   `application/lifecycle_email.py` (`LifecycleEmail` and the opt-out mark) and
@@ -151,9 +155,12 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
 - **Signup credit.** Once per new verified user and once per inbox (aliases share one), enforced by
   a user-level atomic claim plus a `SignupPromoClaim` row committed with the grant. Team deletion
   never restores eligibility; an invitation code is not email proof.
-- **Policy extensions only restrict** (`src/treg/policy.py`): `signup_credit` may defer that grant
-  and `call_admission` may refuse a call treg's own money would pay for. A slow or failing
-  extension allows, and a call on the team's own credential is never asked. See
+- **Policy extensions restrict, except the sponsor points** (`src/treg/policy.py`): `signup_credit`
+  may defer that grant and `call_admission` may refuse a call treg's own money would pay for; a slow
+  or failing one allows, and a call on the team's own credential is never asked. The sponsor points
+  let a deployment's extension grant a sponsored call the deployment or a sponsor pays for, only on
+  endpoints it lists one by one in pools, which must pass treg's public scope rule or treg does not
+  start; they fail closed and get the same `CallAdmissionContext` (`funding="sponsored"`). See
   `docs/context/architecture/policy-extensions.md`.
 - **Money.** Everything is **integer micro-USD** - never floats, never cents. The Stripe SDK lives
   only in `infra/stripe.py`, orchestration in `application/billing.py`, and `reconcile.py` is

@@ -375,9 +375,6 @@ async def test_every_token_bearing_response_is_no_store(clients, sent_otps):
     assert accepted.json()["token"] and accepted.headers["cache-control"] == "no-store"
     agent = await clients.post(f"/orgs/{org_id}/agents", json={"name": "no-store-agent"})
     assert agent.json()["token"] and agent.headers["cache-control"] == "no-store"
-    public = await clients.post(f"/orgs/{org_id}/public-token")
-    assert public.json()["token"] and public.headers["cache-control"] == "no-store"
-    assert (await clients.delete(f"/orgs/{org_id}/public-token")).status_code == 200
 
     revoked = await clients.post("/auth/revoke-tokens")
     assert revoked.json()["token"] and revoked.headers["cache-control"] == "no-store"

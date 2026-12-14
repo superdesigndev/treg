@@ -65,10 +65,15 @@ callers to replace sensitive values and omit raw payloads. Guidance invites repo
 friction even after a workaround, asks for references in `call_ids` (CLI `--call-id`), and tells the
 agent to continue its task after reporting once.
 
-`POST /feedback` (`require_member`, public-demo write restriction applies) commits the report and the
+`POST /feedback` (`require_member`) commits the report and the
 per-team rate-limit hit in one transaction before acknowledging 201. It spends no balance, calls no
 provider and never goes through the best-effort audit writer, so a storage failure cannot produce a
 success acknowledgement.
+
+A sponsored call's id (`sf1_`, [policy-extensions.md](policy-extensions.md)) names nothing treg
+kept. `/feedback` keeps one in `call_ids` as named but never looks it up, so it is never verified;
+the other ids are checked as below. `/reviews`, `/marks` and the MCP `review` and `mark` tools refuse
+one as `call_id` with a 400 that says why, before any database read.
 
 `call_ids` and `endpoint_id` stay claims. `verified_call_ids` is the subset found in the submitting
 team's `CallRecord.call_ref`, `LedgerEntry.call_id` or a still-queued `CallCharge.call_id`; no
@@ -259,7 +264,9 @@ writes; a fault can only lose the header. Sampling rates default to 0.
   budgets in order until one has room, in one script) **fail closed**: a store that cannot answer is a
   spent budget, so an outage withholds review invitations rather than flooding a team; `hint_attached`
   dropping to zero is the signal. Counter calls have their own short outer deadline because the router
-  awaits them before returning, and must not inherit the money lease budget.
+  awaits them before returning, and must not inherit the money lease budget. `use` is the same count
+  returned as a number, or `None` when the store cannot answer; `take` is built on it, and
+  [policy extensions](policy-extensions.md) reach it only through `policy.count_use`.
 - [Money admission](money.md#optional-admission-before-the-settlement-session) leases
   (`acquire_lease`, `renew_lease`, `release_lease`) report contention, lost ownership, unavailable and
   `deadline_expired` distinctly and fall back to database protection on store failure. Acquisition
@@ -304,6 +311,9 @@ structured output).
 The historical `callcomparison` and `compareattemptday` tables remain in the schema.
 Archive erasure removes a team's historical rows through `comparisons.delete_for_org`,
 and team deletion covers them through `ORG_SCOPED_MODELS` and `ORG_ROWS_WITHOUT_FOREIGN_KEY`.
+An erasure request about specific calls (archive.md, "Erasing specific call data") deletes the
+team's comparisons, reviews and marks on those calls (`delete_for_calls`, `delete_ids`): the one
+case where a mark goes without a replacement row.
 
 ## Published verdicts
 

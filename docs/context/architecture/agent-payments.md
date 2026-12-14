@@ -114,7 +114,7 @@ or proof from its address on its network acts for it, and only on this path.
 
 No money entry is new. A payment confirmed on chain is an ordinary `money.topup` on the payer team
 with `payment_ref = agentpay:<proof id>` (the unique block reference makes it idempotent). The call
-then runs the normal road (`run_call_surface` → `execute_call`) as that team: the normal reserve,
+then runs the normal road (`run_call_surface` → `run_call` → `execute_call`) as that team: the normal reserve,
 relay, settle or release, the normal `insufficient_balance` 402, the normal hold reaper. The call
 runtime is unchanged, so every hold rule holds by construction.
 

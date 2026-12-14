@@ -35,6 +35,7 @@ or the CLI is enough, and having both is fine.
    ```bash
    treg login                            # browser sign-in; tell the human the short code it prints, to type on that page
    treg login --email you@company.com    # an emailed 6-digit code
+   treg login --github                   # binary CLI only: a GitHub code typed at github.com/login/device
    treg login --token <team-token>       # non-interactive, for agents and CI
    treg login --ref <code>               # binary CLI only: an affiliate partner's code the human gave you
    ```
@@ -64,9 +65,11 @@ Gmail dots) share it.
 
 **Over MCP** (`{BASE}/mcp/`), tools replace the CLI, and everything here maps onto them:
 
-- search the catalog → `catalog_search`, then `catalog_get` for the exact parameters and price. On
-  `verdict: none`, file `catalog_request` rather than rephrasing. Its reply's `matches` names
-  existing tools the text finds; one may already do the job.
+- Search with `catalog_search`. Use a row's `call_template` directly with `call` when
+  `usd_per_call` is fixed or you cap spend with `max_cost_usd`. Replace example values with real
+  inputs. Use `catalog_get` when the row has no template, when `price_varies` is true and you
+  need pricing details or a routing plan, or when you need optional parameters or the full
+  provider ranking. On `verdict: none`, file `catalog_request` and check its `matches`.
 - what is new → `catalog_search` with `added_within_days` (30 is a good default) or
   `sort: "newest"`; `query` may then be empty.
 - call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools;
@@ -293,13 +296,21 @@ pin a job to one provider (`treg org pin`), and then calls to the job's other pr
 ## Money
 
 <!--store:money-->
-**Call at the listed price without asking, then report what it cost.** Prices are visible before a
-call (`treg catalog get`, MCP `catalog_get`) and most are fractions of a cent. Before a generation
-task or a loop over many inputs, tell the human the expected total, then keep a running sum of
-`X-Treg-Cost-Micro` and stop before it passes what they agreed to. `X-Treg-Route-Max-Cost` caps
-each call, not the loop.
+**Call at the listed price without asking, then report what it cost.** Do this for a single call
+with a clear price of $0.01 or less. Use the price from `catalog_search`, `catalog_get`, or
+`treg catalog get`. Before any call over $0.01 or a batch loop, tell the human the price or cap.
+Before a generation task or a batch loop, agree on the expected total, then track `cost_usd` over
+MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 <!--/store:money-->
 
+- **For variable pricing**, `usd_range` shows a price span when available. On a routed row it
+  spans provider quotes, and billed misses can add to the total. Use `catalog_get` for the billing
+  unit, optional inputs that affect the price, or the routing plan. Set `max_cost_usd` on metered
+  MCP calls to cap each call's reservation and a routed call's waterfall.
+- **Daily free.** Choose tools independently of `daily_free`. If your chosen tool is marked
+  `daily_free` in `catalog search` or `catalog get`, append `:free` to its id (`treg call <id>:free`,
+  or `"<id>:free"` as the MCP `endpoint_id`) to call it at no cost. If a `:free` call is refused,
+  drop `:free` and follow the usual pricing rules.
 - **Read the `cost` block, not only the headline.** `per_call` is flat. `type: per_result` with
   `unit: row` is priced per returned row, and its `~$/call` figure assumes a 20-row page (your
   `limit` sets the real count). `unit: target`, `domain` or `keyword` is priced per thing you ask
@@ -469,9 +480,13 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
   task and the money are not lost, and the CLI prints the command that resumes it.
 - **CLI agents: raise your shell tool's timeout or run the call in the background.** A video takes
   1-5 minutes, and a default 2-minute command limit cuts the wait off.
-- **MCP and raw HTTP:** the response header `X-Treg-Async` is the descriptor: where to poll, which
-  statuses are final, where the result is. Wait about 60 s before the first check, then every
-  30-60 s; three to six checks per video is normal. Do other work in between.
+- **MCP** Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
+  Follow the `async_task.hint` from `call` or `call_media`. For a catalog poll, wait the indicated
+  interval and pass the submission's `call_id` to `task_status`. If it returns `fetch_call`,
+  pass the decoded JSON as arguments to `call`. Follow the recovery hint for a stored answer,
+  which can name a routed child. For own-key tasks, use the result URL or the original
+  `poll_call`. The provider bills these checks and treg keeps no terminal snapshot.
+- **Raw HTTP:** `X-Treg-Async` describes where to poll, when to stop, and where the result is.
 - A first answer that is already final (an email verification often is) is charged as one call.
 - **Result URLs expire** (the descriptor's `ttl_note` says when). Download
   promptly: treg never stores generated media. On some routes the file needs one more call, and
