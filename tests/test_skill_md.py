@@ -22,6 +22,18 @@ async def test_skill_md_served_and_templated(clients):
     assert "Call at the listed price without asking" in body
 
 
+async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
+    result = await clients.get("/skill.md")
+    body = " ".join(result.text.split())
+    for phrase in ("`call_template` directly with `call`", "`usd_per_call` is fixed",
+                   "cap spend with `max_cost_usd`", "`catalog_get` when the row has no template",
+                   "`price_varies` is true", "optional parameters or the full provider ranking",
+                   "`usd_range` shows a price span", "before any call over $0.01 or a batch loop",
+                   "**Tools marked daily free**"):
+        assert phrase.lower() in body.lower()
+    assert "agree on the expected total" in body
+
+
 async def test_well_known_skills_index_advertises_the_skill(clients):
     """The agentskills.io convention: a host that serves this is itself a skill source, so treg can
     be installed from treg.to with no directory and no review queue in between."""

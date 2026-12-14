@@ -39,9 +39,11 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 2. Prefer a routed `treg.<capability>` tool when it fits. Common examples are `treg.web.search`,
    `treg.web.extract`, `treg.google.serp.organic`, `treg.google.serp.maps`, `treg.people.email.find`
    and `treg.people.email.verify`. Pick a specific provider when you need its inputs or options.
-3. Always run `catalog_get` before calling a catalog tool. Read `endpoint.cost` and `call_template`.
-   Rank `siblings` by whether they accept the inputs you have, then by observed `works` rate, price
-   and recency. For your own tools, use `my_tools` and follow the provider's documentation.
+3. Use a search row's `call_template` directly with `call` when `usd_per_call` is fixed or you cap
+   spend with `max_cost_usd`. Use `catalog_get` when the row has no template, when `price_varies`
+   is true and you need pricing details or a routing plan, or when you need optional parameters
+   or the full provider ranking. Rank `siblings` by the inputs they accept, observed `works` rate,
+   price and recency. For your own tools, use `my_tools` and follow the provider's documentation.
 4. Use the call template to put URL parameters in `query` and the payload in `body` when both are
    needed. For a routed list, send `output.next_cursor` as `cursor` with the same body. A null cursor
    ends pagination. Verify found email addresses with `X-Treg-Route-Verify: true` on the routed find,
@@ -58,7 +60,8 @@ Calls on your own tools are free of treg charges, except X connections on treg's
 X bills per call.
 
 - **Agree on a budget before the first paid call of a task.** Tell the human which tool you plan
-  to use, its per-call or per-row price and the expected total. Wait for agreement.
+  to use, its fixed price, billing unit or cap, and the expected total. Wait for agreement.
+  Tell the human the price or cap before any call over $0.01 or a batch loop.
 - Cap each metered call with `max_cost_usd` or `X-Treg-Route-Max-Cost`. Track the running `cost_usd`,
   counting each charge once. Check one or two sample calls before a bulk loop and ask before
   exceeding the agreed budget.
