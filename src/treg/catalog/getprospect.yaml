@@ -101,11 +101,13 @@ endpoints:
     test_request:
       body: {data: {linkedin_url: "https://www.linkedin.com/in/eoghanmccabe/"}, enrich_phone: false}
     price:
-      value: '1'
       currency: credit
       per: 1
       unit: call
-      note: "1 email credit per email served; a matched person without an email is free, and so is enrich_email false"
+      table:
+        - {when: [{path: body.enrich_email, op: equals, value: false}], value: '0'}
+      fallback: {value: '1', note: "with the email reveal"}
+      note: "1 email credit per email served; a matched person without an email is free, and enrich_email false is free and reserves nothing"
     bill:
       free_when: {path: response.data.email.address, op: absent}
     miss: {when: {path: response.success, op: equals, value: false}, means: "nobody matched (200, success false, NOT_FOUND, data null) - free"}
@@ -137,11 +139,13 @@ endpoints:
     test_request:
       body: {data: [{identifier: row-1, linkedin_url: "https://www.linkedin.com/in/dharmesh/"}], enrich_phone: false}
     price:
-      value: '1'
       currency: credit
       per: 1
       unit: record
-      note: "1 email credit per email served; matched people without an email, enrich_email false, not_matched and invalid items are free"
+      table:
+        - {when: [{path: body.enrich_email, op: equals, value: false}], value: '0'}
+      fallback: {value: '1', note: "with the email reveals"}
+      note: "1 email credit per email served; matched people without an email, not_matched and invalid items are free, and enrich_email false is free and reserves nothing"
     reserve:
       entities: {from: body.data, max: 50}
     settle:
