@@ -104,10 +104,8 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      table:
-        - {when: [{path: body.enrich_email, op: equals, value: false}], value: '0'}
-      fallback: {value: '1', note: "with the email reveal"}
-      note: "1 email credit per email served; a matched person without an email is free, and enrich_email false is free and reserves nothing"
+      value: '1'
+      note: "1 email credit per email served; a matched person without an email is free. enrich_email false skips the paid reveal, but an address the workspace already holds is still served and billed, so the hold stays 1 credit"
     bill:
       free_when: {path: response.data.email.address, op: absent}
     miss: {when: {path: response.success, op: equals, value: false}, means: "nobody matched (200, success false, NOT_FOUND, data null) - free"}
@@ -142,10 +140,8 @@ endpoints:
       currency: credit
       per: 1
       unit: record
-      table:
-        - {when: [{path: body.enrich_email, op: equals, value: false}], value: '0'}
-      fallback: {value: '1', note: "with the email reveals"}
-      note: "1 email credit per email served; matched people without an email, not_matched and invalid items are free, and enrich_email false is free and reserves nothing"
+      value: '1'
+      note: "1 email credit per email served; matched people without an email, not_matched and invalid items are free. enrich_email false skips the paid reveals, but addresses the workspace already holds are still served and billed, so the hold stays 1 credit per item"
     reserve:
       entities: {from: body.data, max: 50}
     settle:
