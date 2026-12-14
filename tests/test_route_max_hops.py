@@ -15,6 +15,7 @@ from test_route_quality_upgrade import ENRICH, HARVEST_FIRST, LINKEDIN, _Reader,
 from test_route_rules import ROUTED, _flushed, _rule, envelope, events_on, published  # noqa: F401
 from test_routing import _example, _person, _relay_by_provider, enrichment_on, people_search_on  # noqa: F401
 from treg.application.call import route, service
+from treg.config import get_settings
 
 FIND = f"/call/{ROUTED}"
 PERSON = {"full_name": "Jean Dupont", "domain": "acme.fr"}
@@ -114,3 +115,22 @@ async def test_search_keeps_partial_rows_or_stops_at_limit(clients, people_searc
     r = await clients.post("/call/treg.people.search", json={"q": "head of tax in phoenix", "limit": 5})
     assert len(r.json()["output"]["people"]) == rows
     assert r.json()["_treg"].get("stopped_at_max_hops") == stopped
+
+
+@pytest.mark.parametrize("cap", [None, 1])
+async def test_quality_keeps_anonymous_ahead_of_paid(clients, enrichment_on, monkeypatch, published, cap):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "greenhouse,theirstack")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_THEIRSTACK", "TEST-THEIRSTACK")
+    get_settings.cache_clear()
+    extra = {"max_hops": cap} if cap is not None else {}
+    rule = _rule(capability="companies.jobs", match={"tld": "com"}, order=["theirstack"], **extra)
+    await published(envelope(version=2, rules=[rule]))
+    ratings = _rated({"theirstack.jobs.search": (0.99, 0.99)}, "all")
+    monkeypatch.setattr(route, "_route_quality_reader", _Reader(ratings))
+    seen = []
+    answers = {"greenhouse": [(200, {"jobs": [{"title": "Greenhouse Job"}]})],
+               "theirstack": [(200, {"data": [{"job_title": "TheirStack Job"}]})]}
+    monkeypatch.setattr(service, "relay", _relay_by_provider(answers, seen))
+    body = {"ats": "greenhouse", "board": "discord", "domain": "discord.com", "limit": 2}
+    r = await clients.post("/call/treg.companies.jobs", json=body, headers={"X-Treg-Route-Quality": "1"})
+    assert ([s[0] for s in seen], r.json()["_treg"]["charged_micro"]) == (["greenhouse"], 0)

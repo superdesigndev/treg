@@ -2941,15 +2941,21 @@ def _asked(child: CallContext) -> bool:
 
 
 def _by_quality(queue: list, quality, slice_: str) -> list:
-    """`route_quality.by_quality` inside each credential band: a team's own key stays ahead of
-    treg's, as in the plan, so quality never moves treg's key in front of the team's."""
-    own = [item for item in queue if item[1].tier in _OWN_TIERS]
-    rest = [item for item in queue if item[1].tier not in _OWN_TIERS]
+    """`route_quality.by_quality` inside each credential band, in the plan's band order: the
+    team's own key, then keyless free rows, then treg's paid key. Quality never moves a paid row
+    ahead of the team's key or a free one."""
     key = lambda item: item[1].endpoint["id"]  # noqa: E731
-    return route_quality.by_quality(own, key, quality, slice_) + route_quality.by_quality(rest, key, quality, slice_)
+    out: list = []
+    for band in _BANDS:
+        out += route_quality.by_quality([item for item in queue if _band(item[1]) == band], key, quality, slice_)
+    return out
 
 
-_OWN_TIERS = ("tool", "credential")
+_BANDS = ("own", "anonymous", "platform")
+
+
+def _band(cand: Candidate) -> str:
+    return "own" if cand.tier in ("tool", "credential") else "anonymous" if cand.tier == "anonymous" else "platform"
 
 
 def _note_call(parent: CallContext, plan: Plan, cand: Candidate, child: CallContext, tried: list) -> None:

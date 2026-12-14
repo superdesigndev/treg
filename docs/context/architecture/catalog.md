@@ -1156,7 +1156,8 @@ hands back the nested call's own), so the archived answer can be read later by e
   reordered by measured quality (`routing/quality.py`, expected net correct verdicts per call;
   endpoints below `MIN_COMPARABLE` compared verdicts keep price order behind rated ones; a caller's
   `X-Treg-Route-Prefer` is never reordered). Quality orders within each credential band, as
-  `X-Treg-Route-Quality` does: a team's own key stays ahead of treg's (`route._by_quality`). The numbers come from an operator scorer's
+  `X-Treg-Route-Quality` does, in the plan's band order: the team's own key, keyless free rows,
+  then treg's paid key (`route._by_quality`). The numbers come from an operator scorer's
   `<route_quality_prefix><capability>/routing.json` in a private bucket (`infra/route_quality.py`,
   cached; a request waits at most a second on a cold cache); without it the header keeps price order.
 - Confirm, Decisive or Domain-Match on a contract without the declaration, or with

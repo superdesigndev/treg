@@ -101,8 +101,9 @@ So:
 - A provider counts once per call: another of its endpoints, an async poll, a direct attempt and
   the overflow after it, or a retry of it is not a new hop, and still runs after the cap.
 - A team's own key sorts first whatever the rule says, and its provider counts like any other.
-  `X-Treg-Route-Quality` and `X-Treg-Route-Decisive` reorder within each credential band, so they
-  never put treg's key ahead of the team's.
+  `X-Treg-Route-Quality` and `X-Treg-Route-Decisive` reorder within each credential band (own
+  key, keyless free, treg's paid key), so they never put a paid row ahead of the team's key or a
+  free one.
 - `X-Treg-Route-Prefer` replaces the rule and with it the cap. Quality and Decisive reorder inside
   the cap. Checks run by `X-Treg-Route-Verify` and the other follow-up lookups are not walk
   candidates and do not count.
