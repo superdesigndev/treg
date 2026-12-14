@@ -40,6 +40,16 @@ def test_a_rule_set_parses_into_rules_and_a_canonical_form():
     assert parsed.canonical == R.parse(envelope(version=4)).canonical
 
 
+@pytest.mark.parametrize("max_hops", [1, 5, R.MAX_HOPS])
+def test_a_rule_may_cap_how_many_providers_are_asked(max_hops):
+    parsed = R.parse(envelope(rules=[_rule(max_hops=max_hops)]))
+    assert parsed.rules[0].max_hops == max_hops
+    assert R.parse(envelope(rules=[_rule()])).rules[0].max_hops is None
+    assert '"max_hops":' in parsed.canonical
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        parsed.rules[0].max_hops = 2  # type: ignore[misc]
+
+
 def _rule(**overrides):
     return {"id": "r", "capability": "people.email.find", "match": {"tld": "fr"},
             "order": ["tomba"], **overrides}
@@ -58,6 +68,9 @@ def _rule(**overrides):
     envelope(rules=[_rule(order=[])]), envelope(rules=[_rule(order=["tomba", "tomba"])]),
     envelope(rules=[_rule(order=["Tomba"])]), envelope(rules=[_rule(order="tomba")]),
     envelope(rules=[_rule(reason="")]),
+    envelope(rules=[_rule(max_hops=0)]), envelope(rules=[_rule(max_hops=R.MAX_HOPS + 1)]),
+    envelope(rules=[_rule(max_hops=True)]), envelope(rules=[_rule(max_hops="3")]),
+    envelope(rules=[_rule(max_hops=2.0)]), envelope(rules=[_rule(max_hops=None)]),
     envelope(rules=[_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY + 1)]),
 ])
 def test_a_malformed_rule_set_is_refused(raw):
@@ -73,6 +86,7 @@ def test_a_rule_must_be_able_to_take_effect():
     # a call recorded as name + domain may also carry a LinkedIn URL, which this finder takes
     check(_rule(match={"input_type": "domain+full_name"}, order=["aviato"]))
     check(_rule(match={"tld": "中国"}))
+    check(_rule(max_hops=3))
     for rule, why in (
             (_rule(capability="no.such"), "no contract"),
             (_rule(match={"seniority": "vp"}), "records no seniority"),

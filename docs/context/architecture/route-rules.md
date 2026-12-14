@@ -92,7 +92,8 @@ envelope:
     "enabled": true,
     "rules": [
       {"id": "find-fr", "capability": "people.email.find", "match": {"tld": "fr"},
-       "order": ["provider-a", "provider-b"], "reason": "optional, at most 500 characters"}
+       "order": ["provider-a", "provider-b"], "max_hops": 5,
+       "reason": "optional, at most 500 characters"}
     ]
   }
 }
@@ -100,6 +101,8 @@ envelope:
 
 - `id`, `capability` and providers are lowercase names; ids are unique; `order` lists distinct
   providers; `match` maps segment keys to non-empty exact strings. No wildcards or negation.
+  `max_hops` is optional, an integer from 1 to 50 (a boolean, float or string is refused); the
+  reader accepts it, and nothing acts on it yet.
 - At most 50 rules per capability, 200 in all, 32 KB.
 - `enabled: false` publishes "no rules" as a version, the kill switch.
 - On read, every rule must be able to take effect: it names a routed contract; segment keys and
