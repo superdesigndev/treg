@@ -60,8 +60,8 @@ Everything else in this file is guidance; these are the contract, and they win o
      that quotes a credential reaches the caller as received and, on treg's key, is archived as
      received (stored copies are masked when read); marking the row is the remedy. Also: platform
      tokens (`issued_token`) on an end user's connection are masked; upstream copies of treg's own
-     `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State` and
-     `X-Treg-Routed-Tool` are removed; the reported-charge member is removed behind
+     `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State`, `X-Treg-Routed-Tool`
+     and `X-Treg-Sponsored-Outcome` are removed; the reported-charge member is removed behind
      `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying treg's account
      is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
      A team's own key is relayed unchanged.

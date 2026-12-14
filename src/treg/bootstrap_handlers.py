@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import analytics
+from . import analytics, call_variant
 from .application.call.types import ClientInfo
 from .call_surface import split_call_path
 from .client_identity import _norm_client, mcp_host_of
@@ -73,6 +73,8 @@ async def _pool_saturated(request: Request, exc: Exception) -> JSONResponse:
     before doing so."""
     analytics.capture_fault(exc, component="db_pool")
     resp = JSONResponse(SATURATED, status_code=503, headers=SATURATED_HEADERS)
+    if getattr(request.state, "sponsored_forwarded", False):
+        resp.headers[call_variant.SPONSORED_OUTCOME] = "db_pool"
     # A saturation 503 is answered HERE, not through `_mark_treg_own_errors`, so it needs its own
     # join key, row and label release. Without them the one failure mode a burst actually produces
     # is the one a caller cannot report and `/calls` cannot show. `X-Treg-Error` stays off:

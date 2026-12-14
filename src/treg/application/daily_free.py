@@ -65,6 +65,11 @@ def used_up(offer: dict) -> bool:
     return offer.get("left") == 0
 
 
+def not_offered_hint(endpoint_id: str) -> str:
+    return (f"{endpoint_id} is not offered with :free on this deployment for this request. "
+            f"Call {endpoint_id} without :free at its listed price.")
+
+
 def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.SponsorBalanceContext:
     return policy.SponsorBalanceContext(
         org_id=caller.org_id,

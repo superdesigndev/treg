@@ -105,6 +105,8 @@ async def test_direct_catalog_get(clients, posthog_events, path, source, endpoin
             "$process_person_profile": False, "$geoip_disable": True,
             "auth_kind": "identity", "outcome": "ok", "status_code": 200,
             "endpoint_id": endpoint_id, "capability": ep["capability"], "provider": ep["provider"],
+            "variant": None, "daily_free_offered": False, "daily_free_left": None,
+            "daily_free_used_up": None, "call_template_variant": None,
             "kind": ep["kind"], "hub_listed": None, "has_routed_alternative": alternative,
             "siblings_count": len(legacy["siblings"]), "routing_plan_count": None,
             "did_you_mean_count": None, "response_bytes": len(
@@ -224,8 +226,9 @@ async def test_paused_catalog_get(clients, monkeypatch, posthog_events):
 @pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
 @pytest.mark.parametrize("endpoint_id,expected_id", [(DIRECT_ID, DIRECT_ID), ("unknown-service.tool", None)])
 async def test_catalog_get_internal_error(clients, monkeypatch, posthog_events, path, endpoint_id, expected_id):
-    async def respond(asked, *_args):
+    async def respond(asked, *_args, include_daily_free):
         assert asked == endpoint_id
+        assert include_daily_free is (path == "/mcp/")
         raise HTTPException(503, detail={"error": "unavailable", "message": "Please retry.",
                                          "endpoint_id": endpoint_id})
 
@@ -372,7 +375,7 @@ async def test_catalog_get_captures_error_when_lookup_raises(clients, monkeypatc
 
         monkeypatch.setattr(mcp, "_grant", boom)
     else:
-        async def boom(*_args):
+        async def boom(*_args, **_kwargs):
             raise RuntimeError("unhandled error")
 
         monkeypatch.setattr(catalog_routes, "endpoint_answer", boom)

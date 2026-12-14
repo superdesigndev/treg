@@ -116,24 +116,28 @@ encodings keep the `catalog_get` guidance. An existing parameter-recovery templa
 
 On team `/mcp/`, `call` may name up to two alternative providers in `suggestion` when the resolved
 direct catalog tool reached its provider and returned 424, 429 or 5xx with a call ID. The adapter
-reads the root call's outcome in process. It skips poll and utility calls, pinned capabilities,
-public demo teams and sessions acting for an end user. Candidates share the failed tool's primary
+reads the root call's outcome in process. For `:free`, the sponsored service reports provider
+contact and finalization over the authenticated forward. The sponsored path checks team pins at
+admission and returns no pin or team tool list for filtering suggestions. On the direct path
+the adapter excludes pinned capabilities and ids shadowed by a team tool. It skips poll and
+utility calls, public demo teams and sessions acting for an end user. Candidates share the failed tool's primary
 capability and have either an anonymous offer or a platform account with capacity and all required
-credentials, including any paired secret. The list excludes routed, poll and utility tools, ids
-shadowed by a team tool, and tools whose cached observations show that every call failed. Ranking
+credentials, including any paired secret. The list excludes routed, poll and utility tools
+and tools whose cached observations show that every call failed. Ranking
 uses cached observations and advertised prices without starting a refresh or querying the database.
 The suggestion says nothing was charged only when settlement finalized at zero and the receipt
 carries no reservation.
 
-A 503 from the local database-pool saturation handler carries `whose_error: treg` on team
-`/mcp/` and keeps `retry_after`. A downstream body's `treg_saturated` field has no effect on
-attribution. V2 keeps its existing header-based attribution.
+A database-pool saturation response from either service carries `whose_error: treg` on team
+`/mcp/` and keeps `retry_after`. A downstream body's `treg_saturated` field and upstream copies
+of the internal forward header have no effect on attribution. V2 keeps its existing header-based attribution.
 
 When treg refuses a catalog call for a wrong HTTP method, the team `call` hint names the
 endpoint's method and tells the caller to keep its original arguments without attaching an
 example template. For a bad parameter, the team `call` tool returns a `call_template` when the
-template covers the required path/body parameters; rows needing a team label, caller email,
-headers, or omitted path/body parameters fall back to `catalog_get`. V2 points to `catalog_get`
+template covers the required path/body parameters. The retry keeps the original `:free` variant.
+Rows needing a team label, caller email, headers, or omitted path/body parameters fall back to
+`catalog_get`. V2 points to `catalog_get`
 for every such recovery. The hint uses MCP arguments (`params`, `query`, `body`,
 `form`/`uploads`, or `headers`) matching the endpoint's input shape. The original refusal body is
 preserved, and the caller decides whether to retry. A `route_max_cost` refusal names the ceiling
@@ -264,12 +268,14 @@ shows `usd_per_call: 0.0` and omits both keys.
 Team `catalog_search` takes `free` (only sponsored endpoints, words optional; the page is
 `GET /catalog/search?free=1`'s answer (`routers.catalog.search_answer`) read as the team, so what
 its pins refuse is left out before the cut) and, with the access
-lookup's `daily_free`, marks each sponsored row (`daily_free`, `daily_free_note`, a `call_template` on
-`"<id>:free"` until used up) and names routed rows with a sponsored provider under them
-(`daily_free_routed`, never marked themselves). The price fields still describe the paid call
-after the free allowance runs out. Team `catalog_get` says the same, on the paid id once
-used up, and the team instructions end with one sentence on
-`<id>:free` while any pool opens an endpoint. V2 shows none of it
+lookup's `daily_free`, marks each sponsored row and names routed rows with a sponsored provider
+under them (`daily_free_routed`). While calls remain, an eligible template uses `<id>:free` unless
+`own_key` is set, which keeps the plain id. When a row is used up, a `free=true` search omits its
+template and an ordinary search keeps the plain one. When all marked rows are used up,
+`daily_free_note` offers a retry after reset or the plain id at its listed price.
+Team `catalog_get` accepts the plain id and `<id>:free`. Its template uses the plain id once used
+up or when no offer applies, with a hint explaining an unoffered variant. V2 rejects variants
+and skips the offer lookup entirely
 ([policy-extensions](policy-extensions.md) "In the catalog").
 
 Team `catalog_search` adds a compact `call_template` to active routed rows and sole-vendor direct
@@ -356,7 +362,9 @@ compacted response size and timing. Search measures the final response, includin
 annotations. Discovery events share the bearer distinct ID with `catalog_search_judged` and use team
 slugs already available to the tool, without additional database or HTTP requests.
 
-The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals.
+The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals,
+including failures of the main service's forward. A refusal from the sponsored call itself
+belongs to that service's `tool_called` event. See [analytics fields](data-model.md#product-analytics-writer-analyticspy).
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
 showed the invitation and why it was dropped if suppressed. Explicit `call_result` calls queue
 `mcp_call_result_called` with its mode, outcome, projection use, field count, array limit and

@@ -349,6 +349,9 @@ classification header. Both direct exits replace or remove upstream copies of th
 `_ROUTED_FALLBACK_FAILURE_KINDS`. Caller, team and billing refusals follow their own remedies.
 The header suggests a separate call with that route's inputs.
 
+`answer_headers` also removes every upstream copy of `X-Treg-Sponsored-Outcome`. Only the
+[sponsored service](policy-extensions.md) sets it for the main service, which consumes it before relay.
+
 ### The provider's reported charge
 
 `strip_reported_charge` (`TREG_STRIP_REPORTED_CHARGE`, off by default) removes the provider's own
@@ -631,6 +634,10 @@ Exceptional exits are recorded once, guarded by the audit marker:
 | Pool timeout before caller identity | `call_intake_failed`, surface only, no team/target |
 | Pool timeout after identity | `tool_called`, `outcome=gateway_failed`, `failure_kind=db_pool` |
 | Unexpected exception while awaiting `execute_call` | `tool_called`, `failure_kind=unexpected_exception`; Starlette still returns the bare 500 |
+
+For sponsored calls, `_Exit._record` emits `tool_called` for failures before the normal audit,
+including refusals before catalog resolution. A parameter or sponsor refusal already recorded
+by the service keeps that single event. None of these sponsored exits writes a call record.
 
 Exceptions outside `execute_call` and body-stream failures after the handler returns are outside
 this contract. Never relabel a stream failure as a new 500 after headers were sent.

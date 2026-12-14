@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from ... import analytics, audit, hints
+from ... import analytics, audit, call_variant, hints
 from ...client_identity import mcp_host_of
 from ...domain.catalog import store as catalog_store
 from ...ids import new_id, new_sponsored_call_id
@@ -230,11 +230,6 @@ class _Exit:
         caller = call.caller
         rest = call.raw_rest
         kind = getattr(failure, "kind", None)
-        if call.sponsored is not None and failure is not None and context is not None:
-            call_errors.emit(status_code, org_id=caller.org_id, call_ref=call_ref, road="catalog",
-                             endpoint_id=context.endpoint_id, provider=context.provider,
-                             refused_by=_refusal_kind(status_code), failure=failure, answered=False)
-            return
         refused_by = "capacity" if kind in call_reserve.LIMIT_CHECK_UNAVAILABLE else _refusal_kind(status_code)
         if call.sponsored is None:
             audit.record_call(
@@ -246,6 +241,23 @@ class _Exit:
                 api_key_prefix=caller.api_key_prefix,
                 telemetry={"call_ref": call_ref, "tags": dict(caller.membership.pinned_tags or {}) or None,
                            "end_user_id": getattr(getattr(context, "meta", None), "end_user_id", None)})
+        else:
+            ep = catalog_store.load().by_id.get(rest) or {}
+            marketplace = getattr(context, "marketplace", None)
+            endpoint_id = getattr(context, "endpoint_id", None) or getattr(marketplace, "endpoint_id", None) or ep.get("id")
+            provider = getattr(context, "provider", None) or getattr(marketplace, "provider", None) or ep.get("provider")
+            call_errors.emit(status_code, org_id=caller.org_id, call_ref=call_ref, road="catalog",
+                             endpoint_id=endpoint_id, provider=provider, refused_by=refused_by,
+                             failure=failure, kind=failure_kind, answered=False)
+            props = _tool_called_props(call.method, call.client, tool_name=endpoint_id or "-",
+                                       status_code=status_code, call_ref=call_ref, own_tool=False,
+                                       refused_by=refused_by, answered=False)
+            props |= {"funding": "sponsored", "endpoint_id": endpoint_id, "provider": provider,
+                      "failure_kind": getattr(failure, "log_kind", None) or kind or failure_kind}
+            if reason := getattr(failure, "sponsor_reason", None):
+                props["sponsor_refusal_reason"] = reason
+            analytics.capture(caller.email, "tool_called", props, groups={"team": caller.org.slug})
+            return
         marketplace = getattr(context, "marketplace", None)
         target = getattr(context, "target", None)
         call_errors.emit(
@@ -303,14 +315,15 @@ def async_descriptor(context: CallContext) -> bytes | None:
     return json.dumps(descriptor, ensure_ascii=True, separators=(",", ":")).encode("ascii")
 
 
-_GUIDANCE = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-review", b"x-treg-routed-tool"})
+_RESERVED = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-review", b"x-treg-routed-tool",
+                       call_variant.SPONSORED_OUTCOME.encode()})
 
 
 async def answer_headers(result: CallResult, *, guidance: bool = True) -> tuple[tuple[bytes, bytes], ...]:
     """The answer's headers as an entry gives them to its caller. Invitations and routed guidance
     are treg's alone, even on a team's own tools, so an upstream's copies never pass; with
     `guidance`, treg's own are added: the async descriptor, the invitation and the routed tool."""
-    headers = [(name, value) for name, value in result.answer.raw_headers if name.lower() not in _GUIDANCE]
+    headers = [(name, value) for name, value in result.answer.raw_headers if name.lower() not in _RESERVED]
     if not guidance:
         return tuple(headers)
     if (descriptor := async_descriptor(result.context)) is not None:

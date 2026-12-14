@@ -229,7 +229,8 @@ listed hub tool's `added` is its approval day (`HubListing.decided_at`).
 
 `free` on `GET /catalog/search`, `treg catalog search --free` (binary CLI) and the `/mcp/` (not
 `/mcp/v2/`) `catalog_search` keeps only sponsored endpoints; every search marks them with
-`daily_free`. Both are in [policy-extensions](policy-extensions.md) ("In the catalog").
+`daily_free`. Team MCP and HTTP detail lookups accept `<id>:free` and resolve its base catalog row.
+See [policy-extensions](policy-extensions.md) ("In the catalog") for offer and template selection.
 
 ### Domain sections - grouping endpoints for browse
 

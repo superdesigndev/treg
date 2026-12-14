@@ -55,6 +55,7 @@ async def healthz() -> dict:
 
 async def sponsored_call(rest: str, request: Request):
     client_ip, client_asn = _forwarded_client(request)
+    request.state.sponsored_forwarded = True
     try:
         caller, sponsored = await request.app.state.sponsored_callers.get(request)
     except HTTPException:

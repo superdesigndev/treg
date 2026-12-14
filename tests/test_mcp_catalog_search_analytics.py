@@ -106,6 +106,8 @@ async def test_catalog_search_records_the_final_page(account, monkeypatch, posth
             "auth_kind": "identity", "outcome": "ok", "arm": None, "verdict": None, "sort": None,
             "added_within_days": None, "query_empty": False, "shown": len(results),
             "total_matches": modern["total_matches"], "routed_shown": 1, "connected_shown": connected,
+            "free_only": False, "daily_free_shown": 0, "daily_free_used_up_shown": 0,
+            "daily_free_routed_shown": 0, "daily_free_template_shown": 0, "daily_free_unsupported": path == "/mcp/",
             "access_status": "ok" if path == "/mcp/" else None, "top_endpoint_id": ROUTED,
             "response_bytes": _response_bytes(modern),
         }

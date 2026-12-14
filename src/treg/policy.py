@@ -174,10 +174,11 @@ class SponsorRefusal:
     """No sponsored call. `status` is 400 (the endpoint is not sponsored), 403 (this team cannot get
     a sponsored call until something it can change, such as a payment, lifts it; never retried), 429
     (a limit that resets) or 503 (unavailable for now). `message` reaches the caller as written, and
-    `retry_after_s` becomes `Retry-After`."""
+    `retry_after_s` becomes `Retry-After`. `reason` is a machine label for internal telemetry only."""
     status: int
     message: str
     retry_after_s: int | None = None
+    reason: str | None = None
 
 
 class SponsorOutcome(StrEnum):
@@ -197,6 +198,7 @@ def _valid_refusal(refusal: SponsorRefusal) -> bool:
     retry = refusal.retry_after_s
     return (type(refusal.status) is int and refusal.status in SPONSOR_REFUSAL_STATUSES
             and isinstance(refusal.message, str) and bool(refusal.message.strip())
+            and (refusal.reason is None or (isinstance(refusal.reason, str) and bool(refusal.reason.strip())))
             and (retry is None or (type(retry) is int and retry >= 0 and refusal.status != 403)))
 
 

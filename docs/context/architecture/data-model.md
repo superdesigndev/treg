@@ -628,16 +628,25 @@ failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+It distinguishes the requested `variant` from `call_template_variant` and reports `daily_free_offered`,
+`daily_free_left` and `daily_free_used_up`. Unknown balances leave both balance fields null.
 `catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
 is present only when the first result is in the public catalog. It carries no query text.
+The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
+`daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
+rows, exhausted rows, routed ids and templates actually using `:free` on the returned page.
 Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
 The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
 OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
 token refreshes.
 
-`mcp_call_refused` counts preflight refusals for the MCP call tools by fixed `failure_kind`.
-It records endpoint, provider and capability only for a resolved catalog row, plus a suggestion
-count for unknown endpoints. `mcp_hint_rendered` records whether a hint header became an invitation
+`mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
+`variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a
+suggestion count for unknown endpoints. Sponsored calls report `funding=sponsored` on `tool_called`,
+including parameter and admission refusals. `sponsored_charge_micro` is the charge computed for the
+sponsor. A sponsor refusal can include an internal `sponsor_refusal_reason` label.
+
+`mcp_hint_rendered` records whether a hint header became an invitation
 in the tool result, with a fixed drop reason when it did not. `mcp_call_result_called` records
 call history and result reads, including paging. `mcp_alternatives_suggested` records the failed
 catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered
