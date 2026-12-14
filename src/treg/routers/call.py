@@ -257,9 +257,8 @@ async def catalog_endpoints_access(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Which credential would serve each endpoint, and `daily_free` (`daily_free.offers`) for the
-    sponsored ones the team may call with `:free` and `daily_free_routed` for the routed ones with
-    such a provider under them, asked once the access reads are done; or `daily_free_unsupported`,
-    why this request is offered none. With `daily_free` false, the access alone: the asker already
+    ones the team may call with `:free`, asked once the access reads are done; or
+    `daily_free_unsupported`, why this request is offered none. With `daily_free` false, the access alone: the asker already
     holds the offers."""
     from .sponsored import callers_of   # sponsored imports this module
     return await endpoints_access(body.endpoint_ids, caller, CatalogReader.of_headers(request.headers, request.cookies),
@@ -280,8 +279,7 @@ async def endpoints_access(endpoint_ids: list[str], caller: Caller, who_reads: C
         await db.close()
         return await remembered(who_reads, callers)
     offered = await daily_free.offers(endpoint_ids, who, who_reads)
-    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {}),
-            **({"daily_free_routed": list(offered.routed)} if offered.routed else {})}
+    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {})}
 
 
 async def member_or_payer(

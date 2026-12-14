@@ -5391,7 +5391,8 @@ def test_a_child_never_inherits_the_callers_accept_encoding():
     from types import SimpleNamespace
     parent = SimpleNamespace(input=SimpleNamespace(
         raw_headers=((b"accept-encoding", b"gzip, deflate"), (b"x-other", b"kept")),
-        caller=None, origin=Origin(), client=ClientInfo(), options=CallOptions(), catalog_only=False))
+        caller=None, origin=Origin(), client=ClientInfo(), options=CallOptions(), catalog_only=False,
+        sponsored=None))
     child = call_route._child_input(parent, {"id": "x.y", "method": "GET"}, {}, None)
     names = [k.lower() for k, _ in child.raw_headers]
     assert b"accept-encoding" not in names and b"x-other" in names

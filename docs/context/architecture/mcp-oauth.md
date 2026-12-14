@@ -289,8 +289,8 @@ shows `usd_per_call: 0.0` and omits both keys.
 Team `catalog_search` takes `free` (only sponsored endpoints, words optional; the page is
 `GET /catalog/search?free=1`'s answer (`routers.catalog.search_answer`) read as the team, so what
 its pins refuse is left out before the cut) and, with the access
-lookup's `daily_free`, marks each sponsored row and names routed rows with a sponsored provider
-under them (`daily_free_routed`). While calls remain, an eligible template uses `<id>:free` unless
+lookup's `daily_free`, marks each row the team may call with `:free`, a routed one over a sponsored
+provider included. While calls remain, an eligible template uses `<id>:free` unless
 `own_key` is set, which keeps the plain id. When a row is used up, a `free=true` search omits its
 template and an ordinary search keeps the plain one. When all marked rows are used up,
 `daily_free_note` offers a retry after reset or the plain id at its listed price.

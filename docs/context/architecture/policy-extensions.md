@@ -200,8 +200,8 @@ here (`platform_key_for`, a setting) is a deployment fact rather than a wrong li
 stop either service: each logs one error line at startup, `event=sponsored_endpoints_closed
 reason=no_platform_key`, naming every such endpoint and its provider, and closes them in the
 registry's pools (`PolicyRegistry.close_sponsored_endpoints`) for the life of the process. Every
-reader of the pools then sees them as not sponsored: no mark, `:free` line or `daily_free_routed`
-in discovery, and `:free` is the sponsored service's 400 `sponsored_not_offered` with an `sf1_` call
+reader of the pools then sees them as not sponsored: no mark or `:free` line in discovery, for them
+or for a routed row over them, and `:free` is the sponsored service's 400 `sponsored_not_offered` with an `sf1_` call
 id. Settings change only with a restart, so deciding this once is enough; with every listed
 endpoint closed, both still start. An account of treg's that runs out later is a call-time 503. The catalog is parsed once per process from the files shipped with treg,
 so pools that passed at startup cannot go stale before the next start.
@@ -214,8 +214,8 @@ read. `routers/call.run_sponsored_call` runs one. It goes through `execute_call`
 differences, and the paid path is untouched:
 
 - Refused with 400 before anything else when no sponsor is registered (`sponsored_not_offered`, the
-  `SPONSOR_NOT_OFFERED` message), when the endpoint is not a sponsored endpoint
-  (`sponsored_not_offered`), or when the call acts for an end user or carries tags
+  `SPONSOR_NOT_OFFERED` message), when the endpoint is neither a sponsored endpoint nor a routed one
+  with a sponsored child the team's pins allow (`sponsored_not_offered`), or when the call acts for an end user or carries tags
   (`sponsored_unsupported`, the reason from `call.sponsored.unsupported`, which the
   catalog shares). Every message tells the caller to call the endpoint without the variant to pay its
   normal price.
@@ -242,6 +242,15 @@ differences, and the paid path is untouched:
   grant finishes `failed`, and the answer is the 504 `sponsored_timeout` with `Retry-After: 5`.
   Nothing else can stretch a call: it uses one of treg's accounts, picked before the relay, and never
   fails over to another.
+- A routed endpoint (`treg.<job>:free`) routes only among `sponsored.routed_children`: its children a
+  pool opens, less those the team's pins refuse, each on treg's key (no own key, tool or anonymous
+  tier, no team read). Each child is a sponsored call of its own: admitted, counted, finished and
+  evented like a direct one, with no deferred settle, and the parent takes no allowance and writes
+  no record. There is no cost ceiling, so `X-Treg-Route-Max-Cost` is ignored; `X-Treg-Route-Verify`
+  and `X-Treg-Route-Upgrade`, which ask an endpoint outside the plan, are a 422
+  `route_sponsored_unsupported`. A child the sponsor refuses is skipped (its pool's limit is not the
+  job's); when nothing was asked but refused children, the call answers the first refusal, with its
+  `Retry-After`, and an answer already in hand is kept.
 - The call id is `sf1_` and 32 hex digits (`ids.new_sponsored_call_id`). Nothing is kept under it, so
   `/reviews`, `/marks` and the MCP `review` and `mark` tools refuse an `sf1_` id with a 400 that says
   so, before any database read. `/feedback` accepts one in `call_ids` and keeps it unverified, without
@@ -355,10 +364,10 @@ with no colon or `%3` takes the paid path with no other work.
 
 **In the catalog** (`application/daily_free.py`). Search and `catalog get` mark each sponsored
 endpoint so an agent learns to write `:free` where it picks a tool; nothing else shows the numbers
-(no call response, home page, balance or dashboard). Routed rows are never marked, since they are
-never sponsored, but a search answer names in `daily_free_routed` the routed rows with a sponsored
-provider under them that the page does not already list and the caller may call (`daily_free.offers`,
-from `routed_children`), so the text can say the filter finds them.
+(no call response, home page, balance or dashboard). A routed row is marked like one when a
+sponsored child the caller may call sits under it (`daily_free.pools_of`), so an agent that picks the
+routed row, as it usually does, finds `:free` there; its numbers are its children's pools' summed
+(`daily_free.terms`), with `sponsored_by` only when one sponsor pays for them all.
 
 - **The facts.** A sponsored row, and `catalog get`'s `endpoint`, carry `daily_free`: `left` and
   `limit` from the balance (null when there are none), and `sponsored_by`, the pool's label (null for
@@ -368,9 +377,8 @@ from `routed_children`), so the text can say the filter finds them.
   and selects the sponsored template while available. An unoffered variant gets the plain template
   and a hint about the listed price. Without `daily_free.offered`, `free` lists nothing. Numbers make
   the answer `Cache-Control: private, no-store`.
-- **One balance per answer.** `daily_free.offers` reads the caller when the answer lists a sponsored
-  endpoint or a routed row with an unlisted sponsored provider under it, and asks `sponsor_balance`
-  only when it offers a sponsored endpoint to a known team, once, after the route is done with its
+- **One balance per answer.** `daily_free.offers` reads the caller when the answer lists a row a
+  sponsored call may name, and asks `sponsor_balance` only when it offers one to a known team, once, after the route is done with its
   own session. The team facts come from the sponsored service's caller store (`sponsored.remembered`), so a
   credential seen in the last minute costs no read; a miss costs its one `require_member` and
   `read_sponsored_call`, and a refused, slow or failed read (a database that refuses connections,
@@ -380,19 +388,18 @@ from `routed_children`), so the text can say the filter finds them.
   never make a sponsored call here: the deployment does not offer them (`offered`), or
   `call.sponsored.unsupported`, the call's own rules, refuses whatever it names
   (`X-Treg-End-User`, `X-Treg-Meta` or a key's pinned tags). Such a request is offered
-  nothing: no marks, no `daily_free` or `daily_free_routed`, a paid call line, and no balance
+  nothing: no marks, no `daily_free`, a paid call line, and no balance
   asked. Its headers decide before any read; the team and key are judged from the caller `offers`
   already reads. A `free` search answers an empty page with `daily_free_unsupported`, the reason.
   The answer is `Cache-Control: private, no-store`.
 - **Nothing the team's pins refuse.** A sponsored endpoint whose capability the team pinned to
   another provider (`call.resolve.pinned_away`, the rule a call is refused by) is not offered:
-  no mark, no `:free` call line or `call_template`, no `daily_free_routed` that points only at such
-  providers, and no row on a `free` page: there the offers are asked over every pooled endpoint
+  no mark, no `:free` call line or `call_template`, none on a routed row over only such providers,
+  and no row on a `free` page: there the offers are asked over every row a sponsored call may name
   (`daily_free.pooled_ids`) before the page, and the ranker keeps only those offered, so the
   ranking, `total` and the `limit` cut all leave it out. The pins come with the caller `offers`
   reads (`SponsoredCall.pins`), no read of their own, so a new pin reaches discovery when that
-  caller is next read, as it reaches `:free`. The team MCP takes the offers and `daily_free_routed`
-  from its access lookup; when that lookup does not answer, it marks every sponsored row as before,
+  caller is next read, as it reaches `:free`. The team MCP takes the offers from its access lookup; when that lookup does not answer, it marks every sponsored row as before,
   with no numbers. Its `free=true` page is the answer `GET /catalog/search?free=1` gives
   (`routers.catalog.search_answer`), read as the connection's team, so the pins are applied in that
   one place; the page's offers come with it and its access lookup then asks for the access alone
@@ -405,22 +412,21 @@ from `routed_children`), so the text can say the filter finds them.
   own `X-Treg-Meta` and `X-Treg-End-User`, so no tool argument names the reader.
 - **The filter.** `free` on `GET /catalog/search` and on the team MCP `catalog_search`
   (`treg catalog search --free` in the binary CLI) is `application.catalog_search.free_page`: the
-  ranker scores sponsored endpoints only, before any cut, so a narrow filter never starves the page;
+  ranker scores the rows a sponsored call may name only, routed ones included, before any cut, so a narrow filter never starves the page;
   with no words it lists every one. It runs no judge and writes no experiment record, like the
   recently-added options, which it narrows when both are given. The answer says `daily_free_only`.
   Ranking without the filter is unchanged.
 - **The text.** Server views ([cli-binary](../interface/cli-binary.md)) print a sponsored row's price
   as `221/300 daily free left (sponsored by X), then $0.002/call`, or `daily free, then ...` without
   numbers, the price formatted as everywhere else, and end the page with a `daily_free` line on how
-  to use `:free`, which also says, when `daily_free_routed` is set, that `--free` lists the providers
-  under a routed row (or only that, when no row is sponsored). Search rows keep `0/N` once used up.
+  to use `:free`. Search rows keep `0/N` once used up.
   `catalog get` prints a `daily_free` line (`221/300 daily free left`, the price once used up), its
   `call` line on `<id>:free`, and an `access` line ending "calls with :free are not charged". At
   `left == 0` the `daily_free` line says none are available right now (try `:free` again later, or
   call without it), naming no time since the balance cannot say which cap ran out (the call's own 429
   says when), and `call` and `access` are the paid ones. The team MCP says the same in `daily_free`
-  on rows and on `catalog_get`, `daily_free_note` (with `free=true` for routed rows),
-  `daily_free_routed`, and `call_template`s on `"<id>:free"` until used up. Search templates keep
+  on rows and on `catalog_get`, `daily_free_note`, and `call_template`s on `"<id>:free"` until used
+  up. Search templates keep
   the plain id for `own_key`, and a `free=true` page drops templates on used-up rows. Search takes the
   numbers from the `/catalog/endpoints/access` lookup it already makes, which also says
   `daily_free_unsupported`; the connection's `X-Treg-Meta` goes with that lookup and with

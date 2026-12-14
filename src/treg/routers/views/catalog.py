@@ -15,10 +15,8 @@ METRICS_NOTE = ("works is the share of calls the provider answered without error
 COMPARE_NOTE = METRICS_NOTE + "; last_ok_days is measured, verified is the catalog's hand-run stamp"
 COMPARE_FIELDS = ("id", "price", "works", "calls", "hit", "p50", "last_ok_days", "verified")
 EXAMPLE_FIELDS = 40
-DAILY_FREE_NOTE = "a few calls a day at no cost, to try a tool: add :free to its id. Used up: call it without :free."
-DAILY_FREE_ROUTED_TOO = "Some providers under a treg.<job> row have it too: add --free to this search to list them."
-DAILY_FREE_ROUTED_NOTE = ("some providers under a treg.<job> row have daily free, a few calls a day at no cost: add --free "
-                          "to this search to list them, and :free to the id you call. Used up: call it without :free.")
+DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to call it at no cost. "
+                   "Used up: call it without :free.")
 
 # `catalog get <id>` in the order an agent acts on it, one paragraph each.
 GET_GROUPS = [
@@ -238,11 +236,8 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
         view["note"] = "ranked by keywords only (the judge did not answer)"
     if any(e.get("kind") == "routed" for e in rows):
         view["routed"] = f"a treg.<job> id {ROUTED_NOTE}; any other id is one provider"
-    sponsored_row, routed = any(e.get("daily_free") for e in rows), bool(body.get("daily_free_routed"))
-    if sponsored_row:
-        view["daily_free"] = f"{DAILY_FREE_NOTE} {DAILY_FREE_ROUTED_TOO}" if routed else DAILY_FREE_NOTE
-    elif routed:
-        view["daily_free"] = DAILY_FREE_ROUTED_NOTE
+    if any(e.get("daily_free") for e in rows):
+        view["daily_free"] = DAILY_FREE_NOTE
     help_lines.insert(0, GET_HELP)
     if body.get("total", 0) > len(rows):
         again = ([shlex.quote(query.strip())] if query.strip() else []) + (["--free"] if only_free else []) \

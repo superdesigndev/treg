@@ -1183,7 +1183,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     sponsored = request.context.input.sponsored
     entry = controls.entry_of(request.context.input)
     sponsored_ep = (sponsored_call.sponsored_endpoint(
-        rest, caller, tags=bool(meta.tags), end_user=end_user_ref is not None)
+        rest, caller, tags=bool(meta.tags), end_user=end_user_ref is not None, pins=sponsored.pins)
                     if sponsored is not None else None)
     end_user = None
     if end_user_ref is not None:
@@ -1421,14 +1421,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     await _finish_cancelled_call(request, None, call_ref)
                     raise
                 request.state.idem_claim = None
-            audit.record_call(
-                org_id=caller.org_id, user_email=caller.email, tool_name=ep["id"],
-                method=request.method, path=rest, status_code=exc.status_code,
-                client=_client_name(request), refused_by=_refusal_kind(exc.status_code),
-                api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
-                api_key_prefix=caller.api_key_prefix,
-                telemetry={"call_ref": call_ref, "endpoint_id": ep["id"], "provider": "treg",
-                           "credential_tier": "routed", "cost_charged_micro": charged, **_tag_telemetry(meta)})
+            if sponsored is None:
+                audit.record_call(
+                    org_id=caller.org_id, user_email=caller.email, tool_name=ep["id"],
+                    method=request.method, path=rest, status_code=exc.status_code,
+                    client=_client_name(request), refused_by=_refusal_kind(exc.status_code),
+                    api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
+                    api_key_prefix=caller.api_key_prefix,
+                    telemetry={"call_ref": call_ref, "endpoint_id": ep["id"], "provider": "treg",
+                               "credential_tier": "routed", "cost_charged_micro": charged,
+                               **_tag_telemetry(meta)})
             _routed_event(request, ep, exc.status_code, refused_by=_refusal_kind(exc.status_code),
                           charged=0, failure=exc)
             raise
@@ -2836,7 +2838,7 @@ def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
         verdict=summary.get("verdict"), cost_charged_micro=charged,
         served_by=summary.get("served_by"), tried_count=summary.get("tried_count"),
         check_verdict=summary.get("check_verdict"), route_rule=summary.get("route_rule"),
-        retained_extra=int(summary.get("size") or 0) + answer_size)
+        retained_extra=int(summary.get("size") or 0) + answer_size, input_meta=_funding_meta(request, None))
     call_errors.emit(status, org_id=request.caller.org_id, call_ref=request.context.call_ref,
                      road="routed", endpoint_id=ep["id"], provider="treg", tier="routed",
                      refused_by=refused_by, failure=failure, answered=failure is None)
