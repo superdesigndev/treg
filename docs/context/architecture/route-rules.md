@@ -91,7 +91,9 @@ rule only reorders.
 
 A hop is a provider the call actually asked (`route._asked`), whatever the outcome (hit, miss,
 error, timeout, the provider's 429): the transport began writing its request (`dispatched`, the
-relay's `ON_WRITE`), its archived answer was served, or an overflow aggregator answered for it.
+relay's `ON_WRITE`), its archived answer was served, or an overflow aggregator relayed the
+provider's own answer (served, or the provider's refusal or empty account; the aggregator's own
+refusal is not a hop).
 So:
 
 - A candidate dropped from the plan (no credential, cannot serve the input variant, paused,

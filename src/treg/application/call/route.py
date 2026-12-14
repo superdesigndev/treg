@@ -2936,8 +2936,10 @@ async def _run_upgrade(parent: CallContext, ep: dict, key: str, output: dict, re
 def _asked(child: CallContext) -> bool:
     """Whether a routed child counts as a provider asked, for a rule's `max_hops`: the transport
     began writing its request (`dispatched`, so not one that never got a connection), its archived
-    answer was served, or an overflow aggregator answered for it."""
-    return child.dispatched or child.cached or child.credential_tier == "platform-overflow"
+    answer was served, or an overflow aggregator relayed the provider's own answer (served, or the
+    provider's refusal or empty account; not the aggregator's own refusal)."""
+    return (child.dispatched or child.cached or child.overflow_vendor_answered
+            or child.credential_tier == "platform-overflow")
 
 
 def _by_quality(queue: list, quality, slice_: str) -> list:

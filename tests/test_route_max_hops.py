@@ -117,6 +117,35 @@ async def test_search_keeps_partial_rows_or_stops_at_limit(clients, people_searc
     assert r.json()["_treg"].get("stopped_at_max_hops") == stopped
 
 
+@pytest.mark.parametrize("status,body,answered", [
+    (403, {"success": False, "error": "Upstream returned status 403",
+           "data": {"message": "No access to endpoint"}, "priceCents": 0}, True),
+    (402, {"success": False, "error": "Upstream returned status 402",
+           "data": {"detail": "Insufficient balance"}, "priceCents": 0}, True),
+    (403, {"success": False, "error": "Aggregator denied the request"}, False),
+    (402, {"success": False, "error": "Insufficient aggregator balance"}, False),
+], ids=["vendor-refusal", "vendor-dry", "aggregator-refusal", "aggregator-dry"])
+async def test_only_a_relayed_vendor_answer_consumes_a_hop(
+        clients, overflow_on, enrichment_on, monkeypatch, published, status, body, answered):
+    await published(envelope(version=2, rules=[_rule(order=["tomba", "hunter"], max_hops=1)]))
+    await _route(endpoint_id="tomba.people.email.find", provider="tomba", method="GET", path="/v1/email-finder")
+    await _exhausted("tomba")
+    via, direct = [], []
+    monkeypatch.setattr(O, "_send", _orthogonal([(status, body)], via))
+    monkeypatch.setattr(service, "relay", _relay_by_provider({"hunter": [(200, HIT)]}, direct))
+    before = await _balance(clients)
+    r = await clients.post(FIND, json=PERSON)
+    spent = before - await _balance(clients)
+    assert len(via) == 1
+    if answered:
+        assert ([s[0] for s in direct], spent) == ([], 0)
+        assert r.status_code == 502 and r.json()["detail"]["error"] == "route_failed"
+        assert r.json()["detail"]["stopped_at_max_hops"] == 1
+    else:
+        assert [s[0] for s in direct] == ["hunter"]
+        assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit"
+
+
 @pytest.mark.parametrize("cap", [None, 1])
 async def test_quality_keeps_anonymous_ahead_of_paid(clients, enrichment_on, monkeypatch, published, cap):
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "greenhouse,theirstack")
