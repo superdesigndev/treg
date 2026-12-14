@@ -20,6 +20,7 @@ async def test_skill_md_served_and_templated(clients):
     # A marketplace build swaps the parts marked `<!--store:NAME-->`; the served page keeps them.
     assert "<!--store:" not in body and "<!--/store:" not in body
     assert "Call at the listed price without asking" in body
+    assert "Pending -> `task_status`. Lost, truncated or omitted -> `call_result`." in body
 
 
 async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):

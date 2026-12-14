@@ -127,7 +127,7 @@ async def test_openai_clients_get_no_review_tool_or_review_instruction(clients):
 
     for ua in ("openai-mcp/1.0.0", "codex-mcp-client/0.160.1"):
         instructions, names = await surface(ua)
-        assert not {"review", "mark"} & names and "catalog_search" in names, ua
+        assert not {"review", "mark"} & names and {"catalog_search", "task_status"} <= names, ua
         assert "review(" not in instructions and "mark(" not in instructions, ua
         assert "catalog_search" in instructions and "call_template as arguments to call" in instructions, ua
     instructions, names = await surface("claude-code/2.1.291 (cli)")
@@ -647,8 +647,8 @@ async def test_every_tool_declares_what_it_can_do(clients):
     ann = {t.name: t.annotations for t in await server.list_tools()}
     assert set(ann) == {"catalog_search", "catalog_get", "call", "call_media", "resources_list", "balance", "my_tools",
                         "catalog_request", "feedback", "review", "mark", "hub_create", "hub_update",
-                        "hub_mine", "call_result"}
-    assert all(a.title is None for a in ann.values())
+                        "hub_mine", "call_result", "task_status"}
+    assert all(a.title is None for name, a in ann.items() if name != "task_status")
     for name in ("catalog_search", "catalog_get", "resources_list", "balance", "my_tools", "call_result"):
         a = ann[name]
         assert a and a.read_only_hint is True, name
@@ -657,6 +657,10 @@ async def test_every_tool_declares_what_it_can_do(clients):
         a = ann[name]
         assert a.read_only_hint is False
         assert a.destructive_hint is True and a.open_world_hint is True
+    task = ann["task_status"]
+    assert task.title == "Check async task"
+    assert task.read_only_hint is False and task.destructive_hint is False
+    assert task.idempotent_hint is False and task.open_world_hint is True
     # These write nothing upstream and spend nothing, but their text reaches the treg team (and a
     # review's reason may be quoted on a public catalog page), so they are open world.
     for name in ("catalog_request", "feedback", "review", "mark"):
@@ -727,25 +731,22 @@ async def test_every_tool_declares_what_it_RETURNS(clients):
 
 
 async def test_the_output_schema_does_not_BREAK_the_error_paths(clients):
-    """The load-bearing detail. A strict schema is validated on the way out, so `{"error": "not
-    authenticated"}` would RAISE instead of returning — turning a refusal written to tell an agent
-    how to recover into an opaque tool failure.
-
-    Every field is optional so both shapes pass. A schema is a hint to the model, not a gate on our
-    own error handling."""
+    """Required fields must be present even in a refusal so the SDK can return its guidance."""
     from treg.mcp import mcp as server
 
     for t in await server.list_tools():
-        assert not t.output_schema.get("required"), (
-            f"{t.name} has required output fields — the first error response will raise")
+        expected = ["state", "call_id"] if t.name == "task_status" else []
+        assert t.output_schema.get("required", []) == expected, t.name
 
     # and prove it end to end, not just in the schema. A BAD token rather than none: a missing
     # credential is now answered at the transport with a 401, so it never reaches the tool — and it
     # is the tool's own error shape that has to survive the schema.
     async with mcp_session(clients) as c:
         out = await _call_tool(c, "balance", {}, token="not-a-real-token")
+        task = await _call_tool(c, "task_status", {"call_id": "submitted-1"}, token="not-a-real-token")
     assert out.get("error"), out
     assert "hint" in out or "detail" in out, "the recovery instruction must survive the schema"
+    assert task["state"] == "error" and task["call_id"] == "submitted-1" and task["hint"]
 
 
 async def test_the_schema_tolerates_NULLS_not_just_missing_keys(clients):
@@ -757,7 +758,7 @@ async def test_the_schema_tolerates_NULLS_not_just_missing_keys(clients):
     against a `type: string` schema refuses the whole answer with -32602 (issue #93, and a second
     independent report the same day).
 
-    So EVERY field of EVERY tool must allow null, not just the ones known to carry data nulls.
+    Every optional field must allow null, including ones whose data is never null.
     Asserted on the schema so the next field added is held to the same rule."""
     from treg.mcp import mcp as server
 
@@ -765,6 +766,8 @@ async def test_the_schema_tolerates_NULLS_not_just_missing_keys(clients):
         schemas = [t.output_schema] + list(t.output_schema.get("$defs", {}).values())
         for schema in schemas:
             for field, spec in schema.get("properties", {}).items():
+                if field in schema.get("required", ()):
+                    continue
                 # `Any` renders as an unconstrained schema (no type at all) — that accepts null.
                 unconstrained = "type" not in spec and "anyOf" not in spec
                 allows_null = unconstrained or "null" in str(spec)
@@ -873,7 +876,7 @@ async def test_mcp_responses_forbid_edge_TRANSFORMS(clients):
 
 # ---- refusing in the right SHAPE, not just refusing ------------------------------------------
 
-@pytest.mark.parametrize("tool", ["call", "catalog_search"])
+@pytest.mark.parametrize("tool", ["call", "catalog_search", "task_status"])
 async def test_a_protected_tool_answers_401_with_WWW_Authenticate(clients, tool):
     """The spec has a protected resource reply 401 with `WWW-Authenticate: Bearer
     resource_metadata="…"`, because that header is how a client DISCOVERS it must authenticate and
@@ -892,6 +895,207 @@ async def test_a_protected_tool_answers_401_with_WWW_Authenticate(clients, tool)
     assert "resource_metadata=" in challenge
     assert "/.well-known/oauth-protected-resource" in challenge
     assert r.json()["resource_metadata"].endswith("/.well-known/oauth-protected-resource")
+
+
+@pytest.mark.parametrize("call_id", ["", " ", "..", "../balance", "%2e%2e%2fbalance", "id?other=1", "id#fragment",
+                                     "x" * 129, "x" * 200_000])
+async def test_task_status_rejects_ids_outside_one_plain_segment(clients, monkeypatch, call_id):
+    from treg import mcp
+
+    def unexpected_lookup(*args, **kwargs):
+        pytest.fail("an invalid task ID reached the team lookup")
+
+    monkeypatch.setattr(mcp, "_resolve_org", unexpected_lookup)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        result = await _call_tool(client, "task_status", {"call_id": call_id}, token)
+    assert result["call_id"] == (call_id if len(call_id) <= 128 else call_id[:128] + "...")
+    assert result["state"] == "error"
+    assert result["error"] == "invalid_call_id" and result["detail"] and result["hint"]
+
+
+async def test_task_status_requires_call_scope_for_oauth(clients):
+    from sqlmodel import select
+
+    from test_tag_billing import _org_id
+    from treg.domain.identity import mcp_oauth
+    from treg.infra.db import session_maker
+    from treg.models import Membership
+
+    org_id = await _org_id(clients)
+    async with session_maker() as db:
+        owner = (await db.execute(select(Membership).where(Membership.org_id == org_id))).scalar_one()
+
+    def token(scope):
+        return mcp_oauth.make_access_token(user_id=owner.user_id, org_id=org_id,
+                                           audience=mcp_oauth.mcp_resource_url(), scope=scope)
+
+    args = {"call_id": "missing-task"}
+    async with mcp_session(clients) as client:
+        refused = await _rpc(client, "tools/call", {"name": "task_status", "arguments": args}, token("treg:read"))
+        allowed = await _call_tool(client, "task_status", args, token("treg:call"))
+    assert refused.status_code == 403
+    assert 'scope="treg:call treg:read"' in refused.headers["www-authenticate"]
+    assert allowed["error"] == "task_not_found"
+
+
+async def test_task_status_telemetry_failure_does_not_break_the_reply(clients, monkeypatch):
+    from treg import mcp
+
+    def fail_capture(*args, **kwargs):
+        raise RuntimeError("telemetry unavailable")
+
+    monkeypatch.setattr(mcp, "_capture_mcp_event", fail_capture)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "task_status", {"call_id": "missing-task"}, token)
+    assert out["state"] == "error" and out["error"] == "task_not_found" and out["call_id"] == "missing-task"
+
+
+@pytest.mark.parametrize("status,error", [
+    (401, "unauthorized"), (403, "forbidden"), (429, "task_status_failed"), (503, "task_status_failed"),
+])
+async def test_task_status_translates_http_auth_errors(clients, monkeypatch, status, error):
+    from fastapi import HTTPException
+    from treg import mcp
+
+    async def refuse(*args, **kwargs):
+        raise HTTPException(status, detail="Task lookup refused.", headers={"Retry-After": "15"})
+
+    monkeypatch.setattr(mcp, "_member", refuse)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        refused = await _call_tool(client, "task_status", {"call_id": "call-1"}, token)
+    assert refused["state"] == "error" and refused["call_id"] == "call-1"
+    assert refused["error"] == error and refused["detail"] == "Task lookup refused." and refused["hint"]
+    if status in (429, 503):
+        assert refused["retry_after_s"] == 15
+        assert refused["hint"] == "Wait 15 seconds, then call task_status(call_id='call-1') again."
+    else:
+        assert "retry_after_s" not in refused
+
+
+@pytest.mark.parametrize("stage", ["member", "find", "call"])
+async def test_task_status_reports_a_busy_pool_and_real_retry_delay(clients, monkeypatch, stage):
+    from sqlalchemy.exc import TimeoutError
+    from treg import mcp
+
+    busy = TimeoutError("no slot")
+    captured = []
+
+    async def fail(*args, **kwargs):
+        if stage == "call":
+            raise mcp.CallSaturated("poll-ref", None) from busy
+        raise busy
+
+    if stage == "member":
+        monkeypatch.setattr(mcp, "_member", fail)
+    else:
+        monkeypatch.setattr(mcp.tasks_app, "look" if stage == "call" else "find", fail)
+    monkeypatch.setattr(mcp.analytics, "capture_fault", lambda exc, *, component: captured.append((exc, component)))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "task_status", {"call_id": "call-1"}, token)
+    assert out["error"] == "task_status_failed" and out["retry_after_s"] == 2
+    assert "Wait 2 seconds" in out["hint"] and captured == [(busy, "db_pool")]
+
+
+@pytest.mark.parametrize("mode", ["result", "artifacts", "oversized_url", "oversized_fetch", "pure_fetch", "error"])
+async def test_task_status_fits_hosted_chat_budget_and_omits_raw_poll_body(clients, monkeypatch, mode):
+    from treg import mcp
+    from treg.application import tasks as tasks_app
+
+    large = '🐋"\\\n' * 50_000
+    result_url = "https://example.invalid/artifact"
+    fetch = {"endpoint": "sample.media.fetch", "name": "id", "value": "x" * 16_000}
+    view = {"call_id": "submitted-1", "endpoint_id": "sample.media.create", "task_id": "task-1",
+            "task_shown": "task\\n1", "status_shown": "safe " + "s" * 140,
+            "state": "succeeded", "status": "done", "retry_after": 2, "max_wait": 60,
+            "response": {"call_id": "poll-1", "cost_micro": 1200, "body": large}, "result": [large]}
+    if mode in ("artifacts", "oversized_url", "oversized_fetch"):
+        view.update(result_url=result_url, result=[result_url, large], fetch=fetch,
+                    ttl_note="Fetch within one hour.")
+    if mode == "oversized_url":
+        view["result_url"] += "z" * mcp._CHAT_RESULT_ENVELOPE_BYTES
+    if mode in ("oversized_fetch", "pure_fetch"):
+        fetch["value"] = "z" * mcp._CHAT_RESULT_ENVELOPE_BYTES
+    if mode == "pure_fetch":
+        view.update(result=None, fetch=fetch)
+    if mode == "error":
+        view.update(state="error", result=None, error={
+            "kind": "poll_failed", "message": "polling returned HTTP 503", "http_status": 503,
+            "retryable": True, "by": "treg",
+        })
+        view["response"]["body"] = json.dumps({"detail": large})
+
+    async def look(*args, **kwargs):
+        if mode == "result":
+            return tasks_app.TaskLook(view, "poll-1", "submitted-1:r0", routed=True)
+        return tasks_app.TaskLook(view, "poll-1", "submitted-1", routed=False)
+
+    monkeypatch.setattr(tasks_app, "look", look)
+    token = clients.headers["X-Treg-Token"]
+    args = {"name": "task_status", "arguments": {"call_id": "submitted-1"}}
+    async with mcp_session(clients) as client:
+        hosted = await _modern_rpc(client, "tools/call", args, token, client_name="openai-mcp")
+        standard = await _modern_rpc(client, "tools/call", args, token)
+    received = hosted.json()["result"]
+    structured = received["structuredContent"]
+    assert structured == mcp_text_result("task_status", hosted.json())
+    assert len(hosted.content) <= mcp._CHAT_RESULT_ENVELOPE_BYTES
+    assert list(structured)[:2] == ["state", "call_id"]
+    assert structured["call_id"] == "submitted-1" and structured["poll_cost_usd"] == 0.0012
+    assert structured["task_id"] == "task\\n1" and structured["status"] == view["status_shown"][:120]
+    assert not {"poll_call_id", "max_wait_s", "cost_usd", "response", "result"} & structured.keys()
+    full = standard.json()["result"]["structuredContent"]
+    assert "response" not in full
+    if mode == "error":
+        assert structured["error"] == "poll_failed" and structured["retry_after_s"] == 2
+        assert len(json.dumps(structured["detail"], ensure_ascii=False).encode()) <= 2 * 1024
+        assert structured["detail"].endswith("...") and full["detail"] == structured["detail"]
+        assert "call_result" not in structured["hint"] and "result_omitted" not in structured
+    else:
+        assert structured["result_omitted"] is True and "retry_after_s" not in structured
+        stored_ref = "submitted-1:r0" if mode == "result" else "submitted-1"
+        assert f"call_result(call_id={stored_ref!r})" in structured["hint"]
+        assert all(key in structured["hint"] for key in ("outline", "fields", "max_items"))
+        if mode == "pure_fetch":
+            assert "fetch_call" not in structured and "fetch_call" in full and "result" not in full
+        else:
+            assert full["result"] == view["result"] and list(full)[-1] == "result"
+        assert "result_omitted" not in full
+    if mode in ("artifacts", "oversized_fetch"):
+        assert structured["result_url"] == result_url and "result_url" in structured["hint"]
+        assert "ttl_note" in structured["hint"]
+    if mode in ("artifacts", "oversized_url"):
+        assert json.loads(structured["fetch_call"]) == {
+            "endpoint_id": fetch["endpoint"], "method": "GET", "params": {"id": fetch["value"]},
+        }
+    if mode == "oversized_url":
+        assert "result_url" not in structured and "fetch_call" in structured["hint"]
+    if mode == "oversized_fetch":
+        assert "fetch_call" not in structured
+
+
+async def test_task_status_modern_rpc_includes_metadata_in_hosted_frame_budget(clients, monkeypatch):
+    from treg import mcp
+    from treg.application import tasks as tasks_app
+
+    size = mcp._CHAT_RESULT_ENVELOPE_BYTES
+    out = {"state": "succeeded", "call_id": "submitted-1", "result": ""}
+    out["result"] = "a" * ((size - mcp._call_result_wire_bytes(out)) // 2)
+    assert 0 <= size - mcp._call_result_wire_bytes(out) <= 1
+
+    async def look(*args, **kwargs):
+        return tasks_app.TaskLook(out, "poll-1", "submitted-1", routed=False)
+
+    monkeypatch.setattr(tasks_app, "look", look)
+    args = {"name": "task_status", "arguments": {"call_id": "submitted-1"}}
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        response = await _modern_rpc(client, "tools/call", args, token, client_name="openai-mcp")
+    assert response.json()["result"]["structuredContent"] == out
+    assert len(response.content) <= size
 
 
 async def test_EAGER_auth_challenges_initialize_itself(clients):
@@ -3501,8 +3705,9 @@ def test_call_result_fit_drops_outline_when_empty_body_still_exceeds_budget():
     result = {"response": response, "request": None}
     out = {"page": mcp._result_page(result, "call-id", has_outline=True),
            "outline": {"entries": [{"path": "x" * 650}]}, "result": result}
-    mcp._fit_result_page(out, "call-id", 1_200)
-    assert mcp._call_result_wire_bytes(out) <= 1_200
+    limit = mcp._RESULT_ENVELOPE_OVERHEAD + 944
+    mcp._fit_result_page(out, "call-id", limit)
+    assert mcp._call_result_wire_bytes(out) <= limit
     assert "outline" not in out and "Use the outline" not in out["page"]["note"]
     assert 0 < len(response["body_text"]) == out["page"]["next_offset"]
 

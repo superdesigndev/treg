@@ -233,6 +233,7 @@ async def test_v2_declares_exact_directory_contract():
     assert {name: tool.title for name, tool in tools.items()} == expected_titles
     assert {name: tool.annotations.title for name, tool in tools.items()} == expected_titles
     assert "my_tools" not in tools and "call" not in tools
+    assert "task_status" not in mcp.directory_mcp.instructions
     assert "review" not in mcp.directory_mcp.instructions
     assert "method" not in tools["catalog_call_read"].input_schema["properties"]
     assert "method" not in tools["catalog_call_write"].input_schema["properties"]

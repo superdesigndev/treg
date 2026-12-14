@@ -56,7 +56,7 @@ from dataclasses import asdict, dataclass, replace
 from decimal import Decimal, InvalidOperation
 from functools import partial, wraps
 from itertools import takewhile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, ValidationError
@@ -82,7 +82,9 @@ from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import search_experiment
 from .application import call_events as call_events_app
-from .application.call.types import ClientInfo, Origin
+from .application import tasks as tasks_app
+from .application.call.run import CallCrashed, CallSaturated
+from .application.call.types import CallOptions, ClientInfo, Origin
 from .application.catalog_reader import CatalogReader
 from .application import auth as auth_use_cases
 from .bootstrap_handlers import SATURATED, SATURATED_HEADERS, report_busy, token_refusal
@@ -111,6 +113,8 @@ _READS = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world
                          idempotent_hint=True)
 _CALLS = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True,
                          idempotent_hint=False)
+_TASK_STATUS = ToolAnnotations(title="Check async task", read_only_hint=False, destructive_hint=False,
+                               idempotent_hint=False, open_world_hint=True)
 _ANON_MCP_PROPS = {"$process_person_profile": False, "$geoip_disable": True}
 
 # The base a call tool's request is built on (`mcp_calls.REQUESTS`): never sent, only read.
@@ -353,6 +357,7 @@ _V1_TOOL_SCOPES = {
     "catalog_search": "treg:catalog", "catalog_get": "treg:catalog", "catalog_request": "treg:catalog",
     "feedback": "treg:catalog", "review": "treg:catalog", "mark": "treg:catalog",
     "call": "treg:call", "call_media": "treg:call", "hub_create": "treg:call", "hub_update": "treg:call",
+    "task_status": "treg:call",
     "balance": "treg:read", "my_tools": "treg:read", "resources_list": "treg:read", "hub_mine": "treg:read",
     "call_result": "treg:read",
 }
@@ -914,6 +919,29 @@ class CallResultOut(TypedDict, total=False):
     detail: Any
 
 
+class _TaskStatusReceipt(TypedDict):
+    state: Literal["pending", "succeeded", "failed", "error"]
+    call_id: str
+
+
+class TaskStatusOut(_TaskStatusReceipt, total=False):
+    endpoint_id: str | None
+    task_id: str | None
+    status: str | None
+    warning: str | None
+    retry_after_s: float | None
+    billed: bool | None
+    poll_cost_usd: float | None
+    error: str | None
+    detail: Any
+    hint: str | None
+    ttl_note: str | None
+    result_url: str | None
+    fetch_call: str | None
+    result_omitted: bool | None
+    result: Any
+
+
 class MediaOut(CallOut, total=False):
     """Structured metadata paired with native MCP audio content."""
 
@@ -1013,6 +1041,20 @@ def _without_purchase_pointers(body: Any) -> Any:
         return v
 
     return scrub(body)
+
+
+def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
+                     surface: _SurfacePolicy) -> tuple[Any, str | None]:
+    admitted_no = status == 403 and is_admission_refusal(headers, body)
+    if status != 402 and not admitted_no:
+        return body, None
+    # The MCP surface cannot link to purchases of digital goods.
+    body = _without_purchase_pointers(body)
+    if is_balance_refusal(headers, body):
+        return body, surface.balance_hint
+    if admitted_no:
+        return body, "treg won't pay for this call on this team; the body names the way around it"
+    return body, None
 
 
 def _qs_value(v: Any) -> str:
@@ -3380,6 +3422,22 @@ def _apply_charge_receipt(out: dict[str, Any], r: httpx.Response, *, surface: _S
         out.pop("cost_usd", None)
 
 
+def _task_poll_instruction(call_id: str, delay: float | None) -> str:
+    wait = f"Wait {delay} seconds, then call" if delay is not None else "Call"
+    return f"{wait} task_status(call_id={call_id!r})"
+
+
+def _catalog_call_args(endpoint_id: str, method: str, query: tuple[tuple[str, str], ...],
+                       body: dict | None = None) -> str:
+    reads_query = method in ("GET", "HEAD", "DELETE")
+    args: dict[str, Any] = {"endpoint_id": endpoint_id, "method": method}
+    if query:
+        args["params" if reads_query else "query"] = dict(query)
+    if body is not None:
+        args["body" if reads_query or query else "params"] = body
+    return json.dumps(args, separators=(",", ":"))
+
+
 def _apply_async_receipt(out: dict[str, Any], r: httpx.Response, document: Any,
                          cat: catalog_store.Catalog, ep: dict | None) -> None:
     header = r.headers.get("X-Treg-Async")
@@ -3424,20 +3482,17 @@ def _apply_async_receipt(out: dict[str, Any], r: httpx.Response, document: Any,
         task["ttl_note"] = ttl_note
 
     poll_id, param = poll.get("endpoint"), poll.get("param")
-    poll_ep = cat.by_id.get(poll_id) if isinstance(poll_id, str) and not poll.get("url_from") else None
+    poll_ep = cat.by_id.get(poll_id) if isinstance(poll_id, str) and not (poll_url or poll.get("url_from")) else None
     if poll_ep and isinstance(param, dict) and isinstance(name := param.get("name"), str) and name:
-        method = poll_ep["method"]
         query, body = asynctasks.poll_inputs(param, task_id)
-        reads_query = method in ("GET", "HEAD", "DELETE")
-        args: dict[str, Any] = {"endpoint_id": poll_id, "method": method}
-        if query:
-            args["params" if reads_query else "query"] = dict(query)
-        if body is not None:
-            args["body" if reads_query or query else "params"] = body
-        task["poll_call"] = json.dumps(args, separators=(",", ":"))
+        task["poll_call"] = _catalog_call_args(poll_id, poll_ep["method"], query, body)
 
     hint = "The provider is still processing the task."
-    if "poll_call" in task:
+    call_id = out.get("call_id")
+    use_task_status = poll_ep is not None and bool(call_id)
+    if use_task_status:
+        hint = _task_poll_instruction(call_id, task.get("retry_after_s")) + "; repeat while its state is pending."
+    elif "poll_call" in task:
         delay = task.get("retry_after_s")
         hint = "Pass the decoded poll_call JSON as arguments to call."
         if delay is not None:
@@ -3445,9 +3500,8 @@ def _apply_async_receipt(out: dict[str, Any], r: httpx.Response, document: Any,
     elif poll_url or poll.get("url_from"):
         hint += " The provider uses a dynamic poll URL."
     if "reserved_usd" in out:
-        hint += " treg tracks settlement in the background."
-        if not routed and out.get("call_id"):
-            hint += " Use call_result with this call_id to read the stored answer once settled."
+        hint += (" reserved_usd is held until the task finishes, then settled or released."
+                 if use_task_status else " treg tracks settlement in the background.")
     task["hint"] = hint
     out["async_task"] = task
 
@@ -3679,22 +3733,10 @@ def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _Sur
         review = r.headers.get("X-Treg-Review-Pending-Text")
         if review and surface is not _DIRECTORY_SURFACE:
             out["hint"] = review
-    admitted_no = r.status_code == 403 and is_admission_refusal(r.headers, out.get("body"))
-    if r.status_code == 402 or admitted_no:
-        # States the fact and stops. No link, and `topup_url` is stripped from the relayed body, so
-        # nothing on this path points a user at a payment page. A 403 admission refusal names the
-        # same remedy and gets the same treatment.
-        #
-        # ChatGPT's submission policy supports linking users out to purchase PHYSICAL goods only;
-        # prepaid API credit is a digital good.
-        #
-        # Scoped to the MCP path deliberately. `/call/`'s 402 still carries `topup_url` for the CLI
-        # and the dashboard, where no such policy applies and the shortcut is genuinely useful.
-        if admitted_no:
-            out["hint"] = "treg won't pay for this call on this team; the body names the way around it"
-        out["body"] = _without_purchase_pointers(out.get("body"))
-        if is_balance_refusal(r.headers, out.get("body")):
-            out["hint"] = surface.balance_hint
+    if r.status_code in (402, 403):
+        out["body"], hint = _payment_refusal(r.status_code, r.headers, out.get("body"), surface)
+        if hint:
+            out["hint"] = hint
 
 
 def _format_alternative_price(cost: dict | None) -> str | None:
@@ -4129,7 +4171,8 @@ _MAX_PAGE_PROJECTION_BYTES = 2_048
 # Combined CallToolResult JSON budgets across structuredContent and the JSON-escaped text block.
 _STANDARD_RESULT_ENVELOPE_BYTES = 4 * 1024 * 1024 + 512 * 1024
 _CHAT_RESULT_ENVELOPE_BYTES = 224 * 1024
-_RESULT_ENVELOPE_OVERHEAD = 256
+# Reserve the JSON-RPC wrapper and the MCP transport's serverInfo metadata.
+_RESULT_ENVELOPE_OVERHEAD = 2048
 
 
 def _is_hosted_chat_client(headers: Any, client_name: str = "") -> bool:
@@ -4140,7 +4183,12 @@ def _is_hosted_chat_client(headers: Any, client_name: str = "") -> bool:
             or origin == "https://claude.ai" or client_name.strip().lower() in ("claude-ai", "openai-mcp"))
 
 
-def _call_result_wire_bytes(out: CallResultOut) -> int:
+def _result_envelope_bytes(ctx: Context) -> int:
+    return (_CHAT_RESULT_ENVELOPE_BYTES if _is_hosted_chat_client(ctx.headers, _client_name(ctx))
+            else _STANDARD_RESULT_ENVELOPE_BYTES)
+
+
+def _call_result_wire_bytes(out: Mapping[str, Any]) -> int:
     text = json.dumps(out, indent=2, ensure_ascii=False, default=str)
     structured = jsontext.dumps_bytes(out, separators=(",", ":"))
     return len(structured) + len(jsontext.dumps_bytes(text)) + _RESULT_ENVELOPE_OVERHEAD
@@ -4342,6 +4390,14 @@ def _outline_result_text(text: str) -> dict[str, Any]:
     return jsonshape.build_outline(jsonshape.parse_json(text))
 
 
+def _task_submission_id(raw_ref: str) -> str | None:
+    if ":" not in raw_ref:
+        return raw_ref
+    if re.fullmatch(r"[^:]+:r\d+", raw_ref):
+        return raw_ref.partition(":")[0]
+    return None
+
+
 @_db_tool
 async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: int = 0,
                             max_chars: int = MCP_RESULT_PAGE_CHARS, fields: list[str] | None = None,
@@ -4374,21 +4430,23 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         if call_id and not _plain_id(call_id):
             outcome = "invalid_id"
             return {"error": "call_id must be the call_id a call returned, or a row id from this list"}
-        envelope_limit = (
-            _CHAT_RESULT_ENVELOPE_BYTES
-            if _is_hosted_chat_client(ctx.headers, _client_name(ctx))
-            else _STANDARD_RESULT_ENVELOPE_BYTES
-        )
+        envelope_limit = _result_envelope_bytes(ctx)
         grant = await _grant(token)
         _, slug, problem = await _resolve_org(grant)
         if problem:
             outcome = "org_error"
             return problem
+        try:
+            caller = await _member(grant, slug)
+        except HTTPException as exc:
+            return {"error": "could not read the call" if call_id else "could not list recent calls",
+                    "detail": _refusal(exc)}
+        end_user = _caller_end_user.get()
         if call_id:
-            status, body = await _call_history(grant, slug, call_id, offset=0 if projected else start,
+            status, body = await _call_history(caller, end_user, call_id, offset=0 if projected else start,
                                                limit=RESULT_PAGE_MAX_CHARS if projected else max_chars)
         else:
-            status, body = await _call_history(grant, slug, None, limit=max(1, min(limit, 50)))
+            status, body = await _call_history(caller, end_user, None, limit=max(1, min(limit, 50)))
         if status != 200:
             if status == 404:
                 outcome = "not_found"
@@ -4400,6 +4458,12 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                 return {"error": "could not read the call", "detail": body}
             missing, truncated = [], []
             stored = body.get("stored")
+            if stored is False and body.get("note") == "not stored yet: the async task is still pending":
+                candidate = _task_submission_id(body.get("call_ref") or call_id)
+                if candidate:
+                    task = await tasks_app.find(candidate, caller.org_id, caller.membership.pinned_tags, end_user)
+                    if task is not None and tasks_app.pollable(task):
+                        body["note"] += f". Call task_status(call_id={candidate!r}) to check it."
             response = (body.get("response") or {}) if stored else {}
             text = response.get("body_text")
             if projected and stored:
@@ -4450,7 +4514,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                 full_text = text if response["next_offset"] is None else None
                 if full_text is None:
                     try:
-                        full_status, full_body = await _call_history(grant, slug, call_id, offset=0,
+                        full_status, full_body = await _call_history(caller, end_user, call_id, offset=0,
                                                                      limit=RESULT_PAGE_MAX_CHARS)
                     except Exception:  # noqa: BLE001 - keep the first page already fetched
                         full_status, full_body = None, None
@@ -4494,17 +4558,11 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                              has_outline=bool(result.get("outline")))
 
 
-async def _call_history(grant: _Grant, slug: str | None, call_id: str | None, **page) -> tuple[int, Any]:
-    """`(status, body)` as `GET /calls/{call_id}/result`, or without `call_id` `GET /calls`, answers
-    the member `grant` acts as in team `slug`."""
+async def _call_history(caller: Caller, end_user: str | None, call_id: str | None, **page) -> tuple[int, Any]:
+    """The caller's GET /calls/{call_id}/result or GET /calls answer."""
     from .application import call_history
     from .infra.db import ReportBusy, get_report_session
 
-    try:
-        caller = await _member(grant, slug)
-    except HTTPException as exc:
-        return exc.status_code, _refusal(exc)
-    end_user = _caller_end_user.get()
     if call_id is None:
         try:
             async with asynccontextmanager(get_report_session)() as db:
@@ -4547,6 +4605,264 @@ async def call_result(ctx: Context, call_id: str = "", limit: int = 10, offset: 
                       max_items: Annotated[int | None, BeforeValidator(_coerce_max_items)] = None) -> CallResultOut:
     return await _call_result_impl(call_id, limit, ctx, offset=offset, max_chars=max_chars,
                                    fields=fields, max_items=max_items)
+
+
+_CALL_ID_MAX = 128
+_TASK_DETAIL_BYTES = 2 * 1024
+
+
+def _cap_task_detail(detail: Any) -> Any:
+    encoded = jsontext.dumps_bytes(detail, separators=(",", ":"))
+    if len(encoded) <= _TASK_DETAIL_BYTES:
+        return detail
+    text = detail if isinstance(detail, str) else encoded[:_TASK_DETAIL_BYTES].decode("utf-8", "ignore")
+    lo, hi = 0, min(len(text), _TASK_DETAIL_BYTES)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if len(jsontext.dumps_bytes(text[:mid] + "...")) <= _TASK_DETAIL_BYTES:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo] + "..."
+
+
+def _task_artifact_hint(result_url: str | None, fetch_call: str | None, ttl_note: str | None) -> str:
+    if result_url:
+        return "Download result_url promptly." + (" See ttl_note for expiry." if ttl_note else "")
+    if fetch_call:
+        return "Pass the decoded fetch_call JSON as arguments to call."
+    return ""
+
+
+def _task_omission_hint(out: TaskStatusOut, stored_ref: str | None, routed: bool) -> str:
+    artifact = _task_artifact_hint(out.get("result_url"), out.get("fetch_call"), out.get("ttl_note"))
+    if stored_ref:
+        target = "routed child" if routed else "submission"
+        recovery = (f"Once settled, read the {target}'s answer with call_result(call_id={stored_ref!r}). "
+                    "Use the outline to choose fields, or use max_items.")
+    else:
+        recovery = ("Own-key tasks have no stored terminal snapshot. Use the original poll_call "
+                    f"or GET /tasks/{out['call_id']} for the full poll response.")
+    return f"{artifact} {recovery}" if artifact else recovery
+
+
+def _fit_task_status(out: TaskStatusOut, limit: int, *, stored_ref: str | None, routed: bool) -> TaskStatusOut:
+    if "detail" in out:
+        out["detail"] = _cap_task_detail(out["detail"])
+    if _call_result_wire_bytes(out) <= limit:
+        return out
+    if "result" in out:
+        del out["result"]
+        out["result_omitted"] = True
+        out["hint"] = _task_omission_hint(out, stored_ref, routed)
+        if _call_result_wire_bytes(out) <= limit:
+            return out
+    artifacts = {key: _call_result_wire_bytes({key: out[key]}) for key in ("fetch_call", "result_url") if key in out}
+    for key in sorted(artifacts, key=artifacts.__getitem__, reverse=True):
+        del out[key]
+        out["result_omitted"] = True
+        out["hint"] = _task_omission_hint(out, stored_ref, routed)
+        if _call_result_wire_bytes(out) <= limit:
+            break
+    return out
+
+
+def _task_status_lookup_error(call_id: str, status: int, body: dict, headers: Mapping[str, str]) -> TaskStatusOut:
+    errors = {
+        401: ("unauthorized", _dead_mcp_key_problem()["hint"]),
+        403: ("forbidden", "Check that the credential can access the team that submitted the task."),
+    }
+    error, hint = errors.get(status, ("task_status_failed", "Check the task lookup error before retrying."))
+    out: TaskStatusOut = {"state": "error", "call_id": call_id}
+    if status in (429, 503):
+        delay = tasks_app._retry_delay(headers.get("Retry-After")) or tasks_app.DEFAULT_INTERVAL_S
+        out["retry_after_s"] = delay
+        hint = _task_poll_instruction(call_id, delay) + " again."
+    body, refusal_hint = _payment_refusal(status, headers, body, _TEAM_SURFACE)
+    detail = body.get("detail")
+    if isinstance(detail, dict):
+        detail = detail.get("message") or detail
+    out.update(error=error, detail=detail or f"Task lookup returned HTTP {status}.", hint=refusal_hint or hint)
+    return out
+
+
+def _task_status_view(call_id: str, looked: tasks_app.TaskLook) -> TaskStatusOut:
+    view = looked.view
+    state = view["state"]
+    out: TaskStatusOut = {"state": state, "call_id": call_id}
+    for key, value in (
+        ("endpoint_id", view.get("endpoint_id")),
+        ("task_id", view.get("task_shown", view.get("task_id"))),
+        ("status", view.get("status_shown", view.get("status"))),
+        ("warning", view.get("warning")),
+    ):
+        if value is not None:
+            out[key] = value[:120] if key == "status" else value
+    error = view.get("error") or {}
+    by_treg = error.get("by") == "treg"
+    capped = by_treg and tasks_app.is_cap_refusal(looked.refusal_kind)
+    retryable = (error.get("retryable") and not capped) or (
+        error.get("by") == "provider" and error.get("http_status") == 429)
+    if state == "pending" or retryable:
+        out["retry_after_s"] = view["retry_after"]
+    if state == "failed":
+        out["billed"] = view["billed"]
+    response = view.get("response") or {}
+    if type(cost := response.get("cost_micro")) is int and cost > 0:
+        out["poll_cost_usd"] = round(cost / 1_000_000, 6)
+
+    result_url = view.get("result_url")
+    ttl_note = view.get("ttl_note")
+    fetch = view.get("fetch")
+    fetch_call = _catalog_call_args(fetch["endpoint"], "GET", ((fetch["name"], fetch["value"]),)) if fetch else None
+    if error:
+        out["error"] = error["kind"]
+        detail = error["message"]
+        hint = "Stop polling for now. " + _task_omission_hint(out, looked.stored_ref, looked.routed)
+        if error["kind"] == "expired":
+            hint = "Stop polling. The task has passed its maximum wait time."
+        elif by_treg:
+            body = jsontext.scrub_surrogates(json.loads(response["body"]))
+            # The task view identifies refusals made by treg separately from upstream responses.
+            body, refusal_hint = _payment_refusal(
+                error["http_status"], {"X-Treg-Error": "1"}, body, _TEAM_SURFACE,
+            )
+            if body.get("detail") is not None:
+                detail = body["detail"]
+            if refusal_hint:
+                hint = refusal_hint
+            elif capped or (error["http_status"] == 429 and not retryable):
+                hint = "Stop polling. A call cap or quota was reached."
+                if looked.refusal_retry_after_s:
+                    hint += f" The limit resets in {looked.refusal_retry_after_s} seconds."
+            elif not retryable:
+                hint = "Stop polling and resolve the refusal before checking this task again."
+        out["detail"] = detail
+    elif state == "failed":
+        hint = "This task is final. Checking again will not change it. Resubmit only if the user wants to."
+        if out["billed"]:
+            hint += " This provider bills failed tasks."
+    else:
+        hint = _task_artifact_hint(result_url, fetch_call, ttl_note)
+    if "retry_after_s" in out:
+        hint = _task_poll_instruction(call_id, out["retry_after_s"]) + " again."
+    if hint:
+        out["hint"] = hint
+    if ttl_note:
+        out["ttl_note"] = ttl_note
+    if result_url:
+        out["result_url"] = result_url
+    if fetch_call:
+        out["fetch_call"] = fetch_call
+    if view.get("result") is not None:
+        out["result"] = view["result"]
+    return out
+
+
+async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
+    started = time.monotonic()
+    token = ""
+    slug = None
+    outcome = "error"
+    matched_call_id = poll_call_id = None
+    safe_call_id = call_id if len(call_id) <= _CALL_ID_MAX else call_id[:_CALL_ID_MAX] + "..."
+    out: TaskStatusOut = {"state": "error", "call_id": jsontext.scrub_surrogates(safe_call_id)}
+    try:
+        token = _bearer(ctx)
+        if not token:
+            out.update(_need_token(), hint="Authorize treg in your MCP client.")
+            outcome = "error:not_authenticated"
+            return out
+        if not 1 <= len(call_id) <= _CALL_ID_MAX or not _plain_id(call_id):
+            out.update(error="invalid_call_id", detail=f"Use a plain call_id of 1 to {_CALL_ID_MAX} characters.",
+                       hint="Use the call_id returned by call or call_media when it submitted the task.")
+            outcome = "error:invalid_call_id"
+            return out
+        grant = await _grant(token)
+        _, slug, problem = await _resolve_org(grant)
+        if problem:
+            out.update(error=problem["error"], detail=_cap_task_detail(problem.get("teams") or problem["error"]),
+                       hint=problem.get("hint", "Use a credential for the team that submitted the task."))
+            outcome = "error:org_error"
+            return out
+        caller = await _member(grant, slug)
+        origin = Origin(ip=_caller_ip.get(), asn=_caller_asn.get())
+        client = _client_info(token, client_name=_TEAM_SURFACE.client_name, invites=False)
+        options = CallOptions(meta=_inbound_meta(ctx).get("X-Treg-Meta"), end_user=_caller_end_user.get())
+        looked = await tasks_app.look(call_id, caller, _app().state.http, origin=origin, client=client,
+                                      options=options, traffic=None)
+        matched_call_id = call_id
+        poll_call_id = looked.call_ref
+        out = _task_status_view(call_id, looked)
+        outcome = f"error:{out['error']}" if "error" in out else out["state"]
+        return _fit_task_status(out, _result_envelope_bytes(ctx), stored_ref=looked.stored_ref, routed=looked.routed)
+    except tasks_app.TaskNotFound:
+        outcome = "http:404"
+        hint = ("Use the call_id from the call or call_media reply instead of async_task.task_id. "
+                "If that reply included async_task.poll_call, pass its decoded JSON as arguments to call.")
+        parent = _task_submission_id(call_id)
+        if parent and parent != call_id:
+            hint = f"Check the routed parent with task_status(call_id={parent!r})."
+        out.update(error="task_not_found", detail="This team has no async task for that call_id.", hint=hint)
+        return out
+    except tasks_app.TaskNotPollable:
+        outcome = "http:409"
+        matched_call_id = call_id
+        out.update(error="task_not_pollable", detail="The answer named no task to poll.",
+                   hint=f"Re-read the answer with call_result(call_id={call_id!r}).")
+        return out
+    except HTTPException as exc:
+        outcome = f"http:{exc.status_code}"
+        out = _task_status_lookup_error(call_id, exc.status_code, _refusal(exc), exc.headers or {})
+        out["detail"] = _cap_task_detail(out["detail"])
+        return out
+    except CallCrashed as crashed:
+        raise crashed.__cause__ from None
+    except Exception as exc:
+        if isinstance(exc, CallSaturated):
+            poll_call_id = exc.call_ref
+            analytics.capture_fault(exc.__cause__, component="db_pool")
+        elif answers_db_busy(exc):
+            analytics.capture_fault(exc, component="db_pool")
+        else:
+            raise
+        outcome = "http:503"
+        out = _task_status_lookup_error(call_id, 503, SATURATED, SATURATED_HEADERS)
+        return out
+    finally:
+        try:
+            _capture_mcp_event("mcp_task_status_called", token, {
+                "outcome": outcome,
+                "endpoint_id": out.get("endpoint_id"),
+                "call_id": matched_call_id,
+                "poll_call_id": poll_call_id,
+                "retryable": out["state"] == "error" and "retry_after_s" in out,
+                "result_omitted": out.get("result_omitted", False),
+                "has_result_url": "result_url" in out,
+                "has_fetch_call": "fetch_call" in out,
+                "poll_charged": out.get("poll_cost_usd", 0) > 0,
+                "duration_ms": _elapsed_ms(started),
+            }, team_slug=slug)
+        except Exception:  # noqa: BLE001 - telemetry must not interrupt the poll
+            pass
+
+
+@mcp.tool(
+    description=(
+        "Check an async task once using the call_id returned by call or call_media. "
+        "Each check counts against daily call limits. Checking an owned catalog task carries no treg charge "
+        "and can settle the original hold. Your provider bills own-key polls. poll_cost_usd appears only "
+        "if treg billed the poll itself. While pending, wait retry_after_s seconds before checking again. "
+        "On success, read result, download result_url or pass the decoded fetch_call JSON to call. "
+        "Use call_result to re-read a stored answer."
+    ),
+    annotations=_TASK_STATUS,
+    structured_output=True,
+)
+async def task_status(call_id: str, ctx: Context) -> Annotated[CallToolResult, TaskStatusOut]:
+    out = jsontext.scrub_surrogates(await _task_status_impl(call_id, ctx))
+    return CallToolResult(content=[TextContent(type="text", text=jsontext.dumps(out, indent=2))],
+                          structuredContent=out)
 
 
 @mcp.tool(

@@ -177,7 +177,7 @@ shadowed by a same-named team tool.
 - The `hub_*` tools exist only on `/mcp/`; `_HubToolsGate` hides them unless the hub is enabled for
   the caller. `catalog_search` merges visible listed hub tools (`kind: "hub"`) and `call` accepts a hub
   tool id. `/mcp/v2/` never registers them. See [hub](hub.md).
-- `call_media`, `resources_list` and `call_result` exist only on `/mcp/`. `call_result` (scope
+- `call_media`, `resources_list`, `task_status` and `call_result` exist only on `/mcp/`. `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
   pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`). Raw reads ask the archive API for
@@ -214,10 +214,28 @@ shadowed by a same-named team tool.
   stay in `cost_usd`). Direct deferred calls still send `X-Treg-Cost-Micro` for HTTP/CLI callers.
 - Team `call` and the JSON branch of `call_media` expose a pending `async_task` from the async
   descriptor and submission. Native audio and submissions that already finished omit it.
-  `poll_call` is a JSON string of arguments for MCP `call` on a catalog poll endpoint. The
-  receipt indicates when the provider uses a dynamic poll URL and gives the poll interval, wait
-  limit and result TTL note when available. A direct deferred call can read its stored terminal
-  answer through `call_result(call_id=...)` after settlement, with the same paging and projection.
+  For a static catalog poll, the receipt directs the agent to wait `retry_after_s` when present
+  and pass the submission's `call_id` to `task_status`. Routed submissions use the parent ID.
+  The receipt also carries `poll_call` JSON as a fallback. A dynamic poll URL has its own
+  guidance because it requires a matching team tool.
+- `task_status` requires `treg:call` and polls once via `application.tasks.look`. Each check
+  counts against daily call limits. Checking an owned catalog task costs no treg credit and
+  can settle or release the original hold. Providers bill polls on the team's own key.
+  `poll_cost_usd` reports only a nonzero charge for the poll itself.
+  Every reply includes `state` and the submission's `call_id`. A successful reply can include
+  `result_url`, `fetch_call` JSON for another `call`, or an inline `result` as its last field.
+  `billed` describes a terminal failure. Pending and retryable errors include `retry_after_s`.
+  Transient rate limits preserve the server's delay. Cap and quota refusals tell the agent
+  to stop polling. The poll's raw response and ID stay out of the tool reply.
+  The same combined frame budget as `call_result` applies, with room for JSON-RPC metadata.
+  If `result_omitted` is true, use a surviving artifact pointer or the recovery hint. For a
+  stored terminal answer, the hint names the owning submission or routed child to read with
+  `call_result`. Own-key tasks have no stored terminal snapshot. A pending `call_result`
+  suggests `task_status` only for a pollable task visible to the caller, using the parent
+  ID for a routed child.
+- The best-effort `mcp_task_status_called` event records the outcome, endpoint ID, submission and
+  poll call IDs, retryability, whether the reply omitted the result or has a URL or fetch call,
+  whether the poll charged, and duration.
 - `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`. V2 and
   `call_media` send an empty `X-Treg-Hints` to opt out of invitations. Team MCP `call` declares
   only the invitation kinds the caller's scopes allow (`review`, `mark` and `feedback` need
@@ -231,7 +249,10 @@ shadowed by a same-named team tool.
 
 **Annotations.** `call` is destructive, open-world and non-idempotent: treg relays to somebody else's
 API and cannot know whether that endpoint charges, writes or deletes; claiming otherwise would be a
-guess presented as fact. `feedback`, `review` and `catalog_request` are harmless writes on treg
+guess presented as fact. `task_status` is open-world and non-destructive. A poll can settle
+a hold and each check counts against daily call limits, so `read_only_hint=False` and
+`idempotent_hint=False` even though settlement happens only once.
+`feedback`, `review` and `catalog_request` are harmless writes on treg
 itself, so non-destructive; on the team MCP they are open-world because their text leaves the
 caller's account for the treg team (a review's reason may be quoted publicly), which is how the
 Codex plugin review reads that hint.
@@ -335,7 +356,10 @@ credential proves (for an OAuth bearer, the identity it is exchanged for) and fr
 own address and ASN. Only the request's method, path, query, body and non-`x-treg-*` headers reach
 the call, so a tool's `headers` argument can ask for routing (`X-Treg-Route-*`) and reach the
 provider, never set the caller, its address or its attribution. A call variant goes to the
-sponsored service through the same forward `/call/` uses. The account, feedback and history tools
+sponsored service through the same forward `/call/` uses. Team `task_status` calls
+`application.tasks.look` directly, sharing the task lookup and single `run_call` poll with
+`GET /tasks/{call_id}`. It passes the member, network `Origin`, `ClientInfo` and `CallOptions`
+from the MCP connection, including metadata and end user. The account, feedback and history tools
 (`balance`, `my_tools`, `resources_list`, `call_result`, `review`, `mark`, `feedback`,
 `catalog_request`, `hub_mine`, `hub_create`, `hub_update`) call the functions their HTTP routes
 call, as the member the credential proves (`_member`, `require_member` without a request), and
@@ -425,13 +449,13 @@ On both surfaces each of `catalog_get`'s `siblings` carries only its price (`quo
 settles: MCP hosts cap a tool result, and a crowded job lists dozens of siblings. The full cost is
 that sibling's own `catalog_get`; the HTTP route, CLI and dashboard keep the full sibling cost.
 
-## Output schemas: every field optional and nullable
+## Output schemas and error replies
 
 Each tool declares its output schema (ChatGPT's connector review asks for it).
 
-- **Every field is optional** (`total=False`): the SDK validates a strict schema on the way out, so a
-  required field turns the first `{"error": ...}` into an opaque tool failure.
-- **Every field is nullable** (`| None`): the SDK serializes through the TypedDict-derived model,
+- The SDK validates replies against the declared schema, including errors. Fields are optional
+  (`total=False`) except `task_status`'s `state` and `call_id`, which every reply supplies.
+- Optional fields are nullable (`| None`). The SDK serializes through the TypedDict-derived model,
   which fills every absent key as `null` in `structuredContent`, and a strict client validating
   against `type: string` refuses the whole answer with -32602. FastMCP's own client is lenient, so the
   suite validates real `structuredContent` with `jsonschema` playing the strict client.

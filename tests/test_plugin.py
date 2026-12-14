@@ -198,6 +198,12 @@ def test_team_plugin_skills_allow_priced_search_templates(variant):
         assert phrase in body
 
 
+@pytest.mark.parametrize("variant", sorted(set(ALL_SKILLS) - {"claude-directory"}))
+def test_team_skill_mirrors_distinguish_polling_from_recovery(variant):
+    text = ALL_SKILLS[variant].read_text(encoding="utf-8")
+    assert "Pending -> `task_status`. Lost, truncated or omitted -> `call_result`." in text
+
+
 def test_the_connector_points_at_production_over_https():
     """The listing is public. A plugin shipped pointing at a dev box or over http would work for
     exactly one person, and reviewers test from their own machines."""
@@ -573,7 +579,7 @@ def test_the_directory_skill_names_only_the_directory_tools():
     named = set(re.findall(r"\|\s*`([a-z_]+)`\s*\|", text))
     assert named == tools
     for absent in ("`call`", "call_media", "my_tools", "resources_list", "`feedback`", "`review`",
-                   "`mark`", "`compare`", "call_result"):
+                   "`mark`", "`compare`", "call_result", "task_status"):
         assert absent not in text, absent
 
 
