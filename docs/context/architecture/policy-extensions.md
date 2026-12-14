@@ -162,9 +162,15 @@ that cannot be finished:
   the extension exists to apply. A refusal's message reaches the caller as written. 403 is for a team
   that cannot get a sponsored call at all until it changes something (a payment, say): not a limit
   that resets (429) and not an outage (503), so it carries no `retry_after_s`.
-- `sponsor_finish(CallAdmissionContext, SponsorGrant, SponsorOutcome)`, budget 250 ms: exactly once for every
-  grant, on every path, with `served` when a paid call with that result would have been charged and
-  `failed` otherwise. The grant's `handle` comes back unchanged, so an extension gives back what it took.
+- `sponsor_finish(CallAdmissionContext, SponsorGrant, SponsorOutcome[, *, cost_micro=...])`, budget
+  250 ms: exactly once for every grant, on every path, with `served` when a paid call with that
+  result would have been charged and `failed` otherwise. When the registered handler accepts a
+  `cost_micro` keyword argument (checked once at `on_sponsor`), treg also passes the call's raw
+  settled cost in the units of `ctx.estimate_micro` (before margin): the provider-reported cost or
+  listed price when billable, or `0` when unbilled or before settlement, including when a call is
+  cancelled after settling so budget counters reflect actual spend while the caller's count is
+  refunded. Older 3-argument handlers keep working unchanged. The grant's `handle` comes back
+  unchanged, so an extension gives back what it took.
   It runs to its budget even when the caller is cancelled; a failure is reported and dropped. The
   sponsored service's shutdown waits for it (`policy.drain_sponsor_finishes`), including a finish a
   call cancelled by the shutdown starts after its own cleanup, for at most about twice the budget, so
@@ -186,7 +192,8 @@ it: synchronous, not routed, a provider without a trial pool, and a price fixed 
 made: `cost.type` `per_call` or `per_success`, a positive `value` per one call, and no cost key beyond
 `_FIXED_PRICE_KEYS` (so no table, reserve, reported or settled charge, usage meter or modifier) and no
 `display.variable`. The rule keeps the deployment's spend per call known in advance, so a sponsor
-can budget by the public price. A charge above it is logged (`event=sponsored_charged_above_price`).
+can budget by the public price. A charge above it is logged (`event=sponsored_charged_above_price`)
+and passed to `sponsor_finish` via `cost_micro` so extensions that accept it can reconcile the overrun.
 A sponsored call must also be able to reach it (`call.sponsored.unservable`): its method is one the sponsored service routes (`METHODS`, GET and
 POST), and the catalog lets the call path serve it on treg's own key
 (`call.resolve.sponsored_refusal`): no authorization method of the team's own (OAuth), a provider

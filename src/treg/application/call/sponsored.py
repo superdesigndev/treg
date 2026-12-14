@@ -152,13 +152,19 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
 async def finish(context: CallContext) -> None:
     """Hand the grant back once: `SERVED` when the settle found a charge a paid call would have
     paid, else `FAILED`. A call cancelled before it returned (its deadline, a shutdown) is `FAILED`
-    whatever the settle found: no caller gets its answer."""
+    whatever the settle found: no caller gets its answer, while `cost_micro` still carries the raw
+    settled cost so the extension can reconcile its budget."""
     sponsorship, context.sponsorship = context.sponsorship, None
     if sponsorship is None:
         return
     mk = context.marketplace
     task = asyncio.current_task()
-    served = (mk is not None and (mk.sponsored_charge_micro or 0) > 0
+    raw_cost = getattr(mk, "sponsored_cost_micro", None) if mk is not None else None
+    if raw_cost is None and mk is not None and (mk.sponsored_charge_micro or 0) > 0:
+        raw_cost = mk.sponsored_charge_micro
+    cost = max(0, int(raw_cost or 0))
+    served = (mk is not None and (mk.sponsored_charge_micro or 0) > 0 and cost > 0
               and not (task is not None and task.cancelling()))
     await policy.registry.sponsor_finish(
-        *sponsorship, policy.SponsorOutcome.SERVED if served else policy.SponsorOutcome.FAILED)
+        *sponsorship, policy.SponsorOutcome.SERVED if served else policy.SponsorOutcome.FAILED,
+        cost_micro=cost)

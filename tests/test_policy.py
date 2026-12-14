@@ -642,6 +642,41 @@ async def test_finish_runs_to_the_end_when_the_call_is_cancelled():
     assert released == [policy.SponsorOutcome.FAILED]
 
 
+async def test_sponsor_finish_passes_cost_micro_only_to_handlers_that_accept_it():
+    legacy_seen: list[tuple] = []
+    kw_seen: list[tuple] = []
+    var_seen: list[tuple] = []
+
+    async def legacy(ctx, grant, outcome):
+        legacy_seen.append((outcome,))
+
+    async def with_cost(ctx, grant, outcome, *, cost_micro=None):
+        kw_seen.append((outcome, cost_micro))
+
+    async def with_kwargs(ctx, grant, outcome, **kw):
+        var_seen.append((outcome, kw.get("cost_micro")))
+
+    grant = policy.SponsorGrant(handle="g")
+    await _sponsor_registry(finish=legacy).sponsor_finish(
+        SPONSORED, grant, policy.SponsorOutcome.SERVED, cost_micro=2_500)
+    reg_kw = _sponsor_registry(finish=with_cost)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.SERVED, cost_micro=2_500)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.SERVED)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.FAILED)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.FAILED, cost_micro=700)
+    await _sponsor_registry(finish=with_kwargs).sponsor_finish(
+        SPONSORED, grant, policy.SponsorOutcome.SERVED, cost_micro=400)
+
+    assert legacy_seen == [(policy.SponsorOutcome.SERVED,)]
+    assert kw_seen == [
+        (policy.SponsorOutcome.SERVED, 2_500),
+        (policy.SponsorOutcome.SERVED, SPONSORED.estimate_micro),
+        (policy.SponsorOutcome.FAILED, 0),
+        (policy.SponsorOutcome.FAILED, 700),
+    ]
+    assert var_seen == [(policy.SponsorOutcome.SERVED, 400)]
+
+
 class _Sponsoring:
     api_version = policy.POLICY_API_VERSION
 
