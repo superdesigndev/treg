@@ -20,6 +20,7 @@ defaults:
   provenance: {source: docs, source_url: 'https://docs.anchorbrowser.io/pricing', checked: '2026-12-09', confidence: documented}
 endpoints:
   - id: anchorbrowser.web.browser.start
+    people_data: true
     added: '2026-12-09'
     capability: web.browser.start
     platform: web
@@ -186,6 +187,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/browser-sessions/list-all-sessions-status
 
   - id: anchorbrowser.web.browser.navigate
+    people_data: true
     added: '2026-12-09'
     capability: web.browser.navigate
     platform: web
@@ -256,6 +258,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/os-level-control/type-text
 
   - id: anchorbrowser.web.agent.run
+    people_data: true
     added: '2026-12-09'
     capability: web.agent.run
     platform: web
@@ -286,6 +289,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/ai-tools/perform-web-task
 
   - id: anchorbrowser.web.screenshot
+    people_data: true
     added: '2026-12-09'
     capability: web.screenshot
     platform: web
@@ -311,6 +315,7 @@ endpoints:
     docs_url: https://docs.anchorbrowser.io/api-reference/tools/screenshot-webpage
 
   - id: anchorbrowser.web.unblock
+    people_data: true
     added: '2026-12-09'
     capability: web.unblock
     platform: web
