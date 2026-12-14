@@ -1876,8 +1876,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     # the unrated behind in price order. A caller's own X-Treg-Route-Prefer order stands.
     if options.quality and not options.prefer and quality:
         try:
-            queue = route_quality.by_quality(queue, lambda item: item[1].endpoint["id"], quality,
-                                             route_quality.variant_slice(plan.variant))
+            queue = _by_quality(queue, quality, route_quality.variant_slice(plan.variant))
             ordered_on = route_quality.variant_slice(plan.variant)
         except Exception:  # a bad number keeps the price order
             log.warning("route quality ordering failed", exc_info=True)
@@ -1889,7 +1888,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             on = "catch_all" if "catch_all" in undecided_words else "all"
             if on != ordered_on:
                 try:
-                    queue = route_quality.by_quality(queue, lambda item: item[1].endpoint["id"], quality, on)
+                    queue = _by_quality(queue, quality, on)
                 except Exception:  # quality only orders the fallback; a bad number keeps the order it had
                     log.warning("route quality ordering failed", exc_info=True)
                     quality = None
@@ -2917,6 +2916,18 @@ async def _run_upgrade(parent: CallContext, ep: dict, key: str, output: dict, re
     return {**view, "upgraded": True}, ({**output, **{k: v for k, v in found.items() if v is not None}},
                                         doc.get("raw"), meta.get("served_by"), child.served_call_ref,
                                         child.served_content_hash), cost
+
+
+def _by_quality(queue: list, quality, slice_: str) -> list:
+    """`route_quality.by_quality` inside each credential band: a team's own key stays ahead of
+    treg's, as in the plan, so quality never moves treg's key in front of the team's."""
+    own = [item for item in queue if item[1].tier in _OWN_TIERS]
+    rest = [item for item in queue if item[1].tier not in _OWN_TIERS]
+    key = lambda item: item[1].endpoint["id"]  # noqa: E731
+    return route_quality.by_quality(own, key, quality, slice_) + route_quality.by_quality(rest, key, quality, slice_)
+
+
+_OWN_TIERS = ("tool", "credential")
 
 
 def _note_call(parent: CallContext, plan: Plan, cand: Candidate, child: CallContext, tried: list) -> None:
