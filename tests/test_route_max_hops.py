@@ -69,3 +69,20 @@ async def test_quality_keeps_the_teams_key_first(clients, enrich_on, monkeypatch
     meta = r.json()["_treg"]
     assert [s[0] for s in seen] == ["blitz"], (meta["tried"], meta["charged_micro"])
     assert meta["outcome"] == "hit" and meta["tier"] == "credential" and meta["charged_micro"] == 0
+
+
+async def test_account_exhaustion_is_not_a_caller_cost_limit(clients, enrichment_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic", "tomba"], max_hops=1)]))
+    answers = {"leadmagic": [(402, {"error": "insufficient_credits"})], "tomba": [(200, HIT)]}
+    monkeypatch.setattr(service, "relay", _relay_by_provider(answers, []))
+    r = await clients.post(FIND, json=PERSON)
+    detail = r.json()["detail"]
+    assert (r.status_code, detail["error"]) == (502, "route_failed")
+    assert detail["stopped_at_max_hops"] == 1 and detail["charged_micro"] == 0
+
+
+async def test_rejection_keeps_caller_fault_when_no_retry_is_allowed(clients, enrichment_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic", "tomba"], max_hops=1)]))
+    monkeypatch.setattr(service, "relay", _relay_by_provider({"leadmagic": [(400, {"error": "bad"})]}, []))
+    r = await clients.post(FIND, json=PERSON)
+    assert (r.status_code, r.json()["detail"]["error"]) == (400, "route_caller_fault")

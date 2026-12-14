@@ -2202,7 +2202,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             rejected_by.add(cand.endpoint["provider"])
             errors += 1
             if errors <= MAX_ERROR_FALLBACKS and plan.contract.idempotent and any(
-                    _free_on_failure(c) and c.endpoint["provider"] not in rejected_by for c in plan.candidates[n + 1:]):
+                    _free_on_failure(c) and c.endpoint["provider"] not in rejected_by
+                    and within_cap(c.endpoint["provider"]) for c in plan.candidates[n + 1:]):
                 continue
             raise ResolutionFailed("route_caller_fault", status_code=response.status, detail={
                 "error": "route_caller_fault", "endpoint_id": ep["id"], "served_by": cand.endpoint["id"],
@@ -2453,7 +2454,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # Nothing ran, and dropping that header would let a provider serve: say so.
             _summarize(parent, tried_count=len(tried))
             raise header_refusals[0]
-        if tried and all(t.outcome == "skipped" for t in tried):
+        if tried and all(t.outcome == "skipped" for t in tried) and not hop_capped:
+            # Under max_hops an attempt that was asked can still read as skipped (the provider's
+            # account was out): that is the cap's stop, answered as route_failed below.
             raise ResolutionFailed("route_max_cost", status_code=402, detail={
                 "error": "route_max_cost", "endpoint_id": ep["id"],
                 "max_cost_micro": options.max_cost_micro, "charged_micro": spent,

@@ -84,8 +84,10 @@ When several rules match, the one matching the most keys wins, then the earliest
 A rule may also say how many providers a call may ask: `max_hops`, a whole number from 1 to 50.
 Once that many distinct providers have been asked for the call, the walk asks no new provider and
 ends as it ends when the candidates run out: the best answer kept so far, else the normal miss
-(`200`, `outcome: miss`) or, when every provider asked failed, `route_failed`. Nothing past the cap
-appears in `tried`. Without `max_hops` the rule only reorders.
+(`200`, `outcome: miss`) or, when every provider asked failed, `route_failed` (also when an asked
+provider's account was out, which `tried` shows as skipped: never `route_max_cost`, which a
+caller's ceiling alone causes). Nothing past the cap appears in `tried`. Without `max_hops` the
+rule only reorders.
 
 A hop is a provider the call actually asked (`route._asked`), whatever the outcome (hit, miss,
 error, timeout, the provider's 429): the transport began writing its request (`dispatched`, the
@@ -104,8 +106,9 @@ So:
 - `X-Treg-Route-Prefer` replaces the rule and with it the cap. Any other ordering header
   (`X-Treg-Route-Quality`, `X-Treg-Route-Decisive`) reorders inside the cap. Checks run by
   `X-Treg-Route-Verify` and the other follow-up lookups are not walk candidates and do not count.
-- The walk's other stops still apply first: the first good answer, the weak-answer bound of
-  `fill_limit_when` and min-results, and the cost ceiling.
+- The walk's other stops still apply: the first good answer, the weak-answer bound of
+  `fill_limit_when` and min-results, and the cost ceiling. A provider's 4xx stays
+  `route_caller_fault` when no free-on-failure candidate within the cap is left to retry.
 
 ## Publication contract
 
