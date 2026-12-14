@@ -2426,6 +2426,33 @@ JUSTONEAPI = OAuthProvider(
     probe_path="/api/tiktok/get-user-detail/v1?uniqueId=tiktok",
 )
 
+EVERYINFRA = OAuthProvider(
+    service="everyinfra",
+    display_name="EveryInfra",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your EveryInfra API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://everyinfra.com/app#keys",
+    setup_action_label="Get your EveryInfra API key",
+    setup_steps=(
+        "Sign in to EveryInfra and open API Keys in the console.",
+        "Create a key and copy it.",
+    ),
+    setup_note="Data calls are billed per request; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Search and read Douyin, Xiaohongshu, Weibo and Bilibili posts, and Taobao, JD.com, 1688 "
+        "and Xianyu products."
+    ),
+    base_url="https://api.everyinfra.com",
+    docs_url="https://everyinfra.com/en/docs",
+    probe_path="/api/v1/account",  # free; an invalid key gets a 401 here
+)
+
 SCRAPECREATORS = OAuthProvider(
     service="scrapecreators",
     display_name="ScrapeCreators",
@@ -4892,7 +4919,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
