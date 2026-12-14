@@ -76,6 +76,9 @@ async def _local_owner(db: AsyncSession) -> User | None:
 
 # One level deeper than api.py, so anchor assets to the package root.
 _WEB_DIR = Path(__file__).parent.parent / "web"
+_CATALOG_DIR = Path(__file__).parent.parent / "catalog"
+# Hosted paths served by the Cloudflare Worker rather than FastAPI, still listed in hosted /sitemap.xml.
+_EXTERNAL_SITEMAP_PREFIXES: tuple[str, ...] = ("/reviews/library/",)
 
 
 catalog_pages_router = APIRouter()
@@ -229,7 +232,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
-                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
+                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/reviews/library/">Reviews Library</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
     return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -3674,6 +3677,13 @@ def _iso_day(ts: float) -> str:
     return datetime.fromtimestamp(ts, tz=timezone.utc).date().isoformat() if ts else ""
 
 
+@lru_cache(maxsize=1)
+def _reviews_library_manifest() -> dict:
+    """Compact slug and category manifest for hosted /reviews/library/* sitemap entries."""
+    path = _CATALOG_DIR / "reviews_library_slugs.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def _comparison_paths() -> list[tuple[str, str]]:
     """Every public comparison page (`Catalog.compared`), keyed the way its URL is."""
     return sorted((plat, catalog_store.capability_key(plat, cap)) for plat, cap in catalog_store.load().compared())
@@ -3734,6 +3744,15 @@ async def sitemap_xml():
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
             add(path, day, "0.7")
+        # Cloudflare Worker-served Reviews Library pages on hosted treg.to only.
+        # Redirect aliases (/steal-their-customers, /reviews-library) are excluded.
+        lib = _reviews_library_manifest()
+        lib_day = lib.get("as_of", "")
+        add("/reviews/library/", lib_day, "0.8")
+        for cat_id in lib.get("categories", ()):
+            add(f"/reviews/library/c/{cat_id}", lib_day, "0.7")
+        for slug in lib.get("brands", ()):
+            add(f"/reviews/library/{slug}", lib_day, "0.6")
     out.append("</urlset>")
     return Response("\n".join(out), media_type="application/xml; charset=utf-8",
                     headers={"Cache-Control": "max-age=3600"})
