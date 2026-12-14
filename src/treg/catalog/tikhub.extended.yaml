@@ -7143,28 +7143,32 @@ endpoints:
   people_data: false
   added: '2026-07-28'
   platform: douyin
-  method: GET
+  method: POST
   path: /api/v1/douyin/web/fetch_user_collects_videos
   summary: Get user collection data
   name: "Douyin collection folder videos by folder id"
   price: {value: '0.001', currency: USD, per: 1, unit: call}
   input:
-    queryParams:
-      collects_id:
-        type: string
-        required: true
-        note: Collection id
-      max_cursor:
-        type: integer
-        required: false
-        note: Maximum cursor
-        example: 0
-      counts:
-        type: integer
-        required: false
-        note: Number per page
-        example: 20
-  untestable: no documented value for required collects_id
+    bodyType: json
+    body:
+      type: object
+      required: true
+      properties:
+        collects_id:
+          type: string
+          note: Collection id
+          required: true
+        max_cursor:
+          type: integer
+          note: Maximum cursor
+        counts:
+          type: integer
+          note: Number per page
+        cookie:
+          type: string
+          note: Web Douyin login Cookie of the collection owner
+          required: true
+  untestable: needs the caller's own cookie
 - id: tikhub.x.douyin-web-fetch-user-fans-list
   platform: douyin
   method: GET
