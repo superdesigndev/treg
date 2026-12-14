@@ -927,6 +927,28 @@ async def test_firecrawl_balance_uses_free_credit_usage_endpoint(monkeypatch):
         _refused(await _balance(monkeypatch, "firecrawl", client, "test-key"), "remaining-credit")
 
 
+async def test_anchorbrowser_balance_uses_free_billing_endpoint(monkeypatch):
+    def probe(request):
+        assert request.method == "GET"
+        assert str(request.url) == "https://api.anchorbrowser.io/v1/billing"
+        assert request.headers["anchor-api-key"] == "test-key"
+        return httpx.Response(200, json={"credits": 42.5, "credits_used": 7.5, "tier": "starter",
+                                         "billing_period": "monthly"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        assert await _balance(monkeypatch, "anchorbrowser", client, "test-key") == {
+            "value": 42.5, "unit": "credits", "note": "tier starter; billing period monthly",
+        }
+
+
+@pytest.mark.parametrize("credits", [None, True, "NaN", "bad"])
+async def test_anchorbrowser_balance_rejects_invalid_credits(credits, monkeypatch):
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _request: httpx.Response(200, json={"credits": credits}))) as client:
+        _refused(await _balance(monkeypatch, "anchorbrowser", client, "test"),
+                 "Anchor Browser returned no valid credit balance")
+
+
 async def test_linkup_balance_uses_free_credit_route_and_rejects_invalid_values(monkeypatch):
     def probe(request):
         assert str(request.url) == "https://api.linkup.so/v1/credits/balance"

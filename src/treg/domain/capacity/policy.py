@@ -84,6 +84,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "olostep": ("credits", "manual", "api"),
     "firecrawl": ("credits", "subscription", "api"),
     "spidercloud": ("cash", "auto_recharge", "api"),
+    "anchorbrowser": ("credits", "subscription", "api"),
     "perplexity": ("cash", "auto_recharge", "manual"),
     # The shared account uses subscription funding; the API supplies its exact credit balance.
     "scrapegraphai": ("credits", "subscription", "api"),
@@ -238,6 +239,8 @@ _RATE_LIMITS: dict[str, dict] = {
     "firecrawl": {"limit": 100, "window_s": 60, "source": "docs"},
     # Spider allows 10,000 core requests/minute by default. Smooth the shared account well below it.
     "spidercloud": {"limit": 100, "window_s": 60, "source": "policy"},
+    # Web Unlocker, the one row served on the shared key, allows 2,000 requests a minute per key.
+    "anchorbrowser": {"limit": 2000, "window_s": 60, "source": "docs"},
     # Deployment allowance supplied for the shared account. Live responses did not include usable
     # rate headers, so keep the configured 500/min ceiling explicit instead of inferring from them.
     "scrapegraphai": {"limit": 500, "window_s": 60, "source": "policy"},
