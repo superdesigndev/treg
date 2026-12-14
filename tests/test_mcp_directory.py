@@ -481,6 +481,25 @@ async def test_team_and_directory_endpoint_details_and_balance_match(clients):
     assert team_balance == directory_balance
 
 
+async def test_routed_catalog_get_keeps_only_measured_plan_latencies_on_both_surfaces(clients, monkeypatch):
+    from treg.api import app
+
+    async def get_many(ids):
+        return {key: {"p50_ms": value} for key, value in measured.items() if key in ids}
+
+    measured = {"treg.people.email.find": 75, "tomba.people.email.find": 0, "hunter.people.email.find": None}
+    monkeypatch.setattr(app.state.endpoint_observation_reader, "get_many", get_many)
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": "treg.people.email.find"}
+    async with paired_mcp_session() as client:
+        for path in ("/mcp/", "/mcp/v2/"):
+            out = await _call_tool(client, "catalog_get", args, token, path=path)
+            assert out["endpoint"]["observed"]["p50_ms"] == 75
+            plan = {row["endpoint_id"]: row for row in out["routing"]["plan"]}
+            assert plan["tomba.people.email.find"]["p50_ms"] == 0
+            assert "p50_ms" not in plan["hunter.people.email.find"]
+
+
 async def test_routed_catalog_get_explains_the_ceiling_on_both_surfaces(clients):
     from treg import api as A
 

@@ -252,9 +252,8 @@ def _route_max_cost(contract) -> float:
 
 
 def _plan_row(c, cat) -> dict:
-    """One quote line, token-frugal: what an agent needs to pick or set a ceiling. Measured rates
-    ride only when they exist; the unmeasured case says nothing rather than four nulls. `cost` says
-    per what the child bills, so a per-success one reads as billing no miss."""
+    """One quote line for picking a child or setting a ceiling. Rates and latency appear only
+    when measured. `cost` says per what the child bills, so a per-success one reads as billing no miss."""
     row = {"endpoint_id": c.endpoint["id"], "accepts": [list(v) for v in c.adapter.accepts],
            "usd": (c.price_micro / 1_000_000) if c.price_micro is not None else None,
            "cost": catalog_store.quote_cost(catalog_store.cost_row(c.endpoint, cat))}
@@ -263,6 +262,8 @@ def _plan_row(c, cat) -> dict:
         row["usd_per_hit"] = c.expected_cost_per_hit / 1_000_000
     if c.ok_rate is not None:
         row["works"] = c.ok_rate
+    if c.p50_ms is not None:
+        row["p50_ms"] = c.p50_ms
     if c.exhausted:
         row["exhausted"] = True
     return row
