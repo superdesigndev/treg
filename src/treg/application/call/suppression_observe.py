@@ -93,7 +93,7 @@ def _check(body: bytes, encoding: str, slug_fields: frozenset[str], against: Aga
     listed = frozenset().union(*values)
     removal = answers.remove(text, slug_fields, lambda *one: one in listed, keys_of_digits,
                              phone_tool=phone_tool, plain_lists=plain_lists, linkedin_tool=linkedin_tool)
-    rows = answers.rows_holding(text, slug_fields, [lambda *one, group=group: one in group for group in values],
+    rows = answers.rows_holding(text, slug_fields, values,
                                 phone_tool=phone_tool, linkedin_tool=linkedin_tool)
     timed["shared_rows"] = [n for n in rows if n > SHARED_ROWS]
     if removal.values:

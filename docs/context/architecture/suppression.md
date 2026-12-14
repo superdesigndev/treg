@@ -490,7 +490,7 @@ every reading of it in the answer. With none, the result is `no_hit` and the row
 Otherwise `answers.remove` runs with those readings as the list (on a company tool with plain lists,
 as enforce would), and `answers.rows_holding` counts, for each listed value, the rows that hold it:
 items of the outermost list of similar objects, or members of an object keyed by identifiers, with no
-name test.
+name test. It reads the answer once for all listed values, so many listed people in one answer cost one pass.
 
 Each result is an `optout_answer_observed` event under the server's own id, with the endpoint id and
 `count`:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 
 import pytest
 from httpx import AsyncClient
@@ -88,8 +89,21 @@ async def test_a_listed_value_in_more_than_a_few_rows_sends_the_alarm(observe, e
 
 def test_the_rows_holding_a_value_are_counted_without_the_name_test():
     text = json.dumps({"team": {"people": [{"email": "p@example.com", "phone": "+1 415 555 2671"} for _ in range(6)]}})
-    assert answers.rows_holding(text, frozenset(), [lambda *one: one[0] == "email", lambda *one: False]) == [6, 0]
-    assert answers.rows_holding("not json", frozenset(), [lambda *one: True]) == [0]
+    emails = frozenset(one for one in answers.identifiers(text, frozenset()) if one[0] == "email")
+    assert emails
+    assert answers.rows_holding(text, frozenset(), [emails, frozenset({("email", "x@example.com")})]) == [6, 0]
+    assert answers.rows_holding("not json", frozenset(), [emails]) == [0]
+
+
+def test_many_listed_people_in_one_answer_are_counted_in_one_pass():
+    people = [{"name": f"Person {n} Example", "email": f"person{n}@example.com"} for n in range(1000)]
+    text = json.dumps({"people": people})
+    groups = [frozenset({one}) for one in answers.identifiers(text, frozenset()) if one[0] == "email"]
+    assert len(groups) == 1000
+    started = time.process_time()
+    counts = answers.rows_holding(text, frozenset(), groups)
+    assert time.process_time() - started < 5
+    assert counts == [1] * 1000
 
 
 async def test_the_answer_the_charge_and_the_archive_are_the_same_as_with_the_mode_off(

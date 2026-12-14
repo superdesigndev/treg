@@ -497,12 +497,13 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
     return Removal(rest, len(chosen), skipped=skipped)
 
 
-def rows_holding(text: str, slug_fields: frozenset[str], values: Sequence[Callable[[str, str], bool]], *,
+def rows_holding(text: str, slug_fields: frozenset[str], values: Sequence[frozenset[tuple[str, str]]], *,
                  phone_tool: bool = False, linkedin_tool: bool = False) -> list[int]:
-    """For each of `values`, how many rows of the answer hold it: items of the outermost list of
-    similar objects, or members of an object keyed by identifiers whose values are similar objects.
-    No name test, so a value colleagues share counts in every row. 0 when the answer is no JSON, too
-    deep or too much work."""
+    """For each group of `values` (kind, normalised identifier), how many rows of the answer hold
+    one of them: items of the outermost list of similar objects, or members of an object keyed by
+    identifiers whose values are similar objects. No name test, so a value colleagues share counts in
+    every row. One pass over the answer whatever the number of groups. 0 when the answer is no JSON,
+    too deep or too much work."""
     root = _parsed(text)
     if root is None:
         return [0] * len(values)
@@ -514,16 +515,32 @@ def rows_holding(text: str, slug_fields: frozenset[str], values: Sequence[Callab
         if work > WORK_MAX:
             raise _TooMuchWork
 
+    groups: dict[tuple[str, str], list[int]] = {}
+    for at, group in enumerate(values):
+        for one in group:
+            groups.setdefault(one, []).append(at)
     reader = _Reader(slug_fields, phone_tool, linkedin_tool=linkedin_tool)
     rows = _Rows(names.People(spend), spend)
-    counts = []
+    held: list[set[Path]] = [set() for _ in values]
+    known: dict[tuple[str, tuple[bool, bool]], frozenset[int]] = {}
     try:
-        for listed in values:
-            counts.append(len({row for path in _locate(root, reader, listed, spend)
-                               if (row := _row_of(root, path, rows)) is not None}))
+        for path, keys, value, _ in _leaves(root):
+            spend(len(path))
+            ways = reader.ways(keys, value)
+            nested = value.lstrip()[:1] in ("{", "[")
+            if not nested and ways is None:
+                continue
+            hits = known.get((value, ways)) if not nested else None
+            if hits is None:
+                hits = frozenset(at for one in reader.read([(keys, value)]) for at in groups.get(one, ()))
+                if not nested:
+                    known[value, ways] = hits
+            if hits and (row := _row_of(root, path, rows)) is not None:
+                for at in hits:
+                    held[at].add(row)
     except _TooMuchWork:
         return [0] * len(values)
-    return counts
+    return [len(found) for found in held]
 
 
 def _row_of(root: list, path: Path, rows: _Rows) -> Path | None:
