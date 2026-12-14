@@ -45,6 +45,8 @@ sources:
   - src/treg/web/jobs-api.html
   - src/treg/web/local-business.html
   - src/treg/web/reviews.html
+  - src/treg/web/resources.html
+  - src/treg/catalog/reviews_library_slugs.json
   - src/treg/web/recruit.html
   - src/treg/web/web-access.html
   - src/treg/web/doomscroll.html
@@ -100,7 +102,7 @@ describes one grant per new verified account, not per team
 | Path | Rule worth knowing |
 |---|---|
 | `/robots.txt` | Bundled, `{BASE}`-templated. Disallows `/app`, `/login`, `/auth/`, `/oauth/`, `/connect-demo`, `/call/`, `/mcp`, `/admin`, `/docs/api`; names the sitemap. `Disallow: /app` is a prefix rule: it also blocks any future public path starting with `/app` (e.g. `/apps`) unless a longer `Allow:` line is added. |
-| `/sitemap.xml` | Generated. Static pages take `lastmod` from file mtime, shelves from the newest mtime under `src/treg/catalog/`. |
+| `/sitemap.xml` | Generated. Static pages take `lastmod` from file mtime, shelves from the newest mtime under `src/treg/catalog/`. Hosted `treg.to` responses also emit `/reviews/library/`, its category hubs (`/reviews/library/c/<id>`), and brand dossiers (`/reviews/library/<slug>`) from `src/treg/catalog/reviews_library_slugs.json` using its `as_of` date as `lastmod`, excluding the 301 redirect aliases (`/steal-their-customers`, `/reviews-library`). |
 | `/` | Server-rendered `web/landing.html`; visuals under `web/media/landing/` (`SOURCES.md` pins the design reference and library versions; Three.js and Lenis load from version-pinned jsDelivr URLs). Reduced motion is static; WebGL or module-download failure (`gateway-loader.js`, outside the module graph) reveals the static mark. A CPU-emulated GPU (`failIfMajorPerformanceCaveat`, or a SwiftShader, llvmpipe or Basic Render renderer) gets the static mark without downloading Three.js and no particle fields, since their shaders would run on the main thread at a few frames a second; BFCache `pageshow` resumes animation. Signed-in visitors see **Open dashboard**. Session-dependent HTML is `private, no-store` with `Vary: Cookie`. `frontend/e2e/landing.spec.ts`. |
 | `/` A/B | PostHog's multivariate flag `home-v2` (variants `control` and `v2`, split and rollout set in PostHog) picks between `landing.html` and `web/home-v2.html` (assets under `web/media/home-v2/`, the same sign-in modal and tracking scripts). On a new visitor's first view of `/` the server asks PostHog's `/flags` for their posthog-js distinct id (or a new one), before any database read, waiting at most 800 ms (`analytics.flag_variant`); no answer or flag off serves control and records no exposure. The arm is kept in the `treg_home` cookie (90 days), so PostHog is asked once per visitor and a later rollout change reaches only new visitors. The page carries `window.__tregExperiment`, which `sitetrack.js` bootstraps into posthog-js (no flash) and reads once, so the exposure is posthog-js's `$feature_flag_called`. Crawlers, self-hosted registries and analytics off always get control and never ask; `?home=v2` or `?home=control` previews an arm without assigning one. `sitetrack.js` also registers `home_variant` on every event and `$set_once` on the person at sign-in. `tests/test_home_ab.py`. |
 | `/catalog`, `/catalog/<slug>`, `/catalog/<slug>/<key>` | The dashboard SPA in public mode (below). `<key>` is a capability two or more providers serve on that shelf (`Catalog.compared`, `_comparison_paths`); a single-provider capability is a 404. All are sitemapped and each is fetched for a 200 in `tests/test_catalog_api.py`. |
@@ -120,6 +122,7 @@ describes one grant per new verified account, not per team
 | `/showcase` | Tiles written in the HTML with `CollectionPage`/`ItemList`. The X wall is a committed snapshot (`media/showcase/wall.json`); the page never fetches from X. Hosted-only. `tests/test_showcase_page.py`. |
 | `/docs`, `/docs/api` | Server-rendered reference from `app.openapi()`; Swagger UI moved to `/docs/api` and disallowed. ReDoc is off. |
 | `/media/og.png`, `/media/brand/*` | The 1200x630 social card and stable hot-linkable brand files (copies of `assets/brand/twitter/`). |
+| `/reviews/library`, `/reviews/library/*`, `/steal-their-customers*`, `/reviews-library*` | Cloudflare Worker-served routes on the hosted deployment, never registered in FastAPI or `bootstrap.py`'s route-ownership manifest (`GET /reviews` and `POST /reviews` remain owned by FastAPI unchanged). Matches the Worker bypass convention where `/sitetrack.js`, `/click-id.js`, `/robots.txt`, and `/sitemap.xml` bypass to FastAPI. `/steal-their-customers*` and `/reviews-library*` 301-redirect to `/reviews/library/` and stay out of `/sitemap.xml`. Links to `/reviews/library/` in bundled pages live inside `<!--hosted-->...<!--/hosted-->` so self-hosted registries omit them. |
 | `/{INDEXNOW_KEY}.txt` | The IndexNow key, on every host (not a secret: the protocol only checks it is served from the submitted host). `scripts/indexnow_submit.py` pushes the live sitemap to `api.indexnow.org`. Google has no sitemap ping; resubmit through Search Console. |
 
 Hosted-only pages check `_hosted()` (`public_url` against `PUBLIC_HOST_ALIASES`); elsewhere they
@@ -127,7 +130,7 @@ Hosted-only pages check `_hosted()` (`public_url` against `PUBLIC_HOST_ALIASES`)
 Links to them in bundled files sit inside `<!--hosted-->...<!--/hosted-->`, which `_strip_hosted`
 unwraps on the hosted deployment and removes elsewhere, so no served page links a 404.
 
-Every route is registered in `bootstrap.py`'s route-ownership manifest.
+Every FastAPI-served route is registered in `bootstrap.py`'s route-ownership manifest. External Cloudflare Worker-served routes (such as `/reviews/library*`, `/steal-their-customers*`, and `/reviews-library*`) are intentionally absent from both FastAPI and `bootstrap.py` so self-hosted registries never register them.
 
 ## The `_page()` shell and tracking scripts
 

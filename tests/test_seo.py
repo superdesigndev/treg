@@ -15,7 +15,7 @@ import pytest
 from httpx import AsyncClient
 
 from treg.config import get_settings
-from treg.routers.web import _SITEMAP_PAGES, _USE_CASES
+from treg.routers.web import _EXTERNAL_SITEMAP_PREFIXES, _SITEMAP_PAGES, _USE_CASES
 
 
 SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
@@ -60,7 +60,11 @@ async def test_every_sitemap_url_answers_200(clients: AsyncClient):
     nothing else in the suite noticing. Walks a sample of the catalog pages plus every static one,
     since 88 full renders would dominate the suite's runtime."""
     locs = _locs((await clients.get("/sitemap.xml")).text)
-    static = [u for u in locs if not u.startswith(f"{_base()}/catalog/")]
+    static = [
+        u for u in locs
+        if not u.startswith(f"{_base()}/catalog/")
+        and not any(u.startswith(f"{_base()}{prefix}") for prefix in _EXTERNAL_SITEMAP_PREFIXES)
+    ]
     shelves = [u for u in locs if u.startswith(f"{_base()}/catalog/")][:5]
     for url in static + shelves:
         path = url[len(_base()):] or "/"

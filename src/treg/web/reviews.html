@@ -97,6 +97,9 @@
   .hero p.sub { max-width: 60ch; margin: 0 auto 34px; color: var(--soft); font-size: 18px; text-wrap: balance; }
   .hero p.sub strong { color: var(--ink); font-weight: 500; }
   .ctas { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .hero-lib { margin: 16px auto 0; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .hero-lib a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+  .hero-lib a:hover { color: var(--accent); }
   .hero { overflow: hidden; }
   .hero > .orbit { position: absolute; inset: 0; pointer-events: none; }
   .orbit i { position: absolute; left: 0; top: 0; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 13px; display: grid; place-items: center;
@@ -838,6 +841,7 @@
     <a class="pill dark" href="/app?ref=reviews" id="ctaHero">Set up treg</a>
     <button type="button" class="pill play" id="playLaunch"><span class="pi"><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z"/></svg></span>Video demo <span class="dur">0:47</span></button>
   </div>
+  <!--hosted--><p class="hero-lib"><a href="/reviews/library/">See it run on 1,000 brands</a></p><!--/hosted-->
 </header>
 <dialog class="vbox" id="vbox" aria-label="Reviews API video demo">
   <form method="dialog"><button class="x" aria-label="Close">×</button></form>
@@ -1101,7 +1105,7 @@
     </div>
     <nav class="bf-cols" aria-label="Site">
       <div class="bf-col"><div class="lab">Explore</div>
-        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><!--hosted--><a href="/showcase">Showcase</a><!--/hosted--><a href="/rankings">Rankings</a><!--hosted--><a href="/gtm-engineering">GTM engineering</a><!--/hosted--><!--hosted--><a href="/ai-ads">AI ads</a><!--/hosted--><!--hosted--><a href="/ai-seo">AI SEO</a><!--/hosted--><a href="/agents/claude-code">Agents</a><a href="/blog">Blog</a></div>
+        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><!--hosted--><a href="/showcase">Showcase</a><!--/hosted--><a href="/rankings">Rankings</a><!--hosted--><a href="/gtm-engineering">GTM engineering</a><!--/hosted--><!--hosted--><a href="/ai-ads">AI ads</a><!--/hosted--><!--hosted--><a href="/ai-seo">AI SEO</a><!--/hosted--><!--hosted--><a href="/reviews/library/">Reviews Library</a><!--/hosted--><a href="/agents/claude-code">Agents</a><a href="/blog">Blog</a></div>
       <div class="bf-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="bf-col"><div class="lab">Company</div>
