@@ -187,6 +187,16 @@ async def _serper(c, key):
     return {"value": float(balance), "unit": "credits", "note": rate_note}
 
 
+async def _searchapi(c, key):
+    d = await _get(c, "https://www.searchapi.io/api/v1/me",
+                   headers={"Authorization": f"Bearer {key}"})
+    account = d.get("account") if isinstance(d, dict) else None
+    raw = account.get("remaining_credits") if isinstance(account, dict) else None
+    if type(raw) is not int or raw < 0:
+        raise ValueError("SearchApi account returned an invalid remaining_credits")
+    return {"value": raw, "unit": "credits", "note": "monthly plan searches left"}
+
+
 async def _litescrape(c, key):
     d = await _get(c, "https://api.litescrape.com/api/keys/status",
                    headers={"Authorization": f"Bearer {key}"})
@@ -1280,6 +1290,7 @@ BALANCE_ROUTES = {
     "linkup": _linkup,
     "you": _you,
     "serper": _serper,
+    "searchapi": _searchapi,
     "litescrape": _litescrape,
     "olostep": _olostep,
     "firecrawl": _firecrawl,
