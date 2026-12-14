@@ -1,0 +1,71 @@
+{
+  "search_metadata": {
+    "id": "search_zV8qOXeM56clPZGOnepJnE5N",
+    "status": "Success",
+    "created_at": "2026-12-13T23:58:34Z",
+    "request_time_taken": 0.6,
+    "parsing_time_taken": 0.02,
+    "total_time_taken": 0.62,
+    "request_url": "https://www.google.com/search?q=Jeff+Bezos+news&oq=Jeff+Bezos+news&gl=us&hl=en&uule=w+CAIQICIWTmV3IFlvcmssVW5pdGVkIFN0YXRlcw&tbm=nws&ie=UTF-8",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_zV8qOXeM56clPZGOnepJnE5N.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_zV8qOXeM56clPZGOnepJnE5N"
+  },
+  "search_parameters": {
+    "engine": "google_news",
+    "q": "Jeff Bezos news",
+    "device": "desktop",
+    "location": "New York,United States",
+    "location_used": "New York,United States",
+    "hl": "en",
+    "gl": "us"
+  },
+  "search_information": {
+    "query_displayed": "Jeff Bezos news",
+    "total_results": 21700,
+    "time_taken_displayed": 0.33,
+    "detected_location": "New York",
+    "has_no_results_for": false
+  },
+  "organic_results": [
+    {
+      "position": 1,
+      "title": "Jeff Bezos tells depressed Americans they make no sense: ‘I don't see how anybody can be discouraged'",
+      "link": "https://www.google.com/goto?url=CAESwAEBxCJF17StYJjY8nt5rSg85Gq68fmy20TG0-YNdRuR48VfoFzIR1s7EPooU_-PjohZaVfLC554zEn-swWLLEzGnVg8c2Tzi6p8HPwtOoQbYVl8RgXJWl2ev_LRUhfP1KBqX9i3hgEwvW_AiYFl1j0O3zbuo0QTeQtZP6w7O5iTs5VUIDvbu7hxGtXch83HuxSrsyibt2HTssPoYdTULmdCMt_ndoyhWwNK4G7w7TvlWouEpy9hSr5AHQ6kO-Y5AfI&gsessionid=dcvPfEEelXh8jRQzNGpgdhR8RdeH-ui6X8ZxJ46ljRoXxM6QsJr1jg",
+      "link_token": "0eHvy24YItEy3VN_TXqSecZKuzxDX3bauejPl6_eSVmqMenhbxCgKdHR4lkdK6jfPfWwRhs7qHkBJ43zbzJ799HZAc4yl-g8IwuSIkpDiX6QirYNLEK9q3eFTyfvIawRfUE04TdbAzB5be0dBL2Pe123mZ9-aE0zasK2VLYzi67-nVAfNE5oM00faWzj8ZeRd1hZZaecKrLbi_WQYPIa8xRExI2fReEk7SG3GSxbYtQ8-VSGsfCVIm7Svz_GWCoG5MNhCtKaUEn1Ny32MFHLALA1dvM_oE7dHDz89hdQzYVjW_yJ4VVHizOIlrY87TbcJQGY7s4j9R00YnsXc1xLUnrmQXPPbeMvS3fkeab1fXt9ezw--LenRJksmAPx0Gxq---e2lajk4fAdjYyHatIPG6iw",
+      "source": "TheStreet",
+      "date": "1 day ago",
+      "iso_date": "2026-12-12T19:03:00Z",
+      "snippet": "The Amazon founder says we're living in a rare stretch of history, and he's betting billions on it.",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAASFBMVEUODg4AAAD///9+fn5KSkp6enqcnJxjY2Pq6uo/Pz+3t7ft7e3R0dHY2NiNjY0VFRXg4OBzc3MuLi6Tk5OwsLBsbGyCgoIbGxtLB+OnAAAAaElEQVQYlW2P2wqAMAxDl3Rz6rzN6///qVPBVjD0JYcGEud+hFvGewlBGiVoWVSZJ4AJsesHJaxH1hMzFERKLDEFc7nRRBIqcvkANImikRSYPdcXyLZziApKk+Mq521/5HAY/0z8W+5OSK8Ch7rHrSQAAAAASUVORK5CYII=",
+      "thumbnail": "data:image/webp;base64,UklGRggDAABXRUJQVlA4IPwCAABwEgCdASpcAFwAP0Fm0Ggvqq+vlHHwKAlsAMhUgM9H1HLOiP/KzgHnHPfgY4vIIaw0/JMa87tqKNoXTKEWxpIdaEjMp+r46N0r0etpco7F+zbGiTY9CDYr1Wd0Afl6K9tBIjqbXcmpSqmDhm6IVHKVu6mL7ouRnPRAWQLmljbf9O4ZboXDpdDlMN34pX7RGhsbu69qZzXNlH+lAAAA/ur5e0XIwfL/c+sUJR//0JP/E2f4mzpmiz6cvWEfyuWeLvXGYfpzK1z6U+QHcm5zcKzNJMSp0c2wDAejMweKSahyhpHzyuL5wKkyqMjaIXKRih2CUHHDm+sfwa0rYD+RiAZlLNBkWxF1BDCAfmTZ2FVYn7yIX5rTnIbGSmRMAjR8Wq+bdFy4V+XivSohtYsv4/RnSAVSYNHxhJZJ+VooQTmLI/SWITfaZd9LWb6f27AKvH3XN… [1071 chars total]"
+    },
+    {
+      "position": 2,
+      "title": "MacKenzie Scott Vowed to Give ‘Until the Safe Is Empty’ as She Divorced Jeff Bezos. $26 Billion Later She Still Has $27 Billion. Here’s What Her Pace Would Have Done to a 67-Year-Old’s $1 Million",
+      "link": "https://www.google.com/goto?url=CAESnQEBxCJF1ydDw3tUt5N_Ewst6nl-ADHWXT_XdU2bA-Xgx6do0veeWPsnY5YzLDPactFT5uD3W6DIhHazBpfahVc0T8uM-srlV6bsxdgHMzvr7PGblLpDVLBFd-BF-pr0_RljCPJRy14Tj1ZXMkXnwDe8tmXJ_b9-AtGI58rKQo_r7B_1SRDcABOhiVvQpmVkBkfN7KQU0CiZIthw35bX&gsessionid=dcvPfEEelXh8jRQzNGpgdhR8RdeH-ui6X8ZxJ46ljRoXxM6QsJr1jg",
+      "link_token": "VSGsp2c9ZbhZ7U-9E5cJkv0l2sBpfUIGEllkriBGz4ndSBLIKvMp4F78Lk85WD2xf_k0gvlxuPnfCm5Oho3LtIbsDfCioI_FWkE7A8aY8rqi3ICVSLfW3BvEsMJMAvY47ZPhUunoIg2y8gFGMVgAs3QARNsgnxokUfHRQlduOMBshLyy4HX5dpXtMbQzYUQBkPh-okyO28YPNj2wkV00XngQLVgP9PsFSCF_GOlqQ89vm1GOTz9KSaRdJLeLORFCWKFYsSnnLHec6s_uXwf0e6zT5sBEAyOOt63D-wk-cWRPqWoY--BlhcDqI8bPnbVbEQ--MZTSWe1DhYz1wjxi1wUfqg",
+      "source": "Yahoo Finance",
+      "date": "1 day ago",
+      "iso_date": "2026-12-12T02:47:00Z",
+      "snippet": "MacKenzie Scott has given $26 billion since her 2019 divorce and Forbes still puts her fortune near $27 billion.",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAArklEQVQ4jaWRSQ0CQRBFH4uAkTAoQAJtAQVwwgQHBgc4ACSggHZAcDA4aAdwaCYpqpdMhZ/04Se/Xtcyme13/KPpiMwGeIt3tgK2yl8tgBZwwveAtwAOyh91oAZoSdv3OlQDrJS/EEcYDeiUT9qvARxxhEE+9zvAvABoiC0PuhVyRUAAXhTmlsqN0AF34gkfwNIKkLdvgLUVEJTvrQD3LQrAid9lJsot8QksakVSH8m1HVbc/RGYAAAAAElFTkSuQmCC",
+      "thumbnail": "data:image/webp;base64,UklGRhAEAABXRUJQVlA4IAQEAACwGQCdASpcAFwAP2Fc2Gwyo7KymAJQLAlAGTIQ9TTwqbO3uRxNjEqZknavGP1eqX6fcdgK7j0HyCZ5Pa8R+U24SFmMeAfeDpDPEE7tOAdOayYzARnZLhOAKlOllD9H1bT/zO1KeVS7De3/qdpJE2fSPLoUJNwGyVdz2gvjS46+5f1jlWnyHrCwJlrs+WJwMGG87jq8RgqsYh31Y06wAfqmTKDi5jZKhLoAksKqMni02n62BRaoiVO1Ba++AsTPXTzKjdt88YL4RSGnqlPLTr5niE8vi0AAAEXsNouzDi5Hn6jWWh/7g/UH8QIZPTBewWrCBqTX6/4cDjqhrb5zFbiyCax51ip1doSdqZ4fAg66ZFG1+3AiR8IbrFMax9CRzrIp0oNK6cnSvXVbKtLvC3vknoIUDJdcpAboFhWmO4iUW5sSj2nrPSAdGNrJ0z/DZYeqr… [1423 chars total]"
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "pagination": {
+    "current": 1,
+    "next": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=10&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8NMDegQIHxAW",
+    "other_pages": {
+      "2": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=10&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8tMDegQIHxAE",
+      "3": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=20&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8tMDegQIHxAG",
+      "4": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=30&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8tMDegQIHxAI",
+      "5": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=40&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8tMDegQIHxAK",
+      "6": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=50&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8tMDegQIHxAM",
+      "7": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=60&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8tMDegQIHxAO",
+      "8": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=70&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8tMDegQIHxAQ",
+      "9": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=80&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8tMDegQIHxAS",
+      "10": "https://www.google.com/search?q=Jeff+Bezos+news&sca_esv=e742c7cdb244b111&gl=us&hl=en&tbm=nws&sxsrf=AKL5yDgTypN6shDLgGbScMHTciUBiVAAug:1797206314833&ei=KjEfa9r_MJ-t5NoPn7_juQo&start=90&sa=N&ved=2ahUKEwjavO2fy9GYAxWfFlkFHZ_fOKcQ8tMDegQIHxAU"
+    }
+  }
+}

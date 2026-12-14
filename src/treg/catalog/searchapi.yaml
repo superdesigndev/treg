@@ -169,6 +169,9 @@ endpoints:
       engine: google
       q: chatgpt
   docs_url: https://www.searchapi.io/docs/google
+  example_response: examples/searchapi.google.serp.organic.json
+  note: "A result's `link` can be a google.com/goto URL that redirects to the page; `domain` and `displayed_link` name the site."
+  verified: '2026-12-14'
 - id: searchapi.google.serp.ai_mode
   added: '2026-12-11'
   capability: google.serp.ai_mode
@@ -224,6 +227,8 @@ endpoints:
       engine: google_ai_mode
       q: Fiber example in programming
   docs_url: https://www.searchapi.io/docs/google-ai-mode-api
+  example_response: examples/searchapi.google.serp.ai_mode.json
+  verified: '2026-12-14'
   provenance:
     source: docs
     source_url: https://www.searchapi.io/pricing
@@ -345,6 +350,9 @@ endpoints:
       q: Jeff Bezos news
       location: New York,United States
   docs_url: https://www.searchapi.io/docs/google-news
+  example_response: examples/searchapi.google.serp.news.json
+  note: "An article's `link` can be a google.com/goto URL that redirects to the article; `source` names the publisher."
+  verified: '2026-12-14'
 - id: searchapi.google.serp.maps
   added: '2026-12-11'
   capability: google.serp.maps
@@ -396,6 +404,8 @@ endpoints:
       q: Restaurants
       ll: '@40.7009973,-73.994778,12z'
   docs_url: https://www.searchapi.io/docs/google-maps
+  example_response: examples/searchapi.google.serp.maps.json
+  verified: '2026-12-14'
   miss:
     when:
       any:
@@ -471,6 +481,8 @@ endpoints:
       engine: google_maps_reviews
       data_id: 0x89c25a21fb011c85:0x33df10e49762f8e4
   docs_url: https://www.searchapi.io/docs/google-maps-reviews
+  example_response: examples/searchapi.google.maps.reviews.json
+  verified: '2026-12-14'
 - id: searchapi.google.serp.local
   added: '2026-12-11'
   capability: google.serp.local
@@ -544,6 +556,8 @@ endpoints:
       engine: google_local
       q: coffee shops
   docs_url: https://www.searchapi.io/docs/google-local-api
+  example_response: examples/searchapi.google.serp.local.json
+  verified: '2026-12-14'
 - id: searchapi.google.serp.shopping
   added: '2026-12-11'
   capability: google.serp.shopping
@@ -651,6 +665,8 @@ endpoints:
       hl: en
       location: California,United States
   docs_url: https://www.searchapi.io/docs/google-shopping
+  example_response: examples/searchapi.google.serp.shopping.json
+  verified: '2026-12-14'
 - id: searchapi.google.serp.scholar
   added: '2026-12-11'
   capability: google.serp.scholar
@@ -763,6 +779,8 @@ endpoints:
       engine: google_scholar
       q: Langchain
   docs_url: https://www.searchapi.io/docs/google-scholar
+  example_response: examples/searchapi.google.serp.scholar.json
+  verified: '2026-12-14'
 - id: searchapi.google.keywords.trends
   added: '2026-12-11'
   capability: google.keywords.trends
@@ -839,6 +857,8 @@ endpoints:
       q: Java,Python,Ruby,Assembly,JavaScript
       data_type: TIMESERIES
   docs_url: https://www.searchapi.io/docs/google-trends
+  example_response: examples/searchapi.google.keywords.trends.json
+  verified: '2026-12-14'
 - id: searchapi.google.ads.transparency
   added: '2026-12-11'
   capability: google.ads.transparency
@@ -913,6 +933,8 @@ endpoints:
       domain: tesla.com
       time_period: last_30_days
   docs_url: https://www.searchapi.io/docs/google-ads-transparency-center-api
+  example_response: examples/searchapi.google.ads.transparency.json
+  verified: '2026-12-14'
 - id: searchapi.bing.serp.organic
   added: '2026-12-11'
   capability: bing.serp.organic
@@ -1020,6 +1042,8 @@ endpoints:
       q: Restaurants near me
       location: 10003,New York,United States
   docs_url: https://www.searchapi.io/docs/bing
+  example_response: examples/searchapi.bing.serp.organic.json
+  verified: '2026-12-14'
 - id: searchapi.youtube.search.videos
   added: '2026-12-11'
   capability: youtube.search.videos
@@ -1064,6 +1088,8 @@ endpoints:
       engine: youtube
       q: Fortnite
   docs_url: https://www.searchapi.io/docs/youtube
+  example_response: examples/searchapi.youtube.search.videos.json
+  verified: '2026-12-14'
 - id: searchapi.youtube.video.detail
   added: '2026-12-11'
   capability: youtube.video.detail
@@ -1104,6 +1130,8 @@ endpoints:
       engine: youtube_video
       video_id: RcYjXbSJBN8
   docs_url: https://www.searchapi.io/docs/youtube-video
+  example_response: examples/searchapi.youtube.video.detail.json
+  verified: '2026-12-14'
 - id: searchapi.youtube.video.captions
   added: '2026-12-11'
   capability: youtube.video.captions
@@ -1146,6 +1174,8 @@ endpoints:
       engine: youtube_transcripts
       video_id: 0e3GPea1Tyg
   docs_url: https://www.searchapi.io/docs/youtube-transcripts
+  example_response: examples/searchapi.youtube.video.captions.json
+  verified: '2026-12-14'
 - id: searchapi.amazon.search.products
   added: '2026-12-11'
   capability: amazon.search.products
@@ -1241,6 +1271,8 @@ endpoints:
       engine: amazon_search
       q: Macbook Pro
   docs_url: https://www.searchapi.io/docs/amazon-search
+  example_response: examples/searchapi.amazon.search.products.json
+  verified: '2026-12-14'
 - id: searchapi.instagram.user.profile
   added: '2026-12-11'
   capability: instagram.user.profile
@@ -1275,3 +1307,5 @@ endpoints:
       engine: instagram_profile
       username: cristiano
   docs_url: https://www.searchapi.io/docs/instagram-profile-api
+  example_response: examples/searchapi.instagram.user.profile.json
+  verified: '2026-12-14'

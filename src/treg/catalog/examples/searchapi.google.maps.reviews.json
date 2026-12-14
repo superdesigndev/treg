@@ -1,0 +1,107 @@
+{
+  "search_metadata": {
+    "id": "search_J70QVB41KphMx3l0okqLy9mx",
+    "status": "Success",
+    "created_at": "2026-12-13T23:58:44Z",
+    "request_time_taken": 1.56,
+    "parsing_time_taken": 0.0,
+    "total_time_taken": 1.56,
+    "request_url": "https://www.google.com/maps/place/data=!4m5!3m4!1s0x89c25a21fb011c85:0x33df10e49762f8e4!8m2!3d0!4d0",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_J70QVB41KphMx3l0okqLy9mx.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_J70QVB41KphMx3l0okqLy9mx"
+  },
+  "search_parameters": {
+    "engine": "google_maps_reviews",
+    "data_id": "0x89c25a21fb011c85:0x33df10e49762f8e4",
+    "hl": "en",
+    "num": 10
+  },
+  "place_result": {
+    "ludocid": "3737724789719234788",
+    "place_id": "ChIJhRwB-yFawokR5Phil-QQ3zM",
+    "data_id": "0x89c25a21fb011c85:0x33df10e49762f8e4",
+    "title": "Madison Square Garden",
+    "address": "New York, NY 10001, United States",
+    "rating": 4.7,
+    "reviews": 35208
+  },
+  "topics": [
+    {
+      "id": "IeMqET2_E6c",
+      "keyword": "Billy Joel concert",
+      "reviews": 264
+    },
+    {
+      "id": "QxjcYUEveUc",
+      "keyword": "Knicks",
+      "reviews": 825
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "reviews": [
+    {
+      "review_id": "Ci9DQUlRQUNvZENodHljRjlvT2tORFFUSnhTbmhNYjBzMGRHaGFiR1JVV0VkZmNFRRAB",
+      "user": {
+        "name": "Reviewer 1",
+        "link": "<redacted>",
+        "contributor_id": "0",
+        "is_local_guide": true,
+        "reviews": 142,
+        "photos": 321,
+        "thumbnail": "<redacted>"
+      },
+      "link": "https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT2tORFFUSnhTbmhNYjBzMGRHaGFiR1JVV0VkZmNFRRAB!2m1!1s0x0:0x33df10e49762f8e4!3m1!1s2@1:CAIQACodChtycF9oOkNDQTJxSnhMb0s0dGhabGRUWEdfcEE%7C%7C?hl=en-US",
+      "source": "Google",
+      "text": "This was definitely the right choice! 2 nights of Dave Matthews Band at MSG! The arena was easy and accessible. Sounds and views were great from both seats. Concessions and bathrooms were is too her to. It delivered for sure.",
+      "rating": 5,
+      "date": "a week ago",
+      "iso_date": "2026-12-03T20:59:53Z",
+      "likes": 1,
+      "images": [
+        {
+          "id": "CIABIhB4HBLdwtiNpE73bSWXXrsk",
+          "image": "https://lh3.googleusercontent.com/grass-cs/AABkmLcrRcyhLqMshaWUBfIq_9knexLpKmDbadJmuu5gfvauZYuieu_aOtKP9lJujGbW3lMODy4iAe_QFGrSYS00EHKnN_BW-GW1zJnR4SlJ3GU28qg2U-Im6So3SWdWRqwrbPoGoxOmAXPyNVfg=k-no"
+        },
+        {
+          "id": "CIABIhAyegzpVReQQszB-_yJ1rwy",
+          "image": "https://lh3.googleusercontent.com/grass-cs/AABkmLfgnNwqk9v5XixpCpIHF7B9Heqjl-GzW1_CSkyFzOc3V60XnJvofeYbxb1IiG2Vbj4F_HuYseCAjcf9aCPPGrWp8L5eSiLFn9e0IuQKkiVVrhpujN2BKoQbDDNKQNpNNRiTVkYVrLgbRwV8=k-no"
+        },
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "review_id": "Ci9DQUlRQUNvZENodHljRjlvT2sxb2MzVm9PVkJCUnpkcGMxZDVOMGMwTTA5a09HYxAB",
+      "user": {
+        "name": "Reviewer 2",
+        "link": "<redacted>",
+        "contributor_id": "0",
+        "is_local_guide": true,
+        "reviews": 689,
+        "photos": 4954,
+        "thumbnail": "<redacted>"
+      },
+      "link": "https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT2sxb2MzVm9PVkJCUnpkcGMxZDVOMGMwTTA5a09HYxAB!2m1!1s0x0:0x33df10e49762f8e4!3m1!1s2@1:CAIQACodChtycF9oOk1oc3VoOVBBRzdpc1d5N0c0M09kOGc%7C%7C?hl=en-US",
+      "source": "Google",
+      "text": "The most famous arena in the world and an awesome tour of the place!  Were taken all over the place and shown everything, including the Knicks and Rangers locker rooms, the player’s tunnel, the beer/keg room that stocks their entire arena, luxury suites, the bridge, etc.  When I did the TD Garden tour in Boston we weren’t allowed to see hardly anything because of a concert.  Well Harry Styles was playing that night at the Garden and it didn’t affect their tours!  NY over Boston once again lol.\n\n… [600 chars total]",
+      "rating": 5,
+      "date": "2 months ago",
+      "iso_date": "2026-09-19T22:40:51Z",
+      "likes": 0,
+      "images": [
+        {
+          "id": "CIABIhAyzRu4BL7ePKYMSNlbEKST",
+          "image": "https://lh3.googleusercontent.com/grass-cs/AABkmLdSoSiVNmRgURzT_sCGwjnt7_0nvUK2mA6Gu73O1c8UVgPhr7OGMxy0V75WTVq7KVRXERGebGtDAWoOUqr1QztE1ITq-8FqFgmTxe_U_805xLL4OMk6WE8XR3gEbkz7jMEYko-skEyEAVWy=k-no"
+        },
+        {
+          "id": "CIABIhAsDwgLezjzUfy9ZMkSFuIh",
+          "image": "https://lh3.googleusercontent.com/grass-cs/AABkmLc0xAuFWTKbhv_uRFSljGk1pAIv9xpjoWV4Hc_M_Cr2MEeVRun2vKwS92f-tT0BcmWnX4xTABjXFUAKLlN4cIPWTdvEiANAp7RDHH5YotIReqFrXz0pGOF71-R56zyomwYzXJfCkNkNd5Hy=k-no"
+        },
+        "… 31 more item(s) truncated"
+      ]
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_page_token": "CjEIARIpCgoAP7_LABxW____EhCaU_9pk5Tlfsq7ORgAAAAAGgn92PMCX_PqAqAYACIA"
+  }
+}

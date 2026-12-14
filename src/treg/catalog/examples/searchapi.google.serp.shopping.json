@@ -1,0 +1,88 @@
+{
+  "search_metadata": {
+    "id": "search_d97LXP4moru7VR8PBk03EOrl",
+    "status": "Success",
+    "created_at": "2026-12-13T23:58:56Z",
+    "request_time_taken": 1.03,
+    "parsing_time_taken": 0.07,
+    "total_time_taken": 1.1,
+    "request_url": "https://www.google.com/search?udm=28&q=PS5&oq=PS5&uule=w+CAIQICIYQ2FsaWZvcm5pYSxVbml0ZWQgU3RhdGVz&sourceid=chrome&ie=UTF-8&hl=en&gl=us",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_d97LXP4moru7VR8PBk03EOrl.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_d97LXP4moru7VR8PBk03EOrl"
+  },
+  "search_parameters": {
+    "engine": "google_shopping",
+    "q": "PS5",
+    "location": "California,United States",
+    "location_used": "California,United States",
+    "hl": "en",
+    "gl": "us"
+  },
+  "search_information": {
+    "query_displayed": "PS5",
+    "detected_location": "California"
+  },
+  "filters": [
+    {
+      "options": [
+        {
+          "text": "On sale",
+          "shoprs": "CAESBEoCGAEYBioIUFM1IHNhbGUyEwgGEgdPbiBzYWxlGAIiBEoCGAFY2uYgYAI"
+        },
+        {
+          "text": "Nearby",
+          "shoprs": "CAEYAyoKUFM1IG5lYXJieTIMCAMSBk5lYXJieRgCWNrmIGAC"
+        },
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "options": [
+        {
+          "text": "PlayStation Controllers",
+          "shoprs": "CAEYCSobcGxheXN0YXRpb24gY29udHJvbGxlcnMgcHM1MhsICRIXUGxheVN0YXRpb24gQ29udHJvbGxlcnNgAg"
+        },
+        {
+          "text": "PlayStation Games",
+          "shoprs": "CAEYCSoVcGxheXN0YXRpb24gZ2FtZXMgcHM1MhUICRIRUGxheVN0YXRpb24gR2FtZXNgAg"
+        },
+        "… 3 more item(s) truncated"
+      ]
+    },
+    "… 13 more item(s) truncated"
+  ],
+  "shopping_results": [
+    {
+      "position": 1,
+      "prds": "9589690148690594165",
+      "title": "PS5",
+      "product_link": "https://www.google.com/search?q=PS5&ibp=oshop&prds=headlineOfferDocid:9589690148690594165,imageDocid:12368077823490944281,pvo:3,pvt:hg&gl=us&hl=en&udm=28",
+      "offers_link": "https://www.google.com/search?q=PS5&ibp=oshop&prds=headlineOfferDocid:9589690148690594165,imageDocid:12368077823490944281,pvo:3,pvt:hg&gl=us&hl=en&udm=28",
+      "price": "$185.00",
+      "extracted_price": 185.0,
+      "original_price": "$499",
+      "extracted_original_price": 499.0,
+      "rating": 5.0,
+      "reviews": 9,
+      "tag": "62% OFF",
+      "delivery": "Free delivery",
+      "seller": "Poshmark",
+      "thumbnail": "https://encrypted-tbn1.gstatic.com/shopping?q=tbn:ANd9GcQ_tPwH2e24FQ_xG7t6m7L0awbz66VXs_1C2f6QIE39j2iRXCHULrdEYE_0i0p5UEMpBSWyuDdg-0hh-Abu4quCxt3XXfrAUr6pP87Qjj_BDxAz0ka_-3zC",
+      "product_token": "eyJxIjoiUFM1IiwiZ2wiOiJ1cyIsImhsIjoiZW4iLCJ1dWxlIjoidytDQUlRSUNJWVEyRnNhV1p2Y201cFlTeFZibWwwWldRZ1UzUmhkR1Z6IiwiZWkiOiJRREVmYS11MEhidXB3UEFQbTdLR2lRNCIsInByb2R1Y3RpZCI6Ijk1ODk2OTAxNDg2OTA1OTQxNjUiLCJoZWFkbGluZU9mZmVyRG9jaWQiOiI5NTg5NjkwMTQ4NjkwNTk0MTY1IiwicmRzIjoiUENfMTEyNjY4NzY3MzExMTk3NjMxNTZ8UFJPRF9QQ18xMTI2Njg3NjczMTExOTc2MzE1NiIsImltYWdlRG9jaWQiOiIxMjM2ODA3NzgyMzQ5MDk0NDI4MSIsInB2byI6MywicHZ0IjoiaGciLCJvYXB2ZmMiOiJFb3dEQ3N3Q1FVUkVZbGRsV2xCUVUwdGZkbXc1VHpCUGVHaFFXSFpKWm1OWE1FTktWMWgyUzNWNmEz… [2056 chars total]"
+    },
+    {
+      "position": 2,
+      "prds": "7527499248850542539",
+      "title": "PS5",
+      "product_link": "https://www.google.com/search?q=PS5&ibp=oshop&prds=headlineOfferDocid:7527499248850542539,imageDocid:8166235085733294416,pvo:3,pvt:hg&gl=us&hl=en&udm=28",
+      "offers_link": "https://www.google.com/search?q=PS5&ibp=oshop&prds=headlineOfferDocid:7527499248850542539,imageDocid:8166235085733294416,pvo:3,pvt:hg&gl=us&hl=en&udm=28",
+      "price": "$92.00",
+      "extracted_price": 92.0,
+      "seller": "Whatnot",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/shopping?q=tbn:ANd9GcTPQVQ08ban8em8g522p2HpO0fX2L_ndzqzpHzecLdfknB23-pfgsBPNOEI3FQzYV0z5Xpyaazq0qmIebQFDfblGiYrPm4wYNEXV_clOMM",
+      "product_token": "eyJxIjoiUFM1IiwiZ2wiOiJ1cyIsImhsIjoiZW4iLCJ1dWxlIjoidytDQUlRSUNJWVEyRnNhV1p2Y201cFlTeFZibWwwWldRZ1UzUmhkR1Z6IiwiZWkiOiJRREVmYS11MEhidXB3UEFQbTdLR2lRNCIsInByb2R1Y3RpZCI6Ijc1Mjc0OTkyNDg4NTA1NDI1MzkiLCJoZWFkbGluZU9mZmVyRG9jaWQiOiI3NTI3NDk5MjQ4ODUwNTQyNTM5IiwiaW1hZ2VEb2NpZCI6IjgxNjYyMzUwODU3MzMyOTQ0MTYiLCJwdm8iOjMsInB2dCI6ImhnIiwib2FwdmZjIjoiRXN3Q0Nvd0NRVVJFWWxkbFlYRTJUR3ROVUVGdFgzTk5TVGRQYkU1VmFEbHJiMFJFTFZOTGNGUlRUR1pxYzFoaGFtSnZjV3RJVjNFdGRVdHhhVEpFYVZoT2REVTNNemxJZG1aSE1GaFhYMjFYUkZWT2ExWlZOelZw… [1768 chars total]"
+    },
+    "… 38 more item(s) truncated"
+  ],
+  "all_filters_token": "eyJ2ZXQiOiIxMmFoVUtFd2pyMUppcXk5R1lBeFc3RkJBSUhSdVpJZUVRN2NvTWVnUUlJUkFDLi5pIiwiZWkiOiJRREVmYS11MEhidXB3UEFQbTdLR2lRNCIsIm9waSI6Ijk1NTc2ODk3IiwicSI6IlBTNSIsImdsIjoidXMiLCJobCI6ImVuIiwidXVsZSI6IncrQ0FJUUlDSVlRMkZzYVdadmNtNXBZU3hWYm1sMFpXUWdVM1JoZEdWeiIsInVkbSI6IjI4IiwieXYiOiIzIiwiY3MiOiIxIiwiYXN5bmMiOiJxdWVyeTpQUzUsX2Jhc2VqczolMkZ4anMlMkZfJTJGanMlMkZrJTNEeGpzLnMuZW4uRHlEeHBNMXVFY2MuMjAyMy5PJTJGYW0lM0RBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFB… [4116 chars total]"
+}

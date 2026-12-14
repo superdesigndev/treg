@@ -4596,6 +4596,7 @@ adapters:
     accepts: [[company_domain]]
     in: {company_domain: body.company_domain}
     out: {ads: ads, count: "len(ads)", next_cursor: continuation_token}
+    paging: {cursor: body.continuation_token}
     miss: "coalesce(ads, []) == []"
   adyntel.linkedin.search.ads.company:
     accepts: [[company_domain], [linkedin_page_id]]
@@ -5160,3 +5161,93 @@ adapters:
     in: {post_id: queryParams.post_id}
     in_read: {post_id: "reddit_post_id(queryParams.post_id)"}
     out: {comments: data.postInfoById.commentForest.trees}
+  # ---- searchapi ----------------------------------------------------------------------------
+  # One GET /search; `engine` picks the product. A row's own `miss` (`error` present) judges.
+  searchapi.google.serp.organic:
+    accepts: [[q]]
+    in: {q: queryParams.q}
+    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
+    const: {queryParams.engine: google}
+    out: {results: organic_results, count: search_information.total_results}
+  searchapi.google.serp.ai_mode:
+    route: false
+    accepts: [[q]]
+    in: {q: queryParams.q}
+    in_expr: {queryParams.gl: "lower(country)"}
+    const: {queryParams.engine: google_ai_mode}
+    out: {answer: markdown, sources: reference_links}
+  searchapi.google.serp.news:
+    accepts: [[q]]
+    in: {q: queryParams.q}
+    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
+    const: {queryParams.engine: google_news}
+    out: {results: organic_results, count: "len(organic_results)"}
+  searchapi.google.serp.maps:
+    accepts: [[q]]
+    in: {q: queryParams.q}
+    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
+    const: {queryParams.engine: google_maps}
+    out: {places: local_results, count: "len(local_results)"}
+  searchapi.google.maps.reviews:
+    accepts: [[place_id]]
+    in: {place_id: queryParams.place_id}
+    in_expr: {queryParams.num: limit, queryParams.sort_by: sort}
+    const: {queryParams.engine: google_maps_reviews}
+    max: {limit: 20}
+    test_identity: {place_id: ChIJhRwB-yFawokR5Phil-QQ3zM}
+    out: {reviews: reviews, count: "len(reviews)", next_cursor: pagination.next_page_token}
+    paging: {cursor: queryParams.next_page_token}
+  searchapi.google.serp.local:
+    accepts: [[q]]
+    in: {q: queryParams.q}
+    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
+    const: {queryParams.engine: google_local}
+    out: {results: local_results, count: "len(local_results)"}
+  searchapi.google.serp.scholar:
+    accepts: [[q]]
+    in: {q: queryParams.q}
+    in_expr: {queryParams.num: "at_most(limit, 20)"}
+    const: {queryParams.engine: google_scholar}
+    out: {results: organic_results, count: search_information.total_results}
+  searchapi.google.keywords.trends:
+    accepts: [[keywords]]
+    in: {}
+    in_expr: {queryParams.q: "csv(keywords)", queryParams.geo: "upper(country)"}
+    const: {queryParams.engine: google_trends, queryParams.data_type: TIMESERIES}
+    test_identity: {keywords: [Java, Python, Ruby, Assembly, JavaScript]}
+    out: {series: interest_over_time.timeline_data}
+  searchapi.google.ads.transparency:
+    accepts: [[company_domain]]
+    in: {company_domain: queryParams.domain}
+    const: {queryParams.engine: google_ads_transparency_center}
+    out: {ads: ad_creatives, count: "len(ad_creatives)", next_cursor: pagination.next_page_token}
+    paging: {cursor: queryParams.next_page_token}
+  searchapi.bing.serp.organic:
+    accepts: [[q]]
+    in: {q: queryParams.q}
+    in_expr: {queryParams.country_code: "upper(country)", queryParams.language: language}
+    const: {queryParams.engine: bing}
+    out: {results: organic_results, count: search_information.total_results}
+  searchapi.youtube.search.videos:
+    accepts: [[q]]
+    in: {q: queryParams.q}
+    const: {queryParams.engine: youtube}
+    out: {videos: videos}
+  searchapi.youtube.video.detail:
+    accepts: [[video_id]]
+    in: {video_id: queryParams.video_id}
+    const: {queryParams.engine: youtube_video}
+    out: {video_id: video.id, title: video.title, channel: video.author, channel_id: channel.id,
+          description: video.description, views: video.views, duration_seconds: video.length_seconds,
+          published: video.published_time}
+  searchapi.amazon.search.products:
+    accepts: [[q]]
+    in: {q: queryParams.q}
+    const: {queryParams.engine: amazon_search}
+    out: {products: organic_results, count: "len(organic_results)"}
+  searchapi.instagram.user.profile:
+    accepts: [[username]]
+    in: {username: queryParams.username}
+    const: {queryParams.engine: instagram_profile}
+    out: {username: profile.username, full_name: profile.name, followers: profile.followers,
+          following: profile.following, posts_count: profile.posts, is_verified: profile.is_verified}
