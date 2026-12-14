@@ -24,7 +24,8 @@ _PHONE_PARTS = ("phone", "mobile", "landline", "msisdn", "whatsapp", "e164", "fa
 _PHONE_WORDS = frozenset({"tel", "cell", "dial", "sms", "mob"})  # only as a whole word of a key
 _SAID_PHONE = "\0phone"  # stands on a key path for a field beside it that says "phone"
 _KEY_MAX = 320  # longer than any email, profile URL or phone
-_PHONE_AS_KEY = re.compile(r"\s*(?:\+[\d\s().\-]+|\(\d+\)[\d\s.\-]+|\d+(?:\s+\d+)+)\s*")
+_PHONE_AS_KEY = re.compile(
+    r"\s*(?:\+[\d\s().\-]+|\(\d+\)[\d\s.\-]+|\d+(?:\s+\d+)+|(?:\d{1,3}[\-.])?\d{2,4}[\-.]\d{3,4}[\-.]\d{4})\s*")
 _SAYS = ("type", "kind", "label")
 _WRITTEN_PHONE = re.compile(r"\+[\s(]*\d|\d[\s()\-‐-―]+\d")
 _AFTER_PHONE_WORD = re.compile(
@@ -270,9 +271,12 @@ def _locate(root: list, reader: _Reader, listed: Callable[[str, str], bool],
 
 def _identifier_key(key: str) -> bool:
     """Whether a key is an email, a LinkedIn profile URL or a phone written as one (`+`, brackets or
-    spaced groups); never a date, an id or a bare run of digits."""
+    spaced groups, or dashed or dotted groups that end in four digits); never a date, an id or a bare
+    run of digits. A %-encoded or HTML-encoded key is judged as it reads decoded."""
     if len(key) > _KEY_MAX:
         return False
+    if encoded(key):
+        key = decoded(key)
     if _PHONE_AS_KEY.fullmatch(key):
         return any(kind == "phone" for kind, _ in _identifiers(key, slug=False))
     return ("@" in key or "/in/" in key.lower()) and any(

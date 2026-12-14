@@ -301,8 +301,11 @@ LinkedIn name, and for phones where its object's values are. So `{"jane@example.
 because its mistake removes too much; a nearer list may hold the parts of one person, and a person
 left without their email cannot be seen by a second scan. Every row that holds the value goes. An
 object of two or more members, each keyed by an email, a LinkedIn profile URL or a phone written as one
-(with `+`, brackets or spaced groups; never a date, an id or a bare run of digits), whose values
-are similar objects, is such a list too: its member is the row, removed with its key.
+(with `+`, brackets, spaced groups, or dashed or dotted groups ending in four digits; never a date, an
+id or a bare run of digits), whose values are similar objects, is such a list too: its member is the
+row, removed with its key. A key is judged as it reads decoded, so `jane%40example.com` is an email
+key. A listed key whose object is not such a list (one member, or members that are not similar
+objects) has no row, and the answer is withheld (`no_row`).
 
 **When not to cut.** `answers.remove` is the whole rule: it finds the rows, removes them with every other
 byte kept, and reads the result again. Each of these withholds the whole answer:
