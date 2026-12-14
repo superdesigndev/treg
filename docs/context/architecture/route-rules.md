@@ -72,6 +72,11 @@ downloading only a new table; a failed read keeps the last table, and a read tha
 drops it (a withdrawal; the next publication may restart at version 1). Nothing on the call path
 waits on Redis.
 
+Once a company table is loaded, a company domain's segment also records its fields, so a rule can
+send one country's or industry's calls to its own order; a worker without the table records none,
+so its calls keep the default order. A routed parent's event records the lookup fields its router
+decided on, not a later lookup.
+
 When several rules match, the one matching the most keys wins, then the earliest listed.
 
 ## Publication contract
