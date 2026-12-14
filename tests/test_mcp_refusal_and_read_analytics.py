@@ -146,6 +146,23 @@ async def test_argument_refusals(clients, posthog_events, path, source, tool, ar
     assert private not in payload and PRIVATE_ID not in payload
 
 
+@pytest.mark.parametrize(("arguments", "failure", "message"), [
+    ({"max_cost_usd": 0}, "invalid_max_cost", "max_cost_usd must be a finite positive number"),
+    ({"max_cost_usd": -1}, "invalid_max_cost", "max_cost_usd must be a finite positive number"),
+    ({"max_cost_usd": 1, "headers": {"X-Treg-Route-Max-Cost": "2"}}, "max_cost_conflict",
+     "max_cost_usd conflicts with the X-Treg-Route-Max-Cost header"),
+])
+async def test_team_call_ceiling_refusals(clients, posthog_events, arguments, failure, message):
+    token = clients.headers["X-Treg-Token"]
+    params = {"name": "call", "arguments": {"endpoint_id": READ_ID, **arguments}}
+    async with paired_mcp_session() as client:
+        response = await _rpc(client, "tools/call", params, token, {"User-Agent": UA}, path="/mcp/")
+    assert response.json()["result"]["structuredContent"]["error"] == message
+    captured, = await posthog_events(REFUSED)
+    p = _assert_event(captured, token, auth_kind="identity", slug=(await _team(clients))["slug"])
+    _assert_refusal(p, failure, "call", READ_ID)
+
+
 @pytest.mark.parametrize(("failure", "raw_id", "kw", "endpoint"), [
     ("missing_token", READ_ID, {}, READ_ID),
     ("end_user_unsupported", READ_ID, {}, READ_ID),
