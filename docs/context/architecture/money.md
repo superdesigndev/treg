@@ -466,9 +466,10 @@ past the bound do not make every new team scan them.
 
 `application/call/allowance.py` is the whole runtime:
 
-- **take.** `store.allowance_take`. On a miss, one process takes a short lease and refills; the
-  others retry the take for a bounded time. Anything else (the store cannot answer, the wait
-  ran out, the refill failed) returns the call to the exact path, which is always correct.
+- **take.** `store.allowance_take`. On a miss, one process takes a short lease and refills; every
+  call retries the take for a bounded time, the one that ran the refill too, since the others
+  may take what it added first. Anything else (the store cannot answer, the wait ran out, the
+  refill failed) returns the call to the exact path, which is always correct.
 - **A busy team is refilled before a call has to wait.** A take that leaves the counter within
   half its lifetime of the deadline, or under a quarter of a chunk, answers its epoch negated:
   the call has its money, and that one caller (the store asks one at a time, and again only
