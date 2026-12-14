@@ -302,7 +302,7 @@ endpoints:
         idempotency_key: {type: string, required: false, minLength: 8, maxLength: 128, note: "a retry with the same key and arguments within 24 hours returns the first answer without charging again; the Idempotency-Key header does the same"}
       note: "the article is written in the background in a few minutes; terradium.articles.list shows its status and, once completed, the contentId terradium.posts.publish takes. With auto-publish on it goes live after the review window"
     test_request: {body: {title: "Best Coffee Beans for Cold Brew", keywords: ["cold brew coffee beans"], format: "listicle", dryRun: true}}
-    price: {value: '0.50', currency: USD, unit: call, note: "one article, featured image included; refunded if writing fails; free with dryRun: true"}
+    price: {value: '0.50', currency: USD, unit: call, note: "one article; refunded if writing fails; free with dryRun: true"}
     provenance: {source: docs, source_url: 'https://terradium.io/pricing.json', checked: '2026-12-14', confidence: documented}
     settle: {reported: {path: response.result.billing.price_usd, unit: usd, missing: 0}}
     bill:
@@ -332,7 +332,7 @@ endpoints:
         idempotency_key: {type: string, required: false, minLength: 8, maxLength: 128, note: "a retry with the same key and arguments within 24 hours returns the first answer without charging again; the Idempotency-Key header does the same"}
       note: "an active plan writes its items on their dates by itself; call this to write one ahead of its date"
     test_request: {body: {itemId: "b1bf382b-4e30-4daf-b1bb-bc62aaa05b81", dryRun: true}}
-    price: {value: '0.50', currency: USD, unit: call, note: "one article, featured image included; refunded if writing fails; free with dryRun: true"}
+    price: {value: '0.50', currency: USD, unit: call, note: "one article; refunded if writing fails; free with dryRun: true"}
     provenance: {source: docs, source_url: 'https://terradium.io/pricing.json', checked: '2026-12-14', confidence: documented}
     settle: {reported: {path: response.result.billing.price_usd, unit: usd, missing: 0}}
     bill:
