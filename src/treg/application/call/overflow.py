@@ -65,6 +65,9 @@ class OverflowOutcome:
     aggregator: str = ""
     failure: CallFailure | None = None  # on-mode: the typed 503 to raise instead of the vendor error
     note: str = ""
+    # The aggregator relayed the vendor's own answer (served, or the vendor's refusal or empty
+    # account): the vendor was asked, whatever the caller gets.
+    vendor_answered: bool = False
 
 
 def _trigger(mk: MarketplaceCall, status: int, headers, body: bytes) -> str | None:
@@ -226,7 +229,8 @@ async def _maybe_overflow_attempt(
         log.warning("overflow via %s failed for %s: %s %s", aggregator, mk.endpoint_id, why_agg, res.detail)
         _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=0, client=audit_client, note=why_agg)
         return OverflowOutcome(False, None, aggregator=aggregator, note=why_agg,
-                               failure=_capacity_503(mk, aggregator, why_agg) if mode == "on" else None)
+                               failure=_capacity_503(mk, aggregator, why_agg) if mode == "on" else None,
+                               vendor_answered=res.failure in (VENDOR_DRY, VENDOR_REFUSAL))
     if res.failure == "contract" or res.failure == "pending":
         # The aggregator's own per-request refusal (no vendor call, no charge, no strike): this route
         # is wrong for this call. The vendor's own answer stands when there is one; on the skip-direct
@@ -258,7 +262,8 @@ async def _maybe_overflow_attempt(
         overflow_via=aggregator if res.cost_micro is not None else None)
     response = _response(res)
     _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=charged, client=audit_client)
-    return OverflowOutcome(True, response, res.upstream_body, charged, observed, aggregator)
+    return OverflowOutcome(True, response, res.upstream_body, charged, observed, aggregator,
+                           vendor_answered=True)
 
 
 async def maybe_overflow(

@@ -1862,6 +1862,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 query_items=request.query_params.multi_items(), caller_body=caller_body,
                 client=upstream_client, audit_client=_client_name(request), force_trigger=force_trigger,
                 before_outbound=lambda: _admit_org_endpoint(request, mk.endpoint_id))
+            request.context.overflow_vendor_answered = bool(outcome and outcome.vendor_answered)
         except asyncio.CancelledError:
             _capture(pending)
             await _finish_cancelled_call(request, mk, call_ref, trusted_org_id=caller_org)

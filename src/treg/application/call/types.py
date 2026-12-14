@@ -522,6 +522,9 @@ class CallContext:
     # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
     # `reached_provider`, never set while the request waits for a connection or for an archive answer.
     dispatched: bool = False
+    # An overflow aggregator relayed the provider's own answer for this call, served or not
+    # (`OverflowOutcome.vendor_answered`): the provider was asked though treg never sent to it.
+    overflow_vendor_answered: bool = False
     # A sponsored call the extension granted: what it was asked and its grant, until
     # `sponsor_finish` takes them, once, on every path.
     sponsorship: tuple[CallAdmissionContext, SponsorGrant] | None = None
