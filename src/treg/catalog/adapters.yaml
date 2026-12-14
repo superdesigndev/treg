@@ -1448,7 +1448,7 @@ adapters:
           industry: "[0].matches[0].company_data.basic_info.industries[0]",
           linkedin_url: "[0].matches[0].company_data.basic_info.professional_network_url",
           company_type: "null_if([0].matches[0].company_data.basic_info.company_type, 'null')"}
-    miss: "coalesce([0].matches, []) == []"
+    miss: "count_with(list(.), 'matches') == 0"
   dropleads.companies.enrich:
     accepts: [[domain], [name]]
     in: {domain: body.domains, name: body.companyNames}
