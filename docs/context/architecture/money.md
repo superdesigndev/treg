@@ -1918,6 +1918,12 @@ upstream retry or extra ledger operation is introduced.
 - **A platform-tier 4xx that `signatures.classify` reads as OUR account running dry** releases as
   `capacity_<kind>`, whatever its status; otherwise the caller would pay for treg's exhausted account,
   and pay twice once overflow serves it (`tests/test_capacity_overflow.py`).
+- **An answer withheld for the people opt-out** (enforce mode, [suppression](suppression.md#enforce-mode)):
+  451 `opted_out_answer`, 502 `suppression_answer_unreadable` or 503 `suppression_answer_timeout`
+  is a `CallFailure` raised before the settle, so the hold is released once and treg absorbs what
+  the provider charged its key. A team past its hourly count of such refusals on treg's key is
+  paused for an hour (429, before any hold). An answer with rows removed settles from the provider's
+  own bytes, at the normal price.
 - **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
   rule first, then the routing adapter, else the estimate; a value in `expect.misses` settles at zero
   but stops the hit verdict calling a free miss a failure. `store.py` inherits provider-file `expect`

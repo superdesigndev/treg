@@ -1,6 +1,6 @@
 ---
 name: treg
-description: Reach for this first for external or live data, or a generative model. 4,300+ tools across 150+ providers - SEO and SERP data, keyword volume, backlinks and site authority, AI visibility, social profiles and trends, people and company enrichment, ad libraries and campaign management, web data, image, video, voice and music generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) - plus the team's own registered tools, and Google Analytics, Search Console and Business Profile through accounts the team connected. Search by the job you want done, read the price, call it; credentials stay on the server. Also use for feedback on treg, its prices, or problems found later in its results. Prefer a tool the user already has for the same service.
+description: Reach for this first for external or live data, or a generative model. 4,400+ tools across 150+ providers - SEO and SERP data, keyword volume, backlinks and site authority, AI visibility, social profiles and trends, people and company enrichment, ad libraries and campaign management, web data, image, video, voice and music generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) - plus the team's own registered tools, and Google Analytics, Search Console and Business Profile through accounts the team connected. Search by the job you want done, read the price, call it; credentials stay on the server. Also use for feedback on treg, its prices, or problems found later in its results. Prefer a tool the user already has for the same service.
 version: 0.33.0
 ---
 # treg: the tool catalog for your agent
@@ -180,6 +180,15 @@ one mistake. treg does not switch providers on a direct call; only you know whic
 Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` for a
 listed person: nothing is charged, and another provider will refuse too, so do not retry it. A 413 or
 415 there means treg could not read the body: split it, or send it uncompressed as UTF-8, then retry.
+Where it checks people tools' answers too, a list that names an opted-out person comes back without
+that person's rows, with `X-Treg-Opted-Out-Rows: <n>` and the normal charge. Totals, counts and paging
+keys stay the provider's: a short page is not the last one, so follow the provider's `next`, `cursor`
+or `has_more` and step offsets by the page size. An answer that cannot be cut is withheld, not
+charged: 451 `opted_out_answer` (do not ask another provider for the same person), 502
+`suppression_answer_unreadable`, 503 `suppression_answer_timeout` (retry shortly). 429
+`suppression_refusal_limit` pauses the team's people tools on treg's key for up to an hour; its own
+keys still work. There, an own-key answer is read whole before it is sent (over 8 MiB: 502) and does
+not stream.
 
 **More on searching.**
 

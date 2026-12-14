@@ -398,7 +398,9 @@ Jev's judgements are written to the review row by `treg-worker reviews judge`, a
   came through `/table` (`CallRecord.surface`: a reshaped answer; an idempotency key keeps its
   surface, `IdempotentCall.surface`, and never replays on the other), it predates `review_answer_surface_since` (for a deployment with `/table/` on: when the last
   instance of a build that did not record the surface stopped serving), or the bytes are not UTF-8
-  text.
+  text. In the people opt-out's enforce mode a question or answer that names a person on the list
+  is never sent to the judge either: the reason codes stand at once
+  ([suppression](suppression.md#enforce-mode)); one that cannot be checked now waits like a failed read.
   Anything else that does not read now (the archive not written yet, a hash-only or gone answer, a
   failed read, object storage not configured here, the database unreachable, a corrupt or
   mismatched copy) is

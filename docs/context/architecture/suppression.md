@@ -12,6 +12,10 @@ sources:
   - src/treg/application/call/suppression_rehearse.py
   - src/treg/application/call/suppression_observe.py
   - src/treg/application/call/suppression_scan.py
+  - src/treg/application/call/suppression_answer.py
+  - src/treg/application/call/suppression_paid.py
+  - src/treg/application/call_history.py
+  - src/treg/application/review_answers.py
   - src/treg/routers/suppression.py
   - src/treg/alembic/versions/0145_peoplesuppression.py
   - src/treg/alembic/versions/0153_peoplesuppression_request_id.py
@@ -27,6 +31,8 @@ sources:
   - tests/test_suppression_call.py
   - tests/test_suppression_rehearse.py
   - tests/test_suppression_observe.py
+  - tests/test_suppression_answer.py
+  - tests/test_suppression_paid.py
   - tests/test_suppression_catalog_coverage.py
 related:
   - architecture/proxy-model.md
@@ -38,7 +44,8 @@ related:
 
 A person who asked not to be looked up is refused on the people tools. The switch is
 `TREG_SUPPRESSION_ENABLED`; it is off by default, and off means no change at all. The check reads
-**what is asked**. It does not check what comes back (see "Not yet").
+**what is asked**. What comes back is checked only in enforce mode (`TREG_SUPPRESSION_ANSWER_MODE`,
+"Enforce mode" below), off by default, and not yet on every road (see "Not yet").
 
 ## What is stored
 
@@ -287,7 +294,8 @@ other run.
 
 `domain/suppression/answers.py` says which rows to remove from an answer so that a listed person is
 not in it, or why the answer would have to be withheld whole. It reads structure only, never a
-vendor's field path. Only rehearse and observe modes (below) use it; no answer is changed.
+vendor's field path. Rehearse and observe modes (below) only count what it would do; enforce mode
+acts on it.
 
 **What is read.** An email or a LinkedIn profile URL in any value. A bare LinkedIn name only as one
 word under an identity field, with no organisation key above it; as in the request check, a generic
@@ -489,8 +497,8 @@ waiting for the provider after its first chunk (how much later the caller would 
 enforce held it; the time a chunk spends going to a slow caller is not counted);
 a stream that fails or is dropped part way is counted with reason `cut_short` and what had passed.
 
-The judgement is `suppression_scan.judge`, a module of its own so that a check acting on it reads the
-same function. The scan decodes the answer, then looks up every value `answers.identifiers` reads, a phone under
+The judgement is `suppression_scan.judge`, the same function enforce mode acts on, so the two cannot
+drift apart. The scan decodes the answer, then looks up every value `answers.identifiers` reads, a phone under
 each key `keys_of_digits` gives it, with `call/suppression.is_listed`. Each listed value is kept with
 every reading of it in the answer. With none, the result is `no_hit` and the row rule does not run.
 Otherwise `answers.remove` runs with those readings as the list (on a company tool with plain lists,
@@ -526,6 +534,107 @@ such as an office phone, was likely listed by mistake. Rehearse never sends it, 
 value is made up.
 
 No event or log holds a value, a digest, a key of the answer or a team.
+
+## Enforce mode
+
+`TREG_SUPPRESSION_ANSWER_MODE=enforce` checks every 2xx answer of a people tool against the list
+before the caller gets any byte of it, on every key. It needs `TREG_SUPPRESSION_ENABLED`; a list
+that is not trusted (`trusted_list()` None) refuses 503 `suppression_unavailable`, as the request
+check does. Modes `off`, `rehearse` and `observe` are unchanged by it. **It must not be switched on
+until the roads under "Not yet" are covered too.**
+
+`suppression_answer.check_answer` reads `suppression_scan.judge`, observe's judgement, and acts on it:
+
+| Answer | The caller gets | Price |
+|---|---|---|
+| No listed value (`no_hit`) | The answer unchanged, the same bytes and encoding | Normal |
+| Listed people in rows of a list of people (`would_cut`), or a company tool's plain list items (`would_cut_value`) | The answer without those rows or items, every other byte as sent, as UTF-8 with no `Content-Encoding`; `X-Treg-Opted-Out-Rows: <n>`, the rows (or items) that went | Normal: settled from the provider's own answer |
+| Any other answer that holds a listed value (`would_withhold`, for any reason of the row rule's table, and `would_pass`: a listed value with no position to act on) | 451 `opted_out_answer` | 0 |
+| Not text, compressed in a way treg cannot open, or over 8 MiB once decoded | 502 `suppression_answer_unreadable` | 0 |
+| The check ran past `suppression_answer_timeout_s` (10 s), or failed | 503 `suppression_answer_timeout`, `Retry-After: 5` | 0 |
+
+Media (`image/`, `audio/`, `video/`) passes unread. The texts say who was charged: on treg's key
+"treg withheld the whole answer and did not charge you. Do not ask another provider for the same
+person."; on a team's own key or tool "treg did not charge you, but this call used your own key, so
+your provider may have." `opted_out_answer` is one of `SUPPRESSION_REFUSALS`, so a hub steps run
+stops on it and a routed call ends on it, as for a refused request; the other two are not.
+
+**Totals and paging.** treg rewrites no total, count or paging key. After a cut, `total: 100` can
+come with 99 rows, and a page can be shorter than the page size without being the last page: follow
+the provider's own `next`, `cursor` or `has_more`. A caller that adds up row counts to find the next
+offset can see a row twice; it should step by the page size.
+
+**Where it is checked.**
+
+- A fresh answer on treg's key: right after `_read_evidence` has it whole, before result ownership,
+  managed resources, the archive's recorder and the settle. A refusal is a `CallFailure` raised inside
+  the call's main `try`, so the existing failure path releases the hold, once. A cut answer is settled,
+  classified and audited from the provider's own bytes; it replaces the body just before the
+  credential mask, so the caller, the idempotent replay store and the task record get only the cut
+  bytes. The call event's answer is left out (`answer_body=None`) and the archive records nothing.
+  A metered answer relayed from disk (`spooled_response`) cannot be read, so it is withheld 502; no
+  people row declares it.
+- A fresh answer on a team's own key or own tool: in enforce mode only, the request asks for the
+  encodings treg can open (`readable_encodings_only`) and the answer is read whole up to 8 MiB
+  (`_read_whole_if_small`), so it no longer streams; one past the bound is withheld 502. A clean one
+  then goes on through the usual own-key steps (masking, the archive); a cut one is never archived.
+- An archive hit, on any key, each time it is served: the list changes. A cut hit is cut; a refused
+  hit releases the hold and never falls through to the provider. When an entry leaves the list, the
+  same hit shows the row again.
+- An idempotent replay, each time: cut or refused, with no money moved. A cut answer kept for replay
+  leaves its count in the shared store (`remember_removed`, keyed by call ref, for the replay window),
+  so its replays carry `X-Treg-Opted-Out-Rows` with the rows cut then plus any cut now; with the store
+  down, a replay has no header for the earlier rows.
+- `GET /calls/{id}/result` (`call_history.result`, through `check_stored`), after the session is
+  closed: the stored request is checked too. A cut answer shows the cut bytes and `opted_out_rows`;
+  one that names a listed person is `stored: false` with the note "withheld: this answer names a
+  person who asked not to have their contact details shared through treg", and no request or answer.
+  An answer that cannot be checked now is withheld with a note saying to try again.
+- The review judge (`review_answers.answer_of`): an answer or question that names a listed person is
+  `ABSENT`, so nothing is sent; one that cannot be checked now is `UNREADABLE`. That process loads the
+  list once itself when it has none.
+- An owned free poll is not checked here (B3, below).
+
+`X-Treg-Opted-Out-Rows` passes through `/table/`, which keeps every `X-Treg-` header.
+
+**Where the scan runs.** A scan holds Python's interpreter lock while it parses, which pauses every
+other call of the worker. The road is chosen by the answer's decoded size (a compressed answer is
+decoded first, in a thread, since zlib lets go of the lock):
+
+- up to `INLINE_SCAN_MAX` (64 KiB): on the event loop, as the request check does;
+- up to 1 MiB: on the one scan thread rehearse and observe use (one at a time per worker). A thread
+  cannot be stopped: past the time limit the answer is withheld and the scan finishes on its own,
+  bounded by the row rule's `WORK_MAX`;
+- above that, up to 8 MiB: in a separate process, so the worker's other calls go on. Each scan is a
+  new process forked from a fork server that has the scan's modules loaded (`forkserver`, never a fork
+  of the server, which runs threads and holds connections), and at most
+  `suppression_answer_processes` (2) run at once per worker; others wait their turn inside the time
+  limit. The process gets the answer, the list's key and digests, and sends back the judgement; it is
+  killed at the deadline or when the call is cancelled, and a process that dies withholds the answer.
+  Memory is bounded by the number of scan processes times one 8 MiB answer's scan. The fork server
+  imports the server's main module the way `multiprocessing` does, so that module must stay safe to
+  import.
+
+The check holds no database connection: the call ends its database phase before the relay, and a
+replay commits before it.
+
+**Limits on refusals treg pays for** (`suppression_paid`), on treg's key only:
+
+- Each worker remembers a question (team, endpoint, `params_hash`) whose answer was withheld as
+  `opted_out_answer` for an hour, and answers the same question 451 before the hold and before the
+  provider is called. A list reload that loses an entry (`list_shrinks`) forgets every one.
+- Each such refusal counts against the team in the shared store. Past
+  `suppression_paid_refusals_per_hour` (20) in an hour, the team's calls to people tools on treg's
+  key answer 429 `suppression_refusal_limit` for an hour: "Too many answers for this team named
+  people who have opted out, and treg paid for them. People tools on treg's key are paused for up to
+  an hour. Your own keys still work." With the store down the count and the pause are this worker's.
+- Own-key calls are never remembered, counted or paused, and other tools are untouched.
+
+Each answer that holds a listed value sends `optout_answer_enforced` (endpoint id, result, reason,
+rows or values, own key or not); the shared-value alarm (`optout_shared_value`) works as in observe.
+No event or log holds a value, a digest, a key of the answer or a team. A withheld answer's call
+record keeps only the provider's origin as its path, no `params_hash`, no error request and the
+error response `treg: <kind>`, and no call event is sent for it.
 
 ## Known limits
 
@@ -564,10 +673,15 @@ No event or log holds a value, a digest, a key of the answer or a team.
 - **A lookup by name is never refused.** Only an email, a phone or a LinkedIn slug is matched. A
   find by name and company or domain (the main input of the email and phone finders) goes through
   for a listed person, and its answer is returned.
-- **The answer is not checked.** In a chain (a hub recipe, a routed find, or an agent calling one
-  tool after another) a first answer that lists a person, such as the employees of a company, still
-  reaches the caller; a later lookup is refused only when it names that person's email, phone or
-  LinkedIn slug. The answer check closes this.
+- **The answer is checked only in enforce mode, and not yet on these roads**, so enforce must
+  wait for them: an answer served through overflow (the aggregator's answer is not checked); a
+  routed parent's own reply (each child is checked inside its own call, but the parent does not add
+  up `X-Treg-Opted-Out-Rows`, and an earlier kept answer is still returned); the route-verify child
+  (an `opted_out_answer` there does not end the routed call); a hub script's final output; MCP's
+  `/mcp/` result, which does not show the removed-row count; and async jobs: owned polls, the
+  worker's terminal results, settled task results read back, and free final downloads, which
+  stream. Without enforce, a first answer that lists a person still reaches the caller, and a later
+  lookup is refused only when it names that person's email, phone or LinkedIn slug.
 - **Route-verify knows and still answers.** When a find's answer carries a listed email, the
   verification child is refused, but the find's answer is still returned 200 with
   `_treg.verification.reason: not_allowed`.
@@ -577,7 +691,8 @@ No event or log holds a value, a digest, a key of the answer or a team.
 - A LinkedIn member URN (`urn:li:...`) is not read as a slug; only the public profile handle is.
 - Identifiers in request headers are not read. What treg adds itself is
   not read either: the injected credential, the ceiling parameter and the provider's fixed headers.
-- Archive answers, saved results and async results are not checked.
+- Without enforce, archive answers and saved results are not checked; async results are not
+  checked in any mode yet.
 - An own-tool or full-URL replay is not checked again, and neither is a hub tool's replay.
 - An unknown host is not checked.
 - A hub script gets the 451 as data and its run keeps its inputs. Any caller can learn that a person

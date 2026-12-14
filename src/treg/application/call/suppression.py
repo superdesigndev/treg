@@ -67,6 +67,7 @@ class _List:
         self.refused_since_log = 0
         self.refusal_logged_at: float | None = None
         self.loaded_at = 0.0
+        self.shrinks = 0
         self.next_refresh = 0.0
         self.task: asyncio.Task | None = None
 
@@ -86,7 +87,10 @@ class _List:
             log.error("suppression list loaded but TREG_SUPPRESSION_KEY is not set: people endpoints refuse")
         elif blocks:
             log.error(_KEY_REFUSED[state])
-        self.digests = frozenset((kind, d) for kind, digest, extra in people for d in (digest, *extra.split()))
+        digests = frozenset((kind, d) for kind, digest, extra in people for d in (digest, *extra.split()))
+        if not self.digests <= digests:
+            self.shrinks += 1
+        self.digests = digests
         self.key_ok, self.loaded, self.loaded_at = not blocks, True, _clock()
         self.trusted_once = self.trusted_once or (not blocks and key() is not None)
 
@@ -301,6 +305,17 @@ async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str,
 
     if await asyncio.to_thread(names_someone) if scans_off_loop(query, path, body) else names_someone():
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
+
+
+def loaded() -> bool:
+    """Whether this process has read the list at least once."""
+    return _list.loaded
+
+
+def list_shrinks() -> int:
+    """How many reloads of this worker's list lost an entry: what is remembered about the list
+    before then is stale."""
+    return _list.shrinks
 
 
 def is_listed(k: bytes, digests: frozenset[tuple[str, str]], kind: str, norm: str) -> bool:

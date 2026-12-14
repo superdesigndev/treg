@@ -384,13 +384,16 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/call/settle.py` | architecture/ads-conversions.md, architecture/archive.md, architecture/import-boundaries.md, architecture/money.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/application/call/sponsored.py` | architecture/policy-extensions.md |
 | `src/treg/application/call/suppression.py` | architecture/proxy-model.md, architecture/suppression.md |
+| `src/treg/application/call/suppression_answer.py` | architecture/proxy-model.md, architecture/suppression.md |
 | `src/treg/application/call/suppression_observe.py` | architecture/suppression.md |
+| `src/treg/application/call/suppression_paid.py` | architecture/suppression.md |
 | `src/treg/application/call/suppression_rehearse.py` | architecture/suppression.md |
+| `src/treg/application/call/suppression_scan.py` | architecture/suppression.md |
 | `src/treg/application/call/trial.py` | architecture/money.md |
 | `src/treg/application/call/types.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, architecture/suppression.md, interface/api.md |
 | `src/treg/application/call_data_erasure.py` | architecture/archive.md |
 | `src/treg/application/call_events.py` | architecture/call-events.md, architecture/route-rules.md |
-| `src/treg/application/call_history.py` | architecture/archive.md, interface/api.md |
+| `src/treg/application/call_history.py` | architecture/archive.md, architecture/suppression.md, interface/api.md |
 | `src/treg/application/call_usage.py` | architecture/data-model.md |
 | `src/treg/application/call_usage_rollup.py` | architecture/data-model.md |
 | `src/treg/application/catalog_find.py` | architecture/find.md |
@@ -436,7 +439,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/replay/engine.py` | architecture/replay.md |
 | `src/treg/application/replay/fixtures.py` | architecture/replay.md |
 | `src/treg/application/replay/records.py` | architecture/replay.md |
-| `src/treg/application/review_answers.py` | architecture/feedback.md |
+| `src/treg/application/review_answers.py` | architecture/feedback.md, architecture/suppression.md |
 | `src/treg/application/review_body_audit.py` | architecture/feedback.md |
 | `src/treg/application/review_body_pilot.py` | architecture/feedback.md |
 | `src/treg/application/review_judge.py` | architecture/feedback.md |
@@ -1023,11 +1026,13 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_ssrf_pinned_connection.py` | architecture/proxy-model.md |
 | `tests/test_ssrf_public_addresses.py` | architecture/proxy-model.md |
 | `tests/test_stamped_baseline_indexes_migration.py` | architecture/data-model.md |
+| `tests/test_suppression_answer.py` | architecture/suppression.md |
 | `tests/test_suppression_answers.py` | architecture/suppression.md |
 | `tests/test_suppression_call.py` | architecture/suppression.md |
 | `tests/test_suppression_catalog_coverage.py` | architecture/suppression.md |
 | `tests/test_suppression_domain.py` | architecture/suppression.md |
 | `tests/test_suppression_observe.py` | architecture/suppression.md |
+| `tests/test_suppression_paid.py` | architecture/suppression.md |
 | `tests/test_suppression_rehearse.py` | architecture/suppression.md |
 | `tests/test_suppression_staff.py` | architecture/suppression.md |
 | `tests/test_table.py` | architecture/table.md |
@@ -1083,14 +1088,14 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/org-flow-control.md` | `org_flow_control.py`, `org_concurrency.py`, `structured_logging.py`, `kv.py`, `config.py`, `call.py`, `run.py`, `controls.py`, `mcp.py`, `test_org_flow_control.py`, `test_org_flow_control_reader.py`, `test_org_flow_control_redis.py`, `test_org_rate_limit_redis.py`, `test_org_concurrency.py`, `test_org_concurrency_redis.py`, `test_org_flow_control_default.py`, `test_sponsored_service.py`, `generate.ts` |
 | `architecture/org-traffic.md` | `org_traffic.py`, `structured_logging.py`, `bootstrap.py`, `call.py`, `table.py`, `mcp.py`, `mcp_calls.py`, `types.py`, `service.py`, `test_org_traffic.py`, `test_org_concurrency.py` |
 | `architecture/policy-extensions.md` | `policy.py`, `bootstrap.py`, `signup.py`, `admission.py`, `promotions.py`, `sponsored.py`, `sponsored.py`, `bootstrap_sponsored.py`, `sponsored.py`, `sponsored_forward.py`, `daily_free.py`, `catalog_reader.py`, `call_variant.py`, `test_policy.py`, `test_call_admission.py`, `test_sponsored_scope.py`, `test_sponsored_call.py`, `test_sponsored_service.py`, `test_daily_free_catalog.py`, `test_sponsored_forward.py` |
-| `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `test_own_key_fallback.py`, `0143_org_own_key_fallback_disabled.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `controls.py`, `test_call_controls.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `suppression.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `jsonspans.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `usage.py`, `call.py`, `call_request.py`, `run.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
+| `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `test_own_key_fallback.py`, `0143_org_own_key_fallback_disabled.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `controls.py`, `test_call_controls.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `suppression.py`, `suppression_answer.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `jsonspans.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `usage.py`, `call.py`, `call_request.py`, `run.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
 | `architecture/replay.md` | `__init__.py`, `__main__.py`, `records.py`, `engine.py`, `fixtures.py`, `differ.py`, `test_replay.py`, `catalog_dump.py`, `test_catalog_dump.py` |
 | `architecture/route-rules.md` | `rules.py`, `route_rules.py`, `route.py`, `call_events.py`, `segments.py`, `segment_lookup.py`, `segment_lookup.py`, `service.py`, `types.py`, `relay.py`, `kv.py`, `config.py`, `models.py`, `0096_route_rule_version.py`, `test_route_rules.py` |
 | `architecture/sdks.md` | `index.ts`, `_client.py`, `sdk-release.yml`, `api.py`, `end_users.py`, `call.py`, `catalog.py`, `connections.py` |
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
 | `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |
-| `architecture/suppression.md` | `__init__.py`, `jsonvalues.py`, `answers.py`, `names.py`, `suppression.py`, `phone_keys.py`, `suppression.py`, `suppression_rehearse.py`, `suppression_observe.py`, `suppression.py`, `0145_peoplesuppression.py`, `0153_peoplesuppression_request_id.py`, `service.py`, `route.py`, `types.py`, `runner.py`, `health.py`, `call.py`, `test_suppression_domain.py`, `test_suppression_answers.py`, `test_suppression_staff.py`, `test_suppression_call.py`, `test_suppression_rehearse.py`, `test_suppression_observe.py`, `test_suppression_catalog_coverage.py` |
+| `architecture/suppression.md` | `__init__.py`, `jsonvalues.py`, `answers.py`, `names.py`, `suppression.py`, `phone_keys.py`, `suppression.py`, `suppression_rehearse.py`, `suppression_observe.py`, `suppression_scan.py`, `suppression_answer.py`, `suppression_paid.py`, `call_history.py`, `review_answers.py`, `suppression.py`, `0145_peoplesuppression.py`, `0153_peoplesuppression_request_id.py`, `service.py`, `route.py`, `types.py`, `runner.py`, `health.py`, `call.py`, `test_suppression_domain.py`, `test_suppression_answers.py`, `test_suppression_staff.py`, `test_suppression_call.py`, `test_suppression_rehearse.py`, `test_suppression_observe.py`, `test_suppression_answer.py`, `test_suppression_paid.py`, `test_suppression_catalog_coverage.py` |
 | `architecture/table.md` | `__init__.py`, `table.py`, `table.py`, `call.py`, `run.py`, `call_surface.py`, `config.py`, `mcp_oauth.py`, `auth.py`, `auth.py`, `test_table.py`, `test_table_oauth.py` |
 | `architecture/tasks.md` | `tasks.py`, `tasks.py`, `asynctasks.py`, `0098_call_task.py`, `await.go`, `test_tasks.py`, `test_await_parity.py` |
 | `architecture/workbench-storage.md` | `models.py`, `0077_workbench_table_metadata.py`, `teams.py`, `test_workbench_table_schema.py`, `workbench_store.py`, `test_workbench_store.py`, `test_workbench_store_lifecycle.py` |
