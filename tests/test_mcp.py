@@ -2892,6 +2892,161 @@ async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch
         get_settings.cache_clear()
 
 
+@pytest.mark.parametrize(("provider", "status", "params", "response", "mapped", "hit"), [
+    ("tomba", 200, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"data": {"email": None}}, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"data": {"email": "taylor@example.org"}}),
+    ("tavily", 200, {"query": "coastal weather stations", "max_results": 3, "include_usage": True},
+     {"results": [], "usage": {"credits": 1}}, {"q": "coastal weather stations", "limit": 3},
+     {"results": [{"url": "https://example.org/weather"}], "usage": {"credits": 1}}),
+    ("tomba", 429, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"error": "rate limit"}, {"full_name": "Taylor Example", "domain": "example.org"}, None),
+    ("tomba", 503, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"error": "unavailable"}, {"full_name": "Taylor Example", "domain": "example.org"}, None),
+    ("tomba", 200, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"data": {"email": "taylor@example.org"}}, None, None),
+    ("dataforseo", 200, [{"keyword": "coastal weather stations", "location_code": 2840,
+                          "language_code": "en", "depth": 20}],
+     {"tasks": [{"status_code": 40501, "result": None}], "cost": 0},
+     {"q": "coastal weather stations", "language": "en", "limit": 20}, None),
+], ids=["get-empty", "post-empty", "rate-limited", "unavailable", "success", "failed-2xx"])
+async def test_routed_call_template(clients, monkeypatch, provider, status, params, response, mapped, hit):
+    from treg.application.call import service
+    from treg.config import get_settings
+
+    from test_marketplace_call import _fake_relay
+    from test_mcp_directory import _checked_call_reply, paired_mcp_session
+
+    capability = {"tomba": "people.email.find", "tavily": "web.search", "dataforseo": "google.serp.organic"}[provider]
+    endpoint_id, routed = f"{provider}.{capability}", f"treg.{capability}"
+    with monkeypatch.context() as env:
+        env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}", "test-key")
+        env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}_SECRET", "test-secret")
+        env.setenv("TREG_PLATFORM_PROVIDERS", provider)
+        env.setattr(service, "relay", _fake_relay(status, json.dumps(response).encode()))
+        get_settings.cache_clear()
+        try:
+            token = clients.headers["X-Treg-Token"]
+            async with paired_mcp_session() as client:
+                result = await _checked_call_reply(client, "call", {
+                    "endpoint_id": endpoint_id, "params": params, "max_cost_usd": 0.5,
+                }, token, path="/mcp/")
+                assert result["status"] == status and result["routed_tool"] == routed, result
+                if mapped is None:
+                    assert "call_template" not in result
+                    assert "Prefer it next time" in result["suggestion"]
+                    return
+                if provider == "dataforseo":
+                    assert result["upstream_failed"]
+                    assert "result_state" not in result
+                if hit is not None:
+                    assert result["result_state"] == "empty"
+                assert "`call_template` directly to `call(...)`" in result["suggestion"]
+                args = json.loads(result["call_template"])
+                assert args == {"endpoint_id": routed, "method": "POST", "params": mapped, "max_cost_usd": 0.5}
+                if hit is not None:
+                    env.setattr(service, "relay", _fake_relay(200, json.dumps(hit).encode()))
+                    retry = await _checked_call_reply(client, "call", args, token, path="/mcp/")
+                    assert retry["status"] == 200 and retry["body"]["_treg"]["served_by"] == endpoint_id, retry
+        finally:
+            get_settings.cache_clear()
+
+
+@pytest.fixture
+def call_with_routed_reply(monkeypatch):
+    from types import SimpleNamespace
+
+    from treg import mcp
+
+    async def org(_grant):
+        return 1, "example", None
+
+    monkeypatch.setattr(mcp, "_resolve_org", org)
+
+    async def call(response, **args):
+        stub_mcp_calls(monkeypatch, lambda _request: response)
+        ctx = SimpleNamespace(headers={"authorization": "Bearer test"})
+        return await mcp.call(ctx=ctx, **args)
+
+    return call
+
+
+@pytest.mark.parametrize("provider, params, kwargs", [
+    ("tomba", {"full_name": "Taylor Example", "domain": "example.org", "first_name": "Another"}, {}),
+    ("tomba", {"first_name": "Taylor", "domain": "example.org"}, {}),
+    ("tomba", {"full_name": ["Taylor Example", "Another Example"], "domain": "example.org"}, {}),
+    ("tomba", {"full_name": "Taylor Example", "domain": "example.org"}, {"headers": {"Authorization": "test-key"}}),
+    ("tomba", {"full_name": "Taylor Example", "domain": "example.org"}, {"body": "provider payload"}),
+    ("prospeo", {"data": {"full_name": "Taylor Example", "company_website": "example.org", "person_id": "42"}}, {}),
+    ("prospeo", {"data": {"full_name": "Taylor Example", "company_website": "example.org"}, "enrich_mobile": True}, {}),
+], ids=["unmapped", "incomplete", "repeated", "headers", "raw-body", "nested-extra", "changed-fixed-value"])
+async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_map(
+    call_with_routed_reply, provider, params, kwargs,
+):
+    import httpx
+
+    routed = "treg.people.email.find"
+    response = httpx.Response(503, json={"error": "unavailable"}, headers={"X-Treg-Routed-Tool": routed})
+    result = await call_with_routed_reply(response, endpoint_id=f"{provider}.people.email.find", params=params, **kwargs)
+
+    assert result["routed_tool"] == routed
+    assert "call_template" not in result
+    assert result["suggestion"] == (f"This provider is unavailable. Check catalog_get(endpoint_id={routed!r}) "
+                                    f"for its inputs, then call {routed} for automatic fallback.")
+
+
+async def test_routed_call_template_preserves_parameter_recovery(call_with_routed_reply):
+    import httpx
+
+    from treg import mcp
+
+    endpoint_id, routed = "tomba.people.email.find", "treg.people.email.find"
+    response = httpx.Response(400, json={"detail": {"error": "catalog_parameter_invalid", "parameter": "queryParams.domain"}},
+                              headers={"X-Treg-Routed-Tool": routed, "X-Treg-Error": "1"})
+
+    result = await call_with_routed_reply(response, endpoint_id=endpoint_id,
+                                          params={"full_name": "Taylor Example", "domain": "example.org"})
+
+    assert result["routed_tool"] == routed
+    assert result["call_template"] == mcp._recovery_call_template(mcp.catalog_store.load().by_id[endpoint_id], "url")
+    assert "Use `call_template` for the retry arguments." in result["hint"]
+    assert f"catalog_get(endpoint_id={routed!r})" in result["suggestion"]
+
+
+@pytest.mark.parametrize(("endpoint_id", "routed", "params", "expected"), [
+    ("bravesearch.web.search", "treg.web.search", {"q": "python", "count": 3}, {"q": "python", "limit": 3}),
+    ("fetchinio.linkedin.user.profile", "treg.linkedin.user.profile",
+     {"profileUrlOrUrn": "https://www.linkedin.com/in/patrickcollison"},
+     {"linkedin_url": "https://www.linkedin.com/in/patrickcollison"}),
+    ("fetchinio.linkedin.user.profile", "treg.linkedin.user.profile",
+     {"profileUrlOrUrn": "patrickcollison"},
+     {"linkedin_handle": "patrickcollison"}),
+    ("crawl4ai.x.user.posts", "treg.x.user.posts", {"username": "elonmusk"}, None),
+    ("pdl.companies.enrich", "treg.companies.enrich", {"website": "https://stripe.com/about"}, None),
+    ("pdl.companies.enrich", "treg.companies.enrich", {"website": "stripe.com"}, {"domain": "stripe.com"}),
+    ("keenable.web.fetch", "treg.web.extract", {"url": "https://example.com", "live": False},
+     {"url": "https://example.com"}),
+], ids=[
+    "get-int-filter", "many-to-one-url", "many-to-one-handle", "many-to-one-ambiguous",
+    "domain-rejects-url", "domain-no-same-name-leak", "non-string-query-const",
+])
+async def test_routed_call_template_coercion_and_many_to_one_safety(
+    call_with_routed_reply, endpoint_id, routed, params, expected,
+):
+    import httpx
+
+    response = httpx.Response(503, json={"error": "unavailable"}, headers={"X-Treg-Routed-Tool": routed})
+    result = await call_with_routed_reply(response, endpoint_id=endpoint_id, params=params)
+    assert result["routed_tool"] == routed
+    if expected is None:
+        assert "call_template" not in result
+        return
+    args = json.loads(result["call_template"])
+    assert args == {"endpoint_id": routed, "method": "POST", "params": expected}
+    for key, value in expected.items():
+        assert type(args["params"][key]) is type(value)
+
+
 async def test_team_call_tools_expose_result_state_in_output_schema():
     from treg import mcp
 

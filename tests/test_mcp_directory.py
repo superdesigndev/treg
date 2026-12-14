@@ -1358,11 +1358,11 @@ async def test_call_result_guidance_matches_on_team_and_directory(
         finally:
             get_settings.cache_clear()
 
-    assert "result_state" not in directory
+    assert "result_state" not in directory and "call_template" not in directory
     for result in (team, directory):
         assert result["status"] == status, result
         assert result["routed_tool"] == route and guidance in result["suggestion"]
-        if kind != "success":
+        if kind != "success" and (result is directory or "call_template" not in result):
             assert f"catalog_get(endpoint_id={route!r})" in result["suggestion"]
         if status >= 400:
             assert result["whose_error"] == "provider"
