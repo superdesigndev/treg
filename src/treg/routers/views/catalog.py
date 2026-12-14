@@ -106,8 +106,7 @@ def daily_free(offer: dict, price: str) -> str:
 
 def daily_free_terms(offer: dict, price: str) -> str:
     """`catalog get`'s daily_free line: the numbers, and what a call costs once they are used up; once
-    they are, to try `:free` again later and the paid call meanwhile. `left` can be the remainder of a
-    cap shorter than the day that the balance does not name, so the line promises no time."""
+    they are, to try `:free` again later and the paid call meanwhile."""
     left, limit, sponsor = offer.get("left"), offer.get("limit"), offer.get("sponsored_by")
     by = f" (sponsored by {sponsor})" if sponsor else ""
     if left == 0:

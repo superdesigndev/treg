@@ -143,9 +143,9 @@ that cannot be finished:
   copy, so a catalog listing asks them for every row at no cost and the extension is never called. No
   pools, or pools with no endpoints, open nothing.
 - `sponsor_balance(SponsorBalanceContext) -> Mapping[pool id, PoolBalance(left, limit)]`, budget
-  100 ms: how many sponsored calls this team can make now in each pool (`left`) of its daily `limit`,
-  for the catalog to show next to the price. `left` may be lower than what is left of the day, so
-  `left` 0 says nothing about when calls come back. The context
+  100 ms: how many sponsored calls this team has left today in each pool (`left`) of its daily
+  `limit`, for the catalog to show next to the price. Another limit can still refuse a call; its
+  refusal says when to retry. The context
   is the team facts alone (there is no endpoint yet). Asked at most once per request, never per row.
   A raise, a timeout, or anything but a mapping from registered pool ids to integer balances with
   `0 <= left <= limit` and `limit > 0` gives an empty mapping: no numbers, never a refusal. A pool
@@ -430,10 +430,9 @@ routed row, as it usually does, finds `:free` there; its numbers are its childre
   `catalog get` prints a `daily_free` line (`221/300 daily free left`, the price once used up), its
   `call` line on `<id>:free`, and an `access` line ending "calls with :free are not charged". At
   `left == 0` the `daily_free` line says none are available right now (try `:free` again later, or
-  call without it), naming no time since the balance cannot say which cap ran out (the call's own 429
-  says when), and `call` and `access` are the paid ones. The team MCP says the same in `daily_free`
-  on rows and on `catalog_get`, `daily_free_note`, and `call_template`s on `"<id>:free"` until used
-  up. Search templates keep
+  call without it), naming no time (the call's own 429 says when), and `call` and `access` are the
+  paid ones. The team MCP says the same in `daily_free` on rows and on `catalog_get`,
+  `daily_free_note`, and `call_template`s on `"<id>:free"` until used up. Search templates keep
   the plain id for `own_key`, and a `free=true` page drops templates on used-up rows. Search takes the
   numbers from the `/catalog/endpoints/access` lookup it already makes, which also says
   `daily_free_unsupported`; the connection's `X-Treg-Meta` goes with that lookup and with
