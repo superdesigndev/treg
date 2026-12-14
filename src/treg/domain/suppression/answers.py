@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
 from ... import jsonspans
@@ -495,6 +495,49 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
     if left:
         return Removal(None, reason="left_over", left=tuple(sorted(left)), skipped=skipped)
     return Removal(rest, len(chosen), skipped=skipped)
+
+
+def rows_holding(text: str, slug_fields: frozenset[str], values: Sequence[Callable[[str, str], bool]], *,
+                 phone_tool: bool = False, linkedin_tool: bool = False) -> list[int]:
+    """For each of `values`, how many rows of the answer hold it: items of the outermost list of
+    similar objects, or members of an object keyed by identifiers whose values are similar objects.
+    No name test, so a value colleagues share counts in every row. 0 when the answer is no JSON, too
+    deep or too much work."""
+    root = _parsed(text)
+    if root is None:
+        return [0] * len(values)
+    work = 0
+
+    def spend(done: int) -> None:
+        nonlocal work
+        work += done
+        if work > WORK_MAX:
+            raise _TooMuchWork
+
+    reader = _Reader(slug_fields, phone_tool, linkedin_tool=linkedin_tool)
+    rows = _Rows(names.People(spend), spend)
+    counts = []
+    try:
+        for listed in values:
+            counts.append(len({row for path in _locate(root, reader, listed, spend)
+                               if (row := _row_of(root, path, rows)) is not None}))
+    except _TooMuchWork:
+        return [0] * len(values)
+    return counts
+
+
+def _row_of(root: list, path: Path, rows: _Rows) -> Path | None:
+    value: object = root
+    for depth, at in enumerate(path):
+        if isinstance(value, JsonObject):
+            if rows._map_rows(value) is not None:
+                return path[:depth + 1]
+            value = value[at][1]
+        else:
+            if rows._is_list(value):
+                return path[:depth + 1]
+            value = value[at]
+    return None
 
 
 def _kept(rest: str, reader: _Reader) -> tuple[list[tuple[Keys, str]], set[tuple[str, str]]]:

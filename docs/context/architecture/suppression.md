@@ -10,6 +10,7 @@ sources:
   - src/treg/application/phone_keys.py
   - src/treg/application/call/suppression.py
   - src/treg/application/call/suppression_rehearse.py
+  - src/treg/application/call/suppression_observe.py
   - src/treg/routers/suppression.py
   - src/treg/alembic/versions/0145_peoplesuppression.py
   - src/treg/alembic/versions/0153_peoplesuppression_request_id.py
@@ -24,6 +25,7 @@ sources:
   - tests/test_suppression_staff.py
   - tests/test_suppression_call.py
   - tests/test_suppression_rehearse.py
+  - tests/test_suppression_observe.py
   - tests/test_suppression_catalog_coverage.py
 related:
   - architecture/proxy-model.md
@@ -284,7 +286,7 @@ other run.
 
 `domain/suppression/answers.py` says which rows to remove from an answer so that a listed person is
 not in it, or why the answer would have to be withheld whole. It reads structure only, never a
-vendor's field path. Only rehearse mode (below) uses it; no answer is changed.
+vendor's field path. Only rehearse and observe modes (below) use it; no answer is changed.
 
 **What is read.** An email or a LinkedIn profile URL in any value. A bare LinkedIn name only as one
 word under an identity field, with no organisation key above it; as in the request check, a generic
@@ -465,6 +467,59 @@ and `cpu_ms` include:
 by a fixed field category. A number written without its country is counted only when it is valid as a
 US or a UK number, so other countries' national numbers are missing from that count. After 1000 numbers
 are tried, each value left is counted under `not_tried` instead of a category. No event or log holds a value, a key of the answer or a team.
+
+## Observe mode
+
+`TREG_SUPPRESSION_ANSWER_MODE=observe` checks every 2xx answer of a people tool against the real list
+and counts what enforce would do. It changes no answer and refuses no call: the bytes, the headers,
+the charge and the archive entry are those of mode `off`. It is a mode of its own, not a companion
+of rehearse: the two share one scan slot, so a rehearsal would take an observation's turn, and
+observe already runs the real prefilter on every answer, which rehearse only samples.
+
+`suppression_observe.observe` runs once, in `execute_call`, after the response is ready, on the
+answers rehearse would read (`suppression_rehearse.held`: a people tool's 2xx answer that is not
+media, on every key). It needs `TREG_SUPPRESSION_ENABLED` and a trusted list (`trusted_list()`, read
+when the call ends, never reloaded); without one nothing is scanned and the answer is counted
+`skipped`. The scan uses rehearse's thread, its one-at-a-time limit and its 1 MiB limit, and holds no
+database connection. A streamed or spooled answer is never read or buffered, so a team's own tool is
+counted `not_whole`.
+
+The scan decodes the answer, then looks up every value `answers.identifiers` reads, a phone under
+each key `keys_of_digits` gives it, with `call/suppression.is_listed`. Each listed value is kept with
+every reading of it in the answer. With none, the result is `no_hit` and the row rule does not run.
+Otherwise `answers.remove` runs with those readings as the list (on a company tool with plain lists,
+as enforce would), and `answers.rows_holding` counts, for each listed value, the rows that hold it:
+items of the outermost list of similar objects, or members of an object keyed by identifiers, with no
+name test.
+
+Each result is an `optout_answer_observed` event under the server's own id, with the endpoint id and
+`count`:
+
+| Result | Sent | Also |
+|---|---|---|
+| `would_cut` | one by one | `rows` |
+| `would_cut_value` | one by one | `values`: plain list items (above) |
+| `would_withhold` | one by one | `reason`: the row rule's table; `left_over` for that reason |
+| `would_pass` | one by one | a value was listed but enforce would find no position to act on |
+| `error` | one by one | the scan failed; its text is kept nowhere |
+| `no_hit` | per minute | |
+| `not_whole` | per minute | `over_limit`, as in rehearse |
+| `skipped` | per minute | `reason`: `off` (switch off), `no_list` (not trusted) or `busy` (a scan was running) |
+| `too_large`, `unreadable` | per minute | as in rehearse |
+
+A scan reports `answer_bytes`, `prefilter_ms` (the lookups' clock time) and `cpu_ms` (its own
+thread's CPU time). The common results are summed per process, per endpoint, result, reason and
+`over_limit`, and sent as one event with `count`, the sums of `answer_bytes`, `prefilter_ms` and
+`cpu_ms`, and `cpu_ms_max`, when the first result after a minute arrives; a process that stops loses
+what it had not sent. So `count` summed over the events is the number of answers, whichever way they
+were sent.
+
+**The shared-value alarm.** A listed value in more than `SHARED_ROWS` (3) rows of one answer sends
+`optout_shared_value` with the endpoint id and `rows`, the count of rows: a value many people share,
+such as an office phone, was likely listed by mistake. Rehearse never sends it, because its listed
+value is made up.
+
+No event or log holds a value, a digest, a key of the answer or a team.
 
 ## Known limits
 

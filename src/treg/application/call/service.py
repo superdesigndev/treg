@@ -44,7 +44,7 @@ from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, suppression, suppression_rehearse, trial
+from . import admission, call_errors, keyslots, suppression, suppression_observe, suppression_rehearse, trial
 from . import controls
 from . import sponsored as sponsored_call
 from .authorize import authorize_call, return_daily_slot, take_end_user_slot
@@ -206,6 +206,7 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
         with credential_cipher.call_scope():
             response = await _execute_call(request, upstream_client)
         suppression_rehearse.sample(request.answered, response)
+        suppression_observe.observe(request.answered, response)
         return response
     except CallFailure as exc:
         _log_unaudited_child(request, exc.status_code, failure=exc)
