@@ -390,6 +390,9 @@ every field.
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
 - An identifier in an object key in another spelling than a value would have (a bare LinkedIn name as a
   key) is not read.
+- A phone written as a bare run of digits in an object key (`{"4155550100": {...}}`) is not read as a
+  phone unless the path or the tool says phone: such keys are mostly numeric ids. A person listed only
+  by that phone, filed under it, stays.
 - A copy of the person tied to them only by a value under a company or place field, or by a phone that
   stands under no phone key in the removed row.
 - On a company tool's plain lists, the listed email goes from every list that holds it, but the same
