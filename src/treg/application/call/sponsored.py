@@ -11,7 +11,6 @@ from ...config import get_settings
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
 from ...domain.catalog.store import Catalog
-from . import settle
 from .admission import _read_team_facts
 from .resolve import END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for, capability_pins, sponsored_refusal
 from .types import (AuthorizationFailed, CallContext, CallerSnapshot, GatewayFailed, ResolutionFailed,
@@ -24,18 +23,14 @@ DEADLINE_MARGIN_S = 5
 RETRY_AFTER_S = 5
 
 
-def unservable(ep: dict, cat: Catalog) -> str | None:
-    """Why no sponsored call can ever be served `ep` at its listed price, or None, from the catalog
-    alone: the call path's own rules, each asked where it decides.
-    A method the sponsored service does not route (`METHODS`), a row only a team's authorization
-    or account serves or one treg's key cannot (`resolve.sponsored_refusal`), or a charge the
-    settle reads off the answer (`settle.settles_from_answer`)."""
+def unservable(ep: dict) -> str | None:
+    """Why no sponsored call can ever be served `ep`, or None, from the catalog alone: a method the
+    sponsored service does not route (`METHODS`), or a row treg's key cannot serve
+    (`resolve.sponsored_refusal`)."""
     method = (ep.get("method") or "GET").upper()
     if method not in METHODS:
         return f"{method}, which a sponsored call cannot send"
-    if why := sponsored_refusal(ep):
-        return why
-    return "settled from the answer" if settle.settles_from_answer(ep, cat) else None
+    return sponsored_refusal(ep)
 
 
 def without_platform_key(endpoint_ids: Iterable[str], cat: Catalog) -> dict[str, str]:

@@ -411,6 +411,7 @@ endpoints:
       source_url: https://tomba.io/pricing
       checked: '2026-09-08'
       confidence: verified
+      display: {unit: success, variable: true}
       note: "Base price for a non-empty page of up to 10 requested slots. Larger pages cost ceil(limit/10) credits, based on page size rather than returned email count. Empty pages are free. Upstream duplicate requests may be free, but treg does not detect that discount. Verified against /v1/logs with public test domains."
     verified: '2026-08-20'
     added: '2026-08-20'

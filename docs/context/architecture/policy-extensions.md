@@ -184,14 +184,9 @@ rule that must hold on both runs in `sponsor_admission` too.
 it: synchronous, not routed, a provider without a trial pool, and a price fixed before the call is
 made: `cost.type` `per_call` or `per_success`, a positive `value` per one call, and no cost key beyond
 `_FIXED_PRICE_KEYS` (so no table, reserve, reported or settled charge, usage meter or modifier) and no
-`display.variable`. And the settle must charge it that price or nothing: an endpoint the settle can
-charge from the provider's answer is refused (`call.settle.settles_from_answer`, the settle's own
-rules: any v2 `settle` form, a `reported_charge` or `settle` in today's `cost`, a credit header or a
-provider reader in `_CREDIT_HEADERS`, `_READ_FIRST` or `_READ_LATER`). The rule keeps the
-deployment's spend per call known in advance, so a sponsor can budget by the public price; a miss
-the listed `per_success` price does not bill (the generic miss rule) still settles at nothing.
-A sponsored call must also be able to reach it (`call.sponsored.unservable`, asking each rule where
-the call path decides it): its method is one the sponsored service routes (`METHODS`, GET and
+`display.variable`. The rule keeps the deployment's spend per call known in advance, so a sponsor
+can budget by the public price. A charge above it is logged (`event=sponsored_charged_above_price`).
+A sponsored call must also be able to reach it (`call.sponsored.unservable`): its method is one the sponsored service routes (`METHODS`, GET and
 POST), and the catalog lets the call path serve it on treg's own key
 (`call.resolve.sponsored_refusal`): no authorization method of the team's own (OAuth), a provider
 with a pasted key rather than a user's account, and `platform_eligible` (priced, not the team's own

@@ -37,6 +37,7 @@ SPONSORED_ID = re.compile(r"^sf1_[0-9a-f]{32}$")
 EP = "serpapi.google.serp.organic"   # GET, cost.type per_success, in the sponsored scope
 EP_MICRO = 15_000                     # $0.015 a call
 NOT_SPONSORED = "serpapi.youtube.search.videos"
+REPORTED = "crawl4ai.wikipedia.search.articles"   # POST, the provider reports its charge
 QUERY = {"engine": "google", "q": "coffee"}
 
 
@@ -51,9 +52,10 @@ def platform_on(monkeypatch):
 
 
 @pytest.fixture
-def sponsor(monkeypatch):
-    """A deployment that sponsors EP: admission answers `state["answer"]` (a grant by default) and
-    records what it was asked; finish records each grant it is handed back."""
+def sponsor(request, monkeypatch):
+    """A deployment that sponsors EP (or the endpoints a test passes as its param): admission
+    answers `state["answer"]` (a grant by default) and records what it was asked; finish records
+    each grant it is handed back."""
     state: dict = {"answer": None, "raise": None, "asked": [], "finished": [], "done": asyncio.Event()}
 
     async def admission(ctx):
@@ -72,7 +74,7 @@ def sponsor(monkeypatch):
         return {}
 
     registry = policy.PolicyRegistry()
-    registry.on_sponsor(pools=[policy.SponsorPool(id="house", endpoints=[EP])],
+    registry.on_sponsor(pools=[policy.SponsorPool(id="house", endpoints=getattr(request, "param", [EP]))],
                         admission=admission, finish=finish, balance=balance)
     monkeypatch.setattr(policy, "registry", registry)
     return state
@@ -234,6 +236,31 @@ async def test_finish_reports_whether_a_paid_call_would_have_been_charged(
     await _nothing_recorded(await _org_id(clients))
 
 
+@pytest.fixture
+def crawl4ai_on(monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "PLATFORM-CRAWL4AI-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("sponsor", [[REPORTED]], indirect=True)
+@pytest.mark.parametrize("margin", ["0", "0.5"])
+@pytest.mark.parametrize(("charged", "logged"), [("0.150", []), ("0.300", [
+    f"event=sponsored_charged_above_price endpoint={REPORTED} provider=crawl4ai actual_micro=300 price_micro=150"])])
+async def test_a_charge_above_the_price_is_logged(
+        clients, free, crawl4ai_on, sponsor, monkeypatch, caplog, margin, charged, logged):
+    monkeypatch.setenv("TREG_PLATFORM_MARGIN", margin)
+    get_settings.cache_clear()
+    rows = {"rows": [{"title": "Rust (programming language)"}]}
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, rows, {"x-c4-cost": charged})]}, []))
+    r = await free.post(f"/call/{REPORTED}", json={"query": "rust"})
+    assert r.status_code == 200, r.text
+    assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.SERVED]
+    assert [m for m in caplog.messages if "sponsored_charged_above_price" in m] == logged
+
+
 async def test_a_timeout_finishes_failed(clients, free, platform_on, sponsor, monkeypatch):
     async def timeout(*args, **kwargs):
         raise httpx.ReadTimeout("slow")
@@ -360,7 +387,8 @@ async def test_a_call_cancelled_after_its_settle_still_finishes_failed(sponsor):
 
     def context():
         return SimpleNamespace(sponsorship=("ask", grant),
-                               marketplace=SimpleNamespace(sponsored_charge_micro=EP_MICRO))
+                               marketplace=SimpleNamespace(sponsored_charge_micro=EP_MICRO,
+                                                           estimate_micro=EP_MICRO))
 
     async def cut_short():
         try:
