@@ -261,7 +261,7 @@ async def test_review_budget_caps_a_team_per_hour_and_every_invitation_is_an_eve
     assert kinds == ['review', 'review', None, None]
     sent = [(a[2], kw) for a, kw in events if a[1] == 'hint_attached']
     assert [p['kind'] for p, _ in sent] == ['review', 'review']
-    assert all(p['client'] == 'claude-code' and p['endpoint_id'] == 'example.search' and p['call_id']
+    assert all(p['client'] == 'claude-code' and p['endpoint_id'] == 'example.search' and p['call_ref']
                for p, _ in sent)
     assert all(p['budget'] == 'main' and p['credited_endpoint'] == 'example.search' for p, _ in sent)
     assert all(kw['groups']['team'] for _, kw in sent)
@@ -366,7 +366,7 @@ async def test_mark_hint_carries_its_text_and_variant(clients, monkeypatch):
     assert response.headers['X-Treg-Hint'] == 'mark'
     assert 'X-Treg-Review' not in response.headers
     sent, = [a[2] for a, _ in events if a[1] == 'hint_attached']
-    call_id = sent['call_id']
+    call_id = sent['call_ref']
     variant, text = hints.mark_hint(call_id)
     # blank variants are skipped; non-ASCII is blanked so the text fits a header
     assert text in (f'A {call_id}   caf', f'B {call_id}')
@@ -469,7 +469,7 @@ async def test_review_and_feedback_carry_server_words(clients, monkeypatch, kind
     events.clear()
     response = await clients.get('/call/example.search', headers=SHOWS_ALL)
     assert response.headers['X-Treg-Hint'] == kind
-    call_id, = [a[2]['call_id'] for a, _ in events if a[1] == 'hint_attached']
+    call_id, = [a[2]['call_ref'] for a, _ in events if a[1] == 'hint_attached']
     assert response.headers['X-Treg-Hint-Text'] == hints.header_text(kind, call_id)[1]
     assert call_id in response.headers['X-Treg-Hint-Text']
     if kind == 'review':

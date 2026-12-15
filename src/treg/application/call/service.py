@@ -526,7 +526,7 @@ def _log_failed_child(*, org_id: int | None, call_ref: str, mk: MarketplaceCall,
 
 
 def _tool_called_props(method: str, client: ClientInfo, *, tool_name: str, status_code: int,
-                       call_ref: str, own_tool: bool | None, refused_by: str | None,
+                       call_ref: str, team: str | None, own_tool: bool | None, refused_by: str | None,
                        answered: bool = True, duration_ms: int | None = None,
                        cached: bool = False, smoothed: str | None = None,
                        hit: bool | None = None, response_bytes: int | None = None,
@@ -535,7 +535,8 @@ def _tool_called_props(method: str, client: ClientInfo, *, tool_name: str, statu
     detail stays in the DB, joined on `call_ref`. The UA is kept because relay forwards it verbatim,
     so it is what the vendor's edge saw. A call made through either MCP surface also names its host.
     `optout_seen` flags a call to a tool that is not checked whose query or path names someone on
-    the opt-out list; never who."""
+    the opt-out list; never who. `team`, `mcp_caller` and `session` join the call to the searches
+    and gets before it (`application.discovery_events`)."""
     user_agent = client.user_agent
     flags = {"optout_seen": True} if optout_seen else {}
     return flags | {"tool_name": tool_name, "status_code": status_code, "client": client.name,
@@ -545,7 +546,7 @@ def _tool_called_props(method: str, client: ClientInfo, *, tool_name: str, statu
             "response_bytes": response_bytes, "user_agent": user_agent[:100],
             "ua_family": _norm_client(user_agent),
             "client_version": client.version[:32] or None,
-            "session": client.session[:64] or None,
+            "session": client.session[:64] or None, "team": team or None,
             "agent": client.agent[:32] or None} | mcp_host_of(client)
 
 
@@ -1518,8 +1519,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                              refused_by=refused, failure=mkexc, answered=False)
             analytics.capture(caller.email, "tool_called",
                 _tool_called_props(request.method, request.context.input.client, tool_name=ep["id"],
-                                   status_code=mkexc.status_code,
-                                   call_ref=call_ref, own_tool=False, refused_by=refused,
+                                   status_code=mkexc.status_code, call_ref=call_ref,
+                                   team=caller.org.slug, own_tool=False, refused_by=refused,
                                    answered=False)
                 | {"provider": ep.get("provider"), "endpoint_id": ep["id"], "capacity_signal": None,
                    "failure_kind": mkexc.log_kind or mkexc.kind, **(_funding_meta(request, None) or {})},
@@ -1602,10 +1603,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     audit_org_id, audit_email, audit_tool = caller.org_id, caller.email, tool.name
     audit_slug = caller.org.slug  # PostHog group key — must match the browser's posthog.group('team', slug)
 
-    cache_diagnostics: dict = {"cache_outcome": "not_attempted", "cache_mode": archive.mode(),
-                               "cache_comparison_mode": "json",
-                               "cache_ttl_policy": "adaptive",
-                               "cache_rollout_percent": get_settings().archive_serve_percent}
+    cache_diagnostics: dict = {"cache_outcome": "not_attempted", "cache_mode": archive.mode()}
 
     def _retention_forbidden() -> bool:
         return _response_retention_forbidden(mk.endpoint_id if mk else None)
@@ -1734,7 +1732,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                               duration_ms=duration_ms)
         props = _tool_called_props(
             request.method, request.context.input.client, tool_name=audit_tool, status_code=status_code, call_ref=call_ref,
-            own_tool=mk is None, refused_by=refused_by, answered=answered, duration_ms=duration_ms,
+            team=audit_slug, own_tool=mk is None, refused_by=refused_by, answered=answered, duration_ms=duration_ms,
             cached=served_hit, smoothed=" ".join(smoothed) or None, hit=hit,
             response_bytes=response_bytes, optout_seen=optout_seen)
         if failure is not None:

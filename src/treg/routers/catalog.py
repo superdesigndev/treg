@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
-from .. import audit, call_variant, client_ip, client_notice, oauth_providers
+from .. import analytics, audit, call_variant, client_ip, client_notice, oauth_providers
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import agent_payments
 from ..application import catalog_find as find
 from ..application import daily_free
+from ..application import discovery_events
 from ..application import feedback as feedback_app
 from ..application import view_context
 from ..application.catalog_reader import CatalogReader
@@ -342,6 +344,74 @@ def _wallet(ep: dict) -> dict:
     return {"wallet": view} if view is not None else {}
 
 
+def _from_cli(request: Request) -> bool:
+    """A request from either treg CLI, which names its version on every request."""
+    return bool(request.headers.get("x-treg-client-version"))
+
+
+async def _cli_asker(request: Request, db: AsyncSession, who_reads: CatalogReader,
+                     team: str | None) -> discovery_events.Asker:
+    """The CLI caller as the discovery events name it. The team is read through the sponsored
+    callers' cache (`remembered`), after `db` goes back to the pool."""
+    from .sponsored import callers_of, remembered   # sponsored imports call, which imports this module
+
+    kind, pinned = discovery_events.auth_kind(who_reads.credential)
+    if not (team or pinned) and not who_reads.anonymous:
+        await db.close()
+        known = await remembered(who_reads, callers_of(request.app))
+        team = known[0].org.slug if known is not None else None
+    return discovery_events.Asker(source="cli", auth_kind=kind, team=team or pinned,
+                                  session=request.headers.get("x-treg-session"))
+
+
+async def _cli_search_event(request: Request, db: AsyncSession, who_reads: CatalogReader, out: dict | None,
+                            meta: dict, *, started: float, q: str, sort: str, added_within_days: int | None,
+                            free: bool, outcome: str) -> None:
+    if not (analytics.enabled() and _from_cli(request)):
+        return
+    try:
+        rows = (out or {}).get("results") or []
+        props = discovery_events.search_properties(
+            outcome=outcome, search_id=meta.get("search_id"), started=started, query=q, body=out,
+            rows=discovery_events.shown_rows(rows, catalog_store.load(), id_key="id"),
+            total_matches=out.get("total") if out else None, arm=meta.get("arm"),
+            verdict=out.get("verdict") if out else None, sort=sort or None, added_within_days=added_within_days,
+            free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
+            judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
+            baseline_empty=meta.get("baseline_empty"))
+        asker = await _cli_asker(request, db, who_reads, meta.get("team"))
+        discovery_events.capture(discovery_events.SEARCH_EVENT, who_reads.credential, asker, props)
+    except Exception:
+        logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
+
+
+async def _cli_get_event(request: Request, db: AsyncSession, who_reads: CatalogReader, endpoint_id: str,
+                         body, status_code: int, started: float) -> None:
+    if not (analytics.enabled() and _from_cli(request)):
+        return
+    try:
+        cat = catalog_store.load()
+        try:
+            base, variant = call_variant.split(endpoint_id)
+        except call_variant.UnknownVariant:
+            base, variant = endpoint_id, None
+        if status_code == 200:
+            outcome = "ok"
+        elif status_code == 404:
+            outcome = "unknown"
+        elif isinstance(body, dict) and body.get("error") == "provider_paused":
+            outcome = "paused"
+        else:
+            outcome = "error"
+        props = discovery_events.get_properties(
+            outcome=outcome, status_code=status_code, body=body, started=started, cat=cat,
+            raw_ep=cat.by_id.get(base), variant=variant)
+        asker = await _cli_asker(request, db, who_reads, None)
+        discovery_events.capture(discovery_events.GET_EVENT, who_reads.credential, asker, props)
+    except Exception:
+        logging.getLogger("treg.catalog").warning("get event not captured", exc_info=True)
+
+
 @app.get("/catalog/search")
 async def catalog_search(request: Request, response: Response, q: str = "", limit: int = 25,
                          added_within_days: int | None = None, sort: str = "", engine: str = "",
@@ -369,10 +439,20 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
     (`daily_free.offers`)."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
-    out, private = await search_answer(_reader(request), client_ip.of(request), q, limit, added_within_days, sort,
-                                       engine, free, observations, db, callers_of(request.app))
+    started, who_reads, meta = time.monotonic(), _reader(request), {}
+    try:
+        out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
+                                           engine, free, observations, db, callers_of(request.app), meta=meta)
+    except HTTPException as exc:
+        await _cli_search_event(request, db, who_reads, None, meta, started=started, q=q, sort=sort,
+                                added_within_days=added_within_days, free=free,
+                                outcome="invalid_option" if exc.status_code == 400 else "error")
+        raise
     if private:
         _private(response)
+    await _cli_search_event(request, db, who_reads, out, meta, started=started, q=q, sort=sort,
+                            added_within_days=added_within_days, free=free,
+                            outcome="ok" if out["results"] else "empty")
     token = request.headers.get("x-treg-token", "")
     if out["results"] and (row := client_notice.legacy_search_row(
             request.headers, token or client_ip.of(request),
@@ -384,9 +464,10 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
 async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit: int,
                         added_within_days: int | None, sort: str, engine: str, free: bool,
                         observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
-                        callers) -> tuple[dict, bool]:
+                        callers, *, meta: dict | None = None) -> tuple[dict, bool]:
     """`GET /catalog/search`'s answer for `who_reads` asking from `client_ip`, and whether it is
-    that reader's own (`_private`). Raises the route's `HTTPException`."""
+    that reader's own (`_private`). Raises the route's `HTTPException`. `meta`, when given, gets
+    what the answer's event needs and the answer does not show (`_agent_search`)."""
     cat = catalog_store.load()
     limit = max(1, min(limit, 100))
     try:
@@ -411,7 +492,8 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
         if opts.active:
             out = await _added_search(who_reads, q, limit, opts, cat, observations, db, only=None)
         elif engine == "agent" and q.strip():
-            out = await _agent_search(who_reads, client_ip, q, limit, cat, observations)
+            out = await _agent_search(who_reads, client_ip, q, limit, cat, observations,
+                                      {} if meta is None else meta)
         else:
             out = await _keyword_search(who_reads, q, limit, cat, observations, db)
         offered, private = await _offers(who_reads, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"],
@@ -526,7 +608,7 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
 
 
 async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit: int, cat,
-                        observations: endpoint_stats.EndpointObservationReader) -> dict:
+                        observations: endpoint_stats.EndpointObservationReader, meta: dict) -> dict:
     """`/catalog/search?engine=agent`: `application.catalog_search.search`, the use case behind an
     agent's `catalog_search`, shaped as this route's rows plus the answer's verdict and jobs.
 
@@ -535,7 +617,7 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
     of their own, closed at once, and the route's session is never touched. A caller who is not
     signed in (or whose token does not resolve) is capped by address, not in one shared bucket."""
     from ..application import catalog_search as search_app
-    from ..application import search_experiment
+    from ..application.caller_keys import caller_key
     from ..domain.identity import access
     from ..infra.db import session_maker
     from .hub_gate import reader_of
@@ -543,7 +625,7 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
     token = who_reads.credential
 
     async def identify() -> tuple[str | None, int | None, str | None]:
-        key = search_experiment.caller_key(token)
+        key = caller_key(token)
         if not token:
             return key, None, None
         try:
@@ -552,6 +634,8 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
                                                      x_treg_org=who_reads.org)
         except Exception:  # noqa: BLE001 - who is asking is attribution, never a reason to fail a search
             return key, None, None
+        if member.org is not None:
+            meta["team"] = member.org.slug
         return key, (member.org.id if member.org is not None else None), member.email
 
     async with session_maker() as s:
@@ -560,6 +644,9 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
         q, limit, cat=cat, source="cli", caller=search_app.Caller(hub_slug=slug, hub_email=email),
         observed=lambda ids: _observed_or_empty(observations, ids), identify=identify,
         provider_display=_provider_display, client_ip=client_ip)
+    meta.update(search_id=page.search_id, arm=page.arm, judge_ms=page.log.get("judge_ms"),
+                judge_error=page.log.get("judge_error"),
+                baseline_empty=page.lexical_empty if page.arm is not None else None)
     led = catalog_store.led_by(q, cat)
     results = [
         (dict(ep) | {"score": None, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
@@ -752,10 +839,16 @@ async def catalog_endpoint(
     the response shape it is about to parse."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
-    answer, private = await endpoint_answer(endpoint_id, _reader(request), observations, db,
-                                            callers_of(request.app))
+    started, who_reads = time.monotonic(), _reader(request)
+    try:
+        answer, private = await endpoint_answer(endpoint_id, who_reads, observations, db,
+                                                callers_of(request.app))
+    except HTTPException as exc:
+        await _cli_get_event(request, db, who_reads, endpoint_id, exc.detail, exc.status_code, started)
+        raise
     if private:
         _private(response)
+    await _cli_get_event(request, db, who_reads, endpoint_id, answer, 200, started)
     return answer
 
 

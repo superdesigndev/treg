@@ -37,9 +37,11 @@ from ..config import get_settings
 from ..domain.catalog import store as catalog_store
 from ..infra.db import session_maker
 from . import catalog_find as find
+from .caller_keys import identity_key
 from . import daily_free
 from . import hub as hub_app
 from . import search_experiment
+from .discovery_events import new_search_id
 
 log = logging.getLogger("treg.search")
 
@@ -82,12 +84,12 @@ class Page:
     steering: bool                             # routed discovery on: parents lead their groups
     lexical_empty: bool = False                # the shipped ranker admitted nothing (the miss log's signal)
     arm: str | None = None                     # the experiment's arm, when it ran
-    caller_key: str | None = None              # the experiment's handle on the caller, when it ran
     log: dict = field(default_factory=dict)    # the experiment's SearchLog fields, when it ran
     verdict: str | None = None                 # v2's verdict when v2 answered (keyword: the lexical page under it)
     reason: str = ""                           # why a none is empty, or a keyword page served
     platform: str | None = None                # the platform the judge read the task as needing, when it did
     jobs: list[Job] = field(default_factory=list)
+    search_id: str = field(default_factory=new_search_id)   # this answer's id, on its event and SearchLog row
 
     @property
     def judged(self) -> bool:
@@ -173,7 +175,7 @@ async def _judge_request(text: str, cat: catalog_store.Catalog, provider_display
 def request_cap_key(org_id: int | None, email: str | None, client_ip: str) -> str:
     """The per-caller judge cap's key for a catalog request: who filed it, else its address, as
     the HTTP search keys an unresolved caller."""
-    return search_experiment.identity_key(org_id, email) or f"ip:{client_ip}"
+    return identity_key(org_id, email) or f"ip:{client_ip}"
 
 
 async def judged_request_matches(text: str, cat: catalog_store.Catalog, provider_display=lambda s: s,
@@ -417,8 +419,7 @@ async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: 
         return page
 
     key, org_id, email = await identify()
-    page.caller_key = key
-    identity = search_experiment.identity_key(org_id, email)
+    identity = identity_key(org_id, email)
     arm_key = identity or key
     arm = search_experiment.arm_for(arm_key)
     lexical_ids, lexical_total = [ep["id"] for ep, _ in page.rows], page.total
@@ -436,7 +437,8 @@ async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: 
                         verdict=find.verdict_label(find.KEYWORD, RATE_LIMITED), baseline_ids=lexical_ids,
                         baseline_total=lexical_total, differs=False,
                         shown=find.shown_rows([ep for ep, _ in page.rows], "baseline"))
-        audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email, **page.log)
+        audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email,
+                        search_id=page.search_id, **page.log)
         if page.lexical_empty:
             audit.record_search_miss(query=query.strip(), source=source, engine="v2",
                                      reason=find.miss_reason(find.KEYWORD, RATE_LIMITED))
@@ -453,7 +455,8 @@ async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: 
                                           limit=limit, caller=arm_key, finish=finish)
         page.stats = {**exp.stats, **page.stats}
         page.rows, page.arm, page.log = exp.shown, exp.arm, exp.log
-        audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email, **page.log)
+        audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email,
+                        search_id=page.search_id, **page.log)
         if page.lexical_empty:
             audit.record_search_miss(query=query.strip(), source=source)
         return page
@@ -471,7 +474,8 @@ async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: 
     page.arm = arm
     page.log = dict(mode="v2", arm=arm, baseline_ids=lexical_ids, baseline_total=lexical_total, differs=False,
                     shown=find.shown_rows([ep for ep, _ in page.rows], find.row_owner(page.verdict or "")), **fields)
-    audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email, **page.log)
+    audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email,
+                        search_id=page.search_id, **page.log)
     if serve_it and (page.verdict == find.NONE or (page.verdict == find.KEYWORD and page.lexical_empty)):
         audit.record_search_miss(query=query.strip(), source=source, engine="v2",
                                  reason=find.miss_reason(page.verdict, page.reason))
