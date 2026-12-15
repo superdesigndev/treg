@@ -134,7 +134,7 @@ async def _campaign(context: CallContext) -> bool:
     endpoint_id = catalog_endpoint(context)
     org_id = context.input.caller.org_id
     for campaign in get_settings().hint_campaigns:
-        if client.name not in campaign.clients:
+        if client.name not in campaign.clients or (campaign.orgs and org_id not in campaign.orgs):
             continue
         host = hints.campaign_host(campaign, client.mcp_client, client.mcp_user_agent)
         capability = hints.campaign_capability(campaign, endpoint_id)

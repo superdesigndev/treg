@@ -597,6 +597,23 @@ async def test_a_control_team_is_recorded_never_asked_and_keeps_other_invitation
     assert [(p['campaign'], p['arm']) for p in eligible] == [('routine', 'control')]
 
 
+async def test_a_campaign_limited_to_named_teams_asks_only_them(clients, monkeypatch):
+    _platform_call(monkeypatch)
+    from treg.application.call import run as call
+    execute, teams = call.execute_call, []
+    async def recording(context, client):
+        teams.append(context.input.caller.org_id)
+        return await execute(context, client)
+    monkeypatch.setattr(call, 'execute_call', recording)
+    events = _campaign_only(monkeypatch, _campaign(orgs=[-1]))
+    outsider = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert outsider.headers.get('X-Treg-Hint') is None
+    assert not [e for e in events if e[0] == 'hint_eligible']
+    _campaign_only(monkeypatch, _campaign(orgs=[teams[0]]))
+    named = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert named.headers['X-Treg-Hint'] == 'custom'
+
+
 async def test_repeat_trigger_asks_on_a_later_day_inside_the_window(clients, monkeypatch):
     from treg.application.call import invite
 

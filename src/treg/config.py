@@ -71,6 +71,7 @@ class HintCampaign(BaseModel):
     capabilities: tuple[str, ...] = Field(min_length=1)
     trigger: Literal["any", "repeat_capability"]
     team_rate: float = Field(ge=0, le=1)
+    orgs: tuple[int, ...] = ()
     window_days: int = Field(default=30, ge=1, le=90)
 
     @field_validator("capabilities")
