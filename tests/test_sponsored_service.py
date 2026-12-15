@@ -410,12 +410,12 @@ async def test_the_application_name_reaches_every_connection(monkeypatch):
                     ))).one()
             finally:
                 await engine.dispose()
-            assert tuple(row) == ("treg-sponsored-test", expect)
+            assert tuple(row) == (f"treg-sponsored-test:{pool}", expect)
     finally:
         get_settings.cache_clear()
 
 
-async def test_without_the_setting_no_application_name_is_sent():
+async def test_without_the_setting_the_application_name_is_treg():
     url = get_settings().database_url
     if url.startswith("sqlite"):
         pytest.skip("application_name is a PostgreSQL connection parameter")
@@ -425,7 +425,15 @@ async def test_without_the_setting_no_application_name_is_sent():
             name = (await connection.execute(text("SELECT current_setting('application_name')"))).scalar_one()
     finally:
         await engine.dispose()
-    assert name == ""
+    assert name == "treg:api"
+
+
+async def test_a_pool_through_the_pooler_sends_the_service_name_alone():
+    if "background" not in infra_db._pooler_urls:
+        pytest.skip("requires a PgBouncer via TREG_TEST_POOLER_URL")
+    async with infra_db._background_engine.connect() as connection:
+        name = (await connection.execute(text("SELECT current_setting('application_name')"))).scalar_one()
+    assert name == "treg"
 
 
 # ---- the caller cache and the MCP OAuth bridge -----------------------------------------------------

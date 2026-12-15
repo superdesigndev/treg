@@ -489,14 +489,16 @@ class Settings(BaseSettings):
     # Optional SQLite / PostgreSQL datasource for explicitly opted-in, lag-tolerant reads.
     # Empty keeps read_session_maker on the existing primary pool.
     read_database_url: str = ""
-    # The background pool's own route to `database_url`'s database: a transaction-pooling PgBouncer.
-    # Empty keeps it on `database_url`. SQLite has no pools and ignores it.
+    # The API and background pools' own routes to `database_url`'s database: a transaction-pooling
+    # PgBouncer. Empty keeps the pool on `database_url`. SQLite has no pools and ignores them.
+    api_database_url: str = ""
     background_database_url: str = ""
-    # Sent as `application_name` on every PostgreSQL connection, so `pg_stat_activity` and the
-    # server log can tell this process's queries from another service's. Empty = none sent.
+    # Sent as `application_name` on every PostgreSQL connection, followed by the pool or connection's
+    # name on a direct one, so `pg_stat_activity` and the server log can tell this process's queries
+    # from another service's. Empty = "treg".
     database_application_name: str = ""
 
-    @field_validator("database_url", "read_database_url", "background_database_url")
+    @field_validator("database_url", "read_database_url", "api_database_url", "background_database_url")
     @classmethod
     def _async_pg_driver(cls, v: str) -> str:
         # Some hosts inject a bare `postgres://`/`postgresql://` URL, but
@@ -528,10 +530,11 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
-    def _background_database(self):
-        if (self.background_database_url and not self.database_url.startswith("sqlite")
-                and not self.background_database_url.startswith("postgresql+asyncpg://")):
-            raise ValueError("background_database_url must be a PostgreSQL URL")
+    def _pooler_databases(self):
+        for setting in ("api_database_url", "background_database_url"):
+            url = getattr(self, setting)
+            if url and not self.database_url.startswith("sqlite") and not url.startswith("postgresql+asyncpg://"):
+                raise ValueError(f"{setting} must be a PostgreSQL URL")
         return self
 
     # Pool sizing overrides, e.g. "admin.pool_size=4,background.pool_size=12". Empty = the defaults
