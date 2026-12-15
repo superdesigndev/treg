@@ -2907,8 +2907,8 @@ MAX_COST_USD_DESCRIPTION = (
         "Injected credentials always win over caller headers. Use `query` + `body` "
         "together for endpoints that split a POST across both (Bright Data's ?dataset_id=… + array "
         "body, or POST pathParams). Giving `body` implies POST. For multipart requests, put "
-        "ordinary fields in `form` and files in `uploads` as objects with name, filename, "
-        "content_type and base64 data.\n\n"
+        "ordinary fields in `form` and files in `uploads` as objects with `name`, `filename`, "
+        "`content_type`, and `data_base64`.\n\n"
         "Query values are sent the way HTTP spells them: booleans as `true`/`false`, nested "
         "objects as compact JSON. A null query value is OMITTED from the query string — if an "
         "upstream distinguishes an absent parameter from an empty one, send the empty string "
@@ -3150,17 +3150,22 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                          if name.lower() != ceiling_header.lower()}
         extra_headers[ceiling_header] = ceiling
     if isinstance(the_body, str):
-        # A raw string body travels as-is. Content-Type: explicit wins, else sniff JSON — the
-        # CLI's rule, because upstreams that require `application/json` reject a JSON body
-        # labelled text/plain.
-        ctype = content_type
-        if ctype is None:
+        # Raw string body: explicit content_type > caller Content-Type > JSON sniff > text/plain
+        # (upstreams requiring application/json reject JSON labelled text/plain).
+        ctype_name = "content-type"
+        ctype = content_type.strip() if content_type else None
+        for name in list(extra_headers):
+            if name.lower() == "content-type":
+                value = extra_headers.pop(name).strip()
+                if not ctype and value:
+                    ctype_name, ctype = name, value
+        if not ctype:
             try:
                 json.loads(the_body)
                 ctype = "application/json"
             except ValueError:
                 ctype = "text/plain"
-        extra_headers["content-type"] = ctype
+        extra_headers[ctype_name] = ctype
 
     # Resolve the team the same way `balance`/`my_tools` do BEFORE spending anything: a
     # multi-team identity token otherwise reaches /call and bounces off its raw
@@ -4173,7 +4178,8 @@ async def _resources_list_impl(
 
 @mcp.tool(
     description=("List durable resources created with treg-provided provider credentials for the "
-                 "current team. Filter Fish voices with provider='fishaudio', kind='voice'."),
+                 "current team. Filter with provider='fishaudio', kind='voice' or "
+                 "provider='crawl4ai', kind='monitor'."),
     annotations=_READS,
     structured_output=True,
 )
