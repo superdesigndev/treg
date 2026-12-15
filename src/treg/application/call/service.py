@@ -1630,7 +1630,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         """The answer checked against the opt-out list: the cut answer when rows went, else None."""
         checked = await suppression_answer.check_answer(
             watched_ep, answer, content_type=content_type, content_encoding=content_encoding,
-            own_key=not (mk is not None and mk.metered))
+            own_key=not (mk is not None and (mk.metered or mk.free_owned_poll)))
         return checked if checked.removed else None
 
     def _capture(props: dict) -> None:
@@ -1826,10 +1826,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         ), request, call_ref)
         request.context.endpoint_id = mk.endpoint_id
 
-    # Enforce mode: a people tool's 2xx answer is checked before the caller gets it. An owned poll
-    # is a job's result, which the async road does not check yet.
-    answer_checked = (watched and suppression_answer.enforcing(watched_ep)
-                      and not (mk is not None and (mk.async_owner_call_id or mk.free_owned_poll)))
+    # Enforce mode: a people tool's 2xx answer is checked before the caller gets it, a job's
+    # result read by a poll or a fetch included.
+    answer_checked = watched and suppression_answer.enforcing(watched_ep)
+    # The answer comes on treg's key: metered, or an owned free poll of a job treg's key started.
+    on_treg_key = mk is not None and (mk.metered or mk.free_owned_poll)
     if watched:
         try:
             await _check_suppression(request, watched_ep, scan, upstream_url or "")
@@ -2241,8 +2242,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     relay_options["before_outbound"] = admit_outbound
                 else:
                     await admit_outbound()
-                if (own_key_masked and not own_key_archivable) or (
-                        answer_checked and not (mk is not None and mk.metered)):
+                if (own_key_masked and not own_key_archivable) or (answer_checked and not on_treg_key):
                     upstream_request = dataclasses.replace(
                         upstream_request, raw_headers=readable_encodings_only(
                             upstream_request.raw_headers, READABLE_ENCODINGS))
@@ -2268,9 +2268,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 if issued_token:
                     response = await _without_issued_tokens(response, issued_token)
                 upstream_ms = _now_ms() - upstream_started
-            streaming_free_result = (mk is not None and mk.streamable_free_result
+            # Enforce mode reads a people row's free result download whole, to check it.
+            streaming_free_result = (mk is not None and mk.streamable_free_result and not answer_checked
                                      and request.method == "GET" and 200 <= response.status < 300)
-            if (served is None and answer_checked and not (mk is not None and mk.metered)
+            if (served is None and answer_checked and not on_treg_key
                     and not streaming_free_result and 200 <= response.status < 300):
                 # Enforce mode on a team's own key or tool: read whole, up to the settlement bound,
                 # and checked before the caller gets a byte. The archive never records a cut answer.
@@ -2321,13 +2322,25 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 if answer_checked and 200 <= response.status < 300:
                     if spooled_bytes is not None:
                         raise suppression_answer.unreadable(own_key=not mk.metered)
-                    cut = await _check_answer(body, _response_header(response, "content-type"),
-                                              _response_header(response, "content-encoding"))
-                if mk.async_owner_call_id and 200 <= response.status < 300:
+                    try:
+                        cut = await _check_answer(body, _response_header(response, "content-type"),
+                                                  _response_header(response, "content-encoding"))
+                    except CallFailure as exc:
+                        raise await _job_result_withheld(mk, caller.org_id, exc) from None
+                job = _job_hold(request.context, mk)
+                if job is not None and 200 <= response.status < 300:
+                    # A routed child's task: its routed call settles or releases it at the end.
+                    job.charge_micro = await async_task_app.terminal_charge(
+                        mk.async_owner_call_id, response.status, body)
+                    if job.charge_micro is not None:
+                        job.terminal = (response.status, body, cut.body if cut is not None else None,
+                                        caller.org.archive_opt_out_at is None)
+                elif mk.async_owner_call_id and 200 <= response.status < 300:
                     try:
                         await async_task_app.observe_owned_poll(
                             mk.async_owner_call_id, response.status, body,
-                            answers_allowed=caller.org.archive_opt_out_at is None)
+                            answers_allowed=caller.org.archive_opt_out_at is None,
+                            kept=cut.body if cut is not None else None)
                     except Exception:
                         logging.getLogger("treg.asynctasks").warning(
                             "could not finalize owned poll for %s; worker will retry",
@@ -2354,6 +2367,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 # TREG_ARCHIVE_MODE says otherwise; record() is fire-and-forget and never raises.
                 # `own_credential` here means billed OAuth: the org's token, treg's bill.
                 if (mk.metered and archive.recording() and not archive_opted_out
+                        and not mk.streamable_free_result
                         and 200 <= response.status < 300 and cut is None
                         and spooled_bytes is None and not _unfinished_submission(mk, body)
                         and catalog_results.fails_expect(mk.endpoint_id, body) is None
@@ -2539,11 +2553,17 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             request.context.finalization = FinalizationState.FINALIZING
             if deferred:
                 try:
+                    # Enforce mode: a routed child's task is closed by its routed call, which
+                    # releases it when the call fails (an opted-out answer included).
+                    routed_job = (request.context.deferred_settles is not None
+                                  and suppression_answer.enforce_mode())
                     charged = await async_task_app.defer_submission(
-                        mk, body, caller.org_id, tags=meta.tags,
+                        mk, body, caller.org_id, tags=meta.tags, routed=routed_job,
                         submission_charge_micro=_observed_cost_micro(
                             mk, body, httpx.Headers(response.raw_headers)))
                     observed = None
+                    if routed_job:
+                        request.context.deferred_settles.append(async_task_app.JobHold(call_ref))
                     request.context.finalization = FinalizationState.FINALIZED
                 except Exception as exc:
                     # treg could not record the task, so nobody will ever observe its outcome.
@@ -2579,7 +2599,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             else:
                 charged, observed = await _platform_settle(
                     mk, response.status, body, headers=httpx.Headers(response.raw_headers),
-                    observed_override=(0 if streaming_free_result else
+                    observed_override=(0 if streaming_free_result or mk.streamable_free_result else
                                        answered_submission_charge_micro(
                                            mk, response.status, body,
                                            httpx.Headers(response.raw_headers))),
@@ -2761,7 +2781,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                         charged_micro=charged,
                                         # A streamed or spooled body is not kept for replay. A
                                         # forbidden-retention response keeps a 410 receipt instead.
-                                        metered=not streaming_free_result and spooled_bytes is None,
+                                        metered=(not streaming_free_result and not mk.streamable_free_result
+                                                 and spooled_bytes is None),
                                         call_ref=call_ref,
                                         response_retention_forbidden=_retention_forbidden(),
                                         free_failure=_settled_free_failure(
@@ -2847,6 +2868,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 own_response=response)) is not None):
         await response.close()
         return fallback
+    if free_poll and cut is not None:
+        response, body = _with_body(response, cut.body), cut.body
     if free_poll:
         response, body = (_redact_error_body(response, body, tool, secrets)
                           if response.status >= 400 else _mask_answer(response, body, answer_masks))
@@ -2959,6 +2982,51 @@ def _hands_over_job(mk, body: bytes) -> bool:
         return bool(async_task_app.jobs_named(mk, json.loads(body)))
     except ValueError:
         return False
+
+
+def _job_hold(context, mk):
+    """The routed call's hold on the task this owned poll reads, when its routed call closes it."""
+    if not mk.async_owner_call_id or context.deferred_settles is None:
+        return None
+    return next((item for item in context.deferred_settles
+                 if isinstance(item, async_task_app.JobHold) and item.call_id == mk.async_owner_call_id),
+                None)
+
+
+async def _job_result_withheld(mk, org_id: int, exc: CallFailure) -> CallFailure:
+    """A job's result withheld in enforce mode (read by a poll, a result read or a download on
+    treg's key), told what became of the job. A job still pending is released, once, for good (a
+    listed person, an unreadable result); a check that could not run leaves it pending. A job
+    already charged stays charged: nothing here can refund it."""
+    if exc.kind not in suppression_answer.REFUSALS or (
+            not mk.async_owner_call_id and mk.cost_type != "free"):
+        return exc  # a paid read (a page by cursor, a priced result) is withheld as itself
+    job = mk.async_owner_call_id or mk.job_call_id
+    road = "poll" if mk.async_owner_call_id else "fetch"
+    if job is None:
+        if async_task_app.reads_job(mk) is None:
+            return exc
+        suppression_answer.count_job(mk.endpoint_id, road, paid_before=True)
+        return suppression_answer.for_job(exc, charged=suppression_answer.JOB_CHARGED)
+    status = None
+    try:
+        status = await async_task_app.withhold_owned_poll(
+            job, release=exc.kind != "suppression_answer_timeout")
+    except Exception:
+        logging.getLogger("treg.asynctasks").warning(
+            "could not release the withheld task %s; the worker will", job, exc_info=True)
+    if status == "withheld":
+        suppression_answer.count_job(mk.endpoint_id, road, paid_before=False)
+        if not mk.metered:
+            await suppression_paid.note(org_id, mk.endpoint_id, mk.params_hash, remember=False)
+    if status is None:
+        # No task row: the job was settled when it was submitted.
+        charged = suppression_answer.JOB_PAID if mk.job_call_id and not mk.async_owner_call_id else None
+    else:
+        charged = suppression_answer.JOB_SETTLED if status == asynctasks_rules.SETTLED else None
+    if charged is not None:
+        suppression_answer.count_job(mk.endpoint_id, road, paid_before=True)
+    return suppression_answer.for_job(exc, charged=charged, job_call_id=job)
 
 
 def _names_task(mk, call_ref: str) -> bool:

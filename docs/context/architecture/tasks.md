@@ -94,6 +94,13 @@ Every key is always present (`null` when it does not apply), so the shape is sta
 | `retry_after`, `max_wait` | the next delay in seconds (defaults to the descriptor's `interval`) and the most a waiter waits (`max_age`) |
 | `error` | `kind`, `message`, `http_status`, `retryable`, `by` (`provider` or `treg`) |
 
+In the people opt-out's enforce mode the poll's answer is checked like any people answer
+([suppression](suppression.md#enforce-mode), "Async jobs"): a cut result settles as normal and the
+view shows the cut bytes; a withheld one is the poll's 451, reported as `poll_failed` with
+`retryable: false`, and releases the task when it was still pending. The worker checks each poll
+the same way before it classifies it, reads the list once per run before its first poll, and
+leaves a task pending (backing off) while the list is not trusted.
+
 Error kinds: `submission_not_json`, `submission_rejected` (no task id, a poll URL off the
 allow-list, or an id beside an answer that fails the row's `expect`, for which treg recorded no
 ownership to poll by), `result_not_retrievable` (a fetch-mode success without the value to fetch by),

@@ -460,6 +460,38 @@ def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
     assert not unscoped(expr_only, contract, titled)
 
 
+def test_a_list_of_titles_beside_q_reaches_the_free_text_provider():
+    """A {q, title: [...]} request keeps exa: its text says the titles as alternatives, so it scopes by
+    them as it does by one title. Before, the text join skipped the list and every such request lost
+    the semantic search to title-only directories, which answer the titles without q's context."""
+    from treg.domain.catalog.routing.contracts import adapter_accepts
+    from treg.domain.catalog.routing.plan import unscoped
+
+    cat = catalog_store.load()
+    contract = cat.contracts["people.search"]
+    exa = cat.adapters["exa.people.search"]
+    listed, _ = canonical_identity(contract, {"q": "platform leaders at satellite operators",
+                                              "title": ["Head of Platform", "VP Infrastructure"]})
+    assert adapter_accepts(exa, listed) == ("q",) and not unscoped(exa, contract, listed)
+    _, body = exa.to_upstream(listed, ("q",))
+    assert body["query"] == "platform leaders at satellite operators Head of Platform or VP Infrastructure"
+    assert body["contents"]["highlights"]["query"] == body["query"]
+    one, _ = canonical_identity(contract, {"q": "platform leaders", "title": "Head of Platform"})
+    assert not unscoped(exa, contract, one)
+    assert exa.to_upstream(one, ("q",))[1]["query"] == "platform leaders Head of Platform"
+    # A title q already says is left out of the text, and still carried
+    for q, titles in (("CTO at fintechs", ["CTO"]), ("CTO or CIO at fintechs", ["CTO", "CIO"])):
+        said, _ = canonical_identity(contract, {"q": q, "title": titles})
+        assert not unscoped(exa, contract, said), q
+        assert exa.to_upstream(said, ("q",))[1]["query"] == q
+    # parallel's text has no title: it still cannot scope by one, listed or not
+    assert unscoped(cat.adapters["parallel.people.search"], contract, listed) == ("title",)
+    from treg.domain.catalog.routing import paths as P
+    assert P.evaluate("or_text(title)", {"title": ["CTO", " ", "CIO"]}) == "CTO or CIO"
+    assert P.evaluate("or_text(title)", {"title": "CTO"}) == "CTO"
+    assert P.evaluate("or_text(title)", {"title": []}) is None
+
+
 @pytest.mark.parametrize("sent, text", [
     ({"title": "Head of Tax"}, "Head of Tax"),
     ({"company_domain": "stripe.com"}, "people at stripe.com"),

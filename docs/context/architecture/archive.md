@@ -119,7 +119,8 @@ current policy, so old stored responses are never replayed. Async terminal evide
 deliberate exception: the winning finalizer stores the terminal provider JSON under
 `treg://asynctasks/<call_id>` independent of replay policy, as settlement evidence, with treg's
 own credentials for the provider masked on a row marked `echoes_credential` and as received on any
-other (settlement reads the provider's bytes first). It is never cache or learning evidence, the
+other (settlement reads the provider's bytes first). In the people opt-out's enforce mode it holds
+the answer without the opted-out rows, and a result withheld whole is not stored. It is never cache or learning evidence, the
 worker never follows result URLs in it and never stores generated media bytes.
 `load_terminal_responses` reads it back for Activity, which masks treg's credentials in it on
 read, on every row.

@@ -77,6 +77,40 @@ def charged_before(exc: CallFailure) -> CallFailure:
     return exc
 
 
+_RESULT_NAMES = ("The result names a person who has asked not to have their contact details shared "
+                 "through treg.")
+JOB_PAID = "This job was charged when it started, and treg cannot undo that charge here."
+JOB_SETTLED = "This job was charged when it finished, and treg cannot undo that charge here."
+JOB_CHARGED = "This job was already charged, and treg cannot undo that charge here."
+
+
+def for_job(exc: CallFailure, *, charged: str | None, job_call_id: str | None = None) -> CallFailure:
+    """`exc`, a withheld async result on treg's key, told what became of its job: `charged` None
+    when the job's hold went back (nothing charged), else `JOB_PAID`, `JOB_SETTLED` or `JOB_CHARGED`. A charged
+    job cannot be refunded here (there is no refund entry); support can grant it."""
+    if exc.kind not in REFUSALS or not isinstance(exc.detail, dict):
+        return exc
+    if exc.kind == "opted_out_answer":
+        message = (f"{_RESULT_NAMES} treg withheld the whole result and did not charge you. "
+                   "Do not ask another provider for the same person." if charged is None else
+                   f"{_RESULT_NAMES} treg withheld it. {charged} Quote this call's id to treg support.")
+    elif charged is None:
+        return exc
+    else:
+        reason = _detail(exc.kind, False)["message"].split(" treg withheld it")[0]
+        again = " Try again in a few seconds." if exc.kind == "suppression_answer_timeout" else ""
+        message = f"{reason} treg withheld it. {charged} Quote this call's id to treg support.{again}"
+    exc.detail = {**exc.detail, "message": message, **({"job_call_id": job_call_id} if job_call_id else {})}
+    return exc
+
+
+def count_job(endpoint_id: str | None, road: str, *, paid_before: bool) -> None:
+    """One withheld async result: `road` is `poll`, `fetch` or `worker`; `paid_before` when the job
+    was already charged, so the team paid for an answer it does not get."""
+    analytics.capture(analytics.SERVER_DISTINCT_ID, "optout_answer_job",
+                      {"endpoint_id": endpoint_id, "road": road, "paid_before": paid_before})
+
+
 def opted_out(own_key: bool) -> CallFailure:
     return CallFailure("opted_out_answer", status_code=451, detail=_detail("opted_out_answer", own_key))
 

@@ -215,7 +215,9 @@ that person's rows, with `X-Treg-Opted-Out-Rows: <n>` (`opted_out_rows` in an MC
 keys stay the provider's: a short page is not the last one, so follow the provider's `next`, `cursor`
 or `has_more` and step offsets by the page size. An answer that cannot be cut is withheld, not
 charged: 451 `opted_out_answer` (do not ask another provider for the same person), 502
-`suppression_answer_unreadable`, 503 `suppression_answer_timeout` (retry shortly). 429
+`suppression_answer_unreadable`, 503 `suppression_answer_timeout` (retry shortly). An async job's
+result is checked the same way when it is polled; if the job was already charged, that charge stays
+and the 451 says so. 429
 `suppression_refusal_limit` pauses the team's people tools on treg's key for up to an hour; its own
 keys still work. There, an own-key answer is read whole before it is sent (over 8 MiB: 502) and does
 not stream.

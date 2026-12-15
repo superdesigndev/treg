@@ -1688,9 +1688,13 @@ async def _close(parent: CallContext, pending: list, *, charge: bool, why: str =
     if charge and any(d.epoch is not None and d.billable for d in pending):
         (parent.routed_root or parent).allowance_charged = True
 
+    jobs = [d for d in pending if isinstance(d, async_task_app.JobHold)]
+    pending[:] = [d for d in pending if not isinstance(d, async_task_app.JobHold)]
+
     async def work() -> None:
         try:
             await close_deferred(pending, charge=charge, why=why, mark=mark)
+            await async_task_app.close_jobs(jobs, charge=charge)
         finally:
             if release and mark is not None:
                 try:
@@ -2162,6 +2166,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 poll_child = CallContext(
                     input=_child_input(parent, poll_ep, dict(query), document or {}, remaining),
                     call_ref=f"{child.call_ref}:p{poll_number}", meta=parent.meta,
+                    # Enforce mode: the task's finished poll waits in `pending` for this call.
+                    deferred_settles=pending if suppression_answer.enforce_mode() and not sponsored else None,
                     quota_admissions=parent.quota_admissions | {
                         (parent.input.caller.org_id, poll_ep["id"])})
                 poll_response = await execute_child(poll_child, upstream_client)
@@ -2216,7 +2222,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error",
                                      response.status if response else None, 0, waited.detail[:120]))
                 break
-            settled = await _async_cost(parent, child.call_ref)
+            job = next((d for d in pending if isinstance(d, async_task_app.JobHold)
+                        and d.call_id == child.call_ref and d.charge_micro is not None), None)
+            settled = job.charge_micro if job is not None else await _async_cost(parent, child.call_ref)
             charged = settled if settled is not None else reserved if cand.tier == "platform" else 0
             _note_cost_evidence(child, response.status, charged, settled=settled is not None or cand.tier != "platform")
         else:

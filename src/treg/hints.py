@@ -1,5 +1,6 @@
 """Invitation negotiation and deterministic sampling without network or database access."""
 import hashlib
+from datetime import datetime, timezone
 from typing import Literal
 
 from .config import HintCampaign, get_settings
@@ -61,11 +62,17 @@ def campaign_treated(campaign: HintCampaign, org_id: int) -> bool:
     return sampled_at(f"campaign:{campaign.id}", str(org_id), campaign.team_rate)
 
 
-def campaign_text(campaign: HintCampaign, host: str, org_id: int, call_id: str) -> tuple[int, str]:
-    """(variant, words): one variant per team, so a team always reads the same words."""
+def campaign_text(campaign: HintCampaign, host: str, org_id: int, call_id: str,
+                  earlier_days: tuple[int, ...] = ()) -> tuple[int, str]:
+    """(variant, words): one variant per team, so a team always reads the same words. `{days}` is
+    how many earlier days in the window the team called the capability, `{last_day}` the latest."""
     texts = campaign.hosts[host].texts
     variant = _bucket(f"campaign-variant:{campaign.id}", str(org_id)) % len(texts)
-    return variant, texts[variant].replace("{call_id}", call_id)
+    text = texts[variant].replace("{call_id}", call_id).replace("{days}", str(len(earlier_days)))
+    if earlier_days:
+        last = datetime.fromtimestamp(max(earlier_days) * 86400, timezone.utc)
+        text = text.replace("{last_day}", f"{last:%b} {last.day}")
+    return variant, text
 
 
 MARK_HINT = (
