@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
 from httpx import AsyncClient
 from sqlmodel import select
@@ -20,6 +21,7 @@ from treg.config import get_settings
 from treg.domain.catalog import stats
 from treg.infra.catalog_observations import CachedEndpointObservationReader, PostgresEndpointObservationReader
 from treg.infra.db import session_maker
+from treg.infra.upstream import relay as relay_module
 from treg.models import CallRecord, EndpointStatCursor, RoutedCostDay
 
 from test_bounceban_async import EMAIL, VERIFYING, Upstream, _finished, bounceban_on, fast_polls  # noqa: F401
@@ -117,6 +119,28 @@ async def test_a_call_on_the_teams_own_key_is_no_cost_evidence(clients: AsyncCli
 
     await _fold()
     assert await _cost_days() == []
+
+
+async def test_an_own_key_attempt_that_failed_on_the_wire_still_excludes_the_call(
+        clients: AsyncClient, enrichment_on, monkeypatch):
+    relay = _relay_by_provider({"tomba": [HIT]}, [])
+
+    async def own_key_times_out(request, upstream_url, *args, **kwargs):
+        if "hunter" in upstream_url:
+            if (on_send := relay_module.ON_SEND.get()) is not None:
+                on_send()
+            raise httpx.ConnectTimeout("own key timed out")
+        return await relay(request, upstream_url, *args, **kwargs)
+
+    monkeypatch.setattr(call_service, "relay", own_key_times_out)
+    await clients.post("/secrets", json={"name": "hunter", "value": "MY-HUNTER-KEY"})
+    r = await clients.post(f"/call/{ROUTED}", json=PERSON)
+    assert r.status_code == 200, r.text
+    tried = r.json()["_treg"]["tried"]
+    assert tried[0]["provider"] == "hunter" and tried[0]["outcome"] == "error"
+    assert r.json()["_treg"]["served_by"] == "tomba.people.email.find"
+    parent = (await _rows(r.headers["X-Treg-Call-Id"]))[r.headers["X-Treg-Call-Id"]]
+    assert parent.route_cost_hit is None
 
 
 @pytest.mark.parametrize(("repeat_percent", "evidence"), [(0, None), (10, True)])

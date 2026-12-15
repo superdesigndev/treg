@@ -938,8 +938,9 @@ the CLI use that order while still sorting responses from older servers.
   field. The root routed row carries the whole charge (`cost_charged_micro`) and, only when that
   charge is evidence, the verdict in `CallRecord.route_cost_hit`; reliability never reads that
   column, so routed rows keep their status-rule numbers. It stays NULL when an attempt anywhere under
-  the call (checks, name lookups and upgrades included) ran on the team's own key, was answered free
-  from the archive, or was still pending or unsettled (`route._note_cost_evidence`). Sponsored
+  the call (checks, name lookups and upgrades included) sent a request on the team's own key,
+  answered or not (`route._sent_on_own_key`), was answered free from the archive, or was still
+  pending or unsettled (`route._note_cost_evidence`). Sponsored
   (daily free) parents write no row at all, and a nested routed call's charge counts in its root's.
   The fold sums those rows per endpoint, UTC day and team into `RoutedCostDay`, skipping the eval
   teams of `TREG_CALL_EVENTS_EVAL_ORGS`. That table names teams only so the reader can count them:
