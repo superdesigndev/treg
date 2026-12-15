@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import call_events as call_events_app
 from ..domain.catalog import stats
 from ..domain.catalog import store as catalog_store
+from ..domain.money.tag_rollup import live_orgs
 from ..infra import catalog_stat_dirty
 from ..infra.db import session_maker
 from ..models import CallRecord, EndpointDayStat, EndpointStatCursor, EndpointStatDirty, RoutedCostDay
@@ -88,8 +89,12 @@ async def _store_tally(db: AsyncSession, endpoint_id: str, day: str, tally: stat
 
 
 async def _add_costs(db: AsyncSession, costs: dict[tuple[str, str, int], list[int]]) -> None:
-    """Add one batch's routed cost evidence to its day rows. The cursor lock serializes runs, and
-    the cursor moves in the same transaction, so a row is added once."""
+    """Add one batch's routed cost evidence to its day rows, deleted teams left out. The cursor
+    lock serializes runs, and the cursor moves in the same transaction, so a row is added once.
+
+    The day rows first, the team rows last, as `tag_rollup.replace_day` does: a deletion that
+    removed the team row first loses the team's rows here; one that comes after waits on the lock
+    taken here and deletes them in its pass after the team row."""
     for (endpoint_id, day, org_id), (calls, hits, charged) in sorted(costs.items()):
         stmt = _insert(db)(RoutedCostDay).values(endpoint_id=endpoint_id, day=day, org_id=org_id,
                                                  calls=calls, hits=hits, charged_micro=charged)
@@ -98,6 +103,10 @@ async def _add_costs(db: AsyncSession, costs: dict[tuple[str, str, int], list[in
             set_={"calls": RoutedCostDay.calls + stmt.excluded.calls,
                   "hits": RoutedCostDay.hits + stmt.excluded.hits,
                   "charged_micro": RoutedCostDay.charged_micro + stmt.excluded.charged_micro}))
+    orgs = {org_id for _, _, org_id in costs}
+    gone = sorted(orgs - await live_orgs(db, orgs, lock=True)) if orgs else []
+    if gone:
+        await db.execute(delete(RoutedCostDay).where(RoutedCostDay.org_id.in_(gone)))
 
 
 async def _seed_corrections(session_factory, at: datetime) -> None:

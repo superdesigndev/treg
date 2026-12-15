@@ -943,7 +943,8 @@ the CLI use that order while still sorting responses from older servers.
   pending or unsettled (`route._note_cost_evidence`). Sponsored
   (daily free) parents write no row at all, and a nested routed call's charge counts in its root's.
   The fold sums those rows per endpoint, UTC day and team into `RoutedCostDay`, skipping the eval
-  teams of `TREG_CALL_EVENTS_EVAL_ORGS`. That table names teams only so the reader can count them:
+  teams of `TREG_CALL_EVENTS_EVAL_ORGS` and, under the lock `tag_rollup.replace_day` takes, teams
+  deleted meanwhile. That table names teams only so the reader can count them:
   a value is published from the 7-day window, else the 30-day one, only with at least
   `MIN_SAMPLES` hits from at least `MIN_COST_TEAMS` teams, and carries only sums (`hits`, `calls`,
   `window_days`, `computed_at`). Audit sheds rows under load, so it is a sample-based estimate,

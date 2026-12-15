@@ -22,8 +22,9 @@ from treg.domain.catalog import stats
 from treg.infra.catalog_observations import CachedEndpointObservationReader, PostgresEndpointObservationReader
 from treg.infra.db import session_maker
 from treg.infra.upstream import relay as relay_module
-from treg.models import CallRecord, EndpointStatCursor, RoutedCostDay
+from treg.models import CallRecord, EndpointStatCursor, Org, RoutedCostDay
 
+from conftest import seed_teams
 from test_bounceban_async import EMAIL, VERIFYING, Upstream, _finished, bounceban_on, fast_polls  # noqa: F401
 from test_marketplace_call import platform_on  # noqa: F401
 from test_routing import ROUTED, _relay_by_provider, enrichment_on  # noqa: F401
@@ -170,6 +171,7 @@ async def test_a_free_archive_answer_is_no_cost_evidence_and_a_charged_one_is(
 
 async def _parent_row(org_id: int, *, ago: timedelta, hit: bool | None, charged: int,
                       endpoint_id: str = ROUTED, status: int = 200) -> None:
+    await seed_teams(org_id)
     async with session_maker() as db:
         db.add(CallRecord(org_id=org_id, user_email="a@b.c", tool_name=endpoint_id, method="POST", path="/x",
                           status_code=status, endpoint_id=endpoint_id, provider="treg", credential_tier="routed",
@@ -186,6 +188,16 @@ async def test_the_fold_skips_eval_teams_and_rows_that_are_not_evidence(clients,
     await _parent_row(6, ago=timedelta(days=31), hit=True, charged=99_000)  # outside the window
     await _fold()
     assert await _cost_days() == [(ROUTED, 5, 2, 1, 14_000)]
+
+
+async def test_the_fold_writes_nothing_for_a_team_deleted_before_it(clients):
+    await _parent_row(5, ago=timedelta(days=1), hit=True, charged=10_000)
+    await _parent_row(6, ago=timedelta(days=1), hit=True, charged=20_000)
+    async with session_maker() as db:
+        await db.delete(await db.get(Org, 6))
+        await db.commit()
+    await _fold()
+    assert await _cost_days() == [(ROUTED, 5, 1, 1, 10_000)]
 
 
 async def _reader_costs() -> stats.RoutedCostSnapshot:
