@@ -1447,9 +1447,8 @@ class Settings(BaseSettings):
     @property
     def posthog_page_host(self) -> str:
         return (self.posthog_browser_host or self.posthog_host).rstrip("/")
-    # The CLI release a registry tells older CLIs about (client_notice.py). PyPI publishing is separate
-    # from deploying, so the operator sets these after the release is on PyPI. Empty = no notice.
-    cli_latest_version: str = ""
+    # CLIs below it are told they are no longer supported (client_notice.py); older ones are told about
+    # cli_stable_version when it names a release. Empty = no such floor.
     cli_min_version: str = ""
     # The share of callers whose Python CLI is too old to print the notice header and who find a
     # `treg update` row at the end of their search results instead (client_notice.legacy_search_row).
