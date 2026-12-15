@@ -350,7 +350,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/arena.py` | architecture/org-endpoint-quota.md, interface/enrich-arena.md |
 | `src/treg/application/arena_insights.py` | interface/enrich-arena.md |
 | `src/treg/application/arena_verification_insights.py` | interface/enrich-arena.md |
-| `src/treg/application/asynctasks.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/tasks.md |
+| `src/treg/application/asynctasks.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/suppression.md, architecture/tasks.md |
 | `src/treg/application/auth.py` | architecture/data-model.md, architecture/mcp-oauth.md, architecture/multi-tenancy.md, architecture/table.md, interface/api.md, interface/onboarding.md |
 | `src/treg/application/autotopup_notice.py` | architecture/money.md |
 | `src/treg/application/autotopup_watch.py` | architecture/money.md |
@@ -359,7 +359,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/call/access.py` | architecture/import-boundaries.md, architecture/instagram-oauth.md, interface/api.md |
 | `src/treg/application/call/admission.py` | architecture/policy-extensions.md |
 | `src/treg/application/call/allowance.py` | architecture/money.md |
-| `src/treg/application/call/async_bridge.py` | architecture/catalog.md, architecture/money.md, architecture/org-endpoint-quota.md |
+| `src/treg/application/call/async_bridge.py` | architecture/catalog.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/suppression.md |
 | `src/treg/application/call/authorize.py` | architecture/import-boundaries.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/application/call/call_errors.py` | architecture/call-events.md |
 | `src/treg/application/call/controls.py` | architecture/org-flow-control.md, architecture/proxy-model.md |
@@ -1033,6 +1033,7 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_suppression_call.py` | architecture/suppression.md |
 | `tests/test_suppression_catalog_coverage.py` | architecture/suppression.md |
 | `tests/test_suppression_domain.py` | architecture/suppression.md |
+| `tests/test_suppression_jobs.py` | architecture/suppression.md |
 | `tests/test_suppression_observe.py` | architecture/suppression.md |
 | `tests/test_suppression_paid.py` | architecture/suppression.md |
 | `tests/test_suppression_rehearse.py` | architecture/suppression.md |
@@ -1098,7 +1099,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
 | `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |
-| `architecture/suppression.md` | `__init__.py`, `jsonvalues.py`, `answers.py`, `names.py`, `suppression.py`, `phone_keys.py`, `suppression.py`, `suppression_rehearse.py`, `suppression_observe.py`, `suppression_scan.py`, `suppression_answer.py`, `suppression_paid.py`, `call_history.py`, `review_answers.py`, `suppression.py`, `0145_peoplesuppression.py`, `0153_peoplesuppression_request_id.py`, `service.py`, `route.py`, `overflow.py`, `types.py`, `runner.py`, `health.py`, `call.py`, `test_suppression_domain.py`, `test_suppression_answers.py`, `test_suppression_staff.py`, `test_suppression_call.py`, `test_suppression_rehearse.py`, `test_suppression_observe.py`, `test_suppression_answer.py`, `test_suppression_paid.py`, `test_suppression_roads.py`, `test_suppression_catalog_coverage.py` |
+| `architecture/suppression.md` | `__init__.py`, `jsonvalues.py`, `answers.py`, `names.py`, `suppression.py`, `phone_keys.py`, `suppression.py`, `suppression_rehearse.py`, `suppression_observe.py`, `suppression_scan.py`, `suppression_answer.py`, `suppression_paid.py`, `call_history.py`, `review_answers.py`, `suppression.py`, `0145_peoplesuppression.py`, `0153_peoplesuppression_request_id.py`, `service.py`, `route.py`, `overflow.py`, `types.py`, `async_bridge.py`, `asynctasks.py`, `runner.py`, `health.py`, `call.py`, `test_suppression_domain.py`, `test_suppression_answers.py`, `test_suppression_staff.py`, `test_suppression_call.py`, `test_suppression_rehearse.py`, `test_suppression_observe.py`, `test_suppression_answer.py`, `test_suppression_paid.py`, `test_suppression_roads.py`, `test_suppression_jobs.py`, `test_suppression_catalog_coverage.py` |
 | `architecture/table.md` | `__init__.py`, `table.py`, `table.py`, `call.py`, `run.py`, `call_surface.py`, `config.py`, `mcp_oauth.py`, `auth.py`, `auth.py`, `test_table.py`, `test_table_oauth.py` |
 | `architecture/tasks.md` | `tasks.py`, `tasks.py`, `asynctasks.py`, `0098_call_task.py`, `await.go`, `test_tasks.py`, `test_await_parity.py` |
 | `architecture/workbench-storage.md` | `models.py`, `0077_workbench_table_metadata.py`, `teams.py`, `test_workbench_table_schema.py`, `workbench_store.py`, `test_workbench_store.py`, `test_workbench_store_lifecycle.py` |

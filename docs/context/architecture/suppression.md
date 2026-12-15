@@ -23,6 +23,8 @@ sources:
   - src/treg/application/call/route.py
   - src/treg/application/call/overflow.py
   - src/treg/application/call/types.py
+  - src/treg/application/call/async_bridge.py
+  - src/treg/application/asynctasks.py
   - src/treg/application/hub/runner.py
   - src/treg/application/hub/health.py
   - src/treg/routers/call.py
@@ -35,6 +37,7 @@ sources:
   - tests/test_suppression_answer.py
   - tests/test_suppression_paid.py
   - tests/test_suppression_roads.py
+  - tests/test_suppression_jobs.py
   - tests/test_suppression_catalog_coverage.py
 related:
   - architecture/proxy-model.md
@@ -47,7 +50,7 @@ related:
 A person who asked not to be looked up is refused on the people tools. The switch is
 `TREG_SUPPRESSION_ENABLED`; it is off by default, and off means no change at all. The check reads
 **what is asked**. What comes back is checked only in enforce mode (`TREG_SUPPRESSION_ANSWER_MODE`,
-"Enforce mode" below), off by default, and not yet on every road (see "Not yet").
+"Enforce mode" below), off by default.
 
 ## What is stored
 
@@ -542,8 +545,7 @@ No event or log holds a value, a digest, a key of the answer or a team.
 `TREG_SUPPRESSION_ANSWER_MODE=enforce` checks every 2xx answer of a people tool against the list
 before the caller gets any byte of it, on every key. It needs `TREG_SUPPRESSION_ENABLED`; a list
 that is not trusted (`trusted_list()` None) refuses 503 `suppression_unavailable`, as the request
-check does. Modes `off`, `rehearse` and `observe` are unchanged by it. **It must not be switched on
-until the roads under "Not yet" are covered too.**
+check does. Modes `off`, `rehearse` and `observe` are unchanged by it.
 
 `suppression_answer.check_answer` reads `suppression_scan.judge`, observe's judgement, and acts on it:
 
@@ -625,9 +627,48 @@ offset can see a row twice; it should step by the page size.
   `error`, so it does not count against the maker. With the list not trusted, a script that asked a
   people catalog tool stops 503 `suppression_unavailable`; one that did not passes unchecked.
 - `/mcp/`'s call result shows the header's count as `opted_out_rows`. `/mcp/v2/` does not change.
-- An owned free poll is not checked here (B3, below).
+- An async job's result, on every road it reaches a reader by (below, "Async jobs").
 
 `X-Treg-Opted-Out-Rows` passes through `/table/`, which keeps every `X-Treg-` header.
+
+**Async jobs.** A job's result is checked wherever it is read. The catalog makes sure the row that
+reads it is labelled: an async `people_data` row's poll and result rows are `people_data` too
+([catalog-schema](catalog-schema.md)).
+
+- A caller's poll of a job charged when it finishes (an owned poll, `/call/` or `GET /tasks/`): the
+  poll's answer is checked before the task's settle. A cut result settles the task from the
+  provider's own answer; the caller and the task's archived terminal answer get only the cut
+  bytes, and the terminal call event carries no answer. A withheld one releases the task's hold
+  (task `released`, ledger reason `async_task_opted_out`), once: `_finish` locks the task row and
+  needs it pending, so a racing worker or second poll changes nothing. Its 451 reads "The result
+  names a person ... treg withheld the whole result and did not charge you." An unreadable result
+  releases the task too; a check that ran out of time leaves it pending for the next poll.
+- A job already charged: a task the worker settled before the person was listed, or a job settled
+  when it was submitted (a poll or result read that its ownership record ties to a call with no
+  pending task). Balances have no refund entry, so it stays charged and only a grant can correct
+  it; the 451 says "This job was charged when it started (or finished), and treg cannot undo that
+  charge here. Quote this call's id to treg support." and carries `job_call_id`, the call that
+  started the job. A free read of a job whose starting call is unknown says "already charged".
+- The worker (`asynctasks._process`) checks each 2xx poll before it classifies it, against the
+  poll row (else the task's own row). A cut result settles as normal and the archive keeps the cut
+  bytes; a withheld or unreadable one releases the task (`opted_out`), so the archive never holds a
+  listed person. With the list not trusted, or the check out of time, the task backs off like a
+  failed poll and waits: it is never settled or archived unchecked, and after its window it is
+  released as timed out. Each worker run reads the list once before its first poll.
+- A free result download (`streamable_free_result`) of a people row is read whole up to 8 MiB and
+  checked, never streamed; past 8 MiB it fails uncharged, as any metered answer does. It is still
+  never archived.
+- A routed call that waits for an async child: the child's finished poll does not settle the task.
+  Its hold waits in the router's `pending` list (`asynctasks.JobHold`) with the price the poll
+  showed, and is settled when the routed call answers and released when it fails, as for its other
+  children. A child's own withheld result ends the routed call (`async_bridge` raises it). A task
+  still pending when the routed call ends goes to the worker, which first polls it
+  `ROUTED_HOLD_S` after submission, so it does not settle a task its routed call may still release.
+- `GET /calls/{id}/result` of a settled task checks its archived terminal answer as it does an
+  archived one; a task released for a withheld result says "withheld".
+- Each job withheld on treg's key sends `optout_answer_job` (endpoint id, road `poll`, `fetch` or
+  `worker`, `paid_before`). A release counts toward the pause below once per job; the worker and
+  owned polls remember no question (the poll is free and the job's question is not known there).
 
 **Where the scan runs.** A scan holds Python's interpreter lock while it parses, which pauses every
 other call of the worker. The road is chosen by the answer's decoded size (a compressed answer is
@@ -708,12 +749,13 @@ error response `treg: <kind>`, and no call event is sent for it.
 - **A lookup by name is never refused.** Only an email, a phone or a LinkedIn slug is matched. A
   find by name and company or domain (the main input of the email and phone finders) goes through
   for a listed person, and its answer is returned.
-- **The answer is checked only in enforce mode, and not yet for async jobs**, so enforce must
-  wait for them: owned polls, the worker's terminal results, settled task results read back, and
-  free final downloads, which stream. A routed child that finished as an async job is charged by
-  its own task, so a routed call that later ends on an opted-out answer does not release it.
-  Without enforce, a first answer that lists a person still reaches the caller, and a later lookup
-  is refused only when it names that person's email, phone or LinkedIn slug.
+- **The answer is checked only in enforce mode.** Without it, a first answer that lists a person
+  still reaches the caller, and a later lookup is refused only when it names that person's email,
+  phone or LinkedIn slug.
+- **A job charged when it was submitted cannot be refunded** when its result is withheld: there is
+  no refund entry. The team asks for a grant.
+- An async task's activity view (`views_for`) still reads a result link or fetch command from a
+  terminal answer archived before enforce mode.
 - **Outside enforce mode, route-verify knows and still answers.** When a find's answer carries a
   listed email, the verification child is refused, but the find's answer is still returned 200
   with `_treg.verification.reason: not_allowed`.
@@ -726,8 +768,7 @@ error response `treg: <kind>`, and no call event is sent for it.
 - A LinkedIn member URN (`urn:li:...`) is not read as a slug; only the public profile handle is.
 - Identifiers in request headers are not read. What treg adds itself is
   not read either: the injected credential, the ceiling parameter and the provider's fixed headers.
-- Without enforce, archive answers and saved results are not checked; async results are not
-  checked in any mode yet.
+- Without enforce, archive answers, saved results and async results are not checked.
 - An own-tool or full-URL replay is not checked again, and neither is a hub tool's replay.
 - An unknown host is not checked.
 - A hub script gets the 451 as data and its run keeps its inputs. Any caller can learn that a person

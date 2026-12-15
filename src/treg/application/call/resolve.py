@@ -527,6 +527,9 @@ class MarketplaceCall:
     # A platform-key utility poll was authorized against this org-owned submission. The buffered
     # response may teach the same row its provider result/file id before the background worker runs.
     async_owner_call_id: str | None = None
+    # The call that started the job this call reads by id (a poll, a result read or download), when
+    # its ownership record names it: the people opt-out tells the caller what became of that job.
+    job_call_id: str | None = None
     # Reserved with no hold (`holdless_eligible`, no tag that needs one): settle has nothing to close.
     holdless: bool = False
     # (call_ref, caller tags) of a tagged holdless call: a billable settle writes its $0 tag rows.
@@ -2340,31 +2343,34 @@ def _required_resource(ep: dict, query: QueryValues, body: bytes) -> dict:
 
 async def _enforce_platform_async_ownership(
     ep: dict, query: QueryValues, body: bytes, caller: Caller, db: AsyncSession,
-) -> tuple[str | None, tuple[str | None, ...]]:
+) -> tuple[str | None, tuple[str | None, ...], str | None]:
     """Authorize shared-key task/result utilities through the caller org's durable submission.
     Returns (the owning submission when this is its poll, the key slot of the row that authorized
-    the call; empty when nothing had to)."""
+    the call; empty when nothing had to, the call that started the job this reads, when known)."""
     required = _required_resource(ep, query, body)
     resource_slot: tuple[str | None, ...] = ()  # (the owning row's key slot,) when it exists
+    source = None
     if required:
         value = _one_resource_value(
             ep, query,
             [("resource", {"name": required.get("param"), "in": required.get("in")})],
             body,
         )
-        resource_slot = tuple((await db.execute(select(AsyncResourceRecord.key_slot).where(
+        found = (await db.execute(select(AsyncResourceRecord.key_slot, AsyncResourceRecord.source_call_id).where(
             AsyncResourceRecord.org_id == caller.org_id,
             *pinned_tag_predicates(AsyncResourceRecord.tags, caller.membership.pinned_tags),
             AsyncResourceRecord.provider == ep["provider"],
             AsyncResourceRecord.resource_kind == required.get("kind"),
             AsyncResourceRecord.resource_id == value,
-        ))).first() or ())
+        ))).first()
+        if found is not None:
+            resource_slot, source = (found[0],), found[1]
 
     refs = _async_resource_refs(ep)
     if not refs:
         if required and not resource_slot:
             raise _async_resource_denied(caller)
-        return None, resource_slot
+        return None, resource_slot, source
     value = _one_resource_value(ep, query, refs, body)
     candidates = (await db.execute(select(AsyncTaskRecord).where(
         AsyncTaskRecord.org_id == caller.org_id,
@@ -2378,7 +2384,7 @@ async def _enforce_platform_async_ownership(
             if endpoint_id != ep["id"] or frozen_param != current_param:
                 continue
             if kind == "poll" and row.task_id == value:
-                return row.call_id, (row.key_slot, *resource_slot)
+                return row.call_id, (row.key_slot, *resource_slot), row.call_id
             if kind == "fetch":
                 result = (row.descriptor or {}).get("result") or {}
                 same_as_task = (
@@ -2387,9 +2393,9 @@ async def _enforce_platform_async_ownership(
                     == (row.descriptor or {}).get("id_from")
                 )
                 if row.result_id == value or same_as_task:
-                    return None, (row.key_slot, *resource_slot)
+                    return None, (row.key_slot, *resource_slot), row.call_id
     if resource_slot:
-        return None, resource_slot
+        return None, resource_slot, source
     raise _async_resource_denied(caller)
 
 
@@ -2926,7 +2932,7 @@ async def _resolve_catalog_tier(
     # an org that brought its own credential is billed by the provider, not by us. Only a failed
     # own-key call reaches here with them skipped, as a disclosed child (`skip_own_key`).
     cost = _platform_offer(ep, provider, caller.org)
-    async_owner_call_id = None
+    async_owner_call_id = job_call_id = None
     async_owners: tuple[str | None, ...] = ()
     resource_owners: tuple[str | None, ...] = ()
     if cost is not None:
@@ -2964,7 +2970,7 @@ async def _resolve_catalog_tier(
                         "parameter": name, "expected": expected,
                         "message": f"{ep['id']} requires {name}={expected!r}; use the matching catalog tool.",
                     })
-        async_owner_call_id, async_owners = await _enforce_platform_async_ownership(
+        async_owner_call_id, async_owners, job_call_id = await _enforce_platform_async_ownership(
             ep, query, body, caller, db)
         public_resource_ids, resource_owners = await _enforce_platform_managed_ownership(
             ep, query, body, request_headers, caller, db)
@@ -3006,7 +3012,7 @@ async def _resolve_catalog_tier(
             bindings=oauth_providers.platform_bindings(provider, key_slot),
         )
         return MarketplaceCall(tool=virtual, tier="platform", skip_direct=skip_direct,
-                               async_owner_call_id=async_owner_call_id,
+                               async_owner_call_id=async_owner_call_id, job_call_id=job_call_id,
                                public_resource_ids=public_resource_ids,
                                probe_lock_id=probe_lock_id,
                                key_slot=key_slot, sponsored=sponsored, holdless=sponsored, **{
