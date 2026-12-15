@@ -210,7 +210,7 @@ Where the deployment enables its people opt-out list, a people tool answers 451 
 listed person: nothing is charged, and another provider will refuse too, so do not retry it. A 413 or
 415 there means treg could not read the body: split it, or send it uncompressed as UTF-8, then retry.
 Where it checks people tools' answers too, a list that names an opted-out person comes back without
-that person's rows, with `X-Treg-Opted-Out-Rows: <n>` and the normal charge. Totals, counts and paging
+that person's rows, with `X-Treg-Opted-Out-Rows: <n>` (`opted_out_rows` in an MCP call result) and the normal charge. Totals, counts and paging
 keys stay the provider's: a short page is not the last one, so follow the provider's `next`, `cursor`
 or `has_more` and step offsets by the page size. An answer that cannot be cut is withheld, not
 charged: 451 `opted_out_answer` (do not ask another provider for the same person), 502

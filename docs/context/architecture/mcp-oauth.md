@@ -214,6 +214,9 @@ shadowed by a same-named team tool.
   stay in `cost_usd`). Direct deferred calls still send `X-Treg-Cost-Micro` for HTTP/CLI callers.
 - Team `call` and the JSON branch of `call_media` expose a pending `async_task` from the async
   descriptor and submission. Native audio and submissions that already finished omit it.
+- Team `call` and `call_media` lift `X-Treg-Opted-Out-Rows` into `opted_out_rows`: the rows the
+  people opt-out took out of the answer ([suppression](suppression.md#enforce-mode)). `/mcp/v2/`
+  does not carry it.
   For a static catalog poll, the receipt directs the agent to wait `retry_after_s` when present
   and pass the submission's `call_id` to `task_status`. Routed submissions use the parent ID.
   The receipt also carries `poll_call` JSON as a fallback. A dynamic poll URL has its own

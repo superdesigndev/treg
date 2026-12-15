@@ -248,6 +248,7 @@ _DATAPLANE_DERIVED_WRITES = {
     # leaves how many rows it lost (a self-expiring text). Shared store only, no database.
     "optout_answer_marks": (
         (service._execute_call, "suppression_paid.note"),
+        (overflow._maybe_overflow_attempt, "suppression_paid.note"),
         (suppression_paid.note, "use"),
         (suppression_paid.note, "set_flag"),
         (service._execute_call, "suppression_answer.remember_removed"),
@@ -527,6 +528,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/suppression_paid.py", "note", "use"),
     ("application/call/suppression_paid.py", "note", "set_flag"),
     ("application/call/service.py", "_execute_call", "suppression_answer.remember_removed"),
+    ("application/call/service.py", "_serve_overflow_instead", "suppression_answer.remember_removed"),
     ("application/call/suppression_answer.py", "remember_removed", "set_text"),
 }
 

@@ -1470,6 +1470,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await _finish_cancelled_call(request, None, call_ref)
                 raise
             request.state.idem_claim = None
+            if removed := suppression_answer.removed_of(response.raw_headers):
+                await suppression_answer.remember_removed(call_ref, removed)
         if not routed_pending:
             _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
@@ -1910,8 +1912,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         if outcome is None or not outcome.served or outcome.response is None:
             _capture(pending)  # a refusal after all
             request.state.call_cost_micro = 0
-            raise (outcome.failure if not keep_refusal and outcome is not None
-                   and outcome.failure is not None else refusal())
+            raise (outcome.failure if outcome is not None and outcome.failure is not None
+                   and (outcome.withheld or not keep_refusal) else refusal())
         response, body, charged = outcome.response, outcome.body, outcome.charged_micro
         _capture(_overflow_event(pending, outcome, charged))
         if idem_key:
@@ -1926,10 +1928,14 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     request, mk, call_ref, response, trusted_org_id=caller_org)
                 raise
             request.state.idem_claim = None
+            if outcome.removed:
+                await suppression_answer.remember_removed(call_ref, outcome.removed)
         _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
         _set_response_header(response, "X-Treg-Reserved-Micro", None)
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
         _set_response_header(response, "X-Treg-Served-Via", f"overflow:{outcome.aggregator}")
+        if outcome.removed:
+            _set_response_header(response, suppression_answer.HEADER, str(outcome.removed))
         return response
 
     if mk is not None and mk.skip_direct:
@@ -2669,6 +2675,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                          answer_body=None if deferred or spooled_bytes is not None or cut is not None else body,
                          provider_error=(body, response.raw_headers) if response.status >= 400 else None)
         served_via = ""
+        overflow_removed = 0
         if may_overflow:
             if mk.max_cost_micro is not None:
                 mk.max_cost_micro = max(0, mk.max_cost_micro - charged)
@@ -2706,6 +2713,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await response.close()
                 response, body, charged = outcome.response, outcome.body, charged + outcome.charged_micro
                 served_via = f"overflow:{outcome.aggregator}"
+                overflow_removed = outcome.removed
                 _capture(_overflow_event(pending, outcome, charged))
             else:
                 _capture(pending)  # the vendor's own answer stands
@@ -2763,6 +2771,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             request.state.idem_claim = None      # dealt with; nothing left to release
             if cut is not None and not served_via:
                 await suppression_answer.remember_removed(call_ref, cut.removed)
+            elif overflow_removed:
+                await suppression_answer.remember_removed(call_ref, overflow_removed)
         if (_names_task(mk, call_ref) and 200 <= response.status < 300 and spooled_bytes is None
                 and not streaming_free_result and not served_via):
             try:
@@ -2788,6 +2798,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         )
         if cut is not None and not served_via:
             _set_response_header(response, suppression_answer.HEADER, str(cut.removed))
+        elif overflow_removed:
+            _set_response_header(response, suppression_answer.HEADER, str(overflow_removed))
         if not served_via and spooled_bytes is None:
             _note_review_refusal(response, secrets, body, charged, mk.endpoint_id)
         if served_via:
