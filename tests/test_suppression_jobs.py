@@ -12,9 +12,11 @@ from sqlmodel import select
 
 from treg import analytics, archive
 from treg.application import asynctasks as task_app
+from treg.application.call import async_bridge
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
 from treg.application.call import suppression
+from treg.application.call.types import CallFailure
 from treg.config import get_settings
 from treg.domain import asynctasks
 from treg.domain.catalog import store as catalog_store
@@ -345,3 +347,23 @@ async def test_a_task_look_reports_the_withheld_result_as_a_final_poll_failure(
     [task] = await _tasks()
     assert task.status == asynctasks.RELEASED
     assert await _entries(call_id) == ["release", "reserve"]
+
+
+@pytest.mark.parametrize("kind, ends", [("opted_out_answer", True), ("suppression_answer_unreadable", True),
+                                        ("suppression_answer_timeout", False)])
+async def test_a_routed_wait_ends_on_a_withheld_result_that_released_the_task(kind, ends):
+    descriptor = dict(catalog_store.load().by_id[VERIFY]["async"], interval=0.05, max_age=0.3)
+    polls = 0
+
+    async def poll(task_id, attempt):
+        nonlocal polls
+        polls += 1
+        raise CallFailure(kind, status_code=451, detail={"error": kind})
+
+    if ends:
+        with pytest.raises(CallFailure) as stopped:
+            await async_bridge.await_terminal(descriptor, json.dumps(VERIFYING).encode(), poll, timeout_s=60)
+        assert stopped.value.kind == kind and polls == 1
+    else:
+        waited = await async_bridge.await_terminal(descriptor, json.dumps(VERIFYING).encode(), poll, timeout_s=60)
+        assert waited.outcome == "pending" and polls > 1

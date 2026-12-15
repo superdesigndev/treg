@@ -661,7 +661,9 @@ reads it is labelled: an async `people_data` row's poll and result rows are `peo
 - A routed call that waits for an async child: the child's finished poll does not settle the task.
   Its hold waits in the router's `pending` list (`asynctasks.JobHold`) with the price the poll
   showed, and is settled when the routed call answers and released when it fails, as for its other
-  children. A child's own withheld result ends the routed call (`async_bridge` raises it). A task
+  children. A child's own withheld result that released its task (`opted_out_answer`, or
+  `suppression_answer_unreadable`) ends the routed call (`async_bridge` raises it); a check timeout
+  leaves the task pending, so the wait goes on. A task
   still pending when the routed call ends goes to the worker, which first polls it
   `ROUTED_HOLD_S` after submission, so it does not settle a task its routed call may still release.
 - `GET /calls/{id}/result` of a settled task checks its archived terminal answer as it does an
