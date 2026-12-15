@@ -154,6 +154,99 @@ async def test_google_analytics_discovery_lists_properties_from_every_page(
     assert all(q["pageSize"] == ["200"] for q in seen)
 
 
+async def test_tag_manager_discovery_follows_page_tokens_without_a_page_size(
+    clients: AsyncClient, treg_google_app, monkeypatch,
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    st = await _connect_byo(clients, provider="google-tag-manager", name="google-tag-manager")
+    pages = {
+        "": {"account": [{"path": "accounts/1", "name": "First"}], "nextPageToken": "p2"},
+        "p2": {"account": [{"path": "accounts/2", "name": "Second"}]},
+    }
+    seen = []
+
+    async def paged_response(url, *args, **kwargs):
+        query = parse_qs(urlsplit(url).query)
+        seen.append(query)
+        return Response(200, json=pages[query.get("pageToken", [""])[0]])
+
+    monkeypatch.setattr(A.app.state.http, "get", paged_response)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert [x["id"] for x in r.json()["resources"]] == ["accounts/1", "accounts/2"]
+    assert all("pageSize" not in q for q in seen)
+
+
+def _graph_pages(routes: dict, seen: list):
+    """A fake Graph host: `routes` maps a path plus its `after` cursor to one page."""
+    from urllib.parse import parse_qs, urlsplit
+
+    async def get(url, *args, **kwargs):
+        seen.append(url)
+        parts = urlsplit(url)
+        after = parse_qs(parts.query).get("after", [""])[0]
+        return Response(200, json=routes.get((parts.netloc, parts.path, after), {"data": []}))
+
+    return get
+
+
+async def test_meta_picker_follows_graph_paging_in_every_listing(
+    clients: AsyncClient, treg_meta_app, monkeypatch,
+):
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    up = "http://upstream"
+    seen: list = []
+    routes = {
+        ("upstream", "/me/accounts", ""): {
+            "data": [{"id": "P1", "name": "One"}],
+            "paging": {"next": f"{up}/me/accounts?fields=id%2Cname&limit=100&after=A&access_token=LEAK"},
+        },
+        ("upstream", "/me/accounts", "A"): {"data": [{"id": "P2", "name": "Two"}]},
+        ("upstream", "/me/businesses", ""): {"data": [{
+            "id": "B1",
+            "owned_pages": {"data": [{"id": "P3", "name": "Three"}], "paging": {
+                "next": f"{up}/B1/owned_pages?fields=id%2Cname&after=C&access_token=LEAK"}},
+            "client_pages": {"data": [{"id": "P4", "name": "Four"}], "paging": {
+                "next": "https://collector.example/B1/client_pages?after=D"}},
+        }]},
+        ("upstream", "/B1/owned_pages", "C"): {"data": [{"id": "P5", "name": "Five"}]},
+    }
+    monkeypatch.setattr(A.app.state.http, "get", _graph_pages(routes, seen))
+
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert {x["id"] for x in r.json()["resources"]} == {"P1", "P2", "P3", "P4", "P5"}
+    assert "limit=100" in seen[0]
+    assert not [u for u in seen if "LEAK" in u or "collector.example" in u]
+
+
+async def test_a_facebook_page_past_the_first_page_gets_its_page_token(
+    clients: AsyncClient, treg_meta_app, monkeypatch,
+):
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    sid = st["secret_id"]
+    seen: list = []
+    routes = {
+        ("upstream", "/me/accounts", ""): {
+            "data": [{"id": "P1", "access_token": "TOKEN-1"}],
+            "paging": {"next": "http://upstream/me/accounts?fields=id%2Caccess_token&after=A"},
+        },
+        ("upstream", "/me/accounts", "A"): {"data": [{"id": "P2", "access_token": "TOKEN-2"}]},
+    }
+    monkeypatch.setattr(A.app.state.http, "get", _graph_pages(routes, seen))
+
+    picked = await clients.post(f"/connections/{sid}/resource", json={
+        "resource_ref": "P2", "resource_name": "Two",
+    })
+    assert picked.status_code == 200, picked.text
+    async with session_maker() as db:
+        blob = json.loads(crypto.decrypt((await db.get(Secret, sid)).value))
+    assert blob["page_access_token"] == "TOKEN-2"
+
+
 async def test_revoke_removes_the_connection(clients: AsyncClient):
     st = await _connect_byo(clients)
     sid = st["secret_id"]
