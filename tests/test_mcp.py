@@ -290,6 +290,15 @@ async def test_call_media_error_places_guidance_before_body(clients, monkeypatch
         assert list(reply)[-1] == "body"
 
 
+async def test_tool_descriptions_name_the_upload_field_and_resource_filters():
+    from treg.mcp import mcp as server
+
+    descriptions = {tool.name: tool.description for tool in await server.list_tools()}
+    assert "data_base64" in descriptions["call"]
+    assert "provider='fishaudio', kind='voice'" in descriptions["resources_list"]
+    assert "provider='crawl4ai', kind='monitor'" in descriptions["resources_list"]
+
+
 async def test_call_accepts_base64_multipart_uploads_and_resources_list_reads_the_result(
     clients, monkeypatch,
 ):
@@ -1692,6 +1701,29 @@ async def test_call_relays_a_non_ascii_upstream_header(clients):
     assert out.get("status") == 401, out
     assert out["whose_error"] == "provider"
     assert out["body"] == {"error": "expired"}
+
+
+@pytest.mark.parametrize("directory", [False, True], ids=["team", "directory"])
+@pytest.mark.parametrize(("body", "options", "expected"), [
+    ("<xml/>", {"headers": {"content-type": "application/xml"}}, "application/xml"),
+    ("<xml/>", {"headers": {"Content-Type": "application/xml"}}, "application/xml"),
+    ("<xml/>", {"headers": {"Content-Type": "text/plain"}, "content_type": "application/xml"}, "application/xml"),
+    ('{"a": 1}', {}, "application/json"),
+    ("hello", {}, "text/plain"),
+    ("hello", {"headers": {"Content-Type": ""}}, "text/plain"),
+])
+async def test_call_raw_string_sends_one_content_type(clients, monkeypatch, directory, body, options, expected):
+    from types import SimpleNamespace
+
+    from treg import mcp
+
+    seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={}))
+    ctx = SimpleNamespace(headers={"authorization": f"Bearer {clients.headers['X-Treg-Token']}"})
+    call = mcp.directory_catalog_call_write if directory else mcp.call
+    await call("tavily.web.search", body=body, ctx=ctx, **options)
+    request = seen[0].request
+    assert request.content == body.encode()
+    assert request.headers.get_list("content-type") == [expected]
 
 
 async def test_call_sends_a_raw_string_body_with_content_type(clients):
