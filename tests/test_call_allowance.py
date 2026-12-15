@@ -2246,8 +2246,6 @@ async def test_a_refill_that_committed_before_an_overrun_cannot_lift_its_freeze(
         org_id, store, monkeypatch):
     """A refill commits, and before it publishes, a call ends with an overrun and freezes the
     counter. The refill read the balance without that charge, so its publish may not thaw."""
-    # The overrun cannot be folded under the refill's lease, so it answers only once its own
-    # wait is over. The refilling call must still have time to look again after that.
     monkeypatch.setattr(runtime, "_REFILL_WAIT_S", 60.0)
     monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", 1_000)
     in_flight = await runtime.take(org_id, 600)
@@ -2621,7 +2619,7 @@ async def test_a_call_reads_its_entry_once_per_batch_and_once_at_the_end(org_id,
     """Each batch looks for the call's entry in its own transaction. A miss there needs no
     second session for the same question; only the last look, once the call stops folding,
     takes one."""
-    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 60.0)     # the deadline never comes first
+    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 60.0)
     monkeypatch.setattr(runtime, "_BACKLOG_FOLD", 2)
     monkeypatch.setattr(runtime, "_BACKLOG_BATCHES", 3)
     async with session_maker() as db:
@@ -2881,7 +2879,7 @@ async def test_a_call_folds_no_more_batches_than_its_budget_across_retries(
         org_id, store, monkeypatch):
     """Another process takes the team's lease between two of this call's batches. The call
     comes back to fold after it, but with the batches it has left, not a fresh budget."""
-    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 60.0)     # the deadline never comes first
+    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 60.0)
     monkeypatch.setattr(runtime, "_BACKLOG_FOLD", 2)
     monkeypatch.setattr(runtime, "_BACKLOG_BATCHES", 3)
     async with session_maker() as db:
