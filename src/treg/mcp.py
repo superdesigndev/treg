@@ -864,6 +864,8 @@ class CallOut(TypedDict, total=False):
 
 class TeamCallOut(CallOut, total=False):
     result_state: Literal["empty"] | None
+    opted_out_rows: int | None      # rows taken out of the answer because they name people who
+                                    # asked not to be shared through treg (X-Treg-Opted-Out-Rows)
     call_template: str | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
@@ -3210,6 +3212,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     _apply_charge_receipt(out, r, surface=surface)
     if surface is _TEAM_SURFACE:
         _apply_async_receipt(out, r, out["body"], cat, ep)
+        _apply_opted_out_receipt(out, r)
     # The relay disclosure. `/call/` says it in a header; an MCP client never sees headers, and an
     # agent reading `cost_usd` on a "free" endpoint needs it to explain the charge to the human.
     served_via = r.headers.get("X-Treg-Served-Via")
@@ -3321,6 +3324,14 @@ def _apply_charge_receipt(out: dict[str, Any], r: httpx.Response, *, surface: _S
             out.pop("cost_usd", None)
     else:
         out.pop("cost_usd", None)
+
+
+def _apply_opted_out_receipt(out: dict[str, Any], r: httpx.Response) -> None:
+    """`X-Treg-Opted-Out-Rows` for a client that never sees headers: the rows the people opt-out
+    took out of the answer."""
+    removed = r.headers.get("X-Treg-Opted-Out-Rows", "")
+    if removed.isascii() and removed.isdigit() and len(removed) < 10 and int(removed):
+        out["opted_out_rows"] = int(removed)
 
 
 def _task_poll_instruction(call_id: str, delay: float | None) -> str:
@@ -4054,6 +4065,7 @@ async def _call_media_impl(
     document = _body(response)
     if surface is _TEAM_SURFACE:
         _apply_async_receipt(metadata, response, document, cat, ep)
+        _apply_opted_out_receipt(metadata, response)
     metadata["body"] = document
     _call_refusal_guidance(metadata, reply, ep, surface)
     metadata["body"] = metadata.pop("body")

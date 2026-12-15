@@ -934,7 +934,10 @@ runs a child cycle after the primary's settle released its hold:
 5. The vendor's body is the answer, with `X-Treg-Served-Via: overflow:<name>`, the child's
    `X-Treg-Cost-Micro` and the parent's `X-Treg-Call-Id`; the child's audit row has
    `credential_tier="platform-overflow"`. MCP carries the same disclosure as `served_via` (an MCP
-   client never sees headers). Money: [money](money.md) § Overflow money.
+   client never sees headers). Money: [money](money.md) § Overflow money. In the people opt-out's
+   enforce mode the vendor's body is first checked as a direct answer is, before the child settles:
+   rows of listed people go (`X-Treg-Opted-Out-Rows`), or the answer is withheld and the child
+   released ([suppression](suppression.md#enforce-mode)).
 
 When the resolver already knows the account is out and a route is on, the ladder skips the direct
 attempt (`MarketplaceCall.skip_direct`): no parent hold, straight to the child. Cancellation checks

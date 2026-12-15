@@ -21,6 +21,7 @@ sources:
   - src/treg/alembic/versions/0153_peoplesuppression_request_id.py
   - src/treg/application/call/service.py
   - src/treg/application/call/route.py
+  - src/treg/application/call/overflow.py
   - src/treg/application/call/types.py
   - src/treg/application/hub/runner.py
   - src/treg/application/hub/health.py
@@ -33,6 +34,7 @@ sources:
   - tests/test_suppression_observe.py
   - tests/test_suppression_answer.py
   - tests/test_suppression_paid.py
+  - tests/test_suppression_roads.py
   - tests/test_suppression_catalog_coverage.py
 related:
   - architecture/proxy-model.md
@@ -593,6 +595,34 @@ offset can see a row twice; it should step by the page size.
 - The review judge (`review_answers.answer_of`): an answer or question that names a listed person is
   `ABSENT`, so nothing is sent; one that cannot be checked now is `UNREADABLE`. That process loads the
   list once itself when it has none.
+- An overflow answer (treg's own account failed and an aggregator served the same endpoint): the
+  aggregator's answer is checked like a fresh one on treg's key, before the child's settle. A cut
+  answer settles the child from the aggregator's own bytes and carries `X-Treg-Opted-Out-Rows`. A
+  withheld one releases the child hold (the parent's was released when the direct attempt failed),
+  the aggregator's spend is still recorded once by its budget claim, it counts toward the pause
+  below (treg paid), and the child's audit row keeps no `params_hash`. That refusal stands on every
+  overflow road, also where a refused overflow would otherwise give the provider's rate-limit
+  answer. Shadow mode answers nothing, so it checks nothing.
+- A routed call: each child is cut or withheld inside its own call. An `opted_out_answer` from any
+  child (a waterfall attempt, the route-verify check or its name lookup, an upgrade) ends the whole
+  routed call with that refusal, even when an earlier child's answer was kept, and no further
+  provider is asked. The router's children leave their holds open until the end, so every one of
+  them is released: the caller is charged nothing. In enforce mode an upgrade's holds wait with the
+  find's for the same reason (outside it they settle when the upgrade answers). The parent's answer
+  carries `X-Treg-Opted-Out-Rows` with the sum of its children's, nested routed calls included.
+- The route-verify check, its name lookup and an upgrade ask with a value another child's answer
+  gave. In enforce mode, when one of them is refused `opted_out` (its request names a listed person)
+  or `opted_out_answer`, the routed call ends 451 `opted_out_answer`, free, instead of returning the
+  find with `_treg.verification.reason: not_allowed` or `checker_failed`. Outside enforce mode the
+  find is returned as before.
+- A hub steps run stops on `opted_out_answer` like a refused request ("A refused request leaves no
+  trace" above); earlier steps stay charged. A script can build a value from parts, so its final
+  output is checked before its price is taken: any listed person in it, cut or not, stops the run
+  451 `opted_out_answer` (a 502 or 503 when it cannot be checked). The price hold is released, the
+  steps that ran stay charged, and the run is kept as `stopped` with no inputs, output, log or step
+  `error`, so it does not count against the maker. With the list not trusted, a script that asked a
+  people catalog tool stops 503 `suppression_unavailable`; one that did not passes unchecked.
+- `/mcp/`'s call result shows the header's count as `opted_out_rows`. `/mcp/v2/` does not change.
 - An owned free poll is not checked here (B3, below).
 
 `X-Treg-Opted-Out-Rows` passes through `/table/`, which keeps every `X-Treg-` header.
@@ -676,18 +706,18 @@ error response `treg: <kind>`, and no call event is sent for it.
 - **A lookup by name is never refused.** Only an email, a phone or a LinkedIn slug is matched. A
   find by name and company or domain (the main input of the email and phone finders) goes through
   for a listed person, and its answer is returned.
-- **The answer is checked only in enforce mode, and not yet on these roads**, so enforce must
-  wait for them: an answer served through overflow (the aggregator's answer is not checked); a
-  routed parent's own reply (each child is checked inside its own call, but the parent does not add
-  up `X-Treg-Opted-Out-Rows`, and an earlier kept answer is still returned); the route-verify child
-  (an `opted_out_answer` there does not end the routed call); a hub script's final output; MCP's
-  `/mcp/` result, which does not show the removed-row count; and async jobs: owned polls, the
-  worker's terminal results, settled task results read back, and free final downloads, which
-  stream. Without enforce, a first answer that lists a person still reaches the caller, and a later
-  lookup is refused only when it names that person's email, phone or LinkedIn slug.
-- **Route-verify knows and still answers.** When a find's answer carries a listed email, the
-  verification child is refused, but the find's answer is still returned 200 with
-  `_treg.verification.reason: not_allowed`.
+- **The answer is checked only in enforce mode, and not yet for async jobs**, so enforce must
+  wait for them: owned polls, the worker's terminal results, settled task results read back, and
+  free final downloads, which stream. A routed child that finished as an async job is charged by
+  its own task, so a routed call that later ends on an opted-out answer does not release it.
+  Without enforce, a first answer that lists a person still reaches the caller, and a later lookup
+  is refused only when it names that person's email, phone or LinkedIn slug.
+- **Outside enforce mode, route-verify knows and still answers.** When a find's answer carries a
+  listed email, the verification child is refused, but the find's answer is still returned 200
+  with `_treg.verification.reason: not_allowed`.
+- **Overflow keeps the direct attempt's record.** The direct attempt's call record and event are
+  written before the aggregator is asked, so an overflow answer withheld later leaves them as for
+  any failed attempt (its `params_hash` too); only the overflow child's row forgets the request.
 - Hashed identifiers (such as an email hash sent to an audience endpoint) are not matched.
 - An email in an SQL or LIKE string is read without its quotes and leading `%`, but a pattern
   that changes the address itself (`jane.d%@acme.com`, `_ane.doe@acme.com`) is not matched.

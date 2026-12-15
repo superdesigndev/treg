@@ -1923,7 +1923,13 @@ upstream retry or extra ledger operation is introduced.
   is a `CallFailure` raised before the settle, so the hold is released once and treg absorbs what
   the provider charged its key. A team past its hourly count of such withheld answers on treg's key is
   paused for an hour (429, before any hold). An answer with rows removed settles from the provider's
-  own bytes, at the normal price.
+  own bytes, at the normal price. On overflow the aggregator's answer is checked before the child's
+  settle: withheld, the child hold is released and the aggregator's spend is still recorded once
+  (the budget claim's close); cut, the child settles from the aggregator's own bytes. A routed call
+  that ends on an `opted_out_answer` releases every child hold it kept open (in enforce mode an
+  upgrade's holds wait there too), so nothing is charged; a child that finished as an async job is
+  charged by its task. A hub script whose output names a listed person releases its price hold;
+  its steps stay charged.
 - **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
   rule first, then the routing adapter, else the estimate; a value in `expect.misses` settles at zero
   but stops the hit verdict calling a free miss a failure. `store.py` inherits provider-file `expect`

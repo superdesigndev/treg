@@ -86,9 +86,26 @@ class Checked(NamedTuple):
     shared: bool = False
 
 
+def enforce_mode() -> bool:
+    """Enforce mode with the switch on: answers of people tools are checked before the caller gets them."""
+    return get_settings().suppression_answer_mode == ENFORCE and suppression.enabled()
+
+
 def enforcing(endpoint: dict | None) -> bool:
     """Whether this endpoint's answers are checked before the caller gets them."""
     return get_settings().suppression_answer_mode == ENFORCE and suppression.watches(endpoint)
+
+
+def removed_of(raw_headers) -> int:
+    """The rows an answer lost, from its `X-Treg-Opted-Out-Rows` header; 0 without one."""
+    wanted = HEADER.lower().encode("latin-1")
+    for name, value in raw_headers:
+        if name.lower() == wanted:
+            try:
+                return max(0, int(value))
+            except ValueError:
+                return 0
+    return 0
 
 
 def media(content_type: str) -> bool:

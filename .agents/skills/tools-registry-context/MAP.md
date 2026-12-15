@@ -372,7 +372,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/call/invite.py` | architecture/feedback.md |
 | `src/treg/application/call/keyslots.py` | architecture/proxy-model.md |
 | `src/treg/application/call/octen.py` | architecture/catalog.md, architecture/money.md |
-| `src/treg/application/call/overflow.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, ops/capacity.md |
+| `src/treg/application/call/overflow.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, architecture/suppression.md, ops/capacity.md |
 | `src/treg/application/call/overflow_budget.py` | architecture/import-boundaries.md, ops/capacity.md |
 | `src/treg/application/call/reserve.py` | architecture/import-boundaries.md, architecture/money.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/application/call/resolve.py` | architecture/agent-payments.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, interface/api.md |
@@ -1037,6 +1037,7 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_suppression_observe.py` | architecture/suppression.md |
 | `tests/test_suppression_paid.py` | architecture/suppression.md |
 | `tests/test_suppression_rehearse.py` | architecture/suppression.md |
+| `tests/test_suppression_roads.py` | architecture/suppression.md |
 | `tests/test_suppression_staff.py` | architecture/suppression.md |
 | `tests/test_table.py` | architecture/table.md |
 | `tests/test_table_oauth.py` | architecture/table.md |
@@ -1098,7 +1099,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
 | `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |
-| `architecture/suppression.md` | `__init__.py`, `jsonvalues.py`, `answers.py`, `names.py`, `suppression.py`, `phone_keys.py`, `suppression.py`, `suppression_rehearse.py`, `suppression_observe.py`, `suppression_scan.py`, `suppression_answer.py`, `suppression_paid.py`, `call_history.py`, `review_answers.py`, `suppression.py`, `0145_peoplesuppression.py`, `0153_peoplesuppression_request_id.py`, `service.py`, `route.py`, `types.py`, `runner.py`, `health.py`, `call.py`, `test_suppression_domain.py`, `test_suppression_answers.py`, `test_suppression_staff.py`, `test_suppression_call.py`, `test_suppression_rehearse.py`, `test_suppression_observe.py`, `test_suppression_answer.py`, `test_suppression_paid.py`, `test_suppression_catalog_coverage.py` |
+| `architecture/suppression.md` | `__init__.py`, `jsonvalues.py`, `answers.py`, `names.py`, `suppression.py`, `phone_keys.py`, `suppression.py`, `suppression_rehearse.py`, `suppression_observe.py`, `suppression_scan.py`, `suppression_answer.py`, `suppression_paid.py`, `call_history.py`, `review_answers.py`, `suppression.py`, `0145_peoplesuppression.py`, `0153_peoplesuppression_request_id.py`, `service.py`, `route.py`, `overflow.py`, `types.py`, `runner.py`, `health.py`, `call.py`, `test_suppression_domain.py`, `test_suppression_answers.py`, `test_suppression_staff.py`, `test_suppression_call.py`, `test_suppression_rehearse.py`, `test_suppression_observe.py`, `test_suppression_answer.py`, `test_suppression_paid.py`, `test_suppression_roads.py`, `test_suppression_catalog_coverage.py` |
 | `architecture/table.md` | `__init__.py`, `table.py`, `table.py`, `call.py`, `run.py`, `call_surface.py`, `config.py`, `mcp_oauth.py`, `auth.py`, `auth.py`, `test_table.py`, `test_table_oauth.py` |
 | `architecture/tasks.md` | `tasks.py`, `tasks.py`, `asynctasks.py`, `0098_call_task.py`, `await.go`, `test_tasks.py`, `test_await_parity.py` |
 | `architecture/workbench-storage.md` | `models.py`, `0077_workbench_table_metadata.py`, `teams.py`, `test_workbench_table_schema.py`, `workbench_store.py`, `test_workbench_store.py`, `test_workbench_store_lifecycle.py` |

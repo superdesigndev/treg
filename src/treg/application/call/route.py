@@ -148,6 +148,7 @@ from . import admission, async_bridge, keyslots
 from . import sponsored as sponsored_call
 from . import allowance as allowance_runtime
 from . import idempotency
+from . import suppression_answer
 from . import route_health
 from . import route_rules as route_rules_app
 from . import cost as call_cost
@@ -281,6 +282,11 @@ _QUOTA_REFUSALS = frozenset({"org_endpoint_quota_exceeded"})
 _GLOBAL_REFUSALS = frozenset({"insufficient_balance", "free_credit_excludes_video",
                               "tag_spend_cap_reached", "end_user_spend_cap_reached", "platform_daily_cap_reached",
                               "member_spend_cap_reached", "daily_cap_reached"}) | SUPPRESSION_REFUSALS
+# An answer withheld for the opt-out list ends the whole routed call, free (enforce mode only).
+_ENDS_ROUTE = frozenset({"opted_out_answer"})
+# Enforce mode: a child asked with a value another child's answer gave (the check, its name lookup,
+# the upgrade) also ends the call when its own request names a listed person.
+_ENDS_ROUTE_FROM_ANSWER = _ENDS_ROUTE | {"opted_out"}
 # treg's own transient refusals for the whole team (or tag), answered before any hold: every
 # candidate on treg's key meets the same busy money queue or the same unreadable spend ceiling.
 _TEAM_BUSY = frozenset({"money_admission_timeout", "money_statement_timeout", "team_backpressure",
@@ -1611,9 +1617,19 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
     pending: list = []
     mark = await _allow_children(parent, keyed)
     charge_mark = (parent.routed_root or parent).allowance_mark
+    removed = 0
+
+    async def counted_child(child: CallContext, client: httpx.AsyncClient) -> UpstreamResponse:
+        nonlocal removed
+        answer = await execute_child(child, client)
+        removed += suppression_answer.removed_of(answer.raw_headers)
+        return answer
+
     try:
         response, spent = await _run_routed(parent, ep, body_bytes, get_header, upstream_client,
-                                            execute_child, pending)
+                                            counted_child, pending)
+        if removed:
+            response.raw_headers += ((suppression_answer.HEADER.lower().encode("latin-1"), str(removed).encode()),)
         # A 202 counts as a success, but its ticket says nothing about time to a completed answer.
         duration_ms = None if response.status == 202 else elapsed_ms()
     except CallFailure as exc:
@@ -2073,6 +2089,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 _unsent(not_sent, child, tried[-1])
                 admission_refusals.append(exc)
                 continue
+            if exc.kind in _ENDS_ROUTE:
+                raise  # an answer kept so far is not returned either, and nothing is charged
             if exc.kind in _GLOBAL_REFUSALS or exc.kind in _TEAM_BUSY:
                 if unconfirmed or undecided or best is not None or failed_checks:
                     # An answer (or a rejected hit) is already paid for: keep it, and say the next ask was refused.
@@ -2359,7 +2377,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
                 admitted = set(parent.quota_admissions)
                 checks[value], check_cost = await _run_check(parent, check, core, remaining, pending, execute_child,
-                                                             upstream_client, len(checks) + 1, person)
+                                                             upstream_client, len(checks) + 1, person,
+                                                             own_key=cand.tier == "credential")
                 # A later check is another call to the same endpoint: it takes its own allowance.
                 parent.quota_admissions.intersection_update(admitted | set(parent.quota_pending))
                 spent += check_cost
@@ -2593,12 +2612,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if options.upgrade and winner_outcome == "hit" and not given.get(options.upgrade):
         remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
         upgrade, better, upgrade_cost = await _run_upgrade(parent, ep, options.upgrade, output, remaining,
-                                                           execute_child, upstream_client)
+                                                           execute_child, upstream_client, pending,
+                                                           own_key=cand.tier == "credential")
         spent += upgrade_cost
         if better is not None and options.verify_strict and (key := _check_key(check, better[0])) not in checks:
             remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
             checks[key], check_cost = await _run_check(parent, check, better[0], remaining, pending,
-                                                       execute_child, upstream_client, len(checks) + 1, person)
+                                                       execute_child, upstream_client, len(checks) + 1, person,
+                                                       own_key=cand.tier == "credential")
             spent += check_cost
         if better is not None and options.verify_strict and _rejected(check, checks[key]):
             # The first answer passed its check and stands.
@@ -2654,7 +2675,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if verification is None:
             remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
             verification, check_cost = await _run_check(parent, check, output, remaining, pending, execute_child,
-                                                        upstream_client, len(checks) + 1, person)
+                                                        upstream_client, len(checks) + 1, person,
+                                                        own_key=cand.tier == "credential")
             spent += check_cost
         if verification["checked"]:
             advice = ""   # the verdict answers what the advice suggests
@@ -2767,6 +2789,19 @@ _CHECK_REASONS = {"route_max_cost": "over_cost_limit", "route_no_candidate": "no
                   **{k: "checker_failed" for k in SUPPRESSION_REFUSALS}, "opted_out": "not_allowed"}
 
 
+def _ended_by_opt_out(exc: CallFailure, own_key: bool) -> CallFailure | None:
+    """Enforce mode: the failure that ends the whole routed call when a child asked with a value
+    another child's answer gave was refused for the opt-out list, else None. The caller is told the
+    answer was withheld; `own_key` says whether a provider may have charged the team."""
+    if not suppression_answer.enforce_mode() or exc.kind not in _ENDS_ROUTE_FROM_ANSWER:
+        return None
+    if exc.kind == "opted_out_answer" and not own_key:
+        return exc
+    failure = suppression_answer.opted_out(own_key)
+    failure.rule = exc.rule or exc.kind
+    return failure
+
+
 def _unchecked(reason: str) -> dict:
     return {"verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": reason}
 
@@ -2782,13 +2817,16 @@ def _rejected(check, verdict: dict) -> bool:
 
 
 async def _run_check(parent: CallContext, check, output: dict, remaining: int | None, pending: list,
-                     execute_child, upstream_client, nth: int = 1, person: dict | None = None) -> tuple[dict, int]:
+                     execute_child, upstream_client, nth: int = 1, person: dict | None = None, *,
+                     own_key: bool = False) -> tuple[dict, int]:
     """The contract's check on a hit, as an ordinary call: (`_treg.verification`, money it moved).
     `nth` counts this call's checks: the first child is `:v`, a later one `:v2`, `:v3`.
 
     Routed (`treg.people.email.verify`, its own waterfall) or direct, the check leaves its holds in
     the find's `pending`, closed with the find's own. Either way the caller's own key comes
-    first, its limits and access rules apply, and a failure costs the find nothing: no check ran."""
+    first, its limits and access rules apply, and a failure costs the find nothing: no check ran.
+    In enforce mode a check refused for the opt-out list ends the find (`_ended_by_opt_out`);
+    `own_key` says the find ran on the team's own key."""
     cat = catalog_store.load()
     ep = cat.by_id.get(check.endpoint)
     value = output.get(check.field)
@@ -2815,13 +2853,14 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
                     return _unchecked("over_cost_limit"), 0
             person["name_lookup"] = True   # asked once a call, found or not
             person["full_name"], name_cost = await _find_name(parent, check.name_from, person, budget, pending,
-                                                              execute_child, upstream_client)
+                                                              execute_child, upstream_client, own_key=own_key)
         if not _whole_name(person.get("full_name")):
             return {**_unchecked("no_name"), "cost_micro": name_cost}, name_cost
         if remaining is not None:
             remaining = max(0, remaining - name_cost)
         view, cost = await _run_check(parent, replace(check, name_from=""), {**output, "full_name": person["full_name"]},
-                                      remaining, pending, execute_child, upstream_client, nth, person)
+                                      remaining, pending, execute_child, upstream_client, nth, person,
+                                      own_key=own_key)
         return {**view, "cost_micro": view["cost_micro"] + name_cost}, cost + name_cost
     routed = ep.get("kind") == "routed"
     if routed:
@@ -2848,6 +2887,8 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         response = await execute_child(child, upstream_client)
         raw = await _read(response)
     except CallFailure as exc:
+        if (ended := _ended_by_opt_out(exc, own_key)) is not None:
+            raise ended from None
         for item in pending[before:]:
             item.billable = False
         return _unchecked(_CHECK_REASONS.get(exc.kind, "checker_failed")), 0
@@ -2927,7 +2968,7 @@ async def _check_access(ep: dict, caller) -> dict:
 
 
 async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining: int | None, pending: list,
-                     execute_child, upstream_client) -> tuple[str | None, int]:
+                     execute_child, upstream_client, *, own_key: bool = False) -> tuple[str | None, int]:
     """The full name of the person a find asked about, from the routed `endpoint`, as an ordinary
     linked child `:n`: (name or None, money it moved). Like the check, it leaves its holds in the
     find's `pending`, and a failure costs the find nothing."""
@@ -2949,6 +2990,8 @@ async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining
         response = await execute_child(child, upstream_client)
         doc = json.loads(await _read(response))
     except Exception as exc:  # no name is no check, never a failed find
+        if isinstance(exc, CallFailure) and (ended := _ended_by_opt_out(exc, own_key)) is not None:
+            raise ended from None
         for item in pending[before:]:
             item.billable = False
         if not isinstance(exc, CallFailure):
@@ -2970,23 +3013,30 @@ def _name_key(name) -> str | None:
 
 
 async def _run_upgrade(parent: CallContext, ep: dict, key: str, output: dict, remaining: int | None,
-                       execute_child, upstream_client) -> tuple[dict, tuple | None, int]:
+                       execute_child, upstream_client, pending: list, *,
+                       own_key: bool = False) -> tuple[dict, tuple | None, int]:
     """`X-Treg-Route-Upgrade`: the hit named a stronger identity (a LinkedIn URL for an email), so ask
     this same routed endpoint again by that key alone, its providers in order of measured quality.
     Its answer replaces the first only when it is a hit about the same person (the contract's name
     agrees); otherwise the first, already-paid answer stands. Returns (`_treg.upgrade`, the
-    replacing (output, raw, served_by, served child call ref, its body hash) or None, money it moved). A failure costs the first answer nothing."""
+    replacing (output, raw, served_by, served child call ref, its body hash) or None, money it moved). A failure costs the first answer nothing.
+    In enforce mode its holds wait in the find's `pending`, so a find that ends on the opt-out list
+    after it charges neither, and its own refusal for the list ends the find."""
     value = output.get(key)
     if not isinstance(value, str) or not value.strip():
         return {"upgraded": False, "via": key, "reason": f"no_{key}"}, None, 0
+    enforced = suppression_answer.enforce_mode()
     child = CallContext(input=_child_input(parent, ep, {}, {key: value}, remaining, ((QUALITY_HEADER, "1"),)),
-                        call_ref=f"{parent.call_ref}:u", meta=parent.meta, deferred_settles=None,
+                        call_ref=f"{parent.call_ref}:u", meta=parent.meta,
+                        deferred_settles=pending if enforced else None,
                         routed_allowance=parent.routed_allowance,
                         routed_root=parent.routed_root or parent)
     try:
         response = await execute_child(child, upstream_client)
         doc = json.loads(await _read(response))
     except CallFailure as exc:
+        if (ended := _ended_by_opt_out(exc, own_key)) is not None:
+            raise ended from None
         return {"upgraded": False, "via": key, "reason": exc.kind}, None, 0
     except Exception:
         log.warning("upgrade by %s failed after %s", key, parent.call_ref, exc_info=True)
