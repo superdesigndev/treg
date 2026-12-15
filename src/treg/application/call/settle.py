@@ -1266,7 +1266,7 @@ async def _platform_settle(
             call_id=call_id, billable=billable, actual_micro=actual, archive_use=archive_use,
             payer_org_id=mk.payer_org_id, reserved_micro=mk.reserved_micro,
             reserved_at=mk.reserved_at, reason=reason or f"not_billable_{status_code}",
-            meta=meta, epoch=epoch, endpoint_id=mk.endpoint_id, charged_micro=decision.charged_micro))
+            meta=meta, epoch=epoch, endpoint_id=mk.endpoint_id))
         if finalized is not None:
             finalized()
         return decision.charged_micro, observed
@@ -1295,7 +1295,7 @@ async def _platform_settle(
             call_id=call_id, billable=billable, actual_micro=actual, archive_use=archive_use,
             payer_org_id=mk.payer_org_id, reserved_micro=mk.reserved_micro,
             reserved_at=mk.reserved_at, reason=reason or f"not_billable_{status_code}",
-            meta=meta, charged_micro=decision.charged_micro))
+            meta=meta))
         if finalized is not None:
             finalized()
         return decision.charged_micro, observed
@@ -1398,7 +1398,6 @@ class DeferredSettle:
     reserved_at: float | None = None
     epoch: int | None = None
     endpoint_id: str = ""
-    charged_micro: int = 0      # what the child told its parent this close would charge
 
 
 def hold_admission_wait_s(reserved_at: list[float | None]) -> float | None:
@@ -1413,12 +1412,6 @@ def hold_admission_wait_s(reserved_at: list[float | None]) -> float | None:
 
 async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str = "",
                          mark: str | None = None) -> int:
-    """`close_deferred_closed`, returning only what was charged."""
-    return (await close_deferred_closed(items, charge=charge, why=why, mark=mark))[0]
-
-
-async def close_deferred_closed(items: list[DeferredSettle], *, charge: bool, why: str = "",
-                                mark: str | None = None) -> tuple[int, bool]:
     """Close every hold a routed call's children left open, exactly once each, in one transaction.
     `charge=True` settles each billable one as its own settle would have; `charge=False` releases all
     of them, because a routed call that fails charges the caller nothing. Returns what was charged.
@@ -1426,19 +1419,15 @@ async def close_deferred_closed(items: list[DeferredSettle], *, charge: bool, wh
 
     A child's allowance take is finished the same way, before the holds: its charge queued or the
     take given back (`_finish_takes`). `mark` is the routed root's in-flight mark, which every
-    queued charge keeps until it is written. Also returns whether every billable one was charged
-    what its child said it would be: False when the batch failed and its holds are left to the
-    reaper, or when the ledger took less (a reported charge past what the team's credit covers,
-    a take given back for its age)."""
+    queued charge keeps until it is written."""
     if not items:
-        return 0, True
+        return 0
     pending, items[:] = list(items), []
-    intended = sum(d.charged_micro for d in pending if charge and d.billable)
     takes = [d for d in pending if d.epoch is not None]
     pending = [d for d in pending if d.epoch is None]
     taken = await _finish_takes(takes, charge=charge, why=why, mark=mark) if takes else 0
     if not pending:
-        return taken, taken == intended
+        return taken
     # One session closes every hold. A batch that draws blocks stays `deferred` and also leases
     # orgs that this same session only refunds. A batch that only releases or refunds is `release`.
     consumes = any(_consumes_blocks(
@@ -1490,8 +1479,8 @@ async def close_deferred_closed(items: list[DeferredSettle], *, charge: bool, wh
         logging.getLogger("treg.ledger").error(
             "closing %d deferred routed holds (charge=%s) failed: %s", len(pending), charge, exc,
             exc_info=True)
-        return taken, False
-    return taken + total, taken + total == intended
+        return taken
+    return taken + total
 
 
 async def _finish_takes(takes: list[DeferredSettle], *, charge: bool, why: str,

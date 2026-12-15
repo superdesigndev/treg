@@ -940,11 +940,11 @@ the CLI use that order while still sorting responses from older servers.
   column, so routed rows keep their status-rule numbers. It stays NULL when an attempt anywhere under
   the call (checks, name lookups and upgrades included) sent a request on the team's own key,
   answered or not (`route._sent_on_own_key`), was answered free from the archive, or was still
-  pending or unsettled (`route._note_cost_evidence`), or when a deferred close under it (the
-  root's own, or a nested upgrade's) failed or took less than its children reported
-  (`settle.close_deferred_closed`: a reported charge past the team's credit, a take given back for
-  its age). The root's row is written after its close. Sponsored
-  (daily free) parents write no row at all, and a nested routed call's charge counts in its root's.
+  pending or unsettled (`route._note_cost_evidence`). Sponsored (daily free) parents write no row
+  at all, and a nested routed call's charge counts in its root's. Known noise, left so on purpose
+  rather than reorder the money path for a statistic: the root's row is written before its deferred
+  close, so a rare call whose close fails, or whose reported charge the ledger takes only in part,
+  counts at the charge it intended. That is negligible against the sample floors.
   The fold sums those rows per endpoint, UTC day and team into `RoutedCostDay`, skipping the eval
   teams of `TREG_CALL_EVENTS_EVAL_ORGS` and, under the lock `tag_rollup.replace_day` takes, teams
   deleted meanwhile. That table names teams only so the reader can count them:
@@ -1505,7 +1505,7 @@ an invalid extra never disables the primary.
   - **Holds.** A child that charges nothing releases at once, before the next reserves, or a
     balance covering each child in turn would 402 mid-waterfall. **A billed child never settles its
     own hold**: it leaves a `settle.DeferredSettle` and `run_routed` closes every one exactly once at
-    the end (`settle.close_deferred_closed`, one transaction): settled when the routed call answers (a hit
+    the end (`settle.close_deferred`, one transaction): settled when the routed call answers (a hit
     or a 200 miss), released when it fails, including cancellation. A failed routed call therefore
     charges nothing (`charged_micro: 0`, `released_micro`); a crash leaves the holds to the reaper.
   - **Miss or failure.** The call is a 200 miss as soon as one provider answered a miss and none

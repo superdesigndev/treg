@@ -5795,12 +5795,12 @@ async def test_a_failed_route_charges_nothing_from_the_allowance(
     from treg.models import CallCharge
 
     closed = []
-    real = call_settle.close_deferred_closed
+    real = call_settle.close_deferred
 
     async def spy(items, **kwargs):
         closed.append((kwargs["charge"], [d.epoch is not None for d in items]))
         return await real(items, **kwargs)
-    monkeypatch.setattr(call_route, "close_deferred_closed", spy)
+    monkeypatch.setattr(call_route, "close_deferred", spy)
 
     async def boom(*args, **kwargs):
         raise call_route.CallFailure("route_failed", status_code=502, detail={"tried": []})

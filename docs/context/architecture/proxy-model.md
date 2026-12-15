@@ -679,7 +679,7 @@ price included, appends a `DeferredSettle` to the parent's
 `deferred_settles` and leaves its hold open (or, on the allowance, its take: [money](money.md)
 § Allowance, "Routed children"); a child that is not billable or settles at a
 provider-reported zero releases at once so it never blocks the next child's reserve. The parent
-closes every child hold exactly once with `settle.close_deferred_closed(charge=...)`: settle each billable
+closes every child hold exactly once with `settle.close_deferred(charge=...)`: settle each billable
 child as its own settle would have, or release all because a failed routed call charges nothing.
 Like a single call's settle, a close that fails on a deadlock, a statement timeout or a busy
 pool (nothing written) runs once more in a fresh transaction after a short pause.
