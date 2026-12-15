@@ -1,0 +1,646 @@
+# Fluxmail Cloud's REST API, reached with the caller's OWN agent key. A key only reaches the
+# mailboxes its owner connected and approved, with the permissions chosen for it, so every endpoint
+# is scope own_account. Every operation is `POST /api/mail/<operation>` with a JSON body; REST and
+# MCP share operations, arguments and permissions.
+#
+# Calls are included in the Fluxmail Cloud plan, so each row is priced at 0.
+#
+# The read rows are verifiable with a Read only key. Draft, send and organize rows change a real
+# mailbox or send real email, so they are marked unverified and need a deliberate manual test.
+# `list_emails` and `list_emails_batch` are aliases of the search rows below and are not listed twice.
+provider: fluxmail
+source:
+  docs: https://fluxmail.ai/docs/cloud/rest-api
+  openapi: null
+  curated: '2026-12-03'
+limits: "1,000 API calls and 100 new send attempts per workspace per UTC hour"
+pricing_url: https://fluxmail.ai/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://fluxmail.ai/pricing', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included in the Fluxmail Cloud plan"}
+
+proposed_capabilities:
+  fluxmail.accounts.list: "List the mailboxes a Fluxmail key can use"
+  fluxmail.messages.search: "Search or list email in one mailbox"
+  fluxmail.messages.search_all: "Search email across several mailboxes at once"
+  fluxmail.message.detail: "Read one email's details"
+  fluxmail.message.body: "Read an email's body"
+  fluxmail.thread.detail: "Read an email thread"
+  fluxmail.folders.list: "List a mailbox's folders"
+  fluxmail.labels.list: "List a mailbox's labels or categories"
+  fluxmail.senders.list: "List the addresses a mailbox can send from"
+  fluxmail.attachment.download: "Download an email attachment"
+  fluxmail.scheduled.list: "List scheduled emails"
+  fluxmail.draft.detail: "Read a draft"
+  fluxmail.message.preview: "Preview an email before sending it"
+  fluxmail.delivery.status: "Check whether a send went through"
+  fluxmail.draft.create: "Save a new draft, or a reply draft"
+  fluxmail.draft.update: "Change a draft"
+  fluxmail.draft.delete: "Delete a draft"
+  fluxmail.draft.attachment_upload: "Get a one-time link to attach a large file to a draft"
+  fluxmail.message.send: "Send an email, a reply or a saved draft"
+  fluxmail.message.forward: "Forward an email"
+  fluxmail.scheduled.cancel: "Cancel a scheduled email"
+  fluxmail.messages.modify: "Mark, star, label, archive, move or trash emails"
+  fluxmail.folder.create: "Create a folder"
+  fluxmail.folder.rename: "Rename a folder"
+  fluxmail.folder.move: "Move a folder"
+  fluxmail.folder.delete: "Delete an empty folder"
+  fluxmail.label.create: "Create a label or category"
+  fluxmail.label.delete: "Delete a label or category"
+proposed_people_data:
+  fluxmail.accounts.list: true
+  fluxmail.messages.search: true
+  fluxmail.messages.search_all: true
+  fluxmail.message.detail: true
+  fluxmail.message.body: true
+  fluxmail.thread.detail: true
+  fluxmail.folders.list: false
+  fluxmail.labels.list: false
+  fluxmail.senders.list: true
+  fluxmail.attachment.download: true
+  fluxmail.scheduled.list: true
+  fluxmail.draft.detail: true
+  fluxmail.message.preview: true
+  fluxmail.delivery.status: true
+  fluxmail.draft.create: true
+  fluxmail.draft.update: true
+  fluxmail.draft.delete: true
+  fluxmail.draft.attachment_upload: true
+  fluxmail.message.send: true
+  fluxmail.message.forward: true
+  fluxmail.scheduled.cancel: true
+  fluxmail.messages.modify: true
+  fluxmail.folder.create: false
+  fluxmail.folder.rename: false
+  fluxmail.folder.move: false
+  fluxmail.folder.delete: false
+  fluxmail.label.create: false
+  fluxmail.label.delete: false
+
+endpoints:
+  - id: fluxmail.account.identity
+    added: '2026-12-03'
+    kind: account
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: POST
+    path: /get_connection_status
+    name: "Check a Fluxmail Cloud key's plan, permissions and mailboxes"
+    summary: "Check which Fluxmail Cloud workspace a key belongs to, its plan status, permissions and mailboxes"
+    test_request:
+      body: {}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.accounts.list
+    added: '2026-12-03'
+    capability: fluxmail.accounts.list
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /list_accounts
+    name: "List the mailboxes a Fluxmail key can use"
+    summary: "List the connected Gmail, Outlook and IMAP mailboxes this key can use, with each mailbox's id"
+    test_request:
+      body: {}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.messages.search
+    added: '2026-12-03'
+    capability: fluxmail.messages.search
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /search_emails
+    name: "Search or list email in one mailbox"
+    summary: "Search or list email in one connected mailbox, newest first, with sender, subject, date and an optional snippet"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        query: {type: string, required: false, maxLength: 2048, note: "Typed search. Plain words search the message text; quote a phrase or a value that has spaces. Filters: from:, to:, subject:, in:inbox|sent|drafts|archive|spam|trash|all, is:read, is:unread, is:starred, is:unstarred, has:attachment, -has:attachment, after:YYYY-MM-DD (inclusive) and before:YYYY-MM-DD (exclusive), in UTC. Terms combine with AND; OR and parentheses are searched as text.", example: "from:billing@example.com has:attachment"}
+        folder: {type: string, required: false, minLength: 1, maxLength: 2048, note: "Folder role (inbox, sent, drafts, trash, spam, starred, archive, all) or a label/folder name. Use all or omit this field to search all mail except Spam and Trash. On an IMAP server, all follows that server's own All Mail folder rules.", example: "inbox"}
+        rawProviderQuery: {type: string, required: false, maxLength: 2048, note: "Provider-native Gmail syntax or Outlook KQL for one compatible account"}
+        pageSize: {type: integer, required: false, min: 1, max: 100, note: "Defaults to 25", example: 5}
+        pageToken: {type: string, required: false, minLength: 1, note: "nextPageToken from a previous call"}
+        includeSnippet: {type: boolean, required: false, note: "Request or suppress message previews. Gmail and Outlook include them unless this is false. IMAP mailboxes include them only when this is true."}
+        includeSearchContext: {type: boolean, required: false, note: "Include a match-centered body excerpt; requires search words in query"}
+    test_request:
+      body: {"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532", "pageSize": 1, "includeSnippet": false}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.messages.search_all
+    added: '2026-12-03'
+    capability: fluxmail.messages.search_all
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /search_emails_batch
+    name: "Search email across several mailboxes at once"
+    summary: "Search or list email in up to 20 connected mailboxes in one call, with one result group per mailbox"
+    input:
+      body:
+        accounts: {type: array, items: {type: object}, required: true}
+        query: {type: string, required: false, maxLength: 2048, note: "Typed search. Plain words search the message text; quote a phrase or a value that has spaces. Filters: from:, to:, subject:, in:inbox|sent|drafts|archive|spam|trash|all, is:read, is:unread, is:starred, is:unstarred, has:attachment, -has:attachment, after:YYYY-MM-DD (inclusive) and before:YYYY-MM-DD (exclusive), in UTC. Terms combine with AND; OR and parentheses are searched as text.", example: "from:billing@example.com has:attachment"}
+        folder: {type: string, required: false, enum: [inbox, sent, drafts, archive, spam, trash, all], example: "inbox"}
+        pageSize: {type: integer, required: false, min: 1, max: 100, note: "Defaults to 25", example: 5}
+        includeSnippet: {type: boolean, required: false, note: "Request or suppress message previews. Gmail and Outlook include them unless this is false. IMAP mailboxes include them only when this is true."}
+        includeSearchContext: {type: boolean, required: false, note: "Include a match-centered body excerpt; requires search words in query"}
+    test_request:
+      body: {"accounts": [{"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532"}], "pageSize": 1, "includeSnippet": false}
+    miss: {when: {path: response.data.groups.*.page.items.*, op: absent}}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.message.detail
+    added: '2026-12-03'
+    capability: fluxmail.message.detail
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /get_email
+    name: "Read one email's details"
+    summary: "Read one email's sender, recipients, subject, date, labels and attachment list"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        messageId: {type: string, required: true, minLength: 1, maxLength: 512, example: "18c2f0a1b2c3d4e5"}
+        includeHeaders: {type: boolean, required: false, note: "Include Message-ID, References, In-Reply-To and other threading headers"}
+        bodyFormat: {type: string, required: false, enum: [text, html, both, none], example: "text"}
+    test_request:
+      body: {"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532", "messageId": "1a15072b4c31a439"}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.message.body
+    added: '2026-12-03'
+    capability: fluxmail.message.body
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /get_email_body
+    name: "Read an email's body"
+    summary: "Read an email's full text or HTML body, in pages of up to 50,000 characters"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        messageId: {type: string, required: true, minLength: 1, maxLength: 512, example: "18c2f0a1b2c3d4e5"}
+        bodyFormat: {type: string, required: true, enum: [text, html], note: "The body part to read", example: "text"}
+        offset: {type: integer, required: false, min: 0}
+        maxChars: {type: integer, required: false, min: 1, max: 50000}
+    test_request:
+      body: {"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532", "messageId": "1a15072b4c31a439", "bodyFormat": "text", "maxChars": 500}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.thread.detail
+    added: '2026-12-03'
+    capability: fluxmail.thread.detail
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /get_thread
+    name: "Read an email thread"
+    summary: "Read the messages in an email thread, a page at a time"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        threadId: {type: string, required: true, minLength: 1, maxLength: 512, example: "18c2f0a1b2c3d4e5"}
+        pageSize: {type: integer, required: false, min: 1, max: 25, example: 5}
+        pageToken: {type: string, required: false, minLength: 1, maxLength: 1024}
+        bodyFormat: {type: string, required: false, enum: [text, html, both, none], example: "text"}
+        order: {type: string, required: false, enum: [oldest, newest], note: "oldest (default) starts with the first message; newest starts with the latest message and pages back in time"}
+    test_request:
+      body: {"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532", "threadId": "1a15072b4c31a439"}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.folders.list
+    added: '2026-12-03'
+    capability: fluxmail.folders.list
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /list_folders
+    name: "List a mailbox's folders"
+    summary: "List a mailbox's folders, with roles such as inbox, sent, drafts and trash"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+    test_request:
+      body: {"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532"}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.labels.list
+    added: '2026-12-03'
+    capability: fluxmail.labels.list
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /list_labels
+    name: "List a mailbox's labels or categories"
+    summary: "List a mailbox's Gmail labels or Outlook categories"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+    test_request:
+      body: {"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532"}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.senders.list
+    added: '2026-12-03'
+    capability: fluxmail.senders.list
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /list_send_as
+    name: "List the addresses a mailbox can send from"
+    summary: "List the addresses a mailbox can send as, including aliases"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+    test_request:
+      body: {"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532"}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.attachment.download
+    added: '2026-12-03'
+    capability: fluxmail.attachment.download
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /download_attachment
+    name: "Download an email attachment"
+    summary: "Download one email attachment's bytes, up to 50 MB, with its MIME type and filename in the headers"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        messageId: {type: string, required: true, minLength: 1, maxLength: 512, example: "18c2f0a1b2c3d4e5"}
+        attachmentId: {type: string, required: true, minLength: 1, maxLength: 512, note: "Opaque attachment ID returned by message metadata", example: "ANGjdJ8x"}
+    test_request:
+      body: {"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532", "messageId": "1a15072b4c31a439", "attachmentId": "part:1"}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.scheduled.list
+    added: '2026-12-03'
+    capability: fluxmail.scheduled.list
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /list_scheduled_emails
+    name: "List scheduled emails"
+    summary: "List emails scheduled to send later, with their send times and delivery state"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+    test_request:
+      body: {"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532"}
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.draft.detail
+    added: '2026-12-03'
+    capability: fluxmail.draft.detail
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /get_draft
+    name: "Read a draft"
+    summary: "Read a saved draft's recipients, subject, body and attachments"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        draftId: {type: string, required: true, minLength: 1, maxLength: 512, example: "r-1234567890123456789"}
+    unverified: "needs a key with the Write drafts permission"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.message.preview
+    added: '2026-12-03'
+    capability: fluxmail.message.preview
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /preview_send
+    name: "Preview an email before sending it"
+    summary: "Show the resolved sender, recipients, subject and attachments an email would have, without sending it"
+    input:
+      body:
+        draftId: {type: string, required: false, minLength: 1, maxLength: 512, example: "r-1234567890123456789"}
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        from: {type: string, required: false, note: "Connected address or an available send-as address"}
+        to: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\"", example: ["Dana Lee <dana@example.com>"]}
+        cc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        bcc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        subject: {type: string, required: false, maxLength: 998, note: "Defaults to \"Re: ...\" when replying", example: "Thursday works"}
+        bodyText: {type: string, required: false, note: "Plain-text body. Line breaks appear in the sent email. Keep each prose paragraph on one continuous line and separate paragraphs with blank lines.", example: "Thursday at 2pm works for me."}
+        bodyHtml: {type: string, required: false, note: "HTML body"}
+        replyToMessageId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Message being replied to; threads correctly, quotes it below the body and computes recipients if \"to\" is omitted. To continue a conversation, reply to the first message get_thread returns with order newest"}
+        replyAll: {type: boolean, required: false, note: "With replyToMessageId: reply to all original recipients"}
+        timeZone: {type: string, required: false, minLength: 1, maxLength: 100, note: "With replyToMessageId: IANA time zone, such as America/New_York, for the date above the quoted message. Defaults to the time zone setting."}
+        quoteOriginal: {type: boolean, required: false, note: "With replyToMessageId: set to false to leave the original message out of the reply. Defaults to true."}
+        attachments: {type: array, items: {type: object}, required: false, note: "each {filename, mimeType, content (base64)}, or {messageId, attachmentId} to reuse an attachment already in the mailbox; use create_attachment_upload for large files"}
+    unverified: "needs a key with the Send emails permission"
+    docs_url: https://fluxmail.ai/docs/cloud/sending
+
+  - id: fluxmail.fluxmail.delivery.status
+    added: '2026-12-03'
+    capability: fluxmail.delivery.status
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /get_delivery_operation
+    name: "Check whether a send went through"
+    summary: "Check a send or forward's delivery state by its idempotency key, after a timeout or unclear result"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        operationId: {type: string, required: true, minLength: 1, maxLength: 512, example: "reply-dana-2026-12-03"}
+    unverified: "needs a key with the Send emails permission"
+    docs_url: https://fluxmail.ai/docs/cloud/sending
+
+  - id: fluxmail.fluxmail.draft.create
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.draft.create
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /create_draft
+    name: "Save a new draft, or a reply draft"
+    summary: "Save a draft in the mailbox, new or as a reply that keeps the thread, with attachments"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        from: {type: string, required: false, note: "Connected address or an available send-as address"}
+        to: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\"", example: ["Dana Lee <dana@example.com>"]}
+        cc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        bcc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        subject: {type: string, required: false, maxLength: 998, note: "Defaults to \"Re: ...\" when replying", example: "Thursday works"}
+        bodyText: {type: string, required: false, note: "Plain-text body. Line breaks appear in the sent email. Keep each prose paragraph on one continuous line and separate paragraphs with blank lines.", example: "Thursday at 2pm works for me."}
+        bodyHtml: {type: string, required: false, note: "HTML body"}
+        replyToMessageId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Message being replied to; threads correctly, quotes it below the body and computes recipients if \"to\" is omitted. To continue a conversation, reply to the first message get_thread returns with order newest"}
+        replyAll: {type: boolean, required: false, note: "With replyToMessageId: reply to all original recipients"}
+        timeZone: {type: string, required: false, minLength: 1, maxLength: 100, note: "With replyToMessageId: IANA time zone, such as America/New_York, for the date above the quoted message. Defaults to the time zone setting."}
+        quoteOriginal: {type: boolean, required: false, note: "With replyToMessageId: set to false to leave the original message out of the reply. Defaults to true."}
+        attachments: {type: array, items: {type: object}, required: false, note: "each {filename, mimeType, content (base64)}, or {messageId, attachmentId} to reuse an attachment already in the mailbox; use create_attachment_upload for large files"}
+    unverified: "write action: saves a draft in the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.draft.update
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.draft.update
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /update_draft
+    name: "Change a draft"
+    summary: "Replace a saved draft's recipients, subject, body or attachments"
+    input:
+      body:
+        draftId: {type: string, required: true, minLength: 1, maxLength: 512, example: "r-1234567890123456789"}
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        from: {type: string, required: false, note: "Connected address or an available send-as address"}
+        to: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\"", example: ["Dana Lee <dana@example.com>"]}
+        cc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        bcc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        subject: {type: string, required: false, maxLength: 998, note: "Defaults to \"Re: ...\" when replying", example: "Thursday works"}
+        bodyText: {type: string, required: false, note: "Plain-text body. Line breaks appear in the sent email. Keep each prose paragraph on one continuous line and separate paragraphs with blank lines.", example: "Thursday at 2pm works for me."}
+        bodyHtml: {type: string, required: false, note: "HTML body"}
+        replyToMessageId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Message being replied to; threads correctly, quotes it below the body and computes recipients if \"to\" is omitted. To continue a conversation, reply to the first message get_thread returns with order newest"}
+        replyAll: {type: boolean, required: false, note: "With replyToMessageId: reply to all original recipients"}
+        timeZone: {type: string, required: false, minLength: 1, maxLength: 100, note: "With replyToMessageId: IANA time zone, such as America/New_York, for the date above the quoted message. Defaults to the time zone setting."}
+        quoteOriginal: {type: boolean, required: false, note: "With replyToMessageId: set to false to leave the original message out of the reply. Defaults to true."}
+        attachments: {type: array, items: {type: object}, required: false, note: "each {filename, mimeType, content (base64)}, or {messageId, attachmentId} to reuse an attachment already in the mailbox; use create_attachment_upload for large files"}
+    unverified: "write action: changes a draft in the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.draft.delete
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.draft.delete
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /delete_draft
+    name: "Delete a draft"
+    summary: "Delete a saved draft from the mailbox"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        draftId: {type: string, required: true, minLength: 1, maxLength: 512, example: "r-1234567890123456789"}
+    unverified: "write action: deletes a draft in the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.draft.attachment_upload
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.draft.attachment_upload
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /create_attachment_upload
+    name: "Get a one-time link to attach a large file to a draft"
+    summary: "Create a one-time upload link, valid for 15 minutes, that adds a file to a saved draft"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, example: "11111111-1111-4111-8111-111111111111"}
+        draftId: {type: string, required: true, minLength: 1, maxLength: 512, example: "r-1234567890123456789"}
+        filename: {type: string, required: true, minLength: 1, maxLength: 255, example: "contract.pdf"}
+        mimeType: {type: string, required: false, maxLength: 255}
+    unverified: "write action: adds a file to a draft in the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.message.send
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.message.send
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /send_email
+    name: "Send an email, a reply or a saved draft"
+    summary: "Send a new email, a reply that keeps the thread, or a saved draft, now or at a scheduled time"
+    input:
+      body:
+        idempotencyKey: {type: string, required: true, note: "Reuse this key when retrying the same delivery", example: "reply-dana-2026-12-03"}
+        draftId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Send this existing draft", example: "r-1234567890123456789"}
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        from: {type: string, required: false, note: "Connected address or an available send-as address"}
+        to: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\"", example: ["Dana Lee <dana@example.com>"]}
+        cc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        bcc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        subject: {type: string, required: false, maxLength: 998, note: "Defaults to \"Re: ...\" when replying", example: "Thursday works"}
+        bodyText: {type: string, required: false, note: "Plain-text body. Line breaks appear in the sent email. Keep each prose paragraph on one continuous line and separate paragraphs with blank lines.", example: "Thursday at 2pm works for me."}
+        bodyHtml: {type: string, required: false, note: "HTML body"}
+        replyToMessageId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Message being replied to; threads correctly, quotes it below the body and computes recipients if \"to\" is omitted. To continue a conversation, reply to the first message get_thread returns with order newest"}
+        replyAll: {type: boolean, required: false, note: "With replyToMessageId: reply to all original recipients"}
+        timeZone: {type: string, required: false, minLength: 1, maxLength: 100, note: "With replyToMessageId: IANA time zone, such as America/New_York, for the date above the quoted message. Defaults to the time zone setting."}
+        quoteOriginal: {type: boolean, required: false, note: "With replyToMessageId: set to false to leave the original message out of the reply. Defaults to true."}
+        attachments: {type: array, items: {type: object}, required: false, note: "each {filename, mimeType, content (base64)}, or {messageId, attachmentId} to reuse an attachment already in the mailbox; use create_attachment_upload for large files"}
+        sendAt: {type: string, required: false, note: "Schedule delivery instead of sending now: ISO 8601 with timezone offset or Z (e.g. 2026-07-11T09:00:00-07:00), at most a year ahead. Fluxmail saves the message as a draft in the mailbox and sends that draft at the scheduled time. Returns a scheduleId for list/cancel.", example: "2026-12-04T14:00:00Z"}
+    unverified: "write action: sends real email from the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/sending
+
+  - id: fluxmail.fluxmail.message.forward
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.message.forward
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /forward_email
+    name: "Forward an email"
+    summary: "Forward an email with its attachments and an optional comment, now or at a scheduled time"
+    input:
+      body:
+        idempotencyKey: {type: string, required: true, note: "Reuse this key when retrying the same forward", example: "reply-dana-2026-12-03"}
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        messageId: {type: string, required: true, minLength: 1, maxLength: 512, example: "18c2f0a1b2c3d4e5"}
+        from: {type: string, required: false, note: "Connected address or an available send-as address"}
+        to: {type: array, items: {type: string}, required: true, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\"", example: ["Dana Lee <dana@example.com>"]}
+        cc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        bcc: {type: array, items: {type: string}, required: false, note: "Recipients, each \"Name <a@x.com>\" or \"a@x.com\""}
+        comment: {type: string, required: false, note: "Comment above the forwarded message. Keep prose paragraphs on one continuous line and separate paragraphs with blank lines."}
+        includeAttachments: {type: boolean, required: false, note: "Default true"}
+        sendAt: {type: string, required: false, note: "Schedule delivery instead of sending now: ISO 8601 with timezone offset or Z (e.g. 2026-07-11T09:00:00-07:00), at most a year ahead. Fluxmail saves the message as a draft in the mailbox and sends that draft at the scheduled time. Returns a scheduleId for list/cancel.", example: "2026-12-04T14:00:00Z"}
+    unverified: "write action: sends real email from the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/sending
+
+  - id: fluxmail.fluxmail.scheduled.cancel
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.scheduled.cancel
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /cancel_scheduled_email
+    name: "Cancel a scheduled email"
+    summary: "Cancel an email scheduled to send later and keep it as a draft"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        scheduleId: {type: string, required: true, minLength: 1, maxLength: 512, example: "22222222-2222-4222-8222-222222222222"}
+    unverified: "write action: cancels a scheduled send in the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.messages.modify
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.messages.modify
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /modify_emails
+    name: "Mark, star, label, archive, move or trash emails"
+    summary: "Mark emails read or unread, star them, add or remove labels, archive, move, trash or restore them in bulk"
+    input:
+      body:
+        action: {type: string, required: true, enum: [markRead, markUnread, star, unstar, archive, trash, untrash, delete, move, addLabels, removeLabels], note: "move needs folder; addLabels and removeLabels need labels; delete is permanent and unavailable for Gmail OAuth mailboxes", example: "archive"}
+        folder: {type: string, required: false, note: "destination for move: a folder id or name", example: "Receipts"}
+        labels: {type: array, items: {type: string}, required: false, note: "label ids or names for addLabels and removeLabels", example: ["Receipts"]}
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        messageIds: {type: array, items: {type: string}, required: true, note: "Messages to change, up to 100 IDs", example: ["18c2f0a1b2c3d4e5"]}
+    unverified: "write action: changes the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.folder.create
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.folder.create
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /create_folder
+    name: "Create a folder"
+    summary: "Create a folder, or a subfolder path such as Projects/2026, in a mailbox"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        name: {type: string, required: true, minLength: 1, maxLength: 512, note: "Folder name, or the full path of a subfolder, such as Receipts or Projects/2026.", example: "Projects/2026"}
+    unverified: "write action: changes the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.folder.rename
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.folder.rename
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /rename_folder
+    name: "Rename a folder"
+    summary: "Rename a folder in place, keeping its messages and subfolders"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        folder: {type: string, required: true, minLength: 1, maxLength: 512, note: "ID of the folder to rename, as list_folders returns it, or the folder name.", example: "inbox"}
+        name: {type: string, required: true, minLength: 1, maxLength: 512, note: "New name for the folder itself, without its parent path. For Projects/2025, give 2026 to get Projects/2026.", example: "Projects/2026"}
+    unverified: "write action: changes the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.folder.move
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.folder.move
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /move_folder
+    name: "Move a folder"
+    summary: "Move a folder under another folder or to the top level of the mailbox"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        folder: {type: string, required: true, minLength: 1, maxLength: 512, note: "ID of the folder to move, as list_folders returns it, or the folder name.", example: "inbox"}
+        parent: {type: string, required: false, minLength: 1, maxLength: 512, note: "ID or name of the folder to move it under. Leave out when topLevel is true."}
+        topLevel: {type: boolean, required: false, note: "Set to true to move the folder to the top level of the mailbox. Leave out when parent is given."}
+    unverified: "write action: changes the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.folder.delete
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.folder.delete
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /delete_folder
+    name: "Delete an empty folder"
+    summary: "Delete an empty folder from a mailbox"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        folder: {type: string, required: true, minLength: 1, maxLength: 512, note: "ID of the folder to delete, as list_folders returns it, or the folder name.", example: "inbox"}
+    unverified: "write action: changes the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.label.create
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.label.create
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /create_label
+    name: "Create a label or category"
+    summary: "Create a Gmail label or an Outlook category"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        name: {type: string, required: true, minLength: 1, maxLength: 512, note: "Label or category name. For a nested Gmail label, give the full path, such as Projects/2026.", example: "Projects/2026"}
+    unverified: "write action: changes the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
+
+  - id: fluxmail.fluxmail.label.delete
+    added: '2026-12-03'
+    kind: action
+    capability: fluxmail.label.delete
+    platform: fluxmail
+    scope: own_account
+    method: POST
+    path: /delete_label
+    name: "Delete a label or category"
+    summary: "Delete a Gmail label or an Outlook category"
+    input:
+      body:
+        accountId: {type: string, required: false, minLength: 1, maxLength: 512, note: "Account to operate on. Optional when exactly one account is connected.", example: "11111111-1111-4111-8111-111111111111"}
+        label: {type: string, required: true, minLength: 1, maxLength: 512, note: "ID of the label or category to delete, as list_labels returns it, or its name.", example: "Receipts"}
+    unverified: "write action: changes the connected mailbox"
+    docs_url: https://fluxmail.ai/docs/cloud/rest-api
