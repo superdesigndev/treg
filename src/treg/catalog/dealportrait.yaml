@@ -1,0 +1,188 @@
+# Every endpoint acts on the connected DealPortrait workspace, so it needs a treg connection
+# to a DealPortrait account before it can be called.
+#
+# Typical ABM proposal workflow: inspect active workspace (/me) and Seller Offer Playbook
+# (/playbook), create or look up a prospect company and its Brand Kit (/prospects), discover a
+# Reusable Blueprint (/decks?blueprints_only=true), inspect its {{slot}} placeholders
+# (/blueprints/{id}/schema), render 1 to 25 co-branded Buyer Rooms (/blueprints/{id}/render),
+# and read privacy-redacted buyer engagement signals (/decks/{id}/signals).
+provider: dealportrait
+source:
+  docs: https://dealportrait.com/docs/rest-api/
+  openapi: https://mcp.dealportrait.com/v1/openapi.json
+  curated: 2026-12-15
+pricing_url: https://dealportrait.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://dealportrait.com/pricing', checked: '2026-12-15', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's DealPortrait plan"}
+
+proposed_capabilities:
+  dealportrait.workspace.detail: "Inspect the connected workspace session, role, and granted scopes"
+  dealportrait.playbook.detail: "Read the connected workspace's localized Seller Offer Playbook"
+  dealportrait.prospects.list: "List prospect companies and WCAG-checked Brand Kits in your workspace"
+  dealportrait.prospect.create: "Create a prospect company in your workspace and extract its Brand Kit from a website URL"
+  dealportrait.decks.list: "List proposal rooms and Reusable Blueprints in your workspace"
+  dealportrait.blueprint.schema: "Inspect a Blueprint's {{slot}} placeholders, character budgets, and example render payload"
+  dealportrait.blueprint.render: "Deterministically render 1 to 25 co-branded Buyer Rooms from an approved Blueprint"
+  dealportrait.deck.signals: "Read privacy-redacted buyer engagement dwell, forward, and comment signals for a proposal room"
+
+proposed_people_data:
+  dealportrait.workspace.detail: false
+  dealportrait.playbook.detail: false
+  dealportrait.prospects.list: false
+  dealportrait.prospect.create: true
+  dealportrait.decks.list: false
+  dealportrait.blueprint.schema: false
+  dealportrait.blueprint.render: true
+  dealportrait.deck.signals: false
+
+endpoints:
+  - id: dealportrait.dealportrait.workspace.detail
+    added: '2026-12-15'
+    capability: dealportrait.workspace.detail
+    platform: dealportrait
+    scope: own_account
+    method: GET
+    path: /me
+    name: "DealPortrait workspace session - workspace id, role, scopes"
+    summary: "Validate your DealPortrait key and inspect the active workspace, role, granted scopes, and accessible workspaces"
+    test_request: {queryParams: {}}
+    docs_url: https://dealportrait.com/docs/rest-api/
+
+  - id: dealportrait.dealportrait.playbook.detail
+    added: '2026-12-15'
+    capability: dealportrait.playbook.detail
+    platform: dealportrait
+    scope: own_account
+    method: GET
+    path: /playbook
+    name: "DealPortrait Seller Playbook - voice, offer, case studies"
+    summary: "Read the connected workspace's localized Seller Offer Playbook and offer vault document metadata"
+    input:
+      queryParams:
+        workspace_id: {type: string, required: false, note: "target workspace id (optional for workspace-pinned keys or default sessions)"}
+        language: {type: string, required: false, note: "optional ISO language code (for example en, cs, de, sk) for localized playbook copy", example: "en"}
+    test_request: {queryParams: {}}
+    docs_url: https://dealportrait.com/docs/rest-api/
+
+  - id: dealportrait.dealportrait.prospects.list
+    added: '2026-12-15'
+    capability: dealportrait.prospects.list
+    platform: dealportrait
+    scope: own_account
+    method: GET
+    path: /prospects
+    name: "DealPortrait prospects - id, website, WCAG Brand Kit"
+    summary: "List prospect companies stored in your workspace alongside compact WCAG-checked Brand Kit summaries"
+    input:
+      queryParams:
+        workspace_id: {type: string, required: false, note: "target workspace id"}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 50, note: "maximum number of prospect records to return", example: 10}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://dealportrait.com/docs/rest-api/
+
+  - id: dealportrait.dealportrait.prospect.create
+    added: '2026-12-15'
+    capability: dealportrait.prospect.create
+    platform: dealportrait
+    kind: action
+    scope: own_account
+    method: POST
+    path: /prospects
+    name: "Create a DealPortrait prospect company and extract Brand Kit"
+    summary: "Create a target prospect company in your workspace and optionally start asynchronous Brand Kit extraction from its public website URL"
+    input:
+      body:
+        workspace_id: {type: string, required: false, note: "target workspace id"}
+        name: {type: string, required: true, note: "prospect company name", example: "Linear"}
+        website: {type: string, format: url, required: false, note: "public company website URL used for Brand Kit extraction", example: "https://linear.app"}
+        industry: {type: string, required: false, note: "industry label", example: "Developer Tools"}
+        description: {type: string, required: false, note: "brief prospect summary"}
+        notes: {type: string, required: false, note: "internal discovery notes"}
+        auto_enrich: {type: boolean, required: false, default: true, note: "trigger website Brand Kit extraction when website is set", example: true}
+      note: "requires write scope"
+    unverified: "write action: creates a prospect company and starts Brand Kit extraction in the connected workspace"
+    docs_url: https://dealportrait.com/docs/rest-api/
+
+  - id: dealportrait.dealportrait.decks.list
+    added: '2026-12-15'
+    capability: dealportrait.decks.list
+    platform: dealportrait
+    scope: own_account
+    method: GET
+    path: /decks
+    name: "DealPortrait proposals & Blueprints - id, status, URL"
+    summary: "List Buyer Rooms and Reusable Batch Blueprints in your workspace; pass blueprints_only=true to find Blueprint project_id values"
+    input:
+      queryParams:
+        workspace_id: {type: string, required: false, note: "target workspace id"}
+        blueprints_only: {type: boolean, required: false, default: false, note: "when true, return only decks enabled as Reusable Batch Blueprints", example: false}
+        status: {type: string, required: false, enum: [draft, published], note: "filter by publication status", example: "draft"}
+    test_request: {queryParams: {}}
+    docs_url: https://dealportrait.com/docs/rest-api/
+
+  - id: dealportrait.dealportrait.blueprint.schema
+    added: '2026-12-15'
+    capability: dealportrait.blueprint.schema
+    platform: dealportrait
+    kind: utility
+    scope: own_account
+    method: GET
+    path: /blueprints/{id}/schema
+    name: "DealPortrait Blueprint slot schema and example payload"
+    summary: "Inspect built-in fields, custom {{slot_name}} placeholders, character budgets, and a ready-to-post example_payload for a Blueprint"
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, note: "numeric Blueprint project_id from dealportrait.dealportrait.decks.list with blueprints_only=true", example: 123}
+      queryParams:
+        workspace_id: {type: string, required: false, note: "target workspace id"}
+    unverified: "the path takes a numeric blueprint deck id from the connected workspace"
+    docs_url: https://dealportrait.com/docs/rest-api/
+
+  - id: dealportrait.dealportrait.blueprint.render
+    added: '2026-12-15'
+    capability: dealportrait.blueprint.render
+    platform: dealportrait
+    kind: action
+    scope: own_account
+    method: POST
+    path: /blueprints/{id}/render
+    name: "Render 1-25 co-branded DealPortrait Buyer Rooms"
+    summary: "Deterministically render one Buyer Room (flat JSON body) or up to 25 Buyer Rooms (items array) from an approved Blueprint with WCAG-checked accents and tracked ?u= links"
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, note: "numeric Blueprint project_id", example: 123}
+      body:
+        workspace_id: {type: string, required: false, note: "target workspace id"}
+        company_name: {type: string, required: false, note: "target company name for single-item rendering (or provide items array)", example: "Linear"}
+        prospect_name: {type: string, required: false, note: "primary stakeholder full name", example: "Karri Saarinen"}
+        prospect_email: {type: string, format: email, required: false, note: "stakeholder work email", example: "hello@dealportrait.com"}
+        prospect_title: {type: string, required: false, note: "stakeholder job title"}
+        website: {type: string, format: url, required: false, note: "prospect public website URL", example: "https://linear.app"}
+        logo_url: {type: string, format: url, required: false, note: "direct HTTPS prospect logo URL"}
+        accent_hex: {type: string, required: false, note: "brand accent hex color, automatically checked for WCAG contrast", example: "#5E6AD2"}
+        batch_name: {type: string, required: false, note: "Contact-Sheet batch label in DealPortrait Studio"}
+        auto_publish: {type: boolean, required: false, default: false, note: "publish immediately when true, or keep in Draft Batch Contact Sheet (default false)", example: false}
+        slots: {type: object, required: false, note: "key-value map of custom {{slot_name}} replacements"}
+        items: {type: array, items: {type: object}, required: false, note: "batch array (1 to 25 items) when rendering multiple Buyer Rooms in one call"}
+      note: "requires write scope, plus publish scope when auto_publish is true"
+    unverified: "write action: renders and saves 1 to 25 Buyer Room decks in the connected workspace"
+    docs_url: https://dealportrait.com/docs/rest-api/
+
+  - id: dealportrait.dealportrait.deck.signals
+    added: '2026-12-15'
+    capability: dealportrait.deck.signals
+    platform: dealportrait
+    scope: own_account
+    method: GET
+    path: /decks/{id}/signals
+    name: "DealPortrait buyer signals - views, dwell, forwards, Q&A"
+    summary: "Read privacy-redacted proposal analytics, section dwell telemetry, tracked ?u= internal forward events, and Q&A comments (visitor IP addresses omitted)"
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, note: "numeric proposal deck project_id from dealportrait.dealportrait.decks.list", example: 123}
+      queryParams:
+        workspace_id: {type: string, required: false, note: "target workspace id"}
+    unverified: "the path takes a numeric proposal deck id from the connected workspace"
+    docs_url: https://dealportrait.com/docs/rest-api/
