@@ -320,8 +320,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "name": None if routed_id or h.get("summary") else h.get("name"),
         "job": None if routed_id else e.get("capability"),
         "upstream": f"{e['method']} {e['path']}" if e.get("method") and e.get("path") and not routed_id else None,
-        "price": shown.routed_text(e["id"]) or routed_price(body) if routed_id
-        else shown.text(cost_usd(cost)) if cost else "not priced",
+        "price": endpoint_price(body, shown),
         "native_price": native_amount(cost["value"], cost["currency"])
         if cost.get("currency", "USD") != "USD" and cost.get("value") is not None and cost.get("usd") is not None else None,
         "price_note": cost.get("note"),
@@ -606,6 +605,15 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
             "routed": f"{routed[0]['id']} {ROUTED_NOTE}" if routed else None,
             "compare_note": COMPARE_NOTE, "compare": compare_rows(rows, shown),
             "pinned": pinned_note(pin, e.get("capability"))}
+
+
+def endpoint_price(body: dict, shown: price_arms.Prices = price_arms.CONTROL) -> str:
+    """`catalog get`'s price line."""
+    e = body["endpoint"]
+    cost = e.get("cost") or {}
+    if e.get("kind") == "routed":
+        return shown.routed_text(e["id"]) or routed_price(body)
+    return shown.text(cost_usd(cost)) if cost else "not priced"
 
 
 def routed_price(body: dict) -> str:

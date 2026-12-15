@@ -693,12 +693,11 @@ and passes the arms to the view and to `catalog_search_called` / `catalog_get_ca
 one flat `exp_<factor>` property per dealt factor. The price factors read in `routers/views/prices.py`
 alone, for both surfaces: `routed_price=typical_p90` shows a routed row's typical and p90 cost per
 successful call across teams (`stats.routed_costs`, only where its rows cover the whole window it
-names; MCP: `typical_usd_per_successful_call`, `p90_usd_per_successful_call`, `price_window_days`)
-and `price_units=per_1k` a price under $0.1 per 1K of its one-word billing unit (MCP: `usd_per_1k`,
-`per_1k_unit`, `usd_per_1k_range`; both: `typical_`/`p90_usd_per_1k_successful_calls`). An arm only
-adds text or fields: `usd_per_call`, `usd_range` and `cost` stay as in control. On `catalog_get` the
-MCP fields sit inside `endpoint`, since the result's schema would print every other declared field as
-null in control.
+names) and `price_units=per_1k` a price under $0.1 per 1K of its one-word billing unit. In either
+non-control arm every MCP search row, and `catalog_get`'s `endpoint`, gains one field, `price`: the
+text the CLI prints for it, which a row's `daily_free` names too. `usd_per_call`, `usd_range` and
+`cost` stay as in control. On `catalog_get` it sits inside `endpoint`, since the result's schema would print a
+top-level field as null in control.
 
 Every event about one call names it `call_ref`.
 

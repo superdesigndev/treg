@@ -1,8 +1,9 @@
 """How a price reads in the price output experiments (`application.output_experiments`), on the CLI and
 MCP alike. `routed_price=typical_p90` shows a routed row's typical cost per successful call and its p90
 across teams (`stats.routed_costs`); `price_units=per_1k` shows a price under $0.1 per 1K of its
-billing unit. Every other arm, and no arm, reads as the control output. Numeric price fields
-(`usd_per_call`, `usd_range`, `cost`) are never changed: what an arm adds is text or new fields.
+billing unit. Every other arm, and no arm, reads as the control output. In a non-control arm an MCP
+row also carries `price`, the text the CLI prints; numeric price fields (`usd_per_call`, `usd_range`,
+`cost`) never change.
 """
 
 from __future__ import annotations
@@ -13,10 +14,6 @@ from dataclasses import dataclass, field
 
 PER_1K_BELOW = 0.1
 SUCCESS = "successful call"
-UNIT_WORD = {"per_call": "call", "per_success": "success", "per_result": "result",
-             "per call": "call", "per success": "success", "per result": "result"}
-RESULT_UNITS = {"row", "record", "keyword", "domain", "page", "item", "result", "target", "post", "profile"}
-_ONE_WORD = re.compile(r"[a-z_]{2,}")
 _PRICE = re.compile(r"\$(\d[\d.eE-]*?)(?:-\$(\d[\d.eE-]*?))?(\+?)/([a-z_]{2,})(?!\s*\w)")
 
 
@@ -52,17 +49,6 @@ def plural(unit: str) -> str:
     return unit + ("es" if unit.endswith("s") else "s")
 
 
-def billing_unit(cost: Mapping | None) -> str:
-    """The unit one quoted price buys, in the words the CLI prints."""
-    cost = cost or {}
-    if cost.get("display_unit"):
-        return cost["display_unit"]
-    kind = UNIT_WORD.get(cost.get("type") or "", "call")
-    if kind == "result" and (cost.get("unit") or "") in RESULT_UNITS:
-        return cost["unit"]
-    return kind
-
-
 def _per_1k_word(unit: str) -> str:
     return SUCCESS if unit == "success" else unit
 
@@ -73,6 +59,7 @@ class Prices:
 
     routed: Mapping[str, Estimate] = field(default_factory=dict)
     per_1k: bool = False
+    active: bool = False
 
     def routed_text(self, endpoint_id: str) -> str | None:
         """`~$0.00421/successful call (p90 $0.00987, last 7 days)`, or None without an estimate."""
@@ -103,30 +90,6 @@ class Prices:
         """A row's printed price: a routed row's estimate where there is one, else `price`."""
         return self.routed_text(endpoint_id) or self.text(price)
 
-    def mcp_fields(self, endpoint_id: str, usd: float | None, usd_range: list | None,
-                   cost: Mapping | None) -> dict:
-        """The fields an MCP row gains beside its unchanged numeric price fields, in the order they
-        follow `usd_per_call`, then those that follow `usd_range`."""
-        before: dict = {}
-        if (est := self.routed.get(endpoint_id)) is not None:
-            if self.per_1k and est.typical_usd < PER_1K_BELOW:
-                before |= {"typical_usd_per_1k_successful_calls": round(est.typical_usd * 1000, 6),
-                           "p90_usd_per_1k_successful_calls": round(est.p90_usd * 1000, 6)}
-            else:
-                before |= {"typical_usd_per_successful_call": est.typical_usd,
-                           "p90_usd_per_successful_call": est.p90_usd}
-            before["price_window_days"] = est.window_days
-        after: dict = {}
-        word = billing_unit(cost)
-        if self.per_1k and _ONE_WORD.fullmatch(word):
-            unit = plural(_per_1k_word(word))
-            if isinstance(usd, (int, float)) and 0 < usd < PER_1K_BELOW:
-                before |= {"usd_per_1k": round(usd * 1000, 6), "per_1k_unit": unit}
-            if isinstance(usd_range, list) and len(usd_range) == 2 and usd_range[1] < PER_1K_BELOW:
-                after["usd_per_1k_range"] = [round(usd_range[0] * 1000, 6), round(usd_range[1] * 1000, 6)]
-                before.setdefault("per_1k_unit", unit)
-        return {"before": before, "after": after}
-
 
 CONTROL = Prices()
 
@@ -134,29 +97,24 @@ CONTROL = Prices()
 def prices(arms: Mapping[str, str], routed_costs: Mapping[str, Mapping] | None = None) -> Prices:
     """The caller's `Prices`, from its arms and, under `routed_price=typical_p90`, the routed costs
     of the page's routed rows."""
-    routed = ({i: est for i, cost in (routed_costs or {}).items() if (est := estimate(cost))}
-              if arms.get("routed_price") == "typical_p90" else {})
+    typical = wants_routed_costs(arms)
+    routed = {i: est for i, cost in (routed_costs or {}).items() if (est := estimate(cost))} if typical else {}
     per_1k = arms.get("price_units") == "per_1k"
-    return Prices(routed, per_1k) if routed or per_1k else CONTROL
+    return Prices(routed, per_1k, True) if typical or per_1k else CONTROL
 
 
 def wants_routed_costs(arms: Mapping[str, str]) -> bool:
     return arms.get("routed_price") == "typical_p90"
 
 
-def shape_mcp_row(row: dict, fields: dict) -> dict:
-    """`row` with `fields["before"]` right after `usd_per_call` and `fields["after"]` right after
-    `usd_range` (or after the first set, when the row has no range), every other key in place."""
-    before, after = fields["before"], fields["after"]
-    if not before and not after:
-        return row
+def with_price(fields: dict, price: str | None, *, after: str) -> dict:
+    """`fields` with `price` right after the key `after` (at the end without it), every other key in
+    place."""
+    if after not in fields:
+        return fields | {"price": price}
     out: dict = {}
-    for key, value in row.items():
+    for key, value in fields.items():
         out[key] = value
-        if key == "usd_per_call":
-            out |= before
-            if "usd_range" not in row:
-                out |= after
-        elif key == "usd_range":
-            out |= after
+        if key == after:
+            out["price"] = price
     return out
