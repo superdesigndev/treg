@@ -873,898 +873,281 @@ form-encodes an object body for it. A row whose upstream also takes JSON declare
 ## Choosing between providers (`domain/catalog/stats.py`)
 
 **On a direct call the agent chooses, not treg.** Providers of one capability take different
-requests and sometimes ask a different question (a domain and a name vs. a LinkedIn URL). **Only the
-caller knows which inputs it holds.** treg chooses only when the caller calls a routed endpoint,
-whose contract is a canonical schema ("Routing" below).
+requests and sometimes ask a different question (a domain and a name vs. a LinkedIn URL); only the
+caller knows which inputs it holds. treg chooses only on a routed endpoint, whose contract is a
+canonical schema ("Routing" below).
 
-`TREG_ROUTE_PROVIDER_SAMPLE_PCT` optionally maps provider slugs to integer percentages from 0 to
-100. In `application.call.route.build_plan`, a shared-key candidate joins a routed plan only for
-that percentage of provider, org, capability and canonical-question hashes; a retry of the same question
-gets the same decision. A missing or empty setting leaves all providers eligible. Unlisted
-providers, direct calls and a team's own credential are unaffected. This gates eligibility, not
-the eventual share of served calls or the provider's direct-call volume.
+What treg adds is what only it sees: success rate, p50/p95 latency, last success and sample size per
+endpoint, on `/catalog/endpoints/{id}` for the endpoint **and every sibling**, because that page is
+where the choice is made. Endpoint detail lists the routed sibling first, then siblings callable on
+treg's key with approved hub tools, then siblings that need another credential.
 
-What treg supplies is what only it sees: **success rate, p50/p95 latency, last success and sample
-size** per endpoint from folded `CallRecord` evidence, on `/catalog/endpoints/{id}` for the endpoint
-**and every sibling**, because the choice is made on that page. The same page discloses the overflow
-price when the deployment can relay it (`routers.catalog._overflow_disclosure`: `overflow_price_usd`,
-`overflow_price_unit`, `overflow_via`; MCP `catalog_get` lifts them) - the price a free endpoint can
-bill when treg's own account is out.
+`TREG_ROUTE_PROVIDER_SAMPLE_PCT` admits a shared-key provider into routed plans for a percentage of
+questions, hashed so a retry gets the same decision. It gates eligibility only; direct calls and a
+team's own key are unaffected.
 
-Endpoint detail for catalog and hub tools lists the routed sibling first when routed discovery is
-enabled. The route selects a provider and can fall back automatically. Remaining siblings available
-on treg's key and approved hub tools rank together, ahead of catalog siblings that require another credential. Within each group, the sort uses the Wilson
-reliability band, then lower p50 latency, lower advertised USD price, and ascending endpoint ID.
-Reviews are displayed separately from the ranking. The HTTP detail's `siblings_ranked` flag lets
-the CLI use that order while still sorting responses from older servers.
+### Observations
 
-### Observations: folded off the request path, cached per process
-
-- `stats.EndpointObservationReader` is the domain port; bootstrap wraps
-  `PostgresEndpointObservationReader` in `CachedEndpointObservationReader` and hands the same
-  instance to HTTP and MCP search, routed planning and the prose pages that print stats, so no
-  request path checks out a connection for observations. Entries are fresh, then served stale while
-  one process-level singleflight refresh runs, then withheld (`FRESH_TTL_S`, `STALE_TTL_S`); a
-  failed refresh keeps stale entries without renewing their age and backs off. A cold process
-  answers without reliability weighting; `observed` is `null` when no acceptable entry exists. No
-  cross-instance correctness depends on the cache. MCP alternatives use synchronous `peek_many`
-  to read fresh or usable stale entries without starting a refresh.
-- A refresh reads the latency samples as text (`CAST(... AS TEXT)`, since asyncpg decodes a json
-  column on the event loop) and decodes, merges and publishes them in a worker thread
-  (`asyncio.to_thread`). A full window is millions of samples and seconds of CPU; run on the loop,
-  it held every request of the process, and the shared store's short timeouts fired together
-  (`kv unavailable: TimeoutError`) though the store had answered.
-- The fold (`application/catalog_stats.py`, run by `treg-worker catalog stats`) walks `callrecord`
-  by primary key from `EndpointStatCursor` into one `EndpointDayStat` per endpoint per UTC day:
-  counts, last success, hit and verdict tallies, and a bounded uniform latency reservoir. Rows
-  younger than sixty seconds wait (late audit commits); tool calls without `endpoint_id` and treg
-  refusals (`refused_by`) are not evidence. Each batch is one transaction under the cursor lock and
-  re-reads its buckets, so overlapping runs serialize instead of erasing each other's fold. The
-  reader requires a recent caught-up fold; otherwise it raises `EndpointObservationUnavailable` and
-  never falls back to scanning `CallRecord`. A deployment without the worker publishes nothing.
-- `observed_from: YYYY-MM-DD` on an entry (with the reason as a YAML comment) drops day buckets
-  before a provider replaced the service behind it.
-- **Late terminal evidence.** `audit._write_batch` updates the matching `CallRecord` and calls
-  `catalog_stat_dirty.mark_dirty` in the same transaction (`EndpointStatDirty`, keyed by endpoint and
-  original UTC day; repeats bump a revision). The worker replaces marked buckets from source rows
-  under the cursor lock and acknowledges only the revision it read. `catalog_stat_dirty` owns marker
-  writes; the worker owns transactions. Async endpoints with result adapters publish only when
-  every applicable day is `terminal_reconciled` and no correction is older than `STALE_AFTER_S`;
-  one untrustworthy day suppresses the endpoint's whole observation, because dropping the day would
-  bias its rate. Async hit rates use terminal evidence only.
-- **Routed cost per hit** (`stats.routed_costs`, read through the port's `routed_costs`, cached
-  beside observations with the same lifetimes): what a routed endpoint's logical calls were charged,
-  misses included, over the calls that hit. Nothing renders it yet, and it never enters a price
-  field. The root routed row carries the whole charge (`cost_charged_micro`) and, only when that
-  charge is evidence, the verdict in `CallRecord.route_cost_hit`; reliability never reads that
-  column, so routed rows keep their status-rule numbers. It stays NULL when an attempt anywhere under
-  the call (checks, name lookups and upgrades included) sent a request on the team's own key,
-  answered or not (`route._sent_on_own_key`), was answered free from the archive, or was still
-  pending or unsettled (`route._note_cost_evidence`). Sponsored (daily free) parents write no row
-  at all, and a nested routed call's charge counts in its root's. Known noise, left so on purpose
-  rather than reorder the money path for a statistic: the root's row is written before its deferred
-  close, so a rare call whose close fails, or whose reported charge the ledger takes only in part,
-  counts at the charge it intended. That is negligible against the sample floors.
-  The fold sums those rows per endpoint, UTC day and team into `RoutedCostDay`, skipping the eval
-  teams of `TREG_CALL_EVENTS_EVAL_ORGS` and, under the lock `tag_rollup.replace_day` takes, teams
-  deleted meanwhile. That table names teams only so the reader can count them:
-  a value is published from the 7-day window, else the 30-day one, only with at least
-  `MIN_HIT_SAMPLES` hits from at least `MIN_COST_TEAMS` teams, and carries only sums (`hits`, `calls`,
-  `window_days`, `computed_at`). Audit sheds rows under load, so it is a sample-based estimate,
-  never an account. Beside the average, the spread across teams: each team's own cost per successful
-  call (what it was charged, its charged misses included, over its successful calls; a team with
-  none is left out), then `cost_per_success_median_micro` and `cost_per_success_p90_micro` across
-  teams, each team weighted by its successful calls. The spread picks its own window the same way
-  (`distribution_window_days`, `distribution_successes`) and needs at least `MIN_HIT_SAMPLES`
-  successful calls from at least `MIN_SPREAD_TEAMS` such teams; otherwise those fields are None.
-  Follow-up, not built: a cap on any one team's share of a window, since the team floors count
-  teams, not how evenly they call.
-- Merging days weights each day's latency sample by the calls it stands for (`Tally.merge`), or the
-  window's p95 would be the quiet days'. `stats.Tally` is the one shape for a day, a window and the
-  live aggregate; `tests/test_catalog_stats_refresh.py` holds fold and SQL equal.
-- The public `/rankings` boards are built by `treg-worker rankings refresh` into the one
-  `rankingssnapshot` row from day buckets only (never `CallRecord`); the page reads that row. The
-  last complete day precedes both today and the fold's watermark. Usage boards have no floor on
-  purpose (they show a tool's volume, never a team); boards that rate or compare have floors so a
-  small base cannot make a large percentage, and async endpoints are left out of reliability and
-  speed.
+- **Folded off the request path.** `treg-worker catalog stats` folds `callrecord` into one
+  `EndpointDayStat` per endpoint per UTC day. Readers share a per-process cache (fresh, then stale
+  while one refresh runs, then withheld) and never scan `CallRecord`; a deployment without the
+  worker publishes nothing, and a cold process answers without reliability weighting.
+- **A refresh decodes latency samples off the event loop.** Run on the loop, a full window's seconds
+  of CPU held every request of the process and tripped the shared store's short timeouts.
+- **Late terminal evidence** marks its endpoint-day dirty in the same transaction as the audit
+  update, and the worker re-folds that day. An async endpoint publishes only when every day is
+  reconciled: one untrustworthy day suppresses its whole observation, because dropping the day
+  would bias the rate.
+- **Merging days weights each day's latency sample by its calls**, or the window's p95 would be the
+  quiet days'. `tests/test_catalog_stats_refresh.py` holds fold and SQL equal.
+- **Routed cost per hit** (`stats.routed_costs`) is a sample-based estimate (audit sheds rows under
+  load), never an account and never a price field. It is published only above hit and team floors,
+  and a call that touched a team's own key, the archive or a still-pending child is no evidence. The
+  root row is written before its deferred close, so a rare failed or partial close counts at the
+  intended charge: leave it rather than reorder the money path for a statistic. Not built: a cap on
+  one team's share of a window (the floors count teams, not how evenly they call).
+- **Verdict counts** are folded into `EndpointDayStat.verdicts` but not published until the word
+  mappings are proven; publishing them must keep the hit floor and use corrected terminal evidence.
+- `observed_from:` on a row drops day buckets from before a provider replaced the service behind it.
+- `/rankings` is built from day buckets only (`treg-worker rankings refresh`). Usage boards have no
+  floor (they show a tool's volume, never a team); boards that rate or compare have floors.
 
 ### Rules for the published numbers
 
-- **A v2 row's own declaration decides before the status** (`stats.decided`). The call records what
-  the row judged (`CallRecord.outcome`, from `results.judged_outcome`): `hit` succeeds, `miss` fails
-  where the contract is `empty_is_failure` and succeeds elsewhere, a declared 4xx miss included, and
-  `not_found` (the target itself does not exist) decides nothing. `error` decides nothing either: a
-  2xx failing `expect` or matching `error` is no success, but those rules hold the caller's
-  mistakes (a refused field) beside the provider's failures, so it is held against nobody, as a
-  4xx is, unless it also found nothing on an `empty_is_failure` contract, which fails as below. Rows in today's spelling,
-  async submissions, spooled or streamed answers, a non-2xx the declaration does not decide and
-  rows written before the column keep the rules below. Moving a provider to v2 is what moves it to
-  its own declaration; no provider is named in the stats code.
-- **A 4xx never counts against the provider**; only 2xx versus 5xx decides the rate. **405 is the
-  exception**: `/call/` refuses a method mismatch before relay, so a provider 405 says the RECORDED
-  method is stale and counts against the endpoint.
-- **A treg refusal is not evidence**: rows with `refused_by` never reached the provider and are
-  excluded even from `samples`.
-- **Below `MIN_SAMPLES` decided calls we publish the count and nothing else**, not even a yes/no:
-  the floor counts decided calls (2xx + provider faults), so caller 4xxs cannot lift a rate into
-  view, and on a quiet endpoint a rate could expose one org's outcome. Latency has its own floor of
-  successful calls. "Never worked" is read off `ok_rate == 0` over decided samples only.
+- **A v2 row's own declaration decides before the status**: `hit` succeeds; `miss` fails on an
+  `empty_is_failure` contract and succeeds elsewhere; `not_found` decides nothing; `error` decides
+  nothing (its rules hold the caller's mistakes beside the provider's failures) unless it found
+  nothing on an `empty_is_failure` contract. No provider is named in the stats code.
+- **A 4xx never counts against the provider, except 405**: `/call/` refuses a method mismatch before
+  relay, so a provider 405 says the recorded method is stale.
+- **A treg refusal is not evidence**: rows with `refused_by` never reached the provider.
+- **Below `MIN_SAMPLES` decided calls only the count is published**: caller 4xxs cannot lift a rate
+  into view, and on a quiet endpoint a rate could expose one team's outcome.
 - **Sample size is always visible**, so `100% (8)` cannot beat `99% (121)` by looking rounder.
-- **`last_ok` means the last SUCCESS**, and a `verified:` stamp shown in its place is marked as a
-  claim (`✓` age), never dressed as a measurement.
-- **An empty answer is a failure where the job demands content.** A contract marked
-  `empty_is_failure` counts a 2xx whose `CallRecord.hit` is False as bad (`store.empty_is_failure`),
-  including a 2xx naming its own error in the body (`provider_error`). Every tool of those
-  capabilities callable on treg's key needs a verified adapter and a miss (the adapter's, or a v2
-  row's own rule); tools outside routing carry a
-  judge-only adapter (`route: false`). A test enforces it.
-- **`miss` semantics ride on the endpoint.** A `miss: {status, means, when?}` block declares an error
-  status meaning "asked and answered: no result". Router, arena and hit verdict read it through
-  `routing.contracts.declared_miss`: the waterfall continues, a fully-missed call is a 200 miss, and
-  `CallRecord.hit = False`. Only a 4xx is honoured (a 2xx is the adapter's call). `when:` is a body
-  predicate in the adapter language for statuses that carry both a miss and a fault, evaluated only
-  on a JSON object; the validator rejects a `when` that is not a comparison or call, since a misspelt
-  path would evaluate False forever. Annotate only what the wire has demonstrated; a `per_call`
-  provider still bills its declared miss.
-- **`not_found` ends a routed call.** `not_found: {status, when?, means}` says the target itself does
-  not exist, so every other provider can only find the same nothing. `route.py` ends the call with
-  `route_not_found` (404 for a 2xx declaration), charging nothing and asking no one else.
-- **A failed `expect` rule is a miss** for a routed child, free on `per_success` unless the provider
-  reported a charge. `route.py` never names a provider; provider knowledge lives in YAML.
+  `last_ok` is the last success; a `verified:` stamp shown in its place is marked as a claim.
+- **An empty answer is a failure where the job demands content** (`empty_is_failure`). Every tool
+  of those capabilities callable on treg's key needs a verified adapter and a miss rule; a test
+  enforces it.
+- **Hit rate** is the adapter's verdict on a completed result. Older synchronous per-success rows
+  read a 2xx that cost nothing as a miss; async endpoints use only the terminal verdict, since a
+  found async result can cost zero credits.
+- **`miss` and `not_found` ride on the endpoint row**: a miss status means "asked and answered: no
+  result"; `not_found` means the target does not exist, so every other provider can only find the
+  same nothing and a routed call ends. Annotate only what the wire has demonstrated; `route.py`
+  never names a provider.
 
-### Search scoring — most words must match, and the rare ones decide
+### Search scoring - most words must match, and the rare ones decide
 
-This is what `/catalog/search` answers and what an agent's MCP or CLI search falls back to when the
-job-first answer abstains or is off ([find](find.md)). `scripts/search_bench.py`
-replays labeled agent queries; run it before and after a scoring change.
+What `/catalog/search` answers, and what MCP and CLI search fall back to when the job-first answer
+abstains ([find](find.md)). Run `scripts/search_bench.py` before and after a scoring change.
 
-- A query word matches only at the START of a word (`store._needles`, word-padded haystacks):
-  "search" matches "searches" but not "research". A provider's one-word name shorter than
-  `WHOLE_WORD_BELOW` letters matches only whole (or plural), so "exa" does not match "exact". CJK
-  text matches anywhere.
-- **A provider named with a task** (`store.provider_focus`): the name is removed from the query, the
-  provider's rows need one remaining word (stem match allowed) and lead in their own order with no
-  routed row; every other row is scored by the remainder as an ordinary search. The page says
-  `led_by` and shows no score. If none of the provider's rows matches, the query runs as typed.
-- A query may miss one token in three (1-2 words: all required), and each matched token scores field
-  weight times BM25 idf, so dropping a rare word costs more than dropping filler. Function words and
-  single letters are dropped before the allowance is computed. Tokens matching over
-  `SOFT_DF_SHARE` of the catalog are soft: they add score but missing them is never punished.
-- `aliases.yaml` bridges vocabulary query-side only (substring containment works one way). NOUNS
-  ONLY: aliasing a verb to a commoner verb destroys the key's ranking power. Keys are one token;
-  targets may be hyphenated phrases (`t2v` to `text-to-video`). Do not alias generation task words to
-  bare `video`/`image`, which pulls in unrelated utilities. `check_aliases` rejects entries the
-  tokenizer cannot survive and warns on targets absent from the catalog. The SearchMiss log is the
-  feed for new aliases.
-- A platform-slug token is the caller's hard filter but idf prices it low, so it scores DOUBLE.
-- A zero-result answer returns `near_misses` with the words each row matched and missed (MCP `near`,
-  an HTTP hint, CLI "almost:" lines), so the calling LLM can re-query correctly.
+- A query word matches only at the start of a word ("search" matches "searches", not "research");
+  a short provider name matches only whole, so "exa" does not match "exact".
+- A query may miss one word in three (one or two words: all required), and each word scores field
+  weight times BM25 idf, so dropping a rare word costs more than dropping filler. A platform slug
+  scores double: it is the caller's hard filter, but idf prices it low.
+- A provider named with a task leads with its own rows; the rest is scored by the remaining words.
+- `aliases.yaml` bridges vocabulary query-side only. Nouns only: aliasing a verb to a commoner verb
+  destroys the key's ranking power, and aliasing generation words to bare `video`/`image` pulls in
+  unrelated utilities. The SearchMiss log is the feed for new aliases.
+- A zero-result answer returns near misses with the words each row matched and missed, so the
+  calling model can re-query.
 
 ### The evidence decides the ORDER
 
-Token scores tie by the dozen; `catalog_store.rerank()` breaks ties over `rank_band()` on buckets,
-not a blended formula: **relevance, then callable on treg's key, then the operator's quality tier,
-then measured reliability, then core before extended, then price.**
+Token scores tie by the dozen; `catalog_store.rerank()` breaks ties on buckets, not a blended
+formula: **relevance, then callable on treg's key, then the operator's quality tier, then measured
+reliability, then core before extended, then price.** Evidence outranks curation (a core row that
+never answered is not better); curation outranks price (a tenth of a cent must not promote the
+bulk-ingested tail); unmeasured sits above measured-poor. The quality tier (`TREG_RANKING_TIERS`) is
+an operator's judgement from evidence kept outside this repo, so its values never belong here; it
+outranks the measured rate because a 2xx is not a useful answer. No response names a row's tier;
+only the order reveals it. A truncated tie band says so.
 
-- **Callable.** A row only a team's own key can serve (`platform_eligible` false) stays listed,
-  after every row any caller can run; `/search` folds such vendors into one line.
-- **Quality tier** (`TREG_RANKING_TIERS`, JSON capability -> `{"good": [...], "bad": [...]}`) is
-  an operator's judgement from evidence kept outside this repo, so its values never belong here. It
-  outranks the measured rate because a 2xx is not a useful answer. Unnamed means mid; empty leaves the
-  measured order. Only the order reveals a tier.
-- **Reliability** reads `ok_rate` with its sample size (`reliability_band`): a few early
-  successes rank with the unmeasured, not above a long record.
+A search page is a list of jobs: a matched child brings its routed parent (`treg.<capability>`).
+When a job ranks wrongly, fix its vocabulary in `capabilities.yaml` or `aliases.yaml` before
+bending the scorer.
 
-Evidence outranks curation (a core row that never answered is not better); curation outranks price
-(a tenth of a cent must not promote the bulk-ingested tail); unmeasured sits above measured-poor.
-`rank_band()` takes a tie group whole, bounded at `RERANK_BAND` on this open route, and **says when
-it truncated** (`ranking_note` on MCP, an HTTP hint).
-
-`CapabilityPin` ([data-model](data-model.md)) fixes a capability to one provider, enforced in
-`_resolve_marketplace_call` before reserve. A pin gates the catalog id, the only route to treg's key;
-a team's own key for another provider remains callable by URL, and `DenyRule` is the tool to block
-that.
-
-### Routed groups in discovery - a search page is a list of JOBS
-
-Shared by `/catalog/search`, MCP `catalog_search` and the CLI through `group_routed` / `search`:
-
-- **A matched child brings its routed parent** (`treg.<capability>`) at the best child's score,
-  unless the query named the provider with a task.
-- **Vocabulary before ranking**: when a job ranks wrongly, say what the job is in
-  `capabilities.yaml` (and `aliases.yaml`) rather than bending the scorer.
-- **A group shows its best `MAX_ROUTED_CHILDREN` children**; an approved hub tool of the same job is
-  never cut. The parent carries `children_hidden`. Search ranks a band of four times the page (at
-  most 100) and cuts to `limit` after grouping.
+`CapabilityPin` fixes a capability to one provider for a team's catalog calls; a team's own key
+called by URL is still callable, and `DenyRule` is the tool to block that.
 
 ## Routing - first-party routed endpoints (`treg.<capability>`)
 
 The one place treg **models** an upstream API, and the explicit opt-in where the caller asks treg to
-choose. Everything else stays verbatim relay. The response contract and the `X-Treg-Route-*`
-headers are agent-facing in `src/treg/web/skill.md`; the invariants are AGENTS.md non-negotiable 4.
+choose; everything else stays verbatim relay. The invariants are AGENTS.md non-negotiable 4, the
+agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavior is in
+`application/call/route.py` and its tests.
 
-### Contracts (`contracts.yaml`)
+### Contracts, adapters and the routed row
 
-Per capability: one-of identity variants (structural keys, never provider names), `derive` rules,
-a small output core and `miss` in canonical terms. `raw` (the winning provider's body) is always
-returned and never documented as stable. The parent's audit row records which child that body came
-from and its hash (`CallRecord.served_call_ref` / `served_content_hash`, set by `route._run_routed` before `_audit_parent`; `_run_upgrade`
-hands back the nested call's own), so the archived answer can be read later by exact id. An output field may say where it lands in a call event
-(`analytics`, [call-events](call-events.md)); the public contract view drops it.
+- **Contracts** (`contracts.yaml`), one per capability: identity variants (structural keys, never
+  provider names), filters, a small output core and `miss` in canonical terms. `raw`, the winning
+  provider's body, is always returned and never documented as stable. List the most complete
+  identity variant first: the first variant a caller fills is the one every field rides on.
+  `routed: false` is an admission-only contract: its adapters judge results, no routed row exists.
+- **Adapters** (`adapters.yaml`), one per endpoint: the variants it accepts and how contract fields
+  map to the provider request (`in`, `in_expr`, `const`, `filters`) and back (`out`, `row`,
+  `verdicts`). The expression language (`routing/paths.py`) is deliberately tiny, with named generic
+  transforms and never a provider-specific rewrite. An upstream that takes filters together declares
+  the combined variant first, or a request with all of them goes out with the first one alone.
+  `max` drops a child for a request larger than it serves, rather than let it answer less than
+  asked. `route: false` is a judge-only adapter (stats, cache admission), never a candidate.
+- **Verified at load, or absent**: `in` must reproduce the endpoint's own `test_request` and `out`
+  must fill every required core field from its example. A failing adapter is not a candidate; the
+  endpoint stays callable via `/call/`.
+- **The routed row** (`routing/synthetic.py`) is generated for every capability with at least two
+  verified children, never hand-written. When any child bills an answer treg judges a miss, the row
+  says "Not free" and quotes no single price: a $0 floor read as free to an agent that then paid for
+  hundreds of billed misses.
 
-- `advice_unverified` is attached as `_treg.advice` to a hit whose `verified` is not true (a found
-  contact is not a confirmed one); a search contract has no `verified` output, so its advice
-  attaches to every hit. treg never chains a verify call by default.
-- `check` (opt-in via `X-Treg-Route-Verify`): after a hit `_run_check` runs the check endpoint as an
-  ordinary linked child `:v` through `execute_call`, with its own hold and charge, the cost ceiling
-  the find left, and `prefer` applying to that call only (below the team's own key). A check that
-  does not fit, is refused or fails never fails the find (`checked: false` with a `reason`, cost 0;
-  `no_hit` when the find missed), except in the people opt-out's enforce mode: a check or its name
-  lookup refused `opted_out` or `opted_out_answer` ends the find 451 `opted_out_answer`, free
-  ([suppression](suppression.md#enforce-mode)). The check, routed or direct, leaves its holds in the find's
-  `pending`, closed once with the find's own, so cancellation releases both. The exception is
-  a check its provider answers asynchronously: like any routed async child, its hold belongs to the
-  task and settles with it, so a find cancelled later still pays for that check. A check
-  still pending after the routed async wait reports `cost_micro`, `pending: true`, its `call_id` and
-  poll descriptor. Once a check ran the find's advice is dropped, except that a completed verdict
-  other than `valid` on a `verified: true` hit attaches `disagree_advice`; `output.verified` itself
-  is never altered. A check's `when` and `skip_reason` skip a hit before any call (a phone not in
-  international form is `not_international`, because HLR reads national digits as a country code),
-  and its `skip_advice` replaces the find's advice. The header on a contract without `check` is a
-  422 before planning.
-- `check.reject` (opt-in via `X-Treg-Route-Verify: strict`) lists the verdict words that turn a hit
-  into a miss. Every hit is checked inside the walk, before any other header judges it, as `:v`,
-  `:v2`, `:v3`; a value is checked once per call, however a number is written, and the winner's check
-  is not run again. Three values are checked at most: the walk then ends with what passed so far. An upgraded answer is checked
-  too, and one it rejects leaves the first (`_treg.upgrade.reason: check_rejected`). A
-  check still running keeps its hold out of what the cost ceiling leaves. A
-  rejected hit's attempt is a `miss` carrying its `verification`; it settles at its own price, the
-  walk asks on until `MAX_WEAK_FALLBACKS` more hits were rejected, and a call where none passes is a
-  miss whose `_treg.verification` is the last check. Any other word, a pending check and one that did
-  not run (the cost ceiling included) keep the hit. With `X-Treg-Route-Waterfall: 0`, or on a
-  contract without `reject`, it is a 422 before anything is held.
-- `check_name` (opt-in via `X-Treg-Route-Verify: name`; phone find only) is strict with another
-  check: TrestleIQ says whether the person's name is on record for the number (`people.contact.verify`'s
-  verdict, `match` or `mismatch`), and a mismatch is rejected. A `match` is not proof of ownership: it
-  also covers someone else on a shared plan and a first-name match, and the fields that tell them
-  apart (`name_match_details`) are not in our account's answers. So a score that uses the same field
-  as its reference cannot measure this mode. It covers +1 numbers; any other is
-  kept, `not_us_number`. `name_from` is the routed endpoint asked for `full_name` (by LinkedIn URL or
-  email) when the caller sent neither it nor both parts: one child `:n` a call, at most `NAME_MAX_COST_MICRO`, its cost
-  part of the first check's `cost_micro`. `X-Treg-Route-Exclude` holds for it, and it leaves the cost
-  ceiling room for the check or does not run (`over_cost_limit`), as when no credential the team can
-  use serves the check (`no_checker`, `not_allowed`; `_check_access`). Excluding TrestleIQ itself
-  keeps the hit, `excluded`, as excluding any directly called checker does. With no whole name found
-  (a first or last name alone, sent or found, even of two words, would reject the right number:
-  `_full_name`) the hit is kept, `no_name`. The line's
-  being live is not checked.
-- `ad_hashes` (opt-in via `X-Treg-Route-Ad-Hashes`) names the output field holding an email. After
-  a hit, `route._ad_hashes` adds `_treg.ad_hashes`: `domain/catalog/routing/ad_hashes.hashes` gives
-  the SHA-256 of the address as LinkedIn, Meta and Google each normalize it. No call and no charge;
-  `output` is not altered; a miss or a hit without an address says `hashed: false` with `no_hit` or
-  `no_email`. The header on a contract without `ad_hashes` is a 422 before planning.
-- `confirm` (opt-in via `X-Treg-Route-Confirm`) names the field two DIFFERENT providers must agree on
-  (trimmed, case-folded); two endpoints of one provider never confirm each other. The earlier hit is
-  the answer; with no agreement before candidates or ceiling run out, the first hit returns marked
-  unconfirmed.
-- `complete` (opt-in via `X-Treg-Route-Complete`) lists the output fields a full answer carries. An
-  answer missing any is weak (the waterfall keeps looking; the fullest so far wins if nothing fuller
-  turns up, at most `MAX_WEAK_FALLBACKS` extra providers); an adapter that cannot map them all is
-  asked after every adapter of its credential tier that can, so a team's own key still goes before
-  a platform call that maps more. When the list is empty, under half the contract's output is
-  the thin bar, leaving out the fields `complete_skips` names (fields few providers fill, so
-  adding them does not send a full answer on to a paid fallback). An answer whose subject
-  identity differs from the one asked (a company homepage or domain matches any page on its host
-  and port; two pages on one host stay apart) waits for another provider to report the same
-  subject; this is checked before thinness, so a thin answer about another subject is never the
-  fullest answer that wins when nothing better turns up. Once a second provider confirms the
-  subject, the earlier answer is returned when it is full enough, else the confirming one; when
-  both are thin the walk goes on with the fuller of the two kept as the fallback. A value the caller sent must be matched; one the router
-  derived from it only has to fit (a name split is a guess; a full name joined from the name parts
-  the caller sent must start with the whole first name it sent and end with the whole last name it
-  sent, other words only between or past them). Two such answers agree when no identifier both
-  report contradicts (a homepage fits a page on its host, a LinkedIn page's numeric id its vanity
-  name, though against the question that pair still waits for a second provider; a name never
-  contradicts, since `IBM` is `International Business Machines`), they report one identifier other
-  than a site or a name part the same (a domain or website is shared by a group's brands, a hospital
-  and its foundation, a host's tenants; a first or last name by many people), and each one's
-  departure from the question is an identifier the other reports with the same value (for a first or
-  last name, the same full name, since providers split one differently). A shared host, group page
-  or the asked name alone never confirms. Links (a domain, website, `url`, `*_url` or `*_handle`)
-  compare after RFC 3986 normalisation (a scheme's default port, read as a number, and escaped
-  unreserved characters go; path, query and fragment stay; a site's keep their case, since they name
-  a tenant on a shared host, while a profile link (`url`, `*_url`, `*_handle`) names an account and
-  compares in any case; a LinkedIn page compares by its path), names word for word in order, a
-  repeated word counted (`Johnson & Johnson` is not `Johnson`, `Lee Morgan Jordan` is not `Jordan
-  Morgan Lee`) and a Latin accent folded but any other combining mark kept in its word (`ガトー` is not
-  `カトー`, `कमला` is not `कमल`). Off unless the caller sends the header; catalog_get names the fields
-  and the header when the contract sets `complete`.
-- `verdict` declares the per-call word stored on `CallRecord.verdict`: `from` field, closed `words`,
-  `map`. It is read only from an answer that fills the required output, and is independent of
-  `miss`. `verdict.decisive` (opt-in via `X-Treg-Route-Decisive`) keeps a non-deciding answer as
-  `weak` and asks at most `MAX_WEAK_FALLBACKS` more providers; after the first attempt the rest are
-  reordered by measured quality (`routing/quality.py`, expected net correct verdicts per call;
-  endpoints below `MIN_COMPARABLE` compared verdicts keep price order behind rated ones; a caller's
-  `X-Treg-Route-Prefer` is never reordered). Quality orders within each credential band, as
-  `X-Treg-Route-Quality` does, in the plan's band order: the team's own key, keyless free rows,
-  then treg's paid key (`route._by_quality`). The numbers come from an operator scorer's
-  `<route_quality_prefix><capability>/routing.json` in a private bucket (`infra/route_quality.py`,
-  cached; a request waits at most a second on a cold cache); without it the header keeps price order.
-- Confirm, Decisive or Domain-Match on a contract without the declaration, or with
-  `X-Treg-Route-Waterfall: 0`, is a 422 before anything is held.
-- A filter typed `integer` may declare a range: `min` (required, a whole number of at least 1) and
-  `max` (optional, a whole number of at least `min`); anything else fails the load. The routed row
-  shows the range, and the routed call refuses a sent value that is not a whole number in it, read as
-  a count is read (a JSON integer, or ASCII digits; null and `""` are not sent): 400
-  `catalog_parameter_invalid` naming `body.<filter>`, before anything is planned or held, whatever
-  the parameter check's mode. Without a `max`, every whole number from `min` up passes. This is the
-  routed path's own check (`route.py::_require_ranges`). `web.map` and `people.search` declare
-  `limit` with `min: 1` and no upper bound.
-- `routed: false` declares an admission-only contract: its adapters verify (the archive's
-  `has_result_rules` reads them) but no `treg.<capability>` row is generated. For a capability whose
-  "children" are one provider's price tiers.
-- `question_miss` is a miss rule that also sees the question: `child_outcome` evaluates it on the
-  caller's identity merged with the child's core output, beside the adapter's own `miss` (both can
-  be true), and an answer it marks true is a miss with `why` naming `question_miss`. It names no
-  provider; `no_result_on_site(q, results)` judges a `site:` question whose rows are all on other
-  sites. A call without an identity (a replay record) is not judged by it. Such an answer walks
-  on to the end, as a `site:` search needs (the next provider may hold the site), unless the
-  contract declares `question_miss_bound: true`: then, on a waterfall, an answer ruled out by the
-  question alone (or with the adapter's own miss) is kept like a weak hit and bounded like one
-  (`route.py`, `MAX_WEAK_FALLBACKS`): the attempt is `weak` with a `question_miss:` detail, at most
-  two more providers are asked (every later answer counts, an empty one too), and if none answers better the first such answer is returned as
-  `outcome: weak`, recorded in the call event as no hit (and in the arena as a miss, `arena.routed_state`). An answer the provider itself reported as
-  failed (`provider_error`, `expect_failed`) stays a miss. `web.extract` declares it, because every
-  provider often returns the same wall page and some bill it.
-  `web.extract` declares `wall_page(pages)` (`paths.py::wall_page`): a page that says it is a
-  wall. An interstitial's phrase (captcha, "checking your browser", "verify you are human")
-  decides on a page of at most 1,000 characters; phrases real pages also carry (sign in to view,
-  not a robot, access denied, enable JavaScript or cookies) decide only on a short page, two of
-  them under twenty-five words and one alone under fifteen ("forgot password" counts only beside
-  another). A short answer is never a wall for
-  being short ("OK", an address, a price), nor is a blank page (the row's own miss rule) or a
-  structured answer (text starting with `{` or `[`). The rule runs on the event loop up to three
-  times per child, so a page past 20,000 characters of text, 256,000 characters in all or 50,000
-  values is left unjudged without being read further; on a list of pages it holds only when the
-  list is non-empty and every item is a wall (within the same total budget), and `pages_miss`
-  combines per-item emptiness (treating whitespace-only strings and lists of blank strings as empty
-  within the shared scan budget), optional `lost_path` redirects, and `wall_page` across a batch so a
-  multi-URL response stays eligible for the archive whenever at least one page is usable. The contract rule does not change a child's
-  charge; an adapter's own `miss` calling `wall_page` or `pages_miss` on the same page object or
-  list counts a wall against measured reliability, keeps it out of the archive as found, and stays
-  aligned with `question_miss_bound`. Under `per_success`, an adapter miss also stops billing the page when
-  settlement reaches the generic adapter check, so a `per_success` adapter without an earlier
-  usage settlement calls it only where its provider does not bill a wall, while one whose charge
-  settlement reads elsewhere (per call, per result, a reported charge, or provider-specific usage
-  settlement) calls it and keeps the charge. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
-  same effect on reliability, but a row settled by `settle.reported` still bills the charge the
-  provider reported for the wall (Context.dev consumes a credit), once the route answers.
-- A tenant page is a miss in any mode (`route.py::_tenant_answer`, why `tenant_page`). The
-  contract returns a `website` and the caller asked for a site by its host alone (a `domain`, or a
-  `website` at its root; tracking parameters such as `utm_source` or `gclid` do not make it a
-  page, any other parameter does). If the answer's website is a page on that host, past a leading
-  locale segment and a trailing index page, the answer is about a tenant of a hosting domain
-  (notion.so answered with a team hosted there), not the company asked, so the walk goes on. Not
-  judged: a caller who asked for the page itself, a child that cannot be sent a domain or website
-  (Icypeas looks up by LinkedIn page, so the page it keeps as the website says nothing), and an
-  answer that names the company asked (its LinkedIn page, or the name the caller sent), and an
-  answer served through overflow (that child settles before the route classifies it, so a tenant
-  miss would leave the caller paying for it even when the route then fails). Like
-  `question_miss`, it does not change the child's charge: the provider bills a tenant answer, and
-  the routed row's cost note says so (`synthetic.py::_judges_tenants`).
-- `scoping` names identity keys that scope the answer (`company_domain`): a candidate whose adapter
-  never sends a supplied one is dropped from the plan, not ranked down, because a title-only search
-  asked for one company's CEO bills title-matched strangers as a hit.
-  `carried_by` names other identity keys that ask the same thing: a contract that maps a company's
-  `name` and `domain` to each other keeps a child that sends either for a `{name, domain}` request,
-  while a child that sends neither is still dropped. On a stand-in key (`q`) it works as described
-  under stand-ins below. A candidate is also dropped when it can send none of the values of the
-  variant it matched (each reaches it only through transforms that yield nothing for them,
-  `long_words('AI')`) and no other identity value the caller gave: its request would be a search
-  for anything. One that still sends another (a country beside the keyword) stays, the rest
-  disclosed as ignored.
-- `prefer` is the default provider order when the caller sends no `X-Treg-Route-Prefer`. Cost per
-  hit ignores time, so a contract may prefer a dearer but faster, more reliable provider. It orders
-  only children that express every filter the caller sent (see Ranking).
-- `ask_last` names providers that, on treg's key, are asked after the other treg-key candidates of
-  the same health when the caller sends no `X-Treg-Route-Prefer` and the default order or a route
-  rule does not name them: a free provider that is often refused would otherwise lead on cost per
-  hit. Health still ranks first, so a failing or slow provider is still asked after a healthy one
-  named here. A team's own key is never reordered by it, and the caller's own prefer still places it.
-- `prefer_by_domain_suffix` maps a suffix of the identity's `domain` to providers asked first, ahead
-  of `prefer`, when the caller sends no `X-Treg-Route-Prefer`; the longest matching suffix wins.
-  Coverage differs by country while cost per hit is one number. The suffix only sees the company
-  domain, so a French company on `.com` is not matched.
-- A published route rule ([route-rules.md](route-rules.md)) goes ahead of all three when one matches
-  the call's recorded segment and the caller sent no `X-Treg-Route-Prefer`; it changes without a
-  deploy and, like them, reorders; its optional `max_hops` also ends the walk after that many
-  providers were asked.
-- One order does not fit every kind of request (a free-text `{q}` is answered best by a semantic
-  search that a `{company_domain, title}` lookup can never reach), and an order for one kind is a
-  published route rule, never a contract field. `prefer_when`, the contract's old list of
-  `{sent, prefer}` orders, is retired. The runtime still loads a catalog that carries it (an older or
-  self-hosted one) but ignores it, so its orders no longer apply; the catalog validator
-  (`scripts/catalog_validate.py`, run in CI) refuses a contract that adds or keeps it. A rule is reviewed
-  by a person, observed after it goes live and reverted without a deploy; a contract field had
-  none of that, and its orders sat in this public file.
-  `web.search` `contents: true` asks a provider for each result's passages that match `q`, at its
-  search price; call events record `contents`, so a route rule can put exa first for it. A `false`
-  value is not counted as sent. When
-  Exa fails the next provider answers without passages, and `_treg.ignored_filters` names `contents`.
-  A boolean filter must be `true` or `false` (422 `invalid_identity` otherwise), and one that is off,
-  like a `format: date` filter not sent, is left out of the provider-sample hash (`flags_off`), so a request that never sends it samples as
-  before the filter existed.
-- `fill_limit_when` lists identity key sets (`[[q]]`) on which the caller's own `limit` is a row
-  count to reach, not only a page size. When the caller sent exactly one listed set and a `limit` of
-  2 or more, and neither `X-Treg-Route-Min-Results` nor `X-Treg-Route-Merge`, the route acts as if
-  both were sent (`min_results = limit`, merge on). A key counts as sent by the same test as
-  identity matching (a blank string is not sent). `people.search` lists `{q}` and
-  `{q, company_domain}`: a free-text search asks for everyone who fits, while a company lookup
-  stays one provider's answer. Filling `{q, company_domain}` merges only providers that send both,
-  because scoping drops any that answer it by company alone (below).
-- `segments: <set>` names a segment set in `domain/catalog/routing/segments.py` (`SEGMENTERS`):
-  categories of the request, each from a fixed vocabulary, that call events record in
-  `input_meta` and route rules may match on ([call-events.md](call-events.md),
-  [route-rules.md](route-rules.md)). An unknown name fails the catalog load. `people.search` names
-  `people_search`.
-- `fill_rows: N` makes every request fill toward N rows, merging providers, when the caller set no
-  `fill_limit_when` target and sent neither `X-Treg-Route-Min-Results` nor `X-Treg-Route-Merge`
-  (either header wins; `X-Treg-Route-Waterfall: 0` turns filling off). A short answer goes on to
-  the next provider in plan order, at most `MAX_WEAK_FALLBACKS` more and within the cost cap, and
-  every provider asked is billed at its own price, so each request costs up to that many more
-  calls. Use it only where providers see different slices of one population: `instagram.search.users`
-  sets 25 with `prefer: [scrapecreators, exa]`, account bios first, then the accounts that creator
-  directory pages name (`instagram_handles`), then TikHub. Whenever two providers contribute rows,
-  the answer is their deduped union in attempt order, so an earlier provider's row for an account
-  (with its follower count) leads and a later provider's own repeats count once. Rows from every child carry the account's profile `url`,
-  which the merge dedupes on.
-- `identity_notes` maps an identity key to what to put in it (`people.search`'s `q`: describe the
-  people in words). The routed endpoint shows it beside the key, which otherwise reads only "identity".
-- `one_subject: true` (person finds): every identity variant names the same person, so expected cost
-  per hit ranks before specificity.
-- `row` gives a list output one row shape whatever provider answered (`people.search`,
-  `instagram.search.users`): `of` names
-  the list field, `fields` the keys a row may carry, `needs` the keys of which a row must fill one.
-  Each adapter's `row:` maps one provider row into it; a row it cannot read stays the provider's own
-  rather than vanish from a paid answer, and an adapter without `row:` keeps its provider's rows.
-  Text is cut to `ROW_TEXT_MAX` characters, because an agent pays tokens for every row it reads; a
-  field of `format: url` is kept whole, since a cut link points at another resource. A `string` field
-  may set its own `maxLength` where an agent needs more to judge the row (`people.search`'s
-  `summary`: 1000).
-  `rank_by_role` orders the rows when the caller sent the role it wants (`asked`, an identity key):
-  rows whose current title (`now`) has every word of it lead and are flagged `current`; rows that
-  held it only in the past (`past`) or hold no role now (`ended` set) go last, flagged `past` when
-  they held it. Only a row with a work history (`since`, `past` or `ended` set) is judged: a bare
-  `title` may be a headline ("Former Developer Evangelist"), so it stays unmarked. Words keep any
-  script and `+`, `#` and an inner `.` ("C++", "C#" and "C" are three roles). The provider's order
-  stands within each group and no row is dropped. A semantic search matches the whole work history,
-  so without it a former holder ranks with current ones.
-- List the most complete identity variant first: the first variant a caller fills is the one every
-  field rides on.
+### Planning
 
-### Adapters (`adapters.yaml`)
-
-One per endpoint: `accepts` (identity variants), `in` (contract field to `queryParams.x` /
-`body.x`), `in_expr`, `in_read` (an expression that recovers an identity field or filter from the
-provider request for call events and Arena Insights, taking precedence over `in`), `const`, `filters` (always sent), `out` (core field to expression), `miss`
-(none on a v2 row's adapter: the row's own `miss` rule judges), `test_identity`, `row` (row field to
-expression over one provider row, for a contract with a `row`), and `route: false` for a judge-only adapter (results, stats, cache admission;
-never routing or arena). `verdicts` maps provider words (lower case, spaces and hyphens to `_`) to
-the contract's; `verdict` is an expression for a provider that reports the word elsewhere. An
-unmapped word is stored NULL and logged; `tests/test_call_verdict.py` holds every verifier's example
-to a mapped word. `cost_units` gives an upper bound in catalog-priced units, used by both the quote
-and the plan through `routing/plan.py::cost_at`. `max` (`{limit: 8}`) drops the child for a larger
-request (a number, or a string of ASCII digits) rather than letting it answer less than asked; on a
-list (`{title: 10}`) it drops the child for more values than the provider takes.
-`work_email: true` (a provider that refuses webmail) reads an `email` at a free mailbox
-(`routing/paths.py::personal_email`) as not given: the child takes another identifier it accepts, or
-is dropped. A direct call to the row still relays the address. `single: [title]` (a provider that
-takes one value of a key) likewise reads a list of several as not given.
-`paging: {cursor: <body. or queryParams. path>}` (beside `out.next_cursor`) lets a routed answer
-continue on this child ([proxy-model](proxy-model.md) § Routed endpoints). A routed adapter maps
-`out.next_cursor` only with `paging` naming a parameter of its provider row: without it the
-provider's own token reaches the caller and is refused when sent back
-(`test_every_routed_list_adapter_pages_through_a_treg_cursor` holds every routed list adapter to
-it). A
-routed call's own filter that a remaining v2 child maps into its `reserve.rows` count must be a
-whole number from 1 to that child's max: otherwise the routed call is refused (400
-`catalog_parameter_invalid`, naming its own parameter, never the child) when the route is planned,
-before any candidate is held. A filter with its own range is checked against it first; where the
-child's adapter also declares that `max`, a larger value drops the child instead, so this refusal
-is not reached. A child whose request, as its adapter builds it for this identity, breaks the
-child's own declarations (the parameter check it runs before a hold) is, in refuse mode, dropped
-from the plan as `needs <child parameter>: <rule>`, never the value, rather than answer a 400 the
-router reads as the caller's fault; with none left the routed call answers 422
-`route_no_candidate`. In log mode the plan keeps the child and the route logs the drop it would have
-made ([proxy model](proxy-model.md#catalog-request-checks)). `verified` is filled only from an
-explicit mailbox deliverability verdict, never a lookup-success flag.
-
-The expression language (`domain/catalog/routing/paths.py`) is deliberately tiny: dotted paths with
-`[i]`, `coalesce`, `/ N`, `==`/`!=` against literals, and named generic transforms listed in that
-module. They are generic helpers, not provider-specific rewrites; `raw` is never touched. A country
-filter must never silently become a default country: `dfs_location` returns nothing for a value
-that names no country, and a one-argument transform with no value counts the filter as ignored.
-
-**Verified at load, or absent** (`routing/contracts.py::verify`): `in` must reproduce the endpoint's
-own `test_request` and `out` must fill every required core field from its example (an example that
-is a miss passes with the hit half unverified). A `row:` may name only the contract's row fields, and
-every example row must fill one of its `needs`. A failing adapter is not a candidate; the endpoint
-stays callable via `/call/`. `tests/test_routing.py` pins every shipped adapter. An adapter's
-`additional_capabilities` are admitted through `verified_capabilities` only when the primary passes;
-an invalid extra never disables the primary.
-
-### The generated row, ranking and execution
-
-- **The row** (`routing/synthetic.py`): every capability with at least two verified children gets
-  `treg.<capability>` (`provider: treg`, `kind: routed`, `POST /<capability>`, `input` = the
-  contract, `cost` = the children's range, `routed_children`). `miss_billed_by` lists children that
-  bill an answer treg judges a miss; when non-empty the cost carries `varies: true` and
-  `usd_per_call: null`, and the note leads with "Not free", because a $0 floor read as free to an
-  agent that then paid for hundreds of billed misses. Never hand-written. `catalog_get` on it returns
-  the contract and the ranked plan (nothing reserved); `store.quote_cost` cuts each row's cost to
-  price and unit. The plan ranks as a call with no `X-Treg-Route-Prefer` does: the contract's
-  `prefer` and `ask_last`, and a fixed v2 table row at that row's price (`route.const_table_price`),
-  so the order people read is the order a call tries. A child treg would not call on its key ranks last with a `skipped` reason; a child
-  served keyless (`resolve.anonymous_served`, the team-independent half of `_anonymous_offer`) is
-  quoted on the anonymous tier, free, and makes the routed row's `no_key_needed` true.
-- **Ranking** (`routing/plan.py`): own keys first at cost 0, then the anonymous tier, then
-  `expected_cost_per_hit = (P(hit) x cost_at(request) + P(miss) x miss charge) / P(hit)`, where `cost_at` prices this
-  request at its requested size and `P(hit)` is the published hit rate. A price table is priced at its
-  fallback ceiling, except a v1 table that multiplies the adapter's `limit` field and a v2 table whose
-  every condition reads a parameter the adapter fixes (`const`): the routed request always picks that
-  row, so the child ranks at the hold its call will take (`route._table_price`). Below the publication floor
-  (`stats.MIN_HIT_SAMPLES` judged lookups) it is `UNMEASURED_HIT_PRIOR` (0.5) times `ok_rate`, or
-  the prior alone while `ok_rate` is unmeasured too: assuming every unproven answer a hit put a child
-  seen a few times ahead of same-priced siblings measured near 1. A per-success or per-result child
-  bills no miss, so its cost per hit is its price either way, unless its cost bills one
-  (`plan.bills_miss`); the routed row's `miss_billed_by` uses the same rule. A per-result child is
-  free on a miss only when settlement reads the answer (a row count or the provider's reported
-  charge); one that settles an empty answer at a charge carries `cost.bills_miss`, and a test
-  replays every routed child's miss fixture to hold ranking's miss charge equal to settlement's. A
-  billed miss costs the whole request, `miss_units` rows of it (a minimum charge settlement floors
-  at), or an Apify `call_fee` alone, which `cost_at` also adds to the hit price (a v2 row's
-  `price.base`, converted from the price's currency at the rate of its unit price). Through overflow, a
-  miss pays the route's price when it bills per call and nothing when it bills per result. An
-  unmeasured per-call child leads only below half a
-  measured sibling's cost per hit, which still lets a much cheaper newcomer be tried and measured.
-  Among one tier, a candidate that uses more of the keys the caller SENT outranks a
-  cheaper one (never counting keys reached through `derive`), and one that ignores a sent filter
-  ranks below every one that can express it (`ignored_filters()`, computed at planning so ranking and
-  report agree; `limit` and contract defaults never count). A contract's `prefer` or a published
-  rule never lifts such a child: it ranks as if unlisted, so specificity and price place it. Only
-  the caller's own `X-Treg-Route-Prefer` puts it first. A filter the adapter reaches only through
-  calls (`country_name(country)`, alone or nested in a larger value such as
-  `list(obj('country', country_name(country)))`) is ignored for a value every such call drops (a code
-  the provider cannot name). An exhausted platform provider with an
-  enabled overflow route stays a candidate at the overflow price; without one, or with no key on the
-  deployment, it is dropped and named in `dropped`. Within a tier, a child whose short-window health
-  is `slow` (or `failing` and kept) is asked after the healthy ones, ahead of the contract's default
-  order and any published rule; only the caller's own `X-Treg-Route-Prefer` outranks it (see
-  "Child guards").
-- **Execution** (`application/call/route.py`): each attempt is a full child `execute_call` with
-  `call_ref` `{parent}:r{n}` and the ordinary hold, ladder, relay, settle, audit and cancellation.
-  - Vendor 4xx (not 402/405/408/410/424/429) is usually the caller's fault, but scrapers answer 400 for
-    their own outages, so the waterfall continues ONLY to candidates that bill nothing for a
-    rejection (per_success, free, the team's own key, or per_call at most `CHEAP_RETRY_MICRO`),
-    never the same provider. All rejecting means `route_caller_fault`. Once another provider has
-    answered the same question, a 4xx is that provider's own (`rejected`) and the waterfall goes on.
-    A declared `miss` status is a MISS.
-  - 405 and 410 are the provider's own and fall over like a 5xx. So does 424 (Failed Dependency:
-    what the provider depends on failed, such as the page it was asked to fetch); it is an error
-    in `tried`, and neither short-window health nor the endpoint statistics hold it against the
-    provider. A declared `miss` or `not_found` status keeps its declared meaning, 424 included.
-    Our 5xx/503/429 or a vendor
-    5xx/429/402 is an error: next candidate, at most two extra, only for idempotent contracts. A
-    child's `tool_access_denied`, `policy_denied` or `capability_pinned` refusal, and a platform
-    child's vendor 401/403 (treg's credential), fall back the same way. Balance and spend-cap
-    refusals (`_GLOBAL_REFUSALS`) are terminal. treg's own team-level transient refusals
-    (`_TEAM_BUSY`: a busy money queue, a throttled team (`team_backpressure`), an unreadable
-    daily-cap or tag budget) are `skipped`, spend
-    no error allowance, and are tried on at most `MAX_TEAM_BUSY_TRIES` candidates; when only they
-    stopped the call the caller gets treg's refusal with its `Retry-After`, never `route_failed`.
-    Provider-level ones (`share_busy`, `provider_rate_limited`, `trial_allowance_unavailable`)
-    still fall back as errors. When Confirm, Decisive
-    or Min-Results already holds a paid answer, a terminal refusal ends the walk instead: that answer
-    is returned and the refused attempt is `skipped` with detail `refused by treg: <kind>`.
-    A `call_admission` refusal of treg's money skips that candidate without
-    spending the error allowance; every candidate refused answers that 403 for the routed endpoint.
-    A child inherits the parent's headers, so a header one provider refuses on treg's key (a
-    `platform_request` header pin, `route._platform_header_refusal`) skips that candidate the same
-    way; when every candidate was skipped so, the caller gets that header's 400.
-  - Before planning, each identity field is read (`invalid_identity`, 422, even when another
-    complete variant was sent): one of `format: url` must parse as an HTTP URL with a dotted host and
-    no userinfo (a scheme-less one gets `https://`), and a stand-in key (`q`) must be a string. A
-    derived `linkedin_url` is built only from a handle-shaped value. Then every identity and filter
-    field sent is held to its spec by the parameter check
-    ([catalog schema](catalog-schema.md#parameter-types)): in refuse mode a 400
-    `catalog_parameter_invalid` naming the field before any child is planned or held, in log mode a
-    `catalog_parameter_would_refuse` line ([proxy model](proxy-model.md#catalog-request-checks)).
-  - A 2xx lacking a REQUIRED core field is a MISS. The waterfall is on by default;
-    `X-Treg-Route-Waterfall: 0` stops at the first miss. `X-Treg-Route-Min-Results: N` marks a thin
-    answer `weak` and continues at most `MAX_WEAK_FALLBACKS` times, returning the fullest answer:
-    unbounded, it would pay the whole ladder on lookups whose honest answer is one row.
-    A complete scalar answer satisfies the default minimum of one even when its citations are empty.
-    A hit's row count is its longest list output; an optional list of strings (a company's
-    keywords, technologies or listed emails) describes the one subject and is not counted.
-    Under `X-Treg-Route-Merge` the distinct rows of every answer so far, not the latest answer
-    alone, are compared with `N`, so the walk stops once the union reaches it.
-  - **The routed read is bounded.** The router parses each child's answer, so it reads at most
-    `ROUTED_BODY_MAX` (8 MiB) of it, as settlement does. An anonymous or own-key child streams
-    without that bound (a public listing can be larger); past it the attempt is an unbilled `error`
-    whose detail names the endpoint to call directly, no health strike, and the next candidate
-    answers. When every non-skipped attempt was cut there, the failure is logged as treg's
-    (`response_buffer_limit`), not the provider's.
-  - **A team's own tool and key, per row.** A child is the team's tool when the team registered a
-    tool for the host the call goes to: the row's own `host` where the provider approves it in
-    `catalog_targets` (as resolve calls it there), else the provider's main host. A tool on one
-    host never stands in for another, and the team's own key is still looked up for every row, so a
-    second-host row a main-host tool does not cover is served on that key (non-negotiable 1).
-    The plan asks once for all its providers (`resolve._own_key_providers`), on every plan: a key
-    added or removed counts on the next call. The child's own resolution picks the secret.
-  - **Holds.** A child that charges nothing releases at once, before the next reserves, or a
-    balance covering each child in turn would 402 mid-waterfall. **A billed child never settles its
-    own hold**: it leaves a `settle.DeferredSettle` and `run_routed` closes every one exactly once at
-    the end (`settle.close_deferred`, one transaction): settled when the routed call answers (a hit
-    or a 200 miss), released when it fails, including cancellation. A failed routed call therefore
-    charges nothing (`charged_micro: 0`, `released_micro`); a crash leaves the holds to the reaper.
-  - **Miss or failure.** The call is a 200 miss as soon as one provider answered a miss and none
-    hit, even when another failed on the way (5xx, timeout, an unreadable answer, a rejection).
-    Such a miss says `_treg.incomplete: true` / `X-Treg-Route-Incomplete: true`, and every
-    `error` attempt in it is unbilled (`route._unbill` marks its deferred hold to release), so the
-    caller pays for the misses only. The same holds for the miss that ends a walk under
-    `X-Treg-Route-Waterfall: 0`. Only a call where no provider answered a miss is 502
-    `route_failed`, except when every request that left was answered by its provider's rate limit
-    and every other candidate was stopped before sending (the cost ceiling, treg's rate window,
-    the team's own refusals): nobody failed and nobody answered, so the call is 429
-    `provider_rate_limited`, uncharged, with `tried` and the shortest wait anyone named (a
-    provider's `Retry-After` or time to its reset, treg's window; 1 s only when none did). A 429
-    the capacity table reads as an empty balance, an out-of-credit phrase or a provider's own
-    `unknown` signature (Hirebase's remaining allowance) is not a rate limit. Nor is
-    `share_busy`, treg's local refusal while taking a place on its account, which keeps a
-    candidate from ever being asked; or a provider skipped as used up, or a candidate whose
-    direct attempt reached the provider before its overflow was refused. Providers the caller
-    excluded never enter the plan, so they are absent from `tried`. A single outage turned every all-miss call into a 502 before, so one failing
-    provider failed a whole high-volume capability.
-  - **Child guards.** Two guards keep one failing child from stalling or failing a routed call.
-    *Time bound*: each synchronous child (`execute_child` and its body read) runs
-    under `asyncio.timeout_at` in the parent's task, for `route_child_timeout_s`, or twice the
-    child's measured `p95_ms` when longer, never past `call_timeout_s`
-    (`health.child_timeout_s`; 0 turns it off). On expiry the child's own cancellation path
-    releases its hold (a conditional claim, so once), any deferred hold it left is marked
-    unbillable, and the attempt is an `error` with status 504; the waterfall moves on. An `async`
-    child is never cancelled by this deadline: once the provider accepts a submission, its task row
-    and hold belong to that task (202 pending, the worker settles), and cancelling it would release
-    a hold a live task owns. Nothing else caps such a child's whole time: its submission and each
-    poll run under the relay's `call_timeout_s`, and `ROUTED_ASYNC_WAIT_SECONDS` is the bridge's
-    polling budget, which neither includes the submission nor interrupts a poll in flight. Its
-    health still counts it slow past half the same bound (`_child_bound_s`), so routing can ask it
-    after the healthy ones; only the cancellation is waived.
-    *Short-window health* (`route_health`, verdict in `routing/health.py`): every treg-key or
-    anonymous child that reached its provider (never an archive hit, never a local refusal, never
-    `upstream_busy`: treg's own connection pool or in-flight cap, whose request never left) counts
-    as answered, failed (5xx, 405/408/410, a gateway timeout or connect failure, the time bound) or
-    slow (past half its bound) in a time bucket of the key-value store (`kv.note_route_health`,
-    `BUCKETS` buckets across `route_health_window_s`, expiring with the window), so every worker
-    sees it. `build_plan` reads the window through a per-process cache of `CACHE_TTL_S`; at least
-    `route_health_min_calls` answers with `route_health_fail_pct` failed is `failing`, with
-    `route_health_slow_pct` slow is `slow`. A failing child is dropped (`dropped` entry with
-    `health: failing`) unless this call takes its probe turn (`kv.take`, one call per
-    `route_health_probe_s` fleet-wide; a plan preview never does) or no other candidate the caller
-    did not exclude and the cost ceiling can start would be left, in which case it is kept and
-    asked last. A child recovers on its own: its
-    failures age out of the window, and probes add fresh answers meanwhile. A team's own key is
-    never counted, dropped or reordered. `route_health: observe` reports verdicts (the plan's
-    `health`, the call event's route summary) without acting; `off` neither records nor reads. An
-    unreadable store reads as no evidence. These guards do not replace the capacity system: 429 and
-    402 stay with rate windows and exhausted accounts. An operator can still take a provider out by
-    hand with `route_provider_sample_pct`.
-  - **Ceiling.** `X-Treg-Route-Max-Cost` (default `DEFAULT_MAX_COST_MICRO`, or the contract's
-    `default_max_cost_usd`) bounds the sum; each child receives the remaining ceiling and the shared
-    reservation gate checks its estimate with margin, including overflow. A budget refusal skips that
-    candidate without using the error allowance. Before any child runs, 402 `route_max_cost` names
-    the cheapest price (not the first-ranked) when nothing fits. A waterfall that skipped candidates
-    for budget says `_treg.capped: true` / `X-Treg-Route-Capped: true`.
-  - The parent owns the idempotency label (a success replays; a failure costs nothing, is not stored,
-    and a retry tries again) and writes one audit row (`credential_tier: routed`).
-  - **Async children** go through the shared async bridge: submit once, poll through ordinary child
-    calls, pass the final poll body to the adapter. After `ROUTED_ASYNC_WAIT_SECONDS`, or when a poll
-    cannot prove a declared terminal state, it returns 202 with `_treg.outcome: pending`, the child
-    reference, poll descriptor and `reserved_micro`; a pending attempt stops the waterfall because
-    the child may still charge, and the async worker owns settlement.
-- **Hit rate.** `CallRecord.hit` is the adapter's verdict on a completed result (a judged 2xx, or a
-  declared `miss:` status); other errors stay NULL. An async submission leaves it NULL; the terminal
-  finalizer classifies the finished body (the row's `expect` describes the submission and is not
-  applied to it) and queues an audit update for the originating row
-  (`AsyncTaskRecord.hit` keeps it if polling wins the race). A confirmed terminal failure is a miss.
-  `stats.publish` publishes `hit_rate`/`hit_samples` above its floor; synchronous per-success
-  endpoints also read historical rows (a 2xx with `cost_observed_micro == 0` is a miss), while async
-  ones use only the terminal verdict, since a found result can cost zero credits. Verdict counts are
-  folded into `EndpointDayStat.verdicts` but not published until the word mappings are proven;
-  publishing them must keep the hit floor and use corrected terminal evidence.
-- **Domain match on email finds**: with a caller `domain` (or `company_domain` / `website`) and an
-  `email` hit, `_treg.domain_match` / `X-Treg-Domain-Match` disclose whether the mailbox host
-  matches (as call events store `answer_flags.domain_match`); `advice_domain_mismatch` names it. The
-  hit is still billed and unaltered. `X-Treg-Route-Domain-Match: strict` (or `true` / `1` / `yes` / `on`; opt-in, only on a contract
-  that sets `advice_domain_mismatch`, refused with 422 under `Waterfall: 0`) makes an off-domain
-  hit `weak`: the waterfall goes on, at most `MAX_WEAK_FALLBACKS` more off-domain hits, and the first
-  off-domain answer wins only when nothing on-domain turns up (after unconfirmed, undecided and
-  thin fallbacks). A thin off-domain answer under Complete or Min-Results is weak first and counts
-  toward the weak limit, not the off-domain limit. Off by default because the host comparison is exact: a sibling or staff mail
-  domain of the same company reads as off-domain.
-- **The answer says what it ignored**: `ignored_filters` on `_treg` and `X-Treg-Ignored-Filters`.
-  `X-Treg-Route-Strict-Filters: 1` drops candidates that cannot express a sent filter
-  (`strict: true` in `dropped`) and answers 422 `route_no_candidate`, unbilled, when none is left; a
-  503 stays reserved for capacity/key drops.
-- **Strict filters judge rows too** (`row_filters`, `routing/row_filters.py`): a contract maps a
-  caller key to a test (`place`, `domain`, `site`, `within_days`, `since`) and the row path(s) it reads, the
-  first one present (a field of the contract's `row` when it has one; the loader refuses any other
-  key, test or field). Under the strict header `_strict_rows` judges each list row of a hit against
-  the filters the caller sent: a row whose field breaks one leaves `output`, a row that carries no
-  comparable field stays and counts as unchecked, and `_treg.strict_filtered` /
-  `X-Treg-Strict-Filtered` say `{removed, kept, by, unchecked, in_raw}` (summed over a merge).
-  `raw` is the child's body, whole, and `count` follows the kept rows only where it counted the
-  rows. The child settles at its own price: it answered. A hit left with no row is an attempt
-  `miss` and counts in `weak_hits` (one bound with the weak answers, later plain misses included:
-  at most `MAX_WEAK_FALLBACKS` more providers); when nothing better turns up, the first such answer
-  is returned as the miss with its rows in `raw` (`strict_emptied`). The filtered rows are what
-  `min_results`, fill and merge count. `place` reads a city, a US state (name or code) and a
-  country from both places. The same folded text always matches. Within the US a row is removed
-  only when it names another state or country, abroad only when it names another country; another
-  city is never judged, since plain text cannot tell it from a borough, a county, a metro area, an
-  address or another-language name (München, Köln). The asked city matches the row's city part
-  only. Abroad, a row is removed only when it names another country, or a US state, in full; a two-letter code never removes a row outside a US ask. In a row (`_read_row`) only a full name, or the names
-  `UK` and `US`, settles a state or a country; any other two-letter code ("Regina, SK", "Perth,
-  WA", "Munich, BY") stays a code, a US state only before "United States". A code removes a row
-  only for an ask in a US state, and only as a US state code other than the one asked ("Perth, WA"
-  for Texas); otherwise it can only confirm the place asked, and a code that is both a state and
-  a country confirms only a US ask. A country in another language ("Kanada") is not read. A lone
-  "Washington" in a row, or one followed by no state ("Washington, United States"), is the state
-  or the district ("Columbia District" names DC). A one-part row that names the asked
-  place's first part is a match ("Lebanon" for "Lebanon, PA"). A US territory (`pr`, `vi`, `gu`,
-  `as`, `mp`) is no other country than the US but is in no US state, and the two Congos are not
-  told apart (`_other_country`). A value naming several places (a list, or parts joined by `;` or `|`) is removed only
-  when every place is; the ask is read once per answer (`_asked`). The first part is a state only when
-  no later part names one, and "city" stays in a state reading ("Kansas City" is no state), so a
-  bare "Washington" is the state and "Washington, D.C." the district. A code that is both a state
-  and a country (`IN`, `CA`) in the ask is the state when a country follows it, else either, and
-  the name "Georgia" is always either. An ask that reads two ways ("Toronto, CA", "Mumbai, IN") is judged
-  under each reading and removes a row only when both do. In a row an either name never counts as
-  a match and removes the row only when neither reading is the place asked. A row naming only a
-  larger place than asked, a city asked with nothing around it ("Berlin" against "Toronto,
-  Canada"), or nothing comparable is unchecked. Noise words go first ("Greater … Area", "New York
-  City" is "New York").
-  `domain` takes the domain or a subdomain, the part after `@` of an address, a port and a
-  trailing dot aside; `site` reads `site:`
-  from `q` (`on_site`, as `no_result_on_site`) and judges nothing it cannot read (`site:.edu`,
-  `site:*.a.com`, a `/url?` redirect link, a percent-encoded address); `within_days` compares the
-  row's date as a UTC day, and `since` does so against the day the caller sent. For a contract without a `row` the loader refuses a field no verified
-  adapter's example row carries (`row_filter_fields_unread`). Declared on
-  `people.search` (place, company domain), `companies.jobs.search` (place, posting date) and the
-  `site:` searches (`web.search`, `google.serp.organic`). A call without the header is unchanged,
-  save for an entry marked `always: true`: it is judged whenever the caller sends its key, header
-  or not, for a bound the caller reads as exact and a provider cannot apply (`companies.news`: `from`).
-  Such a key is never an ignored filter: the rows are held to it whatever the provider takes.
-- **A filter applied only as a hint is named too**: an adapter's `soft:` list names caller keys its
-  provider receives but does not enforce (exa and parallel people.search read the place and the
-  company as words), and an endpoint parameter marked `applied: soft` makes every contract filter
-  the adapter maps into it soft (`Adapter.soft`, set at load by `_soft_keys`). The validator refuses
-  a `soft:` that is not a list of the contract's filter or scoping keys (`soft_problems`), and
-  warns on an `applied: soft` parameter no contract filter maps into (`soft_unrouted`): there the
-  mark changes only the `catalog get` text, as on TinyFish search, whose contracts have no place
-  or domain filter. `ignored_filters()` counts a soft
-  key the caller sent as not applied, a scoping key included, so the answer names it and strict
-  filters drop the child ("applies … only as a hint"). Ranking reads `ignored_filters(soft=False)`
-  (`Candidate.hinted` is the difference): a declaration discloses, it never reorders a plan or
-  takes a published rule's place away. On a direct call `treg catalog get` opens the parameter's
-  note with "a hint, not a filter" (`params_view`); the answer is relayed as sent.
-- **Who a no-candidate refusal is on** (`_no_candidate_refusal`): 503 when capacity or a missing
-  key took a candidate (treg's side); 422 for strict-filter and scope drops (the caller's). When
-  treg's demo policy alone took every candidate that could take the identity (a child dropped as
-  `needs {…}`, which never takes it, does not count; a filter cap or any other drop does), it
-  answers 422 naming that policy, logged as `admission_denied`; not
-  under `X-Treg-Route-Exclude`, whose excluded providers may have been open to the team.
-- **More rows than `limit` are kept and disclosed**: when the caller sent `limit` and the serving
-  child (one that does not accept `limit`, or floors it) or a merge returns more list rows, every
-  row and an honest `count` stay, and `_treg.limit_exceeded` / `X-Treg-Limit-Exceeded` name
-  `{asked, returned, why}`. The extra rows are already billed and a routed answer is never altered;
-  a contract default is not a question anyone asked, so it does not trigger the note. `limit`
-  stays out of `ignored_filters` (a page size, not a narrowing filter).
-- **A long provider cursor stays in `raw` only**: a routed endpoint takes no cursor, so
-  `output.next_cursor` only serves a direct call to the serving provider. One longer than
-  `CURSOR_MAX` (512 chars; icypeas returns tokens of many KB) is set to null and
-  `_treg.next_cursor` names `{chars, in_raw}`, the adapter path where `raw` keeps it whole.
-- **A stand-in reaches a provider the caller's fields cannot**: a contract's `stand_in` maps an
-  identity key to an expression over the identity and filters. people.search builds `q` as a
-  sentence (`people_text`): who (name, title, both, or "people"), "at <domain>", "in <location>,
-  <country's name>" (the country left out when the location says it), so "Head of Tax at
-  stripe.com in Ireland" or "people at stripe.com".
-  `adapter_accepts` tries the caller's own fields first and builds the stand-in only when an
-  adapter accepts none of them, so exa and parallel (`{q}` only) can answer a `{title}`,
-  `{company_domain}` or `{company_domain, title}` request while every other provider's request is
-  unchanged. The stand-in never enters the plan's identity; `to_upstream` fills it for the matched
-  variant. The contract's `stand_in_carries` names the identity keys and filters the stand-in's
-  text may hold; `unscoped` counts one as sent and `ignored_filters` as used only when the text
-  says it: leaving it out changes the text, alone or beside one other key (a country the location
-  already names is said; a list, or a country code with no name, is not, so strict filters still
-  drop the provider). A key the expression reads but `stand_in_carries` leaves out
-  keeps its scoping guard, and the loader refuses a carried key the expression does not read.
-  A stand-in covers none of the caller's keys in `rank`'s specificity, so its provider follows
-  every provider that takes the caller's fields and enters earlier only through `prefer`,
-  the prefer header or a route rule. exa and parallel also fold `company_domain`
-  into the text of a `q` the caller wrote (`phrase(q, …, company_domain)`, said once; a domain is
-  said only as the whole host, so `example.com.au` does not say `example.com`), and
-  `unscoped` counts a key carried in an `in_expr` beside a stand-in key only when the caller sent
-  that key, so `{company_domain, q}` reaches them. A value that is not a string counts only when that
-  text says it (leaving it out changes the text): exa writes a list of titles as `or_text(title)`
-  ("CTO or CIO"), so `{q, title: [...]}` keeps it, while a join that skips a list carries nothing.
-  Leaving it out is tried alone and beside each other key, since `phrase` drops a title q already says.
-  exa's people search uses Exa's `people` category (professional profiles) unless the caller sets
-  `platform` (instagram, tiktok, youtube, x, twitch: creators who post there): then it searches the
-  open web with no category and the platform's name in the text (`platform_words`), as Exa's own
-  web search finds creators: in lists, interviews and the platform's pages. A domain limit
-  (`includeDomains: [instagram.com]`) answered nothing on 28 of 28 creator briefs, since Exa's
-  index holds almost none of those pages. The caller's agent decides it from the brief, guided by
-  the filter's note; treg does not guess it from q. `platform` `leads`: a contract filter marked so
-  ranks the candidates that express it first and keeps the rest behind them as the fallback, after
-  any route rule; a `closed` (or `strict`) filter's value outside its `enum` is refused 422
-  `invalid_identity` whatever `TREG_PARAM_CHECK` says. A `strict` filter instead drops every
-  candidate that cannot express it. A platform answer's posts read as their account (`platform_profiles`: one row per account, keyed by
-  platform and lower-case handle so `twitter.com/Coach/status/1` and `x.com/coach` are one, the
-  account's own page preferred; `account_key` takes only each platform's account paths, so a post,
-  song, live or topic page names none and is left out; paths are percent-decoded, and a YouTube
-  handle may be in any script). When the adapter's list transform (`people: "platform_profiles(results)"`)
-  leaves out every row the provider sent, the walk goes on as after a miss and the answer is kept like
-  one the row filters emptied: the last resort, the contract's empty output, its body in `raw`. A
-  provider that sent no rows stays a plain miss.
-  The stand-in key itself always counts as sent. `q` is itself a scoping key, a
-  `string` (anything else is refused 422 `invalid_identity`, as a stand-in key): a caller's `q` counts as sent
-  only when the adapter's matched variant carries `q` or a key the contract's `carried_by` names
-  (`{q: [title]}`). crawl4ai answers `{company_domain, q}` through `{company_domain}` and is
-  dropped; icypeas answers `{q, title}` through `{title}` and stays.
-  companies.search builds `q` with `company_text`: "<industries> companies in <city, state,
-  country> with <a to b> employees, about <keywords>", so exa and parallel answer a structured
-  company search. Their adapters declare those conditions `soft` (words, never enforced), so
-  `_treg.ignored_filters` names them and strict filters drop exa and parallel.
-- **An empty list names nothing**: an identity value that is an empty list, or a list of blank
-  strings, is not sent (`{country: []}` matches no variant, so the call is refused as before), and
-  an integer filter sent as ASCII digits (up to 18) reaches the adapter as a number, as the
-  parameter check already reads it, so transforms such as `size_bands` see `"51"` as 51.
-- **A company search is any one condition**: companies.search takes `industry` (LinkedIn's current
-  labels), `keywords` and `country`, each a string or a list any of which matches, as identity, so
-  any one of them is a search, and again as filters, beside `state`, `city`, `employees_min`,
-  `employees_max`, `exclude_industry` and `exclude_keywords`, so a provider that drops one ranks
-  below one that applies it. `q`, `name`, `domain` and `technology` are its subject (`scoping`): a
-  provider that cannot send one the caller gave is dropped, even when preferred, so
-  `{domain, country}` never becomes a search for the country alone.
-- **Company conditions in each provider's spelling**: `industry_v1` names LinkedIn's current (v2)
-  industry labels in its legacy (v1) vocabulary, by LinkedIn's shared id or the nearest v2 ancestor
-  with one (`catalog/linkedin_industries_v1.json`, generated from LinkedIn's two public code
-  tables), and leaves out a label with no equivalent; `industry_v1_all` is for an exclusion, which
-  goes whole or not at all, so a provider is never sent part of what the caller excluded. `size_bands(min, max, scheme)` gives a
-  provider's fixed size bands that overlap an employee range. `places(city, state, countries)`
-  asks a city or state in each country given, for providers that take one place string. The country transforms, `lower` and
-  `upper` read a list item by item.
-- **Scoping reads the request this call sends**: `to_upstream` sends a mapped (`in`) field only
-  when it is in the matched variant, so `unscoped` counts it only then (`in_expr` always runs, so
-  its keys always count). An adapter whose upstream takes filters together declares the combined
-  variants first (`[full_name, title, company_domain]` before `[company_domain]`), or a request
-  with all of them goes out with the first one alone.
-- **Free text is a filter, not identity**: a brief's requirements ride in `keywords` (always sent),
-  never in `q` alone, or a provider matching the `{title}` variant never sees them. Hard filters
-  that broaden or over-constrain measured worse; add one opt-in, and measure it first.
-- **Routed discovery is a runtime switch**: `TREG_ROUTED_DISCOVERY=off` hides routed rows from
-  search (they match keyword queries on their own summary) and from the platform browse view, and
-  strips the `<!--routed-->...<!--/routed-->` section of `/skill.md` and `/llms.txt` (markers are
-  stripped either way), so docs never teach a row search hides. Rows stay callable and priced. One
-  choke point (`group_routed`) serves `mcp.py` and `routers/catalog.py`; MCP narrows its rank band
-  back to `limit` when off.
+- **Order**: the team's own keys first (cost 0), then keyless rows, then treg's key by expected cost
+  per hit, `(P(hit) x price + P(miss) x miss charge) / P(hit)`. An unmeasured child is priced with a
+  prior hit rate below a measured good one: assuming every unproven answer a hit put children seen a
+  few times ahead of siblings measured near 1.
+- **Specificity before price**: a child that uses more of the keys the caller sent outranks a
+  cheaper one, and one that cannot express a sent filter ranks below every one that can. A
+  contract's `prefer` (cost per hit ignores time, so a dearer but faster, more reliable provider may
+  lead), `ask_last` (a free provider often refused would otherwise lead on cost per hit),
+  `prefer_by_domain_suffix` (coverage differs by country, cost per hit is one number) and a
+  published route rule ([route-rules](route-rules.md)) reorder within that. None of them lifts a
+  child that ignores a sent filter; only the caller's own `X-Treg-Route-Prefer` does. On a
+  `one_subject` contract (person finds, where every variant names the same person) expected cost per
+  hit leads before specificity.
+- **Leading filters** (`leads`) give providers that express a sent filter priority over route rules
+  and specificity within the same credential tier and health status. Other providers stay eligible
+  as fallbacks. The caller's explicit `X-Treg-Route-Prefer` still wins within a tier. For example,
+  `people.search` with `platform` favors an open web search that names the platform.
+- **Closed filters** (`closed`) reject values outside their enum with 422 `invalid_identity`
+  regardless of the parameter check mode. A `strict` filter also drops providers that ignore it.
+- **An order for one kind of request is a published route rule, never a contract field.** A rule is
+  reviewed, observed after it goes live and reverted without a deploy, and its orders do not sit in
+  this public repo. `prefer_when` is retired; the validator refuses it.
+- **Scoping keys drop, they do not rank down**: a child that cannot send a subject the caller gave is
+  left out, because a title-only search asked for one company's CEO bills title-matched strangers as
+  a hit. A child that can send none of the caller's values is dropped too: its request would be a
+  search for anything.
+- **Stand-ins** (`stand_in`) build a free-text `q` from structured fields so a `{q}`-only provider (a
+  semantic search) can answer. One is built only when an adapter accepts none of the caller's own
+  fields, and such a child ranks after every provider that takes them unless `prefer`, the prefer
+  header or a route rule moves it.
+- **Filling** (`fill_rows`, `fill_limit_when`) merges providers toward a row count. Every provider
+  asked bills at its own price, so use it only where providers see different slices of one
+  population.
 - **Not routed on purpose**: `*.bulk` endpoints (one subject, one answer) and teaser providers that
-  need a search-then-reveal chain. `catalog get` lists them under ALSO. The routed example body and
-  `/access` dry-run use the identity variant most children accept; `/access` gives each drop its own
-  `why`, never a label that reads as a missing key.
-- **Not built**: a `kind: filters` / `Location` layer for DSL/SQL providers; own-key-dry to
-  treg-key fallback.
+  need a search-then-reveal chain.
+
+### Execution (`application/call/route.py`)
+
+- Each attempt is an ordinary child call (`{parent}:r{n}`) with its own hold, relay, settle and audit.
+  A team's tool or key is looked up per row and host, so a tool on one host never stands in for
+  another (non-negotiable 1).
+- **Holds**: a child that charges nothing releases at once, or a balance covering each child in turn
+  would 402 mid-waterfall. A billed child never settles its own hold: the router closes every
+  deferred hold exactly once at the end, settled when the routed call answers, released when it
+  fails or is cancelled. A failed routed call charges nothing.
+- **Vendor 4xx** is usually the caller's fault, but scrapers answer 400 for their own outages, so
+  the walk continues only to candidates that bill nothing, or at most `CHEAP_RETRY_MICRO`, for a
+  rejection, never the same provider. Once another provider has answered the question, a 4xx is that
+  provider's own and the walk goes on.
+  405, 410 and 424 are the provider's own and fall over like a 5xx. treg's own transient team-level
+  refusals are skipped without spending the error allowance; balance and spend-cap refusals end the
+  call.
+- **Miss or failure**: the call is a 200 miss as soon as one provider answered a miss and none hit,
+  even if another failed on the way (`_treg.incomplete`); the failed attempts are unbilled. Only a
+  call where nobody answered is 502 `route_failed` (429 when every request that left was rate
+  limited). Before, one failing provider turned every all-miss call into a 502 and failed a whole
+  high-volume capability.
+- **Child guards** keep one failing child from stalling or failing a routed call. *Time bound*: a
+  synchronous child runs under a deadline (the route default or twice its p95, never past the call
+  timeout); on expiry its hold is released and the walk moves on. An async child is never cancelled
+  by it: once the provider accepts a submission, the hold belongs to the task. *Short-window
+  health* (`route_health`, shared through the key-value store): a treg-key child failing now is
+  dropped from plans, except for one probe call per interval fleet-wide or when it is the last
+  candidate left; a slow one is asked after the healthy. It recovers on its own as failures age out.
+  A team's own key is never counted or reordered, and 429 and 402 stay with the capacity system.
+- **The routed read is bounded** at 8 MiB, as settlement is; a child cut there is an unbilled error
+  naming the endpoint to call directly.
+- **Async children** go through the shared bridge; one still pending after the wait returns 202 with
+  its poll descriptor and stops the walk, because it may still charge.
+- **The answer never hides what treg did**: ignored filters, a capped walk, rows past `limit` and
+  rows removed by strict filters are named in `_treg` and in headers; `output` and `raw` are never
+  altered, and a long provider cursor stays in `raw`.
+- **Who a no-candidate refusal is on**: 503 when capacity or a missing key took the candidates
+  (treg's side), 422 for strict-filter and scope drops (the caller's).
+
+### Headers
+
+Request headers are opt-in. One that needs a declaration the contract lacks (Verify, Confirm,
+Decisive, Domain-Match, Ad-Hashes), or a walk past the first answer sent with
+`X-Treg-Route-Waterfall: 0`, is a 422 before anything is held.
+
+| Header | Asks for |
+|---|---|
+| `X-Treg-Route-Prefer` / `-Exclude` | providers first / providers left out |
+| `X-Treg-Route-Max-Cost` | a ceiling on the whole call; each child gets what is left |
+| `X-Treg-Route-Waterfall: 0` | stop at the first miss |
+| `X-Treg-Route-Min-Results: N` / `-Merge` | keep asking until N rows / merge rows across providers |
+| `X-Treg-Route-Strict-Filters: 1` | drop children that cannot apply a sent filter; judge rows against the filters |
+| `X-Treg-Route-Complete` | an answer missing the contract's `complete` fields is thin |
+| `X-Treg-Route-Confirm` | two different providers (never two endpoints of one) agree on the named field |
+| `X-Treg-Route-Decisive` / `-Quality` | ask past non-deciding verdicts / order by measured answer quality |
+| `X-Treg-Route-Verify` (`true`, `strict`, `name`) | run the contract's check after a hit; `strict` makes rejected verdicts misses; `name` checks the person's name on a phone number |
+| `X-Treg-Route-Domain-Match: strict` | an email hit off the asked domain is weak |
+| `X-Treg-Route-Upgrade: <key>` | re-ask by a stronger identity the hit carries |
+| `X-Treg-Route-Ad-Hashes` | ad-platform hashes of the found email (no call, no charge) |
+
+Every mode that marks an answer weak asks at most `MAX_WEAK_FALLBACKS` more providers: unbounded, it
+would pay the whole ladder on lookups whose honest answer is one row. Confirm is bounded only by the
+candidates and the cost ceiling.
+
+Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Decided`, `-Upgraded`,
+`X-Treg-Ignored-Filters`, `X-Treg-Strict-Filtered`, `X-Treg-Limit-Exceeded` and
+`X-Treg-Domain-Match`, with matching `_treg` fields.
+
+### Judgements to know before changing them
+
+- **Checks** are ordinary linked child calls with their own hold, and treg never chains one by
+  default. A check that cannot run never fails the find, except an opt-out refusal in enforce mode
+  ([suppression](suppression.md#enforce-mode)). A phone not in international form is skipped,
+  because HLR reads national digits as a country code. A name match is not proof of ownership (it
+  also covers a shared plan and a first-name match), so a score using the same field as its
+  reference cannot measure it.
+- **Subject identity** (`complete`, `confirm`): a domain or website is shared by a group's brands and
+  a host's tenants, and a first or last name by many people, so neither alone confirms a subject; an
+  answer about another subject waits for a second provider before it can win. A tenant page on a
+  hosting domain (a team on notion.so) is a miss for a company asked by its host.
+- **Walls** (`question_miss`, `wall_page`): extract providers often return the same wall page and
+  some bill it. The contract's `question_miss` only moves the walk on. A wall counts against
+  reliability and stays out of the archive only when each adapter's own `miss` calls `wall_page` or
+  `pages_miss`; on a `per_success` adapter that miss also stops billing, so add it there only where
+  the provider does not bill a wall, or treg pays for walls it never charges.
+- **Strict place filters** remove a row only when it names another state or country, never another
+  city: plain text cannot tell a city from a borough, a metro area or its name in another language.
+  An ambiguous code is read both ways and removes a row only when both readings do.
+- **A strict filter marked `always`** is judged whether or not the header is sent, for a bound the
+  caller reads as exact and no provider applies (`companies.news` `from`).
+- **A filter applied only as a hint** (`soft:`, `applied: soft`) is named as ignored. A declaration
+  discloses; it never reorders a plan.
+- **Free text is a filter, not identity**: a brief's requirements ride in `keywords`, never in `q`
+  alone, or a provider matching another variant never sees them. Hard filters that broaden or
+  over-constrain measured worse: add one opt-in, and measure it first.
+- **A country filter never silently becomes a default country**, and an exclusion (`industry_v1_all`)
+  goes whole or not at all, so a provider is never sent part of what the caller excluded.
+- **A people search's `platform`** (creators who post there) is the caller's choice from the brief;
+  treg never guesses it from `q`.
+- **Row text is cut** (`ROW_TEXT_MAX`) because an agent pays tokens for every row it reads; a URL is
+  kept whole, since a cut link points at another resource.
+- **Domain match is off by default** because the host comparison is exact: a sibling or staff mail
+  domain of the same company reads as off-domain.
+- `verified` in an output is filled only from an explicit mailbox deliverability verdict, never a
+  lookup-success flag.
+- **Routed discovery is a runtime switch** (`TREG_ROUTED_DISCOVERY=off`): it hides routed rows and
+  the routed sections of `/skill.md` and `/llms.txt`, so docs never teach a row search hides.
+
+**Not built**: a `kind: filters` / `Location` layer for DSL/SQL providers; own-key-dry to treg-key
+fallback.
 
 ## Archive comparison declarations
 

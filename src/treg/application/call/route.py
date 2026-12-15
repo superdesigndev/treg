@@ -1289,8 +1289,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             else:
                 kept.append(c)
         cands = kept
-    # A filter the contract marks `strict` (people.search `platform`) is the question itself: a
-    # candidate that cannot express it answers another one, so it is dropped whatever the header says.
+    # A contract's `strict` filter applies even when the caller omits the strict-filters header.
     if contract and (must := {k for k, s in (contract.filters or {}).items()
                               if (s or {}).get("strict") and identity_given.get(k) not in (None, "")}):
         kept = []
@@ -1319,10 +1318,12 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     if rule is not None:
         route_rule["route_rule"] = rule.id
 
+    leading_filters = {k for k in given if (contract.filters.get(k) or {}).get("leads")}
+
     def ordered(prefer):
         out = rank(cands, prefer=prefer, exclude=options.exclude,
                    given=given, derive=contract.derive, one_subject=contract.one_subject,
-                   caller_prefer=bool(options.prefer), last=contract.ask_last)
+                   caller_prefer=bool(options.prefer), last=contract.ask_last, leading_filters=leading_filters)
         return _complete_order(contract, out) if options.complete else out
 
     orders: dict[str, list[str]] = {}
@@ -1338,13 +1339,6 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             orders["rule"] = _endpoints(ruled)
             ranked = ruled
             max_hops = rule.max_hops
-    if not options.prefer and contract and (lead := {k for k, s in (contract.filters or {}).items()
-                                                     if (s or {}).get("leads") and identity_given.get(k) not in (None, "")}):
-        # A filter the contract marks `leads` (people.search `platform`) asks a different search:
-        # the candidates that express it go first, the rest stay behind them as the fallback, so a
-        # rule written for the request without it (a title directory first) cannot answer it first.
-        ranked = [*(c for c in ranked if not lead & set(c.ignored or ())),
-                  *(c for c in ranked if lead & set(c.ignored or ()))]
     if max_hops is not None:
         route_rule["route_max_hops"] = str(max_hops)
     return Plan(contract=contract, identity=identity, variant=variant, candidates=ranked, dropped=dropped,

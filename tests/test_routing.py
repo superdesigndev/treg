@@ -509,6 +509,22 @@ def test_a_creator_search_on_a_platform_reads_the_open_web_not_professional_prof
     assert not _rows_left_out(cat.contracts["web.map"], cat.adapters["firecrawl.web.map"], {"success": True, "links": []})
 
 
+async def test_leading_filter_keeps_a_teams_key_ahead_of_paid_search(clients, people_search_on, monkeypatch):
+    assert (await clients.post("/secrets", json={"name": "icypeas", "value": "OWN-ICYPEAS"})).status_code == 200
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "icypeas": [(200, {"leads": [{"firstname": "Ana", "lastJobTitle": "Fitness Coach"}], "total": 1})],
+        "exa": [(200, {"results": [{"url": "https://www.instagram.com/ana.fit/"}], "costDollars": {"total": 0.007}})],
+    }, seen))
+    before = await _balance(clients)
+    response = await clients.post("/call/treg.people.search",
+                                  json={"title": "Fitness Coach", "platform": "instagram", "limit": 1})
+    assert response.status_code == 200, response.text
+    assert [p for p, *_ in seen] == ["icypeas"]
+    assert await _balance(clients) == before
+    assert response.json()["_treg"]["tier"] == "credential"
+
+
 async def test_a_platform_search_reads_posts_as_one_row_per_account(clients: AsyncClient, platform_on, monkeypatch):
     """An exa answer to a platform search reads its posts as one row per account; an answer with no
     readable account is kept in raw while the walk goes on, so the caller is never left with less

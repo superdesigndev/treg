@@ -1274,10 +1274,7 @@ adapters:
     in_expr: {body.query: "join(phrase(q, or_text(title), location, country_name(country), company_domain, platform_words(platform)), csv(keywords))", body.numResults: limit,
               body.contents.highlights.query: "join(phrase(q, or_text(title), location, country_name(country), platform_words(platform)), csv(keywords))",
               body.category: "people_category(platform)"}
-    # `platform` (creators who post there) searches the open web, the platform named in the text:
-    # the `people` category holds professional profiles, where a creator is found only as an
-    # employee of their niche, and Exa's index holds almost none of the platforms' own pages
-    # (`includeDomains: [instagram.com]` answered nothing on 28 of 28 creator briefs, 2026-12-15).
+    # Creator lists and interviews live outside the platform, so name it in the query.
     const: {body.contents.highlights.maxCharacters: 1000}
     # The company and place reach the semantic search as words: rows elsewhere still come back.
     soft: [company_domain, location, country]
