@@ -1700,12 +1700,16 @@ an invalid extra never disables the primary.
   ("CTO or CIO"), so `{q, title: [...]}` keeps it, while a join that skips a list carries nothing.
   Leaving it out is tried alone and beside each other key, since `phrase` drops a title q already says.
   exa's people search uses Exa's `people` category (professional profiles) unless the caller sets
-  `platform` (instagram, tiktok, youtube, x, twitch: creators who post there): then it searches that
-  platform's domains with no category, as `exa.creators.search` does. The caller's agent decides it
-  from the brief, guided by the filter's note; treg does not guess it from q. `platform` is `strict`:
-  a contract filter marked so drops every candidate that cannot express it (not ranked last), and a
-  value outside its `enum` is refused 422 `invalid_identity` whatever `TREG_PARAM_CHECK` says. A
-  platform answer's posts read as their account (`platform_profiles`: one row per account, keyed by
+  `platform` (instagram, tiktok, youtube, x, twitch: creators who post there): then it searches the
+  open web with no category and the platform's name in the text (`platform_words`), as Exa's own
+  web search finds creators: in lists, interviews and the platform's pages. A domain limit
+  (`includeDomains: [instagram.com]`) answered nothing on 28 of 28 creator briefs, since Exa's
+  index holds almost none of those pages. The caller's agent decides it from the brief, guided by
+  the filter's note; treg does not guess it from q. `platform` `leads`: a contract filter marked so
+  ranks the candidates that express it first and keeps the rest behind them as the fallback, after
+  any route rule; a `closed` (or `strict`) filter's value outside its `enum` is refused 422
+  `invalid_identity` whatever `TREG_PARAM_CHECK` says. A `strict` filter instead drops every
+  candidate that cannot express it. A platform answer's posts read as their account (`platform_profiles`: one row per account, keyed by
   platform and lower-case handle so `twitter.com/Coach/status/1` and `x.com/coach` are one, the
   account's own page preferred; `account_key` takes only each platform's account paths, so a post,
   song, live or topic page names none and is left out; paths are percent-decoded, and a YouTube

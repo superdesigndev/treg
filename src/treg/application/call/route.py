@@ -1338,6 +1338,13 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             orders["rule"] = _endpoints(ruled)
             ranked = ruled
             max_hops = rule.max_hops
+    if not options.prefer and contract and (lead := {k for k, s in (contract.filters or {}).items()
+                                                     if (s or {}).get("leads") and identity_given.get(k) not in (None, "")}):
+        # A filter the contract marks `leads` (people.search `platform`) asks a different search:
+        # the candidates that express it go first, the rest stay behind them as the fallback, so a
+        # rule written for the request without it (a title directory first) cannot answer it first.
+        ranked = [*(c for c in ranked if not lead & set(c.ignored or ())),
+                  *(c for c in ranked if lead & set(c.ignored or ()))]
     if max_hops is not None:
         route_rule["route_max_hops"] = str(max_hops)
     return Plan(contract=contract, identity=identity, variant=variant, candidates=ranked, dropped=dropped,
