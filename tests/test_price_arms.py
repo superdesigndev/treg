@@ -290,3 +290,21 @@ async def test_a_daily_free_row_names_the_same_price_on_both_surfaces(caller, cl
     row = next(r for r in out["results"] if r["endpoint_id"] == FETCHIN)
     assert row["price"] == "$1.5/1K calls"
     assert row["daily_free"] == _cli_prices(page)[FETCHIN] == "99/100 daily free left (sponsored by Acme), then $1.5/1K calls"
+
+
+async def test_the_frozen_v2_connector_never_shows_a_price_arm(caller, clients, monkeypatch):
+    await _seed_costs()
+    token = session.make_identity(caller["id"])
+
+    async def v2() -> list:
+        async with paired_mcp_session() as client:
+            return [await _tool(client, "/mcp/v2/", token, "catalog_search", {"query": QUERY}),
+                    await _get(client, token, ROUTED, path="/mcp/v2/")]
+
+    await v2()
+    await app.state.endpoint_observation_reader.wait_for_idle()
+    seen = []
+    for config in ("", _arms("typical_p90", "per_1k")):
+        monkeypatch.setattr(get_settings(), "output_experiments", config)
+        seen.append(await v2())
+    assert seen[0] == seen[1]

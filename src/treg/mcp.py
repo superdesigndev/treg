@@ -1895,7 +1895,7 @@ async def _run_catalog_search(
         result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
                                             added_within_days=added_within_days, sort=sort, free=free,
                                             free_page=free_page, arms=arms)
-        listed = not result.get("error") and bool(result.get("results"))
+        listed = team and not result.get("error") and bool(result.get("results"))
         shown = await _search_prices(result, arms) if listed else price_arms.CONTROL
         if team and free and not result.get("error") and offered.unsupported:
             result = _not_offered(result, offered.unsupported)
@@ -2814,7 +2814,7 @@ async def _catalog_get_impl(
     if surface is not _TEAM_SURFACE:
         offer = None
     shown = price_arms.CONTROL
-    if isinstance(ep, dict) and ep.get("id") and ep.get("kind") != "hub":
+    if surface is _TEAM_SURFACE and isinstance(ep, dict) and ep.get("id") and ep.get("kind") != "hub":
         shown = price_arms.prices(arms, await _routed_costs(arms, [ep["id"]] if ep.get("kind") == "routed" else []))
     if isinstance(offer, dict):
         ep["daily_free"] = {key: offer.get(key) for key in ("left", "limit", "sponsored_by")}
