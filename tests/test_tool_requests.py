@@ -285,7 +285,7 @@ async def test_a_judge_that_gives_no_rows_falls_back_to_the_word_search(clients:
         monkeypatch.setattr(judge_infra, "ask", _bad_body)
     elif case in ("judge_off", "no_key"):
         monkeypatch.setattr(judge_infra, "judge", _fake_v2({JOB: 0.92}, asked))
-        monkeypatch.setattr(get_settings(), *(("search_experiment", "shadow") if case == "judge_off"
+        monkeypatch.setattr(get_settings(), *(("search_experiment", "off") if case == "judge_off"
                                               else ("typesafe_api_key", "")))
     else:
         monkeypatch.setattr(judge_infra, "judge", {"abstains": _abstain, "raises": _raises,

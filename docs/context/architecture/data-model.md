@@ -102,6 +102,8 @@ sources:
   - src/treg/application/evidence_retention.py
   - src/treg/analytics.py
   - src/treg/application/discovery_events.py
+  - src/treg/application/output_experiments.py
+  - tests/test_output_experiments.py
   - src/treg/bootstrap_handlers.py
   - src/treg/ratestore.py
   - src/treg/application/auth.py
@@ -644,8 +646,8 @@ It distinguishes the requested `variant` from `call_template_variant` and report
 is present only when the first result is in the public catalog. It carries no query text.
 `search_id` is random per answer, stored on the answer's `SearchLog` row too, and never shown to the
 agent. `shown_endpoint_ids` and `shown_jobs` are the first 25 endpoint ids and capabilities on the
-page, a hub tool's id only while the hub is not limited. The search experiment's `arm`, `judge_ms`,
-`judge_error` and `baseline_empty` ride on the same event.
+page, a hub tool's id only while the hub is not limited. The job-first answer's `judge_ms`,
+`judge_error` and `baseline_empty` ride on the same event, set only where it ran.
 The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
 `daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
 rows, exhausted rows, marked routed rows and templates actually using `:free` on the returned page.
@@ -669,6 +671,26 @@ part of the join.
   any MCP event with the same `mcp_caller` (a stable digest), or a `tool_called` with the same CLI
   `session`, which always names its team. A CLI episode that ends without a call and whose events
   named no team stays without one.
+
+An episode's output experiment arms are its search's `exp_<factor>` properties. `tool_called` does
+not carry them: arms are fixed per unit for as long as a factor's config is unchanged, so the
+search's arms are the call's.
+
+**Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
+the catalog search and get output an agent reads. A factor and its arms are named in code
+(`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
+(JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
+including an unknown factor or arm, two factors sharing a salt, or unparseable JSON, runs no factor
+and logs why once. The arm is `sha256(salt, unit) % 100` over the weights; separate salts let
+factors run at once and cross. The unit is read from the bearer alone, with no database or service
+work: the user id a signed token names (an identity token, a team's Default key, an MCP OAuth access
+token; one id space, so one person has one arm on the CLI and MCP and keeps it across OAuth
+refreshes), else a digest of the bearer itself (a hash-backed key: an agent key or an additional
+named key). A caller without a token is in no factor, and so is the Python CLI, which renders
+its own text: on the CLI routes only a request for the rendered view (`X-Treg-View`, which the
+binary CLI sends on every catalog page) is dealt. The router or MCP tool deals once per request
+and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
+one flat `exp_<factor>` property per dealt factor.
 
 Every event about one call names it `call_ref`.
 

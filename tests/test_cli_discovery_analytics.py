@@ -5,16 +5,18 @@ import httpx
 import pytest
 from sqlalchemy import event as sql_event, select
 
-from conftest import drain_background_writes, verified_signup
+from conftest import OUTPUT_AA as AA, drain_background_writes, verified_signup
 from test_mcp_catalog_get_analytics import CHILD_ID, _get, _tool
+from test_catalog_find import _abstain
 from test_mcp_directory import paired_mcp_session
 
 from treg.api import app
+from treg.application import output_experiments
 from treg.application.caller_keys import caller_key
 from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.domain.identity import session
-from treg.infra import db
+from treg.infra import db, judge as judge_infra
 from treg.models import SearchLog
 from treg.routers.sponsored import _Credential, callers_of
 
@@ -62,8 +64,9 @@ async def test_cli_search_and_get_carry_the_mcp_property_set(clients, posthog_ev
 
 async def test_cli_search_id_matches_its_searchlog_row(clients, monkeypatch, posthog_events):
     settings = get_settings()
-    monkeypatch.setattr(settings, "search_experiment", "shadow")
-    monkeypatch.setattr(settings, "typesafe_api_key", "unused-with-no-candidates")
+    monkeypatch.setattr(settings, "search_experiment", "v2")
+    monkeypatch.setattr(settings, "typesafe_api_key", "test-key")
+    monkeypatch.setattr(judge_infra, "judge", _abstain)
     query = "zzqqxxvvttrr"
     assert not store.candidates(query, store.load(), 1)
     (team,) = (await clients.get("/orgs")).json()
@@ -73,7 +76,7 @@ async def test_cli_search_id_matches_its_searchlog_row(clients, monkeypatch, pos
     await drain_background_writes()
     async with db.session_maker() as sql:
         (row,) = (await sql.execute(select(SearchLog))).scalars().all()
-    assert (row.search_id, row.source, row.arm) == (props["search_id"], "cli", props["arm"])
+    assert (row.search_id, row.source, row.engine) == (props["search_id"], "cli", "v2") and "arm" not in props
     assert props["outcome"] == "empty" and props["baseline_empty"] is True and props["team"] == team["slug"]
     assert (props["judge_ms"], props["judge_error"]) == (row.judge_ms, row.judge_error)
     assert await posthog_events("catalog_search_judged") == []
@@ -119,6 +122,7 @@ async def _unpinned(clients) -> tuple[dict, dict]:
 
 async def test_cli_events_cost_no_database_or_http_work(clients, monkeypatch, posthog_events):
     _, headers = await _unpinned(clients)
+    headers |= {"X-Treg-View": "1"}             # the binary CLI's request, the one dealt into experiments
     statements, sent = [], []
     original_send = httpx.AsyncClient.send
 
@@ -147,6 +151,7 @@ async def test_cli_events_cost_no_database_or_http_work(clients, monkeypatch, po
             await measured()
             baseline = await measured()
             assert await measured() == baseline
+        monkeypatch.setattr(get_settings(), "output_experiments", AA)   # dealing the arms reads nothing either
         assert await measured() == baseline
     finally:
         for engine in engines:
@@ -154,6 +159,7 @@ async def test_cli_events_cost_no_database_or_http_work(clients, monkeypatch, po
     events = [e for name in ("catalog_search_called", "catalog_get_called") for e in await posthog_events(name)]
     assert len(events) == 2 and all(e["properties"]["team"] is None for e in events)
     assert all(e["properties"]["session"] == "task-1" for e in events)
+    assert {e["properties"]["exp_aa"] for e in events} == {output_experiments.arms(headers["X-Treg-Token"])["aa"]}
 
 
 async def test_cli_events_take_a_team_the_sponsored_cache_kept(clients, posthog_events):

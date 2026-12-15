@@ -80,7 +80,7 @@ from .application import catalog_find as find_app
 from .application import daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
-from .application import discovery_events
+from .application import discovery_events, output_experiments
 from .application.caller_keys import caller_key
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
@@ -152,8 +152,10 @@ class _SurfacePolicy:
     endpoint_note: bool = True
     # The hint on a balance refusal. Neither surface carries a purchase link (see `_call_impl`); the
     # directory surface keeps the words it was submitted with.
-    balance_hint: str = ("the team's prepaid balance is not enough for this call. A team admin can "
-                         "add funds in the treg dashboard under Team → Billing.")
+    balance_hint: str = ("the team's prepaid balance is not enough for this call. Do not retry paid "
+                         "catalog calls until a team admin adds funds under Team → Billing in the treg "
+                         "dashboard. Free tools, available :free variants and tools marked own_key: true "
+                         "can still run.")
 
     def hides(self, ep: dict | None) -> bool:
         return bool(ep) and ep.get("platform") in self.hidden_platforms
@@ -1012,6 +1014,11 @@ def _without_purchase_pointers(body: Any) -> Any:
     return scrub(body)
 
 
+def _balance_autotopup_on(body: Any) -> bool:
+    detail = body.get("detail") if isinstance(body, dict) else None
+    return isinstance(detail, dict) and detail.get("autotopup_enabled") is True
+
+
 def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
                      surface: _SurfacePolicy) -> tuple[Any, str | None]:
     admitted_no = status == 403 and is_admission_refusal(headers, body)
@@ -1020,6 +1027,11 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
     # The MCP surface cannot link to purchases of digital goods.
     body = _without_purchase_pointers(body)
     if is_balance_refusal(headers, body):
+        if surface is _TEAM_SURFACE and _balance_autotopup_on(body):
+            return body, ("the team's prepaid balance is not enough for this call. Auto top-up is enabled, "
+                          "so wait for `retry_after` before retrying paid catalog calls or ask a team admin "
+                          "to check Team → Billing in the treg dashboard. Free tools, available :free variants "
+                          "and tools marked own_key: true can still run.")
         return body, surface.balance_hint
     if admitted_no:
         return body, "treg won't pay for this call on this team; the body names the way around it"
@@ -1355,6 +1367,12 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *, catalog_only
         return {**_call_receipt(endpoint_id, reply, surface), "body": _body(reply.response)}
     if problem:
         refused("org_lookup_failed", org_problem=problem)
+        if surface is _TEAM_SURFACE and _org_failure_kind(problem) == "dead_key":
+            return {**problem, "hint": (
+                "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
+                "connection. Ask the user to re-authenticate and restart the MCP client. "
+                + problem["hint"]
+            )}
         return problem
     return replace(grant, team=slug or grant.team)
 
@@ -1766,11 +1784,12 @@ def _template_variant(row: dict) -> str | None:
         return None
 
 
-def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug: str | None) -> discovery_events.Asker:
+def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug: str | None,
+           arms: output_experiments.Arms) -> discovery_events.Asker:
     kind, identity_org_slug = _auth_kind(token)
     host_name, host_ua = host
     return discovery_events.Asker(
-        source=surface.event_source, auth_kind=kind, team=team_slug or identity_org_slug,
+        source=surface.event_source, auth_kind=kind, team=team_slug or identity_org_slug, arms=arms,
         mcp_caller=_mcp_caller_id(token), mcp_client=printable_ascii(host_name, 64) or None,
         mcp_user_agent=printable_ascii(host_ua, 100) or None)
 
@@ -1778,7 +1797,7 @@ def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug
 def _capture_catalog_search(
     out: SearchOut | None, *, query: str, started: float, surface: _SurfacePolicy,
     host: tuple[str, str], token: str, meta: dict, access_status: str | None, access_slug: str | None,
-    free: bool, offered: daily_free.Offers,
+    free: bool, offered: daily_free.Offers, arms: output_experiments.Arms,
 ) -> None:
     if not analytics.enabled():
         return
@@ -1798,7 +1817,7 @@ def _capture_catalog_search(
         props = discovery_events.search_properties(
             outcome=outcome, search_id=meta.get("search_id"), started=started, query=query, body=out,
             rows=discovery_events.shown_rows(results, cat, id_key="endpoint_id", offers=offered.rows),
-            total_matches=out.get("total_matches") if out else None, arm=meta.get("arm"),
+            total_matches=out.get("total_matches") if out else None,
             verdict=out.get("verdict") if out else None, sort=out.get("sort") if out else None,
             added_within_days=out.get("added_within_days") if out else None, free_only=free,
             access_status=access_status,
@@ -1806,7 +1825,7 @@ def _capture_catalog_search(
             daily_free_template_shown=sum(_template_variant(row) == call_variant.SPONSORED for row in marked),
             daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
             judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"))
-        asker = _asker(token, surface, host, access_slug or meta.get("team_slug"))
+        asker = _asker(token, surface, host, access_slug or meta.get("team_slug"), arms)
         discovery_events.capture(discovery_events.SEARCH_EVENT, token, asker, props)
     except Exception:  # noqa: BLE001
         pass
@@ -1820,6 +1839,7 @@ async def _run_catalog_search(
     started = time.monotonic()
     token = _bearer(ctx)
     host = _caller_host.get()
+    arms = output_experiments.arms(token)
     meta: dict = {}
     out = None
     access_status = access_slug = None
@@ -1834,7 +1854,7 @@ async def _run_catalog_search(
     try:
         result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
                                             added_within_days=added_within_days, sort=sort, free=free,
-                                            free_page=free_page)
+                                            free_page=free_page, arms=arms)
         if team and free and not result.get("error") and offered.unsupported:
             result = _not_offered(result, offered.unsupported)
         elif team and not result.get("error") and result.get("results"):
@@ -1854,7 +1874,7 @@ async def _run_catalog_search(
     finally:
         _capture_catalog_search(out, query=query, started=started, surface=surface, host=host, token=token,
                                 meta=meta, access_status=access_status, access_slug=access_slug,
-                                free=free, offered=offered)
+                                free=free, offered=offered, arms=arms)
 
 
 _PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
@@ -2009,27 +2029,25 @@ async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_
                                      added_within_days=added_within_days, sort=sort, free=free)
 
 
-async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tuple[str | None, int | None, str | None]:
-    """`(caller_key, org_id, email)` for the discovery experiment — best effort, never a gate.
+async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tuple[int | None, str | None]:
+    """`(org_id, email)` for a judged search's cap and record: best effort, never a gate.
 
-    The key deals the arm and needs only the token. The team and email are what a later `call`
-    (audit.CallRecord) carries, so they are what the outcome joins on; resolving them costs the
-    same in-process round trips `balance` makes, and only while the experiment is on.
+    They are what a later `call` (audit.CallRecord) carries, so they are what the outcome joins on;
+    resolving them costs the same in-process round trips `balance` makes, and only while v2 runs.
     """
     token = _bearer(ctx) if ctx is not None else ""
-    key = caller_key(token)
     if not token:
-        return key, None, None
+        return None, None
     try:
         grant = await _grant(token)
         org_id, slug, _problem = await _resolve_org(grant)
         if meta is not None and slug:
             meta["team_slug"] = slug
         me = await _signed_in(grant)
-        return key, org_id, me.email if me is not None else None
+        return org_id, me.email if me is not None else None
     except Exception:
-        logging.getLogger("treg.mcp").warning("search experiment: identity unresolved", exc_info=True)
-        return key, None, None
+        logging.getLogger("treg.mcp").warning("search: identity unresolved", exc_info=True)
+        return None, None
 
 
 def _search_usd_range(ep: dict, cost: dict) -> list[float] | None:
@@ -2075,11 +2093,13 @@ async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None, surface: _SurfacePolicy,
     added_within_days: int | None = None, sort: str | None = None, free: bool = False,
     meta: dict | None = None, free_page: search_app.Page | None = None,
+    arms: output_experiments.Arms = output_experiments.CONTROL,
 ) -> SearchOut:
-    """The use case is `application.catalog_search`: the shipped ranker's page, the discovery
-    experiment's say over it, and the records. This layer resolves who is asking (the hub's lists
-    and the experiment's log both need it) and shapes the rows for an agent. With a recently-added
-    option the page is `search_app.added_page` instead: a date list, no judge, no experiment.
+    """The use case is `application.catalog_search`: the shipped ranker's page, the job-first
+    answer over it where it runs, and the records. This layer resolves who is asking (the hub's
+    lists and the search's record both need it) and shapes the rows for an agent, in the caller's
+    output `arms`. With a recently-added option the page is `search_app.added_page` instead: a
+    date list, no judge.
     `free_page`, when given, is the `free=true` page already built for the caller's team."""
     from .application.call.resolve import anonymous_served
     cat = catalog_store.load()
@@ -2121,9 +2141,9 @@ async def _catalog_search_impl(
     ranked, stats, hidden, total, _steering = page.rows, page.stats, page.hidden, page.total, page.steering
     led = catalog_store.led_by(query, cat)   # a named provider leads: its rows' scores carry the lead
     if meta is not None:
-        meta.update(arm=page.arm, hidden=bool(withheld and not ranked), search_id=page.search_id,
+        meta.update(hidden=bool(withheld and not ranked), search_id=page.search_id,
                     judge_ms=page.log.get("judge_ms"), judge_error=page.log.get("judge_error"),
-                    baseline_empty=page.lexical_empty if page.arm is not None else None)
+                    baseline_empty=page.lexical_empty if page.log else None)
     results = []
     for ep, score in ranked:
         obs = stats.get(ep["id"]) or {}
@@ -2603,6 +2623,7 @@ def _capture_catalog_get(
     out: CatalogGetOut | None, *, outcome: str, status_code: int | None, started: float,
     surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
     cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None, variant: str | None,
+    arms: output_experiments.Arms,
 ) -> None:
     if not analytics.enabled():
         return
@@ -2610,7 +2631,8 @@ def _capture_catalog_get(
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=out, started=started, cat=cat, raw_ep=raw_ep,
             variant=variant, call_template_variant=_template_variant(out) if out and raw_ep else None)
-        discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, surface, host, team_slug), props)
+        discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, surface, host, team_slug, arms),
+                                 props)
     except Exception:  # noqa: BLE001
         pass
 
@@ -2657,10 +2679,11 @@ async def _catalog_get_impl(
 ) -> CatalogGetOut:
     """The endpoint route's answer (`routers.catalog.endpoint_answer`) rather than the store's
     record: that answer carries the observed reliability figures and the capability siblings, and
-    those come from the database."""
+    those come from the database. It is shaped in the caller's output `arms`."""
     started = time.monotonic()
     token = _bearer(ctx) if ctx is not None else ""
     host = _caller_host.get() if ctx is not None else ("", "")
+    arms = output_experiments.arms(token)
     cat = catalog_store.load()
     try:
         base, variant = call_variant.split(endpoint_id)
@@ -2673,7 +2696,7 @@ async def _catalog_get_impl(
     def finish(out: CatalogGetOut, outcome: str, status_code: int | None = None) -> CatalogGetOut:
         _capture_catalog_get(
             out, outcome=outcome, status_code=status_code, started=started, surface=surface,
-            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant,
+            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
         )
         return out
 
@@ -2706,7 +2729,7 @@ async def _catalog_get_impl(
     except Exception:
         _capture_catalog_get(
             None, outcome="error", status_code=None, started=started, surface=surface,
-            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant,
+            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
         )
         raise
     if status_code == 404:
@@ -3251,7 +3274,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "rendered": rendered,
                 "reason": None if rendered else (reason or "error"),
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
-    _call_refusal_guidance(out, r, surface)
+    _call_refusal_guidance(out, reply, ep, surface)
     _call_recovery_guidance(out, r, ep, surface, variant=variant)
     if (surface is _TEAM_SURFACE and out.get("routed_tool") and "call_template" not in out
             and (out.get("result_state") == "empty" or r.status_code >= 400 or upstream_failed)
@@ -3606,7 +3629,9 @@ def _call_routed_guidance(out: dict[str, Any], r: httpx.Response, cat: catalog_s
                              "for automatic fallback.")
 
 
-def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _SurfacePolicy) -> None:
+def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict | None,
+                           surface: _SurfacePolicy) -> None:
+    r = reply.response
     if r.status_code >= 400:
         review = r.headers.get("X-Treg-Review-Pending-Text")
         if review and surface is not _DIRECTORY_SURFACE:
@@ -3615,6 +3640,13 @@ def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _Sur
         out["body"], hint = _payment_refusal(r.status_code, r.headers, out.get("body"), surface)
         if hint:
             out["hint"] = hint
+        if (surface is _TEAM_SURFACE and r.status_code == 402
+                and is_balance_refusal(r.headers, out["body"]) and not _balance_autotopup_on(out["body"])):
+            out.pop("retry_after", None)
+    if (surface is _TEAM_SURFACE and r.status_code == 404 and out.get("whose_error") == "treg"
+            and r.headers.get("X-Treg-Error-Code") == "credential_missing"
+            and not r.headers.get("X-Treg-Idempotent-Replay") and ep is not None):
+        out["hint"] = _credential_missing_hint(ep, reply.outcome.get("own_tool_names") or frozenset())
 
 
 def _format_alternative_price(cost: dict | None) -> str | None:
@@ -3669,6 +3701,70 @@ def _has_servable_platform_slot(settings: Settings, provider: str, provider_spec
     return False
 
 
+def _servable_alternative_cost(cat: catalog_store.Catalog, alt: dict) -> dict | None:
+    """The in-memory offer for a direct substitute that needs no team credential."""
+    from .application.call.resolve import anonymous_served, async_utility
+    from .domain.capacity import marks as capacity_marks
+
+    if (alt.get("kind") in ("routed", "utility")
+            or not _catalog_recovery_visible(alt, _TEAM_SURFACE)):
+        return None
+    if alt.get("platform_auth") == "anonymous":
+        cost = anonymous_served(alt)
+    else:
+        provider = alt["provider"]
+        spec = oauth_providers.get(provider)
+        if spec is None or not spec.uses_pasted_secret or not cat.platform_eligible(alt):
+            return None
+        cost = cat.cost_view(alt.get("cost"), provider)
+        metered = capacity_marks.spends_balance(str((cost or {}).get("type") or "per_call"))
+        if not _has_servable_platform_slot(get_settings(), provider, spec, alt["id"], metered=metered):
+            return None
+    return cost if cost is not None and not async_utility(alt) else None
+
+
+def _credential_alternative(ep: dict, own_tool_names: frozenset[str]) -> str | None:
+    if not (capability := ep.get("capability")):
+        return None
+    cat = catalog_store.load()
+    parent = catalog_store.routed_parent(cat, capability) if catalog_store.routed_discovery_on() else None
+    if parent and (parent["id"] in own_tool_names or not _catalog_recovery_visible(parent, _TEAM_SURFACE)):
+        parent = None
+    direct = []
+    for alt in cat.for_capability(capability):
+        if alt["id"] == ep["id"] or alt["id"] in own_tool_names:
+            continue
+        cost = _servable_alternative_cost(cat, alt)
+        if cost is None:
+            continue
+        if parent and alt["id"] in parent["routed_children"]:
+            return parent["id"]
+        if alt.get("capability") == capability:
+            usd = cat.advertised_usd(cost)
+            direct.append((usd if usd is not None else math.inf, alt["id"]))
+    return min(direct)[1] if direct else None
+
+
+def _credential_missing_hint(ep: dict, own_tool_names: frozenset[str]) -> str:
+    from .application.call.resolve import _platform_key_missing
+
+    service = ep["provider"]
+    provider = oauth_providers.get(service)
+    hint = f"Do not retry {ep['id']}. "
+    keyless = ep.get("platform_auth") == "anonymous" or (provider and provider.auth_kind == "public")
+    if keyless:
+        hint += "This keyless API is not enabled on this server."
+    elif provider and _platform_key_missing(ep, provider):
+        hint += f"This server cannot serve it without the team's own {service} credential."
+    else:
+        hint += f"Ask the user to connect the team's {service} credential."
+    if alternative := _credential_alternative(ep, own_tool_names):
+        return hint + f" For an alternative, check catalog_get(endpoint_id={alternative!r}) for inputs and pricing."
+    if keyless:
+        return hint + " No substitute is available here."
+    return hint + " No substitute is available here without your own account."
+
+
 def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
                                 surface: _SurfacePolicy, *, outcome: dict[str, Any], token: str,
                                 slug: str | None, ctx: Context | None) -> None:
@@ -3690,34 +3786,19 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
                 or not outcome.get("reached_provider")):
             return
 
-        from .application.call.resolve import anonymous_served, async_utility
-        from .domain.capacity import marks as capacity_marks
+        from .application.call.resolve import async_utility
 
         if async_utility(ep):
             return
         cat = catalog_store.load()
-        settings = get_settings()
         own_tool_names = outcome.get("own_tool_names") or frozenset()
         candidates: list[tuple[dict, dict | None]] = []
         for alt in cat.for_capability(capability):
-            provider = alt["provider"]
-            if (alt["id"] == ep["id"] or provider == ep.get("provider")
-                    or alt.get("capability") != capability or alt["id"] in own_tool_names
-                    or alt.get("kind") in ("routed", "utility") or async_utility(alt)
-                    or not _catalog_recovery_visible(alt, surface)):
+            if (alt["id"] == ep["id"] or alt["provider"] == ep.get("provider")
+                    or alt.get("capability") != capability or alt["id"] in own_tool_names):
                 continue
-            cost = anonymous_served(alt)
-            if cost is None:
-                provider_spec = oauth_providers.get(provider)
-                if (alt.get("platform_auth") == "anonymous"
-                        or provider_spec is None or not provider_spec.uses_pasted_secret
-                        or not cat.platform_eligible(alt)):
-                    continue
-                cost = cat.cost_view(alt.get("cost"), provider)
-                metered = capacity_marks.spends_balance(str((cost or {}).get("type") or "per_call"))
-                if not _has_servable_platform_slot(settings, provider, provider_spec, alt["id"], metered=metered):
-                    continue
-            candidates.append((alt, cost))
+            if (cost := _servable_alternative_cost(cat, alt)) is not None:
+                candidates.append((alt, cost))
         if not candidates:
             return
 
@@ -3974,7 +4055,7 @@ async def _call_media_impl(
     if surface is _TEAM_SURFACE:
         _apply_async_receipt(metadata, response, document, cat, ep)
     metadata["body"] = document
-    _call_refusal_guidance(metadata, response, surface)
+    _call_refusal_guidance(metadata, reply, ep, surface)
     metadata["body"] = metadata.pop("body")
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(metadata, ensure_ascii=False, default=str))],

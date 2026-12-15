@@ -9,16 +9,18 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import event
 
-from conftest import mcp_text_result, seed_teams, verified_signup
+from conftest import OUTPUT_AA as AA, mcp_text_result, seed_teams, verified_signup
+from test_catalog_find import _abstain
 from test_mcp_directory import _rpc, paired_mcp_session
 
 from treg import analytics, mcp
 from treg.api import app
+from treg.application import output_experiments
 from treg.application.caller_keys import caller_key
 from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.domain.identity import mcp_oauth, session
-from treg.infra import db
+from treg.infra import db, judge as judge_infra
 from treg.models import HubListing, HubTool
 from treg.routers import catalog as catalog_routes
 from treg.timeutil import utcnow_naive
@@ -299,6 +301,7 @@ async def test_auth_and_query_budget(clients, monkeypatch, posthog_events, auth_
                         without_capture.setattr(mcp, "_capture_catalog_get", lambda *args, **kwargs: None)
                         baseline = await measured_lookup()
                     assert await measured_lookup() == baseline
+                monkeypatch.setattr(settings, "output_experiments", AA)   # dealing the arms reads nothing either
                 assert await measured_lookup() == baseline
                 assert http_calls == ([] if auth_kind == "anonymous" else [("localhost", "/mcp/")])
                 if auth_kind == "oauth":
@@ -306,16 +309,21 @@ async def test_auth_and_query_budget(clients, monkeypatch, posthog_events, auth_
             finally:
                 for engine in engines:
                     event.remove(engine, "before_cursor_execute", record_sql)
-        monkeypatch.setattr(settings, "search_experiment", "shadow")
-        monkeypatch.setattr(settings, "typesafe_api_key", "unused-with-no-candidates")
+        monkeypatch.setattr(settings, "search_experiment", "v2")
+        monkeypatch.setattr(settings, "typesafe_api_key", "test-key")
+        monkeypatch.setattr(judge_infra, "judge", _abstain)
         query = "zzqqxxvvttrr"
         assert not store.candidates(query, store.load(), 1)
         if auth_kind != "anonymous":
             await _tool(client, "/mcp/", token, "catalog_search", {"query": query}, modern=True)
 
     (lookup,) = await posthog_events(EVENT)
-    searches = [search["distinct_id"] for search in await posthog_events("catalog_search_called")]
-    assert searches == ([] if auth_kind == "anonymous" else [lookup["distinct_id"]])
+    searches = await posthog_events("catalog_search_called")
+    assert [search["distinct_id"] for search in searches] == ([] if auth_kind == "anonymous" else [lookup["distinct_id"]])
+    dealt = output_experiments.properties(output_experiments.arms(token))
+    assert dealt == ({} if auth_kind == "anonymous" else {"exp_aa": dealt.get("exp_aa")}) and None not in dealt.values()
+    assert {k: v for k, v in lookup["properties"].items() if k.startswith("exp_")} == dealt
+    assert all({k: v for k, v in search["properties"].items() if k.startswith("exp_")} == dealt for search in searches)
     assert lookup["distinct_id"] == (caller_key(token) or "anonymous")
     props = lookup["properties"]
     assert props["auth_kind"] == auth_kind

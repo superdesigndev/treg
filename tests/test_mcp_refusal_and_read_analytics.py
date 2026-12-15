@@ -221,6 +221,14 @@ async def test_hidden_platform_and_directory_write(clients, posthog_events):
         _assert_refusal(p, failure, tool, endpoint)
 
 
+def _assert_dead_key(problem):
+    assert problem["error"] == mcp._DEAD_KEY_ERROR
+    assert problem["hint"].startswith("Do not retry treg MCP tools in this session.")
+    for phrase in ("CLI login cannot refresh this live connection", "re-authenticate and restart the MCP client",
+                   "treg mcp install --oauth", "separate from the CLI login", "treg update", "TREG_TOKEN"):
+        assert phrase in problem["hint"]
+
+
 @pytest.mark.parametrize(("failure", "pinned", "me", "orgs"), [
     ("dead_key", None, (401, {}), (401, {})),
     ("team_unavailable", "missing-team", None, (200, [])),
@@ -249,6 +257,10 @@ async def test_org_refusals(monkeypatch, posthog_events, failure, pinned, me, or
     result = await mcp._call_impl(PRIVATE_ID, ctx=_context(token), catalog_only=False,
                                   surface=mcp._TEAM_SURFACE, allowed_methods=None)
     assert "error" in result
+    if failure == "dead_key":
+        _assert_dead_key(result)
+    else:
+        assert "Do not retry treg MCP tools" not in result.get("hint", "")
     captured, = await posthog_events(REFUSED)
     p = _assert_event(captured, token)
     _assert_refusal(p, failure, "call")
@@ -325,7 +337,7 @@ async def test_media_preflight_and_sdk_validation(clients, posthog_events):
         invalid = await _rpc(client, "tools/call", {
             "name": "call_media", "arguments": {"endpoint_id": PRIVATE_ID},
         }, "dead-token", path="/mcp/")
-    assert "invalid or expired" in dead.json()["result"]["structuredContent"]["error"]
+    _assert_dead_key(dead.json()["result"]["structuredContent"])
     invalid_result = invalid.json()["result"]
     assert invalid_result["isError"] and "structuredContent" not in invalid_result
 

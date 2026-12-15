@@ -1008,7 +1008,7 @@ the CLI use that order while still sorting responses from older servers.
 ### Search scoring — most words must match, and the rare ones decide
 
 This is what `/catalog/search` answers and what an agent's MCP or CLI search falls back to when the
-job-first answer abstains ([discovery experiment](find.md)). `scripts/search_bench.py`
+job-first answer abstains or is off ([find](find.md)). `scripts/search_bench.py`
 replays labeled agent queries; run it before and after a scoring change.
 
 - A query word matches only at the START of a word (`store._needles`, word-padded haystacks):

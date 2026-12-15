@@ -162,6 +162,25 @@ def of_type(items: Any, kind: Any) -> dict | None:
     return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
 
 
+def assistant_text_block(output: Any) -> dict | None:
+    """The first nonblank `output_text` block in the last assistant message with text."""
+    if not isinstance(output, list):
+        return None
+    for message in reversed(output):
+        if not isinstance(message, dict) or message.get("type") != "message":
+            continue
+        content = message.get("content")
+        if message.get("role") not in (None, "assistant") or not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "output_text":
+                continue
+            text = block.get("text")
+            if isinstance(text, str) and text.strip():
+                return block
+    return None
+
+
 def year(v: Any) -> int | None:
     """`year('2016-01-01T00:00:00Z')` → 2016: the year of a number, of text that is only a four-digit
     year, or of an ISO date or date-time. A year outside 1000-9999 (a provider's `0`, `0000-00-00`) and
@@ -1343,6 +1362,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
 
 
 TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+              "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
               "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,

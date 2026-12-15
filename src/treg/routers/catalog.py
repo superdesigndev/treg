@@ -17,6 +17,7 @@ from ..application import agent_payments
 from ..application import catalog_find as find
 from ..application import daily_free
 from ..application import discovery_events
+from ..application import output_experiments
 from ..application import feedback as feedback_app
 from ..application import view_context
 from ..application.catalog_reader import CatalogReader
@@ -349,6 +350,17 @@ def _from_cli(request: Request) -> bool:
     return bool(request.headers.get("x-treg-client-version"))
 
 
+def _arms(request: Request) -> output_experiments.Arms:
+    """The caller's output experiment arms, dealt once per request so the route, its event and its
+    view read the same ones. Only a request for the rendered view is dealt (the binary CLI asks for
+    it on every catalog page): the Python CLI renders its own text, so it stays in no factor."""
+    if (arms := getattr(request.state, "output_arms", None)) is None:
+        arms = (output_experiments.arms(_reader(request).credential) if view.wants_view(request.scope)
+                else output_experiments.CONTROL)
+        request.state.output_arms = arms
+    return arms
+
+
 def _cli_asker(request: Request, who_reads: CatalogReader, team: str | None) -> discovery_events.Asker:
     """The CLI caller as the discovery events name it. The team only where the request already
     holds it (the search's identity, a team-pinned token, a caller the sponsored cache kept): telemetry
@@ -360,7 +372,7 @@ def _cli_asker(request: Request, who_reads: CatalogReader, team: str | None) -> 
     if not team and (known := already_known(who_reads, callers_of(request.app))) is not None:
         team = known[0].org.slug
     return discovery_events.Asker(source="cli", auth_kind=kind, team=team,
-                                  session=request.headers.get("x-treg-session"))
+                                  session=request.headers.get("x-treg-session"), arms=_arms(request))
 
 
 def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | None, meta: dict, *,
@@ -373,7 +385,7 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
         props = discovery_events.search_properties(
             outcome=outcome, search_id=meta.get("search_id"), started=started, query=q, body=out,
             rows=discovery_events.shown_rows(rows, catalog_store.load(), id_key="id"),
-            total_matches=out.get("total") if out else None, arm=meta.get("arm"),
+            total_matches=out.get("total") if out else None,
             verdict=out.get("verdict") if out else None, sort=sort or None, added_within_days=added_within_days,
             free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
@@ -625,26 +637,24 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
     of their own, closed at once, and the route's session is never touched. A caller who is not
     signed in (or whose token does not resolve) is capped by address, not in one shared bucket."""
     from ..application import catalog_search as search_app
-    from ..application.caller_keys import caller_key
     from ..domain.identity import access
     from ..infra.db import session_maker
     from .hub_gate import reader_of
 
     token = who_reads.credential
 
-    async def identify() -> tuple[str | None, int | None, str | None]:
-        key = caller_key(token)
+    async def identify() -> tuple[int | None, str | None]:
         if not token:
-            return key, None, None
+            return None, None
         try:
             async with session_maker() as s:
                 member = await access.require_member(None, x_treg_token=token, treg_session="", db=s,
                                                      x_treg_org=who_reads.org)
         except Exception:  # noqa: BLE001 - who is asking is attribution, never a reason to fail a search
-            return key, None, None
+            return None, None
         if member.org is not None:
             meta["team"] = member.org.slug
-        return key, (member.org.id if member.org is not None else None), member.email
+        return (member.org.id if member.org is not None else None), member.email
 
     async with session_maker() as s:
         slug, email = await reader_of(who_reads, s)
@@ -652,9 +662,9 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
         q, limit, cat=cat, source="cli", caller=search_app.Caller(hub_slug=slug, hub_email=email),
         observed=lambda ids: _observed_or_empty(observations, ids), identify=identify,
         provider_display=_provider_display, client_ip=client_ip)
-    meta.update(search_id=page.search_id, arm=page.arm, judge_ms=page.log.get("judge_ms"),
+    meta.update(search_id=page.search_id, judge_ms=page.log.get("judge_ms"),
                 judge_error=page.log.get("judge_error"),
-                baseline_empty=page.lexical_empty if page.arm is not None else None)
+                baseline_empty=page.lexical_empty if page.log else None)
     led = catalog_store.led_by(q, cat)
     results = [
         (dict(ep) | {"score": None, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
@@ -1186,7 +1196,8 @@ async def _search_view(answer: view.Answer) -> str:
     days = params.get("added_within_days")
     held = await _held(answer.request) if body.get("results") else set()
     return toon.printed(*catalog_views.search(body, query=params.get("q", ""), days=None if days is None else int(days),
-                                              sort=params.get("sort") or "best", connected=lambda: held))
+                                              sort=params.get("sort") or "best", connected=lambda: held,
+                                              arms=_arms(answer.request)))
 
 
 @view.renders(catalog_endpoint)
@@ -1213,7 +1224,7 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
 
     access, pin = await view.quietly(view.with_caller(request, facts)) or (None, None)
     page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda capability: pin, limit=limit,
-                                              base_url=get_settings().public_url)
+                                              base_url=get_settings().public_url, arms=_arms(request))
     if endpoint_id != e["id"] and "daily_free" not in e:
         help_lines.insert(0, daily_free.not_offered_hint(e["id"]))
     return toon.printed(page, help_lines, catalog_views.GET_GROUPS)
