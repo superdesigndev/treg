@@ -91,6 +91,7 @@ other two: a static file cannot follow a team list or a switch.
 | served | `GET /skill.md` (`{BASE}` filled per request), `GET /.well-known/skills/index.json` + `/.well-known/skills/<name>/SKILL.md` | agentskills.io readers (Hermes) |
 | Skills over MCP | `connector-skill.md` as `treg`, plus the `lead-signals`, `web-access` and `recruit` workflow files | team MCP clients (same bearer gate as `tools/list`; content is public) when `TREG_MCP_SKILLS_ENABLED=true` |
 | installer | `install.sh` -> `treg skill bootstrap` writes the treg skill into every detected agent's skills dir | `curl {BASE}/install.sh \| sh` |
+| printed | `GET /skill.md` on stdout, no file written | `treg --skill` (binary CLI) |
 | bare skill | generated `skills/treg/SKILL.md` at the repo root, the served page unchanged plus `version:` | `npx skills add superdesigndev/treg -s treg` |
 | ClawHub skill | generated `plugins/clawhub/skills/treg/SKILL.md`, a marketplace build | `clawhub skill publish` ([CLAUDE-PLUGIN.md](../../CLAUDE-PLUGIN.md)); OpenClaw, and Hermes' Skills Hub behind it |
 | OpenClaw plugin + SDR Template | `plugins/openclaw/` (bundle plugin: `openclaw.plugin.json`, `.mcp.json`, generated marketplace build of the skill) and `plugins/openclaw-sdr/` (Template: `CLAW.md`, `BOOTSTRAP.md`, generated `package.json` and `lead-signals` copy) | `openclaw plugins install @superdesigndev/treg`; `openclaw templates add @superdesigndev/sdr` ([OPENCLAW-PLUGIN.md](../../OPENCLAW-PLUGIN.md)) |
