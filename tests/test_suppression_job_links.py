@@ -30,9 +30,10 @@ READ_WITH = "companyenrich.people.search.async.results"
 CANCEL = "companyenrich.jobs.cancel"
 LIST = "companyenrich.jobs.list"
 JOB = "0000aaaa-1111-2222-3333-444455556666"
+SIGNATURE = "made-up-signature-7f3c"
 STATUS = {"id": JOB, "kind": "export", "status": "completed", "creditsCharged": 2,
-          "resultsUrl": f"https://files.example.com/{JOB}/results?sig=made-up",
-          "rawResultsUrl": f"https://files.example.com/{JOB}/raw?sig=made-up"}
+          "resultsUrl": f"https://files.example.com/{JOB}/results?sig={SIGNATURE}",
+          "rawResultsUrl": f"https://files.example.com/{JOB}/raw?sig={SIGNATURE}"}
 
 
 @pytest.fixture
@@ -74,7 +75,7 @@ async def test_a_people_jobs_direct_links_are_replaced_and_the_rest_kept(
     await _job_of(clients, PEOPLE_START)
     answer = await _status(clients, monkeypatch)
     assert answer == {**STATUS, "resultsUrl": links.note(READ_WITH), "rawResultsUrl": links.note(READ_WITH)}
-    assert READ_WITH in answer["resultsUrl"] and "files.example.com" not in json.dumps(answer)
+    assert READ_WITH in answer["resultsUrl"] and SIGNATURE not in json.dumps(answer)
 
 
 async def test_a_company_jobs_links_stay(clients, monkeypatch, companyenrich_on, enforce):
@@ -97,7 +98,7 @@ async def test_a_job_treg_cannot_place_loses_its_links(clients, companyenrich_on
         catalog_store.load().by_id[JOBS], json.dumps(STATUS).encode(), content_type="application/json",
         content_encoding="", own_key=True, job_endpoint_id=started_by)
     assert checked.links == replaced and checked.removed == 0
-    assert (b"files.example.com" in checked.body) is (replaced == 0)
+    assert (SIGNATURE.encode() in checked.body) is (replaced == 0)
 
 
 @pytest.mark.parametrize("start, replaced", [(PEOPLE_START, True), (COMPANY_START, False)])
@@ -107,7 +108,7 @@ async def test_a_cancel_answer_follows_the_same_rule(clients, monkeypatch, compa
     monkeypatch.setattr(call_service, "relay", lambda *a, **kw: _relayed(200, STATUS, kw))
     got = await clients.post(f"/call/{CANCEL}", params={"id": JOB})
     assert got.status_code == 200, got.text
-    assert ("files.example.com" in got.text) is not replaced
+    assert (SIGNATURE in got.text) is not replaced
 
 
 async def test_a_list_of_jobs_loses_every_link_it_cannot_place(clients, companyenrich_on, enforce):
@@ -117,7 +118,7 @@ async def test_a_list_of_jobs_loses_every_link_it_cannot_place(clients, companye
     checked = await suppression_answer.check_answer(
         catalog_store.load().by_id[LIST], json.dumps(listed).encode(), content_type="application/json",
         content_encoding="", own_key=True)
-    assert checked.links == 4 and b"files.example.com" not in checked.body
+    assert checked.links == 4 and SIGNATURE.encode() not in checked.body
     assert [item["id"] for item in json.loads(checked.body)["items"]] == [JOB, "other-job"]
 
 
@@ -150,7 +151,7 @@ async def test_the_activity_view_shows_a_people_jobs_link_never(
     view = (await task_app.views_for(org_id, [call_id]))[call_id]
     assert view["result_url"] == (STATUS["resultsUrl"] if shown else None)
     result = (await clients.get(f"/calls/{call_id}/result")).json()
-    assert result["stored"] is True and ("files.example.com" in json.dumps(result)) is shown
+    assert result["stored"] is True and (SIGNATURE in json.dumps(result)) is shown
 
 
 async def test_the_activity_view_hides_an_archived_answer_that_names_a_listed_person(
