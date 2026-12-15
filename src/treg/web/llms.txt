@@ -97,7 +97,9 @@ skill's "Pay with a wallet" section has the rules.
 
 Over MCP, use a `catalog_search` row's `call_template` with `call` when the price is fixed or
 capped via `max_cost_usd`. Use `catalog_get` when the row has no template or you need pricing
-details, optional parameters or the full provider ranking. Over HTTP a catalog tool is
+details, optional parameters or the full provider ranking. When present, a row's `price` (a
+sentence, as `treg catalog` prints it) is the cost to plan with; `usd_per_call` stays the list
+quote. Over HTTP a catalog tool is
 `GET {BASE}/call/<id>?key=value` with the header `X-Treg-Token: <token>`, and one of your own
 tools is `{BASE}/call/<tool-name>/<path>`, or its upstream URL behind the prefix:
 `{BASE}/call/https://api.stripe.com/v1/charges`. A team token (an agent token or a dashboard API

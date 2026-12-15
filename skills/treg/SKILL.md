@@ -70,8 +70,9 @@ Gmail dots) share it.
   provider ranking. On `verdict: none`, file `catalog_request` and check its `matches`.
 - what is new → `catalog_search` with `added_within_days` (30 is a good default) or
   `sort: "newest"`; `query` may then be empty.
-- call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools;
-  `call_media` for an audio answer.
+- call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools.
+  Use `call_media` with `body` only for raw `audio/*` responses. Use `call` for JSON, including
+  audio URLs and base64 audio.
 - a call whose answer you never received (a timeout) → `call_result` lists the team's latest
   calls and reads a finished one's answer; check it before calling again. A long answer comes in
   pages: `page.next_offset` is the `offset` of the next one, and joining the pages' `body_text`
@@ -288,8 +289,9 @@ Before a generation task or a batch loop, agree on the expected total, then trac
 MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 
 - **For variable pricing**, `usd_range` shows a price span when available. On a routed row it
-  spans provider quotes, and billed misses can add to the total. Use `catalog_get` for the billing
-  unit, optional inputs that affect the price, or the routing plan. Set `max_cost_usd` on metered
+  spans provider quotes, and billed misses can add to the total. When present, `price` (a sentence,
+  as `treg catalog` prints it) is the cost to plan with; `usd_per_call` stays the list quote. Use
+  `catalog_get` for the billing unit, optional inputs that affect the price, or the routing plan. Set `max_cost_usd` on metered
   MCP calls to cap each call's reservation and a routed call's waterfall.
 - **Daily free.** Choose tools independently of `daily_free`. If your chosen tool is marked
   `daily_free` in `catalog search` or `catalog get`, append `:free` to its id (`treg call <id>:free`,
@@ -423,7 +425,7 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
 - **Reference media** (a face, a voice clip, a first frame) must be at a public URL the vendor can
   fetch. Paste hosts fail vendor probes at random; `treg host face.jpg` prints a public URL (30 MB,
   7 days, free) to put in `image_urls` or `audio_urls`.
-- **Binary answers** (speech from some providers): redirect stdout to a file, or use MCP
+- **Binary audio** (speech from some providers) → redirect stdout to a file, or use MCP
   `call_media`. Provider objects the team created, such as cloned voices, are listed by
   `treg resources list --provider <provider>` (MCP `resources_list`).
 - A tool whose answer inlines media as base64 (Google AI's images, speech and Lyria music) may answer

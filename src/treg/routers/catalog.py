@@ -29,6 +29,7 @@ from ..domain.catalog import stats as endpoint_stats
 from . import view
 from .views import account as account_views
 from .views import catalog as catalog_views
+from .views import prices as price_arms
 from .views import toon
 
 
@@ -309,6 +310,19 @@ async def _observed_or_empty(
         return await reader.get_many(endpoint_ids)
     except Exception:
         logging.getLogger("treg.catalog").warning("endpoint stats unavailable", exc_info=True)
+        return {}
+
+
+async def _routed_costs(request: Request, arms: output_experiments.Arms,
+                        endpoint_ids: list[str]) -> endpoint_stats.RoutedCostSnapshot:
+    """The routed costs a price arm shows, from the cache only, or `{}` when no arm shows them or
+    they are unavailable."""
+    if not endpoint_ids or not price_arms.wants_routed_costs(arms):
+        return {}
+    try:
+        return await _endpoint_observation_reader(request).routed_costs(endpoint_ids)
+    except Exception:
+        logging.getLogger("treg.catalog").warning("routed costs unavailable", exc_info=True)
         return {}
 
 
@@ -1195,9 +1209,12 @@ async def _search_view(answer: view.Answer) -> str:
     params, body = answer.request.query_params, answer.object()
     days = params.get("added_within_days")
     held = await _held(answer.request) if body.get("results") else set()
+    arms = _arms(answer.request)
+    costs = await _routed_costs(answer.request, arms, [e["id"] for e in body.get("results") or ()
+                                                       if e.get("kind") == "routed"])
     return toon.printed(*catalog_views.search(body, query=params.get("q", ""), days=None if days is None else int(days),
                                               sort=params.get("sort") or "best", connected=lambda: held,
-                                              arms=_arms(answer.request)))
+                                              arms=arms, routed_costs=costs))
 
 
 @view.renders(catalog_endpoint)
@@ -1223,8 +1240,12 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
         return access, await view.quietly(view_context.pinned_provider(db, caller, e.get("capability")))
 
     access, pin = await view.quietly(view.with_caller(request, facts)) or (None, None)
+    arms = _arms(request)
+    routed = [e["id"]] if e.get("kind") == "routed" else \
+        [s["id"] for s in body.get("siblings") or () if s.get("kind") == "routed"]
     page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda capability: pin, limit=limit,
-                                              base_url=get_settings().public_url, arms=_arms(request))
+                                              base_url=get_settings().public_url, arms=arms,
+                                              routed_costs=await _routed_costs(request, arms, routed))
     if endpoint_id != e["id"] and "daily_free" not in e:
         help_lines.insert(0, daily_free.not_offered_hint(e["id"]))
     return toon.printed(page, help_lines, catalog_views.GET_GROUPS)

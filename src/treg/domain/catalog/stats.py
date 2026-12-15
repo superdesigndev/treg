@@ -284,8 +284,10 @@ def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> Rou
     calls in the window; a team with none has no such cost and is left out), then the median and
     p90 across teams, each team weighted by its successful calls (`_weighted_rank`). It has its own
     window, the first with at least `MIN_HIT_SAMPLES` successful calls from at least
-    `MIN_SPREAD_TEAMS` such teams (`distribution_window_days`, `distribution_successes`); otherwise
-    its fields are None. Only these sums and ranks leave here, never a team.
+    `MIN_SPREAD_TEAMS` such teams (`distribution_window_days`, its first day
+    `distribution_window_start`, `distribution_successes`); otherwise its fields are None.
+    `first_day` is the earliest day of the endpoint's rows: at or before a window's first day, they
+    cover that whole window. Only these sums and ranks leave here, never a team.
 
     The rows are sampled evidence, not accounts: audit sheds rows under load, and only calls whose
     every attempt was metered on treg's key count (`CallRecord.route_cost_hit`)."""
@@ -315,15 +317,17 @@ def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> Rou
             if spread is None and len(per_team) >= MIN_SPREAD_TEAMS:
                 spread = {"cost_per_success_median_micro": _weighted_rank(per_team, 50),
                           "cost_per_success_p90_micro": _weighted_rank(per_team, 90),
-                          "distribution_window_days": window, "distribution_successes": successes}
+                          "distribution_window_days": window, "distribution_window_start": first,
+                          "distribution_successes": successes}
         if average is not None:
             out[ep_id] = {**average, **(spread or dict.fromkeys(_SPREAD_FIELDS)),
+                          "first_day": min(d.day for d in rows),
                           "computed_at": at.isoformat(timespec="seconds") + "Z"}
     return out
 
 
 _SPREAD_FIELDS = ("cost_per_success_median_micro", "cost_per_success_p90_micro",
-                  "distribution_window_days", "distribution_successes")
+                  "distribution_window_days", "distribution_window_start", "distribution_successes")
 
 
 def _weighted_rank(pairs: list[tuple[int, int]], pct: int) -> int:

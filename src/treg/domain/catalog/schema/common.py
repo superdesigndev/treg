@@ -142,9 +142,11 @@ class RowBase(Model):
     strict_body: bool | None = None
 
     cache: str | dict[str, Json] | None = field(kind="P")
+    raw_response: Literal["audio"] | None = field(kind="P")
     spooled_response: bool | None = field(kind="P")
     echoes_credential: bool | None = field(kind="P")
     resource_ownership: dict[str, Json] | None = field(kind="P")
+    result_links: dict[str, Json] | None = field(kind="P")
     managed_resource: dict[str, Json] | None = field(kind="P")
     response_retention: str | None = field(kind="P")
 

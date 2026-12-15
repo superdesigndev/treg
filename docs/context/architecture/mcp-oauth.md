@@ -87,9 +87,10 @@ stay separate because names, descriptions, schemas and safety annotations are pu
 `build_mcp_app` refuses a server and OAuth resource-version pair naming different surfaces.
 
 For catalog endpoints, MCP `catalog_get` returns `call_template` as a JSON string containing tool
-arguments. Its hints name only the tools available on that surface: `call` on the team surface,
-and `catalog_call_read` (GET, HEAD, OPTIONS) or `catalog_call_write` (POST, PUT, PATCH, DELETE) on
-V2. Both say whether the provider needs a key and format any overflow
+arguments. Team MCP directs callers to `call` unless the catalog declares `raw_response: audio`.
+Those templates target `call_media` with `endpoint_id`, `body` and any headers from `test_request`.
+V2 directs callers to `catalog_call_read` (GET, HEAD, OPTIONS) or `catalog_call_write`
+(POST, PUT, PATCH, DELETE). Both say whether the provider needs a key and format any overflow
 disclosure from the quoted price, unit and relay. For a routed endpoint, the hint recommends
 `max_cost_usd` on team MCP and `headers["X-Treg-Route-Max-Cost"]` on V2 for the USD ceiling.
 Both put other routing controls in `headers`. Multipart templates put fields in `form`
@@ -106,6 +107,12 @@ any rendered invitation in `hint` (keeping `compare` inline), while V2 keeps its
 schema, never invites, and carries empty-result guidance in `hint` and `suggestion`.
 On both surfaces, the call receipt, attribution and recovery guidance appear before `body` in
 the text and structured replies so clients can read them when a long reply is truncated.
+
+On both surfaces, `_body` parses JSON first and keeps text and empty responses intact. For binary
+media and files such as PDFs and octet streams it returns `binary: true`, `content_type` and
+`bytes` in `body`. Only team `call` adds `body.hint` for successful raw audio. A new call can
+incur another charge. `call_media` delivers successful `audio/*` responses as native MCP
+`AudioContent` and uses the same fallback for other responses.
 
 When a direct catalog call misses or fails and names a `routed_tool`, team `call` can return a
 `call_template` with arguments for that routed endpoint. It reads the caller's query and structured
@@ -306,7 +313,7 @@ and skips the offer lookup entirely
 Team `catalog_search` adds a compact `call_template` to active routed rows and sole-vendor direct
 rows (direct rows whose capability has no routed parent and no other active capability siblings).
 Multi-vendor direct rows, direct children under a routed tool, hub tools, retired or paused tools,
-multipart tools, tools requiring headers or team/caller values, end-user-blocked team-account
+multipart and raw audio tools, tools requiring headers or team/caller values, end-user-blocked team-account
 tools, and rows whose compact template omits required path/input parameters or fails strict query
 or platform constraints omit the template. Pass the JSON as arguments to `call` with real inputs
 when `usd_per_call` is fixed or spend is capped with `max_cost_usd`. Use `catalog_get` when the
@@ -405,16 +412,22 @@ annotations. Discovery events use team slugs already available to the tool, with
 database or HTTP requests ([episode join](data-model.md#product-analytics-writer-analyticspy)).
 
 The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals,
-including failures of the main service's forward. A refusal from the sponsored call itself
+including failures of the main service's forward. For an undeclared argument, `_UnknownCallArguments`
+reports only bounded, identifier-shaped top-level names in `unknown_arguments`.
+A refusal from the sponsored call itself
 belongs to that service's `tool_called` event. See [analytics fields](data-model.md#product-analytics-writer-analyticspy).
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
 showed the invitation and why it was dropped if suppressed. Explicit `call_result` calls queue
 `mcp_call_result_called` with its mode, outcome, projection use, field count, array limit and
 outline presence. When a call suggests alternative providers, `mcp_alternatives_suggested` records
 `endpoint_id`, `capability`, `status_code`, `suggested_count` and the ordered `suggested_ids`.
+`balance` on either surface and the team tools `my_tools`, `resources_list` and `feedback` each
+queue one `mcp_<tool>_called` event per attempt, including authentication, scope and validation
+refusals. `_CallValidationTelemetry` counts SDK validation failures only before the tool runs.
+Once the tool starts, `_tool_usage` records its outcome even if it raises.
 These events reuse the same caller attribution and can use a team slug the tool already resolved.
 Refusals take team attribution from the identity claim when available and endpoint details from the
-catalog. The events omit caller arguments, private tool IDs and response bodies.
+catalog. The events omit free text, private tool IDs and response bodies.
 
 `X-Treg-Meta` ([money](money.md)) is read off the MCP transport and forwarded, deliberately not a
 tool argument: a model asked to pass a customer id will omit it somewhere in a chain, and a billing

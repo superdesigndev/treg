@@ -133,6 +133,7 @@ source_modules = [
     "treg.routers.views",
     "treg.routers.views.account",
     "treg.routers.views.catalog",
+    "treg.routers.views.prices",
     "treg.routers.views.toon",
     "treg.cli_session",
     "treg.cli_analytics",

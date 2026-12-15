@@ -233,7 +233,7 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 | `catalog_search` | find tools by the job you need done |
 | `catalog_get` | inspect a tool's inputs, price, observed reliability and other providers for the job |
 | `call` | use a catalog tool or one of your own tools from `my_tools` |
-| `call_media` | get native MCP audio from an audio-producing tool |
+| `call_media` | send `body` for raw `audio/*` responses only. Use `call` for JSON, including audio URLs and base64 audio. |
 | `task_status` | poll an async task once by its submission's call ID |
 | `call_result` | read a past call's result by `call_id`, or list recent calls |
 | `balance` | check the team's prepaid balance and holds |

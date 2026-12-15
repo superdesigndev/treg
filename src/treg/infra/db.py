@@ -285,6 +285,17 @@ def _new_engine(name: str, url: str | None = None):
     money_trace.install_engine(engine.sync_engine, pool_name=name, pooled=pooled)
     if pooled:
         _wait_for_a_server_on_checkout(engine)
+    if is_sqlite and name != "read":
+        # SQLite's default journal makes a commit wait for every open read and blocks new reads
+        # meanwhile, up to the 5 s lock timeout ("database is locked"). WAL lets reads and the one
+        # writer proceed together.
+        @event.listens_for(engine.sync_engine, "connect")
+        def write_ahead_log(connection, _record):
+            cursor = connection.cursor()
+            try:
+                cursor.execute("PRAGMA journal_mode = WAL")
+            finally:
+                cursor.close()
     if name == "read" and is_sqlite:
         # Keep this on the dedicated reader even when both URLs name the same SQLite file.
         # Applying it to the shared primary engine would also disable application writes.
