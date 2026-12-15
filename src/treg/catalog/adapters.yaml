@@ -4580,6 +4580,45 @@ adapters:
     in_expr: {queryParams.num: "at_most(limit, 100)"}
     out: {reviews: reviews, count: "len(reviews)", next_cursor: pagination.next_page_token}
     paging: {cursor: queryParams.next_page_token}
+  branddev.g2.product.reviews:
+    accepts: [[product]]
+    in: {product: body.url}
+    in_expr: {body.url: "fmt('https://www.g2.com/products/{}/reviews', product)"}
+    test_identity: {product: slack}
+    const: {body.formats.parse: true, body.parseParams.type: prebuilt, body.parseParams.parser: g2-reviews}
+    # always the latest 25; a bigger request goes to a provider that pages
+    max: {limit: 25}
+    out: {reviews: parsed.data.reviews, count: "len(parsed.data.reviews)"}
+  apify.g2.product.reviews:
+    accepts: [[product]]
+    in: {product: body.products}
+    in_expr: {body.products: "list(fmt('https://www.g2.com/products/{}/reviews', product))",
+              body.maxReviewsPerProduct: limit, body.maxReviews: limit}
+    test_identity: {product: slack}
+    const: {queryParams.maxTotalChargeUsd: "0.05", queryParams.timeout: "90", queryParams.memory: "1024",
+            body.sortBy: DATE_DESC, body.includeNonPublic: false}
+    max: {limit: 200}
+    out: {reviews: ".", count: "len(.)"}
+  apify.g2.product.reviews.alt:
+    # the actor returns at least 50 reviews a run and bills each one
+    accepts: [[product]]
+    in: {product: body.productUrl}
+    in_expr: {body.productUrl: "fmt('https://www.g2.com/products/{}/reviews', product)",
+              body.maxItems: "at_least(limit, 50)"}
+    test_identity: {product: slack}
+    const: {queryParams.maxTotalChargeUsd: "0.25", queryParams.timeout: "90", queryParams.memory: "1024",
+            body.sortOrder: most_recent}
+    max: {limit: 200}
+    out: {reviews: ".", count: "len(.)"}
+  apify.capterra.product.reviews:
+    # the actor returns at least 10 reviews a run and bills each one
+    accepts: [[url]]
+    in: {url: body.profileUrls}
+    in_expr: {body.profileUrls: "list(url)", body.maxReviewsPerProfile: "at_least(limit, 10)"}
+    const: {queryParams.maxTotalChargeUsd: "0.25", queryParams.timeout: "90", queryParams.memory: "1024",
+            body.sortOrder: MOST_RECENT}
+    max: {limit: 200}
+    out: {reviews: ".", count: "len(.)"}
   crawl4ai.meta-ads.library.advertiser:
     accepts: [[page_id], [company_name], [company_domain], [facebook_url]]
     in: {}
