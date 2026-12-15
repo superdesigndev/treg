@@ -514,7 +514,8 @@ allows history to survive deletion without being attributed to a later SQLite ac
 
 Three async engines against one database (`session_maker` for the API, `admin_session_maker`,
 `background_session_maker` for audit, archive writes and workers) form a bulkhead; sizes and
-timeouts are in [deploy](../ops/deploy.md), Database pools. On SQLite all three alias one engine.
+timeouts are in [deploy](../ops/deploy.md), Database pools. On SQLite all three alias one engine,
+which keeps the file in WAL mode so an open read never holds up a commit.
 The request session commits before the relay ([proxy-model](proxy-model.md)).
 
 - **Timestamps are naive UTC.** Columns are `TIMESTAMP WITHOUT TIME ZONE` and asyncpg rejects
