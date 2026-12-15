@@ -4,44 +4,44 @@
     "truncated_results": 2,
     "total_companies": null,
     "truncated_companies": 0,
-    "next_cursor": "eyJwIjoiMjAyNi0xMi0xNCAwNjowMDowMCIsImsiOiI4NDA5OTU0Nzc0Nzg0MDU2OTI1IiwidiI6MiwidyI6IjIwMjYtMTItMTUgMDA6NTA6MTMifQ",
+    "next_cursor": "eyJwIjoiMjAyNi0xMi0xNCAxOTozMzo1NiIsImsiOiI2NzA2ODEzODYzNzIzNzExMDcxIiwidiI6MiwidyI6IjIwMjYtMTItMTUgMDI6Mzc6MTQifQ",
     "next_delta_cursor": null,
     "credits_charged": 2,
     "jobs_already_paid": 0
   },
   "data": [
     {
-      "id": "7ddb6d79-41e5-42f7-8e07-c4efe69d4be0",
-      "job_title": "Senior Revenue Accountant",
+      "id": "fd7189e2-dd3d-49af-a98a-7869a91f0bb1",
+      "job_title": "Software Engineer, Tech Lead Manager, Card Platform",
       "company": "Ramp",
       "company_domain": "ramp.com",
-      "url": "https://jobs.ashbyhq.com/ramp/7ddb6d79-41e5-42f7-8e07-c4efe69d4be0",
+      "url": "https://jobs.ashbyhq.com/ramp/fd7189e2-dd3d-49af-a98a-7869a91f0bb1",
       "final_url": null,
-      "date_posted": "2026-12-14T13:58:41+00:00",
-      "discovered_at": "2026-12-14T18:21:17+00:00",
+      "date_posted": "2026-12-14T19:48:52+00:00",
+      "discovered_at": "2026-12-15T00:20:30+00:00",
       "status": "active",
       "location": "New York, NY (HQ)",
       "country_code": "US",
       "remote": false,
       "work_arrangement": "hybrid",
-      "seniority": "senior",
-      "min_annual_salary_usd": 100000,
-      "max_annual_salary_usd": 135000,
+      "seniority": "director",
+      "min_annual_salary_usd": 280000,
+      "max_annual_salary_usd": 385000,
       "salary_currency": "USD",
-      "estimated_avg_annual_salary_usd": 100365,
-      "occupation_code": "2411",
-      "occupation_label": "Accountants",
+      "estimated_avg_annual_salary_usd": 162388,
+      "occupation_code": "2512",
+      "occupation_label": "Software Developers",
       "technology_slugs": [],
       "description": "About Ramp\n\nRamp is building the smart infrastructure for finance teams, embedded in the transaction flow of every dollar a business spends. We automate how over $275B in annualized spend flows in and…",
       "sources": [
         {
           "provider": "ashby",
-          "url": "https://jobs.ashbyhq.com/ramp/7ddb6d79-41e5-42f7-8e07-c4efe69d4be0",
-          "seen_at": "2026-12-14T18:21:17.108825+00:00"
+          "url": "https://jobs.ashbyhq.com/ramp/fd7189e2-dd3d-49af-a98a-7869a91f0bb1",
+          "seen_at": "2026-12-15T00:20:30.578891+00:00"
         }
       ],
       "last_seen_at": "2026-12-15 00:20:30",
-      "ghost_score": 5
+      "ghost_score": 0
     }
   ]
 }

@@ -2338,13 +2338,14 @@ adapters:
     out: {jobs: jobs, next_cursor: next_cursor}
     paging: {cursor: queryParams.cursor}
   jobspipe.jobs.search:
-    # A name goes to company_name_exact_or, the whole-name match; there is no domain filter.
+    # A domain goes to company_domain_or; a name alone to company_name_exact_or, the whole-name match.
     additional_capabilities: [companies.jobs]
-    accepts: [[title, name], [title], [name]]
-    in: {title: body.job_title_or, name: body.company_name_exact_or}
+    accepts: [[title, domain], [title, name], [title], [domain], [name]]
+    in: {title: body.job_title_or, domain: body.company_domain_or}
     in_expr:
       body.job_title_or: "list(title)"
-      body.company_name_exact_or: "list(name)"
+      body.company_domain_or: "list(domain)"
+      body.company_name_exact_or: "choose(domain, null, list(name))"
       body.job_country_code_or: "list(upper(country))"
       body.job_location_or: "list(location)"
       body.remote: "choose(remote == true, true, null)"

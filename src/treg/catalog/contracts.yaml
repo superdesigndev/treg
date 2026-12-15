@@ -904,8 +904,8 @@ contracts:
       next_cursor: {type: string}
     miss: "jobs == []"
     idempotent: true
-    # JobsPipe first on a title or a whole company name: the highest measured hit rate of the job
-    # indexes. MobiusEngine matches a name in part, so it takes title searches only.
+    # JobsPipe first on a title, a whole company name or a domain: the highest measured hit rate of
+    # the job indexes. MobiusEngine matches a name in part, so it takes title searches only.
     prefer: [jobspipe, mobiusengine-jobs, hirebase]
     # Strict filters: a job row whose own place or posting date breaks the one sent leaves output.
     row_filters:
@@ -941,7 +941,7 @@ contracts:
       next_cursor: {type: string}
     miss: "jobs == []"
     idempotent: true
-    # A name goes only to whole-name indexes, JobsPipe first; a domain starts at Hirebase and keeps
+    # A name goes only to whole-name indexes; JobsPipe first on a name or a domain, and a domain keeps
     # PredictLeads ahead of TheirStack, as its price puts it.
     prefer: [jobspipe, hirebase, predictleads, theirstack]
 
