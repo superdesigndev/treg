@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AliasChoices, Field, PositiveInt, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, PositiveInt, field_validator, model_validator
 from urllib.parse import urlsplit
 
 from pydantic_settings import AWSSecretsManagerSettingsSource, BaseSettings, SettingsConfigDict
@@ -31,6 +31,55 @@ PUBLIC_HOST_ALIASES: tuple[str, ...] = ("treg.superdesign.dev", "treg.to")
 # Deliberately one-way — only ever the pre-move name, never treg.to — so a browser that cached the
 # old→new 301 can never meet a new→old redirect and loop, even while a rollback is in effect.
 LEGACY_PUBLIC_HOSTS: tuple[str, ...] = ("treg.superdesign.dev",)
+
+
+HINT_TEXT_MAX = 400
+
+
+class HintCampaignHost(BaseModel):
+    """One host a campaign speaks to: the names it is recognized by and the words it is sent."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    match: tuple[str, ...] = Field(min_length=1)
+    texts: tuple[str, ...] = Field(min_length=1)
+
+    @field_validator("match")
+    @classmethod
+    def _names(cls, names: tuple[str, ...]) -> tuple[str, ...]:
+        names = tuple(name.strip().lower() for name in names)
+        if not all(names):
+            raise ValueError("a host match is never empty")
+        return names
+
+    @field_validator("texts")
+    @classmethod
+    def _header_safe(cls, texts: tuple[str, ...]) -> tuple[str, ...]:
+        texts = tuple(text.strip() for text in texts)
+        for text in texts:
+            if not text or len(text) > HINT_TEXT_MAX or not all(" " <= c <= "~" for c in text):
+                raise ValueError(f"a hint text is 1 to {HINT_TEXT_MAX} printable ASCII characters")
+        return texts
+
+
+class HintCampaign(BaseModel):
+    """A custom invitation (feedback.md, "Custom"): who is asked, on which calls, in which words."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
+    clients: tuple[str, ...] = ("mcp",)
+    hosts: dict[str, HintCampaignHost] = Field(min_length=1)
+    capabilities: tuple[str, ...] = Field(min_length=1)
+    trigger: Literal["any", "repeat_capability"]
+    team_rate: float = Field(ge=0, le=1)
+    window_days: int = Field(default=30, ge=1, le=90)
+
+    @field_validator("capabilities")
+    @classmethod
+    def _capabilities(cls, capabilities: tuple[str, ...]) -> tuple[str, ...]:
+        capabilities = tuple(c.strip().lower() for c in capabilities)
+        if not all(capabilities):
+            raise ValueError("a capability is never empty")
+        return capabilities
 
 
 PRIMARY_SLOT = "primary"
@@ -236,6 +285,16 @@ class Settings(BaseSettings):
     mark_hint_capabilities: list[str] = Field(default_factory=list)
     mark_hint_per_hour: int = Field(default=3, ge=1)
     mark_hint_texts: list[str] = Field(default_factory=list)
+    # Custom invitations, a JSON list of `HintCampaign`; empty = none.
+    hint_campaigns: tuple[HintCampaign, ...] = ()
+
+    @field_validator("hint_campaigns")
+    @classmethod
+    def _unique_campaigns(cls, campaigns: tuple[HintCampaign, ...]) -> tuple[HintCampaign, ...]:
+        if len({c.id for c in campaigns}) != len(campaigns):
+            raise ValueError("hint campaign ids are unique")
+        return campaigns
+
     ranking_tiers: str = ""
     # The shared key-value store (Redis protocol). Empty = an in-process fallback; see infra/kv.py.
     kv_url: str = ""

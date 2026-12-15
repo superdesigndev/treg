@@ -240,7 +240,8 @@ shadowed by a same-named team tool.
   `call_media` send an empty `X-Treg-Hints` to opt out of invitations. Team MCP `call` declares
   only the invitation kinds the caller's scopes allow (`review`, `mark` and `feedback` need
   `treg:catalog`; `compare` needs `treg:read`, because it shows the team's past inputs and answers,
-  like `call_result`). See [feedback](feedback.md).
+  like `call_result`), plus `custom`, which asks for no tool and is declared on every scope. See
+  [feedback](feedback.md).
 - **OpenAI clients** match the User-Agent prefixes `openai-mcp/` and `codex-mcp-client/` or the exact
   `clientInfo.name` values `openai-mcp` and `codex-mcp-client`. `_OpenAIClientGate` hides `review`
   and `mark` in `tools/list` and in the instructions returned by `initialize` and `server/discover`.
