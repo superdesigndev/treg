@@ -2621,6 +2621,7 @@ async def test_a_call_reads_its_entry_once_per_batch_and_once_at_the_end(org_id,
     """Each batch looks for the call's entry in its own transaction. A miss there needs no
     second session for the same question; only the last look, once the call stops folding,
     takes one."""
+    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 60.0)     # the deadline never comes first
     monkeypatch.setattr(runtime, "_BACKLOG_FOLD", 2)
     monkeypatch.setattr(runtime, "_BACKLOG_BATCHES", 3)
     async with session_maker() as db:
@@ -2880,6 +2881,7 @@ async def test_a_call_folds_no_more_batches_than_its_budget_across_retries(
         org_id, store, monkeypatch):
     """Another process takes the team's lease between two of this call's batches. The call
     comes back to fold after it, but with the batches it has left, not a fresh budget."""
+    monkeypatch.setattr(runtime, "_SETTLED_WAIT_S", 60.0)     # the deadline never comes first
     monkeypatch.setattr(runtime, "_BACKLOG_FOLD", 2)
     monkeypatch.setattr(runtime, "_BACKLOG_BATCHES", 3)
     async with session_maker() as db:
