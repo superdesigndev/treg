@@ -632,6 +632,34 @@ async def test_repeat_trigger_asks_on_a_later_day_inside_the_window(clients, mon
     assert [await hint(), await hint()] == ['custom', None]
 
 
+async def test_repeat_trigger_tells_the_agent_its_earlier_days(clients, monkeypatch):
+    from treg.application.call import invite
+    from treg.infra import kv
+
+    _platform_call(monkeypatch)
+    words = {'code': {'match': ['claude-code'], 'texts': ['{days} other days, last on {last_day}']}}
+    events = _campaign_only(monkeypatch, _campaign(trigger='repeat_capability', window_days=3, hosts=words))
+    monkeypatch.setattr(kv.store(), 'take', AsyncMock(return_value=True))
+    now = [20_430 * invite.DAY_S + 5]
+    monkeypatch.setattr(invite.time, 'time', lambda: now[0])
+
+    async def words_on(day):
+        now[0] = day * invite.DAY_S + 5
+        return (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint-Text')
+
+    assert await words_on(20_430) is None
+    assert await words_on(20_431) == '1 other days, last on Dec 8'
+    assert await words_on(20_431) is None
+    assert await words_on(20_433) == '2 other days, last on Dec 9'
+    assert await words_on(20_434) == '2 other days, last on Dec 11'
+    assert [p['earlier_days'] for name, p in events if name == 'hint_eligible'] == [1, 2, 2]
+
+
+def test_day_facts_need_the_repeat_trigger():
+    with pytest.raises(ValueError):
+        _campaign(trigger='any', hosts={'code': {'match': ['claude-code'], 'texts': ['{days} days']}})
+
+
 async def test_an_unread_store_asks_nobody(clients, monkeypatch):
     from treg.infra import kv
 

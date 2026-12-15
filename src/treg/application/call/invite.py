@@ -140,15 +140,19 @@ async def _campaign(context: CallContext) -> bool:
         capability = hints.campaign_capability(campaign, endpoint_id)
         if host is None or capability is None:
             continue
-        if campaign.trigger == "repeat_capability" and not await _repeated(campaign, org_id, capability):
-            continue
+        earlier: tuple[int, ...] = ()
+        if campaign.trigger == "repeat_capability":
+            earlier = await _earlier_days(campaign, org_id, capability)
+            if not earlier:
+                continue
         if not await kv.store().take(campaign_budget_key(campaign.id, org_id, capability), 1,
                                      campaign.window_days * DAY_S):
             continue
         treated = hints.campaign_treated(campaign, org_id)
-        _capture_eligible(context, campaign.id, host, capability, treated)
+        _capture_eligible(context, campaign.id, host, capability, treated, len(earlier))
         if treated:
             context.hint_campaign = (campaign.id, host, capability)
+            context.hint_campaign_days = earlier
             return True
     return False
 
@@ -157,28 +161,31 @@ def campaign_words(context: CallContext) -> tuple[int, str]:
     """(variant, text) of the custom invitation `_campaign` chose for this call."""
     campaign_id, host, _ = context.hint_campaign
     campaign = next(c for c in get_settings().hint_campaigns if c.id == campaign_id)
-    return hints.campaign_text(campaign, host, context.input.caller.org_id, context.call_ref)
+    return hints.campaign_text(campaign, host, context.input.caller.org_id, context.call_ref,
+                               context.hint_campaign_days)
 
 
-async def _repeated(campaign: HintCampaign, org_id: int, capability: str) -> bool:
-    """Whether the team called this capability on an earlier day inside the window. Each call
-    moves the team's last day forward; an unread day reads as none, so a fault asks nobody."""
+async def _earlier_days(campaign: HintCampaign, org_id: int, capability: str) -> tuple[int, ...]:
+    """The earlier days inside the window on which the team called this capability, oldest first;
+    empty on the team's first call of a day it already called on. Each call records today. An
+    unread store reads as no earlier day, so a fault asks nobody."""
     store = kv.store()
     key = campaign_seen_key(campaign.id, org_id, capability)
     today = int(time.time() // DAY_S)
-    last = await store.get_text(key)
-    if last == str(today):
-        return False
-    await store.set_text(key, str(today), campaign.window_days * DAY_S)
-    return last is not None and last.isdigit() and today - int(last) <= campaign.window_days
+    raw = await store.get_text(key) or ""
+    days = sorted({int(d) for d in raw.split(",") if d.isdigit() and 0 < today - int(d) <= campaign.window_days})
+    if raw.split(",")[-1:] == [str(today)]:
+        return ()
+    await store.set_text(key, ",".join(map(str, [*days, today])), campaign.window_days * DAY_S)
+    return tuple(days)
 
 
 def _capture_eligible(context: CallContext, campaign_id: str, host: str, capability: str,
-                      treated: bool) -> None:
+                      treated: bool, earlier_days: int) -> None:
     slug = context.input.caller.org.slug
     client = context.input.client
     analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_eligible", {
         "campaign": campaign_id, "arm": "treatment" if treated else "control", "host": host,
-        "capability": capability, "call_id": context.call_ref, "client": client.name,
+        "capability": capability, "earlier_days": earlier_days, "call_id": context.call_ref, "client": client.name,
         **mcp_host_of(client), "endpoint_id": catalog_endpoint(context),
     }, groups={"team": slug} if slug else None)
