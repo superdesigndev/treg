@@ -38,7 +38,7 @@ from ...infra.db import session_maker
 from ...infra.upstream import pathsegment
 from ...domain.governance.access import pinned_tag_predicates
 from ...timeutil import utcnow_naive
-from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, EndUser, EndUserJob, Org, Secret, Tool
+from ...models import AsyncResourceRecord, AsyncTaskRecord, CallTask, CapabilityPin, EndUser, EndUserJob, Org, Secret, Tool
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
@@ -530,6 +530,9 @@ class MarketplaceCall:
     # The call that started the job this call reads by id (a poll, a result read or download), when
     # its ownership record names it: the people opt-out tells the caller what became of that job.
     job_call_id: str | None = None
+    # The row that started that job, read only on a row declaring `result_links`: the people
+    # opt-out keeps a job's direct result links only when this is known and not a people row.
+    job_endpoint_id: str | None = None
     # Reserved with no hold (`holdless_eligible`, no tag that needs one): settle has nothing to close.
     holdless: bool = False
     # (call_ref, caller tags) of a tagged holdless call: a billable settle writes its $0 tag rows.
@@ -2399,6 +2402,16 @@ async def _enforce_platform_async_ownership(
     raise _async_resource_denied(caller)
 
 
+async def _job_endpoint(call_id: str, db: AsyncSession) -> str | None:
+    """The catalog row of the call that started a job, from treg's own records of that call."""
+    for column, key in ((AsyncTaskRecord.endpoint_id, AsyncTaskRecord.call_id),
+                        (CallTask.endpoint_id, CallTask.call_id)):
+        found = (await db.execute(select(column).where(key == call_id))).scalar_one_or_none()
+        if found:
+            return found
+    return None
+
+
 async def _enforce_end_user_job(ep: dict, query: QueryValues, body: bytes, org_id: int,
                                 end_user_id: int, db: AsyncSession) -> None:
     """An end user reads only a job, task or result that an earlier answer gave to them, whichever
@@ -2932,7 +2945,7 @@ async def _resolve_catalog_tier(
     # an org that brought its own credential is billed by the provider, not by us. Only a failed
     # own-key call reaches here with them skipped, as a disclosed child (`skip_own_key`).
     cost = _platform_offer(ep, provider, caller.org)
-    async_owner_call_id = job_call_id = None
+    async_owner_call_id = job_call_id = job_endpoint_id = None
     async_owners: tuple[str | None, ...] = ()
     resource_owners: tuple[str | None, ...] = ()
     if cost is not None:
@@ -2972,6 +2985,8 @@ async def _resolve_catalog_tier(
                     })
         async_owner_call_id, async_owners, job_call_id = await _enforce_platform_async_ownership(
             ep, query, body, caller, db)
+        if job_call_id and ep.get("result_links"):
+            job_endpoint_id = await _job_endpoint(job_call_id, db)
         public_resource_ids, resource_owners = await _enforce_platform_managed_ownership(
             ep, query, body, request_headers, caller, db)
     skip_direct = False
@@ -3013,6 +3028,7 @@ async def _resolve_catalog_tier(
         )
         return MarketplaceCall(tool=virtual, tier="platform", skip_direct=skip_direct,
                                async_owner_call_id=async_owner_call_id, job_call_id=job_call_id,
+                               job_endpoint_id=job_endpoint_id,
                                public_resource_ids=public_resource_ids,
                                probe_lock_id=probe_lock_id,
                                key_slot=key_slot, sponsored=sponsored, holdless=sponsored, **{

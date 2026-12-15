@@ -20,7 +20,9 @@ from urllib.parse import parse_qsl, urlsplit
 
 from ... import analytics
 from ...config import get_settings
+from ...domain import suppression as rules
 from ...domain.catalog import store as catalog_store
+from ...domain.suppression import links as result_links
 from ...infra import kv
 from . import suppression, suppression_rehearse, suppression_scan
 from .evidence import _decompress_for_scan
@@ -131,11 +133,17 @@ REFUSALS = frozenset({"opted_out_answer", "suppression_answer_unreadable", "supp
 
 class Checked(NamedTuple):
     """`body` is the answer the caller gets: the same object when nothing changed, else the cut answer,
-    UTF-8 and not compressed. `removed` counts the rows (or plain-list items) taken out."""
+    UTF-8 and not compressed. `removed` counts the rows (or plain-list items) taken out, `links` the
+    direct result links replaced (`result_links`)."""
 
     body: bytes
     removed: int = 0
     shared: bool = False
+    links: int = 0
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.removed or self.links)
 
 
 def enforce_mode() -> bool:
@@ -164,12 +172,31 @@ def media(content_type: str) -> bool:
     return content_type.strip().lower().startswith(_MEDIA)
 
 
+def task_row(descriptor: dict | None, endpoint_id: str | None) -> dict | None:
+    """The row an async task's result is checked as in enforce mode: its poll row, else its own."""
+    by_id = catalog_store.load().by_id
+    poll = by_id.get(((descriptor or {}).get("poll") or {}).get("endpoint") or "")
+    for endpoint in (poll, by_id.get(endpoint_id or "")):
+        if enforcing(endpoint):
+            return endpoint
+    return None
+
+
+def links_open(job_endpoint_id: str | None) -> bool:
+    """Whether a job's direct result links may stay: only when treg knows the job was started by a
+    catalog row that is not a people row. An unknown job's links go."""
+    job = catalog_store.load().by_id.get(job_endpoint_id or "")
+    return job is not None and not rules.applies(job)
+
+
 async def check_answer(endpoint: dict, body: bytes, *, content_type: str, content_encoding: str,
-                       own_key: bool) -> Checked:
+                       own_key: bool, job_endpoint_id: str | None = None) -> Checked:
     """The answer as the caller may get it, or a CallFailure: 451 `opted_out_answer` (a listed person
     who cannot be cut out), 502 `suppression_answer_unreadable`, 503 `suppression_answer_timeout`
     (the check ran past `suppression_answer_timeout_s`, or failed), 503 `suppression_unavailable`
-    (the list is not trusted). Media passes unread."""
+    (the list is not trusted). Media passes unread. On a row that declares `result_links`, each
+    direct result link is replaced too, unless the job is known to come from a row that is not a
+    people row (`job_endpoint_id`, the row that started it)."""
     if media(content_type):
         return Checked(body)
     against = suppression.trusted_list()
@@ -182,15 +209,37 @@ async def check_answer(endpoint: dict, body: bytes, *, content_type: str, conten
         analytics.capture(analytics.SERVER_DISTINCT_ID, "optout_shared_value",
                           {"endpoint_id": endpoint.get("id"), "rows": rows})
     if judged.result == "no_hit":
-        return Checked(body)
+        return await _without_links(endpoint, Checked(body), None, content_encoding, job_endpoint_id)
     _count(endpoint, judged, own_key)
     if judged.result in ("too_large", "unreadable"):
         raise unreadable(own_key)
     if judged.result in ("would_cut", "would_cut_value") and judged.text is not None:
-        return Checked(judged.text.encode("utf-8"), judged.rows or judged.values, bool(judged.shared_rows))
+        return await _without_links(
+            endpoint, Checked(judged.text.encode("utf-8"), judged.rows or judged.values, bool(judged.shared_rows)),
+            judged.text, "", job_endpoint_id)
     failure = opted_out(own_key)
     failure.rule = judged.reason or judged.result
     raise failure
+
+
+async def _without_links(endpoint: dict, checked: Checked, text: str | None, encoding: str,
+                         job_endpoint_id: str | None) -> Checked:
+    """`checked` with the row's direct result links replaced by a note."""
+    rule = endpoint.get("result_links")
+    if not isinstance(rule, dict) or not rule.get("paths") or links_open(job_endpoint_id):
+        return checked
+    if text is None:
+        raw = (await asyncio.to_thread(_decompress_for_scan, checked.body, encoding)
+               if suppression.compressed(encoding) else checked.body)
+        text = rules.body_text(raw) if raw is not None else None
+        if text is None:
+            return checked
+    replace = functools.partial(result_links.replace, text, list(rule["paths"]),
+                                result_links.note(rule.get("read_with")))
+    kept, replaced = replace() if len(text) <= INLINE_MAX else await asyncio.to_thread(replace)
+    if not replaced:
+        return checked
+    return checked._replace(body=kept.encode("utf-8"), links=replaced)
 
 
 class Stored(NamedTuple):
@@ -203,9 +252,11 @@ class Stored(NamedTuple):
 
 
 async def check_stored(endpoint_id: str | None, request: dict | None, status_code: int,
-                       media_type: str | None, text: str | None) -> Stored:
+                       media_type: str | None, text: str | None, *,
+                       job_endpoint_id: str | None = None) -> Stored:
     """An archived question and answer read back later, checked against the list as it is now: the
-    request the archive kept too, since a reader sees it beside the answer."""
+    request the archive kept too, since a reader sees it beside the answer. `job_endpoint_id` as in
+    `check_answer`."""
     endpoint = catalog_store.load().by_id.get(endpoint_id or "")
     if text is None or not 200 <= status_code < 300 or not enforcing(endpoint):
         return Stored(text)
@@ -218,10 +269,10 @@ async def check_stored(endpoint_id: str | None, request: dict | None, status_cod
                 endpoint, suppression.query_pairs(parse_qsl(sent.query, keep_blank_values=True), sent.query),
                 sent.path, (request.get("body_text") or "").encode("utf-8"), "")
         checked = await check_answer(endpoint, text.encode("utf-8"), content_type=media_type or "",
-                                     content_encoding="", own_key=False)
+                                     content_encoding="", own_key=False, job_endpoint_id=job_endpoint_id)
     except CallFailure as exc:
         return Stored(None, why="opted_out" if exc.kind in ("opted_out", "opted_out_answer") else "unchecked")
-    return Stored(checked.body.decode("utf-8") if checked.removed else text, checked.removed)
+    return Stored(checked.body.decode("utf-8") if checked.changed else text, checked.removed)
 
 
 def _removed_key(call_ref: str) -> str:

@@ -1289,8 +1289,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             else:
                 kept.append(c)
         cands = kept
-    # A filter the contract marks `strict` (people.search `platform`) is the question itself: a
-    # candidate that cannot express it answers another one, so it is dropped whatever the header says.
+    # A contract's `strict` filter applies even when the caller omits the strict-filters header.
     if contract and (must := {k for k, s in (contract.filters or {}).items()
                               if (s or {}).get("strict") and identity_given.get(k) not in (None, "")}):
         kept = []
@@ -1319,10 +1318,12 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     if rule is not None:
         route_rule["route_rule"] = rule.id
 
+    leading_filters = {k for k in given if (contract.filters.get(k) or {}).get("leads")}
+
     def ordered(prefer):
         out = rank(cands, prefer=prefer, exclude=options.exclude,
                    given=given, derive=contract.derive, one_subject=contract.one_subject,
-                   caller_prefer=bool(options.prefer), last=contract.ask_last)
+                   caller_prefer=bool(options.prefer), last=contract.ask_last, leading_filters=leading_filters)
         return _complete_order(contract, out) if options.complete else out
 
     orders: dict[str, list[str]] = {}

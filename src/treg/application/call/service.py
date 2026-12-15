@@ -1627,11 +1627,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             mk.endpoint_id if mk is not None else None, upstream_url, request.method, request.query_params, whole)
 
     async def _check_answer(answer: bytes, content_type: str, content_encoding: str = "") -> suppression_answer.Checked | None:
-        """The answer checked against the opt-out list: the cut answer when rows went, else None."""
+        """The answer checked against the opt-out list: the cut answer when rows or direct result
+        links went, else None."""
         checked = await suppression_answer.check_answer(
             watched_ep, answer, content_type=content_type, content_encoding=content_encoding,
-            own_key=not (mk is not None and (mk.metered or mk.free_owned_poll)))
-        return checked if checked.removed else None
+            own_key=not (mk is not None and (mk.metered or mk.free_owned_poll)),
+            job_endpoint_id=mk.job_endpoint_id if mk is not None else None)
+        return checked if checked.changed else None
 
     def _capture(props: dict) -> None:
         analytics.capture(audit_email, "tool_called", props | cache_diagnostics |
@@ -2791,7 +2793,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
             request.state.idem_claim = None      # dealt with; nothing left to release
-            if cut is not None and not served_via:
+            if cut is not None and cut.removed and not served_via:
                 await suppression_answer.remember_removed(call_ref, cut.removed)
             elif overflow_removed:
                 await suppression_answer.remember_removed(call_ref, overflow_removed)
@@ -2818,7 +2820,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             and 200 <= response.status < 300
             and result is not None and result.state == "error"
         )
-        if cut is not None and not served_via:
+        if cut is not None and cut.removed and not served_via:
             _set_response_header(response, suppression_answer.HEADER, str(cut.removed))
         elif overflow_removed:
             _set_response_header(response, suppression_answer.HEADER, str(overflow_removed))
@@ -2896,7 +2898,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     _set_response_header(response, "X-Treg-Call-Id", call_ref)
     _set_response_header(response, "X-Treg-Result-State", None)
     _set_response_header(response, "X-Treg-Reserved-Micro", None)
-    if cut is not None:
+    if cut is not None and cut.removed:
         _set_response_header(response, suppression_answer.HEADER, str(cut.removed))
     _note_review_refusal(response, secrets, body, 0, mk.endpoint_id if mk else None)
     if free_poll:

@@ -45,7 +45,7 @@ Two surfaces read a loose recall through one relevance-judge request:
   box and the public `/search` page. Anonymous, rate limited, streamed.
 - **Agents:** `catalog_search` on both MCP surfaces and `/catalog/search?engine=agent` (the CLI's
   search) run `application/catalog_search.py`: the shipped ranker's page
-  ([catalog search scoring](catalog.md#search-scoring--most-words-must-match-and-the-rare-ones-decide)),
+  ([catalog search scoring](catalog.md#search-scoring---most-words-must-match-and-the-rare-ones-decide)),
   then, while `search_experiment` is `v2`, the job-first answer over it. Plain `/catalog/search`
   stays the keyword search.
 
