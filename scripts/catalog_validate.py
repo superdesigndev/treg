@@ -82,6 +82,7 @@ from treg.domain.catalog.store import EXAMPLE_MAX_BYTES  # noqa: E402
 from treg.domain.catalog.store import _effective_cost, effective_async_descriptor  # noqa: E402
 from treg.application.call.resolve import _ENTITY_UNITS  # noqa: E402
 from treg.domain.asynctasks import json_path  # noqa: E402
+from treg.domain.suppression import links as result_links  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
 from treg.domain.catalog import params, schema, store  # noqa: E402
@@ -1139,6 +1140,45 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
                     or not PRODUCES_PATH.fullmatch(item["path"])):
                 fail(errors, where, f"each resource_ownership.{field} item needs exactly kind and JSON path"
                      f", and may have {' or '.join(optional)}")
+
+
+def check_result_links(rule: object, where: str, example: object, errors: list[str]) -> None:
+    """`result_links: {paths, read_with}` - the answer paths of a job's direct download links to its
+    result on the provider's own server, and the row that reads the same result through treg. Each
+    path must hold a string in the row's example answer, read the way the call path reads it."""
+    if (not isinstance(rule, dict) or set(rule) - {"read_with"} != {"paths"}
+            or not isinstance(rule.get("paths"), list) or not rule["paths"]
+            or not all(isinstance(path, str) and JSON_PATH.fullmatch(path) for path in rule["paths"])
+            or len(set(rule["paths"])) != len(rule["paths"])
+            or not isinstance(rule.get("read_with", ""), str)):
+        fail(errors, where, "result_links needs paths, a non-empty list of distinct dotted JSON paths, "
+                            "and may have read_with, a catalog id")
+        return
+    if not isinstance(example, str) or not (CATALOG / example).is_file():
+        fail(errors, where, "result_links needs an example_response that shows its links")
+        return
+    text = (CATALOG / example).read_text()
+    for path in rule["paths"]:
+        if not result_links.replace(text, [path], "")[1]:
+            fail(errors, where, f"result_links path '{path}' holds no text in the example answer")
+
+
+def result_link_errors(cat) -> list[str]:
+    """A row declaring `result_links` is a people_data row, and its `read_with` names a people_data
+    row of the same provider."""
+    errors = []
+    for row in cat.by_id.values():
+        rule = row.get("result_links")
+        if not isinstance(rule, dict):
+            continue
+        if not row.get("people_data"):
+            errors.append(f"{row['id']}: result_links is read only on a people_data row")
+        target = rule.get("read_with")
+        reader = cat.by_id.get(target) if target else None
+        if target and (reader is None or reader["provider"] != row["provider"] or not reader.get("people_data")):
+            errors.append(f"{row['id']}: result_links.read_with must name a people_data row of "
+                          f"{row['provider']}, not {target}")
+    return sorted(errors)
 
 
 def check_managed_resource(rule: object, where: str, input_schema: object,
@@ -2271,6 +2311,8 @@ def main(argv: list[str]) -> int:
                 check_resource_ownership(ep["resource_ownership"], where, inp, errors)
             if ep.get("managed_resource") is not None:
                 check_managed_resource(ep["managed_resource"], where, inp, errors)
+            if ep.get("result_links") is not None:
+                check_result_links(ep["result_links"], where, ep.get("example_response"), errors)
             if "spooled_response" in ep:
                 check_spooled_response(ep, effective_async, where, errors, v2=not legacy)
             if ep.get("example_response"):
@@ -2334,6 +2376,7 @@ def main(argv: list[str]) -> int:
         if loaded is not None:
             errors += routed_people_data_errors(loaded)
             errors += people_job_errors(loaded)
+            errors += result_link_errors(loaded)
             errors += stale_answer_exceptions(loaded)
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)

@@ -287,7 +287,7 @@ async def _maybe_overflow_attempt(
         child, int(res.upstream_status or 200), res.upstream_body,
         observed_override=res.cost_micro,
         overflow_via=aggregator if res.cost_micro is not None else None)
-    response = _response(replace(res, upstream_body=served) if removed else res)
+    response = _response(replace(res, upstream_body=served) if served is not res.upstream_body else res)
     _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=charged, client=audit_client)
     return OverflowOutcome(True, response, served, charged, observed, aggregator,
                            vendor_answered=True, removed=removed)

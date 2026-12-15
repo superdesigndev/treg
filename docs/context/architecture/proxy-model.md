@@ -195,6 +195,9 @@ the archive sees it. Rows of a list of people that hold a listed value are remov
 as the provider sent it, and `X-Treg-Opted-Out-Rows` says how many; any other such answer is
 withheld whole (451 `opted_out_answer`; 502 `suppression_answer_unreadable` when treg cannot read
 it; 503 `suppression_answer_timeout` when the check runs past its limit) and the hold is released.
+On the same row and mode, a job's direct result link the row declares (`result_links`) is replaced
+by a note naming the tool that reads the result through treg, unless a known non-people row started
+the job.
 The relay is still faithful in the sense that matters: no total, count or paging key is rewritten
 and the rule reads no vendor-specific path. On that row and mode, an own-key or own-tool answer is
 read whole up to 8 MiB and does not stream. Which roads are checked, and which are not yet, is in

@@ -400,3 +400,29 @@ def test_a_people_row_may_not_be_relayed_from_disk():
     by_id = {**cat.by_id, row["id"]: {**row, "spooled_response": True}}
     assert validator.people_job_errors(dataclasses.replace(cat, by_id=by_id)) == [
         f"{row['id']}: a people_data row cannot declare spooled_response"]
+
+
+def test_result_links_are_read_only_on_a_people_row_and_name_a_people_reader():
+    cat = cs.load()
+    jobs = cat.by_id["companyenrich.jobs.get"]
+    rule = {"paths": ["resultsUrl"], "read_with": "companyenrich.people.search.async.results"}
+    by_id = {**cat.by_id, jobs["id"]: {**jobs, "result_links": rule}}
+    assert validator.result_link_errors(dataclasses.replace(cat, by_id=by_id)) == []
+    wrong = {**rule, "read_with": "companyenrich.companies.enrich.bulk.results"}
+    by_id = {**cat.by_id, jobs["id"]: {**jobs, "people_data": False, "result_links": wrong}}
+    assert validator.result_link_errors(dataclasses.replace(cat, by_id=by_id)) == [
+        f"{jobs['id']}: result_links is read only on a people_data row",
+        f"{jobs['id']}: result_links.read_with must name a people_data row of companyenrich, "
+        "not companyenrich.companies.enrich.bulk.results"]
+
+
+@pytest.mark.parametrize("rule, error", [
+    ({"paths": ["resultsUrl", "rawResultsUrl"]}, None),
+    ({"paths": ["missingUrl"]}, "result_links path 'missingUrl' holds no text in the example answer"),
+    ({"paths": []}, "result_links needs paths"),
+    ({"paths": ["resultsUrl"], "other": 1}, "result_links needs paths"),
+])
+def test_result_links_paths_must_hold_text_in_the_example(rule, error):
+    errors: list[str] = []
+    validator.check_result_links(rule, "row", "examples/companyenrich.jobs.get.json", errors)
+    assert (errors == []) if error is None else any(error in e for e in errors)

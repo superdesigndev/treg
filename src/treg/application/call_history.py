@@ -148,11 +148,11 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
            "stored": False, "note": None, "request": None, "response": None}
     if not row.archive_key_hash or not row.archive_content_hash:
         if row.call_ref and row.credential_tier == "platform" and 200 <= row.status_code < 300:
-            task_status, task_error = (await db.execute(
-                select(AsyncTaskRecord.status, AsyncTaskRecord.error).where(
+            task_status, task_error, task_descriptor = (await db.execute(
+                select(AsyncTaskRecord.status, AsyncTaskRecord.error, AsyncTaskRecord.descriptor).where(
                     AsyncTaskRecord.org_id == caller.org_id, AsyncTaskRecord.call_id == row.call_ref,
                     *pinned_tag_predicates(AsyncTaskRecord.tags, caller.membership.pinned_tags),
-                ))).one_or_none() or (None, None)
+                ))).one_or_none() or (None, None, None)
             if task_status == asynctasks.PENDING:
                 out["note"] = "not stored yet: the async task is still pending"
                 return out
@@ -181,8 +181,10 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
                     text = masked.decode("utf-8")
                 except UnicodeDecodeError:
                     text = None
+                watched = suppression_answer.task_row(task_descriptor, row.endpoint_id)
                 checked = await suppression_answer.check_stored(
-                    row.endpoint_id, None, status, "application/json", text)
+                    watched["id"] if watched else row.endpoint_id, None, status, "application/json", text,
+                    job_endpoint_id=row.endpoint_id)
                 if text is not None and checked.text is None:
                     out["note"] = _WITHHELD[checked.why]
                     return out
