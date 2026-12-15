@@ -1173,7 +1173,7 @@ async def test_feedback_hint_only_wraps_successful_sampled_calls(clients, monkey
         exposures = [a for a, _ in events if a[1] == 'hint_attached']
         assert len(exposures) == int(sampled)
         if sampled:
-            assert exposures[0][2]['call_id'] == first['call_id']
+            assert exposures[0][2]['call_ref'] == first['call_id']
             assert 'body' not in exposures[0][2]
     finally:
         get_settings.cache_clear()
@@ -1461,4 +1461,4 @@ async def test_paid_2xx_miss_composes_invitation_on_team_and_stays_silent_on_dir
 
     attached = [a[2] for a, _ in events if a[1] == "hint_attached"]
     assert len(attached) == 1
-    assert attached[0]["kind"] == "review" and attached[0]["call_id"] == team["call_id"]
+    assert attached[0]["kind"] == "review" and attached[0]["call_ref"] == team["call_id"]

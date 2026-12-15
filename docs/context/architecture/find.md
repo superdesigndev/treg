@@ -24,6 +24,8 @@ sources:
   - frontend/src/components/CatalogSearch.vue
   - src/treg/application/catalog_search.py
   - src/treg/application/search_experiment.py
+  - src/treg/application/caller_keys.py
+  - src/treg/alembic/versions/0154_searchlog_search_id.py
   - src/treg/domain/catalog/interleave.py
   - src/treg/infra/judge.py
   - src/treg/alembic/versions/0041_searchlog.py
@@ -224,8 +226,8 @@ put back by `with_routed_parents` (shared with `search`), and the judged page re
 own finishing function (evidence rerank, routed grouping, cut), so only the judge differs. Page
 length is the same in every arm, so "more options" cannot pose as "better options".
 
-**Arms are dealt per caller**: by team and sign-in email (`identity_key`), else a salted hash of the
-bearer token (`caller_key`). Dealing by token would move an OAuth caller between arms each time its
+**Arms are dealt per caller**: by team and sign-in email (`caller_keys.identity_key`), else a salted
+hash of the bearer token (`caller_keys.caller_key`). Dealing by token would move an OAuth caller between arms each time its
 token rotates. `search_experiment_salt` re-deals.
 
 **Interleaving** (`domain/catalog/interleave.py`) is team draft: per round a coin picks who drafts
@@ -298,9 +300,10 @@ unchanged; `--json` shows them.
 All rows are fire-and-forget through `audit`; a dropped row costs one sample.
 
 - **`SearchLog`**, one row per find (mode `find`, source `web-find`, no identity) and per agent
-  search while the experiment is not off (with team and email, mode, arm, baseline page, judged page
-  with probabilities, the served page with each row's owner, `baseline_total` (0 means the lexical
-  gate admitted nothing), whether the pages differ, judge latency, tokens and error). Every served
+  search while the experiment is not off (source `mcp`, `claude-connector` or `cli`; with team and
+  email, `search_id`, mode, arm, baseline page, judged page with probabilities, the served page with
+  each row's owner, `baseline_total` (0 means the lexical gate admitted nothing), whether the pages
+  differ, judge latency, tokens and error). Every served
   row in `shown` is `[id, owner, job]`, so a call to any vendor of a shown job can be credited. v2
   rows add `verdict` (reason after a colon: `none:gap`, `keyword:not_task`), `platform_choice`,
   `platform_conf`, `name_p`, `recall_ms`, `units` as `[kind, id, p]`, `embed_ms`, `embed_error`
@@ -312,8 +315,9 @@ All rows are fire-and-forget through `audit`; a dropped row costs one sample.
   a miss is still written whenever the **lexical** page is empty, whatever the judged page found:
   that log measures the shipped ranker's coverage and feeds `aliases.yaml`. A served v2 agent answer
   files a miss on a gap or an empty keyword fallback.
-- MCP searches emit `catalog_search_called` for the tool outcome and `catalog_search_judged` when
-  the experiment runs. PostHog is lossy by design. Decisions read the database.
+- Agent searches (MCP and the CLI) emit `catalog_search_called`, which carries the arm, the judge's
+  `judge_ms` and `judge_error`, `baseline_empty`, and the `search_id` its `SearchLog` row also
+  stores. PostHog is lossy by design. Decisions read the database.
 
 ## Measuring it
 

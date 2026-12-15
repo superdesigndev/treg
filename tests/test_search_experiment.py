@@ -12,6 +12,7 @@ import json
 
 import httpx
 
+from treg.application import caller_keys
 from treg.application import search_experiment as se
 from treg.config import get_settings
 from treg.domain.catalog import interleave
@@ -238,7 +239,7 @@ def test_mode_is_off_without_a_judge_key_or_with_an_unknown_value(monkeypatch):
 
 def test_arms_are_sticky_per_caller_and_dealt_in_the_configured_shares(monkeypatch):
     _on(monkeypatch, search_experiment_holdout_percent=10, search_experiment_salt="s1")
-    keys = [se.caller_key(f"token-{i}") for i in range(2000)]
+    keys = [caller_keys.caller_key(f"token-{i}") for i in range(2000)]
     arms = [se.arm_for(k) for k in keys]
     assert arms == [se.arm_for(k) for k in keys]                  # sticky
     share = {a: arms.count(a) / len(arms) for a in set(arms)}
@@ -298,7 +299,7 @@ async def test_run_interleaves_and_owns_rows_and_pure_arms_get_pure_pages(monkey
     # a fabricated baseline so both pages are non-empty and disagree
     other = cat.by_id["dataforseo.web.backlinks.summary"]
     baseline = [(other, 5.0)]
-    keys = {se.arm_for(se.caller_key(f"t{i}")): se.caller_key(f"t{i}") for i in range(200)}
+    keys = {se.arm_for(caller_keys.caller_key(f"t{i}")): caller_keys.caller_key(f"t{i}") for i in range(200)}
     assert {se.ARM_BASELINE, se.ARM_JUDGED} <= set(keys)
 
     out = await se.run(q, cat, baseline=baseline, baseline_total=1, limit=8, caller=keys[se.ARM_BASELINE], finish=_finish)

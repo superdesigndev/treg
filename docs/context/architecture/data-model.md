@@ -101,6 +101,7 @@ sources:
   - src/treg/audit.py
   - src/treg/application/evidence_retention.py
   - src/treg/analytics.py
+  - src/treg/application/discovery_events.py
   - src/treg/bootstrap_handlers.py
   - src/treg/ratestore.py
   - src/treg/application/auth.py
@@ -627,18 +628,46 @@ Server events never carry URLs, search data, bodies or amounts beyond their decl
 failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
+`catalog_get_called` and `catalog_search_called` are built by `application.discovery_events`, one
+property set for both MCP surfaces (`source` `mcp` or `claude-connector`) and the CLI's
+`/catalog/search` and `/catalog/endpoints/{id}` (`source` `cli`: a request that sends
+`X-Treg-Client-Version`). They are personless (`$process_person_profile: false`,
+`$geoip_disable: true`, a bearer digest as distinct ID), so they name the team as a plain `team`
+property, never `$groups`.
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
 It distinguishes the requested `variant` from `call_template_variant` and reports `daily_free_offered`,
 `daily_free_left` and `daily_free_used_up`. Unknown balances leave both balance fields null.
 `catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
 is present only when the first result is in the public catalog. It carries no query text.
+`search_id` is random per answer, stored on the answer's `SearchLog` row too, and never shown to the
+agent. `shown_endpoint_ids` and `shown_jobs` are the first 25 endpoint ids and capabilities on the
+page, a hub tool's id only while the hub is not limited. The search experiment's `arm`, `judge_ms`,
+`judge_error` and `baseline_empty` ride on the same event.
 The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
 `daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
 rows, exhausted rows, marked routed rows and templates actually using `:free` on the returned page.
 Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
-The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
-OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
-token refreshes.
+
+**Episode join.** A search, the gets after it and the call it led to join at analysis time: the same
+caller within a time window, where the call's `endpoint_id` or its capability is in the search's
+`shown_endpoint_ids` or `shown_jobs`. Search, get and `tool_called` name the caller with the same
+properties; the distinct ID differs by family (bearer digest, or email on `tool_called`) and is not
+part of the join.
+
+- `mcp_caller`, on MCP events: a bearer digest, or a keyed OAuth user-and-team HMAC digest
+  (`session.derived_key("mcp-caller")`) that stays stable across token refreshes. It also joins
+  `hint_attached` and `mcp_hint_rendered`.
+- `session`, on CLI events: `X-Treg-Session`, one agent task.
+- `team`, the team slug where the request already holds it. Telemetry never reads the database or
+  calls a service for it, on either surface. MCP takes the OAuth grant's or an identity token's team,
+  or a slug the tool resolved for its own answer. The CLI takes a team-pinned token's team, the agent
+  search's identity, or a caller the sponsored cache already kept (`routers.sponsored.already_known`).
+  Otherwise `team` is null and the analysis takes it from another event with the same caller key:
+  any MCP event with the same `mcp_caller` (a stable digest), or a `tool_called` with the same CLI
+  `session`, which always names its team. A CLI episode that ends without a call and whose events
+  named no team stays without one.
+
+Every event about one call names it `call_ref`.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
 `variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a

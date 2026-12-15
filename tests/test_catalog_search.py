@@ -12,6 +12,7 @@ from treg import audit
 from treg import mcp as _mcp
 from treg.application import catalog_find as find
 from treg.application import catalog_search as cs
+from treg.application import caller_keys
 from treg.application import search_experiment as se
 from treg.config import get_settings
 from treg.domain.catalog import find_recall as fr
@@ -245,10 +246,10 @@ async def test_the_holdouts_keep_their_pages_and_the_lexical_one_still_records_v
 
 
 async def test_arms_are_dealt_by_identity_where_it_resolves():
-    k = se.identity_key(7, "Agent@Example.com")
-    assert k == se.identity_key(7, "agent@example.com ") and k is not None
-    assert se.identity_key(None, "a@b") is None and se.identity_key(7, None) is None
-    assert se.caller_key("tok") and se.caller_key("") is None
+    k = caller_keys.identity_key(7, "Agent@Example.com")
+    assert k == caller_keys.identity_key(7, "agent@example.com ") and k is not None
+    assert caller_keys.identity_key(None, "a@b") is None and caller_keys.identity_key(7, None) is None
+    assert caller_keys.caller_key("tok") and caller_keys.caller_key("") is None
 
 
 async def test_a_caller_past_the_judge_cap_gets_the_lexical_page(clients, monkeypatch):
@@ -381,7 +382,7 @@ async def test_unresolved_callers_share_one_cap_bucket(clients, monkeypatch):
     tokens = iter(["made-up-1", "made-up-2"])
 
     async def identity(ctx, meta=None):
-        return se.caller_key(next(tokens)), None, None                 # a key per token, no identity
+        return caller_keys.caller_key(next(tokens)), None, None                 # a key per token, no identity
     monkeypatch.setattr(_mcp, "_search_identity", identity)
     monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_V2)
     first = await _search("work email", limit=3)

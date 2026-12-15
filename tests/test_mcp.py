@@ -3198,7 +3198,7 @@ async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch
         attached = [a[2] for a, _ in events if a[1] == "hint_attached"]
         assert len(attached) == 1
         assert attached[0]["kind"] == kind
-        assert attached[0]["call_id"] == result["call_id"]
+        assert attached[0]["call_ref"] == result["call_id"]
     finally:
         get_settings.cache_clear()
 

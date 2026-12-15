@@ -555,6 +555,20 @@ async def test_catalog_get_accepts_the_free_id(clients, sponsor, posthog_events,
     assert len(sponsor["asked"]) == 2
 
 
+@pytest.mark.parametrize("asked", [f"{FETCHIN}:free", FETCHIN])
+@pytest.mark.parametrize("mode, variant", [("answer", "free"), ("used_up", None)])
+async def test_cli_get_records_the_template_it_prints(clients, sponsor, posthog_events, asked, mode, variant):
+    sponsor["mode"] = mode
+    cli = {"X-Treg-Client-Version": "0.0.0-test"}
+    text = (await clients.get(f"/catalog/endpoints/{asked}", headers=cli | VIEW)).json()["text"]
+    assert f"call: treg call {FETCHIN}{':free' if variant else ''} " in text
+    async with paired_mcp_session() as client:
+        await _call_tool(client, "catalog_get", {"endpoint_id": asked}, clients.headers["X-Treg-Token"], path="/mcp/")
+    events = await posthog_events("catalog_get_called")
+    assert sorted(e["properties"]["source"] for e in events) == ["cli", "mcp"]
+    assert [e["properties"]["call_template_variant"] for e in events] == [variant, variant]
+
+
 async def test_catalog_get_explains_an_unoffered_variant(clients, sponsor, posthog_events):
     endpoint_id = "serpapi.youtube.search.videos"
     asked = f"{endpoint_id}:free"

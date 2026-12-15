@@ -2307,8 +2307,10 @@ class SearchMiss(SQLModel, table=True):
 
 
 class SearchLog(SQLModel, table=True):
-    """One MCP catalog search under the discovery experiment (`application.search_experiment`):
-    what the lexical ranker answered, what the relevance judge answered, and what was SHOWN.
+    """One judged catalog search: an agent's search (MCP `catalog_search`, the CLI's
+    `/catalog/search?engine=agent`) while the discovery experiment is not off
+    (`application.catalog_search`), or one web find (`application.catalog_find`). What the lexical
+    ranker answered, what the judge answered, and what was SHOWN.
 
     The experiment has no labels. Its signal is behaviour: a `call` by the same caller, soon after,
     to an endpoint that was on the page. That join needs the page as it was served and, for an
@@ -2324,12 +2326,12 @@ class SearchLog(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     created_at: datetime = Field(default_factory=_now, index=True)
-    source: str = Field(default="mcp", index=True)          # mcp | claude-connector
+    source: str = Field(default="mcp", index=True)          # mcp | claude-connector | cli | web-find
     query: str                                               # capped by the writer
     org_id: int | None = Field(default=None, index=True)
     user_email: str | None = Field(default=None)
-    mode: str                                                # shadow | interleave
-    arm: str                                                 # shadow | baseline | judged | interleave
+    mode: str                                                # shadow | interleave | v2 | find
+    arm: str                                                 # shadow | baseline | judged | interleave | v2
     # [endpoint_id, ...] — the lexical page as the caller would have seen it without the experiment
     baseline_ids: list | None = Field(default=None, sa_column=Column("baseline_ids", JSON, nullable=True))
     # [[endpoint_id, probability], ...] — the judge's kept rows, in the order the judged arm shows
@@ -2343,8 +2345,8 @@ class SearchLog(SQLModel, table=True):
     judge_tokens_in: int | None = Field(default=None)
     judge_tokens_out: int | None = Field(default=None)
     judge_error: str | None = Field(default=None)            # timeout | http_<status> | <exception>; None = answered
-    # web-find only (application.catalog_find): which engine answered (v1 | v2; shadow writes one
-    # row for each), and v2's own readings - the judge's platform pick and name probability, the
+    # which engine answered (v1 | v2; a web find in shadow writes one row for each; an agent row
+    # only for v2), and v2's own readings - the judge's platform pick and name probability, the
     # recall's time, and every unit it read as [kind, id, probability]
     engine: str | None = Field(default=None)
     platform_choice: str | None = Field(default=None)
@@ -2357,6 +2359,8 @@ class SearchLog(SQLModel, table=True):
     # the verdict a v2 answer ended on, the reason after a colon where there is one
     # (strong | closest | name | none:gap | keyword | keyword:not_task ...); None for v1
     verdict: str | None = Field(default=None)
+    # an agent search's id, also on its `catalog_search_called` event
+    search_id: str | None = Field(default=None)
 
 
 class CapacityPolicy(SQLModel, table=True):
