@@ -385,6 +385,14 @@ async def _cli_search_event(request: Request, db: AsyncSession, who_reads: Catal
         logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
 
 
+def _call_line_variant(body: dict) -> str | None:
+    """The variant of the `treg call <id>[:variant] ...` line `catalog get` prints."""
+    try:
+        return call_variant.split(catalog_views.call_line(body).split()[2])[1]
+    except (KeyError, IndexError, call_variant.UnknownVariant):
+        return None
+
+
 async def _cli_get_event(request: Request, db: AsyncSession, who_reads: CatalogReader, endpoint_id: str,
                          body, status_code: int, started: float) -> None:
     if not (analytics.enabled() and _from_cli(request)):
@@ -403,9 +411,11 @@ async def _cli_get_event(request: Request, db: AsyncSession, who_reads: CatalogR
             outcome = "paused"
         else:
             outcome = "error"
+        raw_ep = cat.by_id.get(base)
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=body, started=started, cat=cat,
-            raw_ep=cat.by_id.get(base), variant=variant)
+            raw_ep=raw_ep, variant=variant,
+            call_template_variant=_call_line_variant(body) if outcome == "ok" and raw_ep is not None else None)
         asker = await _cli_asker(request, db, who_reads, None)
         discovery_events.capture(discovery_events.GET_EVENT, who_reads.credential, asker, props)
     except Exception:

@@ -284,6 +284,11 @@ def hub(e: dict) -> dict:
     }
 
 
+def call_line(body: dict) -> str:
+    """The `treg call` line `catalog get` prints: the sponsored one while the offer has calls left."""
+    return (body["endpoint"].get("daily_free") or {}).get("call_template") or body["call_template"]
+
+
 def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], str | None],
              limit: int | None, base_url: str) -> tuple[dict, list[str]]:
     """One catalog endpoint, everything about it. `access` is which credential would serve this
@@ -291,7 +296,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     e, prov = body["endpoint"], body.get("provider") or {}
     cost = e.get("cost") or {}
     offer = e.get("daily_free")
-    template = (offer or {}).get("call_template") or body["call_template"]
+    template = call_line(body)
     if e.get("async") and "--await" not in template:
         template += " --await --timeout 900"
     routed_id = e.get("kind") == "routed"
