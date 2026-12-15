@@ -179,15 +179,6 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
 - **`audit`** merges `/calls` and `/runs` and drops `kind == "local_run"` call records, because
   `/runs` already lists those grants as `where: "local"`.
 
-- **`result <call_id>`** reads the stored answer of one finished call from
-  `GET /calls/{call_id}/result` and prints the registry's JSON as it came, the same as MCP
-  `call_result` reads over HTTP. It is a read: no new call and nothing charged. The id is the
-  `X-Treg-Call-Id` a call returned, the `call_ref` in `treg audit --calls`, or the audit row id; a
-  routed call's own row stores nothing and lists its children, which are read by `<call id>:r0`
-  and so on. `--offset` / `--limit` ask for a page of characters. An id outside
-  `[A-Za-z0-9_:-]` is refused before any request; the registry's refusals (404, 422) are shown as
-  any other command shows them.
-
 ## Local runs
 
 - **`cli run` guard.** `args` is an `argparse.REMAINDER`, which silently swallows a treg flag typed

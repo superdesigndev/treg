@@ -316,26 +316,6 @@ CASES: dict[str, Case] = {
     "audit_limit": Case(["audit", "--limit", "2"], {"/calls": [Canned(200, {}, CALLS)], "/runs": [Canned(200, {}, RUNS)]}),
     "audit_calls": Case(["audit", "--calls"], {"/calls": [Canned(200, {}, CALLS)]}),
     "audit_runs": Case(["audit", "--runs", "--limit", "3"], {"/runs": [Canned(200, {}, RUNS)]}),
-    # result: the stored answer of one finished call, read by its call id
-    "result": Case(["result", "0123abcd"], {"/calls/0123abcd/result": [Canned(200, {}, json.dumps(
-        {"id": 11, "call_ref": "0123abcd", "endpoint_id": "example.search", "stored": True, "note": None,
-         "request": {"method": "GET", "url": "https://api.example.com/s", "body_text": None},
-         "response": {"status_code": 200, "media_type": "application/json", "body_text": '{"q": "caf\u00e9"}'}}
-    ).encode())]}),
-    "result_json": Case(["--json", "result", " 0123abcd "], {"/calls/0123abcd/result": [Canned(200, {}, b'{"stored": true}')]}),
-    "result_child": Case(["result", "0123abcd:r0"], {"/calls/0123abcd:r0/result": [Canned(200, {}, b'{"stored": true}')]}),
-    "result_routed_parent": Case(["result", "0123abcd"], {"/calls/0123abcd/result": [Canned(200, {}, json.dumps(
-        {"id": 10, "call_ref": "0123abcd", "stored": False, "children": [
-            {"id": 11, "call_ref": "0123abcd:r0", "endpoint_id": "example.search", "has_result": True}],
-         "note": "not stored here: a routed call's answer is its child calls'"}).encode())]}),
-    "result_page": Case(["result", "0123abcd", "--offset", "10", "--limit", "50"],
-                        {"/calls/0123abcd/result": [Canned(200, {}, b'{"stored": true}')]}),
-    "result_negative_offset": Case(["result", "0123abcd", "--offset", "-1"],
-                                   {"/calls/0123abcd/result": [Canned(422, {}, b'{"detail": []}')]}),
-    "result_not_found": Case(["result", "0123abcd"],
-                             {"/calls/0123abcd/result": [Canned(404, {"X-Treg-Error": "1"}, b'{"detail": "no call with that id"}')]}),
-    "result_bad_id": Case(["result", "a/b"]),
-    "result_help": Case(["result", "--help"], help="without calling again"),
     "audit_both": Case(["audit", "--runs", "--calls"]),
     "audit_refused": Case(["audit"], {"/calls": [Canned(200, {}, CALLS)],
                                       "/runs": [Canned(403, {"X-Treg-Error": "1"}, b'{"detail": "admins only"}')]}),
@@ -607,3 +587,57 @@ def test_the_binary_login_keeps_the_code_for_someone_without_a_team(fake, tmp_pa
     go, _, _, _ = _run(fake, tmp_path, "go", [str(go_bin)], case)
     assert go.code == 0, go
     assert (tmp_path / "go" / ".treg" / "ref").read_bytes() == b"jane-doe\n"
+
+# `treg result` is the binary's alone: the Python CLI is frozen, and a new command goes to the Go CLI
+# (cli-binary.md, "Compatibility with the Python CLI").
+GO_ONLY_RESULT: dict[str, Case] = {
+    "result": Case(["result", "0123abcd"], {"/calls/0123abcd/result": [Canned(200, {}, json.dumps(
+        {"id": 11, "call_ref": "0123abcd", "endpoint_id": "example.search", "stored": True, "note": None,
+         "request": {"method": "GET", "url": "https://api.example.com/s", "body_text": None},
+         "response": {"status_code": 200, "media_type": "application/json", "body_text": '{"q": "caf\u00e9"}'}}
+    ).encode())]}),
+    "result_json": Case(["--json", "result", " 0123abcd "], {"/calls/0123abcd/result": [Canned(200, {}, b'{"stored": true}')]}),
+    "result_child": Case(["result", "0123abcd:r0"], {"/calls/0123abcd:r0/result": [Canned(200, {}, b'{"stored": true}')]}),
+    "result_routed_parent": Case(["result", "0123abcd"], {"/calls/0123abcd/result": [Canned(200, {}, json.dumps(
+        {"id": 10, "call_ref": "0123abcd", "stored": False, "children": [
+            {"id": 11, "call_ref": "0123abcd:r0", "endpoint_id": "example.search", "has_result": True}],
+         "note": "not stored here: a routed call's answer is its child calls'"}).encode())]}),
+    "result_page": Case(["result", "0123abcd", "--offset", "10", "--limit", "50"],
+                        {"/calls/0123abcd/result": [Canned(200, {}, b'{"stored": true}')]}),
+    "result_negative_offset": Case(["result", "0123abcd", "--offset", "-1"],
+                                   {"/calls/0123abcd/result": [Canned(422, {}, b'{"detail": []}')]}),
+    "result_not_found": Case(["result", "0123abcd"],
+                             {"/calls/0123abcd/result": [Canned(404, {"X-Treg-Error": "1"}, b'{"detail": "no call with that id"}')]}),
+    "result_bad_id": Case(["result", "a/b"]),
+    "result_help": Case(["result", "--help"], help="without calling again"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(GO_ONLY_RESULT))
+def test_the_binary_reads_a_stored_call_result(fake, tmp_path, go_bin, name):
+    case = GO_ONLY_RESULT[name]
+    go, seen, _, _ = _run(fake, tmp_path, "go", [str(go_bin)], case)
+    if name == "result_bad_id":
+        assert go.code == 1 and seen == [] and "use the call id a call returned" in go.err, (go, seen)
+    elif name == "result_not_found":
+        assert go.code == 1 and "no call with that id" in go.text + go.err, go
+    elif name == "result_help":
+        assert go.code == 0 and case.help in go.text, go
+    elif name == "result_negative_offset":
+        assert go.code != 0, go
+    else:
+        assert go.code == 0, go
+        assert [r.path.split("?")[0] for r in seen] == [next(iter(case.routes))], seen
+        answers = next(iter(case.routes.values()))
+        assert as_json(go.out) == as_json(answers[0].body), (go.out, answers[0].body)
+    if name == "result_page":
+        assert seen[0].path == "/calls/0123abcd/result?offset=10&limit=50", seen[0].path
+    if name == "result_child":
+        assert seen[0].path == "/calls/0123abcd:r0/result", seen[0].path
+    if name == "result_json":
+        assert seen[0].path == "/calls/0123abcd/result", seen[0].path
+
+
+def test_the_frozen_python_cli_has_no_result_command(tmp_path):
+    py = run(PYTHON_CLI + ["result", "0123abcd"], home=_home(tmp_path, "py", "", Case([])), stdin=b"")
+    assert py.code == 2 and "invalid choice" in py.err, py

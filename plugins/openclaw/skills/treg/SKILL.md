@@ -261,7 +261,7 @@ batch loop. Report what each call cost and keep a running total within the agree
 - **What you were charged** is the response header `X-Treg-Cost-Micro` (integer micro-USD; `cost_usd`
   over MCP), never anything in the provider's body. Keep `X-Treg-Call-Id` with it: it is the id to
   quote, and `GET https://treg.to/calls/<call id>/result` returns the stored answer of a successful catalog
-  call you lost, whole (`?offset=&limit=` reads it in pages of characters). From the CLI, `treg result <call id>` reads the same stored answer. The CLI prints `treg: charged $<usd> · call id <id>` on stderr; stdout is always
+  call you lost, whole (`?offset=&limit=` reads it in pages of characters). From the binary CLI, `treg result <call id>` reads the same stored answer. The CLI prints `treg: charged $<usd> · call id <id>` on stderr; stdout is always
   the exact body. On an asynchronous submission (a generation task) the header is the **reserved**
   amount, not a charge: the task settles the real one when it succeeds and refunds it all when it
   fails, so report it as reserved until the task is done.

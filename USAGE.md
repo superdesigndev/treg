@@ -390,7 +390,7 @@ waterfall; it is not safe to start another billable provider while the first may
 |---|---|---|
 | `treg call TOOL PATH` | `--method GET`, `--query K=V` (repeatable), `--data STR` (or `@PATH`, `@-`), `--file PATH` | proxy a call (named form) |
 | `treg calls` | `--limit N` | audit log (who called which tool, when, status) |
-| `treg result CALL_ID` | `--offset N`, `--limit N` | the stored answer of one finished call, by the call id it returned (`call_ref` in `treg audit --calls`); a routed call lists its children, read one by `<call id>:r0` |
+| `treg result CALL_ID` | `--offset N`, `--limit N` | binary CLI only. The stored answer of one finished call, by the call id it returned (`call_ref` in `treg audit --calls`); a routed call lists its children, read one by `<call id>:r0` |
 
 ```bash
 treg call intercom conversations --query per_page=5
