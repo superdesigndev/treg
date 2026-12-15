@@ -1,0 +1,161 @@
+# Registry category: Enrichment
+# Registry probe: /v1/auth/check
+# Registry summary: Bring your own domains to qualify companies for any B2B or B2C offer. Check topics in batches and watch private lists for changes with first-party evidence.
+provider: vendortrace
+source:
+  docs: https://vendortrace.dev/docs
+  openapi: https://vendortrace.dev/openapi.json
+  curated: '2026-12-15'
+limits: 60 requests per minute per unpaid key by default, 120 per paid key. Each valid batch domain counts separately.
+pricing_url: https://vendortrace.dev/pricing
+proposed_capabilities:
+  companies.watchlists: "List watched company lists and their check progress"
+proposed_people_data: {companies.watchlists: false}
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://vendortrace.dev/v1/pricing', checked: '2026-12-15', confidence: documented}
+endpoints:
+  - id: vendortrace.companies.tech_stack
+    added: '2026-12-08'
+    capability: companies.tech_stack
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/stack
+    name: Qualify a company by domain
+    summary: "Check a domain from your list against topics for any B2B or B2C offer. Get first-party evidence with verbatim quotes, source URLs and read times alongside technology and hiring signals."
+    note: &topic_note "Each topic returns found, not_found or unknown. Only a full read without a match yields not_found. Unknown is never a no. Check the quote in context before using it."
+    people_data: false
+    input:
+      queryParams:
+        domain: {type: string, required: true, example: example.com}
+        topics: {type: string, maxLength: 8000, note: 'JSON text with up to 8 topics, each with 1 to 10 literal phrases of 2 to 40 characters.', example: '{"expansion": ["new location", "new facility"]}'}
+        view: &view {type: string, enum: [full, brief], default: full, example: brief}
+        include_subprocessors: &trust {type: boolean, default: true, note: "Include trust disclosures. Turning this off disables free repeats.", example: true}
+        refresh: &refresh {type: boolean, default: false, note: "Request a fresh check and forgo the free repeat.", example: false}
+    test_request:
+      queryParams: {domain: vanta.com, topics: '{"expansion": ["new location", "new facility"]}'}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: &lookup_price "One credit per complete domain ($0.50 per 1,000). Misses, partials, unfinished rows and same-key stored repeats within 30 days are free."}
+    settle: &meter {reported: {header: x-vendortrace-cost-usd, unit: usd, missing: 0}}
+    miss:
+      when:
+        any:
+          - {path: response.resolved, op: equals, value: false}
+          - {path: response.meta.billing_note, op: in, value: [partial_result_not_charged, homepage_blocked_not_charged]}
+    docs_url: https://vendortrace.dev/docs
+
+  - id: vendortrace.companies.tech_stack.batch
+    added: '2026-12-15'
+    capability: companies.tech_stack
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /v1/stack/batch
+    name: Qualify a list of domains
+    summary: "Check up to 50 domains against your offer topics. Get per-company quotes, source URLs and read times, plus a status and charge for each input."
+    note: *topic_note
+    people_data: false
+    input:
+      body:
+        domains: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 50, example: [example.com]}
+        topics: {type: object, note: "Up to 8 topics, each with 1 to 10 literal phrases of 2 to 40 characters.", example: {expansion: ["new location", "new facility"]}}
+        view: *view
+        include_subprocessors: *trust
+        refresh: *refresh
+    test_request:
+      body: {domains: [vanta.com], topics: {expansion: ["new location", "new facility"]}}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: *lookup_price}
+    reserve: {entities: {from: body.domains, max: 50}}
+    settle: *meter
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://vendortrace.dev/docs
+
+  - id: vendortrace.companies.watchlists
+    added: '2026-12-15'
+    capability: companies.watchlists
+    platform: companies
+    scope: own_account
+    method: GET
+    path: /v1/lists
+    kind: account
+    name: Check watched list progress
+    summary: "Review your private lists, topics, schedules, spending caps and progress. Use first_pass_done to see when every domain has been checked for export."
+    note: "Reading progress is free. Scheduled checks cost $0.0005 per complete domain up to the monthly cap."
+    people_data: false
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://vendortrace.dev/docs
+
+  - id: vendortrace.companies.discover.count
+    added: '2026-12-08'
+    capability: companies.search.count
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/discover/count
+    kind: utility
+    name: Count matching companies
+    summary: "Count indexed companies matching your filters for free before requesting a paid page."
+    people_data: false
+    input:
+      queryParams: &discovery_filters
+        vendor: {type: string, note: Canonical vendor slug, example: anthropic}
+        uses_ai: {type: boolean, example: true}
+        has_trust_center: {type: boolean, example: true}
+        hiring_ai_ml: {type: boolean, example: true}
+        hiring_gtm_engineering: {type: boolean, example: true}
+        hiring_security_compliance: {type: boolean, example: true}
+        has_enterprise_tier: {type: boolean, example: true}
+        has_meta_ads: {type: boolean, note: Meta advertising tag present, example: true}
+        has_linkedin_ads: {type: boolean, note: LinkedIn advertising tag present, example: true}
+        has_google_ads: {type: boolean, note: Google advertising tag present, example: true}
+        has_comparison_pages: {type: boolean, example: true}
+    test_request:
+      queryParams: {uses_ai: true}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://vendortrace.dev/docs
+
+  - id: vendortrace.companies.discover
+    added: '2026-12-08'
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/discover
+    name: Find companies by public signals
+    summary: "Find indexed companies that match your technology, hiring, trust and marketing filters."
+    people_data: false
+    input:
+      queryParams:
+        <<: *discovery_filters
+        limit: {type: integer, min: 1, max: 100, default: 50, example: 10}
+        offset: {type: integer, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {uses_ai: true, limit: 1}
+    price: {value: '40', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.companies, op: empty}}
+    docs_url: https://vendortrace.dev/docs
+
+  - id: vendortrace.companies.funding.feed
+    added: '2026-12-08'
+    capability: companies.funding.feed
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/funding
+    name: Find recent technology funding filings
+    summary: "Review recent SEC Form D filings for technology businesses by date, state and reported offering amount."
+    people_data: true
+    input:
+      queryParams:
+        min_sold_usd: {type: number, min: 0, example: 1000000}
+        min_offering_usd: {type: number, min: 0, example: 1000000}
+        since_days: {type: integer, min: 1, max: 180, default: 30, example: 30}
+        state: {type: string, maxLength: 4, example: CA}
+        has_verified_domain: {type: boolean, example: true}
+        limit: {type: integer, min: 1, max: 100, default: 50, example: 10}
+        offset: {type: integer, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {since_days: 30, limit: 1}
+    price: {value: '40', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.filings, op: empty}}
+    docs_url: https://vendortrace.dev/docs
