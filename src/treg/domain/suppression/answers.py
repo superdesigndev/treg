@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
 from ... import jsonspans
@@ -24,7 +24,8 @@ _PHONE_PARTS = ("phone", "mobile", "landline", "msisdn", "whatsapp", "e164", "fa
 _PHONE_WORDS = frozenset({"tel", "cell", "dial", "sms", "mob"})  # only as a whole word of a key
 _SAID_PHONE = "\0phone"  # stands on a key path for a field beside it that says "phone"
 _KEY_MAX = 320  # longer than any email, profile URL or phone
-_PHONE_AS_KEY = re.compile(r"\s*(?:\+[\d\s().\-]+|\(\d+\)[\d\s.\-]+|\d+(?:\s+\d+)+)\s*")
+_PHONE_AS_KEY = re.compile(
+    r"\s*(?:\+[\d\s().\-]+|\(\d+\)[\d\s.\-]+|\d+(?:\s+\d+)+|(?:\d{1,3}[\-.])?\d{2,4}[\-.]\d{3,4}[\-.]\d{4})\s*")
 _SAYS = ("type", "kind", "label")
 _WRITTEN_PHONE = re.compile(r"\+[\s(]*\d|\d[\s()\-‐-―]+\d")
 _AFTER_PHONE_WORD = re.compile(
@@ -270,9 +271,12 @@ def _locate(root: list, reader: _Reader, listed: Callable[[str, str], bool],
 
 def _identifier_key(key: str) -> bool:
     """Whether a key is an email, a LinkedIn profile URL or a phone written as one (`+`, brackets or
-    spaced groups); never a date, an id or a bare run of digits."""
+    spaced groups, or dashed or dotted groups that end in four digits); never a date, an id or a bare
+    run of digits. A %-encoded or HTML-encoded key is judged as it reads decoded."""
     if len(key) > _KEY_MAX:
         return False
+    if encoded(key):
+        key = decoded(key)
     if _PHONE_AS_KEY.fullmatch(key):
         return any(kind == "phone" for kind, _ in _identifiers(key, slug=False))
     return ("@" in key or "/in/" in key.lower()) and any(
@@ -491,6 +495,66 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
     if left:
         return Removal(None, reason="left_over", left=tuple(sorted(left)), skipped=skipped)
     return Removal(rest, len(chosen), skipped=skipped)
+
+
+def rows_holding(text: str, slug_fields: frozenset[str], values: Sequence[frozenset[tuple[str, str]]], *,
+                 phone_tool: bool = False, linkedin_tool: bool = False) -> list[int]:
+    """For each group of `values` (kind, normalised identifier), how many rows of the answer hold
+    one of them: items of the outermost list of similar objects, or members of an object keyed by
+    identifiers whose values are similar objects. No name test, so a value colleagues share counts in
+    every row. One pass over the answer whatever the number of groups. 0 when the answer is no JSON,
+    too deep or too much work."""
+    root = _parsed(text)
+    if root is None:
+        return [0] * len(values)
+    work = 0
+
+    def spend(done: int) -> None:
+        nonlocal work
+        work += done
+        if work > WORK_MAX:
+            raise _TooMuchWork
+
+    groups: dict[tuple[str, str], list[int]] = {}
+    for at, group in enumerate(values):
+        for one in group:
+            groups.setdefault(one, []).append(at)
+    reader = _Reader(slug_fields, phone_tool, linkedin_tool=linkedin_tool)
+    rows = _Rows(names.People(spend), spend)
+    held: list[set[Path]] = [set() for _ in values]
+    known: dict[tuple[str, tuple[bool, bool]], frozenset[int]] = {}
+    try:
+        for path, keys, value, _ in _leaves(root):
+            spend(len(path))
+            ways = reader.ways(keys, value)
+            nested = value.lstrip()[:1] in ("{", "[")
+            if not nested and ways is None:
+                continue
+            hits = known.get((value, ways)) if not nested else None
+            if hits is None:
+                hits = frozenset(at for one in reader.read([(keys, value)]) for at in groups.get(one, ()))
+                if not nested:
+                    known[value, ways] = hits
+            if hits and (row := _row_of(root, path, rows)) is not None:
+                for at in hits:
+                    held[at].add(row)
+    except _TooMuchWork:
+        return [0] * len(values)
+    return [len(found) for found in held]
+
+
+def _row_of(root: list, path: Path, rows: _Rows) -> Path | None:
+    value: object = root
+    for depth, at in enumerate(path):
+        if isinstance(value, JsonObject):
+            if rows._map_rows(value) is not None:
+                return path[:depth + 1]
+            value = value[at][1]
+        else:
+            if rows._is_list(value):
+                return path[:depth + 1]
+            value = value[at]
+    return None
 
 
 def _kept(rest: str, reader: _Reader) -> tuple[list[tuple[Keys, str]], set[tuple[str, str]]]:

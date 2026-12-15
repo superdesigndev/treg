@@ -37,11 +37,12 @@ from ...domain.capacity import signatures as capacity_signatures
 from ...domain.capacity.routes_view import view as routes_view
 from ...domain.capacity.verify import shape
 from ...domain.capacity.view import view as capacity_view
+from ...domain.catalog import store as catalog_store
 from ...infra.upstream.aggregators import (AGGREGATOR_SIDE, VENDOR_DRY, VENDOR_REFUSAL,
                                             AggregatorRequest, AggregatorResult, by_name,
                                             with_vendor_verdict)
 from ...timeutil import utcnow_naive
-from . import overflow_budget
+from . import overflow_budget, suppression_answer, suppression_paid
 from .resolve import MarketplaceCall
 from .reserve import _platform_reserve, enforce_cost_ceiling
 from .settle import _platform_settle
@@ -65,6 +66,14 @@ class OverflowOutcome:
     aggregator: str = ""
     failure: CallFailure | None = None  # on-mode: the typed 503 to raise instead of the vendor error
     note: str = ""
+    # The aggregator relayed the vendor's own answer (served, or the vendor's refusal or empty
+    # account): the vendor was asked, whatever the caller gets.
+    vendor_answered: bool = False
+    # Enforce mode: rows of opted-out people cut from the served answer.
+    removed: int = 0
+    # Enforce mode: `failure` withholds the vendor's answer itself, so it stands whatever refusal
+    # the caller would otherwise get.
+    withheld: bool = False
 
 
 def _trigger(mk: MarketplaceCall, status: int, headers, body: bytes) -> str | None:
@@ -226,7 +235,8 @@ async def _maybe_overflow_attempt(
         log.warning("overflow via %s failed for %s: %s %s", aggregator, mk.endpoint_id, why_agg, res.detail)
         _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=0, client=audit_client, note=why_agg)
         return OverflowOutcome(False, None, aggregator=aggregator, note=why_agg,
-                               failure=_capacity_503(mk, aggregator, why_agg) if mode == "on" else None)
+                               failure=_capacity_503(mk, aggregator, why_agg) if mode == "on" else None,
+                               vendor_answered=res.failure in (VENDOR_DRY, VENDOR_REFUSAL))
     if res.failure == "contract" or res.failure == "pending":
         # The aggregator's own per-request refusal (no vendor call, no charge, no strike): this route
         # is wrong for this call. The vendor's own answer stands when there is one; on the skip-direct
@@ -252,13 +262,35 @@ async def _maybe_overflow_attempt(
                  mk.endpoint_id, aggregator, status, res.upstream_status, res.cost_micro, delta, body_shape)
         _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=0, client=audit_client, note="shadow")
         return OverflowOutcome(False, None, aggregator=aggregator, note="shadow")
+    served = res.upstream_body
+    removed = 0
+    endpoint = catalog_store.load().by_id.get(mk.endpoint_id)
+    if 200 <= int(res.upstream_status or 200) < 300 and suppression_answer.enforcing(endpoint):
+        # Enforce mode: the aggregator's answer is checked like a direct one, before the child's
+        # settle. A withheld answer releases the child; the spend is still recorded once, by the
+        # budget claim's close.
+        try:
+            checked = await suppression_answer.check_answer(
+                endpoint, res.upstream_body, content_type="application/json", content_encoding="",
+                own_key=False)
+        except CallFailure as exc:
+            await _platform_settle(child, None, reason=f"overflow_{exc.kind}"[:40])
+            _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=0, client=audit_client,
+                         note=exc.kind, forget_request=True)
+            if exc.kind in suppression_answer.REFUSALS:
+                await suppression_paid.note(caller.org_id, mk.endpoint_id, mk.params_hash,
+                                            remember=exc.kind == "opted_out_answer")
+            return OverflowOutcome(False, None, aggregator=aggregator, note=exc.kind, failure=exc,
+                                   vendor_answered=True, withheld=True)
+        served, removed = checked.body, checked.removed
     charged, observed = await _platform_settle(
         child, int(res.upstream_status or 200), res.upstream_body,
         observed_override=res.cost_micro,
         overflow_via=aggregator if res.cost_micro is not None else None)
-    response = _response(res)
+    response = _response(replace(res, upstream_body=served) if removed else res)
     _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=charged, client=audit_client)
-    return OverflowOutcome(True, response, res.upstream_body, charged, observed, aggregator)
+    return OverflowOutcome(True, response, served, charged, observed, aggregator,
+                           vendor_answered=True, removed=removed)
 
 
 async def maybe_overflow(
@@ -295,9 +327,11 @@ async def maybe_overflow(
 
 
 def _audit_child(mk: MarketplaceCall, child: MarketplaceCall, caller, meta, call_ref: str, aggregator: str,
-                 res: AggregatorResult, *, charged: int, client: str, note: str = "") -> None:
+                 res: AggregatorResult, *, charged: int, client: str, note: str = "",
+                 forget_request: bool = False) -> None:
     """The child's own audit row: same call_ref as the primary, credential_tier platform-overflow,
-    provider = the vendor. Fire-and-forget like every audit row."""
+    provider = the vendor. Fire-and-forget like every audit row. `forget_request` (an answer
+    withheld for the opt-out list) keeps no params hash."""
     audit.record_call(
         org_id=child.tool.org_id, user_email=child.tool.owner, tool_name=mk.endpoint_id,
         method="OVERFLOW", path=f"overflow:{aggregator}/{child.tool.name}",
@@ -308,5 +342,6 @@ def _audit_child(mk: MarketplaceCall, child: MarketplaceCall, caller, meta, call
                    "endpoint_id": mk.endpoint_id, "provider": mk.provider,
                    "credential_tier": "platform-overflow", "cost_estimated_micro": child.estimate_micro,
                    "cost_observed_micro": res.cost_micro, "cost_charged_micro": charged,
-                   "response_bytes": len(res.upstream_body), "params_hash": mk.params_hash,
+                   "response_bytes": len(res.upstream_body),
+                   **({} if forget_request else {"params_hash": mk.params_hash}),
                    **({"error_response": f"treg overflow: {note}"} if note else {})})

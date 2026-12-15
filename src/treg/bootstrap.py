@@ -797,7 +797,7 @@ def check_sponsored_endpoints() -> None:
         from .domain.catalog import sponsored
         from .domain.catalog import store as catalog_store
         cat = catalog_store.load()
-        sponsored.check_sponsored_endpoints(endpoints, cat, lambda ep: sponsored_call.unservable(ep, cat))
+        sponsored.check_sponsored_endpoints(endpoints, cat, sponsored_call.unservable)
         if closed := sponsored_call.without_platform_key(endpoints, cat):
             logging.getLogger("treg").error(
                 "event=sponsored_endpoints_closed reason=no_platform_key endpoints=%s",
@@ -909,6 +909,8 @@ def _lifespan(role: AppRole):
             # serving, so a new worker's first calls do not fall back to the YAML order.
             from .application.call import route_rules as route_rules_app
             await route_rules_app.warm()
+            from .application.call import segment_lookup
+            await segment_lookup.warm()
             from .application.call import suppression as suppression_app
             await suppression_app.warm()
             # Targeted review invitations read their per-endpoint counts once before serving.
@@ -931,6 +933,8 @@ def _lifespan(role: AppRole):
             gauge_task = asyncio.create_task(pool_gauge()) if analytics.enabled() else None
             suppression_task = (asyncio.create_task(suppression_app.keep_fresh())
                                 if suppression_app.enabled() else None)
+            segment_lookup_task = (asyncio.create_task(segment_lookup.keep_fresh())
+                                     if segment_lookup.enabled() else None)
             # Idle allowance holds go back to the balance (money.md "Allowance"). Runs wherever
             # background work runs, listed teams or not: a hold outlives its team's listing.
             from .application import allowance_sweep
@@ -989,7 +993,7 @@ def _lifespan(role: AppRole):
                 try:
                     workers = [task for task in (
                         gauge_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
-                        allowance_task, suppression_task,
+                        allowance_task, suppression_task, segment_lookup_task,
                     ) if task is not None]
                     for task in workers:
                         task.cancel()

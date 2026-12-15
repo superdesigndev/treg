@@ -574,6 +574,10 @@ async def verified_identity(client, email):
         client.cookies = previous_cookies
 
 
+# The `aa` output experiment at 50/50, as `TREG_OUTPUT_EXPERIMENTS` carries it.
+OUTPUT_AA = '{"aa": {"arms": {"a": 50, "b": 50}, "salt": "aa-test"}}'
+
+
 async def verified_signup(client, *, json, headers=None, cookies=None):
     """Funded test identity through OTP and team creation, with fixture identity fields. `cookies`
     reach the team creation, where attribution is read."""
@@ -927,3 +931,28 @@ def pytest_collection_modifyitems(config, items):
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = kept
+
+
+def stub_mcp_calls(monkeypatch, respond) -> list:
+    """Answer MCP's call tools without the call road. `respond(request)` gets the `httpx.Request`
+    a tool built and returns the `httpx.Response` the road would have answered, or a
+    `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `client`
+    attribution it ran with, its `slug` and `catalog_only`."""
+    import inspect
+    from types import SimpleNamespace
+
+    from treg import mcp, mcp_calls
+
+    seen = []
+
+    async def run(token, grant, request, *, catalog_only, client_name, invites=False):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only,
+                                    client=mcp._client_info(token, client_name=client_name, invites=invites)))
+        answer = respond(request)
+        if inspect.isawaitable(answer):
+            answer = await answer
+        response, outcome = answer if isinstance(answer, tuple) else (answer, {})
+        return mcp_calls.Reply(response, outcome)
+
+    monkeypatch.setattr(mcp, "_run_call", run)
+    return seen

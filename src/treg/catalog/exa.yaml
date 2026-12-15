@@ -23,6 +23,8 @@ proposed_capabilities:
   web.search.deep: "Deep multi-query web search with reasoning"
   web.similar: "Find pages similar to a URL"
   web.search.podcasts: "Search podcast episodes by what was said, with full transcripts"
+  research.deep: "Run cited asynchronous research"
+  research.deep.status: "Check asynchronous research"
 
 endpoints:
   - id: exa.web.search
@@ -180,9 +182,9 @@ endpoints:
       bodyType: json
       body:
         query: {type: string, required: true, note: "describe the person in words — role, seniority, location, industry, anything a profile page would say. Free text, not filters: 'head of security at a fintech in berlin' works, so does 'ai safety researchers in greater phoenix'", example: "head of security at a fintech in berlin"}
-        category: {type: string, required: true, note: "must be `people`", example: "people"}
+        category: {type: string, required: false, note: "`people` for professional profiles (mostly LinkedIn); leave it out with includeDomains to search creators on a platform (`instagram.com`), whose profiles the people category does not hold", example: "people"}
         numResults: {type: integer, required: false, min: 1, max: 100, default: 10, note: "1-100, default 10; beyond 10 adds $0.001 each", example: 5}
-        includeDomains: {type: array, items: {type: string}, required: false, note: "e.g. [\"linkedin.com\"] to keep to one profile host"}
+        includeDomains: {type: array, items: {type: string}, required: false, note: "e.g. [\"linkedin.com\"] to keep to one profile host, or [\"instagram.com\"] without category for creators"}
         contents: {type: object, required: false, note: "{highlights: true} returns the profile lines that matched the query"}
       note: "each result is a profile page: url (mostly linkedin.com/in/…), title (the person's name), publishedDate, and an `entities` block with the structured person record Exa extracted (name, current title, company, location). No contact data — pair with a people.enrich or people.email.find provider for that. Scored 72% R@1 / 94.5% R@10 on Exa's open people-search benchmark; the structured providers under this capability need role+location filters instead of free text."
     test_request:
@@ -201,7 +203,7 @@ endpoints:
         - {when: {body.numResults: 4}, value: 0.007}
         - {when: {body.numResults: 5}, value: 0.007}
         - {when: {body.numResults: 6}, value: 0.007}
-        - {when: {body.category: people}, value: 0.001, times: body.numResults}
+        - {when: {}, value: 0.001, times: body.numResults}
       fallback: {value: 0.1, note: "100 results, the most one call returns"}
       currency: USD
       settle: usage
@@ -614,3 +616,90 @@ endpoints:
       confidence: verified
       note: "$0.005 per answer (OBSERVED 2026-08-27: costDollars.total 0.005). Platform billing settles the exact costDollars.total."
     docs_url: https://docs.exa.ai/reference/answer
+
+  - id: exa.agent.run
+    added: '2026-12-13'
+    domain: agent
+    capability: research.deep
+    platform: research
+    scope: any_account
+    method: POST
+    path: /agent/runs
+    body_allowlist: true
+    name: "Run an Exa research agent"
+    summary: "Start an asynchronous web research agent that builds lists, enriches records and answers with cited structured JSON."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "what to find and how to judge it, in plain language", example: "What is the official website of the Python Software Foundation?"}
+        effort: {type: string, required: false, default: auto, enum: [minimal, low, medium, high, xhigh, auto, ultra], note: "fixed price per run: minimal $0.012, low $0.025, medium $0.10, high $0.50, xhigh $1.00; auto and ultra are metered up to budget.maxCostDollars", example: minimal}
+        budget:
+          type: object
+          required: true
+          note: "the ceiling on this run's cost; the hold is maxCostDollars and the run settles at the cost Exa reports"
+          properties:
+            maxCostDollars: {type: number, required: true, min: 1, max: 100, note: "$1-$100. Caps the whole run on auto and ultra; on a fixed effort it caps email ($0.02) and phone ($0.07) enrichment after the fixed price", example: 1}
+            maxDurationSeconds: {type: integer, required: false, min: 300, max: 10800, note: "ultra only: a soft wall-clock limit"}
+        outputSchema: {type: object, required: false, note: "JSON Schema for output.structured; bound list sizes with maxItems"}
+        systemPrompt: {type: string, required: false, note: "source preferences, exclusions and other behavior rules"}
+        input: {type: object, required: false, note: "{data: [records to enrich], exclusion: [records to leave out]}"}
+      note: "Answers at once with {id, status: queued}; poll exa.agent.run.get with that id. A completed run carries output.text, output.structured, output.grounding and costDollars. Exa Connect dataSources and previousRunId are not offered."
+    test_request:
+      body: {query: "What is the official website of the Python Software Foundation?", effort: minimal, budget: {maxCostDollars: 1}, outputSchema: {type: object, properties: {website: {type: string, format: uri}}, required: [website]}}
+    cost:
+      type: per_success
+      table:
+        - {when: {}, value: 1, times: body.budget.maxCostDollars}
+      fallback: {value: 100, note: "the highest budget Exa accepts"}
+      currency: USD
+      settle: usage
+      usage: {path: costDollars.total, unit: usd}
+      unit: call
+      source: observed
+      source_url: https://exa.ai/docs/agent/quickstart.md
+      checked: '2026-12-13'
+      confidence: verified
+      note: "Holds budget.maxCostDollars and settles the completed run's costDollars.total. Fixed efforts cost $0.012 (minimal) to $1.00 (xhigh) plus any email or phone enrichment; auto and ultra are metered at $0.10 per compute unit and $0.005 per search, up to the budget."
+    verified: '2026-12-13'
+    example_response: examples/exa.agent.run.json
+    terminal_example_response: examples/exa.agent.run.get.json
+    docs_url: https://exa.ai/docs/reference/agent-api/create-a-run
+    async:
+      id_from: id
+      poll:
+        endpoint: exa.agent.run.get
+        param: {in: pathParams, name: id}
+      status:
+        path: status
+        progress: [queued, running]
+        success: [completed]
+        failure: [failed, cancelled]
+      result:
+        path: output
+      interval: 10
+      max_age: 86400
+
+  - id: exa.agent.run.get
+    added: '2026-12-13'
+    kind: utility
+    domain: agent
+    capability: research.deep.status
+    platform: research
+    scope: any_account
+    method: GET
+    path: /agent/runs/{id}
+    name: "Check an Exa research agent run"
+    summary: "Read the status, output and cost of an agent run started by this team."
+    resource_ownership:
+      requires: {kind: "poll:exa.agent.run.get", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
+    cost:
+      type: free
+      value: 0
+      currency: USD
+      unit: call
+      note: "Reading a run is not billed; the run is billed when it completes."
+    example_response: examples/exa.agent.run.get.json
+    docs_url: https://exa.ai/docs/reference/agent-api/get-a-run

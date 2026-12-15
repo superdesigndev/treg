@@ -10,10 +10,10 @@ from ... import policy
 from ...config import get_settings
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
-from ...domain.catalog.store import Catalog
-from . import settle
+from ...domain.catalog.store import Catalog, load as load_catalog
 from .admission import _read_team_facts
-from .resolve import END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for, capability_pins, sponsored_refusal
+from .resolve import (END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for, capability_pins, pinned_away,
+                      sponsored_refusal)
 from .types import (AuthorizationFailed, CallContext, CallerSnapshot, GatewayFailed, ResolutionFailed,
                     SponsoredCall)
 
@@ -24,18 +24,14 @@ DEADLINE_MARGIN_S = 5
 RETRY_AFTER_S = 5
 
 
-def unservable(ep: dict, cat: Catalog) -> str | None:
-    """Why no sponsored call can ever be served `ep` at its listed price, or None, from the catalog
-    alone: the call path's own rules, each asked where it decides.
-    A method the sponsored service does not route (`METHODS`), a row only a team's authorization
-    or account serves or one treg's key cannot (`resolve.sponsored_refusal`), or a charge the
-    settle reads off the answer (`settle.settles_from_answer`)."""
+def unservable(ep: dict) -> str | None:
+    """Why no sponsored call can ever be served `ep`, or None, from the catalog alone: a method the
+    sponsored service does not route (`METHODS`), or a row treg's key cannot serve
+    (`resolve.sponsored_refusal`)."""
     method = (ep.get("method") or "GET").upper()
     if method not in METHODS:
         return f"{method}, which a sponsored call cannot send"
-    if why := sponsored_refusal(ep):
-        return why
-    return "settled from the answer" if settle.settles_from_answer(ep, cat) else None
+    return sponsored_refusal(ep)
 
 
 def without_platform_key(endpoint_ids: Iterable[str], cat: Catalog) -> dict[str, str]:
@@ -92,14 +88,27 @@ def unsupported(caller: CallerSnapshot | None, *, end_user: bool, tags: bool) ->
     return None
 
 
-def sponsored_endpoint(rest: str, caller: CallerSnapshot, *, tags: bool, end_user: bool) -> dict:
-    """The catalog row a sponsored call names, or the 400 that says why there is none to pay for."""
+def routed_children(ep: dict, pins: Iterable[tuple[str, str]] = ()) -> tuple[str, ...]:
+    """The sponsored endpoints a sponsored call of the routed `ep` routes among: its children a pool
+    opens, less those the team's capability `pins` refuse. Empty for any other row."""
+    if ep.get("kind") != "routed":
+        return ()
+    registry, by_id = policy.registry, load_catalog().by_id
+    return tuple(child for child in ep.get("routed_children") or ()
+                 if registry.is_sponsored_endpoint(child)
+                 and not pinned_away(by_id.get(child) or {"provider": ""}, pins))
+
+
+def sponsored_endpoint(rest: str, caller: CallerSnapshot, *, tags: bool, end_user: bool,
+                       pins: Iterable[tuple[str, str]] = ()) -> dict:
+    """The catalog row a sponsored call names, or the 400 that says why there is none to pay for: a
+    sponsored endpoint, or a routed one with `routed_children`."""
     ep = _catalog_endpoint_for(rest)
     registry = policy.registry
     if not registry.offers_sponsored_calls:
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "message": policy.SPONSOR_NOT_OFFERED.message})
-    if ep is None or not registry.is_sponsored_endpoint(ep["id"]):
+    if ep is None or not (registry.is_sponsored_endpoint(ep["id"]) or routed_children(ep, pins)):
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "endpoint_id": rest,
             "message": f"{rest} is not a sponsored endpoint on this deployment. {_WITHOUT_FREE}"})
@@ -127,8 +136,8 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         platform=str((_catalog_endpoint_for(mk.endpoint_id) or {}).get("platform") or ""),
         funding="sponsored",
         estimate_micro=int(mk.estimate_micro or 0),
-        client_ip=call.client_ip,
-        client_asn=call.client_asn,
+        client_ip=call.origin.ip,
+        client_asn=call.origin.asn,
     )
     answer = await policy.registry.sponsor_admission(ask)
     if isinstance(answer, policy.SponsorGrant):
@@ -136,19 +145,26 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         return
     kind = "sponsored_unavailable" if answer.status == 503 else "sponsored_refused"
     raise AuthorizationFailed(kind, status_code=answer.status, retry_after_s=answer.retry_after_s,
+                              sponsor_reason=answer.reason,
                               detail={"error": kind, "endpoint_id": mk.endpoint_id, "message": answer.message})
 
 
 async def finish(context: CallContext) -> None:
     """Hand the grant back once: `SERVED` when the settle found a charge a paid call would have
     paid, else `FAILED`. A call cancelled before it returned (its deadline, a shutdown) is `FAILED`
-    whatever the settle found: no caller gets its answer."""
+    whatever the settle found: no caller gets its answer, while `cost_micro` still carries the raw
+    settled cost so the extension can reconcile its budget."""
     sponsorship, context.sponsorship = context.sponsorship, None
     if sponsorship is None:
         return
     mk = context.marketplace
     task = asyncio.current_task()
-    served = (mk is not None and (mk.sponsored_charge_micro or 0) > 0
+    raw_cost = getattr(mk, "sponsored_cost_micro", None) if mk is not None else None
+    if raw_cost is None and mk is not None and (mk.sponsored_charge_micro or 0) > 0:
+        raw_cost = mk.sponsored_charge_micro
+    cost = max(0, int(raw_cost or 0))
+    served = (mk is not None and (mk.sponsored_charge_micro or 0) > 0 and cost > 0
               and not (task is not None and task.cancelling()))
     await policy.registry.sponsor_finish(
-        *sponsorship, policy.SponsorOutcome.SERVED if served else policy.SponsorOutcome.FAILED)
+        *sponsorship, policy.SponsorOutcome.SERVED if served else policy.SponsorOutcome.FAILED,
+        cost_micro=cost)

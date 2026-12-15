@@ -41,7 +41,7 @@ from treg.domain.capacity.view import view as capacity_view
 from treg.infra import kv, org_endpoint_quota, org_flow_control
 from treg.infra.db import session_maker
 from treg.models import EndUser, EnterpriseSSO, HubTool, Membership, Org, OverflowRoute, TagBudget, User
-from treg.routers import call as call_routes
+from treg.application.call import run as call_run
 from treg.timeutil import utcnow_naive
 
 from conftest import unproven_member
@@ -169,7 +169,7 @@ async def env(clients, gate, monkeypatch):
         via = dict((k.decode().lower(), v.decode()) for k, v in response.raw_headers).get("x-treg-served-via")
         state.calls.append(Call(entry, context.call_ref, None, via))
         return response
-    for module in (call_service, call_routes, provider_resources):
+    for module in (call_service, call_run, provider_resources):
         monkeypatch.setattr(module, "execute_call", spied)
 
     def capture(who, event, props, **_):

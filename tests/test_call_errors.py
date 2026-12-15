@@ -13,7 +13,7 @@ from httpx import AsyncClient
 
 from treg import api as A
 from treg.application.call import call_errors
-from treg.application.call.types import ResolutionFailed
+from treg.application.call.types import CallOptions, ClientInfo, Origin, ResolutionFailed
 from treg.config import get_settings
 from treg.domain import money as ledger
 from treg.infra.db import session_maker
@@ -333,7 +333,8 @@ def _crashing_child(monkeypatch, raised: Exception):
     def context(ref, with_caller=True):
         body = SimpleNamespace(read=None, stream=None)
         call_input = SimpleNamespace(method="GET", raw_rest="", raw_query="", raw_headers=(),
-                                     query_items=(), body=body, client_ip="",
+                                     query_items=(), body=body, origin=Origin(),
+                                     client=ClientInfo(), options=CallOptions(),
                                      caller=SimpleNamespace(org_id=7) if with_caller else None)
         return SimpleNamespace(input=call_input, call_ref=ref, marketplace=None, idempotency=None,
                                audited=False, cost_micro=None, sponsorship=None)

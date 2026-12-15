@@ -8,6 +8,7 @@ sources:
   - src/treg/infra/kv.py
   - src/treg/config.py
   - src/treg/routers/call.py
+  - src/treg/application/call/run.py
   - src/treg/application/call/controls.py
   - src/treg/mcp.py
   - tests/test_org_flow_control.py
@@ -37,14 +38,14 @@ durable cap or a billing quota. Exact one-time org/endpoint call allowances are 
 
 ## Where the gate sits
 
-`routers.call.run_call_input` (behind `run_call_surface`) calls `org_flow_control.check` and then
+`application.call.run.run_call`, which every root call entry runs, calls `org_flow_control.check` and then
 `org_concurrency.acquire` after trusted `Caller` and context resolution, before money admission,
 body consumption or upstream work. It covers `/call/`, `/catalog/call/`, `/table/`, a `/tasks/`
 poll and the MCP adapters that use them,
 on every credential tier (own-key calls included, billing unchanged).
 
 Both read which of the three apply from the controls table (`application/call/controls.py`,
-`routers.call._admit_team_flow`). A sponsored call (`routers.call.run_sponsored_call`, on the
+`application.call.run.admit_team_flow`). A sponsored call (`routers.call.run_sponsored_call`, on the
 sponsored service) applies the pause alone, at the same point: an operator's pause stops a team
 whoever pays. It acquires no slot and takes no rate token, since the policy extension counts
 sponsored calls in its own store ([policy extensions](policy-extensions.md), "The sponsored service").
@@ -192,8 +193,8 @@ The owner renews every third of a lease; renewal extends only a still-live token
 recreates an expired one, and release removes only its own token. Ambiguous acquisition and
 cancellation join the Redis attempt and clean up by owner token; a lost release reply occupies the
 slot until its lease expires. The slot is held through execution, `/table/` conversion, stream
-transmission, upstream close and synchronous financial cleanup; `_LeasedStreamingResponse` also
-releases on send errors and early disconnects. An async provider submission releases its slot
+transmission, upstream close and synchronous financial cleanup: closing the answer releases it,
+and `routers.call.AnswerResponse` closes it on send errors and early disconnects too. An async provider submission releases its slot
 when that response ends; the remote job holds none between polls.
 
 **Lease expiry is recovery for an unresponsive owner, not proof the request finished.** A process
