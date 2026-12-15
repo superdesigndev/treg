@@ -806,15 +806,16 @@ class Settings(BaseSettings):
     # How long one child of a routed call may take before the router moves on: this floor, or twice
     # the child's measured p95 when longer, never past call_timeout_s. 0 turns the bound off.
     route_child_timeout_s: float = Field(default=30.0, ge=0, le=600)
-    # The discovery EXPERIMENT (application.search_experiment): a relevance judge (TypeSafe's Jev)
-    # scores a widened lexical recall and the result is compared with the shipped ranker on
-    # behaviour — did the caller go on to `call` something from the page. `off` (default) leaves
-    # search exactly as it is. `shadow` computes and logs both pages, serves the baseline.
-    # `interleave` serves a team-draft merge of both pages to most callers and a pure page to two
-    # holdouts. `v2` serves the job-first answer (application.catalog_find, the engine behind
-    # /catalog/find) to most callers and the same two pure holdouts. Any value here is also the
-    # kill switch: a bad judge is one env change from off.
+    # The job-first answer for an agent's catalog search (application.catalog_search, the engine
+    # behind /catalog/find): `v2` serves it to every caller while a judge key is set; any other
+    # value serves the shipped ranker. It is also the kill switch: a bad judge is one env change
+    # from off.
     search_experiment: str = "off"
+    # The output experiments (application.output_experiments), as JSON:
+    # {"<factor>": {"arms": {"<arm>": <weight>, ...}, "salt": "<salt>", "enabled": true}}. Only the
+    # factors and arms the code names; weights sum to 100, salts differ. Empty runs none; a
+    # malformed value runs none and logs why.
+    output_experiments: str = ""
     # The shadow provider (application.shadow, `treg-worker shadow collect`): a candidate asked the
     # same question as served calls, after the fact and never on the request path, to measure how
     # often it answers and agrees. The JSON names the candidate's base URL and, per capability, an
@@ -839,21 +840,15 @@ class Settings(BaseSettings):
     shadow_timeout_s: float = 3.0
     # Pair rows older than this are deleted by each run.
     shadow_retention_days: int = 7
-    # Per-caller share (each) of the two pure arms in `interleave` and `v2` mode; the rest is
-    # interleaved, or served v2.
-    search_experiment_holdout_percent: int = 10
     # Judged searches one caller gets per hour in `v2` mode; past it the hour's searches answer
     # from the shipped ranker. A search is not metered, so this is the only bound on what an
     # agent in a loop can spend on the judge.
     search_judge_max_per_caller_hour: int = 300
-    # Stirs the caller→arm hash, so a rerun of the experiment re-deals the arms.
-    search_experiment_salt: str = ""
-    # Rows the judge sees per query (widened recall), and the probability cut that keeps a row on
-    # the judged page (`keep`) or puts it in its top bucket (`high`).
-    search_experiment_candidates: int = 30
+    # The probability cut that keeps a row on a judged page (`keep`) or puts it in its top bucket
+    # (`high`).
     search_judge_keep: float = 0.4
     search_judge_high: float = 0.7
-    # The judge itself. Empty key = the experiment cannot run and every mode behaves as `off`.
+    # The judge itself. Empty key = agent search serves the shipped ranker, whatever `search_experiment` says.
     typesafe_api_key: str = ""
     typesafe_model: str = "jev-latest"
     typesafe_url: str = "https://api.typesafe.ai/v1/systemone"

@@ -1,6 +1,6 @@
 """Catalog search for agents (application.catalog_search) in `v2` mode: the job-first answer laid
 out for an agent's page, the verdicts an agent sees (and the one it does not: "not a task" serves
-the lexical page), the holdouts, the per-caller judge cap, and what each search records.
+the lexical page), the switch, the per-caller judge cap, and what each search records.
 """
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from treg import mcp as _mcp
 from treg.application import catalog_find as find
 from treg.application import catalog_search as cs
 from treg.application import caller_keys
-from treg.application import search_experiment as se
 from treg.config import get_settings
 from treg.domain.catalog import find_recall as fr
 from treg.domain.catalog import store as catalog_store
@@ -149,11 +148,12 @@ async def test_a_strong_answer_lists_the_job_by_vendor_with_a_verdict(clients, m
 
     logs, misses = await _rows()
     (row,) = logs
-    assert (row.mode, row.arm, row.engine, row.verdict, row.source) == ("v2", "v2", "v2", "strong", "mcp")
+    assert (row.engine, row.verdict, row.source) == ("v2", "strong", "mcp")
+    assert (row.mode, row.arm, row.baseline_ids, row.differs) == ("", "", None, False)   # legacy, left empty
     assert row.judged == [[JOB, 0.92]] and all(owner == "judged" for _, owner, _ in row.shown)
     assert all(job == JOB for _, _, job in row.shown)                     # the job, for the report's credit
     assert [eid for eid, _, _ in row.shown] == [r["endpoint_id"] for r in rows]
-    assert row.baseline_total == 0 and row.baseline_ids == []            # the lexical gate admitted nothing
+    assert row.baseline_total == 0                                        # the lexical gate admitted nothing
     assert misses == []                                                   # a found answer is not a miss
 
 
@@ -207,7 +207,7 @@ async def test_an_abstaining_judge_serves_the_lexical_page(clients, monkeypatch)
     out = await _search("backlinks", limit=3)
     assert out["verdict"] == "keyword" and out["count"] == 3 and "judge did not answer" in out["hint"]
     logs, _ = await _rows()
-    assert logs[0].judge_error == "timeout" and logs[0].verdict == "keyword:timeout" and logs[0].arm == "v2"
+    assert logs[0].judge_error == "timeout" and logs[0].verdict == "keyword:timeout" and logs[0].engine == "v2"
 
 
 async def test_a_name_answers_with_what_it_offers(clients, monkeypatch):
@@ -221,31 +221,26 @@ async def test_a_name_answers_with_what_it_offers(clients, monkeypatch):
     assert logs[0].verdict == "name" and all(o == "name" for _, o, _ in logs[0].shown)
 
 
-async def test_the_holdouts_keep_their_pages_and_the_lexical_one_still_records_v2(clients, monkeypatch):
-    _v2(monkeypatch)
+async def test_the_answer_runs_only_at_v2_with_a_judge_key(clients, monkeypatch):
     calls = []
 
     async def judge(query, cands, **kw):
-        calls.append(sorted(kw.get("extra") or {}))
-        return await _fake_v2({JOB: 0.92}, plat=("people", 0.9))(query, cands, **kw)
+        calls.append(query)
+        return await _fake_v2({JOB: 0.92})(query, cands, **kw)
     monkeypatch.setattr(judge_infra, "judge", judge)
-
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_BASELINE)
-    out = await _search("work email", limit=5)
-    assert "verdict" not in out and all(r["score"] is not None for r in out["results"])
-    assert calls == [["name", "plat"]]                                  # v2 ran, for the record only
-    logs, _ = await _rows()
-    assert (logs[0].mode, logs[0].arm, logs[0].engine, logs[0].verdict) == ("v2", "baseline", "v2", "strong")
-    assert all(o == "baseline" for _, o, _ in logs[0].shown) and logs[0].judged == [[JOB, 0.92]]
-
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_JUDGED)
-    out = await _search("work email", limit=5)
-    assert "verdict" not in out and calls[-1] == []                     # the v1 judge: no extra questions
-    logs, _ = await _rows()
-    assert (logs[-1].mode, logs[-1].arm, logs[-1].engine) == ("v2", "judged", None)
+    for value in ("off", "shadow", "interleave", "banana"):     # the retired modes serve the lexical page
+        _on(monkeypatch, search_experiment=value)
+        assert not cs.v2_on()
+        out = await _search("backlinks", limit=3)
+        assert "verdict" not in out and "jobs" not in out and all(r["score"] is not None for r in out["results"])
+    _v2(monkeypatch, typesafe_api_key="")
+    assert not cs.v2_on()
+    assert calls == [] and (await _rows()) == ([], [])
+    _v2(monkeypatch)
+    assert cs.v2_on() and (await _search("work email", limit=3))["verdict"] == "strong"
 
 
-async def test_arms_are_dealt_by_identity_where_it_resolves():
+async def test_the_cap_keys_a_caller_by_identity_where_it_resolves():
     k = caller_keys.identity_key(7, "Agent@Example.com")
     assert k == caller_keys.identity_key(7, "agent@example.com ") and k is not None
     assert caller_keys.identity_key(None, "a@b") is None and caller_keys.identity_key(7, None) is None
@@ -262,7 +257,7 @@ async def test_a_caller_past_the_judge_cap_gets_the_lexical_page(clients, monkey
     monkeypatch.setattr(judge_infra, "judge", judge)
 
     async def identity(ctx, meta=None):
-        return "caller-1", 7, "agent@example.com"
+        return 7, "agent@example.com"
     monkeypatch.setattr(_mcp, "_search_identity", identity)
     first = await _search("work email", limit=3)
     second = await _search("work email again", limit=3)
@@ -311,29 +306,6 @@ async def test_unresolved_mcp_missing_address_shares_fallback_bucket(clients, mo
     assert [row.judge_error for row in logs] == [None, "rate_limited"]
 
 
-async def test_the_cap_guards_every_arm_before_any_judge(clients, monkeypatch):
-    """A holdout caller runs the judge too (the counterfactual, the v1 page), so the cap must
-    bound it as well: past it, no judge at all and the lexical page, whichever the arm."""
-    _v2(monkeypatch, search_judge_max_per_caller_hour=1)
-    judged = []
-
-    async def judge(query, cands, **kw):
-        judged.append(query)
-        return await _fake_v2({JOB: 0.92})(query, cands, **kw)
-    monkeypatch.setattr(judge_infra, "judge", judge)
-
-    async def identity(ctx, meta=None):
-        return "caller-2", 8, "holdout@example.com"
-    monkeypatch.setattr(_mcp, "_search_identity", identity)
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_BASELINE)
-    await _search("work email", limit=3)
-    out = await _search("work email again", limit=3)
-    assert judged == ["work email"] and "verdict" not in out      # the holdout's page, unjudged either way
-    logs, _ = await _rows()
-    assert [(r.arm, r.verdict, r.judge_error) for r in logs] == [("baseline", "strong", None),
-                                                                  ("baseline", "keyword:rate_limited", "rate_limited")]
-
-
 async def test_the_directory_surface_answers_the_same_way(clients, monkeypatch):
     _v2(monkeypatch)
     monkeypatch.setattr(judge_infra, "judge", _fake_v2({JOB: 0.92}))
@@ -342,31 +314,6 @@ async def test_the_directory_surface_answers_the_same_way(clients, monkeypatch):
     assert "catalog_call_read" in out["next"]
     logs, _ = await _rows()
     assert logs[0].source == "claude-connector" and logs[0].verdict == "strong"
-
-
-async def test_off_and_v1_modes_are_untouched(clients, monkeypatch):
-    _on(monkeypatch, search_experiment="off")
-    out = await _search("backlinks", limit=3)
-    assert "verdict" not in out and "jobs" not in out and all(r["score"] is not None for r in out["results"])
-    assert (await _rows()) == ([], [])
-
-    # interleave (the rollback): every arm, the baseline holdout included, is the v1 experiment's;
-    # the v2 engine never runs and nothing is recorded as mode v2
-    _on(monkeypatch, search_experiment="interleave")
-    calls = []
-
-    async def judge(query, cands, **kw):
-        calls.append(sorted(kw.get("extra") or {}))
-        return await _fake_v2({JOB: 0.92})(query, cands, **kw)
-    monkeypatch.setattr(judge_infra, "judge", judge)
-    for arm in (se.ARM_BASELINE, se.ARM_JUDGED, se.ARM_INTERLEAVE):
-        monkeypatch.setattr(se, "arm_for", lambda key, arm=arm: arm)
-        out = await _search("work email", limit=3)
-        assert "verdict" not in out
-    assert calls == [[], [], []]                                     # the v1 judge, no v2 extras
-    logs, _ = await _rows()
-    assert [(r.mode, r.arm, r.engine, r.verdict) for r in logs] == [
-        ("interleave", "baseline", None, None), ("interleave", "judged", None, None), ("interleave", "interleave", None, None)]
 
 
 async def test_unresolved_callers_share_one_cap_bucket(clients, monkeypatch):
@@ -382,28 +329,24 @@ async def test_unresolved_callers_share_one_cap_bucket(clients, monkeypatch):
     tokens = iter(["made-up-1", "made-up-2"])
 
     async def identity(ctx, meta=None):
-        return caller_keys.caller_key(next(tokens)), None, None                 # a key per token, no identity
+        next(tokens)
+        return None, None                                                       # a new token, no identity
     monkeypatch.setattr(_mcp, "_search_identity", identity)
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_V2)
     first = await _search("work email", limit=3)
     second = await _search("work email again", limit=3)
     assert first["verdict"] == "strong" and second["verdict"] == "keyword" and judged == ["work email"]
 
 
-async def test_a_failed_v2_leaves_a_holdout_page_as_it_was(clients, monkeypatch):
+async def test_a_failed_v2_serves_the_lexical_page(clients, monkeypatch):
     _v2(monkeypatch)
 
     async def boom(*a, **kw):
         raise RuntimeError("embedding exploded")
     monkeypatch.setattr(find, "recall_with_meaning", boom)
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_BASELINE)
-    out = await _search("backlinks", limit=3)
-    assert "verdict" not in out and out["count"] == 3
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_V2)
     out = await _search("backlinks", limit=3)
     assert out["verdict"] == "keyword" and out["count"] == 3
     logs, _ = await _rows()
-    assert [(r.arm, r.judge_error, r.verdict) for r in logs] == [("baseline", "error", "keyword:error"), ("v2", "error", "keyword:error")]
+    assert [(r.engine, r.judge_error, r.verdict) for r in logs] == [("v2", "error", "keyword:error")]
 
 
 def test_the_hint_names_a_row_of_the_job_it_speaks_of():
@@ -416,3 +359,13 @@ def test_the_hint_names_a_row_of_the_job_it_speaks_of():
                    steering=True, verdict=find.STRONG, jobs=[cs.Job(PLAIN, g.providers, 1)])
     hint = _mcp._verdict_hint(page, cat)
     assert f"catalog_get('{g.rows[0]['ep']['id']}')" in hint and other["id"] not in hint
+
+
+def test_the_search_experiment_is_gone():
+    import importlib.util
+
+    from treg.config import Settings
+    for module in ("treg.application.search_experiment", "treg.domain.catalog.interleave"):
+        assert importlib.util.find_spec(module) is None
+    assert not {"search_experiment_holdout_percent", "search_experiment_salt",
+                "search_experiment_candidates"} & set(Settings.model_fields)

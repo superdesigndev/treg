@@ -11,13 +11,13 @@ import json
 import secrets
 import time
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .. import analytics
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
-from . import daily_free
+from . import daily_free, output_experiments
 from .caller_keys import caller_key
 
 SEARCH_EVENT = "catalog_search_called"
@@ -46,7 +46,8 @@ def auth_kind(token: str, *, oauth: bool = False) -> tuple[str, str | None]:
 
 @dataclass(frozen=True)
 class Asker:
-    """Who searched or got. `team`, `mcp_caller` and `session` join an episode."""
+    """Who searched or got. `team`, `mcp_caller` and `session` join an episode; `arms` are the
+    caller's output experiment arms, the ones its answer was shaped in."""
     source: str
     auth_kind: str
     team: str | None = None
@@ -54,11 +55,13 @@ class Asker:
     session: str | None = None
     mcp_client: str | None = None
     mcp_user_agent: str | None = None
+    arms: output_experiments.Arms = field(kw_only=True)
 
     def properties(self) -> dict[str, Any]:
         return {"source": self.source, "auth_kind": self.auth_kind, "team": self.team or None,
                 "mcp_caller": self.mcp_caller or None, "session": (self.session or "")[:64] or None,
-                "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent}
+                "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent,
+                **output_experiments.properties(self.arms)}
 
 
 @dataclass(frozen=True)
@@ -86,7 +89,7 @@ def _elapsed_ms(started: float) -> int:
 
 def search_properties(
     *, outcome: str, search_id: str | None, rows: list[Shown], body: Any, started: float, query: str,
-    total_matches: int | None, arm: str | None = None, verdict: str | None = None, sort: str | None = None,
+    total_matches: int | None, verdict: str | None = None, sort: str | None = None,
     added_within_days: int | None = None, free_only: bool = False, access_status: str | None = None,
     connected_shown: int | None = None, daily_free_template_shown: int | None = None,
     daily_free_unsupported: bool = False, judge_ms: int | None = None, judge_error: str | None = None,
@@ -103,7 +106,6 @@ def search_properties(
     return {
         "outcome": outcome,
         "search_id": search_id or new_search_id(),
-        "arm": arm,
         "verdict": verdict,
         "sort": sort,
         "added_within_days": added_within_days,
