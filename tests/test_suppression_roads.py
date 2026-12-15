@@ -327,3 +327,34 @@ async def test_an_upgrade_withheld_for_the_list_ends_the_call_and_charges_nothin
     ref = r.headers["X-Treg-Call-Id"]
     assert await _entries() == sorted([("reserve", f"{ref}:r0"), ("release", f"{ref}:r0"),
                                        ("reserve", f"{ref}:u:r1"), ("release", f"{ref}:u:r1")])
+
+
+async def test_a_script_whose_output_check_times_out_does_not_count_against_the_maker(
+        clients, hub_people, monkeypatch):
+    from treg.application.hub import health
+
+    await _block(*JANE)
+    monkeypatch.setattr(call_service, "relay", _by_question({"1": b'{"data": [1]}'}))
+    manifest = {"name": "builds-two", "summary": "Builds an address.",
+                "inputs": {"who": {"type": "string", "default": "omar"}},
+                "uses": [EP], "script": "run.js", "output": {"fields": ["rows", "contact"]},
+                "pricing": {"max_price_usd": 0.05}}
+    tool_id = await _live(clients, manifest, {"inputs": {}, "fields": ["rows"]}, SCRIPT)
+    hdr, _ = await _buyer(clients)
+
+    real = suppression_answer.check_answer
+
+    async def slow(row, *a, **k):
+        if row.get("id") == tool_id:
+            raise suppression_answer._timed_out(False)
+        return await real(row, *a, **k)
+
+    monkeypatch.setattr(suppression_answer, "check_answer", slow)
+    r = await clients.post(f"/call/{tool_id}", json={"who": "omar"}, headers=hdr)
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "suppression_answer_timeout", r.text
+    run = await _last_run()
+    assert run.status == "stopped"
+    async with session_maker() as db:
+        counted = (await db.execute(select(HubRun.run_id).where(
+            HubRun.run_id == run.run_id, health.counts_as_run()))).scalars().all()
+    assert counted == []
