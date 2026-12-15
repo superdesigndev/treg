@@ -251,6 +251,41 @@ async def test_a_failed_nested_page_keeps_the_business_pages_already_read(
     assert {x["id"] for x in r.json()["resources"]} == {"P3", "P4", "P6"}
 
 
+@pytest.mark.parametrize("second_page", ["http_error", "timeout"])
+async def test_a_failed_business_page_keeps_the_businesses_already_read(
+    clients: AsyncClient, treg_meta_app, monkeypatch, second_page,
+):
+    import httpx
+
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    routes = {
+        ("upstream", "/me/businesses", ""): {
+            "data": [{"id": "B1", "owned_pages": {"data": [
+                {"id": "P3", "name": "Three", "access_token": "TOKEN-3"}]}}],
+            "paging": {"next": "http://upstream/me/businesses?after=B"},
+        },
+    }
+    fake = _graph_pages(routes, [])
+
+    async def flaky(url, *args, **kwargs):
+        if "/me/businesses" in url and "after=B" in url:
+            if second_page == "timeout":
+                raise httpx.ReadTimeout("slow page")
+            return Response(500, json={"error": {"message": "boom"}})
+        return await fake(url, *args, **kwargs)
+
+    monkeypatch.setattr(A.app.state.http, "get", flaky)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert {x["id"] for x in r.json()["resources"]} == {"P3"}
+
+    picked = await clients.post(f"/connections/{st['secret_id']}/resource", json={
+        "resource_ref": "P3", "resource_name": "Three",
+    })
+    assert picked.status_code == 200, picked.text
+
+
 async def test_a_facebook_page_past_the_first_page_gets_its_page_token(
     clients: AsyncClient, treg_meta_app, monkeypatch,
 ):
