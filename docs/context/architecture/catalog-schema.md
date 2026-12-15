@@ -271,6 +271,15 @@ The rows that read an async people tool's job read the same person: the `async.p
 `people_data` row may not declare `spooled_response`, whose answer goes to disk and cannot be
 checked (`people_job_errors`).
 
+`result_links: {paths: [...], read_with: <id>}` is a provider fact on a `people_data` row (`RowBase`,
+both spellings) whose answer holds a job's direct download links to its result on the provider's
+own server, which a caller opens without treg. `paths` are dotted JSON paths (a list on the way is
+read item by item); `read_with`, optional, names the row that reads the same result through treg.
+In the opt-out's enforce mode each link becomes a note naming `read_with`, unless the job is known
+to come from a row that is not `people_data` ([suppression](suppression.md)). The validator
+requires each path to hold text in the row's example answer (`check_result_links`), and the row to
+be `people_data` with `read_with` a `people_data` row of the same provider (`result_link_errors`).
+
 A catalog that does not load fails the validator with these checks skipped.
 
 ## A row whose answers quote the credential

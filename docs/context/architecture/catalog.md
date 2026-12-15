@@ -499,6 +499,10 @@ cost:
   whole and masked on the call path; the loader serves `False` when absent
   ([catalog schema](catalog-schema.md#a-row-whose-answers-quote-the-credential),
   [proxy-model](proxy-model.md#answers-that-quote-a-credential)).
+- **`result_links: {paths, read_with}`**: where a people row's answer holds a job's direct download
+  links to its result on the provider's server, and the row that reads that result through treg. In
+  the opt-out's enforce mode those links become a note
+  ([catalog schema](catalog-schema.md), [suppression](suppression.md)).
 - **`platform_request`** pins exact body, header, query or path values needed only on the shared
   credential. Each pin is a value its field declares, written as the declared type: a value only
   treg's key needs is pinned here and left out of the declaration, which every tier is held to. A
