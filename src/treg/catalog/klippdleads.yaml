@@ -1,0 +1,32 @@
+provider: klippdleads
+source:
+  docs: https://leads-api.klippdstudio.com/
+  openapi: https://leads-api.klippdstudio.com/openapi.json
+  curated: 2026-12-14
+pricing_url: https://leads-api.klippdstudio.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://leads-api.klippdstudio.com/pricing', checked: '2026-12-14', confidence: documented}
+endpoints:
+  - id: klippdleads.google.serp.maps
+    added: '2026-12-15'
+    capability: google.serp.maps
+    platform: google
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /v1/leads
+    name: "Verified local business leads from Google Maps"
+    summary: "Search Google Maps for local businesses and return each with phone, address, rating and a mailbox-verified email"
+    note: "Returns only businesses whose email passed a mailbox check; the others are listed free under skipped with the reason. A run takes 10 to 60 seconds."
+    input:
+      body:
+        query: {type: string, required: true, minLength: 1, note: "business type or name, as typed into Google Maps", example: "roofing contractor"}
+        location: {type: string, required: false, note: "city and state", example: "Trenton, NJ"}
+        limit: {type: integer, required: false, min: 1, max: 25, default: 20, note: "verified leads to return", example: 1}
+    test_request:
+      body: {query: "roofing contractor", location: "Trenton, NJ", limit: 1}
+    price: {value: '0.06', currency: USD, per: 1, unit: record, note: "per business returned with a verified email; the rest are free"}
+    reserve: {rows: {param: body.limit, default: {value: 20, source: docs}, max: 25}}
+    settle: {reported: {header: x-klippd-charge-usd, unit: usd}}
+    miss: {status: [404], means: "Google Maps has no businesses for that search"}
+    docs_url: https://leads-api.klippdstudio.com/
