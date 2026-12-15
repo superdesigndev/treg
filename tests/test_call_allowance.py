@@ -2246,6 +2246,9 @@ async def test_a_refill_that_committed_before_an_overrun_cannot_lift_its_freeze(
         org_id, store, monkeypatch):
     """A refill commits, and before it publishes, a call ends with an overrun and freezes the
     counter. The refill read the balance without that charge, so its publish may not thaw."""
+    # The overrun cannot be folded under the refill's lease, so it answers only once its own
+    # wait is over. The refilling call must still have time to look again after that.
+    monkeypatch.setattr(runtime, "_REFILL_WAIT_S", 60.0)
     monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", 1_000)
     in_flight = await runtime.take(org_id, 600)
     await _occupy_the_rest_of_the_balance(org_id)
@@ -3291,6 +3294,28 @@ async def test_a_pass_folds_a_few_batches_of_a_team_and_comes_back_for_the_rest(
     assert await _state(org_id) == (GRANT - CHUNK, CHUNK - 50)
 
 
+@pytest.fixture
+async def idle_clock(monkeypatch):
+    """Time that passes only while every task waits: the loop jumps to its next timer instead of
+    sleeping, so a short lease runs out when its holder does not renew it, never because the
+    machine was busy. Each timer fires 1 ms late, as real ones do: one due as a lease ends is too
+    late for it. For tests that wait on timers alone: an answer from a database or a thread would
+    come after time has jumped."""
+    selector, now = asyncio.get_running_loop()._selector, [time.monotonic()]
+    select = selector.select
+
+    def jump(timeout=None):
+        if timeout is None or timeout <= 0:
+            return select(timeout)
+        now[0] += timeout + 0.001
+        return select(0)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(time, "monotonic", lambda: now[0])
+        patched.setattr(selector, "select", jump)
+        yield
+
+
 async def _run_workers(count, seconds, *, every_s, stagger_s=0.0):
     tasks = []
     for _ in range(count):
@@ -3418,7 +3443,7 @@ async def test_the_pause_after_an_idle_pass_is_shared_by_every_process(store, mo
         f"{passes} passes in 0.3 s; one per share per pause is about 7")
 
 
-async def test_a_long_pass_keeps_the_lease(store, monkeypatch):
+async def test_a_long_pass_keeps_the_lease(store, idle_clock, monkeypatch):
     """A pass that outlives the lease's time would let a second process start one beside it."""
     monkeypatch.setattr(allowance_sweep, "fold_shards", lambda: 1)
     monkeypatch.setattr(allowance_sweep, "_PASS_LEASE_MS", 60)
@@ -3482,7 +3507,7 @@ async def test_a_cancelled_worker_stops_while_its_renewal_winds_down(store, monk
     assert taken not in store.leases and held == [], "the share's lease is given back on the way out"
 
 
-async def test_a_renewal_the_store_could_not_answer_is_asked_again(store, monkeypatch):
+async def test_a_renewal_the_store_could_not_answer_is_asked_again(store, idle_clock, monkeypatch):
     """A store that fails once and comes back while the lease is still valid must not leave a
     long pass without its lease."""
     monkeypatch.setattr(allowance_sweep, "fold_shards", lambda: 1)
@@ -4327,7 +4352,7 @@ async def test_a_starved_team_waits_for_this_processs_money_session_within_its_t
 
 
 async def test_renewals_the_store_could_not_answer_are_asked_again_within_the_lease(
-        store, monkeypatch):
+        store, idle_clock, monkeypatch):
     """Asked again only at the usual interval, two failed renewals in a row could miss the store
     coming back before the lease runs out."""
     monkeypatch.setattr(allowance_sweep, "fold_shards", lambda: 1)
