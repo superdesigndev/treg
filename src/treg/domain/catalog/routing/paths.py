@@ -130,8 +130,7 @@ def people_text(full_name: Any, title: Any, company_domain: Any, location: Any, 
     follows the location unless the location already says it. A title listing several roles stays
     as written; a list of titles reads "CTO or CIO". None when it names no person, role or company; a part not a string is left out."""
     said = lambda v: v.strip() if isinstance(v, str) and v.strip() else None  # noqa: E731
-    roles = [title] if isinstance(title, str) else title if isinstance(title, list) else []
-    role = " or ".join(r for r in map(said, roles) if r)
+    role = or_text(title)
     name, domain = said(full_name), said(company_domain)
     if not (name or role or domain):
         return None

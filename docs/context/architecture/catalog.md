@@ -1670,6 +1670,7 @@ an invalid extra never disables the primary.
   that key, so `{company_domain, q}` reaches them. A value that is not a string counts only when that
   text says it (leaving it out changes the text): exa writes a list of titles as `or_text(title)`
   ("CTO or CIO"), so `{q, title: [...]}` keeps it, while a join that skips a list carries nothing.
+  Leaving it out is tried alone and beside each other key, since `phrase` drops a title q already says.
   The stand-in key itself always counts as sent. `q` is itself a scoping key, a
   `string` (anything else is refused 422 `invalid_identity`, as a stand-in key): a caller's `q` counts as sent
   only when the adapter's matched variant carries `q` or a key the contract's `carried_by` names

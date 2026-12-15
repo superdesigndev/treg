@@ -478,6 +478,11 @@ def test_a_list_of_titles_beside_q_reaches_the_free_text_provider():
     one, _ = canonical_identity(contract, {"q": "platform leaders", "title": "Head of Platform"})
     assert not unscoped(exa, contract, one)
     assert exa.to_upstream(one, ("q",))[1]["query"] == "platform leaders Head of Platform"
+    # A title q already says is left out of the text, and still carried
+    for q, titles in (("CTO at fintechs", ["CTO"]), ("CTO or CIO at fintechs", ["CTO", "CIO"])):
+        said, _ = canonical_identity(contract, {"q": q, "title": titles})
+        assert not unscoped(exa, contract, said), q
+        assert exa.to_upstream(said, ("q",))[1]["query"] == q
     # parallel's text has no title: it still cannot scope by one, listed or not
     assert unscoped(cat.adapters["parallel.people.search"], contract, listed) == ("title",)
     from treg.domain.catalog.routing import paths as P
