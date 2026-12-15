@@ -808,6 +808,8 @@ endpoints:
     people_data: true
     resource_ownership:
       requires: {kind: batch, param: id}
+    # a people export's file opens without treg; read it through the results row
+    result_links: {paths: [resultsUrl, rawResultsUrl], read_with: companyenrich.people.search.async.results}
     input:
       pathParams:
         id: {type: string, required: true, note: "the id a job start answered", example: "661638be-5541-47e6-a63a-24f2036d8462"}
@@ -830,9 +832,11 @@ endpoints:
     name: "Cancel a background job"
     summary: "Stop the remaining work of a job; results already charged stay downloadable"
     kind: utility
-    people_data: false
+    people_data: true
     resource_ownership:
       requires: {kind: batch, param: id}
+    # a people export's file opens without treg; read it through the results row
+    result_links: {paths: [resultsUrl, rawResultsUrl], read_with: companyenrich.people.search.async.results}
     input:
       pathParams:
         id: {type: string, required: true, note: "the id a job start answered", example: "661638be-5541-47e6-a63a-24f2036d8462"}
@@ -855,7 +859,9 @@ endpoints:
     name: "List every background job on the account"
     summary: "List bulk enrichment and export jobs, newest first, with status and credits charged"
     kind: utility
-    people_data: false
+    people_data: true
+    # a people export's file opens without treg; read it through the results row
+    result_links: {paths: [items.resultsUrl, items.rawResultsUrl], read_with: companyenrich.people.search.async.results}
     input:
       queryParams:
         pageSize: {type: integer, required: false, min: 1, max: 100, note: "default 20", example: 2}
