@@ -1,0 +1,246 @@
+provider: ohspotted
+source:
+  docs: https://www.ohspotted.com/docs
+  openapi: https://www.ohspotted.com/openapi.json
+  curated: '2026-12-07'
+limits: 600 requests and 60 added pages an hour per account; a 429 carries Retry-After. The free plan follows up to 2 pages,
+  Spotter up to 200.
+pricing_url: https://www.ohspotted.com/pricing
+defaults:
+  provenance:
+    source: docs
+    source_url: https://www.ohspotted.com/pricing
+    checked: '2026-12-07'
+    confidence: documented
+endpoints:
+- id: ohspotted.web.monitor.create
+  added: '2026-12-07'
+  capability: web.monitor.create
+  platform: web
+  scope: own_account
+  method: POST
+  path: /targets
+  name: Follow a LinkedIn company page or job post
+  summary: Follow a public LinkedIn company page or job post. OhSpotted looks at it once a day and records each change as
+    a signal (hiring status, headcount, tagline, description, new posts, a job opened or closed).
+  note: The first look, within minutes, takes the starting picture; signals start with the next daily look. A page already
+    on the list answers 409 already_watching; a full list answers 403 target_limit.
+  input:
+    bodyType: json
+    body:
+      url:
+        type: string
+        required: true
+        format: url
+        example: https://www.linkedin.com/company/microsoft
+        note: The LinkedIn address of a company page (linkedin.com/company/...) or a job post (linkedin.com/jobs/view/...),
+          with or without https and www
+  test_request:
+    body:
+      url: https://www.linkedin.com/company/microsoft
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: Adding is free; each daily look then uses 3 credits for a company page or 1 for a job post, the first one within
+      minutes. Looks continue every day until the page is paused or removed. A failed look is free; without credits the looks
+      pause.
+  docs_url: https://www.ohspotted.com/docs
+- id: ohspotted.web.monitor.list
+  added: '2026-12-07'
+  capability: web.monitor.list
+  platform: web
+  scope: own_account
+  method: GET
+  path: /targets
+  name: List followed pages
+  summary: List the company pages and job posts the account follows, newest first, with each page's state, unread signal
+    count and latest signal.
+  input:
+    queryParams:
+      url:
+        type: string
+        required: false
+        example: https://www.linkedin.com/company/microsoft
+        note: Only the followed page with this LinkedIn address (one item, or none when it is not on the list)
+      kind:
+        type: string
+        required: false
+        example: company
+        note: Only this kind of page, e.g. company (company pages) or job (job posts)
+      page:
+        type: integer
+        required: false
+        default: 1
+        min: 1
+      limit:
+        type: integer
+        required: false
+        default: 50
+        min: 1
+        max: 100
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: API calls use no credit.
+  docs_url: https://www.ohspotted.com/docs
+- id: ohspotted.web.monitor.get
+  added: '2026-12-07'
+  capability: web.monitor.get
+  platform: web
+  scope: own_account
+  method: GET
+  path: /targets/{id}
+  name: Get a followed page
+  summary: Get one followed company page or job post by id, with its state, last look time and latest signal.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        example: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
+        note: The id returned when the page was followed (a UUID); an id not on the account's list answers 404 not_found
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: API calls use no credit.
+  docs_url: https://www.ohspotted.com/docs
+- id: ohspotted.web.monitor.update
+  added: '2026-12-07'
+  capability: web.monitor.update
+  platform: web
+  scope: own_account
+  method: PATCH
+  path: /targets/{id}
+  name: Pause, resume or mute a followed page
+  summary: Pause or resume a followed page, leave it out of the daily email, or mark its signals as seen.
+  note: A paused page is not looked at and uses no credit. Resuming needs the credits of one look (402 no_credits).
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        example: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
+        note: The id returned when the page was followed
+    bodyType: json
+    body:
+      paused:
+        type: boolean
+        required: false
+        example: true
+        note: true to pause, false to resume
+      muted:
+        type: boolean
+        required: false
+        note: true to leave it out of the daily email; its signals are still recorded
+      seen:
+        type: boolean
+        required: false
+        note: true marks every signal found on the page so far as seen; false is refused
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: API calls use no credit.
+  docs_url: https://www.ohspotted.com/docs
+- id: ohspotted.web.monitor.activity
+  added: '2026-12-07'
+  capability: web.monitor.activity
+  platform: web
+  scope: own_account
+  method: GET
+  path: /targets/{id}/signals
+  name: Get a page's signals
+  summary: Get the signals found on one followed page, newest first, each with its kind (hiring_on, headcount_changed, job_opened...),
+    before and after values, importance from 1 to 3, link and date.
+  note: A signal is a change between two daily looks; a change made and undone between two looks is not seen.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        example: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
+        note: The id returned when the page was followed
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 50
+        min: 1
+        max: 100
+      unread:
+        type: integer
+        required: false
+        default: 0
+        enum:
+        - 0
+        - 1
+        note: 1 for the signals not seen yet only
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: API calls use no credit.
+  docs_url: https://www.ohspotted.com/docs
+- id: ohspotted.web.monitor.activity.all
+  added: '2026-12-07'
+  capability: web.monitor.activity
+  platform: web
+  scope: own_account
+  method: GET
+  path: /signals
+  name: Get the signals of every followed page
+  summary: Get the signals found on every followed page, newest first, with the page they come from and the unread total.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 50
+        min: 1
+        max: 100
+      unread:
+        type: integer
+        required: false
+        default: 0
+        enum:
+        - 0
+        - 1
+        note: 1 for the signals not seen yet only
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: API calls use no credit.
+  docs_url: https://www.ohspotted.com/docs
+- id: ohspotted.web.monitor.delete
+  added: '2026-12-07'
+  capability: web.monitor.delete
+  platform: web
+  scope: own_account
+  method: DELETE
+  path: /targets/{id}
+  name: Stop following a page
+  summary: Stop following a company page or job post; its daily looks and their credits stop.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        example: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
+        note: The id returned when the page was followed
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: API calls use no credit.
+  docs_url: https://www.ohspotted.com/docs
