@@ -113,6 +113,77 @@ def or_text(v: Any) -> str | None:
     return " or ".join(words) if words else None
 
 
+# The domains a creator platform's profiles live on (`platform` in people.search).
+PLATFORM_SITES = {"instagram": ("instagram.com",), "tiktok": ("tiktok.com",), "youtube": ("youtube.com",),
+                  "x": ("x.com", "twitter.com"), "twitch": ("twitch.tv",)}
+
+
+def platform_sites(platform: Any) -> list[str] | None:
+    """`platform_sites('x')` → ['x.com', 'twitter.com']: where a platform's creator profiles are."""
+    sites = PLATFORM_SITES.get(platform.strip().lower()) if isinstance(platform, str) else None
+    return list(sites) if sites else None
+
+
+# Path parts that are pages, not accounts: `instagram.com/p/<id>`, `x.com/i/...`, `youtube.com/watch`.
+_NOT_ACCOUNTS = {"p", "reel", "reels", "tv", "explore", "stories", "accounts", "i", "search", "hashtag", "home",
+                 "intent", "share", "watch", "shorts", "results", "feed", "playlist", "videos", "directory", "tag"}
+
+
+def account_url(url: Any) -> str | None:
+    """The account a creator platform page belongs to: `instagram.com/ana.slot/reel/x` →
+    `https://www.instagram.com/ana.slot`, `tiktok.com/@ana/video/1` → `https://www.tiktok.com/@ana`,
+    `youtube.com/channel/UC1/videos` → its channel. None for a page that names no account (a bare
+    `instagram.com/p/<id>` post) or a host that is not one of `PLATFORM_SITES`."""
+    if not isinstance(url, str):
+        return None
+    m = re.match(r"(?i)^(?:https?://)?(?:www\.|m\.)?([^/?#]+)/+([^?#]*)", url.strip())
+    sites = {d for ds in PLATFORM_SITES.values() for d in ds}
+    if not m or m.group(1).lower() not in sites:
+        return None
+    host, parts = m.group(1).lower(), [p for p in m.group(2).split("/") if p]
+    if host == "youtube.com" and len(parts) >= 2 and parts[0] in ("channel", "c", "user"):
+        return f"https://www.youtube.com/{parts[0]}/{parts[1]}"
+    if not parts or parts[0].lower() in _NOT_ACCOUNTS:
+        return None
+    return f"https://www.{host}/{parts[0]}"
+
+
+def platform_profiles(results: Any) -> list | None:
+    """A platform search's results as one row per account: a post or video page stands for the
+    account that posted it (its `url` that account's, its `title` the handle), and an account seen
+    again is left out. Results on any other host (professional profiles) pass unchanged; a post that
+    names no account is left out, as it is no person. The provider's own results stay in `raw`."""
+    if not isinstance(results, list):
+        return None
+    sites = {d for ds in PLATFORM_SITES.values() for d in ds}
+    out: list = []
+    at: dict[str, tuple[int, bool]] = {}  # account -> (its row's index, whether that row is the account page)
+    for r in results:
+        url = r.get("url") if isinstance(r, dict) else None
+        host = re.sub(r"(?i)^(?:https?://)?(?:www\.|m\.)?", "", url or "").split("/")[0].lower()
+        if host not in sites:
+            out.append(r)
+            continue
+        account = account_url(url)
+        if account is None:
+            continue
+        own_page = url.rstrip("/").split("?")[0].lower().endswith(account.split("www.", 1)[1].lower())
+        handle = account.rsplit("/", 1)[-1]
+        row = r if own_page else {**r, "url": account, "title": handle if handle.startswith("@") else f"@{handle}"}
+        if account not in at:
+            at[account] = (len(out), own_page)
+            out.append(row)
+        elif own_page and not at[account][1]:  # the account's own page says more about the person
+            out[at[account][0]] = row
+            at[account] = (at[account][0], True)
+    return out
+
+
+def people_category(platform: Any) -> str | None:
+    """Exa's `people` category (professional profiles), except for creators on a platform."""
+    return None if platform_sites(platform) else "people"
+
+
 def _says(text: str, part: str) -> bool:
     """Whether `text` holds `part` as whole words, case-insensitive. A domain ('example.com') is
     whole only as the entire host: 'example.com.au' and 'sub.example.com' do not say it."""
@@ -1369,7 +1440,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_profiles": platform_profiles, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,

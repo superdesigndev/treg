@@ -1274,6 +1274,18 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             else:
                 kept.append(c)
         cands = kept
+    # A filter the contract marks `strict` (people.search `platform`) is the question itself: a
+    # candidate that cannot express it answers another one, so it is dropped whatever the header says.
+    if contract and (must := {k for k, s in (contract.filters or {}).items()
+                              if (s or {}).get("strict") and identity_given.get(k) not in (None, "")}):
+        kept = []
+        for c in cands:
+            if missing := sorted(must & set(c.ignored or ())):
+                dropped.append({"endpoint_id": c.endpoint["id"], "strict": True,
+                                "why": f"cannot express {', '.join(missing)}, which the contract requires when sent"})
+            else:
+                kept.append(c)
+        cands = kept
     would_drop += [{"endpoint_id": eid, "parameter": found[0], "rule": found[1], "tier": "none"}
                    for eid, found in would.items()]
     health = await _apply_health(cands, dropped, probe=probe, exclude=options.exclude,

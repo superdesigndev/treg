@@ -968,10 +968,17 @@ def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str
     bad = []
     flags = [(k, "bool") for k, spec in (contract.filters or {}).items() if (spec or {}).get("type") == "boolean"]
     days = [(k, "YYYY-MM-DD date") for k, spec in (contract.filters or {}).items() if (spec or {}).get("format") == "date"]
-    for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days]:
+    # A strict filter's value outside its declared values asks nothing the providers can answer:
+    # without this the parameter check's `log` mode let `platform: twitter` search professional profiles.
+    picks = [(k, "one of " + ", ".join(map(str, spec["enum"]))) for k, spec in (contract.filters or {}).items()
+             if (spec or {}).get("strict") and isinstance((spec or {}).get("enum"), list)]
+    for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days, *picks]:
         v = given.get(k)
         spec = contract.identity_specs.get(k) or {}
-        if kind == "bool":
+        if (k, kind) in picks:
+            allowed = {str(e).lower() for e in contract.filters[k]["enum"]}
+            wrong = _sent(v) and not (isinstance(v, str) and v.strip().lower() in allowed)
+        elif kind == "bool":
             wrong = v is not None and not isinstance(v, bool)
         elif (k, kind) in days:
             wrong = v not in (None, "") and not _is_day(v)
