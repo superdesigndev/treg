@@ -145,7 +145,7 @@ stays spent and the price is released. Runs per team are capped in-process
 `Idempotency-Key` covers the whole run through the parent's store. `HubRun` keeps one row per run
 and is deleted with the calling team.
 
-A step refused by the people opt-out list ([suppression](suppression.md)) stops a steps run as `stopped`: the price hold is released, the run keeps no inputs and no step `error` in its trace, and it does not count against the maker's health, run log, reliability or sales numbers. A step with `allow_fail` is the exception: its refusal is a failed step like any other, so the run goes on, can end `ok`, and keeps its inputs. A script gets the 451 as data.
+A step refused by the people opt-out list ([suppression](suppression.md)), its request or (in enforce mode) its answer (`opted_out_answer`), stops a steps run as `stopped`: earlier steps stay charged, the price hold is released, the run keeps no inputs and no step `error` in its trace, and it does not count against the maker's health, run log, reliability or sales numbers. A step with `allow_fail` is the exception: its refusal is a failed step like any other, so the run goes on, can end `ok`, and keeps its inputs. A script gets the 451 as data. In enforce mode a script's final output is checked against the list before its price is taken, because a script can build a value from parts: any listed person in it stops the run the same way (451 `opted_out_answer`, `stopped`, no inputs, output or log kept, the steps that ran charged, the price released).
 
 ## The sandbox (`application/hub/sandbox.py`, `treg/hub_sandbox.py`)
 
