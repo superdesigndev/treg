@@ -253,11 +253,12 @@ adapters:
     miss: "email[0].[0] == null"
 
   # ---- people.email.find.personal ------------------------------------------------------------
-  # Routed cheapest per hit: fiber, forager, aviato, limadata, contactout, sixtyfour. A same-people bench
-  # (30 people, 2026-10-17) kept LeadMagic and Enrichlayer out: fewer of their hits looked like the
-  # person's own address, and the cheaper children above already found the people they found.
+  # Routed cheapest per hit: fiber, forager, aviato, limadata, contactout, sixtyfour, leadmagic,
+  # leadocean. The 150-person personal email benchmark (2026-12-14, treg-internal
+  # benchmark/people.email.find.personal) routes LeadMagic and LeadOcean: both have more right than
+  # wrong answers and rank 1st and 6th by cost per net right. It replaces the 30-person bench of
+  # 2026-10-17 that kept them out. Enrichlayer stays out (no adapter).
   leadmagic.x.personal-email-finder:
-    route: false
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.profile_url}
     out: {email: first_personal_email}
@@ -4845,7 +4846,6 @@ adapters:
     out: {email: data.email, verified: "data.status == 'verified'"}
     miss: "data.status != 'verified'"
   leadocean.people.email.find.personal:
-    route: false
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.linkedin_url}
     out: {email: "data[0].email"}

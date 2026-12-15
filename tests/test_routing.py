@@ -1961,13 +1961,22 @@ async def test_treg_accounts_used_up_allowance_is_skipped_not_the_routes_error(
     get_settings.cache_clear()
 
 
+@pytest.fixture
+def personal_on(enrichment_on, monkeypatch):
+    """Only Fiber AI and Aviato on platform keys: the 429 cases below script those two, and
+    LeadMagic (routed for personal email since 2026-12-15) would otherwise sit between them."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "aviato,fiber-ai")
+    get_settings.cache_clear()
+    yield
+
+
 PERSONAL = "treg.people.email.find.personal"
 PERSONAL_ID = {"linkedin_url": "https://www.linkedin.com/in/someone"}
 FIBER_BUSY = (429, {"error": "Too Many Requests"}, {"Retry-After": "7"})
 
 
 async def test_a_providers_429_falls_over_to_the_next_provider(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, personal_on, monkeypatch,
 ):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
@@ -1982,7 +1991,7 @@ async def test_a_providers_429_falls_over_to_the_next_provider(
 
 
 async def test_every_provider_asked_at_its_rate_limit_is_a_429_with_its_wait_not_a_502(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, personal_on, monkeypatch,
 ):
     """Live: a caller that left one provider in its plan got 502 `route_failed` for every call
     while that provider answered 429. Nobody failed and nobody answered the question: the caller
@@ -2004,7 +2013,7 @@ async def test_every_provider_asked_at_its_rate_limit_is_a_429_with_its_wait_not
 
 
 async def test_a_routed_429_keeps_a_long_wait_the_provider_named(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, personal_on, monkeypatch,
 ):
     """On the team's own key a long Retry-After is the provider's period allowance, not treg's
     account used up: the caller is told the whole wait, not a second."""
@@ -2019,7 +2028,7 @@ async def test_a_routed_429_keeps_a_long_wait_the_provider_named(
 
 
 async def test_a_provider_naming_no_wait_does_not_shorten_anothers(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, personal_on, monkeypatch,
 ):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
@@ -2087,7 +2096,7 @@ def test_a_skipped_candidate_whose_child_reached_the_provider_is_not_unsent():
 
 
 async def test_a_429_that_says_the_balance_is_empty_is_not_a_rate_limit(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, personal_on, monkeypatch,
 ):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
@@ -2104,7 +2113,7 @@ async def test_a_429_that_says_the_balance_is_empty_is_not_a_rate_limit(
 
 
 async def test_a_429_beside_a_provider_out_of_credit_is_not_a_rate_limit(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, personal_on, monkeypatch,
 ):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
@@ -2118,7 +2127,7 @@ async def test_a_429_beside_a_provider_out_of_credit_is_not_a_rate_limit(
 
 
 async def test_a_429_beside_a_providers_failure_is_still_route_failed(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, personal_on, monkeypatch,
 ):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
