@@ -703,9 +703,18 @@ Every event about one call names it `call_ref`.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
 `variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a
-suggestion count for unknown endpoints. Sponsored calls report `funding=sponsored` on `tool_called`,
+suggestion count for unknown endpoints. For `unknown_argument`, `unknown_arguments` holds up to
+ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
+It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
+Sponsored calls report `funding=sponsored` on `tool_called`,
 including parameter and admission refusals. `sponsored_charge_micro` is the charge computed for the
 sponsor. A sponsor refusal can include an internal `sponsor_refusal_reason` label.
+
+`mcp_balance_called`, `mcp_my_tools_called`, `mcp_resources_list_called` and `mcp_feedback_called`
+record `tool`, a fixed `outcome` and `duration_ms` with the anonymous MCP caller and surface.
+The two lists add the returned `count`, and resources add `result_source` (`platform` or `byok`).
+Feedback adds only the validated `category`. Unavailable fields are null. These events omit
+balances, list entries, resource filters, feedback text and references, and error details.
 
 `mcp_hint_rendered` records whether a hint header became an invitation
 in the tool result, with a fixed drop reason when it did not. `mcp_call_result_called` records

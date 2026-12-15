@@ -1,4 +1,4 @@
-"""MCP refusal, invitation, and read events at their public tool boundaries."""
+"""MCP refusal, invitation, read and feedback events at their public tool boundaries."""
 
 from __future__ import annotations
 
@@ -107,6 +107,9 @@ async def test_scope_refused_once_per_request(clients, posthog_events, path, ver
     _assert_refusal(p, "insufficient_scope", tool, endpoint=READ_ID)
     assert p["variant"] == variant
     assert "caller-value" not in json.dumps(p)
+    balance, = await posthog_events("mcp_balance_called")
+    p = _assert_event(balance, token, source=surface.event_source, auth_kind="oauth")
+    assert p["outcome"] == "insufficient_scope"
 
     async def unexpected(_ctx):
         pytest.fail("scope refusal reached the tool")
@@ -126,7 +129,7 @@ async def test_scope_refused_once_per_request(clients, posthog_events, path, ver
     ("/mcp/v2/", "claude-connector", "catalog_call_read"),
 ])
 @pytest.mark.parametrize(("arguments", "failure", "private"), [
-    ({"data": {"secret-field": "caller-value"}}, "unknown_argument", "data"),
+    ({"data": {"secret-field": "caller-value"}}, "unknown_argument", "caller-value"),
     ({"params": "not-a-dict"}, "invalid_arguments", "not-a-dict"),
 ])
 async def test_argument_refusals(clients, posthog_events, path, source, tool, arguments, failure, private):
@@ -142,8 +145,24 @@ async def test_argument_refusals(clients, posthog_events, path, source, tool, ar
     captured, = await posthog_events(REFUSED)
     p = _assert_event(captured, token, source=source, auth_kind="identity", slug=team["slug"])
     _assert_refusal(p, failure, tool)
+    assert p["unknown_arguments"] == (["data"] if failure == "unknown_argument" else None)
     payload = json.dumps(p)
-    assert private not in payload and PRIVATE_ID not in payload
+    assert private not in payload and PRIVATE_ID not in payload and "secret-field" not in payload
+
+
+async def test_unknown_argument_names_are_bounded_and_omit_non_names(posthog_events):
+    token = "opaque-test-token"
+    names = ["", " \x00", " \tbo\ndéy2 ", "a" * 80, "a@example.test", "a sentence",
+             "sk-test-value", *(f"z{i}" for i in range(9, -1, -1))]
+    arguments = {"endpoint_id": PRIVATE_ID, **dict.fromkeys(names, "caller-value")}
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", arguments, token, path="/mcp/")
+        assert "z9" in out["error"]
+        await _call_tool(client, "call", {"\n": "caller-value", token: "caller-value"}, token, path="/mcp/")
+    event, empty = await posthog_events(REFUSED)
+    assert event["properties"]["unknown_arguments"] == ["body2", "a" * 64, *(f"z{i}" for i in range(8))]
+    assert empty["properties"]["unknown_arguments"] is None
+    assert "caller-value" not in json.dumps([event, empty]) and token not in json.dumps([event, empty])
 
 
 @pytest.mark.parametrize(("arguments", "failure", "message"), [
@@ -363,7 +382,99 @@ async def test_disabled_capture_does_not_inspect_auth_or_catalog(monkeypatch):
     refusal = await mcp._call_impl(READ_ID, ctx=ctx, catalog_only=False,
                                    allowed_methods=None, surface=mcp._TEAM_SURFACE)
     result = await mcp.call_result(ctx)
-    assert refusal == result == mcp._need_token()
+    assert refusal == result == await mcp.balance(ctx) == mcp._need_token()
+
+
+@pytest.mark.parametrize(("tool", "args", "extra"), [
+    ("balance", {}, {}),
+    ("my_tools", {}, {"count": 0}),
+    ("resources_list", {"provider": "caller-value", "kind": "private-filter"},
+     {"result_source": "platform", "count": 0}),
+    ("feedback", {"category": "quality", "message": "caller-value", "call_ids": ["private-call"],
+                  "endpoint_id": "private.endpoint"}, {"category": "quality"}),
+])
+async def test_tool_usage_success_and_missing_token(clients, posthog_events, tool, args, extra):
+    team = await _team(clients)
+    token = _access(clients.headers["X-Treg-Token"], team["org_id"], scope="treg:read treg:catalog")
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, tool, args, token, {"User-Agent": UA}, path="/mcp/")
+        assert "error" not in out and "detail" not in out
+        missing = await _rpc(client, "tools/call", {"name": tool, "arguments": args},
+                             extra_headers={"User-Agent": UA}, path="/mcp/")
+        assert missing.status_code == 401
+    success, refused = await posthog_events(f"mcp_{tool}_called")
+    p = _assert_event(success, token, auth_kind="oauth", slug=team["slug"])
+    assert p["tool"] == tool and p["outcome"] == "ok"
+    assert {k: p[k] for k in extra} == extra
+    q = _assert_event(refused, "", auth_kind="anonymous")
+    assert q["tool"] == tool and q["outcome"] == "missing_token"
+    common = {"$lib", "$process_person_profile", "$geoip_disable", "$groups", "archive_config", "build",
+              "source", "mcp_caller", "auth_kind", "mcp_client", "mcp_user_agent", "tool", "outcome", "duration_ms"}
+    assert (p.keys() | q.keys()) == common | extra.keys()
+    for private in (token, "caller-value", "private-filter", "private-call", "private.endpoint"):
+        assert private not in json.dumps([success, refused])
+    assert not await posthog_events(REFUSED)
+
+
+@pytest.mark.parametrize("tool", ["balance", "my_tools", "resources_list"])
+async def test_account_read_refusals_and_exception(posthog_events, monkeypatch, tool):
+    read = getattr(mcp, tool)
+    token = "dead-token"
+    ctx = _context(token, name="current-host", headers={"X-Treg-End-User": "private-user"})
+    assert (await read(ctx))["error"] == "end_user_unsupported"
+    assert (await read(_context(token)))["error"] == mcp._DEAD_KEY_ERROR
+
+    async def fail(grant):
+        raise RuntimeError("caller-value")
+
+    monkeypatch.setattr(mcp, "_resolve_org", fail)
+    with pytest.raises(RuntimeError, match="caller-value"):
+        await read(_context(token))
+    events = await posthog_events(f"mcp_{tool}_called")
+    assert [e["properties"]["outcome"] for e in events] == ["end_user_blocked", "org_error", "error"]
+    _assert_event(events[0], token, client="current-host")
+    assert "private-user" not in json.dumps(events) and "caller-value" not in json.dumps(events)
+
+
+async def test_directory_balance_usage(clients, posthog_events):
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "balance", {}, token, {"User-Agent": UA}, path="/mcp/v2/")
+    assert "balance_micro" in out
+    event, = await posthog_events("mcp_balance_called")
+    p = _assert_event(event, token, source="claude-connector", auth_kind="identity", slug=out["team"])
+    assert p["outcome"] == "ok" and not p.keys() & out.keys()
+
+
+async def test_feedback_refusals_never_record_input_or_detail(clients, monkeypatch, posthog_events):
+    token = clients.headers["X-Treg-Token"]
+
+    async def refuse(caller, valid):
+        raise mcp.feedback_app.Refused(429, "private-detail")
+
+    monkeypatch.setattr(mcp.feedback_app, "feedback_from", refuse)
+    async with paired_mcp_session() as client:
+        for args in ({"category": "caller-value", "message": "private-message"},
+                     {"category": "other", "message": "  "}):
+            response = await _rpc(client, "tools/call", {"name": "feedback", "arguments": args}, token, path="/mcp/")
+            assert response.status_code == 200
+    assert await mcp.feedback("other", "private-message", _context(token)) == {"detail": "private-detail"}
+    assert "detail" in await mcp.feedback("other", "private-message", _context())
+    events = await posthog_events("mcp_feedback_called")
+    assert [e["properties"]["outcome"] for e in events] == [
+        "validation_error", "validation_error", "error", "missing_token"]
+    assert events[0]["properties"]["category"] is None
+    for private in ("caller-value", "private-message", "private-detail"):
+        assert private not in json.dumps(events)
+
+
+async def test_usage_capture_failure_preserves_the_answer(clients, monkeypatch, posthog_events):
+    def fail(*args, **kwargs):
+        raise RuntimeError("capture failed")
+
+    monkeypatch.setattr(mcp, "_capture_mcp_event", fail)
+    assert "balance_micro" in await mcp.balance(_context(clients.headers["X-Treg-Token"]))
+    assert await mcp.resources_list(_context()) == mcp._need_token()
 
 
 @pytest.mark.parametrize(("kind", "drop", "status", "extra_headers"), [
@@ -507,6 +618,9 @@ async def test_capture_failure_keeps_preflight_response(monkeypatch, posthog_eve
 async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, monkeypatch, posthog_events):
     team = await _team(clients)
     token = session.make_identity(session.read_identity_claims(clients.headers["X-Treg-Token"])["uid"])
+    pinned = clients.headers["X-Treg-Token"]
+    # The first report creates the rate-limit row. Compare two updates to the same row.
+    await mcp.feedback("pricing", "first report", _context(pinned))
     statements = []
     internal_paths = []
     send = httpx.AsyncClient.send
@@ -524,6 +638,9 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
             statements.clear()
             internal_paths.clear()
             out = await _call_tool(client, tool, args, bearer, {"User-Agent": UA}, path="/mcp/")
+            if tool == "feedback":
+                assert out["status"] == "received"
+                del out["feedback_id"]
             return out, len(statements), tuple(internal_paths)
 
         engines = {engine.sync_engine for engine in db._engines}
@@ -536,6 +653,10 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
                 ("call", {"endpoint_id": PRIVATE_ID}, "dead-token", None),
                 ("call_result", {}, token, True),
                 ("call_result", {"call_id": "missing-call"}, token, True),
+                ("balance", {}, token, True),
+                ("my_tools", {}, token, True),
+                ("resources_list", {}, token, True),
+                ("feedback", {"category": "pricing", "message": "private-message"}, pinned, True),
             ):
                 with monkeypatch.context() as off:
                     off.setattr(get_settings(), "posthog_key", "")
