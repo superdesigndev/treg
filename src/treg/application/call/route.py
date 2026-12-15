@@ -3013,8 +3013,8 @@ async def _check_hold(parent: CallContext, check, person: dict | None) -> int:
     ep = cat.by_id.get(check.endpoint)
     if ep is None:
         return 0
-    excluded = {p.strip().lower() for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode()
-                for p in v.decode("latin-1").split(",")}
+    excluded = {p.strip().lower() for k, v in parent.input.options.route if k == EXCLUDE_HEADER
+                for p in v.split(",")}
     if ep["provider"].lower() in excluded:
         return 0   # the caller ruled this checker out, so the check will not run or charge
     access = await _check_access(ep, parent.input.caller)
