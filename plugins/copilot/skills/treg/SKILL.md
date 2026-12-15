@@ -67,8 +67,9 @@ wait for the user to complete it in the host.
   provider ranking. On `verdict: none`, file `catalog_request` and check its `matches`.
 - what is new → `catalog_search` with `added_within_days` (30 is a good default) or
   `sort: "newest"`; `query` may then be empty.
-- call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools;
-  `call_media` for an audio answer.
+- call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools.
+  Use `call_media` with `body` only for raw `audio/*` responses. Use `call` for JSON, including
+  audio URLs and base64 audio.
 - a call whose answer you never received (a timeout) → `call_result` lists the team's latest
   calls and reads a finished one's answer; check it before calling again. A long answer comes in
   pages: `page.next_offset` is the `offset` of the next one, and joining the pages' `body_text`
@@ -424,7 +425,7 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
 - **Reference media** (a face, a voice clip, a first frame) must be at a public URL the vendor can
   fetch. Paste hosts fail vendor probes at random; `treg host face.jpg` prints a public URL (30 MB,
   7 days, free) to put in `image_urls` or `audio_urls`.
-- **Binary answers** (speech from some providers): redirect stdout to a file, or use MCP
+- **Binary audio** (speech from some providers) → redirect stdout to a file, or use MCP
   `call_media`. Provider objects the team created, such as cloned voices, are listed by
   `treg resources list --provider <provider>` (MCP `resources_list`).
 - A tool whose answer inlines media as base64 (Google AI's images, speech and Lyria music) may answer

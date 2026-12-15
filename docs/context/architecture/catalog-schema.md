@@ -133,6 +133,10 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
 
 The byte-identical claim is checked by the catalog dump in [replay](replay.md).
 
+Both spellings accept the optional provider fact `raw_response: audio` on a row whose successful
+response is an audio stream. The loader omits the key when absent. [Team MCP](mcp-oauth.md)
+uses it to choose the call tool.
+
 v2 paths are one syntax (`response.tasks.0.status_code`, `body.limit`, `query.q`, `*`, `[k=v]`)
 and one predicate (`{path, op, value}`, a list for all, `{any: [...]}`), parsed and evaluated by
 `schema/paths.py`. A path's location must be one its reader allows: request paths in price tables
