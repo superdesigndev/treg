@@ -96,7 +96,8 @@ adapter to `adapters.yaml` (`accepts`, `in`, `out`, a `max` when the endpoint ca
 row's own `miss` rule judges). It is verified at load against the endpoint's `test_request` and its
 example, so add it after the examples; `tests/test_routing.py` pins it. Then check the miss under
 `treg.<capability>` (step 2.4) and place the provider with the contract's `prefer` or `ask_last`.
-The keys are in `catalog.md`, "Adapters".
+The loader accepts only the keys in `ADAPTER_KEYS` (`domain/catalog/routing/contracts.py`);
+`catalog.md`, "Routing", says what they are for.
 
 **Local scanner row.** Add the provider to `src/treg/providers.py` `CATALOG` (its key variable,
 `base_url`, auth shape, probe and any `required_headers`), then regenerate the Go CLI's copy with the
