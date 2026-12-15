@@ -22,6 +22,14 @@ def _judges_tenants(contract) -> bool:
     return "website" in contract.output and any({"domain", "website"} & set(v) for v in contract.identity)
 
 
+def _miss_note(billing: int, providers: int, max_usd: float) -> str:
+    if not billing:
+        return "a call that finds nothing is free"
+    who = ("every provider also charges" if billing == providers
+           else f"{billing} of {providers} providers also charge{'s' if billing == 1 else ''}")
+    return f"{who} when nothing is found; a call is capped at ${max_usd:g}"
+
+
 def _placeholder(declared: object) -> object:
     types = declared if isinstance(declared, list) else [declared]
     return "…" if "string" in types else next((_PLACEHOLDERS[t] for t in types if t in _PLACEHOLDERS), "…")
@@ -112,11 +120,8 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                  # No single quote is honest when children bill their misses: a $0 floor reads
                  # as "free". Quote nothing.
                  **({"varies": True} if billed_miss else {}),
-                 "note": ((f"You pay for the hit plus billed misses ({len(billed_miss)} of {len(kids)} routes). "
-                           f"X-Treg-Route-Max-Cost caps the total (default ${max_usd:g}). No markup."
-                           if billed_miss else "Misses are free. No markup.")
-                          if lo is not None else "Price unavailable.")
-                         + (" An answer about a tenant of the site asked (its website a page on that host, "
+                 "note": (_miss_note(len(billed_miss), len(kids), max_usd) if lo is not None else "price unavailable")
+                         + (". An answer about a tenant of the site asked (its website a page on that host, "
                             "such as a team page on notion.so) is a miss its provider still bills"
                             if lo is not None and _judges_tenants(contract) else "")},
         "miss_billed_by": billed_miss,

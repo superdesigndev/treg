@@ -1012,7 +1012,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                         "X-Treg-Route-Prefer": "Comma-separated provider IDs (the first segment of a tool ID)",
                         "X-Treg-Route-Exclude": "Comma-separated provider IDs (the first segment of a tool ID)",
                         **({"X-Treg-Route-Strict-Filters":
-                            "1 = require support for all sent filters; otherwise 422, uncharged. "
+                            "1 = skip providers that cannot apply every filter you sent; 422, uncharged, when none can. "
                             + ("Removes mismatching output rows (raw is unchanged); unchecked rows remain. "
                                "If empty, tries up to 2 more providers, each billed within Max-Cost. "
                                if contract.row_filters else "")
@@ -1026,7 +1026,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                                                    "inside X-Treg-Route-Max-Cost; the answer is _treg.verification "
                                                    "{verdict, checked, served_by, cost_micro}; when the check is still "
                                                    "running also pending, call_id and async (task_id + poll) — "
-                                                   "cost_micro is then a hold settled later (GET /calls/{{call_id}})"
+                                                   "cost_micro is then a hold settled later (GET /calls/{call_id})"
                                                    + (f". strict = also look past a hit the check calls {' or '.join(contract.check.reject)}: "
                                                       "it is a miss, the next provider is asked (at most two more such hits), each find and "
                                                       "check at its own price, and the call is a miss when none passes"

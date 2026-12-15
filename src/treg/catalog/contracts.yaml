@@ -48,7 +48,7 @@ contracts:
     # sent (`_treg.domain_match: false`). LinkedIn-only children ignore the domain and often return
     # a former employer; the flag discloses it, the answer is not altered. Its presence also opens
     # `X-Treg-Route-Domain-Match: strict` (route.py), which keeps looking past such a hit.
-    advice_domain_mismatch: "The address is at a different domain than the one you sent (_treg.domain_match: false). A LinkedIn-only provider often returns a former employer. Treat this as a possible stale hit: prefer a provider that takes domain, or re-ask with X-Treg-Route-Prefer naming one that does."
+    advice_domain_mismatch: "The address is at a different domain than the one you sent (_treg.domain_match: false). A LinkedIn-only provider often returns a former employer. Treat this as a possible stale hit: re-ask with X-Treg-Route-Domain-Match: strict to look past such a hit, or with X-Treg-Route-Prefer naming a provider that takes domain."
     # `X-Treg-Route-Verify`: checks every hit, a finder's own `verified` included; BounceBan first here only.
     # The check wins over the finder's claim: a `verified: true` hit it does not find valid says so.
     check:

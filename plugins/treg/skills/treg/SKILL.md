@@ -180,14 +180,19 @@ How a routed call works:
   you need an address at that domain, send `X-Treg-Route-Domain-Match: strict`: an off-domain hit
   no longer ends the call, the next providers are asked (each attempt billed at its own price), and
   the first off-domain answer comes back (`_treg.outcome: weak`) only when none is on-domain.
-- A routed call ends on the first answer its contract's `miss` does not reject (`stops_at` in
-  `treg catalog get`), even a thin one. When you need more, send `X-Treg-Route-Complete: 1`: it
-  keeps going until an answer fills every `complete` field (`routing.contract.complete` in
-  `catalog_get`); the fullest so far wins if none does.
+- A routed call ends on the first answer that found something (`not_found_when` in
+  `treg catalog get` says what counts as nothing), even a thin one. When you need more, send
+  `X-Treg-Route-Complete: 1`: it keeps going until an answer fills every `complete` field
+  (`routing.contract.complete` in `catalog_get`); the fullest so far wins if none does.
+- Choose who answers with `X-Treg-Route-Prefer` or `X-Treg-Route-Exclude`: comma-separated
+  provider names, the part of an id before its first dot. `X-Treg-Route-Confirm: true` on
+  `treg.people.email.find` counts a hit only once a second provider returns the same address, each
+  billed at its own price. `treg --json catalog get <id> | jq .routing.headers` lists a tool's options.
 - An asynchronous provider is polled for up to 60 seconds. If it is still running you get HTTP 202
   with `_treg.outcome: pending`, its poll descriptor, `reserved_micro` and `charged_micro: null`. Do
   not retry or start another provider: the task may still finish and charge.
-- `catalog_get` on a routed id shows the ranked plan and its prices before you spend.
+- `catalog_get` on a routed id shows the ranked plan and its prices before you spend;
+  `treg catalog get` prints the first few providers, and `--limit` more of them.
 
 **A found contact is not a confirmed one.** An email or phone find returns the provider's best
 match; `_treg.advice` says when it still needs checking. Verify before anyone sends, and never
@@ -214,13 +219,13 @@ re-send the same find: every hit is billed, repeats included.
 
 **Choosing between providers of one job.** `treg catalog get <id>` compares the providers of the same
 job in `compare` (the ten most reliable and cheapest, with the job's routed `treg.<job>` id second;
-its `help` names the command that lists them all): `price`, `works`
-(the success rate treg observed) over `calls`, `hit` (how often it found something), `p50` (median
-speed), `last_ok_days` and `verified`. Work down this order:
+its `help` names the command that lists them all): `price`, `answered`
+(the share of calls without an error, as treg observed) over `calls`, `found` (how often it found
+something), `typical_time` (median), `last_ok_days` and `verified`. Work down this order:
 
 1. **The inputs you actually hold.** A tool that wants a `profile_url` is no substitute when you have
    a name and a domain, whatever it costs.
-2. **Reliability.** A high `works` on a real sample beats a rounder number on a tiny one: `99%` over
+2. **Reliability.** A high `answered` on a real sample beats a rounder number on a tiny one: `99%` over
    121 calls is stronger evidence than `100%` over 8.
 3. **Price.** Spreads inside one job reach 200×, so this is usually where the money is.
 4. **Recency** breaks ties. `last_ok_days` counts from the last real call that came back; `verified`
