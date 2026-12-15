@@ -50,7 +50,7 @@ import math
 import os
 import re
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal, InvalidOperation
@@ -189,6 +189,11 @@ _DIRECTORY_CALL_TOOLS = {
     "catalog_call_write": "directory_catalog_call_write",
 }
 
+
+def _is_usage_tool(name: Any, surface: _SurfacePolicy) -> bool:
+    return name == "balance" or (surface is _TEAM_SURFACE and name in ("my_tools", "resources_list", "feedback"))
+
+
 # The SDK can return an unstructured tool error either before or after invoking a tool.
 _call_tool_entered: ContextVar[list[bool] | None] = ContextVar("treg_mcp_call_tool_entered", default=None)
 
@@ -262,7 +267,9 @@ class _UnknownCallArguments:
                      "(or `params` for a POST), the query string in `query` (or `params` for a GET)"),
             "endpoint_id": arguments.get("endpoint_id"),
         }
-        _capture_call_refused("unknown_argument", surface=self._surface, tool=name, started=started, ctx=ctx)
+        if analytics.enabled():
+            _capture_call_refused("unknown_argument", surface=self._surface, tool=name, started=started, ctx=ctx,
+                                  unknown_arguments=_unknown_argument_names(unknown))
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(refusal))],
                               structured_content=refusal, is_error=True)
 
@@ -278,7 +285,7 @@ class _CallValidationTelemetry:
         if ctx.method != "tools/call":
             return await call_next(ctx)
         name = (ctx.params or {}).get("name")
-        if name not in self._tools:
+        if name not in self._tools and not _is_usage_tool(name, self._surface):
             return await call_next(ctx)
         started = time.monotonic()
         entered = [False]
@@ -1142,18 +1149,68 @@ def _capture_mcp_event(
         pass
 
 
+@dataclass
+class _ToolUsage:
+    outcome: str = "error"
+    team_slug: str | None = None
+    count: int | None = None
+    result_source: str | None = None
+    category: FeedbackCategory | None = None
+
+    def capture(self, tool: str, token: str, surface: _SurfacePolicy, started: float,
+                host: tuple[str, str] | None = None) -> None:
+        try:
+            props = {"tool": tool, "outcome": self.outcome, "duration_ms": _elapsed_ms(started)}
+            if tool in ("my_tools", "resources_list"):
+                props["count"] = self.count
+            if tool == "resources_list":
+                props["result_source"] = self.result_source
+            if tool == "feedback":
+                props["category"] = self.category
+            _capture_mcp_event(f"mcp_{tool}_called", token, props, source=surface.event_source,
+                               team_slug=self.team_slug, host=host)
+        except Exception:  # noqa: BLE001 - telemetry must not interrupt the tool
+            pass
+
+
+@contextmanager
+def _tool_usage(tool: str, token: str, surface: _SurfacePolicy):
+    if (entered := _call_tool_entered.get()) is not None:
+        entered[0] = True
+    started = time.monotonic()
+    usage = _ToolUsage()
+    try:
+        yield usage
+    finally:
+        usage.capture(tool, token, surface, started)
+
+
+def _unknown_argument_names(names: list[str]) -> list[str]:
+    cleaned = []
+    for raw in names:
+        name = printable_ascii(str(raw))
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", name):
+            continue
+        if re.match(r"(?:treg_|[spr]k[-_]|gh[pous]_|glpat-|AKIA|ASIA|AIza|xox[baprs]-)", name):
+            continue
+        cleaned.append(name[:64])
+        if len(cleaned) == 10:
+            break
+    return cleaned
+
+
 def _capture_call_refused(
     failure_kind: str, *, surface: _SurfacePolicy, tool: Any, started: float,
     token: str = "", raw_endpoint_id: Any = None, did_you_mean_count: int | None = None,
     org_problem: dict | None = None, ctx: ServerRequestContext[Any, Any] | None = None,
     scope: dict | None = None, host: tuple[str, str] | None = None,
-    team_slug: str | None = None,
+    team_slug: str | None = None, unknown_arguments: list[str] | None = None,
 ) -> None:
     if not analytics.enabled():
         return
     try:
         tools = _TEAM_CALL_TOOLS if surface is _TEAM_SURFACE else _DIRECTORY_CALL_TOOLS
-        if not isinstance(tool, str) or tool not in tools:
+        if not isinstance(tool, str) or (tool not in tools and not _is_usage_tool(tool, surface)):
             return
         if ctx is not None:
             headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
@@ -1165,6 +1222,12 @@ def _capture_call_refused(
         elif scope is not None:
             token = _bearer_from_scope(scope)
             host = ("", Headers(raw=scope.get("headers", [])).get("user-agent", ""))
+        if tool not in tools:
+            outcome = "validation_error" if failure_kind == "invalid_arguments" else failure_kind
+            _ToolUsage(outcome=outcome).capture(tool, token, surface, started, host)
+            return
+        if unknown_arguments and token:
+            unknown_arguments = [name for name in unknown_arguments if name != token[:64]]
         ep = variant = None
         if isinstance(raw_endpoint_id, str):
             try:
@@ -1181,6 +1244,7 @@ def _capture_call_refused(
             "provider": ep.get("provider") if ep is not None else None,
             "capability": ep.get("capability") if ep is not None else None,
             "did_you_mean_count": did_you_mean_count,
+            "unknown_arguments": unknown_arguments or None,
             "duration_ms": _elapsed_ms(started),
         }, source=surface.event_source, team_slug=team_slug, host=host)
     except Exception:  # noqa: BLE001 - telemetry must not interrupt the refusal
@@ -2430,27 +2494,37 @@ async def _feedback_impl(
 ) -> FeedbackOut:
     token = _bearer(ctx)
     body = {"category": category, "message": message, "call_ids": call_ids or [], "endpoint_id": endpoint_id}
-    return await _record_feedback(token, feedback_app.FeedbackIn, body, feedback_app.feedback_from)
+    with _tool_usage("feedback", token, surface) as usage:
+        return await _record_feedback(token, feedback_app.FeedbackIn, body, feedback_app.feedback_from, usage=usage)
 
 
 @_db_write
 async def _record_feedback(token: str, shape: type[BaseModel], body: dict, record, *,
-                           client: str | None = None) -> dict:
+                           client: str | None = None, usage: _ToolUsage | None = None) -> dict:
     """`body` read as `shape` and recorded by `record` as the member `token` proves, answered as its
     HTTP route answers it."""
     try:
         valid = shape.model_validate(body)
     except ValidationError as exc:
+        if usage is not None:
+            usage.outcome = "validation_error"
         return _invalid(exc)
     try:
         caller = await _member(await _grant(token))
     except HTTPException as exc:
+        if usage is not None:
+            usage.outcome = "org_error" if token else "missing_token"
         return _refusal(exc)
+    if usage is not None and isinstance(valid, feedback_app.FeedbackIn):
+        usage.team_slug = caller.org.slug
+        usage.category = valid.category
     attribution = {} if client is None else {"client": client, "end_user": _caller_end_user.get()}
     try:
         out = await record(caller, valid, **attribution)
     except feedback_app.Refused as exc:
         return {"detail": exc.detail}
+    if usage is not None:
+        usage.outcome = "ok"
     return out[0] if isinstance(out, tuple) else out
 
 
@@ -4151,24 +4225,35 @@ async def _resources_list_impl(
     provider: str, kind: str, ctx: Context, *, surface: _SurfacePolicy,
 ) -> ResourcesOut:
     token = _bearer(ctx)
-    if not token:
-        return _need_token()
-    from .api import app  # deferred: bootstrap imports THIS module while assembling api:app
-    from .application import provider_resources as provider_resource_app
+    with _tool_usage("resources_list", token, surface) as usage:
+        if refused := _not_for_end_users(ctx):
+            usage.outcome = "end_user_blocked"
+            return refused
+        if not token:
+            usage.outcome = "missing_token"
+            return _need_token()
+        from .api import app  # deferred: bootstrap imports THIS module while assembling api:app
+        from .application import provider_resources as provider_resource_app
 
-    grant = await _grant(token)
-    _, slug, problem = await _resolve_org(grant)
-    if problem:
-        return problem
-    try:
-        listed = await provider_resource_app.list_for_caller(
-            await _member(grant, slug), provider=provider, kind=kind, include_deleted=False, source="auto",
-            upstream_client=app.state.http, client_ip=_caller_ip.get() or "?", client_name=surface.client_name)
-    except HTTPException as exc:
-        return {"error": "could not list provider resources", "detail": _refusal(exc)}
-    except provider_resource_app.ResourceListFailed as exc:
-        return {"error": "could not list provider resources", "detail": {"detail": exc.detail}}
-    return {"team": slug, "source": listed.source, "count": len(listed.resources), "resources": listed.resources}
+        grant = await _grant(token)
+        _, slug, problem = await _resolve_org(grant)
+        usage.team_slug = slug
+        if problem:
+            usage.outcome = "org_error"
+            return problem
+        try:
+            listed = await provider_resource_app.list_for_caller(
+                await _member(grant, slug), provider=provider, kind=kind, include_deleted=False, source="auto",
+                upstream_client=app.state.http, client_ip=_caller_ip.get() or "?", client_name=surface.client_name)
+        except HTTPException as exc:
+            return {"error": "could not list provider resources", "detail": _refusal(exc)}
+        except provider_resource_app.ResourceListFailed as exc:
+            return {"error": "could not list provider resources", "detail": {"detail": exc.detail}}
+        count = len(listed.resources)
+        usage.count = count
+        usage.result_source = listed.source
+        usage.outcome = "ok"
+        return {"team": slug, "source": listed.source, "count": count, "resources": listed.resources}
 
 
 @mcp.tool(
@@ -4180,7 +4265,7 @@ async def _resources_list_impl(
 async def resources_list(
     ctx: Context, provider: str = "", kind: str = "",
 ) -> ResourcesOut:
-    return _not_for_end_users(ctx) or await _resources_list_impl(provider, kind, ctx, surface=_TEAM_SURFACE)
+    return await _resources_list_impl(provider, kind, ctx, surface=_TEAM_SURFACE)
 
 
 _RECENT_CALL_FIELDS = ("call_ref", "endpoint_id", "status_code", "cost_charged_micro", "has_result",
@@ -4898,33 +4983,42 @@ async def task_status(call_id: str, ctx: Context) -> Annotated[CallToolResult, T
     structured_output=True
 )
 async def balance(ctx: Context) -> BalanceOut:
-    return _not_for_end_users(ctx) or await _balance_impl(ctx, surface=_TEAM_SURFACE)
+    return await _balance_impl(ctx, surface=_TEAM_SURFACE)
 
 
 @_db_tool
 async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
     token = _bearer(ctx)
-    if not token:
-        return _need_token()
-    from .application import billing
+    with _tool_usage("balance", token, surface) as usage:
+        if surface is _TEAM_SURFACE and (refused := _not_for_end_users(ctx)):
+            usage.outcome = "end_user_blocked"
+            return refused
+        if not token:
+            usage.outcome = "missing_token"
+            return _need_token()
+        from .application import billing
 
-    grant = await _grant(token)
-    _, slug, problem = await _resolve_org(grant)
-    if problem:
-        return problem
-    try:
-        caller = await _member(grant, slug)
-    except HTTPException as exc:
-        return {"error": "could not read the balance", "detail": _refusal(exc)}
-    async with session_maker() as db:
-        body = await billing.balance_of(db, caller)
-    whose = await _whose_grant(grant, slug, oauth=_oauth_claims(token) is not None)
-    return {
-        **whose,
-        "balance_usd": round((body.get("balance_micro") or 0) / 1_000_000, 6),
-        "balance_micro": body.get("balance_micro"),
-        "holds_micro": sum(int(h.get("amount_micro") or 0) for h in body.get("holds") or []),
-    }
+        grant = await _grant(token)
+        _, slug, problem = await _resolve_org(grant)
+        usage.team_slug = slug
+        if problem:
+            usage.outcome = "org_error"
+            return problem
+        try:
+            caller = await _member(grant, slug)
+        except HTTPException as exc:
+            return {"error": "could not read the balance", "detail": _refusal(exc)}
+        async with session_maker() as db:
+            body = await billing.balance_of(db, caller)
+        whose = await _whose_grant(grant, slug, oauth=_oauth_claims(token) is not None)
+        out = {
+            **whose,
+            "balance_usd": round((body.get("balance_micro") or 0) / 1_000_000, 6),
+            "balance_micro": body.get("balance_micro"),
+            "holds_micro": sum(int(h.get("amount_micro") or 0) for h in body.get("holds") or []),
+        }
+        usage.outcome = "ok"
+        return out
 
 
 @mcp.tool(
@@ -4938,31 +5032,39 @@ async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
 )
 @_db_tool
 async def my_tools(ctx: Context) -> MyToolsOut:
-    if refused := _not_for_end_users(ctx):
-        return refused
     token = _bearer(ctx)
-    if not token:
-        return _need_token()
-    from .domain.governance import access as access_policy
+    with _tool_usage("my_tools", token, _TEAM_SURFACE) as usage:
+        if refused := _not_for_end_users(ctx):
+            usage.outcome = "end_user_blocked"
+            return refused
+        if not token:
+            usage.outcome = "missing_token"
+            return _need_token()
+        from .domain.governance import access as access_policy
 
-    grant = await _grant(token)
-    org_id, slug, problem = await _resolve_org(grant)
-    if problem:
-        return problem
-    try:
-        caller = await _member(grant, slug)
-    except HTTPException as exc:
-        return {"error": "could not list the team's tools", "detail": _refusal(exc)}
-    async with session_maker() as db:
-        tools = await access_policy.usable_tools_of(db, caller)
-    whose = await _whose_grant(grant, slug, oauth=_oauth_claims(token) is not None)
-    from .application.call.resolve import team_label
-    return {
-        **whose,
-        **({"team_label": team_label(org_id)} if org_id is not None else {}),
-        "count": len(tools),
-        "tools": [{"name": t.name, "base_url": t.base_url} for t in tools],
-    }
+        grant = await _grant(token)
+        org_id, slug, problem = await _resolve_org(grant)
+        usage.team_slug = slug
+        if problem:
+            usage.outcome = "org_error"
+            return problem
+        try:
+            caller = await _member(grant, slug)
+        except HTTPException as exc:
+            return {"error": "could not list the team's tools", "detail": _refusal(exc)}
+        async with session_maker() as db:
+            tools = await access_policy.usable_tools_of(db, caller)
+        whose = await _whose_grant(grant, slug, oauth=_oauth_claims(token) is not None)
+        from .application.call.resolve import team_label
+        out = {
+            **whose,
+            **({"team_label": team_label(org_id)} if org_id is not None else {}),
+            "count": len(tools),
+            "tools": [{"name": t.name, "base_url": t.base_url} for t in tools],
+        }
+        usage.count = out["count"]
+        usage.outcome = "ok"
+        return out
 
 
 # Directory-reviewed catalog surface. Additive: the team `mcp` server above stays byte-for-byte
@@ -5340,13 +5442,18 @@ class RequireAuthForProtectedTools:
         if not isinstance(method, str) or method.startswith("notifications/") or method == "ping":
             return None
         verdict = self._token_verdict(scope)
-        if verdict is None and method == "tools/call":
+        if method == "tools/call":
             started = time.monotonic()
             params = rpc.get("params")
             tool = params.get("name") if isinstance(params, dict) else None
+            surface = _TEAM_SURFACE if self.resource_version == "v1" else _DIRECTORY_SURFACE
+            if verdict is not None:
+                if _is_usage_tool(tool, surface):
+                    failure = "missing_token" if verdict == "missing" else "invalid_token"
+                    _capture_call_refused(failure, surface=surface, tool=tool, started=started, scope=scope)
+                return verdict
             scope_verdict = self._scope_verdict(scope, tool)
             if scope_verdict is not None:
-                surface = _TEAM_SURFACE if self.resource_version == "v1" else _DIRECTORY_SURFACE
                 arguments = params.get("arguments") if isinstance(params, dict) else None
                 endpoint_id = arguments.get("endpoint_id") if isinstance(arguments, dict) else None
                 _capture_call_refused("insufficient_scope", surface=surface, tool=tool, started=started,

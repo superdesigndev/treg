@@ -405,16 +405,22 @@ annotations. Discovery events use team slugs already available to the tool, with
 database or HTTP requests ([episode join](data-model.md#product-analytics-writer-analyticspy)).
 
 The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals,
-including failures of the main service's forward. A refusal from the sponsored call itself
+including failures of the main service's forward. For an undeclared argument, `_UnknownCallArguments`
+reports only bounded, identifier-shaped top-level names in `unknown_arguments`.
+A refusal from the sponsored call itself
 belongs to that service's `tool_called` event. See [analytics fields](data-model.md#product-analytics-writer-analyticspy).
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
 showed the invitation and why it was dropped if suppressed. Explicit `call_result` calls queue
 `mcp_call_result_called` with its mode, outcome, projection use, field count, array limit and
 outline presence. When a call suggests alternative providers, `mcp_alternatives_suggested` records
 `endpoint_id`, `capability`, `status_code`, `suggested_count` and the ordered `suggested_ids`.
+`balance` on either surface and the team tools `my_tools`, `resources_list` and `feedback` each
+queue one `mcp_<tool>_called` event per attempt, including authentication, scope and validation
+refusals. `_CallValidationTelemetry` counts SDK validation failures only before the tool runs.
+Once the tool starts, `_tool_usage` records its outcome even if it raises.
 These events reuse the same caller attribution and can use a team slug the tool already resolved.
 Refusals take team attribution from the identity claim when available and endpoint details from the
-catalog. The events omit caller arguments, private tool IDs and response bodies.
+catalog. The events omit free text, private tool IDs and response bodies.
 
 `X-Treg-Meta` ([money](money.md)) is read off the MCP transport and forwarded, deliberately not a
 tool argument: a model asked to pass a customer id will omit it somewhere in a chain, and a billing
