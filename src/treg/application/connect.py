@@ -1268,7 +1268,7 @@ async def _get_every_page(provider, client, url: str, *, sign, headers: dict, ke
 
 async def _nested_list_rows(provider, client, holder, path: str, *, sign, headers: dict) -> list:
     """Rows at `path` inside one holder (e.g. `owned_pages.data` of a business), following that
-    nested edge's own Graph paging."""
+    nested edge's own Graph paging. A failed later page keeps the rows already read."""
     rows = [item for item in (_dig(holder, path) or []) if isinstance(item, dict)]
     if provider.discover_paging != "graph" or "." not in path:
         return rows
@@ -1277,7 +1277,10 @@ async def _nested_list_rows(provider, client, holder, path: str, *, sign, header
     for _page in range(DISCOVER_MAX_PAGES):
         if not page_url:
             break
-        resp = await client.get(sign(page_url), headers=headers)
+        try:
+            resp = await client.get(sign(page_url), headers=headers)
+        except Exception:  # noqa: BLE001
+            break
         body = _json_body(resp)
         if resp.status_code >= 400:
             break
@@ -1541,12 +1544,9 @@ async def _resolve_resource_call_token(
     if provider.resource_token_extra_path:
         for holder in await fetch(provider.resource_token_extra_path, required=False):
             for path in provider.resource_token_extra_list_paths:
-                try:
-                    rows.extend(await _nested_list_rows(
-                        provider, client, holder, path, sign=sign, headers=headers,
-                    ))
-                except Exception:  # noqa: BLE001
-                    rows.extend(n for n in (_dig(holder, path) or []) if isinstance(n, dict))
+                rows.extend(await _nested_list_rows(
+                    provider, client, holder, path, sign=sign, headers=headers,
+                ))
 
     match = next((row for row in rows if isinstance(row, dict)
                   and str(_dig(row, provider.resource_token_id_field)) == resource_ref), None)
