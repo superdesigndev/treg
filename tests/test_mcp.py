@@ -230,7 +230,85 @@ async def test_hub_tools_are_listed_only_to_a_team_that_may_use_the_hub(clients,
         get_settings.cache_clear()
 
 
-async def test_call_media_returns_native_audio_with_structured_metadata(clients, monkeypatch):
+@pytest.mark.parametrize("mime", ["audio/mpeg", "image/png", "video/mp4", "application/pdf", "application/octet-stream"])
+async def test_call_reports_binary_size_and_only_team_audio_suggests_call_media(clients, monkeypatch, mime):
+    from test_mcp_directory import _checked_call_reply, paired_mcp_session
+
+    data = b"\xff\x00\xfe" * 4096
+    headers = {"Content-Type": f"{mime.upper()}; x=1", "X-Treg-Call-Id": "binary-call"}
+    stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, content=data, headers=headers))
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": "treg.web.search", "body": {"query": "music"}}
+    async with paired_mcp_session() as client:
+        for path, tool in (("/mcp/", "call"), ("/mcp/v2/", "catalog_call_write")):
+            out = await _checked_call_reply(client, tool, args, token, path=path)
+            assert out["call_id"] == "binary-call" and out["status"] == 200
+            assert "\ufffd" not in str(out)
+            if path == "/mcp/" and mime == "audio/mpeg":
+                assert "call_media(endpoint_id=..., body=...)" in out["body"].pop("hint")
+            else:
+                assert "call_media" not in str(out)
+            assert out["body"] == {"binary": True, "content_type": mime, "bytes": len(data)}
+
+
+@pytest.mark.parametrize(("mime", "content", "expected"), [
+    ("text/plain; charset=utf-8", "café".encode(), "café"),
+    ("application/json", b'{"ok":true}', {"ok": True}),
+    ("audio/mpeg", b'{"error":"no audio"}', {"error": "no audio"}),
+    ("application/problem+json", b"invalid", "invalid"),
+    ("image/svg+xml", b"<svg/>", "<svg/>"),
+    ("application/xml", b"<data/>", "<data/>"),
+    ("application/javascript", b"run()", "run()"),
+    ("audio/mpeg", b"", ""),
+])
+async def test_call_preserves_json_text_and_empty_responses(clients, monkeypatch, mime, content, expected):
+    stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, content=content, headers={"Content-Type": mime}))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": "treg.web.search"}, token)
+    assert out["body"] == expected
+    assert "call_media" not in str(out)
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+async def test_audio_error_has_no_media_retry_hint(clients, monkeypatch, tool):
+    stub_mcp_calls(monkeypatch, lambda request: httpx.Response(
+        400, content=b"\xff\x00", headers={"Content-Type": "audio/wav"}))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, tool, {"endpoint_id": "fishaudio.tts.s2-1-pro", "body": {}}, token)
+    assert out["body"] == {"binary": True, "content_type": "audio/wav", "bytes": 2}
+    assert "call_media" not in str(out)
+
+
+async def test_call_media_rejects_params_and_only_recommends_body(clients, monkeypatch):
+    seen = stub_mcp_calls(monkeypatch, lambda request: pytest.fail("unexpected call"))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_media", {
+            "endpoint_id": "fishaudio.tts.s2-1-pro", "params": {"text": "hello"},
+        }, token)
+    assert not seen and "params" in out["error"]
+    assert "`body`" in out["hint"] and "params" not in out["hint"] and "query" not in out["hint"]
+
+
+async def test_call_media_description_distinguishes_raw_audio_from_json():
+    from treg.mcp import mcp as server
+
+    description = next(t.description for t in await server.list_tools() if t.name == "call_media")
+    assert "audio/*" in description and "`body`" in description
+    assert "Use `call` for all JSON" in description and "image and video generation" in description
+
+
+async def test_json_speech_templates_still_use_call(clients):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "catalog_get", {"endpoint_id": "minimax.voice-gen.speech-2-8-hd"}, token)
+    assert "`call`" in out["hints"][0] and "call_media" not in str(out["hints"])
+    assert "params" in json.loads(out["call_template"])
+
+
+async def test_audio_catalog_template_returns_native_audio_with_structured_metadata(clients, monkeypatch):
     import base64
 
     from treg.application.call import service as call_service
@@ -256,11 +334,17 @@ async def test_call_media_returns_native_audio_with_structured_metadata(clients,
         async with mcp_session(clients) as c:
             await _rpc(c, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                          "clientInfo": {"name": "audio", "version": "1"}}, token)
-            response = await _rpc(c, "tools/call", {"name": "call_media", "arguments": {
-                "endpoint_id": "fishaudio.tts.s2-1-pro",
-                "headers": {"model": "s2.1-pro"},
-                "body": {"text": "hello"},
-            }}, token)
+            endpoint = "fishaudio.tts.s2-1-pro"
+            search = await _call_tool(c, "catalog_search", {"query": endpoint, "limit": 1}, token)
+            row, = search["results"]
+            assert row["endpoint_id"] == endpoint and "call_template" not in row
+            assert "catalog_get" in search["next"] and "then call(...)" not in search["next"]
+            detail = await _call_tool(c, "catalog_get", {"endpoint_id": endpoint}, token)
+            assert "`call_media`" in detail["hints"][0] and "`call`" not in detail["hints"][0]
+            args = json.loads(detail["call_template"])
+            assert set(args) == {"endpoint_id", "body", "headers"}
+            assert args["body"]["text"] and args["headers"]["model"] == "s2.1-pro"
+            response = await _rpc(c, "tools/call", {"name": "call_media", "arguments": args}, token)
         result = response.json()["result"]
         assert result["content"][0] == {
             "type": "audio", "data": base64.b64encode(b"audio-bytes").decode(),

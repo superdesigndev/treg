@@ -84,6 +84,7 @@ from .application import discovery_events, output_experiments
 from .application.caller_keys import caller_key
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
+from .application.call import suppression_answer
 from .application.call.run import CallCrashed, CallSaturated
 from .application.call.types import CallOptions, ClientInfo, Origin
 from .application.catalog_reader import CatalogReader
@@ -160,6 +161,9 @@ class _SurfacePolicy:
 
     def hides(self, ep: dict | None) -> bool:
         return bool(ep) and ep.get("platform") in self.hidden_platforms
+
+    def uses_call_media(self, ep: dict) -> bool:
+        return self is _TEAM_SURFACE and ep.get("raw_response") == "audio"
 
 
 _TEAM_SURFACE = _SurfacePolicy(
@@ -256,10 +260,12 @@ class _UnknownCallArguments:
         unknown = sorted(set(arguments) - set(accepted))
         if not unknown:
             return await call_next(ctx)
+        hint = "arguments are " + ", ".join(accepted) + ". The request body goes in `body`"
+        if name != "call_media":
+            hint += " (or `params` for a POST), the query string in `query` (or `params` for a GET)"
         refusal = {
             "error": f"{name} does not take {', '.join(repr(u) for u in unknown)}; nothing was sent",
-            "hint": ("arguments are " + ", ".join(accepted) + ". The request body goes in `body` "
-                     "(or `params` for a POST), the query string in `query` (or `params` for a GET)"),
+            "hint": hint,
             "endpoint_id": arguments.get("endpoint_id"),
         }
         _capture_call_refused("unknown_argument", surface=self._surface, tool=name, started=started, ctx=ctx)
@@ -848,7 +854,7 @@ class CallOut(TypedDict, total=False):
     retry_after: str | None         # HTTP Retry-After, preserved where MCP cannot send that header
     endpoint_id: str | None
     replayed: bool | None           # answered from an earlier call with the same idempotency_key
-    body: Any                       # the provider's response, verbatim
+    body: Any                       # provider JSON or text, or metadata for binary content
     cost_usd: float | None
     served_via: str | None          # "overflow:<aggregator>" when a treg-owned relay account served
                                     # the call at ITS price, "own-key-fallback" when treg's key served a
@@ -1444,10 +1450,24 @@ def _plain_id(value: str) -> bool:
     return isinstance(value, str) and bool(_ID_SEGMENT.fullmatch(value)) and not _leaves_route(value)
 
 
-def _body(r: httpx.Response) -> Any:
+def _response_mime(r: httpx.Response) -> str:
+    return r.headers.get("content-type", "").partition(";")[0].strip().lower()
+
+
+def _body(r: httpx.Response, *, surface: _SurfacePolicy | None = None) -> Any:
     try:
         body = r.json()
     except (ValueError, RecursionError):
+        mime = _response_mime(r)
+        if not r.content or mime.endswith(("+json", "+xml")):
+            return r.text
+        if suppression_answer.media(mime) or mime in {"application/octet-stream", "application/pdf",
+                                                       "application/zip", "application/gzip"}:
+            summary = {"binary": True, "content_type": mime[:255], "bytes": len(r.content)}
+            if surface is _TEAM_SURFACE and r.is_success and mime.startswith("audio/"):
+                summary["hint"] = ("For native MCP audio, use call_media(endpoint_id=..., body=...) with the "
+                                   "same headers. A new call may incur another charge.")
+            return summary
         return r.text
     # A lone surrogate parsed out of an upstream's JSON makes the SDK's pydantic dump raise, and the
     # agent gets "Error serializing to JSON" with no body, call_id or cost for a call it paid for.
@@ -1963,6 +1983,7 @@ def _search_template_eligible(cat: catalog_store.Catalog, ep: dict[str, Any]) ->
                 and not _has_active_siblings(cat, ep))
         )
         and not (ep.get("team_label") or ep.get("caller_email"))
+        and not _TEAM_SURFACE.uses_call_media(ep)
         and inp.get("bodyType") != "multipart"
         and not _required_header_names(ep)
     )
@@ -2234,8 +2255,9 @@ async def _catalog_search_impl(
             "samples": obs.get("samples") or 0,
         })
     out = {"query": query, "count": len(results), "total_matches": total, "results": results}
+    next_call = "follow its hints" if any(surface.uses_call_media(ep) for ep, _ in ranked) else surface.next_call
     next_step = (
-        f"catalog_get(endpoint_id) for parameters and pricing, then {surface.next_call}. {_CALL_PRICE_NOTICE}"
+        f"catalog_get(endpoint_id) for parameters and pricing, then {next_call}. {_CALL_PRICE_NOTICE}"
         if surface is _TEAM_SURFACE else
         f"catalog_get(endpoint_id) for parameters and the exact price, then {surface.next_call}"
     )
@@ -2596,7 +2618,7 @@ async def catalog_get(endpoint_id: str, ctx: Context) -> TeamCatalogGetOut:
 
 
 def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = None, *,
-                       variant: str = "") -> str:
+                       variant: str = "", media: bool = False) -> str:
     template = catalog_store.call_template_parts(ep, your_values, merge_path_params=True)
     args: dict[str, Any] = {"endpoint_id": f"{ep['id']}:{variant}" if variant else ep["id"]}
     if template.authorization_method:
@@ -2617,7 +2639,9 @@ def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = 
                 for name, spec in files.items()
             ]
     elif body is not None and method not in ("GET", "HEAD"):
-        args["body" if reads_query or query else "params"] = catalog_store.unflatten_dotted(body)
+        args["body" if media or reads_query or query else "params"] = catalog_store.unflatten_dotted(body)
+    if media and (headers := (ep.get("test_request") or {}).get("headers")):
+        args["headers"] = headers
     return json.dumps(args, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -2655,14 +2679,13 @@ def _compact_routing(routing: dict[str, Any]) -> dict[str, Any]:
 
 def _mcp_catalog_hints(out: dict[str, Any], raw_ep: dict[str, Any], *, surface: _SurfacePolicy) -> list[str]:
     if surface is _TEAM_SURFACE:
-        tool = "call"
-        ceiling = "`max_cost_usd`"
+        tool = "call_media" if surface.uses_call_media(raw_ep) else "call"
     else:
         tool = "catalog_call_read" if raw_ep["method"] in _DIRECTORY_READ_METHODS else "catalog_call_write"
-        ceiling = "`X-Treg-Route-Max-Cost` in `headers`"
     auth = catalog_store.provider_auth_hint(raw_ep)
     primary = f"Pass the JSON in `call_template` as arguments to `{tool}` ({auth})."
     if (out.get("routing") or {}).get("plan"):
+        ceiling = "`max_cost_usd`" if tool == "call" else "`X-Treg-Route-Max-Cost` in `headers`"
         primary += f" Set a USD ceiling with {ceiling}. Pass other routing controls in `headers`."
     hints_out = [primary]
     if overflow := catalog_store.overflow_billing_hint(raw_ep["provider"], out):
@@ -2837,6 +2860,7 @@ async def _catalog_get_impl(
         if raw_ep is not None:
             out["call_template"] = _mcp_call_template(
                 raw_ep, ep.get("your_values") if isinstance(ep, dict) else None,
+                media=surface.uses_call_media(raw_ep),
                 variant=call_variant.SPONSORED if isinstance(offer, dict) and not daily_free.used_up(offer) else "",
             )
         if (out.get("routing") or {}).get("plan"):
@@ -2883,8 +2907,8 @@ MAX_COST_USD_DESCRIPTION = (
         "one of THIS TEAM'S own tools as '<tool-name>/<path>' (from my_tools) — e.g. "
         "'render/v1/services' — or a HUB tool by its id '<team-slug>.<name>' (a maker's tool made of "
         "tools; `params` are its inputs, see catalog_get for them). treg injects the credential "
-        "server-side and relays the provider's "
-        "response unchanged, so you never hold an API key. Catalog calls on treg's key are metered "
+        "server-side. You get JSON or text, or the type and size of a binary response. "
+        "For raw audio use `call_media`. Catalog calls on treg's key are metered "
         "from the team's prepaid balance; a team's own tool is never metered. Use pricing from "
         "catalog_search or catalog_get. "
         f"{_SEARCH_CALL_GUIDANCE}\n\n"
@@ -3263,7 +3287,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         refused(forward_refusal, team_slug=grant.team)
 
     out = _call_receipt(endpoint_id, reply, surface)
-    out["body"] = _body(r)
+    out["body"] = _body(r, surface=surface)
     if out.get("replayed"):
         out["hint"] = ("this is the stored answer from the earlier call with the same "
                        "idempotency_key — nothing was charged for it")
@@ -4115,7 +4139,7 @@ async def _call_media_impl(
     cat = catalog_store.load()
     ep = cat.by_id.get(endpoint_id)
     _call_result_guidance(metadata, response, ep, surface)
-    mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    mime = _response_mime(response)
     if 200 <= response.status_code < 300 and mime.startswith("audio/"):
         return CallToolResult(
             content=[AudioContent(type="audio", data=base64.b64encode(response.content).decode(),
@@ -4136,9 +4160,9 @@ async def _call_media_impl(
 
 
 @mcp.tool(
-    description=("Call an audio-producing endpoint through the same treg proxy as `call`, returning "
-                 "the successful binary response as native MCP AudioContent. Use this for Fish "
-                 "Audio TTS; use `call` for JSON endpoints."),
+    description=("Use only for endpoints that return raw `audio/*` bytes directly, such as Fish Audio TTS. "
+                 "Pass the request payload in `body` and any required `headers` for native MCP AudioContent. "
+                 "Use `call` for all JSON responses, including image and video generation and audio URLs or base64."),
     annotations=_CALLS,
 )
 async def call_media(

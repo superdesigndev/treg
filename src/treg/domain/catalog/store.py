@@ -881,6 +881,7 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "required_resource": str(raw.get("required_resource") or ""),
         "token_type": str(raw.get("token_type") or ""),
         "test_request": raw.get("test_request") or {},
+        **({"raw_response": raw["raw_response"]} if raw.get("raw_response") else {}),
         # The provider's OWN success rule ("HTTP 200 always; `code` 0 means it worked"); settle.py
         # reads it so a per_success endpoint with no routing adapter can still tell a vendor-side
         # failure from a hit.

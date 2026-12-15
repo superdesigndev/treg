@@ -489,6 +489,9 @@ cost:
   loader merges them into each endpoint's `input.queryParams`; the endpoint's own name wins, and the
   core file's block wins over the extended file's, so one block in core covers both tiers. None may
   be `required`.
+- **`raw_response: audio`** marks a POST that returns `audio/*` bytes directly. Its
+  [team MCP](mcp-oauth.md) template uses `body` and any `test_request.headers`. Leave this field
+  out for JSON responses containing audio URLs or inline audio.
 - **`spooled_response: true`**: a synchronous endpoint whose answer inlines media too large for the
   8 MiB settlement buffer. Its metered 2xx settles from exactly the paths its row reads
   (`resolve._spool_evidence_paths`), so evidence cannot drift from price. A fixed price needs an
