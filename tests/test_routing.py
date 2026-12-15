@@ -10,6 +10,7 @@ import logging
 import re
 from datetime import timedelta
 from types import SimpleNamespace
+from unittest import mock
 
 import httpx
 import pytest
@@ -2314,6 +2315,28 @@ async def test_discovery_puts_the_routed_parent_first_and_its_children_under_it(
     out = await M._catalog_search_impl("find work email", 12, surface=M._TEAM_SURFACE)
     mcp_ids = [row["endpoint_id"] for row in out["results"]]
     assert out["results"][mcp_ids.index(ROUTED)]["routed"].startswith("treg picks among"), "MCP search labels the routed parent"
+
+
+async def test_a_routed_rows_line_counts_its_own_children_left_off_the_page(clients: AsyncClient):
+    from treg import mcp as M
+    from treg.application import catalog_search as search_app
+    cat = catalog_store.load()
+    routed = cat.by_id[ROUTED]
+    children = routed["routed_children"]
+    child = cat.by_id[children[0]]
+    other = next(ep for ep in cat.for_capability("people.email.find")
+                 if ep["id"] not in children and ep.get("kind") != "routed")
+    page = search_app.Page([(routed, 0.0), (child, 0.0), (other, 0.0)], 3, False, {}, {ROUTED: 40}, True,
+                           verdict="strong")
+
+    async def served(*_a, **_k):
+        return page
+    with mock.patch.object(search_app, "search", served):
+        out = await M._catalog_search_impl("find work email", 8, ctx=None, surface=M._TEAM_SURFACE)
+    line = out["results"][0]["routed"]
+    assert line == (f"treg picks among {len(children)} providers — {len(children) - 1} of them not shown here; "
+                    f"catalog_get('{ROUTED}') ranks them all")
+    assert out["results"][0]["more_providers"] == 40, "the job's vendors left off stay in more_providers"
 
 
 async def test_hit_verdict_is_recorded_and_becomes_a_hit_rate(clients: AsyncClient, enrichment_on, monkeypatch):

@@ -1077,6 +1077,8 @@ Shared by `/catalog/search`, MCP `catalog_search` and the CLI through `group_rou
 - **A group shows its best `MAX_ROUTED_CHILDREN` children**; an approved hub tool of the same job is
   never cut. The parent carries `children_hidden`. Search ranks a band of four times the page (at
   most 100) and cuts to `limit` after grouping.
+- **MCP's `routed` line counts the parent's own children the page left out**; a judged page's
+  `hidden` counts every vendor of the job, which MCP prints only as `more_providers`.
 
 ## Routing - first-party routed endpoints (`treg.<capability>`)
 

@@ -2093,6 +2093,15 @@ def _search_price_fields(ep: dict, cost: dict) -> TeamSearchResult:
     return fields
 
 
+def _routed_line(ep: dict, on_page: set[str]) -> str:
+    """A routed row's line: how many children treg picks among, and how many of them the page left
+    out (the job's other vendors are `more_providers`)."""
+    children = ep.get("routed_children") or []
+    unseen = sum(child not in on_page for child in children)
+    return f"treg picks among {len(children)} providers" + (
+        f" — {unseen} of them not shown here; catalog_get('{ep['id']}') ranks them all" if unseen else " below")
+
+
 async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None, surface: _SurfacePolicy,
     added_within_days: int | None = None, sort: str | None = None, free: bool = False,
@@ -2149,6 +2158,7 @@ async def _catalog_search_impl(
                     judge_ms=page.log.get("judge_ms"), judge_error=page.log.get("judge_error"),
                     baseline_empty=page.lexical_empty if page.log else None)
     results = []
+    on_page = {ep["id"] for ep, _ in ranked}
     for ep, score in ranked:
         obs = stats.get(ep["id"]) or {}
         cost = (ep.get("cost") if ep.get("kind") == "hub" else cat.cost_view(ep.get("cost"), ep.get("provider"))) or {}
@@ -2157,12 +2167,7 @@ async def _catalog_search_impl(
             **({"kind": "hub"} if ep.get("kind") == "hub" else {}),
             "name": ep.get("name") or (ep.get("summary") or "")[:70],
             "provider": ep.get("provider"),
-            # a generated routed row: treg picks among N children (own keys first, then cheapest
-            # per hit) and names the one that served — the children follow in this list
-            **({"routed": f"treg picks among {len(ep.get('routed_children') or [])} providers"
-                          + (f" — {hidden[ep['id']]} more than shown here; catalog_get('{ep['id']}') ranks them all"
-                             if ep["id"] in hidden else " below")}
-               if _steering and ep.get("kind") == "routed" else {}),
+            **({"routed": _routed_line(ep, on_page)} if _steering and ep.get("kind") == "routed" else {}),
             # a judged answer: the job this row does, and (on a job's first row) how many of its
             # vendors the page left out; no probability is shown
             **({"job": ep["capability"]} if page.judged and ep.get("capability") else {}),
