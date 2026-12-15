@@ -7,7 +7,7 @@ import json
 import pytest
 
 from .agent_sandbox import both, pair, run_in, same_files, same_run, scrub
-from .cli_go_harness import Canned, PYTHON_CLI
+from .cli_go_harness import Canned, PYTHON_CLI, run, write_config
 
 RECIPE = "---\nname: seo-writer\ndescription: Writes SEO posts.\n---\nCall `treg call seo-writer v1/x`.\n"
 
@@ -191,3 +191,53 @@ def test_skill_bootstrap_honours_treg_url_go(tmp_path, live, go_bin):
     go = run_in(go_m, [str(go_bin)], ["skill", "bootstrap"], env={"TREG_URL": live.url})
     assert go.code == 0, go
     assert (go_m.home / ".claude" / "skills" / "treg" / "SKILL.md").read_text().startswith("---")
+
+
+def _go(tmp_path, url, go_bin, *argv, **config):
+    home = tmp_path / "home"
+    write_config(home, base_url=url, **config)
+    return run([str(go_bin), *argv], home=home, env={"NO_PROXY": "*"})
+
+
+def test_skill_flag_prints_the_served_skill_and_installs_nothing(tmp_path, live, skills_team, go_bin):
+    _, m = _machines(tmp_path, live, skills_team)
+    m.mkdirs(".claude")
+    served = live.http.get("/skill.md", headers={"X-Treg-Token": skills_team.token}).text
+    go = run_in(m, [str(go_bin)], ["--skill"])
+    assert go.code == 0 and go.err == ""
+    assert go.text == served.rstrip("\n") + "\n"
+    assert json.loads(run_in(m, [str(go_bin)], ["--json", "--skill"]).out) == {"skill": served}
+    assert not list(m.home.rglob("SKILL.md"))
+
+
+def test_skill_flag_asks_as_the_active_team(tmp_path, fake, go_bin):
+    """The registry decides by team which sections a reader gets."""
+    fake.route("/skill.md", Canned(200, {"Content-Type": "text/plain"}, b"---\nname: treg\n---\n"))
+    assert _go(tmp_path, fake.url, go_bin, "--skill", token="tok", active_org="acme").code == 0
+    assert fake.seen[-1].headers["x-treg-token"] == "tok" and fake.seen[-1].headers["x-treg-org"] == "acme"
+
+
+def test_skill_flag_when_nothing_answers(tmp_path, go_bin):
+    go = _go(tmp_path, "http://127.0.0.1:9", go_bin, "--skill")
+    assert go.code == 1 and go.out == b""
+    assert go.err.startswith("could not fetch the treg skill from http://127.0.0.1:9: ")
+
+
+def test_a_lost_agent_is_pointed_at_the_skill(tmp_path, live, go_bin):
+    for argv in (["nonsense"], ["skill", "show"], ["call"]):
+        go = _go(tmp_path, live.url, go_bin, *argv)
+        assert go.code == 2 and "treg --skill" in go.err, (argv, go)
+    assert "treg --skill" in _go(tmp_path, live.url, go_bin, "--help").text
+    assert "skill: treg --skill" in _go(tmp_path, live.url, go_bin).text
+
+
+@pytest.mark.parametrize("status,headers,hinted", [
+    (404, {"X-Treg-Error": "1"}, True), (400, {"X-Treg-Error": "1"}, True), (422, {"X-Treg-Error": "1"}, True),
+    (402, {"X-Treg-Error": "1"}, False), (429, {"X-Treg-Error": "1"}, False),
+    (404, {}, False), (200, {}, False),  # the provider's own answer
+])
+def test_a_call_points_at_the_skill_only_when_treg_could_not_read_it(tmp_path, fake, go_bin, status, headers, hinted):
+    fake.route("/call/x", Canned(status, headers, b'{"detail":"no"}'))
+    go = _go(tmp_path, fake.url, go_bin, "call", "x", token="tok")
+    assert ("treg --skill" in go.err) is hinted, go.err
+    assert "treg --skill" not in _go(tmp_path, fake.url, go_bin, "--json", "call", "x", token="tok").err
