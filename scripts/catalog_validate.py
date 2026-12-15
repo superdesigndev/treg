@@ -1679,6 +1679,7 @@ PERSON_LIST_KEYS = frozenset({"people", "persons", "contacts", "employees", "lea
 ANSWER_PEOPLE_EXCEPTIONS = {
     "hunter.account.usage": "the caller's own account holder, not a third party",
     "scrapecreators.x.v1-google-search": "a web search: a result may link a LinkedIn profile, the tool looks up no person",
+    "apify.capterra.product.reviews": "software reviews: the reviewer object's verifiedLinkedIn is a yes/no badge, not a contact",
 }
 
 
