@@ -136,7 +136,7 @@ envelope:
 - `id`, `capability` and providers are lowercase names; ids are unique; `order` lists distinct
   providers; `match` maps segment keys to non-empty exact strings. No wildcards or negation.
   `max_hops` is optional, an integer from 1 to 50 (a boolean, float or string is refused).
-- At most 50 rules per capability, 200 in all, 32 KB.
+- At most 50 rules per capability, 200 in all, 256 KB.
 - `enabled: false` publishes "no rules" as a version, the kill switch.
 - On read, every rule must be able to take effect: it names a routed contract; segment keys and
   values that contract's calls can record (`call_events.segment_checks`, built on the same
