@@ -1,0 +1,32 @@
+{
+  "success": true,
+  "data": {
+    "bills": [
+      {
+        "billNumber": "HR.11031",
+        "title": "CDL Fraud Tipline Act",
+        "congress": 119,
+        "policyArea": "Transportation and Public Works",
+        "introducedDate": "2026-11-12",
+        "latestAction": {
+          "date": "2026-11-12",
+          "text": "Referred to the House Committee on Transportation and Infrastructure."
+        },
+        "url": "https://www.congress.gov/bill/119th-congress/house-bill/11031"
+      },
+      {
+        "billNumber": "HR.10831",
+        "title": "Acquired Lands Revenue Modernization Act",
+        "congress": 119,
+        "policyArea": "Energy",
+        "introducedDate": "2026-10-15",
+        "latestAction": {
+          "date": "2026-10-15",
+          "text": "Referred to the House Committee on Natural Resources."
+        },
+        "url": "https://www.congress.gov/bill/119th-congress/house-bill/10831"
+      }
+    ],
+    "total": 39
+  }
+}

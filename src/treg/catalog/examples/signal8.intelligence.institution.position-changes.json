@@ -1,0 +1,58 @@
+{
+  "data": {
+    "institution": {
+      "cik": "2012383",
+      "name": "BlackRock, Inc."
+    },
+    "currentPeriod": "2026-09-30",
+    "previousPeriod": "2026-06-30",
+    "changesMeasured": true,
+    "changes": [
+      {
+        "ticker": "ZH",
+        "issuerName": "ZHIHU INC",
+        "cusip": "98955N207",
+        "previousCusip": null,
+        "action": "increased",
+        "currentShares": 21487,
+        "previousShares": 2,
+        "splitRebased": false,
+        "changeShares": 21485,
+        "changePercent": 1074250,
+        "currentValueUsd": 76708,
+        "previousValueUsd": 6
+      },
+      {
+        "ticker": "ADIG",
+        "issuerName": "ADI GLOBAL DISTR INC",
+        "cusip": "001026103",
+        "previousCusip": null,
+        "action": "new",
+        "currentShares": 10328096,
+        "previousShares": null,
+        "splitRebased": false,
+        "changeShares": 10328096,
+        "changePercent": null,
+        "currentValueUsd": 185079471,
+        "previousValueUsd": null
+      }
+    ],
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 5467
+    },
+    "withheldPositions": 3,
+    "unresolvedCusipPositions": 0,
+    "splitAdjustedTickers": [
+      "SNEX",
+      "AEMD",
+      "… 69 more item(s) truncated"
+    ],
+    "splitWithheldTickers": [
+      "MIDD",
+      "OMEX",
+      "… 1 more item(s) truncated"
+    ]
+  }
+}

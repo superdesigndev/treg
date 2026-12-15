@@ -1,0 +1,97 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "stock-summary": {
+      "quote": {
+        "ticker": "AAPL",
+        "currentPrice": 345.87,
+        "change": -0.9800000000000182,
+        "changePercent": -0.2825428859737691,
+        "high": 350.9199,
+        "low": 344.27,
+        "yearHigh": 360.83,
+        "yearLow": 243.42,
+        "open": 349.76,
+        "previousClose": 346.85,
+        "timestamp": 1796432301031,
+        "fetchedAt": "2026-12-05T07:56:39.788Z",
+        "priceAsOf": null,
+        "priceAsOfDate": "2026-12-04",
+        "priceIsStale": false,
+        "preMarketPrice": null,
+        "preMarketChangePercent": null,
+        "afterHoursPrice": null,
+        "afterHoursChangePercent": null,
+        "volume": 34402411,
+        "marketCap": 5026245788340,
+        "marketCapWithheldReason": null,
+        "afterHoursClose": 344.86,
+        "afterHoursCloseAt": "2026-12-05T00:58:21.031Z"
+      },
+      "profile": {
+        "ticker": "AAPL",
+        "marketCap": 5040487326700,
+        "sharesOutstanding": 14532182000,
+        "sharesOutstandingProvenance": {
+          "shares": 14532182000,
+          "source": "xbrl-cover",
+          "internalSource": "xbrl",
+          "asOf": "2026-10-23",
+          "asOfKind": "stated",
+          "filedAt": null,
+          "accession": null
+        },
+        "shareClassSharesOutstanding": null,
+        "industry": "Consumer Electronics",
+        "sector": "Technology",
+        "name": "Apple Inc.",
+        "description": "Apple Inc. is a global technology corporation that specializes in the conceptualization, production, and sale of a diverse suite of electronic devices. Its comprehensive hardware lineup features the well-known iPhone smartphones, Mac personal computers, and versatile iPad tablets. The company also supplies a range of wearables, smart home products, and accessories, including AirPods, Apple TV, Apple Watch, items from the Beats brand, and HomePod speakers. Beyond its device offerings, Apple deliv… [2106 chars total]",
+        "ceo": "John Ternus",
+        "website": "https://www.apple.com",
+        "country": "US",
+        "fullTimeEmployees": 166000,
+        "ipoDate": "1980-12-12",
+        "avgVolume": null,
+        "volume": null,
+        "priceAvg50": 344.7,
+        "priceAvg200": 307.03,
+        "eps": null,
+        "pe": null,
+        "beta": 1.085,
+        "isEtf": false,
+        "isFund": false,
+        "isActivelyTrading": true
+      },
+      "metrics": {
+        "volume30dAvg": 42467272,
+        "volume60dAvg": 44903422,
+        "volume90dAvg": 43744507,
+        "volatility30d": 0.2438,
+        "liquidityScore": 0.2922,
+        "sma20": 351.17,
+        "sma50": 344.7,
+        "sma200": 307.03,
+        "highest60DayClose": null
+      },
+      "trendDirection": "Neutral"
+    },
+    "holdings": [],
+    "sectors": [],
+    "profile": null,
+    "meta": {
+      "requested": [
+        "profile",
+        "stock-summary",
+        "… 2 more item(s) truncated"
+      ],
+      "succeeded": [
+        "stock-summary",
+        "holdings",
+        "… 2 more item(s) truncated"
+      ],
+      "failed": [],
+      "cachedCount": 3,
+      "fetchedCount": 1
+    }
+  }
+}

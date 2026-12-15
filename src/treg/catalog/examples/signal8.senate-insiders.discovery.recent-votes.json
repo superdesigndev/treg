@@ -1,0 +1,45 @@
+{
+  "success": true,
+  "data": {
+    "votes": [
+      {
+        "memberSlug": "elissa-slotkin",
+        "memberName": "Elissa Slotkin",
+        "party": "D",
+        "chamber": "Senate",
+        "state": "MI",
+        "rollCallNumber": 256,
+        "congress": 119,
+        "session": 2,
+        "billNumber": null,
+        "billTitle": null,
+        "voteDate": "2026-09-30",
+        "position": "Nay",
+        "result": "Nomination Confirmed",
+        "voteQuestion": "On the Nomination PN1129: Keith Sonderling, of Florida, to be Secretary of Labor"
+      },
+      {
+        "memberSlug": "maria-cantwell",
+        "memberName": "Maria Cantwell",
+        "party": "D",
+        "chamber": "Senate",
+        "state": "WA",
+        "rollCallNumber": 256,
+        "congress": 119,
+        "session": 2,
+        "billNumber": null,
+        "billTitle": null,
+        "voteDate": "2026-09-30",
+        "position": "Nay",
+        "result": "Nomination Confirmed",
+        "voteQuestion": "On the Nomination PN1129: Keith Sonderling, of Florida, to be Secretary of Labor"
+      }
+    ],
+    "total": 925093,
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "hasMore": true
+    }
+  }
+}

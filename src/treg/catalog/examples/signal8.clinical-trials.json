@@ -1,0 +1,105 @@
+{
+  "success": true,
+  "data": {
+    "trials": [
+      {
+        "id": "ct-NCT07433010",
+        "type": "clinical_trial",
+        "ticker": "BIIB",
+        "date": "2026-11-19",
+        "title": "German Dementia Registry",
+        "description": "N/A | Recruiting | Dementia Disorder",
+        "metadata": {
+          "nctId": "NCT07433010",
+          "status": "RECRUITING",
+          "phases": [],
+          "conditions": [
+            "Dementia Disorder"
+          ],
+          "interventions": [
+            {
+              "name": "This is a registry.",
+              "type": "OTHER"
+            }
+          ],
+          "enrollment": 5000,
+          "enrollmentType": "ESTIMATED",
+          "sponsor": "RWTH Aachen University",
+          "studyType": "OBSERVATIONAL",
+          "officialTitle": "German Dementia Registry",
+          "startDate": "2022-05-16",
+          "startDateType": "ACTUAL",
+          "completionDate": "2099-12",
+          "completionDateType": "ESTIMATED",
+          "primaryCompletionDate": "2099-12",
+          "primaryCompletionDateType": "ESTIMATED",
+          "hasResults": false,
+          "briefSummary": "The German Dementia Registry (DEMREG) is a large-scale national prospective biomarker-based study for cognitive impairment and dementia, providing an integrated clinical research platform for research",
+          "lastUpdateDate": "2026-11-19",
+          "sponsorRole": "collaborator",
+          "isLeadSponsor": false,
+          "companies": [
+            {
+              "cik": "0000875045",
+              "ticker": "BIIB",
+              "role": "collaborator"
+            }
+          ]
+        }
+      },
+      {
+        "id": "ct-NCT00404989",
+        "type": "clinical_trial",
+        "ticker": "AMRX",
+        "date": "2026-11-16",
+        "title": "Antiretroviral Pregnancy Registry (APR): Multi-sponsor Registry to Detect Any Major Teratogenic Effect Involving Any of the Registry Drugs When Administered to Pregnant People.",
+        "description": "N/A | Recruiting | HIV Infections, Hepatitis B",
+        "metadata": {
+          "nctId": "NCT00404989",
+          "status": "RECRUITING",
+          "phases": [],
+          "conditions": [
+            "HIV Infections",
+            "Hepatitis B"
+          ],
+          "interventions": [],
+          "enrollment": 24258,
+          "enrollmentType": "ESTIMATED",
+          "sponsor": "Syneos Health",
+          "studyType": "OBSERVATIONAL",
+          "officialTitle": "Antiretroviral Pregnancy Registry",
+          "startDate": "1991-07-21",
+          "startDateType": "ACTUAL",
+          "completionDate": "2099-01",
+          "completionDateType": "ESTIMATED",
+          "primaryCompletionDate": "2099-01",
+          "primaryCompletionDateType": "ESTIMATED",
+          "hasResults": false,
+          "briefSummary": "The purpose of the Antiretroviral Pregnancy Registry (Registry) is to detect any major teratogenic effect involving any of the Registry drugs when administered to pregnant people. Registration is volu",
+          "lastUpdateDate": "2026-11-16",
+          "sponsorRole": "collaborator",
+          "isLeadSponsor": false,
+          "companies": [
+            {
+              "cik": "0001723128",
+              "ticker": "AMRX",
+              "role": "collaborator"
+            },
+            {
+              "cik": "0000014272",
+              "ticker": "BMY",
+              "role": "collaborator"
+            },
+            "… 5 more item(s) truncated"
+          ]
+        }
+      }
+    ],
+    "pagination": {
+      "total": 68229,
+      "limit": 2,
+      "offset": 0,
+      "hasMore": true
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "data": {
+    "direction": "losers",
+    "session": "regular",
+    "count": 2,
+    "movers": [
+      {
+        "rank": 1,
+        "ticker": "RETO",
+        "name": "ReTo Eco-Solutions, Inc.",
+        "exchange": "NASDAQ",
+        "price": 0.408,
+        "prevClose": 10.37,
+        "change": -9.962,
+        "changePercent": -96.0656,
+        "volume": 66223090,
+        "accumVolume": 66221801,
+        "dayHigh": 0.8444,
+        "dayLow": 0.39,
+        "marketCap": 373535,
+        "isETF": false
+      },
+      {
+        "rank": 2,
+        "ticker": "JEM",
+        "name": "707 Cayman Holdings Limited Ordinary Shares",
+        "exchange": "NASDAQ",
+        "price": 1.14,
+        "prevClose": 2.02,
+        "change": -0.88,
+        "changePercent": -43.5644,
+        "volume": 25652924,
+        "accumVolume": 25652919,
+        "dayHigh": 1.85,
+        "dayLow": 0.95,
+        "marketCap": 792689,
+        "isETF": false
+      }
+    ],
+    "asOf": null,
+    "stale": false
+  }
+}

@@ -1,0 +1,5322 @@
+provider: signal8
+source:
+  docs: https://signal8.ai/developer/docs
+  openapi: https://signal8.ai/developer/docs/openapi.json
+  curated: '2026-12-05'
+pricing_url: https://signal8.ai/pricing
+limits: "US-listed stocks. Every answer reports X-Credit-Cost and X-Credits-Remaining. Rate limits and a daily request allowance depend on the key's plan; dilution reads (/dilution/* and /cash-position/*) are also capped per key at 25 different tickers a day. 400/404/5xx answers are refunded up to 10% of the daily allowance."
+
+# Own key only: a team pastes its own Signal8 API key and treg relays the call unmetered. treg
+# holds no Signal8 key and credit_rates_usd.signal8 is null, so no row is platform-eligible.
+# Rows are the full public API, generated from the published OpenAPI spec (curated: every public
+# operation an API key can call); names and summaries are the spec's own.
+cache:
+  mode: forbidden
+  license_quote: "API data is licensed to the key holder for their own use and may not be redistributed or resold."
+  source_url: https://signal8.ai/terms
+  checked: '2026-12-05'
+defaults:
+  bill: {miss: free, error: free}
+  provenance: {source: docs, source_url: 'https://signal8.ai/developer/docs', checked: '2026-12-05', confidence: documented}
+proposed_capabilities:
+  stocks.signal8.analyst.coverage: Get aggregated analyst coverage
+  stocks.signal8.analyst.grades: Get recent analyst grade actions
+  stocks.signal8.analyst.price-target: Get consensus price target
+  stocks.signal8.analyst.price-targets: Get per-analyst price targets
+  stocks.signal8.calendar.catalysts: Catalyst calendar (listing compliance, reverse splits, dilution dates)
+  stocks.signal8.calendar.earnings: Market-wide upcoming earnings calendar
+  stocks.signal8.calendar.economic: Market-wide economic events calendar
+  stocks.signal8.calendar.filings: Upcoming 10-K / 10-Q filing deadlines
+  stocks.signal8.calendar.post-earnings-movers: Get post-earnings price movers
+  stocks.signal8.cash-position.by-ticker: Get cash position model & runway
+  stocks.signal8.cash-position.history: Get quarterly cash position history
+  stocks.signal8.clinical-trials: Market-wide clinical trial search
+  stocks.signal8.clinical-trials.search: Market-wide clinical trial search
+  stocks.signal8.companies.accumulation: Get intraday accumulation snapshot
+  stocks.signal8.companies.analyst: Get analyst coverage
+  stocks.signal8.companies.borrow: Get daily borrow history from a broker's shortable-stock file
+  stocks.signal8.companies.bundle: Get company data bundle
+  stocks.signal8.companies.clinical-trials: Get clinical trials
+  stocks.signal8.companies.earnings: Get earnings reports
+  stocks.signal8.companies.estimates: Get forward analyst estimates
+  stocks.signal8.companies.executives: Get key executives
+  stocks.signal8.companies.financials: Get financial statements
+  stocks.signal8.companies.float: Get float breakdown
+  stocks.signal8.companies.float-history: Get point-in-time float history
+  stocks.signal8.companies.float-history.filings: Get float history reconstructed from SEC filings
+  stocks.signal8.companies.institutional-position-changes: Get per-quarter 13F position changes
+  stocks.signal8.companies.peers: Get stock peers
+  stocks.signal8.companies.price-change: Get multi-timeframe price changes
+  stocks.signal8.companies.rvol-history: Get session relative-volume history
+  stocks.signal8.companies.rvol-live: Get live relative volume, as the company page shows it
+  stocks.signal8.companies.short-interest: Get short interest
+  stocks.signal8.companies.volume-curve: Get typical time-of-day volume curve
+  stocks.signal8.companies.volume-profile: Get volume profile for a day
+  stocks.signal8.compliance.evaluation: Get full compliance evaluation
+  stocks.signal8.dilution.coverage: Get dilution coverage status
+  stocks.signal8.dilution.coverage.by-ticker: Get dilution coverage status
+  stocks.signal8.dilution.history: Get shares-outstanding and cash history
+  stocks.signal8.dilution.ib6: Get baby-shelf (I.B.6) remaining capacity
+  stocks.signal8.dilution.instruments: Get dilution instrument rows by family
+  stocks.signal8.dilution.performance: Get post-offering stock performance
+  stocks.signal8.dilution.risk: Get dilution risk assessment
+  stocks.signal8.dilution.snapshot: Get the dilution snapshot summary
+  stocks.signal8.distress-watch: Daily report of distressed US-listed companies
+  stocks.signal8.edgar.accession.by-accession-number: Look up a filing by accession number
+  stocks.signal8.edgar.accession.documents: List the documents in a held filing
+  stocks.signal8.edgar.accession.structured: Parsed Form 3/4/5, 13F-HR or SCHEDULE 13D/G data
+  stocks.signal8.edgar.companies: List companies with filings
+  stocks.signal8.edgar.document.by-filing-id: Get full filing document text
+  stocks.signal8.edgar.exhibit.by-id: Get exhibit content
+  stocks.signal8.edgar.exhibits.by-filing-id: List exhibits for a filing
+  stocks.signal8.edgar.filings: Search and list filings
+  stocks.signal8.edgar.screen: Screen SEC filings with company filters
+  stocks.signal8.edgar.screen-performance: Screen filing post-event price performance
+  stocks.signal8.edgar.search-text: Full-text search across filing exhibits
+  stocks.signal8.etf.bundle: Get aggregated ETF data bundle
+  stocks.signal8.executive-trades: List executive-branch officials
+  stocks.signal8.executive-trades.by-slug: Get an executive official's trade history
+  stocks.signal8.filings.recent-material: Get recent material 8-K filings across an index universe
+  stocks.signal8.insider-positions.by-cik: Get current insider positions by CIK
+  stocks.signal8.insider-positions.by-ticker.aggregates: Get per-insider lifetime position aggregates
+  stocks.signal8.intelligence.cluster-buys: Get insider cluster buying patterns
+  stocks.signal8.intelligence.insider-transactions: Get insider transaction history
+  stocks.signal8.intelligence.insiders: Get insider discovery data
+  stocks.signal8.intelligence.insiders.cross-company: Get cross-company insider trading
+  stocks.signal8.intelligence.institution.activity: Get institution activity over time
+  stocks.signal8.intelligence.institution.by-cik: Get institution detail by CIK
+  stocks.signal8.intelligence.institution.derivatives: Get institution PUT/CALL derivatives
+  stocks.signal8.intelligence.institution.filings: Get institution 13F filing list
+  stocks.signal8.intelligence.institution.holdings: Get institution portfolio holdings
+  stocks.signal8.intelligence.institution.portfolio-analytics: Get institution portfolio analytics
+  stocks.signal8.intelligence.institution.position-changes: Get institution 13F position changes
+  stocks.signal8.intelligence.institutions: Get institutional holders
+  stocks.signal8.intelligence.institutions.discovery: Get market-wide institution leaderboards
+  stocks.signal8.intelligence.institutions.search: Search institutional investors
+  stocks.signal8.intelligence.institutions.top: Get top institutions by AUM
+  stocks.signal8.intelligence.ownership: Get comprehensive ownership breakdown
+  stocks.signal8.market.breadth: Market breadth aggregation
+  stocks.signal8.market.movers.active: Most active stocks by volume
+  stocks.signal8.market.movers.gainers: Top gainers (close-to-close or extended-hours)
+  stocks.signal8.market.movers.losers: Top losers (close-to-close or extended-hours)
+  stocks.signal8.market.quotes: Batch quote fetch by explicit ticker list
+  stocks.signal8.market.quotes.universe.by-universe: Quotes for a known index universe
+  stocks.signal8.market.regime.history: Daily market regime score history
+  stocks.signal8.market.sector-snapshot: SPDR sector ETF snapshots
+  stocks.signal8.market.snapshot: Bulk ticker snapshots
+  stocks.signal8.market.top-performers.by-universe: Get top performers in an index universe
+  stocks.signal8.policy-events: List executive orders (policy events)
+  stocks.signal8.policy-events.by-external-id: Single executive order detail
+  stocks.signal8.politicians.disclosures: Per-disclosure politician trade feed (cursor, exactly-once)
+  stocks.signal8.screener: Screen companies
+  stocks.signal8.senate-insiders: List and search politicians
+  stocks.signal8.senate-insiders.activity: Get politician activity metrics
+  stocks.signal8.senate-insiders.by-slug: Get politician detail
+  stocks.signal8.senate-insiders.by-ticker.recent-trades: Get recent politician trades by ticker
+  stocks.signal8.senate-insiders.committees: Get politician committee assignments
+  stocks.signal8.senate-insiders.discovery.committee-membership: Cross-committee rosters
+  stocks.signal8.senate-insiders.discovery.donor-trade-overlap: Cross-politician donor-trade overlap
+  stocks.signal8.senate-insiders.discovery.late-filers: Late STOCK Act filers
+  stocks.signal8.senate-insiders.discovery.most-active: Most active congressional traders
+  stocks.signal8.senate-insiders.discovery.pnl-leaderboard: Politician P&L leaderboard
+  stocks.signal8.senate-insiders.discovery.policy-trade-leaderboard: Policy-event trade overlap leaderboard
+  stocks.signal8.senate-insiders.discovery.politician-surge: Trending politicians by trade surge
+  stocks.signal8.senate-insiders.discovery.recent-trades: Recent congressional trades
+  stocks.signal8.senate-insiders.discovery.recent-votes: Recent congressional roll-call votes
+  stocks.signal8.senate-insiders.discovery.sector-rotation: Political sector rotation heatmap
+  stocks.signal8.senate-insiders.discovery.sponsored-bills: Recently sponsored legislation
+  stocks.signal8.senate-insiders.pnl: Get politician estimated P&L
+  stocks.signal8.senate-insiders.policy-trade-overlap: Get politician policy-event trade overlap
+  stocks.signal8.senate-insiders.roles: Get politician committee leadership roles
+  stocks.signal8.senate-insiders.sponsored-bills: Get politician sponsored bills
+  stocks.signal8.senate-insiders.transactions: Get politician trade history
+  stocks.signal8.senate-insiders.upcoming-bills: Get politician upcoming sponsored floor items
+  stocks.signal8.senate-insiders.votes: Get politician voting records
+  stocks.signal8.stream.events: Real-time SEC filing and press release events, polled (24 h, cursor)
+  stocks.signal8.trading-halts: List active trading halts
+  stocks.signal8.upcoming-votes.items: Upcoming bill votes that may move stocks
+  stocks.signal8.upcoming-votes.items.by-bill-id: Details for one upcoming bill vote
+endpoints:
+- id: signal8.tickers.search
+  domain: stocks
+  capability: stocks.tickers.search
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/search
+  name: Search companies
+  summary: Search for companies by name, ticker symbol or SEC CIK.
+  input:
+    queryParams:
+      q:
+        type: string
+        required: true
+        note: Search query (company name, ticker or CIK), 1-200 characters after trimming.
+        example: Apple
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-100, default 20)
+  test_request:
+    queryParams:
+      q: Apple
+      limit: 2
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.company.profile
+  domain: stocks
+  capability: stocks.company.profile
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}
+  name: Get company profile
+  summary: Get enriched company profile including CIK, sector/industry, market cap, employee count, and basic SEC filing metadata.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.bundle
+  domain: stocks
+  capability: stocks.signal8.companies.bundle
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/bundle
+  name: Get company data bundle
+  summary: Fetch multiple data types for a company in a single request. Each data type is fetched in parallel. Partial failures
+    return successful data alongside error metadata in `meta.failed`.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      include:
+        type: string
+        required: false
+        note: Comma-separated data types to include. If omitted, returns the 10 most common types. Maximum 16 types per request.
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '25'
+    currency: credit
+    per: 1
+    unit: call
+    note: 25 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.quote.live
+  domain: stocks
+  capability: stocks.quote.live
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/quote
+  name: Get stock quote
+  summary: Get real-time stock quote for a company.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.financials
+  domain: stocks
+  capability: stocks.signal8.companies.financials
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/financials
+  name: Get financial statements
+  summary: Get financial statements (income, balance sheet, cash flow) for a company.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of periods to return (1-40, default 10)
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      limit: 2
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.earnings
+  domain: stocks
+  capability: stocks.signal8.companies.earnings
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/earnings
+  name: Get earnings reports
+  summary: Get earnings reports with EPS data, surprises, and estimates.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of reports to return (1-100, default 20)
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.executives
+  domain: stocks
+  capability: stocks.signal8.companies.executives
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/executives
+  name: Get key executives
+  summary: Get key executives and officers for a company.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.company.news
+  domain: stocks
+  capability: stocks.company.news
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/news
+  name: Get company news
+  summary: Get recent news articles for a company.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of articles (1-50, default 20)
+      page:
+        type: integer
+        required: false
+        note: Page number for pagination (default 0)
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      limit: 2
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.analyst
+  domain: stocks
+  capability: stocks.signal8.companies.analyst
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/analyst
+  name: Get analyst coverage
+  summary: Get analyst coverage, price targets, and consensus ratings.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.short-interest
+  domain: stocks
+  capability: stocks.signal8.companies.short-interest
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/short-interest
+  name: Get short interest
+  summary: Get short interest data, also expressed as a percentage of float.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.float
+  domain: stocks
+  capability: stocks.signal8.companies.float
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/float
+  name: Get float breakdown
+  summary: Get float breakdown data for a company, including float shares, definition, and as-of date — and, when the headline
+    float is withheld, the bounds and labelled fallbacks that stand in for it.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.float-history
+  domain: stocks
+  capability: stocks.signal8.companies.float-history
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/float-history
+  name: Get point-in-time float history
+  summary: Get the point-in-time float history for a company — one sample per ET trade date (float shares, shares outstanding,
+    and the source the float came from).
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      days:
+        type: integer
+        required: false
+        note: Lookback window in trade dates. Default 90, clamped to 1-730.
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.float-history.filings
+  domain: stocks
+  capability: stocks.signal8.companies.float-history.filings
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/float-history/filings
+  name: Get float history reconstructed from SEC filings
+  summary: Float history built only from numbers the company's own SEC filings state, with every point naming and quoting
+    its filings.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.borrow
+  domain: stocks
+  capability: stocks.signal8.companies.borrow
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/borrow
+  name: Get daily borrow history from a broker's shortable-stock...
+  summary: 'Daily stock borrow history for one company: the borrow fee, rebate and shares available that one broker listed
+    to lend, from Signal8''s daily snapshot of that broker''s shortable-stock file (the first f'
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      from:
+        type: string
+        required: false
+        note: Window start (YYYY-MM-DD, US Eastern). Default 30 days before `to`.
+      to:
+        type: string
+        required: false
+        note: Window end (YYYY-MM-DD, US Eastern). Default today. At most 366 days after `from`.
+      intraday:
+        type: boolean
+        required: false
+        note: Also return `latest`, the reading from the broker's current file.
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.fundamentals.metrics
+  domain: stocks
+  capability: stocks.fundamentals.metrics
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/market-metrics
+  name: Get market metrics
+  summary: Get computed market metrics including volume averages, volatility, SMAs, and trend direction.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.clinical-trials
+  domain: stocks
+  capability: stocks.signal8.companies.clinical-trials
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/clinical-trials
+  name: Get clinical trials
+  summary: Get clinical trials for a biotech company. Returns an empty trials array for non-biotech companies. Trials are
+    matched to the company by name.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of trials returned (1-100, default 50; larger values are clamped to 100)
+      sponsorRole:
+        type: string
+        required: false
+        enum:
+        - lead
+        - collaborator
+        - all
+        note: 'Filter by the company''s role on the trial: `lead`, `collaborator`, or `all` (default).'
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.peers
+  domain: stocks
+  capability: stocks.signal8.companies.peers
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/peers
+  name: Get stock peers
+  summary: Get comparable peer companies for a ticker.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.insiders
+  domain: stocks
+  capability: stocks.signal8.intelligence.insiders
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/{ticker}/insiders
+  name: Get insider discovery data
+  summary: Insider positions for a company with cluster buying detection. Returns all insiders with roles, net share activity
+    (trailing 12m), and recent open-market purchases (last 90 days). Flags cluster buying
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.ownership
+  domain: stocks
+  capability: stocks.signal8.intelligence.ownership
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/{ticker}/ownership
+  name: Get comprehensive ownership breakdown
+  summary: Unified ownership view that merges 13F institutional holdings, Form 4 insider positions, and 13D/13G beneficial
+    ownership, deduplicated by entity so the most authoritative filing wins per holder. `ret
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institutions
+  domain: stocks
+  capability: stocks.signal8.intelligence.institutions
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/{ticker}/institutions
+  name: Get institutional holders
+  summary: Institutional holders (13F filers) for a company. Returns institutions that hold positions based on SEC 13F filings,
+    including shares held, portfolio weight, and filing dates.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institution.by-cik
+  domain: stocks
+  capability: stocks.signal8.intelligence.institution.by-cik
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institution/{cik}
+  name: Get institution detail by CIK
+  summary: Detailed information about a specific institutional investor by their SEC CIK number. Returns the institution name,
+    form type, total AUM, number of holdings, and filing history.
+  input:
+    pathParams:
+      cik:
+        type: string
+        required: true
+        note: SEC Central Index Key (1-10 digits)
+        example: '2012383'
+  test_request:
+    pathParams:
+      cik: '2012383'
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institution.holdings
+  domain: stocks
+  capability: stocks.signal8.intelligence.institution.holdings
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institution/{cik}/holdings
+  name: Get institution portfolio holdings
+  summary: Full portfolio holdings for a specific institution by CIK. Returns all positions from their latest 13F holdings
+    period with shares, value, and portfolio weight. Supports pagination for institutions wi
+  input:
+    pathParams:
+      cik:
+        type: string
+        required: true
+        note: SEC Central Index Key (1-10 digits)
+        example: '2012383'
+    queryParams:
+      period:
+        type: string
+        required: false
+        note: Quarter end (YYYY-MM-DD). Defaults to the latest holdings period.
+      includeDerivatives:
+        type: boolean
+        required: false
+        note: Include PUT/CALL rows (labelled via `putCall`). Default false.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    pathParams:
+      cik: '2012383'
+    queryParams:
+      limit: 2
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.insider-transactions
+  domain: stocks
+  capability: stocks.signal8.intelligence.insider-transactions
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/{ticker}/insider-transactions
+  name: Get insider transaction history
+  summary: Detailed insider transaction history for a company from Form 4 filings. Returns individual buy/sell transactions
+    with insider name, title, shares, price, and transaction codes. Supports pagination.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 100)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+      year:
+        type: integer
+        required: false
+        note: Only transactions in this calendar year (2000-2100).
+      month:
+        type: integer
+        required: false
+        note: Only transactions in this month (1-12). Combine with `year`.
+      transactionCode:
+        type: string
+        required: false
+        enum:
+        - P
+        - S
+        - A
+        - M
+        - F
+        - G
+        - C
+        - W
+        - J
+        - K
+        - L
+        - U
+        - H
+        - D
+        - I
+        - O
+        - Z
+        note: 'Only transactions with this SEC Form 4 transaction code (case-insensitive). Common codes: `P` purchase, `S`
+          sale, `A` award, `M` option exercise, `F` tax withholding, `G` gift. Any other value returns'
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      limit: 2
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.cluster-buys
+  domain: stocks
+  capability: stocks.signal8.intelligence.cluster-buys
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/{ticker}/cluster-buys
+  name: Get insider cluster buying patterns
+  summary: Detect cluster buying patterns for a company. Identifies periods where 3+ distinct insiders purchased shares within
+    a 14-day window -- a strong bullish signal that often precedes positive corporate an
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institutions.top
+  domain: stocks
+  capability: stocks.signal8.intelligence.institutions.top
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institutions/top
+  name: Get top institutions by AUM
+  summary: Discover top institutional holders across the entire company universe ranked by assets under management (AUM).
+    Optionally filter by sector to find top institutions in a specific industry. Useful for i
+  input:
+    queryParams:
+      includeStale:
+        type: boolean
+        required: false
+        note: Include managers whose latest holdings period is stale (default false).
+      sector:
+        type: string
+        required: false
+        note: Filter by sector (e.g. Healthcare, Technology)
+      minAum:
+        type: number
+        required: false
+        note: Minimum AUM in USD (e.g. 1000000000 for $1B+)
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '25'
+    currency: credit
+    per: 1
+    unit: call
+    note: 25 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.insiders.cross-company
+  domain: stocks
+  capability: stocks.signal8.intelligence.insiders.cross-company
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/insiders/cross-company
+  name: Get cross-company insider trading
+  summary: 'Discover insider trading patterns across multiple companies. Searches the entire universe to find insiders active
+    across multiple companies, cluster buying patterns, and large transactions. Filter by '
+  input:
+    queryParams:
+      insiderName:
+        type: string
+        required: false
+        note: Filter by insider name (partial match)
+      transactionType:
+        type: string
+        required: false
+        enum:
+        - P
+        - S
+        - A
+        - M
+        note: 'Transaction type: P (purchase), S (sale), A (grant), M (conversion)'
+      startDate:
+        type: string
+        required: false
+        note: Start date filter (ISO date)
+      endDate:
+        type: string
+        required: false
+        note: End date filter (ISO date)
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '25'
+    currency: credit
+    per: 1
+    unit: call
+    note: 25 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.compliance.evaluation
+  domain: stocks
+  capability: stocks.signal8.compliance.evaluation
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /compliance/{ticker}/evaluation
+  name: Get full compliance evaluation
+  summary: 'Full compliance rules engine evaluation including Nasdaq/NYSE bid price rules, financial standards, and market
+    cap requirements for the company''s exchange tier. Returns individual rule results and an '
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: BINI
+  test_request:
+    pathParams:
+      ticker: BINI
+  price:
+    value: '25'
+    currency: credit
+    per: 1
+    unit: call
+    note: 25 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.dilution.coverage
+  domain: stocks
+  capability: stocks.signal8.dilution.coverage
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /dilution/coverage
+  name: List dilution records and when each was rebuilt
+  summary: One row per company Signal8 holds a dilution snapshot for, with the same build provenance the per-ticker `meta`
+    carries, so you can see which companies were rebuilt (and when) without polling every ti
+  input:
+    queryParams:
+      builtSince:
+        type: string
+        required: false
+        note: Only rows whose `snapshotBuiltAt` is at or after this ISO 8601 date or date-time. Rows with an unknown build
+          time are excluded.
+      updatedSince:
+        type: string
+        required: false
+        note: Only rows whose `lastUpdatedAt` is at or after this ISO 8601 date or date-time.
+      minPromptVersion:
+        type: string
+        required: false
+        note: Only rows whose `snapshotBuiltPromptVersion` is at least this version (numeric compare). Rows with an unknown
+          version are excluded.
+      ticker:
+        type: string
+        required: false
+        note: Comma-separated symbols (at most 200). Only these rows; a named retired symbol is listed, and a former symbol
+          with no record of its own resolves to the current symbol's row (`resolvedFrom`).
+      includeRetired:
+        type: boolean
+        required: false
+        note: List retired symbols (withheld, with `supersededBy`).
+      sort:
+        type: string
+        required: false
+        enum:
+        - lastUpdatedAt
+        - snapshotBuiltAt
+      limit:
+        type: integer
+        required: false
+      cursor:
+        type: string
+        required: false
+        note: The previous page's `pagination.nextCursor`. Pass the same `sort`.
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.dilution.coverage.by-ticker
+  domain: stocks
+  capability: stocks.signal8.dilution.coverage.by-ticker
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /dilution/{ticker}/coverage
+  name: Get dilution coverage status
+  summary: Whether Signal8 holds a dilution snapshot for this company, how fresh it is, and — when there is none — why. Cheap
+    enough to poll before spending credits on `/snapshot`, `/instruments` or `/history`.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: BINI
+  test_request:
+    pathParams:
+      ticker: BINI
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.dilution.snapshot
+  domain: stocks
+  capability: stocks.signal8.dilution.snapshot
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /dilution/{ticker}/snapshot
+  name: Get the dilution snapshot summary
+  summary: 'The per-field-cited current-state dilution snapshot for a company, extracted from its SEC filings: the aggregate
+    summary block, cash position, float, extraction metadata, coverage and provenance.'
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: BINI
+  test_request:
+    pathParams:
+      ticker: BINI
+  price:
+    value: '25'
+    currency: credit
+    per: 1
+    unit: call
+    note: 25 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.dilution.instruments
+  domain: stocks
+  capability: stocks.signal8.dilution.instruments
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /dilution/{ticker}/instruments
+  name: Get dilution instrument rows by family
+  summary: The per-row instrument detail behind the snapshot summary, one instrument family per request.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: BINI
+    queryParams:
+      family:
+        type: string
+        required: true
+        enum:
+        - warrants
+        - convertibles
+        - preferred
+        - shelfs
+        - atms
+        - elocs
+        - s1_offerings
+        - equity_plans
+        - exchangeables
+        - recent_offerings
+        - rights
+        note: Which instrument family to return.
+        example: warrants
+  test_request:
+    pathParams:
+      ticker: BINI
+    queryParams:
+      family: warrants
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.dilution.history
+  domain: stocks
+  capability: stocks.signal8.dilution.history
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /dilution/{ticker}/history
+  name: Get shares-outstanding and cash history
+  summary: Historical shares-outstanding and cash-position series sourced from the company's own SEC XBRL facts, with snapshot-derived
+    offering and cash-event overlays so a move in the series can be attributed t
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: BINI
+  test_request:
+    pathParams:
+      ticker: BINI
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.dilution.risk
+  domain: stocks
+  capability: stocks.signal8.dilution.risk
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /dilution/{ticker}/risk
+  name: Get dilution risk assessment
+  summary: A 0-100 dilution pressure score, four qualitative risk levels, and the per-component breakdown behind them.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: BINI
+  test_request:
+    pathParams:
+      ticker: BINI
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.dilution.ib6
+  domain: stocks
+  capability: stocks.signal8.dilution.ib6
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /dilution/{ticker}/ib6
+  name: Get baby-shelf (I.B.6) remaining capacity
+  summary: General Instruction I.B.6 to Form S-3 caps a issuer whose public float is under $75M at one third of that float
+    in any trailing 12-month period. This endpoint returns the limit, the trailing takedowns
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: BINI
+  test_request:
+    pathParams:
+      ticker: BINI
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.dilution.performance
+  domain: stocks
+  capability: stocks.signal8.dilution.performance
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /dilution/{ticker}/performance
+  name: Get post-offering stock performance
+  summary: 'How the stock traded after each offering in the company''s dilution snapshot: the same rows `/dilution/{ticker}/instruments?family=recent_offerings`
+    returns, dated by the closing date, else the pricing'
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: BINI
+  test_request:
+    pathParams:
+      ticker: BINI
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.screener
+  domain: stocks
+  capability: stocks.signal8.screener
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /screener
+  name: Screen companies
+  summary: Screen the company universe with sector/industry, price, volume, float, shares-outstanding, market-cap, and cash-runway
+    filters. Supports numeric-range and text filters with sorting and pagination.
+  input:
+    queryParams:
+      industry:
+        type: string
+        required: false
+        note: Filter by industry name (exact match)
+      minPrice:
+        type: number
+        required: false
+        note: Minimum stock price
+      maxPrice:
+        type: number
+        required: false
+        note: Maximum stock price
+      minVolume:
+        type: integer
+        required: false
+        note: Minimum trading volume
+      maxVolume:
+        type: integer
+        required: false
+        note: Maximum trading volume
+      minCashRunway:
+        type: number
+        required: false
+        note: Minimum cash runway in months
+      maxCashRunway:
+        type: number
+        required: false
+        note: Maximum cash runway in months
+      minFloat:
+        type: integer
+        required: false
+        note: Minimum float shares
+      maxFloat:
+        type: integer
+        required: false
+        note: Maximum float shares
+      minSharesOutstanding:
+        type: integer
+        required: false
+        note: Minimum shares outstanding
+      maxSharesOutstanding:
+        type: integer
+        required: false
+        note: Maximum shares outstanding
+      minMarketCapComputed:
+        type: integer
+        required: false
+        note: Minimum computed market cap
+      maxMarketCapComputed:
+        type: integer
+        required: false
+        note: Maximum computed market cap
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - ticker
+        - price
+        - change_percent
+        - volume
+        - industry
+        - dilution_risk
+        - cash_runway_months
+        - shares_outstanding
+        - computed_float
+        - market_cap_computed
+        - updated_at
+        note: Column to sort by
+      sortOrder:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: Sort direction
+      excludeHalted:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        note: When true, exclude tickers with a currently-active trading halt (feature-2260) from BOTH the results and the
+          pagination total. Default false — halted rows are included and carry halted/haltCode/halted
+      domicile:
+        type: string
+        required: false
+        note: 'Jurisdiction of incorporation, comma-separated, any match: a group (cayman, bvi, nevada, delaware, bermuda,
+          marshall_islands), a keyword (offshore, us, non_us, not_measured), an EDGAR code (E9, D8, K3'
+      businessCountry:
+        type: string
+        required: false
+        note: 'Headquarters country (where the company operates, not where it is incorporated), comma-separated, any match:
+          an ISO 3166-1 alpha-2 code (HK, CN, MY, US), a country name ("Hong Kong"), non_us or not_me'
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '25'
+    currency: credit
+    per: 1
+    unit: call
+    note: 25 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.trading-halts
+  domain: stocks
+  capability: stocks.signal8.trading-halts
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /trading-halts
+  name: List active trading halts
+  summary: Currently-active trading halts across NASDAQ/NYSE/AMEX from the consolidated exchange halt list (refreshed every
+    ~3 minutes during extended US market hours). Each row carries `ticker`, `market`, `halt
+  test_request:
+    queryParams: {}
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.distress-watch
+  domain: stocks
+  capability: stocks.signal8.distress-watch
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /distress-watch
+  name: Daily report of distressed US-listed companies
+  summary: 'One ET date''s record of listing distress, in six sections: `upcomingSuspensions` (trading suspensions dated in
+    the next five sessions), `delistingActions` (Staff delisting determinations, hearing requ'
+  input:
+    queryParams:
+      date:
+        type: string
+        required: false
+        note: ET report date, YYYY-MM-DD (default today ET; not in the future; within 400 days).
+  test_request:
+    queryParams: {}
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.stream.events
+  domain: stocks
+  capability: stocks.signal8.stream.events
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /stream/events
+  name: Real-time SEC filing and press release events, polled...
+  summary: The request/response twin of the real-time WebSocket (`wss://api.signal8.ai/api/v1/stream`). It reads the SAME
+    24-hour event log with the SAME filters and cursors, for clients that cannot hold a socke
+  input:
+    queryParams:
+      channels:
+        type: string
+        required: false
+        note: Comma list (default all four).
+      since:
+        type: string
+        required: false
+        note: A `cursor` of a previous event or a previous `next_cursor`, verbatim. Omit for the most recent events.
+      limit:
+        type: integer
+        required: false
+        note: Maximum events per page (1-200, default 50).
+      tickers:
+        type: string
+        required: false
+        note: Comma list of current symbols (max 500).
+      ciks:
+        type: string
+        required: false
+        note: Comma list of CIKs (max 500; zero padding optional). Never matches press releases.
+      forms:
+        type: string
+        required: false
+        note: Comma list of SEC forms; a trailing `*` matches a family (`424B*`). Never matches press releases.
+      items:
+        type: string
+        required: false
+        note: Comma list of 8-K item numbers (`1.01,3.02`).
+      event_types:
+        type: string
+        required: false
+        note: Comma list of analysis event types (`offering,reverse_split`). Never matches the raw channels.
+      significance:
+        type: string
+        required: false
+        note: Comma list of `critical`, `major`, `standard`, `minor`. Never matches the raw channels.
+      market_cap_min:
+        type: number
+        required: false
+        note: USD, inclusive.
+      market_cap_max:
+        type: number
+        required: false
+        note: USD, exclusive.
+      exchanges:
+        type: string
+        required: false
+        note: Comma list of `NASDAQ`, `NYSE`, `AMEX`, `NYSE Arca`, `OTC`.
+      security_types:
+        type: string
+        required: false
+        note: Comma list of security types (`CS`, `ADRC`, ...).
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.filings.recent-material
+  domain: stocks
+  capability: stocks.signal8.filings.recent-material
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /filings/recent-material
+  name: Get recent material 8-K filings across an index universe
+  summary: Returns recent 8-K filings filtered by item codes (e.g. 1.01 material agreement, 2.01 acquisition, 5.02 leadership
+    change) across a named index universe, selected with the required `universe` paramete
+  input:
+    queryParams:
+      universe:
+        type: string
+        required: true
+        enum:
+        - sp500
+        - ndx
+        - dji
+        note: 'Index universe alias (case-insensitive). One of: * `sp500` - S&P 500 * `ndx` - NASDAQ 100 * `dji` - Dow Jones
+          Industrial Average Any other value returns 400 `INVALID_INPUT`.'
+        example: sp500
+      items:
+        type: string
+        required: false
+        note: 'Comma-separated 8-K item codes. Each code must match `\d+\.\d+` (e.g. `1.01,5.02`). When omitted, defaults
+          to: `1.01,2.01,2.03,2.05,3.02,5.02,7.01,8.01`.'
+      limit:
+        type: integer
+        required: false
+        note: Max rows returned. Default 50, clamped to [1, 200].
+  test_request:
+    queryParams:
+      universe: sp500
+      limit: 2
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.calendar.filings
+  domain: stocks
+  capability: stocks.signal8.calendar.filings
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /calendar/filings
+  name: Upcoming 10-K / 10-Q filing deadlines
+  summary: 'Returns a forward-looking list of SEC periodic-report (10-K and 10-Q) filing deadlines aggregated across a company
+    universe. Deadlines are computed from each company''s most recent reported period end '
+  input:
+    queryParams:
+      from:
+        type: string
+        required: false
+        note: Window start (ISO YYYY-MM-DD). Defaults to today.
+      to:
+        type: string
+        required: false
+        note: Window end (ISO YYYY-MM-DD). Defaults to today + 45 days.
+      universe:
+        type: string
+        required: false
+        enum:
+        - sp500
+        - ndx
+        - dji
+        - all
+        note: Major-index filter. One of `sp500`, `ndx`, `dji`, `all`; `all` (default) returns the unfiltered set.
+      formTypes:
+        type: string
+        required: false
+        note: Comma-separated subset of `10-K,10-Q`. Defaults to both.
+  test_request:
+    queryParams: {}
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.etf.bundle
+  domain: stocks
+  capability: stocks.signal8.etf.bundle
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /etf/{ticker}/bundle
+  name: Get aggregated ETF data bundle
+  summary: Consolidated ETF data in one call. Returns a combined bundle of ETF profile, holdings, sector/country breakdowns,
+    stock summary, performance metrics, news, analyst consensus, and comparable ETFs.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: Company ticker symbol (1-5 letters, case-insensitive)
+        example: AAPL
+    queryParams:
+      include:
+        type: string
+        required: false
+        note: 'Comma-separated list of data types to include. Available types: `profile`, `holdings`, `sectors`, `countries`,
+          `stock-summary`, `performance`, `news`, `analyst`, `comparables`. Omit to include all.'
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '25'
+    currency: credit
+    per: 1
+    unit: call
+    note: 25 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.quotes
+  domain: stocks
+  capability: stocks.signal8.market.quotes
+  platform: stocks
+  scope: any_account
+  method: POST
+  path: /market/quotes
+  name: Batch quote fetch by explicit ticker list
+  summary: Fetch real-time quotes for up to 500 tickers in a single call.
+  input:
+    body:
+      tickers:
+        type: array
+        items:
+          type: string
+        required: true
+        minItems: 1
+        maxItems: 500
+        example:
+        - AAPL
+        - MSFT
+  test_request:
+    body:
+      tickers:
+      - AAPL
+      - MSFT
+  price:
+    value: '1'
+    currency: credit
+    per: 10
+    unit: item
+    note: max(1, ceil(tickers / 10)) Signal8 API credits on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.snapshot
+  domain: stocks
+  capability: stocks.signal8.market.snapshot
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /market/snapshot
+  name: Bulk ticker snapshots
+  summary: Daily snapshot data (open, high, low, close, volume, change) for an explicit ticker list (max 50) or for the whole
+    tracked universe when `tickers` is omitted.
+  input:
+    queryParams:
+      tickers:
+        type: string
+        required: false
+        note: Comma-separated ticker list (max 50). Omit for full universe.
+  test_request:
+    queryParams: {}
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.sector-snapshot
+  domain: stocks
+  capability: stocks.signal8.market.sector-snapshot
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /market/sector-snapshot
+  name: SPDR sector ETF snapshots
+  summary: Snapshots for the 11 SPDR sector ETFs (XLK, XLF, XLV, XLY, XLP, XLE, XLI, XLB, XLRE, XLU, XLC) with a `sector`
+    label attached per row.
+  test_request:
+    queryParams: {}
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+    note: 2 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.movers.gainers
+  domain: stocks
+  capability: stocks.signal8.market.movers.gainers
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /market/movers/gainers
+  name: Top gainers (close-to-close or extended-hours)
+  summary: Top gainers ranked by close-to-close % change. Excludes warrants, units, ETFs, and funds.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Max results (1-20, default 10)
+      marketCapMin:
+        type: number
+        required: false
+      marketCapMax:
+        type: number
+        required: false
+      session:
+        type: string
+        required: false
+        enum:
+        - overnight
+        - premarket
+        - regular
+        - afterhours
+        note: Session window. `regular` (default) ranks by close-to-close. `premarket` uses `pre_market_change_percent`; `afterhours`
+          uses `after_hours_change_percent`. Extended-hours sessions only return rows whos
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+    note: 2 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.movers.losers
+  domain: stocks
+  capability: stocks.signal8.market.movers.losers
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /market/movers/losers
+  name: Top losers (close-to-close or extended-hours)
+  summary: Top losers ranked by close-to-close % change. Excludes warrants, units, ETFs, and funds.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+      marketCapMin:
+        type: number
+        required: false
+      marketCapMax:
+        type: number
+        required: false
+      session:
+        type: string
+        required: false
+        enum:
+        - overnight
+        - premarket
+        - regular
+        - afterhours
+        note: Session window. `regular` (default) ranks by close-to-close. `premarket` uses `pre_market_change_percent`; `afterhours`
+          uses `after_hours_change_percent`. `overnight` (21:00 to 04:00 ET) ranks the ove
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+    note: 2 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.movers.active
+  domain: stocks
+  capability: stocks.signal8.market.movers.active
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /market/movers/active
+  name: Most active stocks by volume
+  summary: Most active tickers ranked by daily share volume. Excludes warrants, units, ETFs, and funds.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+      marketCapMin:
+        type: number
+        required: false
+      marketCapMax:
+        type: number
+        required: false
+      session:
+        type: string
+        required: false
+        enum:
+        - regular
+        note: Only `regular` is accepted on this route. `overnight` / `premarket` / `afterhours` produce `400 INVALID_INPUT`.
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+    note: 2 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.breadth
+  domain: stocks
+  capability: stocks.signal8.market.breadth
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /market/breadth
+  name: Market breadth aggregation
+  summary: Advance/decline counts and ratio, percent of constituents trading above the 50-day and 200-day moving averages,
+    and counts of new 52-week highs/lows for a chosen universe (`sp500` S&P 500, `ndx` NASDA
+  input:
+    queryParams:
+      universe:
+        type: string
+        required: false
+        enum:
+        - sp500
+        - ndx
+        - all
+        note: Universe to aggregate over. One of `sp500` (default), `ndx`, `all`.
+  test_request:
+    queryParams: {}
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+    note: 2 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.regime.history
+  domain: stocks
+  capability: stocks.signal8.market.regime.history
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /market/regime/history
+  name: Daily market regime score history
+  summary: 'One row per trading session of Signal8''s daily market regime score, from 2010-01-04: the composite score (0-100),
+    its band (`GREEN`, `AMBER`, `RED` or `UNSCORABLE`) and label, the part (bucket) scores'
+  input:
+    queryParams:
+      score:
+        type: string
+        required: false
+        enum:
+        - scbs
+        - roro
+        note: Which regime score.
+      from:
+        type: string
+        required: false
+        note: First session, YYYY-MM-DD (default 89 days before `to`).
+      to:
+        type: string
+        required: false
+        note: Last session, YYYY-MM-DD (default today, US Eastern). At most 400 calendar days after `from`, inclusive.
+  test_request:
+    queryParams: {}
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.calendar.earnings
+  domain: stocks
+  capability: stocks.signal8.calendar.earnings
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /calendar/earnings
+  name: Market-wide upcoming earnings calendar
+  summary: Forward-looking earnings calendar across the tracked ticker universe, sorted ascending by event date. Paginated.
+  input:
+    queryParams:
+      from:
+        type: string
+        required: false
+        note: ISO date YYYY-MM-DD (default today − 30d)
+      to:
+        type: string
+        required: false
+        note: ISO date YYYY-MM-DD (default today + 90d)
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 100)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.calendar.economic
+  domain: stocks
+  capability: stocks.signal8.calendar.economic
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /calendar/economic
+  name: Market-wide economic events calendar
+  summary: Macroeconomic calendar (FOMC, CPI, NFP, GDP, etc.), filtered by country and minimum impact level. The `from`–`to`
+    window is capped at 366 days, and results are paginated via `limit` / `offset`.
+  input:
+    queryParams:
+      from:
+        type: string
+        required: false
+      to:
+        type: string
+        required: false
+      country:
+        type: string
+        required: false
+      impact:
+        type: string
+        required: false
+        enum:
+        - Low
+        - Medium
+        - High
+        note: Minimum impact threshold
+      limit:
+        type: integer
+        required: false
+        note: Max events to return (1–500).
+      offset:
+        type: integer
+        required: false
+        note: Pagination offset (>= 0).
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.calendar.catalysts
+  domain: stocks
+  capability: stocks.signal8.calendar.catalysts
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /calendar/catalysts
+  name: Catalyst calendar (listing compliance, reverse splits,...
+  summary: 'Dated catalysts Signal8 holds, one row per (type, company, date): Nasdaq hearing request deadlines, Hearings Panel
+    hearings and deadlines, listing compliance deadlines, pending suspensions, reverse sp'
+  input:
+    queryParams:
+      types:
+        type: string
+        required: false
+        note: Comma-separated catalyst types (default all).
+      from:
+        type: string
+        required: false
+        note: Window start, YYYY-MM-DD (default today, US Eastern).
+      to:
+        type: string
+        required: false
+        note: Window end, YYYY-MM-DD (default from + 30 days; at most 120 days after from).
+      tickers:
+        type: string
+        required: false
+        note: Comma-separated symbols, at most 50.
+      limit:
+        type: integer
+        required: false
+        note: Max rows to return (1-1000).
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.quotes.universe.by-universe
+  domain: stocks
+  capability: stocks.signal8.market.quotes.universe.by-universe
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /market/quotes/universe/{universe}
+  name: Quotes for a known index universe
+  summary: Fetch quotes for every constituent of a named index, using the same batch quote engine as `POST /market/quotes`.
+  input:
+    pathParams:
+      universe:
+        type: string
+        required: true
+        note: 'Index alias: * `sp500` - S&P 500 (~500 constituents) * `ndx` - NASDAQ 100 (~100 constituents) * `dji` - DOW
+          Jones Industrial Average (~30 constituents) One of: sp500, ndx, dji.'
+        example: sp500
+  test_request:
+    pathParams:
+      universe: sp500
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.estimates
+  domain: stocks
+  capability: stocks.signal8.companies.estimates
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/estimates
+  name: Get forward analyst estimates
+  summary: Get forward analyst estimates for a company, including EPS, revenue, EBITDA, and net income (low / high / average)
+    with analyst counts. Supports annual and quarterly periods.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      period:
+        type: string
+        required: false
+        enum:
+        - annual
+        - quarter
+        note: 'Estimate period: annual (default) or quarter.'
+      limit:
+        type: integer
+        required: false
+        note: Max estimate periods to return (1-40, default 8).
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.eod.history
+  domain: stocks
+  capability: stocks.eod.history
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/candles
+  name: Get historical OHLCV candles
+  summary: Get historical OHLCV price candles for a company. Choose a resolution (intraday minutes, daily, weekly, or monthly)
+    and either a period shorthand or an explicit from / to UNIX timestamp range. Payload
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      resolution:
+        type: string
+        required: false
+        enum:
+        - '1'
+        - '5'
+        - '15'
+        - '30'
+        - '60'
+        - '240'
+        - D
+        - W
+        - M
+        note: 'Candle resolution: intraday minutes (1, 5, 15, 30, 60, 240), D (daily, default), W (weekly), or M (monthly).'
+      period:
+        type: string
+        required: false
+        enum:
+        - 1M
+        - 3M
+        - 6M
+        - 1Y
+        - 5Y
+        - ALL
+        note: Lookback period shorthand (default 1Y). Ignored when from/to are provided.
+      from:
+        type: integer
+        required: false
+        note: Start of an explicit range as a UNIX timestamp (takes precedence over period).
+      to:
+        type: integer
+        required: false
+        note: End of an explicit range as a UNIX timestamp (takes precedence over period).
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.rvol-history
+  domain: stocks
+  capability: stocks.signal8.companies.rvol-history
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/rvol-history
+  name: Get session relative-volume history
+  summary: 'Get a per-day relative-volume (RVOL) time series for a company, where each day''s session volume is compared against
+    the trailing 90-day average of the same trading session. Sessions are premarket (04:'
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      session:
+        type: string
+        required: false
+        enum:
+        - premarket
+        - regular
+        - afterhours
+        - all
+        note: Restrict to one session bucket; omit to return all four. Ignored when asOfTime is supplied (premarket is forced).
+      days:
+        type: integer
+        required: false
+        note: Series length in calendar days (1-90, default 30). Returns this many points PER session, so keep it tight.
+      asOfTime:
+        type: string
+        required: false
+        note: Premarket-only true time-of-day basis (HH:MM ET), snapped to the nearest 15-minute cutoff 04:00-09:15. Both
+          the RVOL numerator and its 90-day baseline are taken at that cutoff. Malformed values are ig
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.rvol-live
+  domain: stocks
+  capability: stocks.signal8.companies.rvol-live
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/rvol-live
+  name: Get live relative volume, as the company page shows it
+  summary: 'The ticker''s relative volume (RVOL) right now, exactly as the Signal8 company page and Terminal show it: the
+    same live-market row and the same rule. `rvol-history` covers completed sessions only.'
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.volume-curve
+  domain: stocks
+  capability: stocks.signal8.companies.volume-curve
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/volume-curve
+  name: Get typical time-of-day volume curve
+  summary: 'Get a company''s typical intraday volume curve: for each time-of-day slot (default 15 minutes) across the last
+    N minute-bar-covered trade dates, the average volume traded within the slot and the averag'
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      days:
+        type: integer
+        required: false
+        note: Averaging window in trade dates (1-180, default 90). Inactive days don't consume the window.
+      slotMinutes:
+        type: integer
+        required: false
+        enum:
+        - 1
+        - 5
+        - 15
+        - 30
+        - 60
+        note: Slot width in minutes.
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.price-change
+  domain: stocks
+  capability: stocks.signal8.companies.price-change
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/price-change
+  name: Get multi-timeframe price changes
+  summary: 'Get percentage price changes for a company across eleven timeframes: 1D, 5D, 1M, 3M, 6M, YTD, 1Y, 3Y, 5Y, 10Y,
+    and MAX. Useful for a quick "how much is it up or down" answer without fetching full cand'
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.volume-profile
+  domain: stocks
+  capability: stocks.signal8.companies.volume-profile
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/volume-profile
+  name: Get volume profile for a day
+  summary: 'Get the volume distribution across price levels for a single trading day. Returns price buckets with volume, the
+    Point of Control (the highest-volume price level), and the Value Area (the price range '
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      date:
+        type: string
+        required: true
+        note: Trading day in YYYY-MM-DD format (required). Must not be a future date.
+        example: '2026-12-04'
+      bucketSize:
+        type: number
+        required: false
+        note: Price bucket width in dollars (0.01-100, default 1.00).
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      date: '2026-12-04'
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.accumulation
+  domain: stocks
+  capability: stocks.signal8.companies.accumulation
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/accumulation
+  name: Get intraday accumulation snapshot
+  summary: 'Get intraday accumulation / distribution metrics for the current or most recent trading session. Returns session
+    VWAP, volume above and below VWAP, estimated buy vs sell volume, volume by time period '
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.companies.institutional-position-changes
+  domain: stocks
+  capability: stocks.signal8.companies.institutional-position-changes
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /companies/{ticker}/institutional-position-changes
+  name: Get per-quarter 13F position changes
+  summary: Get a per-quarter institutional position-change feed for a company. For each trailing quarter it returns the count
+    of institutions that opened, increased, decreased, or closed positions, the net share
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      periods:
+        type: integer
+        required: false
+        note: Trailing quarters to include (1-12, default 8).
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.screen
+  domain: stocks
+  capability: stocks.signal8.edgar.screen
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/screen
+  name: Screen SEC filings with company filters
+  summary: 'Screen SEC EDGAR filings across all companies, combining company-level filters (sector, industry, market cap,
+    exchange) with filing-level filters (form type, date range). Each filing is enriched with '
+  input:
+    queryParams:
+      formTypes:
+        type: string
+        required: false
+        note: Comma-separated form types (e.g. "S-1", "10-K,10-Q", "8-K", "S-3,424B5").
+      dateFrom:
+        type: string
+        required: false
+        note: Start date filter (YYYY-MM-DD).
+      dateTo:
+        type: string
+        required: false
+        note: End date filter (YYYY-MM-DD).
+      sector:
+        type: string
+        required: false
+        note: Filter by sector (e.g. "Healthcare", "Technology", "Energy").
+      industry:
+        type: string
+        required: false
+        note: Filter by industry (e.g. "Biotechnology", "Software - Application").
+      exchange:
+        type: string
+        required: false
+        note: Filter by exchange (e.g. "NASDAQ", "NYSE", "AMEX").
+      minMarketCap:
+        type: number
+        required: false
+        note: Minimum market cap in USD (e.g. 1000000000 for $1B).
+      maxMarketCap:
+        type: number
+        required: false
+        note: Maximum market cap in USD (e.g. 500000000 for $500M).
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - filing_date
+        - form_type
+        - company_name
+        note: 'Sort field (default: filing_date).'
+      sortOrder:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: 'Sort direction (default: desc).'
+      page:
+        type: integer
+        required: false
+        note: 'Page number, 1-indexed (default: 1).'
+      pageSize:
+        type: integer
+        required: false
+        note: 'Results per page (default: 25, max: 100).'
+  test_request:
+    queryParams:
+      pageSize: 2
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.filings
+  domain: stocks
+  capability: stocks.signal8.edgar.filings
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/filings
+  name: Search and list filings
+  summary: Search and list SEC filings from Signal8's archive (EDGAR filings in the archive's held range — see `archiveFrom`
+    in each response; currently from late 2021, expanding back to 2016 as the history back
+  input:
+    queryParams:
+      ciks:
+        type: string
+        required: false
+        note: Comma-separated CIK numbers (e.g. "0000320193,0001018724").
+      page:
+        type: integer
+        required: false
+        note: 'Page number, 1-indexed (default: 1).'
+      pageSize:
+        type: integer
+        required: false
+        note: 'Results per page (default: 25, max: 100).'
+      formTypes:
+        type: string
+        required: false
+        note: Comma-separated form types (e.g. "10-K,10-Q,8-K,S-1").
+      dateFrom:
+        type: string
+        required: false
+        note: Start date filter (YYYY-MM-DD).
+      dateTo:
+        type: string
+        required: false
+        note: End date filter (YYYY-MM-DD).
+      aiAnalysed:
+        type: string
+        required: false
+        note: Restrict to filings that have been analysed.
+      hasRofr:
+        type: string
+        required: false
+        note: Restrict to filings flagged with a right-of-first-refusal clause.
+      extractionTypes:
+        type: string
+        required: false
+        note: Comma-separated extraction types to filter by.
+      q:
+        type: string
+        required: false
+        note: 'Full-text query over filing bodies. Syntax: unquoted words must ALL appear; "quoted phrase" = exact wording;
+          OR between alternatives; -word / -"phrase" to exclude; `w1 NEAR/10 w2` (also `NEAR(10)`, ba'
+      sort:
+        type: string
+        required: false
+        enum:
+        - newest
+        - relevance
+        note: newest (acceptance time, default) or relevance (requires q; best match first). Any other value is a 400.
+      match:
+        type: string
+        required: false
+        enum:
+        - exact
+        - stemmed
+        note: Word matching for q. exact = a word matches only itself ("split" does NOT match "splits" — EDGAR full-text search's
+          behaviour); stemmed = English word variations also match. Omitted ⇒ stemmed (the arc
+      facets:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        - '1'
+        - '0'
+        note: 'true = also return top-level `facets: { forms, years, items }`, each `[{ value, count }]` over the WHOLE result
+          set. Present only when MEASURED (the archive''s OpenSearch engine); absent means not meas'
+      understand:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        - '1'
+        - '0'
+        note: 'Query understanding (default on): tickers / `$TICKER`, company names, form codes, `item N.NN` and synonym expansion,
+          reported in `meta.understanding`. false = search the words literally. Ignored witho'
+      autocorrect:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        - '1'
+        - '0'
+        note: 'Auto-correction (default on): when page 1 of a text search finds (almost) nothing and its spelling correction
+          finds materially more, the CORRECTED query is answered and `meta.correction { from, to, or'
+      section:
+        type: string
+        required: false
+        note: 'Restrict MATCHING to sections (comma-separated; needs q): business, risk_factors, cybersecurity, legal_proceedings,
+          mdna, market_risk, controls (10-K / 10-Q / 20-F narrative items, by meaning), ex99 ('
+      exhibitTypes:
+        type: string
+        required: false
+        note: Keep filings carrying ANY of these exhibit types (comma-separated). A family (EX-10 = material contracts) matches
+          every member; an exact type (EX-99.1) only itself; `10.1` is accepted for EX-10.1. Oth
+      matchedSections:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        - '1'
+        - '0'
+        note: Per-row `matchedSections` (the sections the text matched in). Absent on a row ⇒ not measured (an index without
+          sections), never "matched nowhere".
+      cursor:
+        type: string
+        required: false
+        note: Opaque keyset cursor from a previous response's pagination.nextCursor. Use instead of page for deep, stable
+          paging.
+      items:
+        type: string
+        required: false
+        note: Comma-separated 8-K item codes, ALL required (e.g. "2.02,9.01").
+      excludeForms:
+        type: string
+        required: false
+        note: Comma-separated form types to exclude (exact match; list amendments such as N-PX/A explicitly).
+      bodyStored:
+        type: boolean
+        required: false
+        note: true = only filings whose body is held; false = metadata-only rows.
+      acceptedFrom:
+        type: string
+        required: false
+        note: Acceptance-time lower bound (ISO-8601). Rows without an acceptance time compare on filing date.
+      acceptedTo:
+        type: string
+        required: false
+        note: Acceptance-time upper bound (ISO-8601).
+      minMarketCap:
+        type: number
+        required: false
+        note: Company filter. Minimum market cap in USD (price × shares outstanding).
+      maxMarketCap:
+        type: number
+        required: false
+        note: Company filter. Maximum market cap in USD.
+      minFloat:
+        type: number
+        required: false
+        note: Company filter. Minimum public float (shares).
+      maxFloat:
+        type: number
+        required: false
+        note: Company filter. Maximum public float (shares).
+      minPrice:
+        type: number
+        required: false
+        note: Company filter. Minimum latest share price (USD).
+      maxPrice:
+        type: number
+        required: false
+        note: Company filter. Maximum latest share price (USD).
+      sectors:
+        type: string
+        required: false
+        note: Company filter. Sector names separated by `|` (a bare comma with no following space also separates). Exact and
+          case-sensitive. An unknown name is a 400 whose `allowed` lists the valid ones.
+      industries:
+        type: string
+        required: false
+        note: 'Company filter. Industry names separated by `|` — several names contain ", " (e.g. "Airlines, Airports & Air
+          Services"); a bare comma with no following space also separates. Exact and case-sensitive. '
+      exchanges:
+        type: string
+        required: false
+        note: 'Company filter. Comma-separated: NASDAQ, NYSE, AMEX (NYSE American), OTC.'
+      companyTypes:
+        type: string
+        required: false
+        note: 'Company filter. Comma-separated: operating, fund, spac.'
+      foreignIssuer:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        note: Company filter. true = foreign-issuer evidence (20-F / 40-F / 6-K seen, or ADR); false = none seen since `companyFilter.foreignEvidenceSince`.
+      recentIpo:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        note: Company filter. First listed within 365 days with no evidence of earlier public status.
+  test_request:
+    queryParams:
+      pageSize: 2
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.companies
+  domain: stocks
+  capability: stocks.signal8.edgar.companies
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/companies
+  name: List companies with filings
+  summary: List companies that have SEC EDGAR filings available, optionally filtered by a company-name or CIK search term.
+    Returns each company's CIK, name, and filing count.
+  input:
+    queryParams:
+      companySearch:
+        type: string
+        required: false
+        note: Case-insensitive company-name search term.
+      cikSearch:
+        type: string
+        required: false
+        note: CIK search term.
+  test_request:
+    queryParams: {}
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.search-text
+  domain: stocks
+  capability: stocks.signal8.edgar.search-text
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/search-text
+  name: Full-text search across filing exhibits
+  summary: Full-text search across SEC EDGAR filing content, websearch syntax ("quoted phrase", OR, -exclude), one match per
+    filing, newest first or ranked (`sort=relevance`). Quote a multi-word phrase — unquote
+  input:
+    queryParams:
+      pattern:
+        type: string
+        required: true
+        note: 'Search query (minimum 2 characters, max 500 upstream). Syntax: unquoted words must ALL appear; "quoted phrase"
+          = exact wording; OR between alternatives; -word / -"phrase" to exclude; `w1 NEAR/10 w2` ('
+        example: equity line of credit
+      understand:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        - '1'
+        - '0'
+        note: Query understanding (tickers, form codes, item numbers, synonyms), reported in `meta.understanding`. false =
+          match the words literally.
+      facets:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        - '1'
+        - '0'
+        note: true = also return top-level `facets { forms, years, items }` over the whole match set, when measured (absent
+          otherwise — never zero).
+      section:
+        type: string
+        required: false
+        note: 'Restrict MATCHING to sections (comma-separated; needs q): business, risk_factors, cybersecurity, legal_proceedings,
+          mdna, market_risk, controls (10-K / 10-Q / 20-F narrative items, by meaning), ex99 ('
+      exhibitTypes:
+        type: string
+        required: false
+        note: Keep filings carrying ANY of these exhibit types (comma-separated). A family (EX-10 = material contracts) matches
+          every member; an exact type (EX-99.1) only itself; `10.1` is accepted for EX-10.1. Oth
+      matchedSections:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        - '1'
+        - '0'
+        note: Per-row `matchedSections` (the sections the text matched in). Absent on a row ⇒ not measured (an index without
+          sections), never "matched nowhere".
+      cik:
+        type: string
+        required: false
+        note: Filter to a specific company by CIK.
+      filingId:
+        type: string
+        required: false
+        note: Filter to a specific filing by internal ID.
+      accessionNumber:
+        type: string
+        required: false
+        note: Filter to a specific filing by SEC accession number.
+      formType:
+        type: string
+        required: false
+        note: Filter by form type (e.g. "10-K", "S-1").
+      limit:
+        type: integer
+        required: false
+        note: 'Max results (default: 20, max: 100).'
+      snippetLength:
+        type: integer
+        required: false
+        note: 'Characters of context around each match (default: 200).'
+      sort:
+        type: string
+        required: false
+        enum:
+        - newest
+        - relevance
+        note: 'Result order: newest (default) or relevance (best match first). Any other value is a 400.'
+      match:
+        type: string
+        required: false
+        enum:
+        - exact
+        - stemmed
+        note: Word matching. exact = a word matches only itself ("split" does NOT match "splits"); stemmed = English word
+          variations also match. Omitted ⇒ stemmed. The applied mode is reported in `meta.matchMode`.
+  test_request:
+    queryParams:
+      pattern: equity line of credit
+      limit: 2
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.accession.by-accession-number
+  domain: stocks
+  capability: stocks.signal8.edgar.accession.by-accession-number
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/accession/{accessionNumber}
+  name: Look up a filing by accession number
+  summary: Look up a filing or exhibit by its SEC accession number. Accepts both the dashed format (e.g. "0001193125-22-010026")
+    and the compact 18-digit format. Returns filing metadata (company name, form type,
+  input:
+    pathParams:
+      accessionNumber:
+        type: string
+        required: true
+        note: SEC accession number in dashed (0000000000-00-000000) or compact 18-digit format.
+        example: 0000320193-26-000024
+  test_request:
+    pathParams:
+      accessionNumber: 0000320193-26-000024
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.accession.documents
+  domain: stocks
+  capability: stocks.signal8.edgar.accession.documents
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/accession/{accessionNumber}/documents
+  name: List the documents in a held filing
+  summary: The document list of a filing held in the Signal8 archive — every document in the submission (primary document,
+    exhibits, XBRL), with whether its body is stored and its sec.gov URL. Also returns the a
+  input:
+    pathParams:
+      accessionNumber:
+        type: string
+        required: true
+        note: SEC accession number in dashed (0000000000-00-000000) or compact 18-digit format.
+        example: 0000320193-26-000024
+  test_request:
+    pathParams:
+      accessionNumber: 0000320193-26-000024
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.accession.structured
+  domain: stocks
+  capability: stocks.signal8.edgar.accession.structured
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/accession/{accessionNumber}/structured
+  name: Parsed Form 3/4/5, 13F-HR or SCHEDULE 13D/G data
+  summary: 'Machine-readable data parsed from a filing''s XML, from the Signal8 archive. `kind` is `ownership` (Form 3/4/5
+    and amendments — owners with relationship incl. the filer''s own "Other" text, totals, and '
+  input:
+    pathParams:
+      accessionNumber:
+        type: string
+        required: true
+        note: SEC accession number in dashed (0000000000-00-000000) or compact 18-digit format.
+        example: 0001707744-26-000028
+    queryParams:
+      holdingsLimit:
+        type: integer
+        required: false
+        note: '13F only: maximum holdings rows returned.'
+  test_request:
+    pathParams:
+      accessionNumber: 0001707744-26-000028
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.document.by-filing-id
+  domain: stocks
+  capability: stocks.signal8.edgar.document.by-filing-id
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/document/{filingId}
+  name: Get full filing document text
+  summary: 'Get the full raw text/HTML content of an SEC EDGAR filing by its internal filing ID. Filings can be very large
+    (10-K filings often exceed 1MB) — use `maxLength` to truncate for previews; the response '
+  input:
+    pathParams:
+      filingId:
+        type: string
+        required: true
+        note: Internal filing ID (numeric). Find via /edgar/filings.
+        example: '5244898'
+    queryParams:
+      maxLength:
+        type: integer
+        required: false
+        note: Truncate content to this many characters (minimum 100). Adds a "truncated" flag when applied.
+  test_request:
+    pathParams:
+      filingId: '5244898'
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.exhibits.by-filing-id
+  domain: stocks
+  capability: stocks.signal8.edgar.exhibits.by-filing-id
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/exhibits/{filingId}
+  name: List exhibits for a filing
+  summary: List all exhibits (individual documents) within an SEC EDGAR filing. Returns exhibit metadata (type, description,
+    content size, SEC URL). XML/XBRL exhibits are excluded. Use the returned exhibit IDs w
+  input:
+    pathParams:
+      filingId:
+        type: string
+        required: true
+        note: Internal filing ID (numeric). Find via /edgar/filings.
+        example: '5244898'
+  test_request:
+    pathParams:
+      filingId: '5244898'
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.exhibit.by-id
+  domain: stocks
+  capability: stocks.signal8.edgar.exhibit.by-id
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/exhibit/{id}
+  name: Get exhibit content
+  summary: Get the full text/HTML content of a single exhibit from an SEC EDGAR filing. Returns the exhibit content alongside
+    its type, description, company name, accession number, and form type. Use `maxLength`
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Exhibit ID (numeric). Find via /edgar/exhibits/{filingId}.
+        example: '5904174'
+    queryParams:
+      maxLength:
+        type: integer
+        required: false
+        note: Truncate content to this many characters (minimum 100). Adds a "truncated" flag when applied.
+  test_request:
+    pathParams:
+      id: '5904174'
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.edgar.screen-performance
+  domain: stocks
+  capability: stocks.signal8.edgar.screen-performance
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /edgar/screen-performance
+  name: Screen filing post-event price performance
+  summary: 'Analyze stock price performance after SEC EDGAR filings. Returns individual filing records with pre-computed price
+    returns at +1, +3, +7, and +30 days after the filing date, plus aggregate statistics '
+  input:
+    queryParams:
+      formTypes:
+        type: string
+        required: false
+        note: Comma-separated form types (e.g. "S-1", "10-K,10-Q", "8-K", "S-3,424B5").
+      dateFrom:
+        type: string
+        required: false
+        note: Start date filter (YYYY-MM-DD).
+      dateTo:
+        type: string
+        required: false
+        note: End date filter (YYYY-MM-DD).
+      sector:
+        type: string
+        required: false
+        note: Filter by sector (e.g. "Healthcare", "Technology").
+      industry:
+        type: string
+        required: false
+        note: Filter by industry (e.g. "Biotechnology", "Software - Application").
+      exchange:
+        type: string
+        required: false
+        note: Filter by exchange (e.g. "NASDAQ", "NYSE", "AMEX").
+      minMarketCap:
+        type: number
+        required: false
+        note: Minimum market cap in USD.
+      maxMarketCap:
+        type: number
+        required: false
+        note: Maximum market cap in USD.
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - filing_date
+        - return_1d
+        - return_3d
+        - return_7d
+        - return_30d
+        - price_at_filing
+        - market_cap
+        note: 'Sort field (default: filing_date).'
+      sortOrder:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: 'Sort direction (default: desc).'
+      page:
+        type: integer
+        required: false
+        note: 'Page number, 1-indexed (default: 1).'
+      pageSize:
+        type: integer
+        required: false
+        note: 'Results per page (default: 25, max: 100).'
+  test_request:
+    queryParams:
+      pageSize: 2
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institution.position-changes
+  domain: stocks
+  capability: stocks.signal8.intelligence.institution.position-changes
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institution/{cik}/position-changes
+  name: Get institution 13F position changes
+  summary: Diff the two most recent quarterly 13F snapshots for an institution by CIK. Returns per-position changes — new,
+    increased, decreased, exited — sorted by absolute percentage change so the biggest moves
+  input:
+    pathParams:
+      cik:
+        type: string
+        required: true
+        note: SEC Central Index Key (1-10 digits)
+        example: '2012383'
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Max position changes to return (default 50, max 500).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    pathParams:
+      cik: '2012383'
+    queryParams:
+      limit: 2
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institution.activity
+  domain: stocks
+  capability: stocks.signal8.intelligence.institution.activity
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institution/{cik}/activity
+  name: Get institution activity over time
+  summary: Summarize an institution's 13F portfolio across recent quarters by CIK. Each period reports holdings count, total
+    value, total shares, and the quarter-over-quarter change in holdings count and total v
+  input:
+    pathParams:
+      cik:
+        type: string
+        required: true
+        note: SEC Central Index Key (1-10 digits)
+        example: '2012383'
+    queryParams:
+      periods:
+        type: integer
+        required: false
+        note: Number of trailing quarters to include (default 4, max 12).
+  test_request:
+    pathParams:
+      cik: '2012383'
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institution.filings
+  domain: stocks
+  capability: stocks.signal8.intelligence.institution.filings
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institution/{cik}/filings
+  name: Get institution 13F filing list
+  summary: 'List an institution''s 13F filings by CIK, most recent first. Each filing reports its accession number, form type,
+    filed date, period of report, holdings count, total reported value, and a link to the '
+  input:
+    pathParams:
+      cik:
+        type: string
+        required: true
+        note: SEC Central Index Key (1-10 digits)
+        example: '2012383'
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Max filings to return (default 20, max 50).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    pathParams:
+      cik: '2012383'
+    queryParams:
+      limit: 2
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institution.derivatives
+  domain: stocks
+  capability: stocks.signal8.intelligence.institution.derivatives
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institution/{cik}/derivatives
+  name: Get institution PUT/CALL derivatives
+  summary: Return an institution's reported PUT/CALL derivative positions from its latest 13F filing by CIK. Each row carries
+    shares, market value, and the quarter-over-quarter change. Supports pagination and va
+  input:
+    pathParams:
+      cik:
+        type: string
+        required: true
+        note: SEC Central Index Key (1-10 digits)
+        example: '2012383'
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Max derivative positions to return (default 50, max 500).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+      period:
+        type: string
+        required: false
+        note: Specific quarter (YYYY-MM-DD); defaults to the latest filing.
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - value
+        - shares
+        note: Sort field (default value).
+      sortOrder:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: Sort direction (default desc).
+  test_request:
+    pathParams:
+      cik: '2012383'
+    queryParams:
+      limit: 2
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institution.portfolio-analytics
+  domain: stocks
+  capability: stocks.signal8.intelligence.institution.portfolio-analytics
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institution/{cik}/portfolio-analytics
+  name: Get institution portfolio analytics
+  summary: Return sector allocation and top holdings for an institution's latest 13F portfolio by CIK. Sectors are weighted
+    by reported market value; top holdings include per-position weight and quarter-over-qua
+  input:
+    pathParams:
+      cik:
+        type: string
+        required: true
+        note: SEC Central Index Key (1-10 digits)
+        example: '2012383'
+  test_request:
+    pathParams:
+      cik: '2012383'
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institutions.search
+  domain: stocks
+  capability: stocks.signal8.intelligence.institutions.search
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institutions/search
+  name: Search institutional investors
+  summary: Search institutional investors by name (case-insensitive). Matches 13F filers as well as financial-SIC companies
+    and registered broker-dealers, so firms that never file a 13F still resolve. Returns CI
+  input:
+    queryParams:
+      q:
+        type: string
+        required: true
+        note: Search query (company name or ticker)
+        example: Apple
+      limit:
+        type: integer
+        required: false
+        note: Max results to return (default 25, max 100).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      q: Apple
+      limit: 2
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.intelligence.institutions.discovery
+  domain: stocks
+  capability: stocks.signal8.intelligence.institutions.discovery
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /intelligence/institutions/discovery
+  name: Get market-wide institution leaderboards
+  summary: 'Return two market-wide institution leaderboards in one call: topByAum (largest holders by assets under management,
+    name-deduped) and mostActive (highest 13F position-change volume). No CIK required.'
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Max results per leaderboard section (default 10, max 50).
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.analyst.grades
+  domain: stocks
+  capability: stocks.signal8.analyst.grades
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /analyst/{ticker}/grades
+  name: Get recent analyst grade actions
+  summary: Recent analyst grade actions for a ticker — upgrades, downgrades, initiations, and maintained ratings — each with
+    the grading firm and the previous and new grade. Results are returned newest-first.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of grade actions to return (1-50, default 10).
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.analyst.price-target
+  domain: stocks
+  capability: stocks.signal8.analyst.price-target
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /analyst/{ticker}/price-target
+  name: Get consensus price target
+  summary: Split-adjusted consensus price target for a ticker, including the high, low, average, and median target across
+    covering analysts.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.analyst.price-targets
+  domain: stocks
+  capability: stocks.signal8.analyst.price-targets
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /analyst/{ticker}/price-targets
+  name: Get per-analyst price targets
+  summary: The full per-analyst list of individual price targets for a ticker. Each entry carries the publishing firm, analyst,
+    the target price, and the date it was set. Results are returned newest-first.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of price targets to return (1-200, default 50).
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.analyst.coverage
+  domain: stocks
+  capability: stocks.signal8.analyst.coverage
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /analyst/{ticker}/coverage
+  name: Get aggregated analyst coverage
+  summary: Aggregated analyst coverage for a ticker — a consolidated, per-firm view of the latest rating and price target
+    across every covering firm, plus the total number of firms providing coverage.
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: 'Company identifier, one of: - the current ticker, bare or exchange-prefixed (`BGDE`, `NASDAQ:BGDE`); - a FORMER
+          ticker of a renamed or delisted company that no company holds today (`MIGI`, now BGDE; `'
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.market.top-performers.by-universe
+  domain: stocks
+  capability: stocks.signal8.market.top-performers.by-universe
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /market/top-performers/{universe}
+  name: Get top performers in an index universe
+  summary: Best- or worst-performing members of an index universe over a chosen return window. Each entry carries the ticker
+    and its percentage change for the selected period, sorted by the chosen direction.
+  input:
+    pathParams:
+      universe:
+        type: string
+        required: true
+        note: 'Index universe to rank within. One of `sp500`, `ndx`, `dji`. One of: sp500, ndx, dji.'
+        example: sp500
+    queryParams:
+      period:
+        type: string
+        required: false
+        enum:
+        - 1D
+        - 5D
+        - 1M
+        - 3M
+        - 6M
+        - YTD
+        - 1Y
+        note: Return window to rank by.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of performers to return (1-100, default 10).
+      direction:
+        type: string
+        required: false
+        enum:
+        - gainers
+        - losers
+        note: Rank by top gainers or top losers.
+  test_request:
+    pathParams:
+      universe: sp500
+    queryParams:
+      limit: 2
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+    note: 2 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.actions.splits
+  domain: stocks
+  capability: stocks.actions.splits
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /splits/{ticker}
+  name: Get stock split history
+  summary: Stock split history for a company — forward and reverse splits with their dates, ratios, and type classification
+    — plus the cumulative reverse-split ratio over the trailing two years. Useful for track
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: Company ticker symbol (1-5 letters, case-insensitive)
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.calendar.post-earnings-movers
+  domain: stocks
+  capability: stocks.signal8.calendar.post-earnings-movers
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /calendar/post-earnings-movers
+  name: Get post-earnings price movers
+  summary: Stocks that moved significantly after reporting earnings on a given date, pre-computed in a single call. Each mover
+    includes the pre-earnings close, the post-reaction price, the percentage change, and
+  input:
+    queryParams:
+      date:
+        type: string
+        required: true
+        note: Earnings date to check (YYYY-MM-DD).
+        example: '2026-12-04'
+      minChangePct:
+        type: number
+        required: false
+        note: Minimum absolute percentage price change to include (0-100, default 5; 0 returns all).
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of movers to return (1-100, default 25).
+  test_request:
+    queryParams:
+      date: '2026-12-04'
+      limit: 2
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.most-active
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.most-active
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/most-active
+  name: Most active congressional traders
+  summary: 'Ranks members of Congress and executive-branch officials by STOCK Act trade count over a lookback window. Returns
+    each politician''s trade count, distinct tickers traded, buy/sell/net disclosed value, '
+  input:
+    queryParams:
+      period:
+        type: string
+        required: false
+        enum:
+        - 30d
+        - 90d
+        - 1y
+        - all
+        note: Lookback window for trade activity.
+      insiderCategory:
+        type: string
+        required: false
+        enum:
+        - all
+        - senate
+        - house
+        - executive
+        note: Restrict to one chamber, or merge all sources.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.recent-trades
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.recent-trades
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/recent-trades
+  name: Recent congressional trades
+  summary: Returns the most recent STOCK Act disclosed transactions across all politicians, newest first, merging congressional
+    and executive-branch filings. Each row carries the trading politician, ticker, tran
+  input:
+    queryParams:
+      days:
+        type: integer
+        required: false
+        note: Trailing window of transaction dates to include.
+      direction:
+        type: string
+        required: false
+        enum:
+        - buy
+        - sell
+        note: Restrict to purchases or sales. Omit for both.
+      insiderCategory:
+        type: string
+        required: false
+        enum:
+        - all
+        - senate
+        - house
+        - executive
+        note: Restrict to one chamber, or merge all sources.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.late-filers
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.late-filers
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/late-filers
+  name: Late STOCK Act filers
+  summary: Returns disclosed transactions flagged as late under the STOCK Act's 45-day disclosure deadline, ordered by filing
+    delay (longest first). Each row includes the politician, ticker, transaction and disc
+  input:
+    queryParams:
+      days:
+        type: integer
+        required: false
+        note: Trailing window of transaction dates to scan for late filings.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.pnl-leaderboard
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.pnl-leaderboard
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/pnl-leaderboard
+  name: Politician P&L leaderboard
+  summary: Ranks politicians by estimated profit and loss on their disclosed trades, updated nightly. Each entry reports estimated
+    realized, unrealized, and total P&L, win rate, realized-trade count, total buy/s
+  input:
+    queryParams:
+      period:
+        type: string
+        required: false
+        enum:
+        - all
+        - 1y
+        - 2y
+        - 5y
+        note: Time horizon of the leaderboard snapshot.
+      chamber:
+        type: string
+        required: false
+        enum:
+        - all
+        - senate
+        - house
+        - executive
+        note: Restrict to one chamber.
+      party:
+        type: string
+        required: false
+        enum:
+        - all
+        - D
+        - R
+        - I
+        note: Restrict to one party.
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - pnl
+        - realizedPnl
+        - unrealizedPnl
+        - winRate
+        - realizedTrades
+        - volume
+        - tickersTraded
+        note: Ranking field.
+      sortOrder:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: Sort direction.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.recent-votes
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.recent-votes
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/recent-votes
+  name: Recent congressional roll-call votes
+  summary: Returns recent congressional roll-call votes across all members, sourced from Congress.gov, newest first. Each
+    row records the member, chamber, roll-call number, congress and session, the associated b
+  input:
+    queryParams:
+      chamber:
+        type: string
+        required: false
+        enum:
+        - senate
+        - house
+        note: Restrict to one chamber.
+      party:
+        type: string
+        required: false
+        enum:
+        - D
+        - R
+        - I
+        note: Restrict to one party.
+      position:
+        type: string
+        required: false
+        enum:
+        - Yea
+        - Nay
+        - Not Voting
+        - Present
+        note: Restrict to one vote position.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.sponsored-bills
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.sponsored-bills
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/sponsored-bills
+  name: Recently sponsored legislation
+  summary: Returns recently introduced bills sponsored in Congress, sourced from Congress.gov, newest action first. Each bill
+    carries its number, title, congress, policy area, latest legislative action, and a li
+  input:
+    queryParams:
+      congress:
+        type: integer
+        required: false
+        note: Congress number to query (e.g. 119 = 2025-2026).
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of bills to return.
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.committee-membership
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.committee-membership
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/committee-membership
+  name: Cross-committee rosters
+  summary: Returns the full roster of congressional committees, sourced from Congress.gov, with each committee's members,
+    their leadership roles, and the market sectors the committee oversees. Subcommittee membe
+  test_request:
+    queryParams: {}
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.policy-trade-leaderboard
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.policy-trade-leaderboard
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/policy-trade-leaderboard
+  name: Policy-event trade overlap leaderboard
+  summary: Ranks politicians by the number of disclosed trades that co-occur with executive orders affecting the same market
+    sector, updated nightly. Each row reports the flagged-trade count, estimated USD value
+  input:
+    queryParams:
+      sort:
+        type: string
+        required: false
+        enum:
+        - usd
+        - count
+        note: Rank by estimated USD value or flagged-trade count.
+      window:
+        type: integer
+        required: false
+        note: Days around the executive-order signing date to consider.
+      direction:
+        type: string
+        required: false
+        enum:
+        - before
+        - after
+        - both
+        note: Whether the trade occurred before, after, or either side of the signing date. Day 0 is always excluded.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.politician-surge
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.politician-surge
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/politician-surge
+  name: Trending politicians by trade surge
+  summary: Ranks politicians by their 7-day trade-count surge relative to a 90-day baseline, updated hourly. Each row reports
+    trades in the last 7 days, the 90-day baseline, the surge multiplier, and top tickers
+  input:
+    queryParams:
+      chamber:
+        type: string
+        required: false
+        enum:
+        - senate
+        - house
+        - executive
+        note: Restrict to one chamber.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.sector-rotation
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.sector-rotation
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/sector-rotation
+  name: Political sector rotation heatmap
+  summary: Aggregates merged congressional and executive-branch trades over a trailing window by the market sector of each
+    traded ticker. Returns, per sector, the trade count, total disclosed dollar volume, numb
+  input:
+    queryParams:
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - count
+        - volume
+        note: Rank sectors by trade count or dollar volume.
+      windowDays:
+        type: integer
+        required: false
+        note: Trailing window of transaction dates to aggregate.
+      chamber:
+        type: string
+        required: false
+        enum:
+        - senate
+        - house
+        - executive
+        note: Restrict to one chamber, or merge all sources when omitted.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of sectors to return.
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.discovery.donor-trade-overlap
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.discovery.donor-trade-overlap
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/discovery/donor-trade-overlap
+  name: Cross-politician donor-trade overlap
+  summary: Ranks cases where a politician traded the stock of a company tied to one of their FEC campaign donors in a given
+    cycle, across all politicians. Each row pairs a donor entity with a traded ticker and r
+  input:
+    queryParams:
+      cycle:
+        type: integer
+        required: false
+        note: FEC election cycle (e.g. 2024). Defaults to the latest cycle in the data.
+      confidence:
+        type: string
+        required: false
+        enum:
+        - high
+        - medium
+        - low
+        note: Restrict to overlaps at or above a confidence label.
+      chamber:
+        type: string
+        required: false
+        enum:
+        - senate
+        - house
+        - executive
+        note: Restrict to one chamber.
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders
+  domain: stocks
+  capability: stocks.signal8.senate-insiders
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders
+  name: List and search politicians
+  summary: List and search congressional politicians (and executive-branch officials) who have STOCK Act trading disclosures.
+    Filter by party, US state, committee, or sector, or search by name. Results are pagin
+  input:
+    queryParams:
+      search:
+        type: string
+        required: false
+        note: Search by politician name (partial match).
+      party:
+        type: string
+        required: false
+        enum:
+        - D
+        - R
+        - I
+        note: 'Filter by party: D (Democrat), R (Republican), I (Independent).'
+      state:
+        type: string
+        required: false
+        note: Filter by US state (2-letter code, e.g. CA, TX).
+      committee:
+        type: string
+        required: false
+        note: Filter by committee assignment.
+      sector:
+        type: string
+        required: false
+        note: Filter by most-traded sector.
+      insiderCategory:
+        type: string
+        required: false
+        enum:
+        - congressional
+        - executive
+        note: 'Limit to a branch of government: congressional or executive.'
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - name
+        - last_trade
+        - total_trades
+        note: Sort field (default last_trade).
+      sortOrder:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: Sort direction (default desc).
+      limit:
+        type: integer
+        required: false
+        note: Maximum results to return (1-100, default 10).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.by-slug
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.by-slug
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}
+  name: Get politician detail
+  summary: 'Get the full profile for a politician: party, state, chamber, trade statistics, filing-delay metrics, most-traded
+    sector, a monthly buy/sell breakdown, top traded tickers, and the most recent transact'
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+  test_request:
+    pathParams:
+      slug: david-taylor
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.transactions
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.transactions
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}/transactions
+  name: Get politician trade history
+  summary: Paginated STOCK Act trade history for one politician. Each row carries the ticker, transaction type, amount range,
+    filing delay, and a late-filing flag, plus a summary of total buys/sells and net valu
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+    queryParams:
+      type:
+        type: string
+        required: false
+        enum:
+        - Purchase
+        - Sale
+        note: 'Filter by transaction type: Purchase or Sale.'
+      ticker:
+        type: string
+        required: false
+        note: Filter by ticker symbol (case-insensitive).
+      owner:
+        type: string
+        required: false
+        note: Filter by owner as filed (e.g. Self, Spouse, Joint). Rows whose owner was not stated never match.
+      sector:
+        type: string
+        required: false
+        note: Filter by sector.
+      hasTicker:
+        type: boolean
+        required: false
+        note: When true, return only trades with a resolvable equity ticker (drops bond/option description rows).
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - date
+        - amount
+        note: Sort field (default date).
+      sortOrder:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: Sort direction (default desc). The alias sortDir is also accepted.
+      limit:
+        type: integer
+        required: false
+        note: Maximum results to return (1-500, default 50).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    pathParams:
+      slug: david-taylor
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.activity
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.activity
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}/activity
+  name: Get politician activity metrics
+  summary: Trading-activity rollup for one politician, broken down by period (last 30 days, 90 days, 365 days, and all-time)
+    with buy/sell counts and values. Also includes the most-traded tickers and a transacti
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+  test_request:
+    pathParams:
+      slug: david-taylor
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.committees
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.committees
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}/committees
+  name: Get politician committee assignments
+  summary: Committee assignments for a politician, including committee name, chamber, role (Chair, Ranking Member, etc.),
+    and subcommittee memberships. Useful for relating trading activity to a member's oversigh
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+  test_request:
+    pathParams:
+      slug: david-taylor
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.sponsored-bills
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.sponsored-bills
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}/sponsored-bills
+  name: Get politician sponsored bills
+  summary: Legislation sponsored by a politician, sourced from Congress.gov. Each bill carries its number, title, policy area,
+    introduced date, latest action, and a public Congress.gov URL. Executive-branch slug
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+    queryParams:
+      congress:
+        type: integer
+        required: false
+        note: Congress number to filter (default 119, the current session).
+      limit:
+        type: integer
+        required: false
+        note: Maximum bills to return (1-50, default 10).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    pathParams:
+      slug: david-taylor
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.votes
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.votes
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}/votes
+  name: Get politician voting records
+  summary: Congressional roll-call voting records for a politician. Each row carries the bill info, the member's position
+    (Yea / Nay / Not Voting), and the vote result. Useful for comparing a member's votes with
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+    queryParams:
+      position:
+        type: string
+        required: false
+        enum:
+        - Yea
+        - Nay
+        - Not Voting
+        note: Filter by recorded position. Not Voting also matches Present.
+      limit:
+        type: integer
+        required: false
+        note: Maximum results to return (1-100, default 10).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    pathParams:
+      slug: david-taylor
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.pnl
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.pnl
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}/pnl
+  name: Get politician estimated P&L
+  summary: Estimated realized and unrealized profit and loss for a politician. Each disclosed trade amount range is converted
+    to an estimated share count using the stock's historical price on the transaction dat
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+  test_request:
+    pathParams:
+      slug: david-taylor
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.roles
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.roles
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}/roles
+  name: Get politician committee leadership roles
+  summary: Committee leadership roles (Chair, Ranking Member, etc.) for a politician, plus the sectors their committees legislate
+    and a neutral breakdown of any disclosed trades that overlap those sectors. Usefu
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+  test_request:
+    pathParams:
+      slug: david-taylor
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.policy-trade-overlap
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.policy-trade-overlap
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}/policy-trade-overlap
+  name: Get politician policy-event trade overlap
+  summary: For one politician, list disclosed trades that occurred within a window of days before or after the signing of
+    an executive order affecting the traded sector. Each row carries the trade, the nearest e
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+    queryParams:
+      window:
+        type: integer
+        required: false
+        note: Match window in days around the signing date (1-30, default 14).
+      direction:
+        type: string
+        required: false
+        enum:
+        - before
+        - after
+        - both
+        note: Which side of the signing date to include (default before).
+      limit:
+        type: integer
+        required: false
+        note: Maximum results to return (1-200, default 50).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    pathParams:
+      slug: david-taylor
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.upcoming-bills
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.upcoming-bills
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/{slug}/upcoming-bills
+  name: Get politician upcoming sponsored floor items
+  summary: Upcoming floor items a politician sponsors, each with politician-scoped conflict facts (their disclosed trades
+    matched against the bill's verified tickers and sectors) and an identity summary. Congres
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Politician slug, e.g. ro-khanna (from /senate-insiders).
+        example: david-taylor
+  test_request:
+    pathParams:
+      slug: david-taylor
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.senate-insiders.by-ticker.recent-trades
+  domain: stocks
+  capability: stocks.signal8.senate-insiders.by-ticker.recent-trades
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /senate-insiders/by-ticker/{ticker}/recent-trades
+  name: Get recent politician trades by ticker
+  summary: 'Reverse lookup: find which politicians recently traded a given ticker. Returns recent STOCK Act disclosures for
+    that symbol with politician info, transaction type, amount range, filing delay, and a pu'
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: Company ticker symbol (1-5 letters, case-insensitive)
+        example: AAPL
+    queryParams:
+      days:
+        type: integer
+        required: false
+        note: Lookback window in days (1-1825, default 180).
+      direction:
+        type: string
+        required: false
+        enum:
+        - buy
+        - sell
+        - all
+        note: Filter by trade direction (default all).
+      limit:
+        type: integer
+        required: false
+        note: Maximum results to return (1-200, default 10).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    pathParams:
+      ticker: AAPL
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.executive-trades
+  domain: stocks
+  capability: stocks.signal8.executive-trades
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /executive-trades
+  name: List executive-branch officials
+  summary: Roster of executive-branch officials (Cabinet, President, Vice President) who disclose securities transactions
+    under the OGE Form 278-T regime. Each entry carries the official's slug, title, agency, a
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.executive-trades.by-slug
+  domain: stocks
+  capability: stocks.signal8.executive-trades.by-slug
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /executive-trades/{slug}
+  name: Get an executive official's trade history
+  summary: 'Paginated securities-transaction history for a single executive-branch official, identified by their `exec-` slug
+    (from the roster endpoint). Returns each disclosed transaction with its amount range, '
+  input:
+    pathParams:
+      slug:
+        type: string
+        required: true
+        note: Executive official slug, e.g. `exec-trump-donald-j`
+        example: donald-j-trump
+    queryParams:
+      type:
+        type: string
+        required: false
+        enum:
+        - Purchase
+        - Sale
+        note: Filter by transaction type
+      sort:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: Sort direction by transaction date
+      limit:
+        type: integer
+        required: false
+        note: Maximum number of results (1-500, default 50)
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    pathParams:
+      slug: donald-j-trump
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.politicians.disclosures
+  domain: stocks
+  capability: stocks.signal8.politicians.disclosures
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /politicians/disclosures
+  name: Per-disclosure politician trade feed (cursor, exactly-once)
+  summary: 'One item per DISCLOSURE — a congressional STOCK Act periodic transaction report (PTR) or an executive-branch OGE
+    Form 278-T — that contains at least one trade whose bracket LOWER bound is at or above '
+  input:
+    queryParams:
+      since:
+        type: string
+        required: false
+        note: Opaque cursor — the `nextCursor` of a previous response, verbatim.
+      limit:
+        type: integer
+        required: false
+        note: Maximum disclosures per page (1-100, default 50).
+      minAmount:
+        type: integer
+        required: false
+        note: USD threshold compared to each trade's bracket lower bound (default 50001, i.e. the "$50,001 - $100,000" bracket
+          and above). A disclosure qualifies when ANY of its trades meets it.
+      kinds:
+        type: string
+        required: false
+        note: Comma-separated subset of `congressional,executive` (default both).
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.insider-positions.by-ticker.aggregates
+  domain: stocks
+  capability: stocks.signal8.insider-positions.by-ticker.aggregates
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /insider-positions/by-ticker/{ticker}/aggregates
+  name: Get per-insider lifetime position aggregates
+  summary: Per-insider lifetime aggregates for a ticker, derived from the full Form 4 history rather than a recent window.
+    For each insider it returns current shares held, weighted-average cost basis, total cost
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: Company ticker symbol (1-5 letters, case-insensitive)
+        example: AAPL
+  test_request:
+    pathParams:
+      ticker: AAPL
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.insider-positions.by-cik
+  domain: stocks
+  capability: stocks.signal8.insider-positions.by-cik
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /insider-positions/{cik}
+  name: Get current insider positions by CIK
+  summary: Current open insider positions for a CIK. The CIK is tried as an issuer (company) first — returning every insider's
+    position for that company — and falls back to an insider (reporting-person) CIK, ret
+  input:
+    pathParams:
+      cik:
+        type: string
+        required: true
+        note: SEC Central Index Key (1-10 digits)
+        example: '2012383'
+  test_request:
+    pathParams:
+      cik: '2012383'
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.cash-position.history
+  domain: stocks
+  capability: stocks.signal8.cash-position.history
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /cash-position/{ticker}/history
+  name: Get quarterly cash position history
+  summary: 'Up to ten years of quarterly cash-and-equivalents history for a company, sourced from SEC XBRL company-facts.
+    Returns an array of `{periodEnd, usd, formType, isAnnual}` points sorted chronologically, '
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: Company ticker symbol (1-5 letters, case-insensitive)
+        example: BINI
+  test_request:
+    pathParams:
+      ticker: BINI
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: 1 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.cash-position.by-ticker
+  domain: stocks
+  capability: stocks.signal8.cash-position.by-ticker
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /cash-position/{ticker}
+  name: Get cash position model & runway
+  summary: 'The cash-position model for a company: a cash anchor from the latest 10-K/10-Q, a prorated burn rate, post-anchor
+    capital raises, material cash events, and three runway scenarios (closed, pending, ann'
+  input:
+    pathParams:
+      ticker:
+        type: string
+        required: true
+        note: Company ticker symbol (1-5 letters, case-insensitive)
+        example: BINI
+  test_request:
+    pathParams:
+      ticker: BINI
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+    note: 5 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.clinical-trials
+  domain: stocks
+  capability: stocks.signal8.clinical-trials
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /clinical-trials
+  name: Market-wide clinical trial search
+  summary: 'Search the full universe of clinical trials across every tracked company (cross-company), not scoped to a single
+    ticker. Filter by phase, indication/condition, sponsor, status, and a date window on a '
+  input:
+    queryParams:
+      phase:
+        type: string
+        required: false
+        note: 'Phase filter, CSV, matching ANY listed phase. Allowed tokens: EARLY_PHASE1, PHASE1, PHASE2, PHASE3, PHASE4
+          (also ''Phase 2'', ''2'', ''Early Phase 1''). An unrecognised token (e.g. the combined ''Phase 2/Pha'
+      indication:
+        type: string
+        required: false
+        note: 'Condition / indication filter. CSV of exact condition strings (case-sensitive). Alias: `conditions`.'
+      sponsor:
+        type: string
+        required: false
+        note: Case-insensitive substring of the LEAD sponsor recorded on ClinicalTrials.gov. Collaborators are not searched.
+      status:
+        type: string
+        required: false
+        enum:
+        - ACTIVE_NOT_RECRUITING
+        - COMPLETED
+        - ENROLLING_BY_INVITATION
+        - NOT_YET_RECRUITING
+        - RECRUITING
+        - SUSPENDED
+        - TERMINATED
+        - WITHDRAWN
+        - AVAILABLE
+        - NO_LONGER_AVAILABLE
+        - TEMPORARILY_NOT_AVAILABLE
+        - APPROVED_FOR_MARKETING
+        - WITHHELD
+        - UNKNOWN
+        note: ONE ClinicalTrials.gov overall status, case-insensitive ('Recruiting' is accepted as RECRUITING). Any other
+          value is a 400.
+      dateField:
+        type: string
+        required: false
+        enum:
+        - primary_completion_date
+        - completion_date
+        - start_date
+        - last_update_date
+        note: Date column the from/to range applies to. Any other value is a 400.
+      from:
+        type: string
+        required: false
+        note: 'Inclusive lower date bound: YYYY, YYYY-MM or YYYY-MM-DD. Many stored dates are month-precision (YYYY-MM); a
+          bound on the 1st of a month includes them. Alias: `dateFrom`.'
+      to:
+        type: string
+        required: false
+        note: 'Inclusive upper date bound: YYYY, YYYY-MM or YYYY-MM-DD. A partial bound covers its whole period (to=2026-12
+          includes 2026-12-31). Alias: `dateTo`.'
+      sort:
+        type: string
+        required: false
+        enum:
+        - primary_completion_date
+        - completion_date
+        - start_date
+        - last_update_date
+        - updated_at
+        note: Sort column. Any other value is a 400.
+      order:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: Sort direction.
+      limit:
+        type: integer
+        required: false
+        note: Page size (1-200, default 50).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.clinical-trials.search
+  domain: stocks
+  capability: stocks.signal8.clinical-trials.search
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /clinical-trials/search
+  name: Market-wide clinical trial search
+  summary: Search the full universe of clinical trials across every tracked company (cross-company), not scoped to a single
+    ticker. Filter by phase, indication/condition, sponsor, status, and a date window, then
+  input:
+    queryParams:
+      phase:
+        type: string
+        required: false
+        note: 'Phase filter, CSV, matching ANY listed phase. Allowed tokens: EARLY_PHASE1, PHASE1, PHASE2, PHASE3, PHASE4
+          (also ''Phase 2'', ''2'', ''Early Phase 1''). An unrecognised token (e.g. the combined ''Phase 2/Pha'
+      indication:
+        type: string
+        required: false
+        note: 'Condition / indication filter. CSV of exact condition strings (case-sensitive). Alias: `conditions`.'
+      sponsor:
+        type: string
+        required: false
+        note: Case-insensitive substring of the LEAD sponsor recorded on ClinicalTrials.gov. Collaborators are not searched.
+      status:
+        type: string
+        required: false
+        enum:
+        - ACTIVE_NOT_RECRUITING
+        - COMPLETED
+        - ENROLLING_BY_INVITATION
+        - NOT_YET_RECRUITING
+        - RECRUITING
+        - SUSPENDED
+        - TERMINATED
+        - WITHDRAWN
+        - AVAILABLE
+        - NO_LONGER_AVAILABLE
+        - TEMPORARILY_NOT_AVAILABLE
+        - APPROVED_FOR_MARKETING
+        - WITHHELD
+        - UNKNOWN
+        note: ONE ClinicalTrials.gov overall status, case-insensitive ('Recruiting' is accepted as RECRUITING). Any other
+          value is a 400.
+      dateField:
+        type: string
+        required: false
+        enum:
+        - primary_completion_date
+        - completion_date
+        - start_date
+        - last_update_date
+        note: Date column the from/to range applies to. Any other value is a 400.
+      from:
+        type: string
+        required: false
+        note: 'Inclusive lower date bound: YYYY, YYYY-MM or YYYY-MM-DD. Many stored dates are month-precision (YYYY-MM); a
+          bound on the 1st of a month includes them. Alias: `dateFrom`.'
+      to:
+        type: string
+        required: false
+        note: 'Inclusive upper date bound: YYYY, YYYY-MM or YYYY-MM-DD. A partial bound covers its whole period (to=2026-12
+          includes 2026-12-31). Alias: `dateTo`.'
+      sort:
+        type: string
+        required: false
+        enum:
+        - primary_completion_date
+        - completion_date
+        - start_date
+        - last_update_date
+        - updated_at
+        note: Sort column. Any other value is a 400.
+      order:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: Sort direction.
+      limit:
+        type: integer
+        required: false
+        note: Page size (1-200, default 50).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.policy-events
+  domain: stocks
+  capability: stocks.signal8.policy-events
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /policy-events
+  name: List executive orders (policy events)
+  summary: List executive orders mirrored from the Federal Register, filterable by signing-date range, affected sector, or
+    free-text title query. Each event carries its Federal Register document number (external
+  input:
+    queryParams:
+      from:
+        type: string
+        required: false
+        note: Earliest signing date inclusive (YYYY-MM-DD). Malformed dates return 400.
+      to:
+        type: string
+        required: false
+        note: Latest signing date inclusive (YYYY-MM-DD). Malformed dates return 400.
+      sector:
+        type: string
+        required: false
+        note: Filter by canonical affected sector (one of the 11 canonical sector strings, e.g. 'Healthcare', 'Financial Services',
+          'Energy').
+      q:
+        type: string
+        required: false
+        note: Free-text search over event titles.
+      limit:
+        type: integer
+        required: false
+        note: Maximum results (1-100, default 25).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.policy-events.by-external-id
+  domain: stocks
+  capability: stocks.signal8.policy-events.by-external-id
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /policy-events/{externalId}
+  name: Single executive order detail
+  summary: 'Full detail for one executive order plus the reverse join: officials whose flagged trades store this order as
+    their nearest event within the requested lens. Defaults to trades 1-14 days BEFORE the sig'
+  input:
+    pathParams:
+      externalId:
+        type: string
+        required: true
+        note: Federal Register document number (e.g. '2026-11415').
+        example: 2026-24114
+    queryParams:
+      window:
+        type: integer
+        required: false
+        note: Days around the signing date to scan for trades (1-30, default 14).
+      direction:
+        type: string
+        required: false
+        enum:
+        - before
+        - after
+        - both
+        note: Which side of the signing date to scan. Day 0 is always excluded.
+  test_request:
+    pathParams:
+      externalId: 2026-24114
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: 3 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.upcoming-votes.items
+  domain: stocks
+  capability: stocks.signal8.upcoming-votes.items
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /upcoming-votes/items
+  name: Upcoming bill votes that may move stocks
+  summary: Bills and Senate motions coming up for a vote in Congress that could move specific stocks or sectors.
+  input:
+    queryParams:
+      from:
+        type: string
+        required: false
+        note: Earliest vote-window date inclusive (YYYY-MM-DD, default today).
+      to:
+        type: string
+        required: false
+        note: Latest vote-window date inclusive (YYYY-MM-DD, default today + 14 days).
+      minRelevance:
+        type: string
+        required: false
+        enum:
+        - none
+        - low
+        - medium
+        - high
+        note: Minimum market relevance. 'none' is an explicit opt-in to the full audit trail incl. non-market items (rarely
+          useful).
+      limit:
+        type: integer
+        required: false
+        note: Maximum results (1-100, default 25).
+      offset:
+        type: integer
+        required: false
+        note: Number of results to skip (default 0)
+  test_request:
+    queryParams:
+      limit: 2
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs
+- id: signal8.upcoming-votes.items.by-bill-id
+  domain: stocks
+  capability: stocks.signal8.upcoming-votes.items.by-bill-id
+  platform: stocks
+  scope: any_account
+  method: GET
+  path: /upcoming-votes/items/{billId}
+  name: Details for one upcoming bill vote
+  summary: Full detail for a single upcoming vote, looked up by bill ID (e.g. `119-hr-3633` — use the `billKey` from the list
+    endpoint, not a stock ticker).
+  input:
+    pathParams:
+      billId:
+        type: string
+        required: true
+        note: Bill key in `<congress>-<type>-<number>` form (e.g. '119-hr-3633') — the `billKey` field from the items list.
+          NOT a stock ticker.
+        example: 119-hr-3495
+  test_request:
+    pathParams:
+      billId: 119-hr-3495
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+    note: 10 Signal8 API credit(s) on your own plan; treg does not meter your own key
+  added: '2026-12-05'
+  docs_url: https://signal8.ai/developer/docs

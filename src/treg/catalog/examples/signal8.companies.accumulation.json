@@ -1,0 +1,28 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "sessionDate": "2026-12-04",
+    "sessionVwap": 347.32,
+    "currentPrice": 345.87,
+    "volumeAboveVwap": 11303347.833264995,
+    "volumeBelowVwap": 11310556.217660999,
+    "estimatedBuyVolume": 11765278.960209997,
+    "estimatedSellVolume": 10848625.090716003,
+    "totalVolume": 22613904.050926007,
+    "premarketVolume": null,
+    "volumeByPeriod": {
+      "morning": 10334965.224272996,
+      "midday": 5020340.42348,
+      "afternoon": 7258598.4031730015
+    },
+    "avgVolumeComparison": {
+      "currentVolume": 22613904.050926007,
+      "avgVolumeAtThisTime": 0,
+      "baselineDays": 0,
+      "ratio": 0
+    },
+    "barCount": 390,
+    "lastBarTimestamp": 1796417940,
+    "marketStatus": "pre-market"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "success": true,
+  "data": {
+    "ticker": "AAPL",
+    "from": "2026-11-05",
+    "to": "2026-12-05",
+    "source": "One broker's shortable-stock file, snapshotted by Signal8 once per US Eastern trading date (the first file stamped at or after 4pm ET). This is what that one broker offered to lend, not market-wide securities lending: it carries no utilization, no shares on loan and no other lender.",
+    "coverage": {
+      "historyStart": "2026-11-12",
+      "latestSnapshot": "2026-12-04"
+    },
+    "days": [
+      {
+        "date": "2026-11-05",
+        "status": "not_measured",
+        "asOf": null,
+        "feeRatePct": null,
+        "feeUnpriced": false,
+        "rebateRatePct": null,
+        "availableShares": null,
+        "availableSharesIsFloor": false,
+        "reason": "before_history"
+      },
+      {
+        "date": "2026-11-06",
+        "status": "not_measured",
+        "asOf": null,
+        "feeRatePct": null,
+        "feeUnpriced": false,
+        "rebateRatePct": null,
+        "availableShares": null,
+        "availableSharesIsFloor": false,
+        "reason": "before_history"
+      },
+      "… 26 more item(s) truncated"
+    ],
+    "counts": {
+      "listed": 23,
+      "not_on_lendable_list": 0,
+      "not_measured": 5
+    },
+    "statusNotes": {
+      "listed": "The broker listed the symbol in that snapshot. feeRatePct and rebateRatePct are annualised percentages. feeRatePct null with feeUnpriced true means the file printed no fee for it, not a 0% fee. availableSharesIsFloor true means at least availableShares.",
+      "not_on_lendable_list": "The snapshot exists and the symbol was not on the broker's lendable list that day. Every figure is null: this is not a fee or a share count of zero, and it does not say whether other lenders had shares.",
+      "not_measured": "No snapshot for this weekday (before history began, a market holiday, an ingest gap, or today before the 4pm ET file). Not measured."
+    }
+  }
+}

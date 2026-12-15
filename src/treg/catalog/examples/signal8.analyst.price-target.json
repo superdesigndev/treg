@@ -1,0 +1,12 @@
+{
+  "data": {
+    "symbol": "AAPL",
+    "targetHigh": 400,
+    "targetLow": 283,
+    "targetConsensus": 351.5,
+    "targetMedian": 355,
+    "staleSinceSplit": false,
+    "latestSplitDisplay": "4:1 forward",
+    "latestSplitDate": "2020-08-31"
+  }
+}

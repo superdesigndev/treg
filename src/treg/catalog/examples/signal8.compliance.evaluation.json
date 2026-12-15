@@ -1,0 +1,109 @@
+{
+  "data": {
+    "ticker": "BINI",
+    "cik": "0001499961",
+    "exchangeTier": "XNAS",
+    "overallStatus": "deficient",
+    "listingStatus": null,
+    "evaluatedAt": "2026-12-05T07:59:58.650Z",
+    "rules": [
+      {
+        "ruleId": "bid_price",
+        "name": "Minimum Bid Price",
+        "status": "at_risk",
+        "currentValue": 0.63,
+        "threshold": 1,
+        "details": "Closing price $0.6300 (as of 2025-10-10) is below $1.00 — 1 consecutive session(s) of the 30-session deficiency test; that close is 289 completed sessions behind the market"
+      },
+      {
+        "ruleId": "immediate_delist_010",
+        "name": "Immediate Delisting ($0.10 Rule)",
+        "status": "at_risk",
+        "currentValue": null,
+        "threshold": 0.1,
+        "details": "Insufficient data to evaluate the $0.10 minimum — the latest closing price on record is $0.6300 from 2025-10-10, and is 289 completed sessions behind the market"
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "notEvaluated": [
+      {
+        "ruleId": "mvphs",
+        "name": "Market Value of Publicly Held Shares",
+        "status": "at_risk",
+        "currentValue": null,
+        "threshold": 1000000,
+        "details": "Not evaluated: the non-affiliate share count is withheld for this issuer"
+      },
+      {
+        "ruleId": "publicly_held_shares",
+        "name": "Publicly Held Shares",
+        "status": "at_risk",
+        "currentValue": null,
+        "threshold": 500000,
+        "details": "Not evaluated: the non-affiliate share count is withheld for this issuer"
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "bidPriceSummary": {
+      "currentPrice": 0.63,
+      "consecutiveDaysBelow1": 1,
+      "consecutiveDaysBelow010": 0,
+      "asOf": "2025-10-10",
+      "behindFrontier": 288,
+      "behindCalendar": 289,
+      "sessionsBehindMarket": 289,
+      "stale": true,
+      "below1": {
+        "status": "at_risk",
+        "daysIsFloor": false,
+        "reason": "stale-observation"
+      },
+      "below010": {
+        "status": "at_risk",
+        "daysIsFloor": false,
+        "reason": "stale-observation"
+      },
+      "counters": [
+        {
+          "key": "below1",
+          "label": "Days Below $1.00",
+          "thresholdLabel": "$1.00",
+          "maxDays": 30,
+          "days": 1,
+          "summary": {
+            "status": "at_risk",
+            "daysIsFloor": false,
+            "reason": "stale-observation"
+          }
+        },
+        {
+          "key": "below010",
+          "label": "Days At or Below $0.10",
+          "thresholdLabel": "$0.10",
+          "maxDays": 10,
+          "throughSession": "2025-10-10",
+          "measuredOn": "close",
+          "days": 0,
+          "summary": {
+            "status": "at_risk",
+            "daysIsFloor": false,
+            "reason": "stale-observation"
+          }
+        }
+      ]
+    },
+    "financialsSummary": {
+      "stockholdersEquity": null,
+      "netIncome": null,
+      "totalAssets": null,
+      "revenue": null,
+      "periodEnd": null
+    },
+    "exchangeActions": {
+      "readFailed": false,
+      "latest": null,
+      "history": []
+    },
+    "bidPriceCurePeriod": null
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "earnings": [
+      {
+        "symbol": "AAPL",
+        "date": "2026-07-30",
+        "epsActual": null,
+        "epsEstimated": 1.88,
+        "revenueActual": null,
+        "revenueEstimated": 108856200000,
+        "lastUpdated": "2026-06-24"
+      },
+      {
+        "symbol": "AAPL",
+        "date": "2026-04-30",
+        "epsActual": 2.01,
+        "epsEstimated": 1.95,
+        "revenueActual": 111184000000,
+        "revenueEstimated": 109457600000,
+        "lastUpdated": "2026-06-24"
+      }
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "cik": "0000320193",
+    "insiders": [
+      {
+        "cik": "0001780525",
+        "name": "Newstead Jennifer",
+        "roles": [
+          "Officer"
+        ],
+        "officerTitle": "SVP, GC and Government Affairs",
+        "lastFiledAt": "2026-12-04 00:35:15",
+        "totalFilings": 1048,
+        "netSharesTrailing12m": 20404,
+        "netDirection": "Buy",
+        "netSharesSold12m": -35018,
+        "transactionBreakdown": {
+          "F": -64994,
+          "M": 120416,
+          "S": -35018
+        }
+      },
+      {
+        "cik": "0001214128",
+        "name": "LEVINSON ARTHUR D",
+        "roles": [
+          "Director"
+        ],
+        "officerTitle": null,
+        "lastFiledAt": "2026-11-19 00:30:10",
+        "totalFilings": 84,
+        "netSharesTrailing12m": -510000,
+        "netDirection": "Sell",
+        "netSharesSold12m": -390000,
+        "transactionBreakdown": {
+          "G": -121113,
+          "M": 1113,
+          "S": -390000
+        }
+      },
+      "… 18 more item(s) truncated"
+    ],
+    "recentPurchases": [],
+    "clusterBuyingDetected": false,
+    "pagination": {
+      "limit": 100,
+      "offset": 0,
+      "total": 20
+    }
+  }
+}
