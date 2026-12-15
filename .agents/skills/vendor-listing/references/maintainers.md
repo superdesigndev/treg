@@ -131,8 +131,8 @@ writes v2 keys against them (`ingest_tikhub`, `ingest_justoneapi`). Never probe 
 platform is what the data is about. Bulk-verify with `catalog_verify_extended.py --dry-run` first,
 then with an explicit `--budget`.
 
-**Docs**: run `bash .agents/skills/tools-registry-context/scripts/drift.sh` and update the fragments
-it names in the same commit.
+**Docs**: run `bash .agents/skills/tools-registry-context/scripts/drift.sh` and fix, in the same
+commit, what your change made false in the fragments it names.
 
 Land your verified version: push to their branch, or open a maintainer branch that supersedes their
 pull request and close theirs with credit and the findings. If it waited long, move the new endpoints' `added:`

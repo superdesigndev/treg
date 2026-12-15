@@ -433,7 +433,7 @@ contracts:
       - {title: {type: [string, array], items: {type: string}}}
       - {full_name: string}
     identity_notes:
-      q: "describe the people in words, as a profile would: role, seniority, industry, place, audience ('B2B sales coaches on Instagram with a mostly US audience'). A semantic search over profiles answers it, so creators and influencers too, not only employees. For a niche's best-known creators, also find list articles with treg.web.search"
+      q: "describe the people in words, as a profile would: role, seniority, industry, place, audience ('B2B sales coaches on Instagram with a mostly US audience'). A semantic search over profiles answers it, so creators and influencers too, not only employees: for creators, also set `platform` to where they post. For a niche's best-known creators, also find list articles with treg.web.search"
       company_domain: "the employer's website domain ('stripe.com'): everyone treg's providers list there; with q, the people q describes there (q 'executives')"
       title: "a job title ('Head of Tax'), or a list of them, any of which matches; with company_domain, that role at that company"
       full_name: "one person's name, to find their profile"
@@ -442,6 +442,7 @@ contracts:
       location: {type: string, default: null, note: "free-text place ('London, United Kingdom', 'Greater Phoenix') passed through to providers that take one; finer than country, never normalised. A place the brief abbreviates goes here spelled out ('in OR' is 'Oregon, United States', 'APAC' is 'Asia Pacific'), not left in q or dropped"}
       limit: {type: integer, default: 10, min: 1, note: "rows to return — THE price dial: most providers bill per row. For a list you will check against a brief, ask for more than you will keep (25 to keep 15): some rows will not fit it. With a free-text q a short answer goes on to the next provider until the rows reach limit"}
       keywords: {type: array, items: {type: string}, default: null, note: "skills, topics or domain terms the person must match ('microservices', 'match analysis') — the SUBSTANCE of most briefs; a provider with no keyword field answers a looser question and ranks below one that has it"}
+      platform: {type: string, enum: [instagram, tiktok, youtube, x, twitch], default: null, analytics: value, strict: true, note: "set it when the brief asks for creators, influencers or accounts that post on this platform ('fitness influencers on Instagram', 'YouTubers who review cameras'): the search then looks at that platform's profiles instead of professional (LinkedIn-style) profiles, which list a creator only as an employee of their niche. Leave it out for employees, buyers, experts or candidates, even at a company named after a platform ('engineers at TikTok'). Only a provider that searches the platform answers: none, and the call returns no people rather than professional profiles"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
     # A company-blind provider (wiza: title only) returns the same strangers for every domain.
     # A child that cannot send one of these answers a different question. A `q` counts only when the

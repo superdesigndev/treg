@@ -460,6 +460,94 @@ def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
     assert not unscoped(expr_only, contract, titled)
 
 
+def test_a_creator_search_on_a_platform_searches_that_platform_not_professional_profiles():
+    """exa's `people` category holds professional profiles: "fitness influencers" there finds people
+    employed in fitness. A caller who names the creators' `platform` gets that platform's pages; a
+    search without it keeps the people category, whatever its q says."""
+    from treg.domain.catalog.routing import paths as P
+    from treg.domain.catalog.routing.plan import ignored_filters
+
+    cat = catalog_store.load()
+    contract = cat.contracts["people.search"]
+    exa = cat.adapters["exa.people.search"]
+    creators, _ = canonical_identity(contract, {"q": "fitness influencers in Brazil", "platform": "instagram"})
+    body = exa.to_upstream(creators, ("q",))[1]
+    assert "category" not in body and body["includeDomains"] == ["instagram.com"]
+    assert "platform" not in ignored_filters(exa, contract, creators)
+    assert "platform" in ignored_filters(cat.adapters["icypeas.people.search"], contract, creators)
+    plain, _ = canonical_identity(contract, {"q": "fitness influencers on Instagram in Brazil"})
+    body = exa.to_upstream(plain, ("q",))[1]
+    assert body["category"] == "people" and "includeDomains" not in body, "q alone never switches"
+    assert P.platform_sites("X") == ["x.com", "twitter.com"] and P.platform_sites("myspace") is None
+    # Only an account path is an account: a post, a song, a live page or a topic names none
+    for url in ("youtube.com/post/123", "youtube.com/live/123", "youtube.com/watch?v=1", "tiktok.com/music/song-123",
+                "tiktok.com/discover/fitness", "instagram.com/p/abc", "x.com/i/status/1", "twitch.tv/directory/x"):
+        assert P.account_key(url) is None, url
+    assert P.account_key("https://www.tiktok.com/@ana/video/1")[2] == "https://www.tiktok.com/@ana"
+    assert P.account_key("youtube.com/channel/UCx9/videos")[1:] == ("channel/UCx9", "https://www.youtube.com/channel/UCx9")
+    # One row per account, whatever host, case, query or trailing slash it is written with
+    def urls(*given):
+        return [r["url"] for r in P.platform_profiles([{"url": u, "title": "t"} for u in given])]
+    assert urls("twitter.com/coach/status/1", "x.com/coach") == ["https://x.com/coach"]
+    assert urls("x.com/FitCoach/status/1", "x.com/fitcoach") == ["https://x.com/fitcoach"]
+    assert urls("instagram.com/ana.fit/reel/1", "instagram.com/ana.fit/?hl=en") == ["https://www.instagram.com/ana.fit"]
+    assert urls("youtube.com/watch?v=1", "youtube.com/shorts/2") == []
+    assert urls("https://www.twitch.tv/xqc/clip/abc", "https://www.twitch.tv/xqc") == ["https://www.twitch.tv/xqc"], \
+        "a handle shorter than today's minimum is an older account, not a page"
+    # A YouTube handle in any script, written plain or percent-encoded, is one account
+    assert urls("https://www.youtube.com/%40%E6%96%99%E7%90%86%E7%A0%94%E7%A9%B6%E5%AE%B6/videos",
+                "youtube.com/@料理研究家") == ["https://www.youtube.com/@料理研究家"]
+    # Only rows a transform left out keep a paid answer: an empty list the provider sent is its own miss
+    from treg.application.call.route import _rows_left_out
+    people = cat.contracts["people.search"]
+    assert _rows_left_out(people, exa, {"results": [{"url": "https://www.youtube.com/watch?v=1"}]})
+    assert not _rows_left_out(people, exa, {"results": []})
+    assert not _rows_left_out(cat.contracts["web.map"], cat.adapters["firecrawl.web.map"], {"success": True, "links": []})
+
+
+async def test_a_platform_search_is_answered_only_by_the_platform_one_row_per_account(clients: AsyncClient, platform_on,
+                                                                                       monkeypatch):
+    """`platform` is the question itself: a title directory that cannot search Instagram is dropped,
+    not ranked last, and an exa answer of posts reads as one row per account."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "PLATFORM-ICYPEAS-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_EXA", "PLATFORM-EXA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "exa,icypeas,parallel,crawl4ai")
+    get_settings.cache_clear()
+    seen = []
+    posts = [{"url": "https://www.instagram.com/ana.fit/reel/1/", "title": "Leg day! " * 40, "highlights": ["leg day"]},
+             {"url": "https://www.instagram.com/ana.fit/p/2/", "title": "Abs", "highlights": ["abs"]},
+             {"url": "https://www.instagram.com/p/3/", "title": "no account", "highlights": []},
+             {"url": "https://www.instagram.com/bia.treina/", "title": "Bia (@bia.treina)", "highlights": ["coach"]}]
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"exa": [(200, {"results": posts, "costDollars": {"total": 0.007}})], "*": [(200, {"leads": []})] * 6}, seen))
+    r = await clients.post("/call/treg.people.search",
+                           json={"title": "Fitness Coach", "platform": "instagram", "limit": 10})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert [s[0] for s in seen] == ["exa"], "no title directory, and no fill from professional searches"
+    assert "category" not in seen[0][3] and seen[0][3]["includeDomains"] == ["instagram.com"]
+    assert any(x["endpoint_id"] == "icypeas.people.search" and x.get("strict") for x in d["_treg"]["dropped"])
+    rows = d["output"]["people"]
+    assert [p["profile_url"] for p in rows] == ["https://www.instagram.com/ana.fit", "https://www.instagram.com/bia.treina"]
+    assert rows[0]["name"] == "@ana.fit" and d["output"]["count"] == 2
+    assert len(d["raw"]["results"]) == 4, "the provider's own answer is kept whole"
+    for wrong in ("twitter", "X"):  # outside the enum, as the parameter check reads it: exact
+        r = await clients.post("/call/treg.people.search", json={"q": "fitness creators", "platform": wrong})
+        assert r.status_code == 422 and r.json()["detail"]["error"] == "invalid_identity", r.text
+    # Posts that name no account are no people, but the paid answer is kept in raw
+    seen.clear()
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"exa": [(200, {"results": [{"url": "https://www.youtube.com/watch?v=1", "title": "a"},
+                                    {"url": "https://www.youtube.com/shorts/2", "title": "b"}],
+                        "costDollars": {"total": 0.007}})], "*": [(200, {"leads": []})] * 6}, seen))
+    r = await clients.post("/call/treg.people.search", json={"q": "camera reviewers", "platform": "youtube"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["output"] == {"people": [], "count": 0, "next_cursor": None}, "the contract's empty answer"
+    assert len(d["raw"]["results"]) == 2 and [s[0] for s in seen] == ["exa"]
+    get_settings.cache_clear()
+
+
 def test_a_list_of_titles_beside_q_reaches_the_free_text_provider():
     """A {q, title: [...]} request keeps exa: its text says the titles as alternatives, so it scopes by
     them as it does by one title. Before, the text join skipped the list and every such request lost

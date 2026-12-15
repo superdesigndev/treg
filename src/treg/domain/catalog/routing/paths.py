@@ -8,7 +8,7 @@ import json
 import re
 from datetime import datetime
 from typing import Any
-from urllib.parse import unquote_plus
+from urllib.parse import unquote, unquote_plus
 
 _MISSING = object()
 _INDEX = re.compile(r"^(\w+)\[(\d+)\]$")
@@ -111,6 +111,116 @@ def or_text(v: Any) -> str | None:
     vals = [v] if isinstance(v, str) else v if isinstance(v, list) else []
     words = [x.strip() for x in vals if isinstance(x, str) and x.strip()]
     return " or ".join(words) if words else None
+
+
+# The domains a creator platform's profiles live on (`platform` in people.search).
+PLATFORM_SITES = {"instagram": ("instagram.com",), "tiktok": ("tiktok.com",), "youtube": ("youtube.com",),
+                  "x": ("x.com", "twitter.com"), "twitch": ("twitch.tv",)}
+
+
+def platform_sites(platform: Any) -> list[str] | None:
+    """`platform_sites('x')` → ['x.com', 'twitter.com']: where a platform's creator profiles are."""
+    sites = PLATFORM_SITES.get(platform.strip().lower()) if isinstance(platform, str) else None
+    return list(sites) if sites else None
+
+
+# Each platform's account paths, tried on the URL's path without query or trailing slash: a match
+# is (platform, handle, account path). Anything else (a post, a song, a live page) names no account.
+# Instagram and X put the handle first, so their reserved first words are pages, not accounts.
+# Lengths are the platforms' maxima only: an account named under older rules (Twitch `xqc`) is still one.
+_IG_PAGES = {"p", "reel", "reels", "tv", "explore", "stories", "accounts", "direct", "about", "legal",
+             "developer", "web", "challenge", "emails", "session", "privacy"}
+_X_PAGES = {"i", "search", "hashtag", "home", "intent", "share", "explore", "settings", "messages",
+            "notifications", "compose", "tos", "privacy", "login", "signup", "jobs"}
+_TWITCH_PAGES = {"directory", "videos", "search", "settings", "downloads", "jobs", "turbo", "p", "subscriptions",
+                 "wallet", "drops", "inventory", "store", "prime", "moderator"}
+_ACCOUNT_PATHS = {
+    "instagram.com": ("instagram", r"([A-Za-z0-9._]{1,30})(?:/.*)?", _IG_PAGES),
+    "tiktok.com": ("tiktok", r"(@[A-Za-z0-9._]{1,24})(?:/.*)?", set()),
+    # A YouTube handle may be written in any script (`@料理研究家`): word characters, `.`, `-`, `·`
+    "youtube.com": ("youtube", r"(@[\w.\-·]{1,30}|(?:channel|c|user)/[A-Za-z0-9_-]+)(?:/.*)?", set()),
+    "x.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
+    "twitter.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
+    "twitch.tv": ("twitch", r"([A-Za-z0-9_]{1,25})(?:/.*)?", _TWITCH_PAGES),
+}
+
+
+def _page(url: Any) -> tuple[str, str] | None:
+    """(host, path) of a platform URL: lower-case host without www./m., path percent-decoded
+    (`/@%E6%96%99` is `/@料`) without query, fragment or slashes at either end. None for any other host."""
+    if not isinstance(url, str):
+        return None
+    m = re.match(r"(?i)^(?:https?://)?(?:www\.|m\.|mobile\.)?([^/?#]+)/*([^?#]*)", url.strip())
+    if not m or m.group(1).lower() not in _ACCOUNT_PATHS:
+        return None
+    return m.group(1).lower(), unquote(m.group(2)).strip("/")
+
+
+def account_key(url: Any) -> tuple[str, str, str] | None:
+    """(platform, handle, account URL) of the account a creator platform page belongs to:
+    `instagram.com/ana.slot/reel/x` → ('instagram', 'ana.slot', 'https://www.instagram.com/ana.slot'),
+    `twitter.com/Coach/status/1` → ('x', 'coach', 'https://x.com/Coach'). A handle is lower-case,
+    as the platforms match it; a YouTube channel id keeps its case. None for a page that names no account (`instagram.com/p/<id>`,
+    `tiktok.com/music/…`, `youtube.com/watch`) or a host not in `PLATFORM_SITES`."""
+    page = _page(url)
+    if page is None:
+        return None
+    host, path = page
+    platform, pattern, reserved = _ACCOUNT_PATHS[host]
+    m = re.fullmatch(pattern, path)
+    if not m or m.group(1).split("/")[0].lower() in reserved:
+        return None
+    handle = m.group(1)
+    base = {"instagram": "https://www.instagram.com", "tiktok": "https://www.tiktok.com",
+            "youtube": "https://www.youtube.com", "x": "https://x.com", "twitch": "https://www.twitch.tv"}[platform]
+    # A channel id is case-sensitive; a handle is not
+    return platform, handle if "/" in handle else handle.lower(), f"{base}/{handle}"
+
+
+def account_url(url: Any) -> str | None:
+    """The account URL `account_key` reads from a platform page, or None."""
+    key = account_key(url)
+    return key[2] if key else None
+
+
+def platform_profiles(results: Any) -> list | None:
+    """A platform search's results as one row per account: a post or video page stands for the
+    account that posted it (its `url` the account's, its `title` the handle), the account's own page
+    preferred when both come back, and an account seen again (`x.com/coach` and
+    `twitter.com/Coach/status/1`) is left out. Results on any other host (professional profiles) pass
+    unchanged; a platform page that names no account is left out, as it is no person. The provider's
+    own results stay in `raw`."""
+    if not isinstance(results, list):
+        return None
+    out: list = []
+    at: dict[tuple[str, str], tuple[int, bool]] = {}  # (platform, handle) -> (row index, own page)
+    for r in results:
+        url = r.get("url") if isinstance(r, dict) else None
+        page = _page(url)
+        if page is None:
+            out.append(r)
+            continue
+        key = account_key(url)
+        if key is None:
+            continue
+        platform, handle, account = key
+        path = account.split("/", 3)[3]  # `ana.slot`, `@ana`, `channel/UC1`
+        own_page = page[1].lower() == path.lower()
+        # A channel id is no name: the page's own title is the better one there
+        title = path if path.startswith("@") else f"@{path}" if "/" not in path else r.get("title")
+        row = {**r, "url": account} if own_page else {**r, "url": account, "title": title}
+        if (platform, handle) not in at:
+            at[(platform, handle)] = (len(out), own_page)
+            out.append(row)
+        elif own_page and not at[(platform, handle)][1]:  # the account's own page says more about the person
+            out[at[(platform, handle)][0]] = row
+            at[(platform, handle)] = (at[(platform, handle)][0], True)
+    return out
+
+
+def people_category(platform: Any) -> str | None:
+    """Exa's `people` category (professional profiles), except for creators on a platform."""
+    return None if platform_sites(platform) else "people"
 
 
 def _says(text: str, part: str) -> bool:
@@ -1369,7 +1479,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_profiles": platform_profiles, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
