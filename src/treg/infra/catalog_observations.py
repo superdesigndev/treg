@@ -369,6 +369,7 @@ class CachedEndpointObservationReader(_SnapshotCache):
 
     def __init__(self, source: stats.EndpointObservationReader, **options) -> None:
         super().__init__(lambda ids: source.get_many(ids), name="catalog-endpoint-observations-refresh", **options)
+        self._source = source
         self._costs = _SnapshotCache(lambda ids: source.routed_costs(ids),
                                      name="catalog-routed-costs-refresh", **options)
 
