@@ -552,6 +552,26 @@ async def test_a_platform_search_reads_posts_as_one_row_per_account(clients: Asy
     assert [p["profile_url"] for p in rows] == ["https://www.instagram.com/ana.fit", "https://www.instagram.com/bia.treina"]
     assert rows[0]["name"] == "@ana.fit" and d["output"]["count"] == 2
     assert len(d["raw"]["results"]) == 4, "the provider's own answer is kept whole"
+    # A page that names creators is a page row, never a person named after the page's title
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"exa": [(200, {"results": [
+            {"url": "https://lists.example/top-20-fitness-creators", "title": "Top 20 Fitness Creators",
+             "highlights": ["@ana.fit and @bia.treina post daily"]},
+            {"url": "https://papers.example/a1", "title": "Social media and fitness",
+             "entities": [{"type": "publication", "properties": {"title": "Social media and fitness"}}]},
+            {"url": "https://blog.example/ana", "title": "Ana's story",
+             "entities": [{"type": "person", "properties": {"name": "Ana Lima"}}]},
+            {"url": "https://www.linkedin.com/in/bia-coach", "title": "Bia Souza"}],
+            "costDollars": {"total": 0.007}})], "*": [(200, {"leads": []})] * 6}, seen))
+    r = await clients.post("/call/treg.people.search", json={"q": "fitness creators", "platform": "instagram"})
+    assert r.status_code == 200, r.text
+    rows = r.json()["output"]["people"]
+    assert [(p.get("name"), p.get("profile_url"), p.get("page_url")) for p in rows] == [
+        (None, None, "https://lists.example/top-20-fitness-creators"),
+        (None, None, "https://papers.example/a1"),
+        ("Ana Lima", "https://blog.example/ana", None),
+        ("Bia Souza", "https://www.linkedin.com/in/bia-coach", None)]
+    assert rows[0]["summary"] == "@ana.fit and @bia.treina post daily", "the page's own words name the creators"
     for wrong in ("twitter", "X"):  # outside the enum, as the parameter check reads it: exact
         r = await clients.post("/call/treg.people.search", json={"q": "fitness creators", "platform": wrong})
         assert r.status_code == 422 and r.json()["detail"]["error"] == "invalid_identity", r.text
