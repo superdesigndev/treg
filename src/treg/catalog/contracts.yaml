@@ -89,8 +89,10 @@ contracts:
       prefer: [bounceban]
       reject: [invalid]   # `X-Treg-Route-Verify: strict`: such a hit is a miss
       disagree_advice: "The provider marked this address verified, but treg's check did not confirm it: read _treg.verification.verdict, which wins over output.verified. Do not send to an invalid address, and treat catch_all, risky or unknown as unconfirmed."
-    # Descovo rarely hits and its miss takes 3 to 9 s. Airscale's miss takes up to 28 s.
-    ask_last: [descovo, airscale]
+    # Descovo rarely hits and its miss takes 3 to 9 s. Airscale's miss takes up to 28 s. LeadOcean and
+    # LeadMagic answer cheaply but wrongly more often than the finders ahead of them; only a route
+    # rule that stops early puts them first.
+    ask_last: [descovo, airscale, leadocean, leadmagic]
 
   # ---- batch 1: social lookups (2026-08-28) ---------------------------------------------------
   instagram.user.profile:
