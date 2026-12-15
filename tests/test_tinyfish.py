@@ -63,7 +63,9 @@ async def test_tinyfish_agent_holds_requested_ceiling_then_settles_terminal_step
         row = (await db.execute(select(AsyncTaskRecord).where(
             AsyncTaskRecord.task_id == "tinyfish-run-1"))).scalar_one()
         assert row.reserved_micro == 160_000
-        assert row.settlement_basis["amount"] == {
+        amount = dict(row.settlement_basis["amount"])
+        assert amount.pop("request")["body"]["goal"] == "Return the heading."
+        assert amount == {
             "kind": "usage", "path": "num_of_steps", "unit": "step", "unit_micro": 16_000,
         }
         row.next_check_at = utcnow_naive() - timedelta(seconds=1)

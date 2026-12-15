@@ -38,6 +38,50 @@ def request_evidence(
     return {"queryParams": query, "pathParams": path, "body": parsed}
 
 
+ELIDED = "treg_elided"
+
+
+def _json_size(value: object) -> int:
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+               .encode("utf-8", "surrogatepass"))
+
+
+def bounded_request(request: dict, limit: int) -> dict:
+    """`request_evidence` kept where no settlement reads it: whole within `limit` bytes of compact
+    JSON, else with its largest strings and lists, largest first, each replaced by
+    `{"treg_elided": {"size_bytes": n}}` (a list's also with `"items"`) until it fits."""
+    size = _json_size(request)
+    if size <= limit:
+        return request
+    leaves: list[tuple[int, tuple[str, ...], object]] = []
+
+    def collect(node: dict, path: tuple[str, ...]) -> None:
+        for key, value in node.items():
+            if isinstance(value, dict):
+                collect(value, (*path, key))
+            elif isinstance(value, (str, list)):
+                leaves.append((_json_size(value), (*path, key), value))
+
+    collect(request, ())
+    elided: dict[tuple[str, ...], dict] = {}
+    for leaf_size, path, value in sorted(leaves, key=lambda leaf: -leaf[0]):
+        if size <= limit:
+            break
+        if isinstance(value, str):
+            marker = {ELIDED: {"size_bytes": len(value.encode("utf-8", "surrogatepass"))}}
+        else:
+            marker = {ELIDED: {"size_bytes": leaf_size, "items": len(value)}}
+        size -= leaf_size - _json_size(marker)
+        elided[path] = marker
+
+    def rebuild(node: dict, path: tuple[str, ...]) -> dict:
+        return {key: elided[(*path, key)] if (*path, key) in elided
+                else rebuild(value, (*path, key)) if isinstance(value, dict) else value
+                for key, value in node.items()}
+
+    return rebuild(request, ())
+
+
 def _with_defaults(request: dict, input_schema: dict) -> dict:
     out = {"queryParams": dict(request.get("queryParams") or {}),
            "pathParams": dict(request.get("pathParams") or {}),

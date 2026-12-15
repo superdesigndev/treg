@@ -389,7 +389,8 @@ def test_a_routed_child_answer_that_costs_nothing_is_released_for_its_parent():
 def test_an_async_terminal_answer_settles_at_the_charge_reported_on_its_submission():
     ep = row(settle=REPORTED, miss={"when": {"path": "response.items", "op": "empty"}})
     hold, _, _, terms = cost.price(ep, Rates(), settlement.request_evidence([], b""))
-    basis = cost.persisted({**cost.basis(Rates(), ep, hold, terminal=True), "submission_charge_micro": 7}, terms)
+    basis = cost.persisted({**cost.basis(Rates(), ep, hold, terminal=True), "submission_charge_micro": 7}, terms,
+                             request=settlement.request_evidence([], b""), request_limit=64 * 1024)
     assert cost.settle_terminal(json.loads(json.dumps(basis)), "success", {"items": [1]}) == 7
     assert cost.settle_terminal(basis, "success", {"items": [1], "used": 0}) == 7
     assert cost.settle_terminal(basis, "billed_failure", {"used": 0}) == 7
