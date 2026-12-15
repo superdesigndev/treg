@@ -29,6 +29,7 @@ sources:
   - tests/test_archivekeyorg_natural_key_migration.py
   - scripts/backfill_call_archive_links.py
   - src/treg/api.py
+  - src/treg/application/call_history.py
   - src/treg/bootstrap.py
   - src/treg/routers/admin.py
   - src/treg/application/asynctasks.py
@@ -118,7 +119,8 @@ current policy, so old stored responses are never replayed. Async terminal evide
 deliberate exception: the winning finalizer stores the terminal provider JSON under
 `treg://asynctasks/<call_id>` independent of replay policy, as settlement evidence, with treg's
 own credentials for the provider masked on a row marked `echoes_credential` and as received on any
-other (settlement reads the provider's bytes first). It is never cache or learning evidence, the
+other (settlement reads the provider's bytes first). In the people opt-out's enforce mode it holds
+the answer without the opted-out rows, and a result withheld whole is not stored. It is never cache or learning evidence, the
 worker never follows result URLs in it and never stores generated media bytes.
 `load_terminal_responses` reads it back for Activity, which masks treg's credentials in it on
 read, on every row.
@@ -523,6 +525,12 @@ answer arriving where bytes were never kept stores them, so a policy upgrade hea
 bodies compress with zlib when it shrinks them (`enc`; under 256 bytes stay raw); every reader
 unpacks. Do not store bodies as rebuilt JSON values: that breaks the byte-verbatim promise the
 hashes depend on.
+
+In the people opt-out's enforce mode a hit on a people tool is checked against the list each time
+it is served: a cut hit loses the listed rows, a withheld one releases the hold and never falls
+through to the provider, and a cut fresh answer is never recorded. `GET /calls/{id}/result` and the
+review judge check the stored question and answer as they read them
+([suppression](suppression.md#enforce-mode)).
 
 ## The call-archive link
 

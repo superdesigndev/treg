@@ -1,8 +1,8 @@
 """HTTP adapter for `/table/<tool id>`: the same call as `/call/<tool id>`, answered as rows and columns.
 
-Only the ending differs from `/call/`: the call runs through `run_call_surface` (the same gates, key
-injection, hold and settle, audit row and `Idempotency-Key`), then `application.table` reads the
-answer and converts it. Behind `TREG_TABLE_ENABLED` (+ `TREG_TABLE_TEAMS` / `TREG_TABLE_USERS`).
+Only the ending differs from `/call/`: the call runs through `run_call_surface` and `run_call` (the
+same gates, key injection, hold and settle, audit row and `Idempotency-Key`), then
+`application.table` reads the answer and converts it. Behind `TREG_TABLE_ENABLED` (+ `TREG_TABLE_TEAMS` / `TREG_TABLE_USERS`).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ async def table_caller(
     """The caller of a table route: a treg key or session as everywhere (`require_member`), or a
     "treg for Sheets" OAuth access token (`Authorization: Bearer`, audience `<base>/table`).
 
-    The OAuth token is exchanged here, the way MCP exchanges its own (`mcp._internal_auth`): checked,
+    The OAuth token is exchanged here, the way MCP exchanges its own (`mcp._grant`): checked,
     then presented to `require_member` as a two-minute identity for the person it names, with the team
     from `X-Treg-Org` (else the token's default team). So membership, role, suspension and every team
     rule are the same checks a key gets. Only the table routes accept it: an MCP token has another
@@ -61,8 +61,9 @@ async def table_caller(
                                 treg_session=treg_session, db=db)
 
 
-async def _table_answer(request: Request, context, upstream, rest: str) -> Response:
-    status, body, headers = await table_app.table_answer(context, upstream, rest)
+async def _table_answer(request: Request, result) -> Response:
+    context = result.context
+    status, body, headers = await table_app.table_answer(context, result.answer, context.input.raw_rest)
     response = JSONResponse(body, status_code=status)
     for name, value in headers:
         response.headers[name.decode("latin-1")] = value.decode("latin-1")

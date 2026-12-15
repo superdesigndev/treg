@@ -7,7 +7,7 @@ from datetime import timedelta
 import json
 import logging
 import re
-from urllib.parse import parse_qsl, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
@@ -1200,6 +1200,15 @@ def _with_appsecret_proof(provider, client_id: str, token: str, url: str) -> str
     return f"{url}{'&' if '?' in url else '?'}appsecret_proof={proof}" if proof else url
 
 
+DISCOVER_MAX_PAGES = 50
+
+
+def _with_query(url: str, **params: str) -> str:
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in params]
+    return urlunsplit(parts._replace(query=urlencode([*query, *params.items()])))
+
+
 async def list_connection_resources(
     *, secret_id: int, org_id: int, client_factory, end_user: bool = False, picked_grant: str = "",
 ) -> dict:
@@ -1234,13 +1243,29 @@ async def list_connection_resources(
 
     # All provider I/O is outside a database session, including optional enrichment.
     disc_url = f"{provider.discovery_base.rstrip('/')}{provider.discover_path}"
-    resp = await client.get(
-        _with_appsecret_proof(provider, client_id, token, disc_url), headers=disc_headers,
-    )
-    try:
-        body = resp.json()
-    except Exception:  # noqa: BLE001
-        body = {}
+    rows: list = []
+    page_token = ""
+    for _page in range(DISCOVER_MAX_PAGES if provider.discover_page_size else 1):
+        page_url = disc_url
+        if provider.discover_page_size:
+            page_url = _with_query(page_url, pageSize=str(provider.discover_page_size))
+            if page_token:
+                page_url = _with_query(page_url, pageToken=page_token)
+        resp = await client.get(
+            _with_appsecret_proof(provider, client_id, token, page_url), headers=disc_headers,
+        )
+        try:
+            body = resp.json()
+        except Exception:  # noqa: BLE001
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        if resp.status_code >= 400 or body.get("ok") is False:
+            break
+        rows.extend(body.get(provider.discover_key) or [])
+        page_token = str(body.get("nextPageToken") or "") if provider.discover_page_size else ""
+        if not page_token:
+            break
     if resp.status_code >= 400 or body.get("ok") is False:
         err = body.get("error")
         if provider.service == "youtube" and isinstance(err, dict) and any(
@@ -1258,7 +1283,6 @@ async def list_connection_resources(
             "resource_discovery_failed",
             f"could not list {provider.resource_plural} ({resp.status_code}): {upstream}".strip(),
         )
-    rows = body.get(provider.discover_key) or []
     if provider.discover_nested_key:
         rows = [
             nested for row in rows if isinstance(row, dict)

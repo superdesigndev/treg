@@ -591,6 +591,26 @@ async def test_takes_racing_an_empty_counter_refill_it_once(org_id, store):
     assert await _state(org_id) == (GRANT - CHUNK, CHUNK)
 
 
+async def test_a_call_whose_refill_the_waiting_calls_took_keeps_waiting_with_them(
+        org_id, store, monkeypatch):
+    """The calls waiting beside a refill take from the counter as soon as its add lands, and
+    may empty it before the call that ran the refill takes. That call is still within its wait
+    for the counter, so it must not leave for the exact path."""
+    add, adds = store.allowance_add, []
+
+    async def add_the_waiting_calls_empty(org_id_, epoch, amount, **kwargs):
+        avail = await add(org_id_, epoch, amount, **kwargs)
+        adds.append(amount)
+        if len(adds) == 1:
+            assert await store.allowance_take(org_id_, avail)
+        return avail
+
+    monkeypatch.setattr(store, "allowance_add", add_the_waiting_calls_empty)
+    assert await runtime.take(org_id, 600)
+    assert adds == [CHUNK, CHUNK]
+    assert store.counters[org_id]["avail"] == CHUNK - 600
+
+
 async def test_a_refill_tops_the_counter_back_up_and_leaves_the_queue_to_the_background_loop(
         org_id, store):
     """Calls wait on a refill, so it does not apply queued charges. Their money stays in the
@@ -2238,15 +2258,15 @@ async def test_a_refill_that_committed_before_an_overrun_cannot_lift_its_freeze(
         monkeypatch.setattr(store, "allowance_add", add)
         told.append(await _finish(org_id, "over", in_flight, 600, billable=True,
                                   actual_micro=1_500))
-        published.append(await add(*args, **kwargs))
-        return published[-1]
+        avail = await add(*args, **kwargs)
+        counter = store.counters[org_id]
+        published.append((avail, counter["frozen"], counter["thawed"]))
+        return avail
 
     monkeypatch.setattr(store, "allowance_add", overrun_lands_first)
-    assert await runtime.take(org_id, 100) is None, "published, but still frozen"
-    assert told == [1_500] and published == [400], "the refill did publish"
-    counter = store.counters[org_id]
-    assert (counter["frozen"], counter["thawed"]) == (1, 0), "and thawed nothing it had not read"
     assert await runtime.take(org_id, 100) is None, "the next refill sees the team overdrawn"
+    assert told == [1_500] and published == [(400, 1, 0)], (
+        "the refill did publish, still frozen, and thawed nothing it had not read")
     balance, hold = await _state(org_id)
     assert balance < 0 and hold == 0 and store.counters[org_id]["avail"] == 0
 
@@ -3102,16 +3122,21 @@ async def test_an_overrun_outside_the_allowance_before_the_first_publish_holds_t
     mk = _call(org_id)
     await call_reserve._platform_reserve(mk, caller, CallMeta(tags={"user": "u"}), "tagged-over")
 
+    built = []
+
     async def overrun_lands_first(*args, **kwargs):
         monkeypatch.setattr(store, "allowance_add", add)
         await call_settle._platform_settle(mk, 200, observed_override=900)
-        return await add(*args, **kwargs)
+        avail = await add(*args, **kwargs)
+        counter = store.counters[org_id]
+        built.append((avail > 0, counter["frozen"], counter["thawed"]))
+        return avail
 
     monkeypatch.setattr(store, "allowance_add", overrun_lands_first)
-    assert await runtime.take(org_id, 100) is None, "built frozen"
-    counter = store.counters[org_id]
-    assert (counter["avail"] > 0, counter["frozen"], counter["thawed"]) == (True, 1, 0)
+    refills = runtime.refills(org_id)
     assert await runtime.take(org_id, 100), "the next refill read the balance after the overrun"
+    assert built == [(True, 1, 0)], "built frozen"
+    assert runtime.refills(org_id) == refills + 2
 
 
 async def test_a_settle_entry_that_cannot_be_read_back_is_not_answered_as_free(

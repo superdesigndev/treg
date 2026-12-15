@@ -102,6 +102,21 @@ def _carried(contract: Contract, key: str, identity: dict[str, Any]) -> set[str]
         return set()
 
 
+def _text_says(expr: str, key: str, identity: dict[str, Any]) -> bool:
+    """Whether a value that is not a string (a list of titles) reaches the text `expr` builds: leaving
+    it out changes the text, alone or beside any one other key. Beside one other: `phrase` leaves out
+    a title the caller's q already says ("CTO at fintechs" with ["CTO"]), so only without q does the
+    text show it carries the title. A join that skips a list never says it."""
+    try:
+        def without(*drop):
+            return P.evaluate(expr, {**identity, **dict.fromkeys(drop)})
+        others = [n for n in re.findall(r"[A-Za-z_]\w*", expr)
+                  if n != key and identity.get(n) not in (None, "", [])]
+        return any(without(*o) != without(key, *o) for o in [(), *((n,) for n in dict.fromkeys(others))])
+    except Exception:  # noqa: BLE001 - scoping must never crash on an expression
+        return False
+
+
 def _stand_in_sent(adapter: Adapter, identity: dict[str, Any]) -> set[str]:
     """Stand-in keys this adapter's request carries: ones its matched variant names that the caller
     left empty."""
@@ -119,7 +134,8 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
     standing = {k for k in stand_in if identity.get(k) in (None, "")}
     # A key folded into a stand-in's text (`join(q, company_domain)`) scopes only a `q` the caller
     # wrote: on a `q` treg built from a title, a domain in the text is a guess, not a scope. The
-    # stand-in key itself is still sent. Text joins skip a non-string, so a list is not carried.
+    # stand-in key itself is still sent. A non-string counts only when the text says it (a list of
+    # titles through `or_text`); a join that skips a list does not carry it.
     # Only what this call's upstream request carries: a mapped field outside the matched variant is
     # never sent (`to_upstream`), so an adapter that answers {company_domain, title} through its
     # {company_domain} variant does not scope by title.
@@ -132,7 +148,8 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
         elif names & standing:
             used |= names & standing
         else:
-            used |= {n for n in names if identity.get(n) is None or isinstance(identity[n], str)}
+            used |= {n for n in names if identity.get(n) is None or isinstance(identity[n], str)
+                     or _text_says(expr, n, identity)}
     # A stand-in this adapter sends carries the keys the contract says its text holds
     # (`stand_in_carries`: `q` from title and company), each only as a string
     for k in stand_in:
@@ -305,6 +322,7 @@ class Plan:
     dropped: list[dict] = field(default_factory=list)            # {endpoint_id, why}
     route_rule: dict[str, str] | None = None   # what ordered it (`route_order`, published rule), for the event
     orders: dict[str, list[str]] = field(default_factory=dict)  # endpoint ids by `default` / `rule` order
+    max_hops: int | None = None   # the matched rule's cap on providers asked; never under a caller's prefer header
     health: dict[str, str] = field(default_factory=dict)  # endpoint id -> short-window verdict, when not ok
     # {endpoint_id, parameter, rule, tier}: children kept that the parameter check would drop (log mode)
     would_drop: list[dict] = field(default_factory=list)

@@ -422,6 +422,7 @@ async def test_the_sponsor_points_get_the_call_context_and_the_handle_comes_back
     policy.SponsorRefusal(400, "Not open for free calls."),
     policy.SponsorRefusal(403, "Add funds, then call without :free."),
     policy.SponsorRefusal(503, "Try later.", retry_after_s=0),
+    policy.SponsorRefusal(429, "Try later.", reason="limit_reached"),
 ])
 async def test_a_valid_refusal_reaches_the_caller_as_written(refusal):
     async def refuse(ctx):
@@ -444,9 +445,9 @@ async def _grants_a_decision(ctx):
     return policy.CallDecision.ALLOW
 
 
-def _refusing(status, message="no", retry=None):
+def _refusing(status, message="no", retry=None, reason=None):
     async def refuse(ctx):
-        return policy.SponsorRefusal(status, message, retry)
+        return policy.SponsorRefusal(status, message, retry, reason)
     return refuse
 
 
@@ -454,6 +455,7 @@ def _refusing(status, message="no", retry=None):
     (_slow_grant, "TimeoutError"), (_raises, "ValueError"), (_grants_a_decision, "BadOutcome"),
     (_refusing(401), "BadOutcome"), (_refusing(429, " "), "BadOutcome"), (_refusing(429, retry=-1), "BadOutcome"),
     (_refusing(429, retry=True), "BadOutcome"), (_refusing(403, retry=60), "BadOutcome"), (_refusing(429, retry=1.5), "BadOutcome"),
+    (_refusing(429, reason=" "), "BadOutcome"), (_refusing(429, reason=1), "BadOutcome"),
 ])
 async def test_a_failing_admission_refuses_with_503_never_grants(monkeypatch, caplog, faults, handler, error):
     monkeypatch.setattr(policy, "SPONSOR_ADMISSION_BUDGET_S", 0.01)
@@ -638,6 +640,41 @@ async def test_finish_runs_to_the_end_when_the_call_is_cancelled():
     assert released == []
     await asyncio.sleep(0.05)
     assert released == [policy.SponsorOutcome.FAILED]
+
+
+async def test_sponsor_finish_passes_cost_micro_only_to_handlers_that_accept_it():
+    legacy_seen: list[tuple] = []
+    kw_seen: list[tuple] = []
+    var_seen: list[tuple] = []
+
+    async def legacy(ctx, grant, outcome):
+        legacy_seen.append((outcome,))
+
+    async def with_cost(ctx, grant, outcome, *, cost_micro=None):
+        kw_seen.append((outcome, cost_micro))
+
+    async def with_kwargs(ctx, grant, outcome, **kw):
+        var_seen.append((outcome, kw.get("cost_micro")))
+
+    grant = policy.SponsorGrant(handle="g")
+    await _sponsor_registry(finish=legacy).sponsor_finish(
+        SPONSORED, grant, policy.SponsorOutcome.SERVED, cost_micro=2_500)
+    reg_kw = _sponsor_registry(finish=with_cost)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.SERVED, cost_micro=2_500)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.SERVED)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.FAILED)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.FAILED, cost_micro=700)
+    await _sponsor_registry(finish=with_kwargs).sponsor_finish(
+        SPONSORED, grant, policy.SponsorOutcome.SERVED, cost_micro=400)
+
+    assert legacy_seen == [(policy.SponsorOutcome.SERVED,)]
+    assert kw_seen == [
+        (policy.SponsorOutcome.SERVED, 2_500),
+        (policy.SponsorOutcome.SERVED, SPONSORED.estimate_micro),
+        (policy.SponsorOutcome.FAILED, 0),
+        (policy.SponsorOutcome.FAILED, 700),
+    ]
+    assert var_seen == [(policy.SponsorOutcome.SERVED, 400)]
 
 
 class _Sponsoring:

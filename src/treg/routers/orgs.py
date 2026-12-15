@@ -471,15 +471,6 @@ app = APIRouter()
 org_entry_router = app
 
 
-async def _visible_orgs(user_id: int, x_treg_token: str, x_treg_org: str, treg_session: str,
-                        db: AsyncSession) -> list[dict]:
-    """The caller's memberships, narrowed to its one team when it signed in through that team's SSO."""
-    orgs = await teams.list_user_orgs(user_id=user_id, x_treg_token=x_treg_token, x_treg_org=x_treg_org, db=db)
-    sso_org_id = ((identity_session.read_identity_claims(x_treg_token) or {}).get("sso_org_id")
-                  if x_treg_token else (identity_session.read_session_claims(treg_session) or {}).get("sso_org_id"))
-    return orgs if sso_org_id is None else [org for org in orgs if org["org_id"] == sso_org_id]
-
-
 @app.get("/orgs")
 async def list_orgs(
     user: User = Depends(require_identity),
@@ -488,7 +479,7 @@ async def list_orgs(
     treg_session: str = Cookie(default=""),
     db: AsyncSession = Depends(get_session),
 ) -> list[dict]:
-    orgs = await _visible_orgs(user.id, x_treg_token, x_treg_org, treg_session, db)
+    orgs = await teams.visible_orgs(user.id, x_treg_token, x_treg_org, treg_session, db)
     for o in orgs:  # the team's picture as a URL (None = initials); the key stays internal
         o["avatar_url"] = images.public_url(o.pop("avatar_key", None))
     return orgs
@@ -511,7 +502,7 @@ async def home(
         user = caller.user
     except NoTeam:
         caller, user = None, await require_identity(request, x_treg_token, x_treg_org, treg_session, db)
-    count = len(await _visible_orgs(user.id, x_treg_token, x_treg_org, treg_session, db))
+    count = len(await teams.visible_orgs(user.id, x_treg_token, x_treg_org, treg_session, db))
     return await home_app.summary(db, user.email, caller, teams=count)
 
 

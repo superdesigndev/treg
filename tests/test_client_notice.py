@@ -25,6 +25,9 @@ from treg.config import get_settings
     ("0.33.0", "1.0.0-beta.7", "", "treg 1.0.0-beta.7 is available (you have 0.33.0). Run `treg update`."),
     ("1.0.0-beta.6", "1.0.0-beta.7", "", None),
     ("1.0.0", "1.0.0-beta.7", "", None),
+    ("1.0.0-beta.5", "1.1.1", "", "treg 1.1.1 is available (you have 1.0.0-beta.5). Run `treg update`."),
+    ("1.1.1-beta.3", "1.1.1", "", "treg 1.1.1 is available (you have 1.1.1-beta.3). Run `treg update`."),
+    ("1.2.0-beta.1", "1.1.1", "", None),
 ])
 def test_notice_wording(version, latest, minimum, expected):
     assert client_notice.notice(version, latest=latest, minimum=minimum) == expected
@@ -32,7 +35,7 @@ def test_notice_wording(version, latest, minimum, expected):
 
 @pytest.fixture
 def released(monkeypatch):
-    monkeypatch.setattr(get_settings(), "cli_latest_version", "0.31.0", raising=False)
+    monkeypatch.setattr(get_settings(), "cli_stable_version", "1.1.1", raising=False)
     monkeypatch.setattr(get_settings(), "cli_min_version", "0.25.0", raising=False)
 
 
@@ -42,15 +45,23 @@ async def test_an_outdated_cli_gets_the_notice_on_any_answer(clients: AsyncClien
         assert "no longer supported" in r.headers[client_notice.NOTICE_HEADER]
 
 
+@pytest.mark.parametrize("version", ["0.33.0", "1.0.0-beta.5"])
+async def test_an_older_cli_is_told_about_the_stable_release(clients: AsyncClient, released, version):
+    r = await clients.get("/meta", headers={"X-Treg-Client-Version": version})
+    assert r.headers[client_notice.NOTICE_HEADER] == (
+        f"treg 1.1.1 is available (you have {version}). Run `treg update`.")
+
+
 async def test_no_notice_for_a_current_cli_a_browser_or_an_unset_release(clients: AsyncClient, released,
                                                                          monkeypatch):
     assert client_notice.NOTICE_HEADER not in (await clients.get(
-        "/meta", headers={"X-Treg-Client-Version": "0.31.0"})).headers
+        "/meta", headers={"X-Treg-Client-Version": "1.1.1"})).headers
     assert client_notice.NOTICE_HEADER not in (await clients.get("/meta")).headers
-    monkeypatch.setattr(get_settings(), "cli_latest_version", "", raising=False)
     monkeypatch.setattr(get_settings(), "cli_min_version", "", raising=False)
-    assert client_notice.NOTICE_HEADER not in (await clients.get(
-        "/meta", headers={"X-Treg-Client-Version": "0.1.0"})).headers
+    for stable in ("", "0.33.0"):
+        monkeypatch.setattr(get_settings(), "cli_stable_version", stable, raising=False)
+        assert client_notice.NOTICE_HEADER not in (await clients.get(
+            "/meta", headers={"X-Treg-Client-Version": "0.1.0"})).headers
 
 
 async def test_a_malformed_version_gets_no_notice_and_no_error(clients: AsyncClient, released):
