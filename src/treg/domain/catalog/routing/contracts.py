@@ -976,8 +976,8 @@ def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str
         v = given.get(k)
         spec = contract.identity_specs.get(k) or {}
         if (k, kind) in picks:
-            allowed = {str(e).lower() for e in contract.filters[k]["enum"]}
-            wrong = _sent(v) and not (isinstance(v, str) and v.strip().lower() in allowed)
+            # Exact, as the parameter check reads an enum: `X` is refused here as it is there
+            wrong = _sent(v) and v not in contract.filters[k]["enum"]
         elif kind == "bool":
             wrong = v is not None and not isinstance(v, bool)
         elif (k, kind) in days:

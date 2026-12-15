@@ -124,58 +124,95 @@ def platform_sites(platform: Any) -> list[str] | None:
     return list(sites) if sites else None
 
 
-# Path parts that are pages, not accounts: `instagram.com/p/<id>`, `x.com/i/...`, `youtube.com/watch`.
-_NOT_ACCOUNTS = {"p", "reel", "reels", "tv", "explore", "stories", "accounts", "i", "search", "hashtag", "home",
-                 "intent", "share", "watch", "shorts", "results", "feed", "playlist", "videos", "directory", "tag"}
+# Each platform's account paths, tried on the URL's path without query or trailing slash: a match
+# is (platform, handle, account path). Anything else (a post, a song, a live page) names no account.
+# Instagram and X put the handle first, so their reserved first words are pages, not accounts.
+_IG_PAGES = {"p", "reel", "reels", "tv", "explore", "stories", "accounts", "direct", "about", "legal",
+             "developer", "web", "challenge", "emails", "session", "privacy"}
+_X_PAGES = {"i", "search", "hashtag", "home", "intent", "share", "explore", "settings", "messages",
+            "notifications", "compose", "tos", "privacy", "login", "signup", "jobs"}
+_TWITCH_PAGES = {"directory", "videos", "search", "settings", "downloads", "jobs", "turbo", "p", "subscriptions",
+                 "wallet", "drops", "inventory", "store", "prime", "moderator"}
+_ACCOUNT_PATHS = {
+    "instagram.com": ("instagram", r"([A-Za-z0-9._]{1,30})(?:/.*)?", _IG_PAGES),
+    "tiktok.com": ("tiktok", r"(@[A-Za-z0-9._]{2,24})(?:/.*)?", set()),
+    "youtube.com": ("youtube", r"(@[A-Za-z0-9._-]{3,30}|(?:channel|c|user)/[A-Za-z0-9_-]+)(?:/.*)?", set()),
+    "x.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
+    "twitter.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
+    "twitch.tv": ("twitch", r"([A-Za-z0-9_]{4,25})(?:/.*)?", _TWITCH_PAGES),
+}
+
+
+def _page(url: Any) -> tuple[str, str] | None:
+    """(host, path) of a platform URL: lower-case host without www./m., path without query, fragment
+    or slashes at either end. None for any other host."""
+    if not isinstance(url, str):
+        return None
+    m = re.match(r"(?i)^(?:https?://)?(?:www\.|m\.|mobile\.)?([^/?#]+)/*([^?#]*)", url.strip())
+    if not m or m.group(1).lower() not in _ACCOUNT_PATHS:
+        return None
+    return m.group(1).lower(), m.group(2).strip("/")
+
+
+def account_key(url: Any) -> tuple[str, str, str] | None:
+    """(platform, handle, account URL) of the account a creator platform page belongs to:
+    `instagram.com/ana.slot/reel/x` → ('instagram', 'ana.slot', 'https://www.instagram.com/ana.slot'),
+    `twitter.com/Coach/status/1` → ('x', 'coach', 'https://x.com/Coach'). A handle is lower-case,
+    as the platforms match it; a YouTube channel id keeps its case. None for a page that names no account (`instagram.com/p/<id>`,
+    `tiktok.com/music/…`, `youtube.com/watch`) or a host not in `PLATFORM_SITES`."""
+    page = _page(url)
+    if page is None:
+        return None
+    host, path = page
+    platform, pattern, reserved = _ACCOUNT_PATHS[host]
+    m = re.fullmatch(pattern, path)
+    if not m or m.group(1).split("/")[0].lower() in reserved:
+        return None
+    handle = m.group(1)
+    base = {"instagram": "https://www.instagram.com", "tiktok": "https://www.tiktok.com",
+            "youtube": "https://www.youtube.com", "x": "https://x.com", "twitch": "https://www.twitch.tv"}[platform]
+    # A channel id is case-sensitive; a handle is not
+    return platform, handle if "/" in handle else handle.lower(), f"{base}/{handle}"
 
 
 def account_url(url: Any) -> str | None:
-    """The account a creator platform page belongs to: `instagram.com/ana.slot/reel/x` →
-    `https://www.instagram.com/ana.slot`, `tiktok.com/@ana/video/1` → `https://www.tiktok.com/@ana`,
-    `youtube.com/channel/UC1/videos` → its channel. None for a page that names no account (a bare
-    `instagram.com/p/<id>` post) or a host that is not one of `PLATFORM_SITES`."""
-    if not isinstance(url, str):
-        return None
-    m = re.match(r"(?i)^(?:https?://)?(?:www\.|m\.)?([^/?#]+)/+([^?#]*)", url.strip())
-    sites = {d for ds in PLATFORM_SITES.values() for d in ds}
-    if not m or m.group(1).lower() not in sites:
-        return None
-    host, parts = m.group(1).lower(), [p for p in m.group(2).split("/") if p]
-    if host == "youtube.com" and len(parts) >= 2 and parts[0] in ("channel", "c", "user"):
-        return f"https://www.youtube.com/{parts[0]}/{parts[1]}"
-    if not parts or parts[0].lower() in _NOT_ACCOUNTS:
-        return None
-    return f"https://www.{host}/{parts[0]}"
+    """The account URL `account_key` reads from a platform page, or None."""
+    key = account_key(url)
+    return key[2] if key else None
 
 
 def platform_profiles(results: Any) -> list | None:
     """A platform search's results as one row per account: a post or video page stands for the
-    account that posted it (its `url` that account's, its `title` the handle), and an account seen
-    again is left out. Results on any other host (professional profiles) pass unchanged; a post that
-    names no account is left out, as it is no person. The provider's own results stay in `raw`."""
+    account that posted it (its `url` the account's, its `title` the handle), the account's own page
+    preferred when both come back, and an account seen again (`x.com/coach` and
+    `twitter.com/Coach/status/1`) is left out. Results on any other host (professional profiles) pass
+    unchanged; a platform page that names no account is left out, as it is no person. The provider's
+    own results stay in `raw`."""
     if not isinstance(results, list):
         return None
-    sites = {d for ds in PLATFORM_SITES.values() for d in ds}
     out: list = []
-    at: dict[str, tuple[int, bool]] = {}  # account -> (its row's index, whether that row is the account page)
+    at: dict[tuple[str, str], tuple[int, bool]] = {}  # (platform, handle) -> (row index, own page)
     for r in results:
         url = r.get("url") if isinstance(r, dict) else None
-        host = re.sub(r"(?i)^(?:https?://)?(?:www\.|m\.)?", "", url or "").split("/")[0].lower()
-        if host not in sites:
+        page = _page(url)
+        if page is None:
             out.append(r)
             continue
-        account = account_url(url)
-        if account is None:
+        key = account_key(url)
+        if key is None:
             continue
-        own_page = url.rstrip("/").split("?")[0].lower().endswith(account.split("www.", 1)[1].lower())
-        handle = account.rsplit("/", 1)[-1]
-        row = r if own_page else {**r, "url": account, "title": handle if handle.startswith("@") else f"@{handle}"}
-        if account not in at:
-            at[account] = (len(out), own_page)
+        platform, handle, account = key
+        path = account.split("/", 3)[3]  # `ana.slot`, `@ana`, `channel/UC1`
+        own_page = page[1].lower() == path.lower()
+        # A channel id is no name: the page's own title is the better one there
+        title = path if path.startswith("@") else f"@{path}" if "/" not in path else r.get("title")
+        row = {**r, "url": account} if own_page else {**r, "url": account, "title": title}
+        if (platform, handle) not in at:
+            at[(platform, handle)] = (len(out), own_page)
             out.append(row)
-        elif own_page and not at[account][1]:  # the account's own page says more about the person
-            out[at[account][0]] = row
-            at[account] = (at[account][0], True)
+        elif own_page and not at[(platform, handle)][1]:  # the account's own page says more about the person
+            out[at[(platform, handle)][0]] = row
+            at[(platform, handle)] = (at[(platform, handle)][0], True)
     return out
 
 

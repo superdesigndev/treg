@@ -2327,6 +2327,19 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     if weak_hits > MAX_WEAK_FALLBACKS:
                         break
                     continue
+        if (outcome.kind == "miss" and outcome.why == ("empty_core",) and getattr(cand.adapter, "miss", "")
+                and (list_name := _list_field(plan.contract))):
+            # The provider answered rows (its own miss rule says so) and none of them is a contract
+            # row (a platform's posts that name no account): the call settles at its own price, so
+            # it is kept like an answer the row filters emptied, `raw` holding the body, and the walk
+            # goes on as after a miss.
+            tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
+                                 "none of the provider's rows is a row of the contract", ignored=ignored))
+            strict_emptied.append((cand, doc, {list_name: []}, raw))
+            if not options.waterfall:
+                winner = strict_emptied[0]
+                break
+            continue
         if (outcome.kind == "miss" and options.waterfall and plan.contract.question_miss_bound
                 and "question_miss" in outcome.why and set(outcome.why) <= {"question_miss", "adapter_miss"}):
             # An answer only the question rules out (a wall page) is kept like a weak hit and
