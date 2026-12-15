@@ -4,7 +4,7 @@ source:
   openapi: https://emailverifier.loganbesecker.com/openapi.json
   curated: '2026-12-14'
 pricing_url: https://emailverifier.loganbesecker.com/pricing
-limits: "120 requests a minute per key on the verify endpoints; 5 new keys an hour per IP address. A check usually answers in 1 to 2 seconds; a cached verdict at once."
+limits: "1,000 requests a minute per key on the verify endpoints (treg's own key: 10,000); 5 new keys an hour per IP address. A check usually answers in 1 to 2 seconds; a cached verdict at once."
 defaults:
   provenance: {source: docs, source_url: 'https://emailverifier.loganbesecker.com/pricing', checked: '2026-12-09', confidence: documented}
 endpoints:
