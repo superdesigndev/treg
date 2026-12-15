@@ -1964,7 +1964,7 @@ async def test_treg_accounts_used_up_allowance_is_skipped_not_the_routes_error(
 @pytest.fixture
 def personal_on(enrichment_on, monkeypatch):
     """Only Fiber AI and Aviato on platform keys: the 429 cases below script those two, and
-    LeadMagic (routed for personal email since 2026-12-15) would otherwise sit between them."""
+    LeadMagic (routed for personal email, asked last) would otherwise be asked after them."""
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "aviato,fiber-ai")
     get_settings.cache_clear()
     yield
