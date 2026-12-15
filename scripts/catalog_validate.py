@@ -6,7 +6,8 @@ Exit 0 = valid. Every violation prints one line: `<file>: <problem>`.
 
 Checks (the success criteria from docs/context/architecture/catalog.md):
   - provider file's `provider` matches its filename and exists in treg.oauth_providers.REGISTRY
-  - endpoint ids unique across the WHOLE catalog; id convention `<provider>.<capability>`
+  - endpoint ids unique across the WHOLE catalog; id convention `<provider>.<capability>`; no `:`
+    in an id, since `<id>:<variant>` names a call variant
   - `capability` exists in capabilities.yaml OR the file's own proposed_capabilities
   - a proposed capability is not already in capabilities.yaml and carries one description across
     files; WARN once endpoints of two providers use it (promote it), and WARN when two
@@ -1771,6 +1772,26 @@ def routed_people_data_errors(cat) -> list[str]:
     return errors
 
 
+def people_job_errors(cat) -> list[str]:
+    """An async people_data row's poll and result rows read the same person's result, so they are
+    people_data too; and a people_data row is never relayed from disk (`spooled_response`), where its
+    answer cannot be checked against the people opt-out list."""
+    errors = []
+    for row in cat.by_id.values():
+        if not row.get("people_data"):
+            continue
+        if row.get("spooled_response"):
+            errors.append(f"{row['id']}: a people_data row cannot declare spooled_response")
+        descriptor = row.get("async") or {}
+        for role, target in (("poll", (descriptor.get("poll") or {}).get("endpoint")),
+                             ("result fetch", (descriptor.get("result") or {}).get("fetch"))):
+            reader = cat.by_id.get(target) if target else None
+            if reader is not None and not reader.get("people_data"):
+                errors.append(f"{target}: the {role} row of people_data row {row['id']} must be "
+                              "people_data: true")
+    return sorted(set(errors))
+
+
 def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, dict]],
                                 errors: list[str], warnings: list[str]) -> None:
     """Keep `proposed_capabilities` a staging area, not a second taxonomy.
@@ -2150,6 +2171,8 @@ def main(argv: list[str]) -> int:
             seen_ids[eid] = name
             if service and not eid.startswith(f"{service}."):
                 fail(errors, where, f"id must start with '{service}.'")
+            if ":" in str(eid):
+                fail(errors, where, "id must not contain ':', which starts a call variant (`<id>:free`)")
             # extended entries are unmapped by design; one that DOES claim a capability is held to
             # the same referential rules as core, so a hand-promoted entry can't drift
             cap = ep.get("capability", "")
@@ -2310,6 +2333,7 @@ def main(argv: list[str]) -> int:
         errors += violations.audit(uses, docs, hits)
         if loaded is not None:
             errors += routed_people_data_errors(loaded)
+            errors += people_job_errors(loaded)
             errors += stale_answer_exceptions(loaded)
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)

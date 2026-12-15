@@ -32,11 +32,15 @@ API, ADMIN, BACKGROUND = "session_maker", "admin_session_maker", "background_ses
 EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request path.
     "api.py": {API}, "mcp.py": {API}, "routers/resources.py": {API},
+    # An MCP call tool's caller read: `require_member`, closed before the call road starts.
+    "mcp_calls.py": {API},
     # The CLI's judged search: the caller and the hub's reader in short sessions, closed before the judge.
     "routers/catalog.py": {API},
     "application/agent_payments.py": {API},
     # A view's reads of its caller: a short session opened after the route's own answer is complete.
     "routers/view.py": {API},
+    # The sponsored service's caller read on a cache miss: `require_member`, closed before the team facts.
+    "routers/sponsored.py": {API},
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
     "application/end_users.py": {API},
     # SSO reads/writes close before WorkOS and Stripe requests; the callback and webhook use
@@ -84,6 +88,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call/settle.py": {API},
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
     "application/call/trial.py": {API},  # a trial place is taken and returned by the call itself
+    "application/call/sponsored.py": {API},  # a sponsored caller's team facts and deny rules, one read
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},

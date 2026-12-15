@@ -518,6 +518,7 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
             "query_multi": request.query_params.multi_items(),  # preserves duplicate keys
             "body": body,
             "raw_path": request.scope.get("raw_path", b"").decode(),  # pre-decode bytes, for %2f fidelity asserts
+            "raw_query": request.scope.get("query_string", b"").decode("latin-1"),
         }
 
     return up
@@ -571,6 +572,10 @@ async def verified_identity(client, email):
         return proof.json()["token"]
     finally:
         client.cookies = previous_cookies
+
+
+# The `aa` output experiment at 50/50, as `TREG_OUTPUT_EXPERIMENTS` carries it.
+OUTPUT_AA = '{"aa": {"arms": {"a": 50, "b": 50}, "salt": "aa-test"}}'
 
 
 async def verified_signup(client, *, json, headers=None, cookies=None):
@@ -802,6 +807,11 @@ def _reset_call_path_caches():
         # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
+        # Who a credential is, for the catalog's daily free numbers: kept a minute on the app. A test
+        # may have put a bare ASGI function in `treg.api.app`, which has no state.
+        from treg.api import app as registry_app
+        if (state := getattr(registry_app, "state", None)) is not None:
+            state._state.pop("sponsored_callers", None)
     _clear()
     yield
     _clear()
@@ -921,3 +931,28 @@ def pytest_collection_modifyitems(config, items):
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = kept
+
+
+def stub_mcp_calls(monkeypatch, respond) -> list:
+    """Answer MCP's call tools without the call road. `respond(request)` gets the `httpx.Request`
+    a tool built and returns the `httpx.Response` the road would have answered, or a
+    `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `client`
+    attribution it ran with, its `slug` and `catalog_only`."""
+    import inspect
+    from types import SimpleNamespace
+
+    from treg import mcp, mcp_calls
+
+    seen = []
+
+    async def run(token, grant, request, *, catalog_only, client_name, invites=False):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only,
+                                    client=mcp._client_info(token, client_name=client_name, invites=invites)))
+        answer = respond(request)
+        if inspect.isawaitable(answer):
+            answer = await answer
+        response, outcome = answer if isinstance(answer, tuple) else (answer, {})
+        return mcp_calls.Reply(response, outcome)
+
+    monkeypatch.setattr(mcp, "_run_call", run)
+    return seen

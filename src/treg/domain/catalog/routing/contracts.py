@@ -148,6 +148,10 @@ class Contract:
     # any is weak, and an adapter that cannot map them all is asked last. Empty = more than half of
     # the output fields, the generic rule. A profile without a headline is not a profile.
     complete: tuple[str, ...] = ()
+    # Output fields the generic `X-Treg-Route-Complete` bar (more than half of the output) leaves
+    # out: fields added later that few providers fill, so adding them does not move the bar and
+    # send a full answer on to a paid fallback. Ignored when `complete` names the fields.
+    complete_skips: tuple[str, ...] = ()
     # One row shape for a list output whose rows otherwise differ per provider (`people.search`):
     # `row_of` names the list field, `row_fields` the keys a row may carry, and every row an
     # adapter maps must fill at least one of `row_needs`. An adapter that declares `row:` returns
@@ -424,7 +428,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
     "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
-    "empty_is_failure", "one_subject", "complete", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
+    "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
     "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
 # providers by the keys a caller sent; an order for one kind of request is now a published route
@@ -562,6 +566,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             empty_is_failure=bool(c.get("empty_is_failure", False)),
             one_subject=bool(c.get("one_subject", False)),
             complete=_parse_complete(cap, c.get("complete"), c.get("output") or {}),
+            complete_skips=_parse_complete(cap, c.get("complete_skips"), c.get("output") or {}),
             stand_in={str(k): str(v) for k, v in (c.get("stand_in") or {}).items()},
             stand_in_carries=_parse_stand_in_carries(cap, c.get("stand_in_carries"), c.get("stand_in") or {},
                                                      {*types, *(c.get("filters") or {})}),
@@ -946,6 +951,10 @@ def _normaliser(spec: dict):
 
 
 def _sent(v: Any) -> bool:
+    """A null, a blank string, or a list holding nothing else is not sent: `{country: []}` names no
+    country, and treating it as one would match an identity that asks for nothing."""
+    if isinstance(v, list):
+        return any(_sent(x) for x in v)
     return v is not None and not (isinstance(v, str) and not v.strip())
 
 
@@ -959,10 +968,17 @@ def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str
     bad = []
     flags = [(k, "bool") for k, spec in (contract.filters or {}).items() if (spec or {}).get("type") == "boolean"]
     days = [(k, "YYYY-MM-DD date") for k, spec in (contract.filters or {}).items() if (spec or {}).get("format") == "date"]
-    for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days]:
+    # A strict filter's value outside its declared values asks nothing the providers can answer:
+    # without this the parameter check's `log` mode let `platform: twitter` search professional profiles.
+    picks = [(k, "one of " + ", ".join(map(str, spec["enum"]))) for k, spec in (contract.filters or {}).items()
+             if (spec or {}).get("strict") and isinstance((spec or {}).get("enum"), list)]
+    for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days, *picks]:
         v = given.get(k)
         spec = contract.identity_specs.get(k) or {}
-        if kind == "bool":
+        if (k, kind) in picks:
+            # Exact, as the parameter check reads an enum: `X` is refused here as it is there
+            wrong = _sent(v) and v not in contract.filters[k]["enum"]
+        elif kind == "bool":
             wrong = v is not None and not isinstance(v, bool)
         elif (k, kind) in days:
             wrong = v not in (None, "") and not _is_day(v)
@@ -1007,7 +1023,10 @@ def canonical_identity(contract: Contract, given: dict[str, Any]) -> tuple[dict[
                     ident[k] = v
     for k, spec in (contract.filters or {}).items():  # shared filters ride with the identity
         v = given.get(k)
-        ident[k] = v if v not in (None, "") else (spec or {}).get("default")
+        if (spec or {}).get("type") == "integer" and isinstance(v, str) and 0 < len(v.strip()) <= 18 \
+                and v.strip().isascii() and v.strip().isdigit():
+            v = int(v.strip())  # the parameter check accepts ASCII digits for an integer; transforms read numbers
+        ident[k] = v if _sent(v) else (spec or {}).get("default")
     return ident, supplied
 
 

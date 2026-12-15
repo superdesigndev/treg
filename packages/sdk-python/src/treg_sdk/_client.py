@@ -383,9 +383,11 @@ class Catalog:
     def __init__(self, client: Treg):
         self._client = client
 
-    def search(self, q: str, *, limit: Optional[int] = None) -> dict:
-        """Find tools by the job they do. Each result has an id and a price."""
-        return self._client._json("GET", "/catalog/search", params={"q": q, "limit": limit})
+    def search(self, q: str, *, limit: Optional[int] = None, free: bool = False) -> dict:
+        """Find tools by the job they do. Each result has an id and a price. ``free=True`` lists
+        only the tools this team may call with the ``:free`` variant."""
+        return self._client._json("GET", "/catalog/search",
+                                  params={"q": q, "limit": limit, "free": True if free else None})
 
     def get(self, endpoint_id: str) -> dict:
         """One tool: its parameters, method and an example."""
@@ -529,8 +531,9 @@ class AsyncCatalog:
     def __init__(self, client: AsyncTreg):
         self._client = client
 
-    async def search(self, q: str, *, limit: Optional[int] = None) -> dict:
-        return await self._client._json("GET", "/catalog/search", params={"q": q, "limit": limit})
+    async def search(self, q: str, *, limit: Optional[int] = None, free: bool = False) -> dict:
+        return await self._client._json("GET", "/catalog/search",
+                                        params={"q": q, "limit": limit, "free": True if free else None})
 
     async def get(self, endpoint_id: str) -> dict:
         return await self._client._json("GET", f"/catalog/endpoints/{_seg(endpoint_id)}")

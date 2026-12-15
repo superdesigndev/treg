@@ -128,7 +128,8 @@ dependency commits; it never extends the auth transaction.
   choosing one needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
   registration); an OAuth connection name, like a rename, must pass `_valid_tool_name`. Any other
   name a team chooses for a tool, secret or skill is 1-128 characters with no control or invisible
-  characters (`domain/tools/names.py`); names stored before the rule are not rechecked.
+  characters, and a tool name has no `:`, which starts a call variant (`<name>:free`)
+  (`domain/tools/names.py`); names stored before the rule are not rechecked.
 - **The roster is admin-only** (`list_members`); any member may read the team's human owners and
   admins (`list_admins`, email and role only) so a member out of credit knows whom to ask.
 - **Two ACL axes, ANDed** (`_tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
@@ -184,10 +185,10 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   until suspension.
 - **Client address.** Every per-IP limit keys on `client_ip.of(request)`: `TREG_CLIENT_IP_HEADER`
   when set and valid, else the `X-Forwarded-For` entry `TREG_TRUSTED_PROXY_HOPS` from the right, else
-  the socket peer. Never the first `X-Forwarded-For` entry, which is the client's own claim. MCP tools
-  call the API in process and forward the resolved address so MCP callers keep their own buckets;
-  `client_ip.pin_forwarding` sets it last on every request, so a tool's `headers` argument cannot
-  replace it. Every per-IP window is built with `ratestore.ip_limit`, which
+  the socket peer. Never the first `X-Forwarded-For` entry, which is the client's own claim. MCP's call
+  tools run the call road with the MCP request's resolved address and ASN as the call's `Origin`
+  (`mcp_calls`), and `catalog_request` is limited by that address. No MCP tool sends a request to
+  treg's own HTTP API, so no tool argument can name an address or ASN. Every per-IP window is built with `ratestore.ip_limit`, which
   drops the address entry for an address `TREG_RATE_LIMIT_EXEMPT_IPS` names (`client_ip.exempt`);
   the per-email, per-user and deployment-wide entries beside it still decide, and no money cap is
   touched. The list is parsed at startup, so a malformed entry refuses to boot.

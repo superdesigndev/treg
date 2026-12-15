@@ -9,7 +9,7 @@ import stat
 import httpx
 import pytest
 
-from treg import cli
+from treg import cli, oauth_providers
 from treg.routers.views import catalog as catalog_views
 
 
@@ -1563,3 +1563,19 @@ def test_onboard_catalog_calls_a_served_keyless_route(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "free, no key needed" in out and "not yet" not in out
     assert any(s.startswith("GET /call/") for s in c.seen)
+
+
+def test_connect_help_does_not_call_the_bare_search_console_example_read_only(capsys):
+    """A bare Search Console connect asks for the provider's default capability, which is write
+    (webmasters.readonly and webmasters). The help example must not label it read scope, and the
+    read-only example must name --capability read."""
+    with pytest.raises(SystemExit):
+        cli.main(["connections", "connect", "--help"])
+    out = capsys.readouterr().out
+    bare = [line for line in out.splitlines()
+            if "connections connect --provider google-search-console" in line and "--capability" not in line]
+    assert bare, out
+    provider = oauth_providers.REGISTRY["google-search-console"]
+    if provider.connect_default_capability != "read":
+        assert all("read" not in line.split("#", 1)[-1] for line in bare), bare
+    assert any("--provider google-search-console --capability read" in line for line in out.splitlines()), out
