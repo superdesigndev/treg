@@ -17,6 +17,7 @@ from test_archive import platform_on as platform_on, shadow as shadow
 import json
 from contextlib import asynccontextmanager
 
+import httpx
 import pytest
 from httpx import AsyncClient
 
@@ -1521,6 +1522,32 @@ async def test_call_relays_extra_headers_but_never_tregs_own(clients):
     seen = out["body"] if isinstance(out["body"], dict) else json.loads(out["body"])
     assert seen["headers"].get("login-customer-id") == "1234567890"
     assert seen["headers"].get("x-treg-token") != "evil"
+
+
+async def test_call_relays_a_non_ascii_upstream_header(clients):
+    class Body(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'{"error":"expired"}'
+
+    challenge = 'OAuth "Facebook Platform" "invalid_token" "La sesión caducó’"'
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, headers=[(b"WWW-Authenticate", challenge.encode()),
+                                            (b"Content-Type", b"application/json")],
+                              stream=Body(), request=request)
+
+    upstream = AsyncClient(transport=httpx.MockTransport(answer), base_url="http://upstream")
+    original, app.state.http = app.state.http, upstream
+    try:
+        token = await _register_echo(clients)
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {"endpoint_id": "echo/me"}, token=token)
+    finally:
+        app.state.http = original
+        await upstream.aclose()
+    assert out.get("status") == 401, out
+    assert out["whose_error"] == "provider"
+    assert out["body"] == {"error": "expired"}
 
 
 async def test_call_sends_a_raw_string_body_with_content_type(clients):

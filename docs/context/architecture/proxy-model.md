@@ -181,7 +181,8 @@ A team's own key relays `Idempotency-Key`, `User-Agent` and the client header ve
 On the response, `relay()` drops hop-by-hop headers (keeping `Content-Length` on HEAD/204/304) and
 any `Set-Cookie` for treg's own cookie names (fixation), and adds `X-Content-Type-Options: nosniff`
 and `Content-Security-Policy: sandbox` so a browser navigating to `/call/...` never runs upstream
-HTML under treg's origin. Every other upstream header, including repeated `Set-Cookie`, is relayed.
+HTML under treg's origin. Every other upstream header, including repeated `Set-Cookie`, is relayed
+as the upstream's bytes, non-ASCII values included (RFC 9110 §5.5 obs-text).
 
 A request that names a listed person on a people endpoint is refused 451 before the relay, and
 before any hold, token refresh or archive serve; the relay itself is unchanged
