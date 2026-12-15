@@ -102,6 +102,16 @@ def _carried(contract: Contract, key: str, identity: dict[str, Any]) -> set[str]
         return set()
 
 
+def _text_says(expr: str, key: str, identity: dict[str, Any]) -> bool:
+    """Whether a value that is not a string (a list of titles) reaches the text `expr` builds: most
+    text joins skip a list, one that spells it out (`or_text(title)`) says it, and leaving the key
+    out then changes the text."""
+    try:
+        return P.evaluate(expr, identity) != P.evaluate(expr, {**identity, key: None})
+    except Exception:  # noqa: BLE001 - scoping must never crash on an expression
+        return False
+
+
 def _stand_in_sent(adapter: Adapter, identity: dict[str, Any]) -> set[str]:
     """Stand-in keys this adapter's request carries: ones its matched variant names that the caller
     left empty."""
@@ -132,7 +142,8 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
         elif names & standing:
             used |= names & standing
         else:
-            used |= {n for n in names if identity.get(n) is None or isinstance(identity[n], str)}
+            used |= {n for n in names if identity.get(n) is None or isinstance(identity[n], str)
+                     or _text_says(expr, n, identity)}
     # A stand-in this adapter sends carries the keys the contract says its text holds
     # (`stand_in_carries`: `q` from title and company), each only as a string
     for k in stand_in:
