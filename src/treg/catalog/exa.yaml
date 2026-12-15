@@ -25,6 +25,11 @@ proposed_capabilities:
   web.search.podcasts: "Search podcast episodes by what was said, with full transcripts"
   research.deep: "Run cited asynchronous research"
   research.deep.status: "Check asynchronous research"
+  research.deep.cancel: "Cancel asynchronous research"
+  research.deep.stop: "Stop asynchronous research early and keep its results"
+  research.deep.events: "Read the progress events of asynchronous research"
+  research.deep.list: "List asynchronous research runs"
+  research.deep.delete: "Delete a stored asynchronous research run"
 
 endpoints:
   - id: exa.web.search
@@ -643,7 +648,7 @@ endpoints:
         outputSchema: {type: object, required: false, note: "JSON Schema for output.structured; bound list sizes with maxItems"}
         systemPrompt: {type: string, required: false, note: "source preferences, exclusions and other behavior rules"}
         input: {type: object, required: false, note: "{data: [records to enrich], exclusion: [records to leave out]}"}
-      note: "Answers at once with {id, status: queued}; poll exa.agent.run.get with that id. A completed run carries output.text, output.structured, output.grounding and costDollars. Exa Connect dataSources and previousRunId are not offered."
+      note: "Answers at once with {id, status: queued}; poll exa.agent.run.get with that id. A completed run carries output.text, output.structured, output.grounding and costDollars. exa.agent.run.stop ends a high, xhigh or ultra run early with what it found; exa.agent.run.cancel ends any run with no results. Both bill the usage so far. Exa Connect dataSources and previousRunId are not offered."
     test_request:
       body: {query: "What is the official website of the Python Software Foundation?", effort: minimal, budget: {maxCostDollars: 1}, outputSchema: {type: object, properties: {website: {type: string, format: uri}}, required: [website]}}
     cost:
@@ -673,7 +678,8 @@ endpoints:
         path: status
         progress: [queued, running]
         success: [completed]
-        failure: [failed, cancelled]
+        failure: [failed]
+        billed_failure: [cancelled]
       result:
         path: output
       interval: 10
@@ -703,3 +709,128 @@ endpoints:
       note: "Reading a run is not billed; the run is billed when it completes."
     example_response: examples/exa.agent.run.get.json
     docs_url: https://exa.ai/docs/reference/agent-api/get-a-run
+
+  - id: exa.agent.run.cancel
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.cancel
+    platform: research
+    scope: any_account
+    method: POST
+    path: /agent/runs/{id}/cancel
+    name: "Cancel an Exa research agent run"
+    summary: "Stop a queued or running agent run at once, with no results; the work done so far is billed."
+    resource_ownership:
+      requires: {kind: "poll:exa.agent.run.get", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
+    cost:
+      type: free
+      value: 0
+      currency: USD
+      unit: call
+      note: "The cancel request is free. The run itself settles at the costDollars.total Exa reports for the work done before it was cancelled."
+    docs_url: https://exa.ai/docs/reference/agent-api/cancel-a-run
+
+  - id: exa.agent.run.stop
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.stop
+    platform: research
+    scope: any_account
+    method: POST
+    path: /agent/runs/{id}/stop
+    name: "Stop an Exa research agent run early"
+    summary: "End a running agent run now and keep the results found so far; the run completes and is billed for the work done."
+    resource_ownership:
+      requires: {kind: "poll:exa.agent.run.get", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
+      note: "Only runs started with effort high, xhigh or ultra can be stopped; use exa.agent.run.cancel for the others. A run already finished is returned unchanged."
+    cost:
+      type: free
+      value: 0
+      currency: USD
+      unit: call
+      note: "The stop request is free. The run completes with what it found and settles at the costDollars.total Exa reports."
+    docs_url: https://exa.ai/docs/reference/agent-api/stop-a-run
+
+  - id: exa.agent.run.events
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.events
+    platform: research
+    scope: any_account
+    method: GET
+    path: /agent/runs/{id}/events
+    name: "Read an Exa research agent run's events"
+    summary: "List the stored progress events of an agent run started by this team."
+    resource_ownership:
+      requires: {kind: "poll:exa.agent.run.get", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20}
+        cursor: {type: string, required: false, note: "nextCursor from the previous page"}
+    cost:
+      type: free
+      value: 0
+      currency: USD
+      unit: call
+      note: "Reading events is not billed."
+    docs_url: https://exa.ai/docs/reference/agent-api/list-run-events
+
+  - id: exa.agent.runs.list
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.list
+    platform: research
+    scope: own_account
+    method: GET
+    path: /agent/runs
+    name: "List Exa research agent runs"
+    summary: "List the agent runs on your own Exa account, newest first."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20}
+        cursor: {type: string, required: false, note: "nextCursor from the previous page"}
+      note: "Your own Exa key only: on treg's key the list would hold every team's runs. On treg's key, keep the ids exa.agent.run answered."
+    cost:
+      type: free
+      value: 0
+      currency: USD
+      unit: call
+      note: "Listing runs is not billed."
+    docs_url: https://exa.ai/docs/reference/agent-api/list-runs
+
+  - id: exa.agent.run.delete
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.delete
+    platform: research
+    scope: any_account
+    method: DELETE
+    path: /agent/runs/{id}
+    name: "Delete an Exa research agent run"
+    summary: "Remove a stored agent run from the run history of your own Exa account."
+    platform_blocked: "Deleting a run before treg reads its final cost would leave the hold on treg's key unsettled; connect your own Exa key."
+    resource_ownership:
+      requires: {kind: "poll:exa.agent.run.get", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
+    cost:
+      type: free
+      value: 0
+      currency: USD
+      unit: call
+      note: "Deleting a run is not billed."
+    docs_url: https://exa.ai/docs/reference/agent-api/delete-a-run
