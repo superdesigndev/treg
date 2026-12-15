@@ -1,0 +1,312 @@
+# Every endpoint acts on the connected LotsSocial account: it needs a treg connection with a
+# LotsSocial API key (lotstech.com/api) before it can be called.
+#
+# One LotsSocial account holds workspaces; a workspace holds brands, and each brand its connected
+# social accounts (X, LinkedIn profile and Page, Instagram, Facebook, Threads, TikTok, YouTube,
+# Pinterest, Bluesky, Mastodon, Google Business Profile). A connected account's `id` from
+# lotssocial.accounts.list is what a post's `platforms` takes. The usual flow: list accounts, upload
+# media from a URL, validate the post, then create it.
+#
+# DELIBERATELY ABSENT: deleting a post or disconnecting an account, workspace members, transfers and
+# support access, billing and checkout links, bulk creation, and media folder management.
+provider: lotssocial
+source:
+  docs: https://api.lots.social/docs
+  openapi: https://api.lots.social/openapi.json
+  curated: 2026-12-08
+
+pricing_url: https://lots.social/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://lots.social/pricing', checked: '2026-12-08', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's LotsSocial plan"}
+
+proposed_capabilities:
+  lotssocial.workspaces.list: "List the LotsSocial workspaces you can use"
+  lotssocial.brands.list: "List the brands in your workspaces"
+  lotssocial.accounts.list: "List your connected social accounts"
+  lotssocial.account.detail: "Get one connected social account's details and status"
+  lotssocial.account.connect: "Create a link to connect or reconnect a social account"
+  lotssocial.posts.list: "List your drafts, scheduled and published posts"
+  lotssocial.post.detail: "Get one post with its per-account results"
+  lotssocial.post.validate: "Check a post against each network's rules before saving it"
+  lotssocial.post.create: "Save, schedule or publish a post to your accounts"
+  lotssocial.post.update: "Change a draft or scheduled post"
+  lotssocial.post.cancel: "Cancel a scheduled post"
+  lotssocial.post.insights: "Get a published post's analytics"
+  lotssocial.analytics.summary: "Get analytics across your accounts and top posts"
+  lotssocial.media.list: "List or search your media library"
+  lotssocial.media.upload: "Upload an image or video from a URL to use in posts"
+
+endpoints:
+  - id: lotssocial.lotssocial.workspaces.list
+    added: '2026-12-08'
+    kind: account
+    capability: lotssocial.workspaces.list
+    platform: lotssocial
+    scope: own_account
+    method: GET
+    path: /workspaces
+    name: "Your LotsSocial workspaces — id, name, role"
+    summary: "List the workspaces this key can use, with id, name and your role in each"
+    test_request: {queryParams: {}}
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.brands.list
+    added: '2026-12-08'
+    capability: lotssocial.brands.list
+    platform: lotssocial
+    scope: own_account
+    method: GET
+    path: /brands
+    name: "Your LotsSocial brands — id, name, workspace"
+    summary: "List the brands in your workspaces; each brand groups the social accounts it posts to"
+    input:
+      queryParams:
+        workspace_id: {type: string, required: false, note: "a workspace id from lotssocial.workspaces.list; leave out for every workspace"}
+    test_request: {queryParams: {}}
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.accounts.list
+    added: '2026-12-08'
+    capability: lotssocial.accounts.list
+    platform: lotssocial
+    scope: own_account
+    method: GET
+    path: /accounts
+    name: "Your connected social accounts — id, network, brand, status"
+    summary: "List the social accounts connected to your brands, with id, network, name, brand and connection status"
+    input:
+      queryParams:
+        brand_id: {type: string, required: false, note: "a brand id from lotssocial.brands.list"}
+        workspace_id: {type: string, required: false, note: "a workspace id from lotssocial.workspaces.list"}
+      note: "an account's `id` is what lotssocial.post.create takes in `platforms`"
+    test_request: {queryParams: {}}
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.account.detail
+    added: '2026-12-08'
+    kind: account
+    capability: lotssocial.account.detail
+    platform: lotssocial
+    scope: own_account
+    method: GET
+    path: /accounts/{account_id}
+    name: "One connected social account by id — network, status"
+    summary: "Get one connected social account's network, name, brand, connection status and posting limits"
+    input:
+      pathParams:
+        account_id: {type: string, required: true, note: "an account id from lotssocial.accounts.list"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.account.connect
+    added: '2026-12-08'
+    kind: action
+    capability: lotssocial.account.connect
+    platform: lotssocial
+    scope: own_account
+    method: POST
+    path: /connect-link
+    name: "Link to connect or reconnect a social account"
+    summary: "Create a short-lived link that connects a new social account, or reconnects an existing one, to a workspace and brand"
+    input:
+      body:
+        platform: {type: string, required: false, enum: [facebook, instagram, youtube, twitter, pinterest, linkedin, linkedin_page, tiktok, mastodon, bluesky, threads, google-business], note: "limit the page to one network; twitter is X, linkedin is a personal profile and linkedin_page a company Page", example: "linkedin"}
+        workspace_id: {type: string, required: false, note: "the workspace the account joins; leave out for the default workspace"}
+        brand_id: {type: string, required: false, note: "the brand the account belongs to"}
+        account_id: {type: string, required: false, note: "reconnect: the connected account to renew in place"}
+      note: "open the returned URL in a browser to finish; nothing connects until the person signs in to the network"
+    unverified: "creates a connect link in the connected account"
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.posts.list
+    added: '2026-12-08'
+    capability: lotssocial.posts.list
+    platform: lotssocial
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your LotsSocial posts — drafts, scheduled, published"
+    summary: "List your posts, newest first, filtered by state, brand or workspace, with each post's accounts and schedule"
+    input:
+      queryParams:
+        type: {type: string, required: false, enum: [draft, scheduled, posted], note: "leave out for every state", example: "scheduled"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "default 20", example: 1}
+        offset: {type: integer, required: false, min: 0, note: "pagination offset"}
+        brand_id: {type: string, required: false, note: "a brand id from lotssocial.brands.list"}
+        workspace_id: {type: string, required: false, note: "a workspace id from lotssocial.workspaces.list"}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.post.detail
+    added: '2026-12-08'
+    capability: lotssocial.post.detail
+    platform: lotssocial
+    scope: own_account
+    method: GET
+    path: /posts/{post_id}
+    name: "One LotsSocial post by id — content and per-account results"
+    summary: "Get one post's caption, media, schedule and, for each account, whether it published and its link or error"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a post id from lotssocial.posts.list"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.post.validate
+    added: '2026-12-08'
+    kind: utility
+    capability: lotssocial.post.validate
+    platform: lotssocial
+    scope: own_account
+    method: POST
+    path: /posts/validate
+    name: "Check a post against each network's rules"
+    summary: "Check a caption, title, media and schedule against the rules of each selected account's network, without saving anything"
+    input:
+      body:
+        caption: {type: string, required: false, note: "the default caption", example: "Hello from our team"}
+        platforms: {type: array, required: false, items: {type: string}, note: "connected account ids from lotssocial.accounts.list"}
+        title: {type: string, required: false, note: "required for YouTube and Pinterest"}
+        media_ids: {type: array, required: false, items: {type: string}, note: "media ids from lotssocial.media.upload or lotssocial.media.list"}
+        scheduled_time: {type: string, required: false, note: "ISO 8601; leave out to check as a draft"}
+      note: "answers with a list of errors and warnings per account; an empty list means the post can be saved as given"
+    unverified: "a meaningful check takes connected account ids from the connected account"
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.post.create
+    added: '2026-12-08'
+    kind: action
+    capability: lotssocial.post.create
+    platform: lotssocial
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Save, schedule or publish a LotsSocial post"
+    summary: "Save a draft, schedule, or publish now one post to one or more connected accounts, with per-account captions and network fields"
+    input:
+      body:
+        caption: {type: string, required: true, note: "the default caption; each network's limit is checked", example: "Hello from our team"}
+        platforms: {type: array, required: false, items: {type: string}, note: "connected account ids; required when scheduling or publishing"}
+        scheduled_time: {type: string, required: false, note: "ISO 8601, at least five minutes ahead; without it the post is saved as a draft"}
+        publish_now: {type: boolean, required: false, note: "true publishes to every selected account right away"}
+        title: {type: string, required: false, note: "required where the network needs one (YouTube, Pinterest)"}
+        media_ids: {type: array, required: false, items: {type: string}, note: "ordered media ids from lotssocial.media.upload or lotssocial.media.list"}
+        link: {type: string, required: false, note: "an http(s) URL"}
+        brand_id: {type: string, required: false, note: "the brand that owns every selected account"}
+        platform_captions: {type: object, required: false, note: "caption overrides keyed by connected account id"}
+        platform_fields: {type: object, required: false, note: "network fields, keyed by network or by connected account id"}
+        request_approval: {type: boolean, required: false, note: "true holds the post for approval; it never publishes until approved"}
+      note: "run lotssocial.post.validate first; a post that breaks a network's rules is refused with the account and the rule named"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's LotsSocial plan; publishing counts against the plan"}
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.post.update
+    added: '2026-12-08'
+    kind: action
+    capability: lotssocial.post.update
+    platform: lotssocial
+    scope: own_account
+    method: PATCH
+    path: /posts/{post_id}
+    name: "Change a draft or scheduled LotsSocial post"
+    summary: "Change a draft or scheduled post's caption, media, accounts or time, return it to draft, or publish it now"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a draft or scheduled post id"}
+      body:
+        caption: {type: string, required: false, note: "replacement default caption"}
+        platforms: {type: array, required: false, items: {type: string}, note: "replacement connected account ids"}
+        scheduled_time: {type: string, required: false, note: "new ISO 8601 time; null returns the post to draft"}
+        publish_now: {type: boolean, required: false, note: "true publishes the post right away after the other changes"}
+        media_ids: {type: array, required: false, items: {type: string}, note: "replacement ordered media ids"}
+    unverified: "write action: changes posts in the connected account"
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.post.cancel
+    added: '2026-12-08'
+    kind: action
+    capability: lotssocial.post.cancel
+    platform: lotssocial
+    scope: own_account
+    method: POST
+    path: /posts/{post_id}/cancel
+    name: "Cancel a scheduled LotsSocial post"
+    summary: "Cancel a scheduled post so it does not publish; the post stays in the account"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a scheduled post id"}
+    unverified: "write action: changes posts in the connected account"
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.post.insights
+    added: '2026-12-08'
+    capability: lotssocial.post.insights
+    platform: lotssocial
+    scope: own_account
+    method: GET
+    path: /posts/{post_id}/analytics
+    name: "A published LotsSocial post's analytics"
+    summary: "Get a published post's views, likes, comments, shares and clicks for each account it went to"
+    input:
+      pathParams:
+        post_id: {type: string, required: true, note: "a published post id"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.analytics.summary
+    added: '2026-12-08'
+    capability: lotssocial.analytics.summary
+    platform: lotssocial
+    scope: own_account
+    method: GET
+    path: /analytics
+    name: "LotsSocial analytics — totals and top posts"
+    summary: "Get totals across your connected accounts for a date range, with the best-performing posts"
+    input:
+      queryParams:
+        date_from: {type: string, required: false, note: "inclusive ISO 8601 start"}
+        date_to: {type: string, required: false, note: "inclusive ISO 8601 end"}
+        brand_id: {type: string, required: false, note: "a brand id from lotssocial.brands.list"}
+        platform: {type: string, required: false, note: "one network, such as linkedin or instagram"}
+        limit: {type: integer, required: false, min: 1, note: "top posts to return, default 10", example: 1}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.media.list
+    added: '2026-12-08'
+    capability: lotssocial.media.list
+    platform: lotssocial
+    scope: own_account
+    method: GET
+    path: /media
+    name: "Your LotsSocial media library — images and videos"
+    summary: "List or search your media library by filename, tags, description or alt text, with each file's id and type"
+    input:
+      queryParams:
+        search: {type: string, required: false, note: "search across filename, tags, description and alt text"}
+        file_type: {type: string, required: false, enum: [image, video, all], note: "default all", example: "image"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "default 20", example: 1}
+        offset: {type: integer, required: false, min: 0, note: "pagination offset"}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://api.lots.social/docs
+
+  - id: lotssocial.lotssocial.media.upload
+    added: '2026-12-08'
+    kind: action
+    capability: lotssocial.media.upload
+    platform: lotssocial
+    scope: own_account
+    method: POST
+    path: /media
+    name: "Upload an image or video to LotsSocial from a URL"
+    summary: "Upload an image or video from a public or signed URL, with alt text and tags, and get the media id posts take"
+    input:
+      body:
+        url: {type: string, required: true, note: "a public or signed http(s) link to an image or video", example: "https://example.com/photo.jpg"}
+        alt_text: {type: string, required: false, note: "short accessibility text"}
+        tags: {type: array, required: false, items: {type: string}, note: "organization and search tags"}
+        description: {type: string, required: false, note: "what the file shows and when to use it"}
+    unverified: "write action: stores a file in the connected account's media"
+    docs_url: https://api.lots.social/docs
