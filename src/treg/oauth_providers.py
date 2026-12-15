@@ -4075,6 +4075,31 @@ ICYPEAS = OAuthProvider(
 )
 
 
+KLIPPDLEADS = OAuthProvider(
+    service="klippdleads",
+    display_name="Klippd Leads",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Klippd Leads API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://leads-api.klippdstudio.com/#key",
+    setup_action_label="Get your Klippd Leads API key",
+    setup_steps=(
+        "Open https://leads-api.klippdstudio.com/ and create a key with your email (free, instant).",
+        "Add credit on the same page (card, from $5), then copy the key.",
+    ),
+    setup_note="Billed per business returned with a verified email; businesses without one and the key check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Local businesses from Google Maps with phone, address, rating and a mailbox-verified email.",
+    base_url="https://leads-api.klippdstudio.com",
+    docs_url="https://leads-api.klippdstudio.com/",
+    probe_path="/v1/me",  # free; an invalid key gets a 401 here
+)
+
 MAPSDATA = OAuthProvider(
     service="mapsdata",
     display_name="MapsData",
@@ -4899,7 +4924,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, KLIPPDLEADS,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
