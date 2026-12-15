@@ -417,6 +417,8 @@ meaning is not obvious from the field:
 - `TREG_ROUTED_DISCOVERY` steers discovery to routed tools without making endpoint ids uncallable.
 - `TREG_SEARCH_EXPERIMENT` ([find](../architecture/find.md)) and
   `TREG_FIND_ENGINE` ([find](../architecture/find.md)) are their own kill switches.
+- `TREG_OUTPUT_EXPERIMENTS` ([data model](../architecture/data-model.md), "Output experiments")
+  deals callers into arms of the catalog output experiments; empty or malformed runs none.
 - `TREG_REQUIRED_EXTENSIONS` names installed [policy extensions](../architecture/policy-extensions.md)
   so a build that lost one fails to start instead of serving without it.
 - `TREG_PARAM_CHECK` is `log` (the default; any value but `refuse` reads as it) or `refuse`. Log

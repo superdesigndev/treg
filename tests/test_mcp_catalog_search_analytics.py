@@ -13,21 +13,23 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import event, select
 
-from conftest import drain_background_writes, seed_teams, verified_signup
+from conftest import OUTPUT_AA as AA, drain_background_writes, seed_teams, verified_signup
 from test_marketplace_call import platform_on  # noqa: F401 - pytest fixture
 from test_mcp_catalog_get_analytics import LEGACY_UA, MODERN_NAME, _get, _tool
+from test_catalog_find import _abstain
 from test_mcp_directory import _generation_endpoint, paired_mcp_session
 from test_mcp_search_byok import _add_connected_tool
 from test_routing import _relay_by_provider, enrichment_on  # noqa: F401 - pytest fixture
 
 from treg import analytics, mcp, oauth_providers
 from treg.api import app
+from treg.application import output_experiments
 from treg.application.caller_keys import caller_key
 from treg.application.call import service as call_service
 from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.domain.identity import mcp_oauth, session
-from treg.infra import db
+from treg.infra import db, judge as judge_infra
 from treg.models import HubListing, HubTool, SearchLog
 from treg.routers import call as call_routes
 from treg.timeutil import utcnow_naive
@@ -110,7 +112,7 @@ async def test_catalog_search_records_the_final_page(account, monkeypatch, posth
             "team": account["org"], "session": None,
             "shown_endpoint_ids": [row["endpoint_id"] for row in results][:25], "shown_jobs": jobs[:25],
             "judge_ms": None, "judge_error": None, "baseline_empty": None,
-            "auth_kind": "identity", "outcome": "ok", "arm": None, "verdict": None, "sort": None,
+            "auth_kind": "identity", "outcome": "ok", "verdict": None, "sort": None,
             "added_within_days": None, "query_empty": False, "shown": len(results),
             "total_matches": modern["total_matches"], "routed_shown": 1, "connected_shown": connected,
             "free_only": False, "daily_free_shown": 0, "daily_free_used_up_shown": 0,
@@ -286,6 +288,7 @@ async def test_catalog_search_auth_and_io_budget(clients, account, monkeypatch, 
                     assert dump.call_count == baseline_dumps
                     assert all(call.args[0] is not measured[0] for call in dump.call_args_list)
                     classify.assert_not_called()
+                monkeypatch.setattr(settings, "output_experiments", AA)   # dealing the arms reads nothing either
                 assert await measured_search() == baseline
                 assert bool(http_calls) is bool(token)
                 assert all(host != "treg.internal" for host, _ in http_calls)
@@ -297,6 +300,8 @@ async def test_catalog_search_auth_and_io_budget(clients, account, monkeypatch, 
 
     (captured,) = await posthog_events(EVENT)
     assert captured["distinct_id"] == (caller_key(token) or "anonymous")
+    assert captured["properties"].get("exp_aa") == output_experiments.arms(token).get("aa")
+    assert ("exp_aa" in captured["properties"]) is bool(token)
     props = captured["properties"]
     assert props["auth_kind"] == auth_kind and props["outcome"] == "ok"
     assert props["team"] == (None if auth_kind == "anonymous" else account["org"])
@@ -305,10 +310,11 @@ async def test_catalog_search_auth_and_io_budget(clients, account, monkeypatch, 
         assert props["mcp_caller"] is None
 
 
-async def test_catalog_search_carries_the_experiment_and_its_searchlog_row(account, monkeypatch, posthog_events):
+async def test_catalog_search_carries_the_judge_and_its_searchlog_row(account, monkeypatch, posthog_events):
     settings = get_settings()
-    monkeypatch.setattr(settings, "search_experiment", "shadow")
-    monkeypatch.setattr(settings, "typesafe_api_key", "unused-with-no-candidates")
+    monkeypatch.setattr(settings, "search_experiment", "v2")
+    monkeypatch.setattr(settings, "typesafe_api_key", "test-key")
+    monkeypatch.setattr(judge_infra, "judge", _abstain)
     assert not store.candidates(EMPTY_QUERY, store.load(), 1)
     token = _oauth(account, scope="treg:catalog")
     async with paired_mcp_session() as client:
@@ -321,7 +327,7 @@ async def test_catalog_search_carries_the_experiment_and_its_searchlog_row(accou
     await drain_background_writes()
     async with db.session_maker() as sql:
         (row,) = (await sql.execute(select(SearchLog))).scalars().all()
-    assert row.search_id == props["search_id"] and row.arm == props["arm"] is not None
+    assert row.search_id == props["search_id"] and row.engine == "v2" and "arm" not in props
     assert (row.judge_ms, row.judge_error) == (props["judge_ms"], props["judge_error"])
     assert row.source == "mcp" and row.org_id == account["org_id"]
 

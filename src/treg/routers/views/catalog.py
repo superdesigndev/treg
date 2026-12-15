@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import shlex
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
 
 from . import toon
 
@@ -187,9 +188,16 @@ def platform(body: dict, connected: set) -> View:
             [GET_HELP])
 
 
-def search(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set]) -> View:
+# The caller's output experiment arms (application.output_experiments); none, the control output, where
+# the server did not deal them (the Python CLI renders on its own side).
+CONTROL: Mapping[str, str] = MappingProxyType({})
+
+
+def search(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
+           arms: Mapping[str, str] = CONTROL) -> View:
     """`days` and `sort` are the options as the caller typed them. `connected()` names the
-    providers the caller holds a credential for, asked only when there are results."""
+    providers the caller holds a credential for, asked only when there are results. `arms` are the
+    caller's output experiment arms."""
     added = days is not None or sort == "newest"
     only_free = bool(body.get("daily_free_only"))
     rows = body.get("results", [])
@@ -290,9 +298,10 @@ def call_line(body: dict) -> str:
 
 
 def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], str | None],
-             limit: int | None, base_url: str) -> tuple[dict, list[str]]:
+             limit: int | None, base_url: str, arms: Mapping[str, str] = CONTROL) -> tuple[dict, list[str]]:
     """One catalog endpoint, everything about it. `access` is which credential would serve this
-    caller; `pinned(capability)` is the provider its team pinned, asked only where it matters."""
+    caller; `pinned(capability)` is the provider its team pinned, asked only where it matters;
+    `arms` are the caller's output experiment arms."""
     e, prov = body["endpoint"], body.get("provider") or {}
     cost = e.get("cost") or {}
     offer = e.get("daily_free")

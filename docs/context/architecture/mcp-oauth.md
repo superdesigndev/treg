@@ -264,8 +264,8 @@ every MCP caller would share one rate-limit bucket. The reply's
 `matches` (existing tools the text finds, [find.md](find.md) "A catalog request's matches") reach
 the team surface only. V2 drops them to preserve its output schema.
 `catalog_search` reads the catalog in-process, so it logs its own `SearchMiss` (`source="mcp"` or
-`"claude-connector"`) and runs the [discovery experiment](find.md) with the caller's
-`Context`; the anonymous HTTP route is not part of that experiment. On the team surface only,
+`"claude-connector"`) and runs the [job-first answer](find.md) with the caller's
+`Context`; the plain keyword HTTP route does not. On the team surface only,
 `catalog_search` asks `routers.call.endpoints_access`, the answer of
 `POST /catalog/endpoints/access`, for the returned catalog IDs as the caller's team, unless the session names an end user (`X-Treg-End-User`),
 which omits team-connected annotations. MCP OAuth grants need `treg:read` for this check. Search

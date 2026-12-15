@@ -574,6 +574,10 @@ async def verified_identity(client, email):
         client.cookies = previous_cookies
 
 
+# The `aa` output experiment at 50/50, as `TREG_OUTPUT_EXPERIMENTS` carries it.
+OUTPUT_AA = '{"aa": {"arms": {"a": 50, "b": 50}, "salt": "aa-test"}}'
+
+
 async def verified_signup(client, *, json, headers=None, cookies=None):
     """Funded test identity through OTP and team creation, with fixture identity fields. `cookies`
     reach the team creation, where attribution is read."""

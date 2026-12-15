@@ -80,7 +80,7 @@ from .application import catalog_find as find_app
 from .application import daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
-from .application import discovery_events
+from .application import discovery_events, output_experiments
 from .application.caller_keys import caller_key
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
@@ -1766,11 +1766,12 @@ def _template_variant(row: dict) -> str | None:
         return None
 
 
-def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug: str | None) -> discovery_events.Asker:
+def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug: str | None,
+           arms: output_experiments.Arms) -> discovery_events.Asker:
     kind, identity_org_slug = _auth_kind(token)
     host_name, host_ua = host
     return discovery_events.Asker(
-        source=surface.event_source, auth_kind=kind, team=team_slug or identity_org_slug,
+        source=surface.event_source, auth_kind=kind, team=team_slug or identity_org_slug, arms=arms,
         mcp_caller=_mcp_caller_id(token), mcp_client=printable_ascii(host_name, 64) or None,
         mcp_user_agent=printable_ascii(host_ua, 100) or None)
 
@@ -1778,7 +1779,7 @@ def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug
 def _capture_catalog_search(
     out: SearchOut | None, *, query: str, started: float, surface: _SurfacePolicy,
     host: tuple[str, str], token: str, meta: dict, access_status: str | None, access_slug: str | None,
-    free: bool, offered: daily_free.Offers,
+    free: bool, offered: daily_free.Offers, arms: output_experiments.Arms,
 ) -> None:
     if not analytics.enabled():
         return
@@ -1798,7 +1799,7 @@ def _capture_catalog_search(
         props = discovery_events.search_properties(
             outcome=outcome, search_id=meta.get("search_id"), started=started, query=query, body=out,
             rows=discovery_events.shown_rows(results, cat, id_key="endpoint_id", offers=offered.rows),
-            total_matches=out.get("total_matches") if out else None, arm=meta.get("arm"),
+            total_matches=out.get("total_matches") if out else None,
             verdict=out.get("verdict") if out else None, sort=out.get("sort") if out else None,
             added_within_days=out.get("added_within_days") if out else None, free_only=free,
             access_status=access_status,
@@ -1806,7 +1807,7 @@ def _capture_catalog_search(
             daily_free_template_shown=sum(_template_variant(row) == call_variant.SPONSORED for row in marked),
             daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
             judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"))
-        asker = _asker(token, surface, host, access_slug or meta.get("team_slug"))
+        asker = _asker(token, surface, host, access_slug or meta.get("team_slug"), arms)
         discovery_events.capture(discovery_events.SEARCH_EVENT, token, asker, props)
     except Exception:  # noqa: BLE001
         pass
@@ -1820,6 +1821,7 @@ async def _run_catalog_search(
     started = time.monotonic()
     token = _bearer(ctx)
     host = _caller_host.get()
+    arms = output_experiments.arms(token)
     meta: dict = {}
     out = None
     access_status = access_slug = None
@@ -1834,7 +1836,7 @@ async def _run_catalog_search(
     try:
         result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
                                             added_within_days=added_within_days, sort=sort, free=free,
-                                            free_page=free_page)
+                                            free_page=free_page, arms=arms)
         if team and free and not result.get("error") and offered.unsupported:
             result = _not_offered(result, offered.unsupported)
         elif team and not result.get("error") and result.get("results"):
@@ -1854,7 +1856,7 @@ async def _run_catalog_search(
     finally:
         _capture_catalog_search(out, query=query, started=started, surface=surface, host=host, token=token,
                                 meta=meta, access_status=access_status, access_slug=access_slug,
-                                free=free, offered=offered)
+                                free=free, offered=offered, arms=arms)
 
 
 _PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
@@ -2009,27 +2011,25 @@ async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_
                                      added_within_days=added_within_days, sort=sort, free=free)
 
 
-async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tuple[str | None, int | None, str | None]:
-    """`(caller_key, org_id, email)` for the discovery experiment — best effort, never a gate.
+async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tuple[int | None, str | None]:
+    """`(org_id, email)` for a judged search's cap and record: best effort, never a gate.
 
-    The key deals the arm and needs only the token. The team and email are what a later `call`
-    (audit.CallRecord) carries, so they are what the outcome joins on; resolving them costs the
-    same in-process round trips `balance` makes, and only while the experiment is on.
+    They are what a later `call` (audit.CallRecord) carries, so they are what the outcome joins on;
+    resolving them costs the same in-process round trips `balance` makes, and only while v2 runs.
     """
     token = _bearer(ctx) if ctx is not None else ""
-    key = caller_key(token)
     if not token:
-        return key, None, None
+        return None, None
     try:
         grant = await _grant(token)
         org_id, slug, _problem = await _resolve_org(grant)
         if meta is not None and slug:
             meta["team_slug"] = slug
         me = await _signed_in(grant)
-        return key, org_id, me.email if me is not None else None
+        return org_id, me.email if me is not None else None
     except Exception:
-        logging.getLogger("treg.mcp").warning("search experiment: identity unresolved", exc_info=True)
-        return key, None, None
+        logging.getLogger("treg.mcp").warning("search: identity unresolved", exc_info=True)
+        return None, None
 
 
 def _search_usd_range(ep: dict, cost: dict) -> list[float] | None:
@@ -2075,11 +2075,13 @@ async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None, surface: _SurfacePolicy,
     added_within_days: int | None = None, sort: str | None = None, free: bool = False,
     meta: dict | None = None, free_page: search_app.Page | None = None,
+    arms: output_experiments.Arms = output_experiments.CONTROL,
 ) -> SearchOut:
-    """The use case is `application.catalog_search`: the shipped ranker's page, the discovery
-    experiment's say over it, and the records. This layer resolves who is asking (the hub's lists
-    and the experiment's log both need it) and shapes the rows for an agent. With a recently-added
-    option the page is `search_app.added_page` instead: a date list, no judge, no experiment.
+    """The use case is `application.catalog_search`: the shipped ranker's page, the job-first
+    answer over it where it runs, and the records. This layer resolves who is asking (the hub's
+    lists and the search's record both need it) and shapes the rows for an agent, in the caller's
+    output `arms`. With a recently-added option the page is `search_app.added_page` instead: a
+    date list, no judge.
     `free_page`, when given, is the `free=true` page already built for the caller's team."""
     from .application.call.resolve import anonymous_served
     cat = catalog_store.load()
@@ -2121,9 +2123,9 @@ async def _catalog_search_impl(
     ranked, stats, hidden, total, _steering = page.rows, page.stats, page.hidden, page.total, page.steering
     led = catalog_store.led_by(query, cat)   # a named provider leads: its rows' scores carry the lead
     if meta is not None:
-        meta.update(arm=page.arm, hidden=bool(withheld and not ranked), search_id=page.search_id,
+        meta.update(hidden=bool(withheld and not ranked), search_id=page.search_id,
                     judge_ms=page.log.get("judge_ms"), judge_error=page.log.get("judge_error"),
-                    baseline_empty=page.lexical_empty if page.arm is not None else None)
+                    baseline_empty=page.lexical_empty if page.log else None)
     results = []
     for ep, score in ranked:
         obs = stats.get(ep["id"]) or {}
@@ -2603,6 +2605,7 @@ def _capture_catalog_get(
     out: CatalogGetOut | None, *, outcome: str, status_code: int | None, started: float,
     surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
     cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None, variant: str | None,
+    arms: output_experiments.Arms,
 ) -> None:
     if not analytics.enabled():
         return
@@ -2610,7 +2613,8 @@ def _capture_catalog_get(
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=out, started=started, cat=cat, raw_ep=raw_ep,
             variant=variant, call_template_variant=_template_variant(out) if out and raw_ep else None)
-        discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, surface, host, team_slug), props)
+        discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, surface, host, team_slug, arms),
+                                 props)
     except Exception:  # noqa: BLE001
         pass
 
@@ -2657,10 +2661,11 @@ async def _catalog_get_impl(
 ) -> CatalogGetOut:
     """The endpoint route's answer (`routers.catalog.endpoint_answer`) rather than the store's
     record: that answer carries the observed reliability figures and the capability siblings, and
-    those come from the database."""
+    those come from the database. It is shaped in the caller's output `arms`."""
     started = time.monotonic()
     token = _bearer(ctx) if ctx is not None else ""
     host = _caller_host.get() if ctx is not None else ("", "")
+    arms = output_experiments.arms(token)
     cat = catalog_store.load()
     try:
         base, variant = call_variant.split(endpoint_id)
@@ -2673,7 +2678,7 @@ async def _catalog_get_impl(
     def finish(out: CatalogGetOut, outcome: str, status_code: int | None = None) -> CatalogGetOut:
         _capture_catalog_get(
             out, outcome=outcome, status_code=status_code, started=started, surface=surface,
-            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant,
+            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
         )
         return out
 
@@ -2706,7 +2711,7 @@ async def _catalog_get_impl(
     except Exception:
         _capture_catalog_get(
             None, outcome="error", status_code=None, started=started, surface=surface,
-            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant,
+            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
         )
         raise
     if status_code == 404:
