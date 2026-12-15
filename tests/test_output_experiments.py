@@ -13,6 +13,7 @@ from test_catalog_find import _abstain
 from test_cli_discovery_analytics import CLI
 from test_mcp_catalog_get_analytics import CHILD_ID, _get, _tool
 from test_mcp_directory import paired_mcp_session
+from treg.api import app
 from treg.application import output_experiments as ox
 from treg.config import get_settings
 from treg.domain.identity import api_keys, mcp_oauth, session
@@ -175,6 +176,9 @@ async def test_the_aa_arms_see_the_same_output(account, clients, monkeypatch, su
             return [(await _tool(client, "/mcp/", token, "catalog_search", {"query": QUERY}, modern=True))[0],
                     (await _get(client, token, CHILD_ID, modern=True))[0]]
 
+    # `observed_pending` follows the observation cache's refresh, so let it settle before comparing.
+    await answers()
+    await app.state.endpoint_observation_reader.wait_for_idle()
     seen = []
     for arms in ({"a": 100, "b": 0}, {"a": 0, "b": 100}):
         _config(monkeypatch, {"aa": {"arms": arms, "salt": "aa-test"}})

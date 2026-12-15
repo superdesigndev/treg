@@ -1531,16 +1531,38 @@ async def _remember_pending_task(parent: CallContext, endpoint_id: str, descript
                     exc_info=True)
 
 
-async def _async_cost(parent: CallContext, child_ref: str, fallback: int = 0) -> int:
-    """Read the original async task's terminal money truth; BYOK has no task row and costs zero."""
+async def _async_cost(parent: CallContext, child_ref: str) -> int | None:
+    """Read the original async task's terminal money truth; None when it has not settled (BYOK has
+    no task row)."""
     org_id = parent.input.caller.org_id
     if org_id is None:
-        return fallback
+        return None
     views = await async_task_app.views_for(
         org_id, [child_ref], pinned_tags=getattr(parent.meta, "tags", None), answers=False)
-    view = views.get(child_ref) or {}
-    settled = view.get("settled_micro")
-    return int(settled) if settled is not None else fallback
+    settled = (views.get(child_ref) or {}).get("settled_micro")
+    return int(settled) if settled is not None else None
+
+
+def _note_cost_evidence(child: CallContext, status: int, charged: int, *, settled: bool = True) -> None:
+    """Whether this answered attempt leaves its routed root's charge as evidence of what the job
+    costs (`CallRecord.route_cost_hit`): not when it was answered free from the archive, or is
+    still running or unsettled. The team's own key is judged over every attempt (`_attempt`)."""
+    if (child.cached and not charged) or status == 202 or not settled:
+        (child.routed_root or child).route_cost_unfit = True
+
+
+def _attempt(child: CallContext, tier: str | None = None) -> CallContext:
+    """Register an attempt on its routed root, whatever becomes of it."""
+    (child.routed_root or child).route_attempts.append((child, tier))
+    return child
+
+
+def _sent_on_own_key(root: CallContext) -> bool:
+    """Whether any attempt under this root sent a request on the team's own key, failed or not.
+    A local refusal sent nothing and does not count."""
+    return any((child.reached_provider or child.dispatched)
+               and (tier or child.credential_tier) in ("tool", "credential")
+               for child, tier in root.route_attempts)
 
 
 _WAITABLE_429 = ("burst", "quota", "unknown")
@@ -1982,7 +2004,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                             routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
                             quota_admissions=parent.quota_admissions,
                             quota_pending=parent.quota_pending)
-        asked.append((cand.endpoint["provider"], child))
+        asked.append((cand.endpoint["provider"], _attempt(child, cand.tier)))
         bound_s, cancel_s = _child_bound_s(cand), _child_timeout_s(cand)
         loop = asyncio.get_running_loop()
         started = loop.time()
@@ -2180,6 +2202,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     await _remember_pending_task(parent, cand.endpoint["id"], descriptor,
                                                  waited.task_id, kickoff_raw)
                 _summarize(parent, served_by=cand.endpoint["id"], tried_count=len(tried))
+                _note_cost_evidence(child, 202, charged)
                 # No link: the caller got the submission's ticket, and the answer filed later
                 # under this ref is not what was delivered.
                 return _json(body_out, 202, {
@@ -2201,8 +2224,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 break
             job = next((d for d in pending if isinstance(d, async_task_app.JobHold)
                         and d.call_id == child.call_ref and d.charge_micro is not None), None)
-            charged = (job.charge_micro if job is not None else
-                       await _async_cost(parent, child.call_ref, 0 if cand.tier != "platform" else reserved))
+            settled = job.charge_micro if job is not None else await _async_cost(parent, child.call_ref)
+            charged = settled if settled is not None else reserved if cand.tier == "platform" else 0
+            _note_cost_evidence(child, response.status, charged, settled=settled is not None or cand.tier != "platform")
+        else:
+            _note_cost_evidence(child, response.status, charged)
         spent += charged
         if async_outcome == "failure":
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss",
@@ -2849,12 +2875,13 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
             return _unchecked("no_checker"), 0
         query, body = adapter.to_upstream(identity, variant)
     prefer = ((PREFER_HEADER, ",".join(check.prefer)),) if routed and check.prefer else ()
-    child = CallContext(input=_child_input(parent, ep, query, body, remaining, prefer),
-                        call_ref=f"{parent.call_ref}:v{nth if nth > 1 else ''}", meta=parent.meta,
-                        deferred_settles=pending,
-                        routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
-                        quota_admissions=parent.quota_admissions,
-                        quota_pending=parent.quota_pending)
+    child = _attempt(CallContext(input=_child_input(parent, ep, query, body, remaining, prefer),
+                                 call_ref=f"{parent.call_ref}:v{nth if nth > 1 else ''}", meta=parent.meta,
+                                 deferred_settles=pending,
+                                 routed_allowance=parent.routed_allowance,
+                                 routed_root=parent.routed_root or parent,
+                                 quota_admissions=parent.quota_admissions,
+                                 quota_pending=parent.quota_pending))
     before = len(pending)
     try:
         response = await execute_child(child, upstream_client)
@@ -2870,6 +2897,7 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
             item.billable = False
         log.warning("check %s failed after %s", check.endpoint, parent.call_ref, exc_info=True)
         return _unchecked("checker_failed"), 0
+    _note_cost_evidence(child, response.status, int(_header(response, "X-Treg-Cost-Micro") or 0))
     try:
         doc = json.loads(raw)
     except ValueError:
@@ -2951,10 +2979,12 @@ async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining
     ceiling = NAME_MAX_COST_MICRO if remaining is None else min(remaining, NAME_MAX_COST_MICRO)
     # A provider the caller excluded is not asked for the name either.
     exclude = tuple((k, v) for k, v in parent.input.options.route if k == EXCLUDE_HEADER)
-    child = CallContext(input=_child_input(parent, ep, {}, {key: person[key]}, ceiling, exclude),
-                        call_ref=f"{parent.call_ref}:n", meta=parent.meta, deferred_settles=pending,
-                        routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
-                        quota_admissions=parent.quota_admissions, quota_pending=parent.quota_pending)
+    child = _attempt(CallContext(input=_child_input(parent, ep, {}, {key: person[key]}, ceiling, exclude),
+                                 call_ref=f"{parent.call_ref}:n", meta=parent.meta, deferred_settles=pending,
+                                 routed_allowance=parent.routed_allowance,
+                                 routed_root=parent.routed_root or parent,
+                                 quota_admissions=parent.quota_admissions,
+                                 quota_pending=parent.quota_pending))
     before = len(pending)
     try:
         response = await execute_child(child, upstream_client)
@@ -2967,9 +2997,10 @@ async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining
         if not isinstance(exc, CallFailure):
             log.warning("name lookup %s failed after %s", endpoint, parent.call_ref, exc_info=True)
         return None, 0
+    cost = 0 if response.status == 202 else int(_header(response, "X-Treg-Cost-Micro") or 0)
+    _note_cost_evidence(child, response.status, cost)
     if response.status == 202:
         return None, 0   # still running: its hold settles with its own task
-    cost = int(_header(response, "X-Treg-Cost-Micro") or 0)
     found = (doc.get("output") or {}) if 200 <= response.status < 300 and isinstance(doc, dict) else {}
     return _full_name(found), cost
 
@@ -3122,11 +3153,20 @@ def _audit_parent(parent: CallContext, ep: dict, status: int, charged: int, clie
                       # routed parent row without its pin would hide the caller's own call.
                       telemetry={"call_ref": parent.call_ref, "endpoint_id": ep["id"], "provider": "treg",
                                  "credential_tier": "routed", "cost_charged_micro": charged,
-                                 "duration_ms": duration_ms,
+                                 "duration_ms": duration_ms, "route_cost_hit": _cost_hit(parent, status),
                                  # Which child's answer the caller received; None for a miss/failure.
                                  "served_call_ref": parent.served_call_ref,
                                  "served_content_hash": parent.served_content_hash,
                                  **_tag_telemetry(parent.meta)})
+
+
+def _cost_hit(parent: CallContext, status: int) -> bool | None:
+    """`CallRecord.route_cost_hit`: the verdict of a routed root that answered, when its charge is
+    evidence (`_note_cost_evidence`); a nested routed call's charge is part of its root's."""
+    if (parent.routed_root is not None or parent.route_cost_unfit or status != 200
+            or _sent_on_own_key(parent)):
+        return None
+    return (parent.route_summary or {}).get("hit")
 
 
 def _json(value, status: int, headers: dict[str, str]) -> UpstreamResponse:
