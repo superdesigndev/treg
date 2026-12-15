@@ -491,6 +491,8 @@ def test_a_creator_search_on_a_platform_searches_that_platform_not_professional_
     assert urls("x.com/FitCoach/status/1", "x.com/fitcoach") == ["https://x.com/fitcoach"]
     assert urls("instagram.com/ana.fit/reel/1", "instagram.com/ana.fit/?hl=en") == ["https://www.instagram.com/ana.fit"]
     assert urls("youtube.com/watch?v=1", "youtube.com/shorts/2") == []
+    assert urls("https://www.twitch.tv/xqc/clip/abc", "https://www.twitch.tv/xqc") == ["https://www.twitch.tv/xqc"], \
+        "a handle shorter than today's minimum is an older account, not a page"
     # A YouTube handle in any script, written plain or percent-encoded, is one account
     assert urls("https://www.youtube.com/%40%E6%96%99%E7%90%86%E7%A0%94%E7%A9%B6%E5%AE%B6/videos",
                 "youtube.com/@料理研究家") == ["https://www.youtube.com/@料理研究家"]

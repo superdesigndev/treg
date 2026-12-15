@@ -127,6 +127,7 @@ def platform_sites(platform: Any) -> list[str] | None:
 # Each platform's account paths, tried on the URL's path without query or trailing slash: a match
 # is (platform, handle, account path). Anything else (a post, a song, a live page) names no account.
 # Instagram and X put the handle first, so their reserved first words are pages, not accounts.
+# Lengths are the platforms' maxima only: an account named under older rules (Twitch `xqc`) is still one.
 _IG_PAGES = {"p", "reel", "reels", "tv", "explore", "stories", "accounts", "direct", "about", "legal",
              "developer", "web", "challenge", "emails", "session", "privacy"}
 _X_PAGES = {"i", "search", "hashtag", "home", "intent", "share", "explore", "settings", "messages",
@@ -135,12 +136,12 @@ _TWITCH_PAGES = {"directory", "videos", "search", "settings", "downloads", "jobs
                  "wallet", "drops", "inventory", "store", "prime", "moderator"}
 _ACCOUNT_PATHS = {
     "instagram.com": ("instagram", r"([A-Za-z0-9._]{1,30})(?:/.*)?", _IG_PAGES),
-    "tiktok.com": ("tiktok", r"(@[A-Za-z0-9._]{2,24})(?:/.*)?", set()),
+    "tiktok.com": ("tiktok", r"(@[A-Za-z0-9._]{1,24})(?:/.*)?", set()),
     # A YouTube handle may be written in any script (`@料理研究家`): word characters, `.`, `-`, `·`
-    "youtube.com": ("youtube", r"(@[\w.\-·]{3,30}|(?:channel|c|user)/[A-Za-z0-9_-]+)(?:/.*)?", set()),
+    "youtube.com": ("youtube", r"(@[\w.\-·]{1,30}|(?:channel|c|user)/[A-Za-z0-9_-]+)(?:/.*)?", set()),
     "x.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
     "twitter.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
-    "twitch.tv": ("twitch", r"([A-Za-z0-9_]{4,25})(?:/.*)?", _TWITCH_PAGES),
+    "twitch.tv": ("twitch", r"([A-Za-z0-9_]{1,25})(?:/.*)?", _TWITCH_PAGES),
 }
 
 
