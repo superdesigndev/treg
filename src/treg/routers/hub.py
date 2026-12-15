@@ -28,6 +28,7 @@ from ..domain.identity.access import Caller, _require_can_register, require_memb
 from ..infra.db import get_admin_session, get_session
 from ..models import HubTool
 from . import call_request
+from .responses import hub as H
 
 app = APIRouter()
 
@@ -162,7 +163,7 @@ async def _publish(body: PublishIn, caller: Caller, db: AsyncSession, *, origin:
     return out
 
 
-@app.post("/hub/tools", status_code=201)
+@app.post("/hub/tools", status_code=201, response_model=H.HubPublished, response_model_exclude_unset=True)
 async def publish_hub_tool(
     body: PublishIn, request: Request, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
@@ -174,7 +175,7 @@ async def publish_hub_tool(
     return await publish(body, caller, db, origin=call_request.origin(request), app=request.app)
 
 
-@app.put("/hub/tools/{tool_id}")
+@app.put("/hub/tools/{tool_id}", response_model=H.HubPublished, response_model_exclude_unset=True)
 async def update_hub_tool(
     tool_id: str, body: PublishIn, request: Request, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
@@ -185,7 +186,7 @@ async def update_hub_tool(
     return await publish(body, caller, db, origin=call_request.origin(request), app=request.app, tool_id=tool_id)
 
 
-@app.get("/hub/tools/mine")
+@app.get("/hub/tools/mine", response_model=list[H.MyHubToolVersion], response_model_exclude_unset=True)
 async def my_hub_tools(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> list[dict]:
@@ -195,7 +196,7 @@ async def my_hub_tools(
     return await hub_app.mine(db, caller)
 
 
-@app.get("/hub/runs/{run_id}")
+@app.get("/hub/runs/{run_id}", response_model=H.HubRunView, response_model_exclude_unset=True)
 async def hub_run(
     run_id: str, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -241,7 +242,7 @@ async def hub_run(
     return out
 
 
-@app.get("/hub/tools/{tool_id}")
+@app.get("/hub/tools/{tool_id}", response_model=H.HubToolVersion, response_model_exclude_unset=True)
 async def get_hub_tool(
     tool_id: str, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -339,7 +340,8 @@ class _Bytes:
         return self._data
 
 
-@app.get("/hub/tools/{tool_id}/earnings")
+@app.get("/hub/tools/{tool_id}/earnings", response_model=H.HubEarnings,
+         responses={200: {"content": {"text/csv": {"schema": {"type": "string"}}}}})
 async def hub_tool_earnings(
     tool_id: str, days: int = 90, format: str = "json",
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
@@ -393,7 +395,7 @@ async def hub_tool_earnings(
                          "by_day": table})
 
 
-@app.delete("/hub/tools/{tool_id}")
+@app.delete("/hub/tools/{tool_id}", response_model=H.HubRetired)
 async def retire_hub_tool(
     tool_id: str, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -418,7 +420,7 @@ class PriceIn(BaseModel):
     public_log: bool | None = None
 
 
-@app.patch("/hub/tools/{tool_id}")
+@app.patch("/hub/tools/{tool_id}", response_model=H.HubSettingsChanged, response_model_exclude_unset=True)
 async def set_hub_tool_price(
     tool_id: str, body: PriceIn, caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
@@ -458,7 +460,7 @@ async def set_hub_tool_price(
     return out
 
 
-@app.get("/hub/tools/{tool_id}/health")
+@app.get("/hub/tools/{tool_id}/health", response_model=H.HubToolHealth)
 async def hub_tool_health(
     tool_id: str, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -498,7 +500,7 @@ class ListingDecisionIn(BaseModel):
     capability: str | None = Field(default=None, max_length=200)
 
 
-@app.get("/admin/hub/listings")
+@app.get("/admin/hub/listings", response_model=list[H.HubListingRequest], response_model_exclude_unset=True)
 async def admin_hub_listings(
     state: str = "requested", admin: str = Depends(require_superadmin),
     db: AsyncSession = Depends(get_admin_session),
@@ -509,7 +511,7 @@ async def admin_hub_listings(
     return await hub_app.pending_listings(db, state)
 
 
-@app.post("/admin/hub/listings/{tool_id}")
+@app.post("/admin/hub/listings/{tool_id}", response_model=H.HubListingDecision, response_model_exclude_unset=True)
 async def admin_hub_listing_decide(
     tool_id: str, body: ListingDecisionIn, admin: str = Depends(require_superadmin),
     db: AsyncSession = Depends(get_admin_session),
@@ -541,7 +543,7 @@ class UpdateDecisionIn(BaseModel):
     reason: str = Field(default="", max_length=500)
 
 
-@app.get("/admin/hub/updates")
+@app.get("/admin/hub/updates", response_model=list[H.HubPendingUpdate])
 async def admin_hub_updates(
     admin: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
 ) -> list[dict]:
@@ -552,7 +554,7 @@ async def admin_hub_updates(
     return await hub_app.pending_updates(db)
 
 
-@app.post("/admin/hub/updates/{tool_id}")
+@app.post("/admin/hub/updates/{tool_id}", response_model=H.HubListingDecision, response_model_exclude_unset=True)
 async def admin_hub_update_decide(
     tool_id: str, body: UpdateDecisionIn, admin: str = Depends(require_superadmin),
     db: AsyncSession = Depends(get_admin_session),
