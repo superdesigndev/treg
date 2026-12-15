@@ -101,6 +101,9 @@ sources:
   - src/treg/audit.py
   - src/treg/application/evidence_retention.py
   - src/treg/analytics.py
+  - src/treg/application/discovery_events.py
+  - src/treg/application/output_experiments.py
+  - tests/test_output_experiments.py
   - src/treg/bootstrap_handlers.py
   - src/treg/ratestore.py
   - src/treg/application/auth.py
@@ -133,7 +136,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 
 | Table(s) | Only writer |
 |---|---|
-| `EndpointDayStat`, `EndpointStatCursor` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
+| `EndpointDayStat`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
 | `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
 | `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
@@ -348,10 +351,11 @@ such scan queues every other query and the API pool empties into `503 treg_satur
 - A covering index on `callrecord` for reports was rejected: it would copy wide string columns and
   slow every audit insert. Reports read rollups instead.
 
-**Rollups** (`EndpointDayStat`, `ApiKeySpendDay`, `CallUsageDay`) walk their source by primary key
-or a `(created_at, id)` watermark and move counts and cursor in one transaction. The cursor lock is
-a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes old day rows in
-the transaction that creates it, so a rebuild never adds to a previous history. Call usage has no
+**Rollups** (`EndpointDayStat`, `RoutedCostDay`, `ApiKeySpendDay`, `CallUsageDay`) walk their source
+by primary key or a `(created_at, id)` watermark and move counts and cursor in one transaction. The
+cursor lock is a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes
+old day rows in the transaction that creates it, so a rebuild never adds to a previous history;
+`EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor. Call usage has no
 recount: audit is lossy by design. A report reads folded rows and the rows after the cursor in one
 statement, so both halves share a snapshot. With no cursor row (the worker never ran, as on a small
 self-hosted registry) reports aggregate `callrecord` live; with a cursor still catching up they say
@@ -389,6 +393,8 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
   `not_found`); null where the status rule decides. Reliability reads it first ([catalog](catalog.md)).
 - `archive_key_hash` / `archive_content_hash`: the link for `GET /calls/{id}/result`
   ([archive](archive.md)).
+- `route_cost_hit` (Alembic 0155): on a routed root only, its verdict when its charge is evidence of
+  what the job costs; read only by the routed cost fold ([catalog](catalog.md)).
 - `served_call_ref` (Alembic 0127): on a routed parent only, the `call_ref` of the child whose
   answer the caller received (`answered_by` in `route._run_routed`: the winning attempt, an async
   attempt's submission, an upgrade's own served child, under a merge the answer whose body is `raw`,
@@ -508,7 +514,8 @@ allows history to survive deletion without being attributed to a later SQLite ac
 
 Three async engines against one database (`session_maker` for the API, `admin_session_maker`,
 `background_session_maker` for audit, archive writes and workers) form a bulkhead; sizes and
-timeouts are in [deploy](../ops/deploy.md), Database pools. On SQLite all three alias one engine.
+timeouts are in [deploy](../ops/deploy.md), Database pools. On SQLite all three alias one engine,
+which keeps the file in WAL mode so an open read never holds up a commit.
 The request session commits before the relay ([proxy-model](proxy-model.md)).
 
 - **Timestamps are naive UTC.** Columns are `TIMESTAMP WITHOUT TIME ZONE` and asyncpg rejects
@@ -627,19 +634,106 @@ Server events never carry URLs, search data, bodies or amounts beyond their decl
 failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
+`catalog_get_called` and `catalog_search_called` are built by `application.discovery_events`, one
+property set for both MCP surfaces (`source` `mcp` or `claude-connector`) and the CLI's
+`/catalog/search` and `/catalog/endpoints/{id}` (`source` `cli`: a request that sends
+`X-Treg-Client-Version`). They are personless (`$process_person_profile: false`,
+`$geoip_disable: true`, a bearer digest as distinct ID), so they name the team as a plain `team`
+property, never `$groups`.
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+It distinguishes the requested `variant` from `call_template_variant` and reports `daily_free_offered`,
+`daily_free_left` and `daily_free_used_up`. Unknown balances leave both balance fields null.
 `catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
 is present only when the first result is in the public catalog. It carries no query text.
+`search_id` is random per answer, stored on the answer's `SearchLog` row too, and never shown to the
+agent. `shown_endpoint_ids` and `shown_jobs` are the first 25 endpoint ids and capabilities on the
+page, a hub tool's id only while the hub is not limited. The job-first answer's `judge_ms`,
+`judge_error` and `baseline_empty` ride on the same event, set only where it ran.
+The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
+`daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
+rows, exhausted rows, marked routed rows and templates actually using `:free` on the returned page.
 Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
-The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
-OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
-token refreshes.
 
-`mcp_call_refused` counts preflight refusals for the MCP call tools by fixed `failure_kind`.
-It records endpoint, provider and capability only for a resolved catalog row, plus a suggestion
-count for unknown endpoints. `mcp_hint_rendered` records whether a hint header became an invitation
-in the tool result, with a fixed drop reason when it did not. `mcp_call_result_called` records
-call history and result reads, including paging. `mcp_alternatives_suggested` records the failed
+**Episode join.** A search, the gets after it and the call it led to join at analysis time: the same
+caller within a time window, where the call's `endpoint_id` or its capability is in the search's
+`shown_endpoint_ids` or `shown_jobs`. Search, get and `tool_called` name the caller with the same
+properties; the distinct ID differs by family (bearer digest, or email on `tool_called`) and is not
+part of the join.
+
+- `mcp_caller`, on MCP events: a bearer digest, or a keyed OAuth user-and-team HMAC digest
+  (`session.derived_key("mcp-caller")`) that stays stable across token refreshes. It also joins
+  `hint_attached` and `mcp_hint_rendered`.
+- `session`, on CLI events: `X-Treg-Session`, one agent task.
+- `team`, the team slug where the request already holds it. Telemetry never reads the database or
+  calls a service for it, on either surface. MCP takes the OAuth grant's or an identity token's team,
+  or a slug the tool resolved for its own answer. The CLI takes a team-pinned token's team, the agent
+  search's identity, or a caller the sponsored cache already kept (`routers.sponsored.already_known`).
+  Otherwise `team` is null and the analysis takes it from another event with the same caller key:
+  any MCP event with the same `mcp_caller` (a stable digest), or a `tool_called` with the same CLI
+  `session`, which always names its team. A CLI episode that ends without a call and whose events
+  named no team stays without one.
+
+An episode's output experiment arms are its search's `exp_<factor>` properties. `tool_called` does
+not carry them: arms are fixed per unit for as long as a factor's config is unchanged, so the
+search's arms are the call's.
+
+**Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
+the catalog search and get output an agent reads. A factor and its arms are named in code
+(`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
+(JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
+including an unknown factor or arm, two factors sharing a salt, or unparseable JSON, runs no factor
+and logs why once. The arm is `sha256(salt, unit) % 100` over the weights; separate salts let
+factors run at once and cross. The unit is read from the bearer alone, with no database or service
+work: the user id a signed token names (an identity token, a team's Default key, an MCP OAuth access
+token; one id space, so one person has one arm on the CLI and MCP and keeps it across OAuth
+refreshes), else a digest of the bearer itself (a hash-backed key: an agent key or an additional
+named key). A caller without a token is in no factor, and so is the Python CLI, which renders
+its own text: on the CLI routes only a request for the rendered view (`X-Treg-View`, which the
+binary CLI sends on every catalog page) is dealt. The router or MCP tool deals once per request
+and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
+one flat `exp_<factor>` property per dealt factor. The price factors read in `routers/views/prices.py`
+alone, for both surfaces: `routed_price=typical_p90` shows a routed row's typical and p90 cost per
+successful call across teams (`stats.routed_costs`, only where its rows cover the whole window it
+names) and `price_units=per_1k` a price under $0.1 per 1K of its one-word billing unit. In either
+non-control arm every MCP search row, and `catalog_get`'s `endpoint`, gains one field, `price`: the
+text the CLI prints for it, which a row's `daily_free` names too. `usd_per_call`, `usd_range` and
+`cost` stay as in control. On `catalog_get` it sits inside `endpoint`, since the result's schema would print a
+top-level field as null in control.
+
+Every event about one call names it `call_ref`.
+
+`mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
+`variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a
+suggestion count for unknown endpoints. For `unknown_argument`, `unknown_arguments` holds up to
+ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
+It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
+Sponsored calls report `funding=sponsored` on `tool_called`,
+including parameter and admission refusals. `sponsored_charge_micro` is the charge computed for the
+sponsor. A sponsor refusal can include an internal `sponsor_refusal_reason` label.
+
+`mcp_balance_called`, `mcp_my_tools_called`, `mcp_resources_list_called` and `mcp_feedback_called`
+record `tool`, a fixed `outcome` and `duration_ms` with the anonymous MCP caller and surface.
+The two lists add the returned `count`, and resources add `result_source` (`platform` or `byok`).
+Feedback adds only the validated `category`. Unavailable fields are null. These events omit
+balances, list entries, resource filters, feedback text and references, and error details.
+
+`mcp_hint_rendered` records whether a hint header became an invitation
+in the tool result, with a fixed drop reason when it did not.
+
+`mcp_call_projection` is off at a zero projection rate, including for refusals. At a positive
+rate it records nonempty selection attempts and large successful replies in the treatment and
+control groups. It carries the arm, exposure, selection and missing counts, outcome, replay flag,
+catalog endpoint, call ID, elapsed projection time and body sizes. Unchanged answers keep their
+original byte count. Projected answers use compact UTF-8 JSON. `request_fp` groups repeats by
+the same caller across selections and refusals where request inputs are available. It takes
+16 hex characters of an HMAC-SHA256 keyed with `session.derived_key("mcp-request-fp")` over the
+caller handle, method, endpoint ID, sorted query pairs and canonical body. Field paths and
+missing paths stay out of the event. Private tools have a null `endpoint_id`.
+
+`mcp_call_result_called` records call history and result reads, including paging. A successful
+read records the authorized result's `call_ref` as `call_id`, even for a lookup by row number.
+Lists, invalid requests, misses and errors record null. The caller's lookup string stays private.
+`mcp_alternatives_suggested` records the failed
 catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered
 `suggested_ids`. Outcomes and reasons use fixed values. These events omit caller argument text,
 private tool IDs, validation messages and response bodies.

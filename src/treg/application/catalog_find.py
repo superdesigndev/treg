@@ -3,11 +3,11 @@ endpoints that can do it.
 
 `/catalog/search` is token matching, and a pasted job ("find the emails of CTOs at Series A fintech
 startups in Berlin") carries rare words that are parameter VALUES, so its gate admits nothing. This
-use case is the discovery experiment's mechanism (`application.search_experiment`) served to people:
-the same loose lexical recall (`store.candidates`, one required hit is enough) read by the same
-relevance judge (`infra.judge`, TypeSafe's Jev, one Noul per candidate in one request), bucketed at
-the same `search_judge_keep` / `search_judge_high` cuts. What differs is the audience: the dashboard's
-Catalog page and the public /search page, both anonymous-capable, so the route is rate limited here.
+use case reads a loose lexical recall (`store.candidates`, one required hit is enough) with a
+relevance judge (`infra.judge`, TypeSafe's Jev, one Noul per candidate in one request), cut at
+`search_judge_keep` / `search_judge_high`. Its audience is the dashboard's Catalog page and the
+public /search page, both anonymous-capable, so the route is rate limited here; an agent's search
+reads the same engine through `application.catalog_search`.
 
 A person also types bare names ("google", "semrush") into the same box. That is not a job, and no
 endpoint "accomplishes" it, so the same judge request asks one more question - is `task` only a
@@ -194,8 +194,7 @@ async def judge(query: str, cands: list[tuple[dict, float]], cat: catalog_store.
                 provider_display, platform: str | None = None) -> Judged:
     """Judge the recall and decide the verdict. Never raises: an abstaining judge yields the
     keyword page (possibly empty) under the KEYWORD verdict. Rows are best fit first: this page is
-    an answer to one job, so unlike the experiment's `interleave.bucketed` it does not keep the
-    lexical order inside a bucket. A bare name with no strong fit (the judge reads it as one, or
+    an answer to one job, so it does not keep the lexical order inside a bucket. A bare name with no strong fit (the judge reads it as one, or
     it is exactly a platform's name) is answered with what that name offers when the catalog has it."""
     s = get_settings()
     views = [judge_infra.candidate_view(ep, cat.capabilities.get(ep.get("capability") or "", ""))
@@ -273,7 +272,7 @@ async def _stream_v1(query: str, provider_display, platform: str | None) -> Asyn
 def _log(query: str, *, source: str, baseline_total: int, cands: list[tuple[dict, float]],
          judged: Judged) -> None:
     """One SearchLog row per find (mode `find`), and a SearchMiss when nothing fit - the same two
-    tables the MCP experiment and the keyword route already write, so the misses land in one
+    tables an agent's search and the keyword route already write, so the misses land in one
     report. Fire-and-forget, like every audit write."""
     j = judged.judgement
     audit.record_search(

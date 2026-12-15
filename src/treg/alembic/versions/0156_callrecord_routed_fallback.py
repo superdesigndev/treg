@@ -1,7 +1,7 @@
 """callrecord.routed_fallback and endpointdaystat fallback counters
 
-Revision ID: 0154
-Revises: 0153
+Revision ID: 0156
+Revises: 0155
 Create Date: 2026-12-12
 
 Router fallback attempts receive requests earlier candidates already missed or failed on, so
@@ -15,8 +15,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0154"
-down_revision: str | Sequence[str] | None = "0153"
+revision: str = "0156"
+down_revision: str | Sequence[str] | None = "0155"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

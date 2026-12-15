@@ -7066,7 +7066,8 @@ def build_parser() -> argparse.ArgumentParser:
     cn = cnp.add_subparsers(dest="sub", required=False, metavar="<subcommand>")
     mk(cn, "ls", "List connections with health + expiry.", "treg connections ls").set_defaults(fn=cmd_connections_ls)
     _connect_args(mk(cn, "connect", "Connect a provider: browser OAuth consent — or a pasted API key for key-based providers.",
-                     "treg connections connect --provider google-search-console          # treg's app, read scope",
+                     "treg connections connect --provider google-search-console          # treg's app, the provider's default capability",
+                     "treg connections connect --provider google-search-console --capability read   # read-only",
                      "treg connections connect --provider google-search-console --capability write",
                      "treg connections connect --provider hunter                         # a key: prompts, input hidden",
                      "echo \"$HUNTER_KEY\" | treg connections connect --provider hunter --key-stdin   # agents/CI",

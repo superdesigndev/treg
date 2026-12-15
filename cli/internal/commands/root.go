@@ -16,6 +16,7 @@ const rootDescription = "treg - the tool catalog for your agent.\n" +
 
 // Root is the command tree for one invocation.
 func Root(env *Env) *cobra.Command {
+	var skill bool
 	root := &cobra.Command{
 		Use:           "treg",
 		Short:         "The tool catalog for your agent.",
@@ -28,12 +29,16 @@ func Root(env *Env) *cobra.Command {
 			return env.useOrgOnce(cmd)
 		},
 		RunE: func(*cobra.Command, []string) error {
+			if skill {
+				return env.printSkill()
+			}
 			return env.home()
 		},
 	}
 	root.SetVersionTemplate("treg {{.Version}}\n")
 	root.SetHelpFunc(frontPage(root))
 	root.CompletionOptions.DisableDefaultCmd = true
+	root.Flags().BoolVar(&skill, "skill", false, "print the current treg skill and exit")
 	root.AddCommand(
 		versionCmd(env),
 		configCmd(env),

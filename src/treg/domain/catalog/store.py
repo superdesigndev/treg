@@ -881,6 +881,7 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "required_resource": str(raw.get("required_resource") or ""),
         "token_type": str(raw.get("token_type") or ""),
         "test_request": raw.get("test_request") or {},
+        **({"raw_response": raw["raw_response"]} if raw.get("raw_response") else {}),
         # The provider's OWN success rule ("HTTP 200 always; `code` 0 means it worked"); settle.py
         # reads it so a per_success endpoint with no routing adapter can still tell a vendor-side
         # failure from a hit.
@@ -889,6 +890,9 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # Opaque shared-account objects created/read by legacy async endpoint pairs. Resolution
         # enforces `requires`; the buffered successful response persists every `produces` path.
         "resource_ownership": raw.get("resource_ownership") or None,
+        # Where a job's status answer holds direct download links to its result file on the
+        # provider's own server, and the row that reads that result through treg.
+        "result_links": raw.get("result_links") or None,
         # User-visible long-lived objects created on a shared provider account.
         "managed_resource": raw.get("managed_resource") or None,
         # A metered 2xx too large to buffer (inline media): read to disk and settled from the

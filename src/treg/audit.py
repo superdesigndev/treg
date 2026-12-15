@@ -145,10 +145,9 @@ def record_search_miss(*, query: str, source: str, reason: str | None = None,
 
 def record_search(*, query: str, source: str, org_id: int | None, user_email: str | None,
                   **fields) -> None:
-    """One search under the discovery experiment (models.SearchLog): both rankers' pages and the one
-    served, with the caller's identity so a later call can be credited. `fields` are the
-    experiment's own columns (application.search_experiment.Outcome.log). Fire-and-forget, like
-    every write here — a dropped row costs one sample of the experiment, never a search."""
+    """One judged search (models.SearchLog): the page served and the judge's readings, with the
+    caller's identity so a later call can be credited. `fields` are the row's other columns.
+    Fire-and-forget, like every write here: a dropped row costs one sample, never a search."""
     _enqueue(SearchLog, dict(query=query[:300], source=source, org_id=org_id,
                              user_email=user_email, **fields))
 

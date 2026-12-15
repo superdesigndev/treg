@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 SPONSORED = "free"
+SPONSORED_OUTCOME = "x-treg-sponsored-outcome"
 VARIANTS = (SPONSORED,)
 _SEPARATOR = re.compile(r":|%3[Aa]")
 

@@ -7143,28 +7143,32 @@ endpoints:
   people_data: false
   added: '2026-07-28'
   platform: douyin
-  method: GET
+  method: POST
   path: /api/v1/douyin/web/fetch_user_collects_videos
   summary: Get user collection data
   name: "Douyin collection folder videos by folder id"
   price: {value: '0.001', currency: USD, per: 1, unit: call}
   input:
-    queryParams:
-      collects_id:
-        type: string
-        required: true
-        note: Collection id
-      max_cursor:
-        type: integer
-        required: false
-        note: Maximum cursor
-        example: 0
-      counts:
-        type: integer
-        required: false
-        note: Number per page
-        example: 20
-  untestable: no documented value for required collects_id
+    bodyType: json
+    body:
+      type: object
+      required: true
+      properties:
+        collects_id:
+          type: string
+          note: Collection id
+          required: true
+        max_cursor:
+          type: integer
+          note: Maximum cursor
+        counts:
+          type: integer
+          note: Number per page
+        cookie:
+          type: string
+          note: Web Douyin login Cookie of the collection owner
+          required: true
+  untestable: needs the caller's own cookie
 - id: tikhub.x.douyin-web-fetch-user-fans-list
   platform: douyin
   method: GET
@@ -10586,6 +10590,7 @@ endpoints:
   path: /api/v1/instagram/v1/fetch_user_info_by_id
   name: "Instagram profile by user id"
   summary: 'Instagram: fetch user info by id (v1)'
+  note: "Timeline post count and highlight_reel_count are 0 for public accounts that have posts: treat those two fields as absent; followers and biography are populated."
   price: {value: '0.001', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: {path: response.data.username, op: absent}}
@@ -10632,6 +10637,7 @@ endpoints:
   path: /api/v1/instagram/v1/fetch_user_info_by_username_v2
   name: "Instagram profile by username"
   summary: 'Instagram: fetch user info by username v2 (v1)'
+  note: "Timeline post count and highlight_reel_count are 0 for public accounts that have posts: treat those two fields as absent; followers and biography are populated."
   price: {value: '0.001', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: {path: response.data.username, op: absent}}

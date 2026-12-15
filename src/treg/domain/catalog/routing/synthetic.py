@@ -80,7 +80,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
         "kind": ROUTED_KIND,
         "method": "POST",
         "path": f"/{cap}",
-        "name": f"{cap} — routed: best of {len(kids)} providers, own keys first",
+        "name": f"routed: best of {len(kids)} providers",
         "summary": contract.summary,
         "input": {"bodyType": "json", "body": body,
                   "note": ("Send what you know; treg sends each provider only the fields it accepts "

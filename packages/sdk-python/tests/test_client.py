@@ -294,3 +294,6 @@ async def test_search_asks_for_free_tools_only_when_told_and_a_call_variant_stay
     assert [dict(r.url.params) for r in seen[:3]] == [
         {"q": "serp", "limit": "5"}, {"q": "serp", "free": "true"}, {"q": "serp", "free": "true"}]
     assert seen[3].url.raw_path.startswith(b"/call/acme.search:free?")
+    treg.catalog.get("acme.search:free")
+    await _client(handler, cls=AsyncTreg).catalog.get("acme.search:free")
+    assert seen[4].url.raw_path == seen[5].url.raw_path == b"/catalog/endpoints/acme.search%3Afree"

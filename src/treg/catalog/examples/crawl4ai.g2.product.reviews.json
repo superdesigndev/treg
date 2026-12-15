@@ -1,0 +1,76 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: g2-reviews: 10 reviews of hubspot-sales-hub from 1 pages"
+      ]
+    },
+    "recipe": "g2-reviews",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 1499,
+        "requests": 1997,
+        "search": 0
+      },
+      "units": 1
+    },
+    "version": 1
+  },
+  "request_id": "req_8cc6a5518ee61504",
+  "took_ms": 1,
+  "tool": "g2-reviews",
+  "usage": {
+    "credits": 0.15
+  },
+  "rows": [
+    {
+      "author": "[redacted]",
+      "company_size": "Mid-Market (51-1000 emp.)",
+      "date": "2026-12-14T12:04:50-06:00",
+      "disliked": null,
+      "liked": null,
+      "rating": 3.0,
+      "review_id": "14407008",
+      "role": null,
+      "text": "I like having a single place for contact information, follow-ups, form fills, and past communication engagements. The user interface is clean and modern. I wish HubSpot Sales Hub would notify me when a duplicate might exist while I’m on a prospect or account page, and then prompt me to merge it. It …",
+      "title": "Clean, Centralized CRM with Room for Smarter Duplicate Detection",
+      "url": "https://www.g2.com/products/hubspot-sales-hub/reviews/hubspot-sales-hub-review-14407008"
+    },
+    {
+      "author": "[redacted]",
+      "company_size": "Mid-Market (51-1000 emp.)",
+      "date": "2026-12-14T11:17:38-06:00",
+      "disliked": null,
+      "liked": null,
+      "rating": 5.0,
+      "review_id": "14406203",
+      "role": null,
+      "text": "I use HubSpot Sales Hub to automate email outreach. The best part is the scheduling automation; it goes out at the right time. The initial setup was very straightforward. Nothing its great I use HubSpot Sales Hub to automate email outreach. The scheduling automation is the best part—it goes out at t…",
+      "title": "Effortless Email Scheduling and a Smooth Setup",
+      "url": "https://www.g2.com/products/hubspot-sales-hub/reviews/hubspot-sales-hub-review-14406203"
+    }
+  ]
+}

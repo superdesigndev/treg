@@ -298,6 +298,16 @@ class RequestLogMiddleware:
                 pass
 
 
+def adapter_call(surface: str, method: str) -> Observation:
+    """The observation of an adapter's root call that runs in process, with no HTTP request of its
+    own: the adapter's one log, which the caller finishes."""
+    adapter = _adapter.get()
+    if adapter is not None:
+        adapter["forwarded"] = True
+    return Observation(surface, adapter["name"] if adapter else None,
+                       method=method if method in _HTTP_METHODS else None)
+
+
 def mcp_adapter(name: str):
     """One log for an adapter's root HTTP call, or an unattributed preflight exit."""
     def decorate(call):

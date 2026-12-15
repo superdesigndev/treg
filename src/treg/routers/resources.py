@@ -371,9 +371,8 @@ async def create_tool(
 async def list_tools(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
-    rows = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
     # The per-member tool ACL hides what it gates: a restricted member's listing shows only their tools.
-    return [_tool_view(t) for t in access_policy.usable_tools(caller, rows)]
+    return [_tool_view(t) for t in await access_policy.usable_tools_of(db, caller)]
 
 
 @app.get("/tools/by-name/{name}")

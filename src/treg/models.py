@@ -768,6 +768,11 @@ class CallRecord(SQLModel, table=True):
     # The end user the call named (`EndUser.id`, X-Treg-End-User). On an account provider it ran on
     # that end user's connection. A logical reference: the row outlives the end user. Appended last.
     end_user_id: int | None = Field(default=None)
+    # On a routed root's row only: whether the call hit, set when its `cost_charged_micro` is
+    # evidence of what the job costs (every attempt on treg's key or a keyless provider, none a
+    # free archive answer, every charge settled). NULL everywhere else. Folded into
+    # `RoutedCostDay`; never read by reliability, which keeps the status rule for routed rows.
+    route_cost_hit: bool | None = Field(default=None)
 
 
 class RunRecord(SQLModel, table=True):
@@ -2311,44 +2316,44 @@ class SearchMiss(SQLModel, table=True):
 
 
 class SearchLog(SQLModel, table=True):
-    """One MCP catalog search under the discovery experiment (`application.search_experiment`):
-    what the lexical ranker answered, what the relevance judge answered, and what was SHOWN.
+    """One judged catalog search: an agent's search (MCP `catalog_search`, the CLI's
+    `/catalog/search?engine=agent`) while the job-first answer runs (`application.catalog_search`),
+    or one web find (`application.catalog_find`). What the lexical ranker answered, what the judge
+    answered, and what was SHOWN, so a later `call` by the same caller to a row (or a job) on the
+    page can be read as the outcome. `baseline_total` (0 = the lexical gate admitted nothing) is
+    the stratum.
 
-    The experiment has no labels. Its signal is behaviour: a `call` by the same caller, soon after,
-    to an endpoint that was on the page. That join needs the page as it was served and, for an
-    interleaved page, which ranker put each row there — so the row keeps both full lists and the
-    per-row owner rather than a summary. `baseline_total` (0 = the lexical gate admitted nothing)
-    is the stratum: recall gain and ranking gain are different claims and are read separately.
-
-    Carries identity, unlike `SearchMiss`, because the caller's later call is the outcome — an
+    Carries identity, unlike `SearchMiss`, because the caller's later call is the outcome; an
     anonymous row has no outcome to join. Written fire-and-forget through `audit.record_search`;
-    a dropped row costs one sample, never a search. The judge's timings and errors ride along so
-    the latency guardrail reads from the same table as the effect.
+    a dropped row costs one sample, never a search. The judge's timings and errors ride along.
+
+    `mode`, `arm`, `baseline_ids` and `differs` are legacy: the agent search experiment that filled
+    them is gone, and agent rows leave them empty. A web find still writes its own fixed values.
     """
 
     id: int | None = Field(default=None, primary_key=True)
     created_at: datetime = Field(default_factory=_now, index=True)
-    source: str = Field(default="mcp", index=True)          # mcp | claude-connector
+    source: str = Field(default="mcp", index=True)          # mcp | claude-connector | cli | web-find
     query: str                                               # capped by the writer
     org_id: int | None = Field(default=None, index=True)
     user_email: str | None = Field(default=None)
-    mode: str                                                # shadow | interleave
-    arm: str                                                 # shadow | baseline | judged | interleave
-    # [endpoint_id, ...] — the lexical page as the caller would have seen it without the experiment
+    mode: str = ""                                           # legacy; a web find writes `find`
+    arm: str = ""                                            # legacy; a web find writes `judged`
+    # legacy; a web find writes its candidates' ids
     baseline_ids: list | None = Field(default=None, sa_column=Column("baseline_ids", JSON, nullable=True))
-    # [[endpoint_id, probability], ...] — the judge's kept rows, in the order the judged arm shows
+    # [[endpoint_id, probability], ...]: a v1 find's kept rows, in the order shown
     judged: list | None = Field(default=None, sa_column=Column("judged", JSON, nullable=True))
     # [[endpoint_id, owner, job], ...] — the page actually served; owner is baseline | judged | both
     # (| name | hub), job the row's capability so a later call to any vendor of it can be credited
     shown: list | None = Field(default=None, sa_column=Column("shown", JSON, nullable=True))
     baseline_total: int = 0                                  # lexical matches before the page cut
-    differs: bool = False                                    # the two pages are not the same set+order
+    differs: bool = False                                    # legacy
     judge_ms: int | None = Field(default=None)
     judge_tokens_in: int | None = Field(default=None)
     judge_tokens_out: int | None = Field(default=None)
     judge_error: str | None = Field(default=None)            # timeout | http_<status> | <exception>; None = answered
-    # web-find only (application.catalog_find): which engine answered (v1 | v2; shadow writes one
-    # row for each), and v2's own readings - the judge's platform pick and name probability, the
+    # which engine answered (v1 | v2; a web find in shadow writes one row for each; an agent row
+    # only for v2), and v2's own readings - the judge's platform pick and name probability, the
     # recall's time, and every unit it read as [kind, id, probability]
     engine: str | None = Field(default=None)
     platform_choice: str | None = Field(default=None)
@@ -2361,6 +2366,8 @@ class SearchLog(SQLModel, table=True):
     # the verdict a v2 answer ended on, the reason after a colon where there is one
     # (strong | closest | name | none:gap | keyword | keyword:not_task ...); None for v1
     verdict: str | None = Field(default=None)
+    # an agent search's id, also on its `catalog_search_called` event
+    search_id: str | None = Field(default=None)
 
 
 class CapacityPolicy(SQLModel, table=True):
@@ -2879,6 +2886,24 @@ class EndpointDayStat(SQLModel, table=True):
     # Legacy async buckets need a full recount before their mutable terminal evidence is read.
     terminal_reconciled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+
+
+class RoutedCostDay(SQLModel, table=True):
+    """What one team's routed calls of one routed endpoint were charged on one UTC day: the read
+    model behind `stats.routed_costs`. Folded from the `route_cost_hit` rows of `callrecord` by
+    `application.catalog_stats.refresh`, its only writer, in the same pass and transaction as
+    `EndpointDayStat`. It names teams so the reader can count them; nothing per team ever leaves
+    the reader. Team deletion clears it with the team.
+    """
+
+    __table_args__ = (Index("ix_routedcostday_day", "day"),)  # the window prune
+
+    endpoint_id: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from CallRecord.created_at
+    org_id: int = Field(primary_key=True)
+    calls: int = Field(default=0)
+    hits: int = Field(default=0)
+    charged_micro: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default=text("0")))
 
 
 class RankingsSnapshot(SQLModel, table=True):

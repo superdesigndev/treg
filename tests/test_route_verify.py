@@ -340,6 +340,7 @@ async def test_a_refused_check_says_why_and_costs_nothing(kind, reason):
     parent.quota_admissions = set()
     parent.quota_pending = ()
     parent.routed_allowance = parent.routed_root = None
+    parent.route_attempts = []
     parent.input = CallInput(method="POST", raw_rest="x", raw_headers=(), query_items=(), raw_query="",
                              body=None, caller=None)
     v, cost = await call_route._run_check(parent, Check(endpoint=VERIFY, field="email", prefer=("bounceban",)),
@@ -374,31 +375,19 @@ async def test_a_direct_check_leaves_its_hold_with_the_find(clients: AsyncClient
 
 async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
     """`/mcp/` and `/mcp/v2/` differ on purpose; both already relay `X-Treg-Route-*` from `headers`."""
-    from contextlib import asynccontextmanager
-
     import httpx
 
     from treg import mcp
 
-    sent: list[dict] = []
+    from conftest import stub_mcp_calls
 
-    class _Client:
-        headers: dict = {}
-
-        async def request(self, method, path, **kwargs):
-            sent.append(kwargs.get("headers") or {})
-            return httpx.Response(200, json={"ok": True}, request=httpx.Request(method, "http://t" + path))
-
-    @asynccontextmanager
-    async def _api(_token, **_kwargs):
-        yield _Client()
+    sent = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
 
     async def _org(_client):
         return 1, "team", None
 
-    monkeypatch.setattr(mcp, "_api", _api)
     monkeypatch.setattr(mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call(FIND, params=ASK, headers=ON, ctx=ctx)
     await mcp.directory_catalog_call_write(FIND, params=ASK, headers=ON, ctx=ctx)
-    assert [h.get("X-Treg-Route-Verify") for h in sent] == ["true", "true"]
+    assert [call.request.headers.get("X-Treg-Route-Verify") for call in sent] == ["true", "true"]

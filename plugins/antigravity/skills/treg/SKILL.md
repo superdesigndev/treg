@@ -20,7 +20,8 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 | `catalog_search` | find tools by the job you need done |
 | `catalog_get` | inspect a tool's inputs, price, observed reliability and other providers for the job |
 | `call` | use a catalog tool or one of your own tools from `my_tools` |
-| `call_media` | get native MCP audio from an audio-producing tool |
+| `call_media` | send `body` for raw `audio/*` responses only. Use `call` for JSON, including audio URLs and base64 audio. |
+| `task_status` | poll an async task once by its submission's call ID |
 | `call_result` | read a past call's result by `call_id`, or list recent calls |
 | `balance` | check the team's prepaid balance and holds |
 | `my_tools` | list your own tools registered by your team |
@@ -39,18 +40,22 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 2. Prefer a routed `treg.<capability>` tool when it fits. Common examples are `treg.web.search`,
    `treg.web.extract`, `treg.google.serp.organic`, `treg.google.serp.maps`, `treg.people.email.find`
    and `treg.people.email.verify`. Pick a specific provider when you need its inputs or options.
-3. Always run `catalog_get` before calling a catalog tool. Read `endpoint.cost` and `call_template`.
-   Rank `siblings` by whether they accept the inputs you have, then by observed `works` rate, price
-   and recency. For your own tools, use `my_tools` and follow the provider's documentation.
+3. Use a search row's `call_template` directly with `call` when `usd_per_call` is fixed or you cap
+   spend with `max_cost_usd`. Use `catalog_get` when the row has no template, when `price_varies`
+   is true and you need pricing details or a routing plan, or when you need optional parameters
+   or the full provider ranking. Rank `siblings` by the inputs they accept, observed `works` rate,
+   price and recency. For your own tools, use `my_tools` and follow the provider's documentation.
 4. Use the call template to put URL parameters in `query` and the payload in `body` when both are
    needed. For a routed list, send `output.next_cursor` as `cursor` with the same body. A null cursor
    ends pagination. Verify found email addresses with `X-Treg-Route-Verify: true` on the routed find,
    or call `treg.people.email.verify` on the address. Count verification in the budget.
-5. Search for `video-gen`, `image-gen`, `voice-gen` or `music-gen` tools as needed. For async media,
-   read `endpoint.async` in `catalog_get` for the task ID path, poll inputs, terminal statuses and
-   result location. A pending routed call includes `body._treg.async` with its task ID and poll
-   instructions. Call the poll tool about every 30–60 seconds and download the result promptly.
-   Report the amount as reserved until settlement confirms the charge or releases the hold.
+5. Search for `video-gen`, `image-gen`, `voice-gen` or `music-gen` tools as needed.
+   Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
+   Follow `async_task.hint`. For a catalog poll, wait the indicated interval and pass the
+   submission's `call_id` to `task_status`. Pass decoded `fetch_call` JSON to `call` or download
+   `result_url` promptly. Follow the recovery hint for a stored answer, which can name a routed
+   child. Own-key tasks have no stored terminal snapshot. Report the amount as reserved until
+   settlement confirms the charge or releases the hold.
 
 ## Money and approval
 
@@ -58,7 +63,8 @@ Calls on your own tools are free of treg charges, except X connections on treg's
 X bills per call.
 
 - **Agree on a budget before the first paid call of a task.** Tell the human which tool you plan
-  to use, its per-call or per-row price and the expected total. Wait for agreement.
+  to use, its fixed price, billing unit or cap, and the expected total. Wait for agreement.
+  Tell the human the price or cap before any call over $0.01 or a batch loop.
 - Cap each metered call with `max_cost_usd` or `X-Treg-Route-Max-Cost`. Track the running `cost_usd`,
   counting each charge once. Check one or two sample calls before a bulk loop and ask before
   exceeding the agreed budget.

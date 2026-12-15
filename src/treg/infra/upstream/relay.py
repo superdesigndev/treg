@@ -393,9 +393,10 @@ async def relay(
     # Set-Cookie for one of treg's own cookies — a registered upstream must not be able to
     # overwrite the operator's treg_session / treg_oauth_state under treg's origin (fixation).
     raw_headers = [
-        (k.encode("latin-1"), v.encode("latin-1"))
-        for k, v in upstream_resp.headers.multi_items()
-        if k.lower() not in drop_resp and not _is_treg_setcookie(k, v)
+        (k.lower(), v)
+        for k, v in upstream_resp.headers.raw
+        if k.decode("latin-1").lower() not in drop_resp
+        and not _is_treg_setcookie(k.decode("latin-1"), v.decode("latin-1"))
     ]
     # A browser navigating to /call/... must not render upstream HTML as an active document under
     # treg's origin (reflected XSS with the session cookie). Agents ignore both headers.

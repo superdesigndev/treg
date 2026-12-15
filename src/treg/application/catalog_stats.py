@@ -36,11 +36,13 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import call_events as call_events_app
 from ..domain.catalog import stats
 from ..domain.catalog import store as catalog_store
+from ..domain.money.tag_rollup import live_orgs
 from ..infra import catalog_stat_dirty
 from ..infra.db import session_maker
-from ..models import CallRecord, EndpointDayStat, EndpointStatCursor, EndpointStatDirty
+from ..models import CallRecord, EndpointDayStat, EndpointStatCursor, EndpointStatDirty, RoutedCostDay
 from ..timeutil import utcnow_naive
 
 CURSOR_ID = "callrecord"
@@ -86,6 +88,27 @@ async def _store_tally(db: AsyncSession, endpoint_id: str, day: str, tally: stat
     await db.execute(stmt.on_conflict_do_update(
         index_elements=["endpoint_id", "day"],
         set_={k: getattr(stmt.excluded, k) for k in values if k not in ("endpoint_id", "day")}))
+
+
+async def _add_costs(db: AsyncSession, costs: dict[tuple[str, str, int], list[int]]) -> None:
+    """Add one batch's routed cost evidence to its day rows, deleted teams left out. The cursor
+    lock serializes runs, and the cursor moves in the same transaction, so a row is added once.
+
+    The day rows first, the team rows last, as `tag_rollup.replace_day` does: a deletion that
+    removed the team row first loses the team's rows here; one that comes after waits on the lock
+    taken here and deletes them in its pass after the team row."""
+    for (endpoint_id, day, org_id), (calls, hits, charged) in sorted(costs.items()):
+        stmt = _insert(db)(RoutedCostDay).values(endpoint_id=endpoint_id, day=day, org_id=org_id,
+                                                 calls=calls, hits=hits, charged_micro=charged)
+        await db.execute(stmt.on_conflict_do_update(
+            index_elements=["endpoint_id", "day", "org_id"],
+            set_={"calls": RoutedCostDay.calls + stmt.excluded.calls,
+                  "hits": RoutedCostDay.hits + stmt.excluded.hits,
+                  "charged_micro": RoutedCostDay.charged_micro + stmt.excluded.charged_micro}))
+    orgs = {org_id for _, _, org_id in costs}
+    gone = sorted(orgs - await live_orgs(db, orgs, lock=True)) if orgs else []
+    if gone:
+        await db.execute(delete(RoutedCostDay).where(RoutedCostDay.org_id.in_(gone)))
 
 
 async def _seed_corrections(session_factory, at: datetime) -> None:
@@ -248,21 +271,24 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
             if state is None:
                 state = EndpointStatCursor(id=CURSOR_ID, cursor_id=await _first_id_at(db, since) - 1)
                 db.add(state)
+                await db.execute(delete(RoutedCostDay))
             limit = min(batch_rows, max_rows - consumed)
             rows = (await db.execute(
                 select(CallRecord.id, CallRecord.endpoint_id, CallRecord.status_code,
                        CallRecord.created_at, CallRecord.duration_ms, CallRecord.hit,
                        CallRecord.cost_observed_micro, CallRecord.refused_by, CallRecord.verdict,
-                       CallRecord.outcome, CallRecord.call_ref, CallRecord.routed_fallback)
+                       CallRecord.outcome, CallRecord.org_id, CallRecord.route_cost_hit,
+                       CallRecord.cost_charged_micro, CallRecord.call_ref, CallRecord.routed_fallback)
                 .where(CallRecord.id > state.cursor_id).order_by(CallRecord.id).limit(limit)
             )).all()
             touched: dict[tuple[str, str], stats.Tally] = {}   # this batch only, read under the lock
+            costs: dict[tuple[str, str, int], list[int]] = {}
             reconciled: dict[tuple[str, str], bool] = {}
             batch_touched: set[tuple[str, str]] = set()
             last: tuple[int, datetime] | None = None
             deferred = False
             for (row_id, endpoint_id, status_code, created_at, duration_ms, hit, cost, refused_by, verdict,
-                 outcome, call_ref, routed_fallback) in rows:
+                 outcome, org_id, cost_hit, charged, call_ref, routed_fallback) in rows:
                 if created_at >= young:
                     deferred = True     # still inside the commit lag: this row and everything after it wait
                     break
@@ -271,6 +297,9 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 if not endpoint_id or created_at < since:
                     continue            # a plain tool call, or older than the window (the first run's bisect edge)
                 key = (endpoint_id, _day(created_at))
+                if cost_hit is not None and org_id is not None and not call_events_app.is_eval(org_id):
+                    c = costs.setdefault((*key, org_id), [0, 0, 0])
+                    c[0], c[1], c[2] = c[0] + 1, c[1] + int(cost_hit), c[2] + int(charged or 0)
                 tally = touched.get(key)
                 if tally is None:
                     existing = await db.get(EndpointDayStat, key)
@@ -287,6 +316,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 t = touched[(endpoint_id, day)]
                 await _store_tally(db, endpoint_id, day, t, at,
                                    terminal_reconciled=reconciled[(endpoint_id, day)])
+            await _add_costs(db, costs)
             if last is not None:
                 state.cursor_id, state.watermark = last
             caught_up = deferred or len(rows) < limit
@@ -295,6 +325,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 # The window prune: a bucket older than the window (plus the day the window's
                 # instant falls in) can never be read again.
                 await db.execute(delete(EndpointDayStat).where(EndpointDayStat.day < stats.window_days(at)))
+                await db.execute(delete(RoutedCostDay).where(RoutedCostDay.day < stats.window_days(at)))
             state.updated_at = at
             db.add(state)
             cursor_id = state.cursor_id

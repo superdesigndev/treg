@@ -485,18 +485,10 @@ func writeSkill(path, text string, ledger map[string]string) error {
 	return nil
 }
 
-// skillBootstrap installs the treg skill into every detected agent, and the registry's other
-// skills only when --skills names them; a copy treg already wrote is refreshed in place. A SKILL.md
-// treg did not write, or one edited since, is never overwritten.
-func (e *Env) skillBootstrap(allAgents, project bool, skillsArg string) error {
+// tregSkill is the registry's current treg skill. Signed in, the registry answers for the team: a
+// section for a feature limited to some teams reaches only their members.
+func (e *Env) tregSkill() (string, error) {
 	base := strings.TrimRight(e.Registry(), "/")
-	say := func(format string, a ...any) {
-		if !e.JSON {
-			outf(format, a...)
-		}
-	}
-	// Signed in, the registry answers for the team: a section for a feature limited to some teams
-	// reaches only their members.
 	var header [][2]string
 	if token := api.Token(e.Cfg); token != "" {
 		header = append(header, [2]string{"X-Treg-Token", token})
@@ -509,11 +501,43 @@ func (e *Env) skillBootstrap(allAgents, project bool, skillsArg string) error {
 		err = fmt.Errorf("HTTP %d", status)
 	}
 	if err != nil {
-		return output.Fail("could not fetch the treg skill from %s: %v", base, err)
+		return "", output.Fail("could not fetch the treg skill from %s: %v", base, err)
 	}
-	recipe := string(body)
-	if strings.TrimSpace(recipe) == "" {
-		return output.Fail("the server returned an empty skill")
+	if strings.TrimSpace(string(body)) == "" {
+		return "", output.Fail("the server returned an empty skill")
+	}
+	return string(body), nil
+}
+
+// printSkill is `treg --skill`: the current skill on stdout, for an agent that has no copy or an
+// old one. It writes no file.
+func (e *Env) printSkill() error {
+	e.Note("command", "skill_print")
+	text, err := e.tregSkill()
+	if err != nil {
+		return err
+	}
+	if e.JSON {
+		outln(ojson.Pretty(ojson.Ordered("skill", text)))
+		return nil
+	}
+	outln(strings.TrimRight(text, "\n"))
+	return nil
+}
+
+// skillBootstrap installs the treg skill into every detected agent, and the registry's other
+// skills only when --skills names them; a copy treg already wrote is refreshed in place. A SKILL.md
+// treg did not write, or one edited since, is never overwritten.
+func (e *Env) skillBootstrap(allAgents, project bool, skillsArg string) error {
+	base := strings.TrimRight(e.Registry(), "/")
+	say := func(format string, a ...any) {
+		if !e.JSON {
+			outf(format, a...)
+		}
+	}
+	recipe, err := e.tregSkill()
+	if err != nil {
+		return err
 	}
 	bases, _ := agents.Targets("", "", !project, allAgents)
 	ledger := loadSkillLedger()
