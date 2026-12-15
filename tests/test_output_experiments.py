@@ -114,14 +114,14 @@ def test_every_signed_token_of_one_person_is_one_unit(monkeypatch):
         mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url("v2")),
     ]
     assert {ox.unit_of(t) for t in tokens} == {f"user:{uid}"}
-    managed, _, _ = api_keys.mint_secret()
+    managed = f"{api_keys.MANAGED_PREFIX}not-a-signed-token"   # a hash-backed key's shape
     assert ox.unit_of(managed).startswith("token:") and ox.unit_of(managed) == ox.unit_of(managed)
     assert ox.unit_of("") is None and ox.arms("") == {}
 
     # a population, so a coincidence of arms cannot pass for one unit
     for uid in range(200):
-        oauth = mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url("v1"))
-        assert ox.arms(session.make_identity(uid)) == ox.arms(oauth)
+        access_token = mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url("v1"))
+        assert ox.arms(session.make_identity(uid)) == ox.arms(access_token)
 
 
 async def test_one_person_has_the_same_arms_on_the_cli_and_mcp(account, clients, monkeypatch, posthog_events):
@@ -133,11 +133,11 @@ async def test_one_person_has_the_same_arms_on_the_cli_and_mcp(account, clients,
     cli = CLI | {"X-Treg-Token": session.make_identity(account["id"]), "X-Treg-Org": account["org"], "X-Treg-View": "1"}
     assert (await clients.get("/catalog/search", params={"q": QUERY, "engine": "agent"}, headers=cli)).is_success
     assert (await clients.get(f"/catalog/endpoints/{CHILD_ID}", headers=cli)).is_success
-    oauth = mcp_oauth.make_access_token(user_id=account["id"], org_id=account["org_id"],
+    access_token = mcp_oauth.make_access_token(user_id=account["id"], org_id=account["org_id"],
                                         audience=mcp_oauth.mcp_resource_url("v1"), scope="treg:catalog")
     async with paired_mcp_session() as client:
-        await _tool(client, "/mcp/", oauth, "catalog_search", {"query": QUERY}, modern=True)
-        await _get(client, oauth, CHILD_ID, modern=True)
+        await _tool(client, "/mcp/", access_token, "catalog_search", {"query": QUERY}, modern=True)
+        await _get(client, access_token, CHILD_ID, modern=True)
 
     events = [e for name in ("catalog_search_called", "catalog_get_called") for e in await posthog_events(name)]
     assert sorted(e["properties"]["source"] for e in events) == ["cli", "cli", "mcp", "mcp"]
