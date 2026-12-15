@@ -17,7 +17,7 @@ Connecting a key the team already pays for takes those calls off the balance. A 
 stays free only while you send no provider credential header yourself. A tool with no published
 price is refused, not served free: connect the team's own key. A few providers that sell only
 subscriptions carry a per-call rate treg set; `catalog get` says whose price it is. A team admin can
-pin a job to one provider (`treg org pin`), and then calls to the job's other providers are refused.
+pin a job to one provider (`treg org pin`, in the Python CLI), and then calls to the job's other providers are refused.
 
 ## Requests
 
@@ -139,10 +139,13 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable` or `trial_allowance_unavailable` | no | treg could not read a spend limit right now, so it sent nothing. Not your limit and not your balance. Retry the same call after `Retry-After`; do not switch provider. |
 | 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. |
 | 502 `route_failed` | no | No provider of a routed call answered; `tried` lists what each did. Nothing was charged; retry later. |
+<!--hub-->
+| 402 `hub_run_max_cost`, 424 `hub_step_failed`, or another failed hub run | the steps that ran (`charged_micro`) | The seller's price is not charged. Read `trace` for the step that stopped it; raise `X-Treg-Run-Max-Cost` or fix the input. |
+<!--/hub-->
 | 409, 410 with an `idempotency_*` error | see below | See "Retrying with an idempotency key". |
 
 Any other refusal from treg (a paused provider, treg itself busy, an answer over its size limit, an
-old CLI) charged nothing, and its body's `message` says what to do.
+old CLI) charged nothing unless its body says so, and its body's `message` says what to do.
 
 ## People who opted out
 
@@ -167,7 +170,8 @@ Send an `Idempotency-Key` header
 (`idempotency_key` over MCP) on any call you may need to repeat, and repeat it with the same key.
 treg returns the stored answer, does not call the provider again and charges nothing; the reply
 carries `X-Treg-Idempotent-Replay: true` (`replayed: true` over MCP), `X-Treg-Cost-Micro: 0`, and the
-first call's charge in `X-Treg-Original-Cost-Micro`.
+first call's charge in `X-Treg-Original-Cost-Micro`. This covers calls billed by treg: on the team's own
+key or tool treg keeps no answer, so a repeat can reach the provider again.
 
 - Use a new idempotency key, or none, for new work, even with the same parameters: asking again to
   see what changed is a new call, and the old key would hand back the old answer. Reusing one for a

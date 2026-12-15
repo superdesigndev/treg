@@ -210,7 +210,7 @@ dev@treg.to; that is optional.
 <!--hub-->
 
 **Publishing a tool made of tools** (the hub): `treg hub init <name>`
-writes the files, `treg hub publish .` puts it live, and `treg hub list <id>` asks for a place in
+writes the files (Python CLI only), `treg hub publish .` puts it live, and `treg hub list <id>` asks for a place in
 catalog search. Over MCP: `hub_create`. `{BASE}/hub.md` has the whole guide.
 <!--/hub-->
 

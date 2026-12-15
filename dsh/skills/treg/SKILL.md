@@ -158,8 +158,11 @@ people or domain search included, unless the row's `email_status` says the provi
 - Send `X-Treg-Route-Verify: true` on `treg.people.email.find`, `treg.people.email.find.personal` or
   `treg.people.phone.find` to check each hit in the same call, as its own small charge, and read
   `_treg.verification.verdict`; it wins over the provider's own `output.verified`.
-- `invalid` is dead, `accept_all` is risky, and an address no provider returned (a guessed `info@`) is
-  not a result. `_treg.advice` says when a hit still needs checking.
+- Only `valid` confirms an email. `invalid` is dead; `catch_all` (some providers say `accept_all`),
+  `risky` and `unknown` are unconfirmed, and `checked: false` means no check ran. An address no
+  provider returned (a guessed `info@`) is not a result.
+- For a phone the check only shows that the line is live, not whose number it is. Before anyone calls
+  or texts, read "Checking a found contact" in `https://treg.to/routing.md`.
 - When you sent a `domain`, read `_treg.domain_match`: a LinkedIn-only provider often returns a former
   employer's address.
 - Never re-send the same find: every hit is billed, repeats included.
@@ -185,6 +188,8 @@ billed; then a verified free public route; then treg's own account, billed to th
   `{"result": <provider body>, "_treg": {"http_status", "call_id", "charged_micro"}}`. Run a handful
   and check the parsed results before looping over the whole list: a parse bug throws away answers
   already paid for.
+- **Any header on this page:** `treg call <id> -H 'X-Treg-Route-Max-Cost: 0.05'` (repeatable), or
+  `headers` on MCP `call`.
 - **Send each declared parameter in its declared type and range.** A refused one is a 400
   `catalog_parameter_invalid` naming it, not charged.
 - **Parallel calls are fine.** On a 429, send fewer at once.
@@ -224,15 +229,15 @@ MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 ## When a call fails
 
 **First, whose answer is it?** treg's own refusals carry `X-Treg-Error: 1` (`whose_error: treg` over
-MCP; the CLI says so on stderr) and say what to do in the body's `message`; unless it says otherwise,
-nothing was charged. Anything else is the provider's answer, unchanged.
+MCP; the CLI says so on stderr) and say what to do in the body's `message`; unless the body says
+otherwise, nothing was charged. Anything else is the provider's answer, unchanged.
 
 | you see | what to do |
 |---|---|
-| a 4xx from the provider, other than 424 and 429 | Fix your request. **Never retry it on another provider:** it is almost always the request, and each retry can cost money. |
+| `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | A valid request with no match, whatever its status (some providers answer 404); some bill it. Try another provider for wider coverage. |
+| any other 4xx from the provider, except 424 and 429 | Fix your request. **Never retry it on another provider:** it is almost always the request, and each retry can cost money. |
 | a 424, 429 or 5xx from the provider | Switch to another provider of the job and say which. Only a 424 may have been charged. |
-| `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | A valid request with no match; some providers bill it. Try another provider for wider coverage. |
-| a timeout or dropped connection on your side | It may have been paid for. Repeat it with the same `Idempotency-Key` (below). |
+| a timeout or dropped connection on your side | It may have been paid for. Sent an `Idempotency-Key`? Repeat with the same one (below). Sent none? Do not call again yet: find the call in `treg calls` or MCP `call_result` and read its stored answer. |
 | 402 `insufficient_balance`, 403 `funds_required` or `own_key_required` | Top up (`treg topup`) or connect the team's own key; `own_key_required` takes only the key. |
 | 403 `capability_pinned` | A team admin pinned this job. Call `use_endpoint` from the body. |
 | 503 `provider_capacity_unavailable` | treg's account for that provider is out, not your balance. Take one of the body's `alternatives`. |
@@ -245,13 +250,17 @@ provider's cursor, never by counting rows.
 On a miss or provider failure, `X-Treg-Routed-Tool` (`routed_tool` over MCP) names a routed tool that
 falls back by itself.
 
-Every error code, with what it charged: `https://treg.to/calling.md`.
+The full failure table, with what each one charged: `https://treg.to/calling.md`.
 
 ## Retrying without paying twice
 
 Send an `Idempotency-Key` header (`idempotency_key` over MCP) on any call you may need to repeat, and
 repeat it with the same key. treg returns the stored answer, does not call the provider again and
 charges nothing (`X-Treg-Idempotent-Replay: true`, or `replayed: true` over MCP).
+
+**This covers calls billed by treg.** On the team's own key or tool treg keeps no answer, so a repeat
+can reach the provider again: before repeating a send, a post or a payment there, check with the
+provider whether the first one happened.
 
 - Use a new key, or none, for new work, even with the same parameters: the old key hands back the old
   answer.
@@ -313,8 +322,9 @@ error.
   `.env` and the skills in the subfolders, and sends nothing; `treg upload --select <names>` registers
   the ones the human picks.
 - **One key:** `treg secret add <NAME> --env-var <NAME>` reads it from `.env`, then
-  `treg tool add <name> --base-url <url> --secret <id>` makes it callable. Never store a key that no
-  tool binds.
+  `treg tool add <name> --base-url <url> --secret <id>` makes it callable. The key goes out as
+  `Authorization: Bearer`; for another shape set `--auth-name`, `--auth-format` or `--auth-in query`.
+  Never store a key that no tool binds.
 - **How to use it:** write `<name>/SKILL.md` with `name` and `description` frontmatter (agents find
   skills by it) and one example `treg call`, then `treg upload skills --select <name>`. A teammate
   runs `treg skill install <name>`.

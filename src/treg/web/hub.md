@@ -54,7 +54,7 @@ steps recipe names its calls in `steps` instead and reads earlier answers with r
 (`$input.x`, `$step.path`, `$step[]`, `$step.length`).
 
 **Pricing is your price only.** The provider fees of the catalog steps are billed to the caller on
-top, and a failed run charges nothing.
+top, and a failed run pays no seller price, but the steps that ran are still billed.
 
 - A steps recipe: `"pricing": {"price_usd": 0.02}`, a fixed price per successful run (0 is free).
 - A script: `"pricing": {"max_price_usd": 0.05}`, and the price itself in run.js with
