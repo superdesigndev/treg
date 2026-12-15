@@ -73,8 +73,8 @@ Everything else in this file is guidance; these are the contract, and they win o
      other case is withheld whole (451 `opted_out_answer`, or a typed 502/503 when unreadable or
      past the time limit) and the hold is released. A changed answer costs the normal price; no
      total or paging key is rewritten. An own-key answer there is read whole up to 8 MiB. Overflow
-     answers and hub script output are checked; a withheld child ends a routed call, free. Async
-     results are not checked yet
+     answers, hub script output and async results are checked; a withheld child ends a routed
+     call, free; an uncharged job is released
      ([suppression](docs/context/architecture/suppression.md)).
    - An answer treg must read for settlement or ownership evidence is read whole up to a bound; one
      past it fails uncharged, never a successful prefix.
