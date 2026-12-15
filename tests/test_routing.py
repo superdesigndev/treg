@@ -491,6 +491,15 @@ def test_a_creator_search_on_a_platform_searches_that_platform_not_professional_
     assert urls("x.com/FitCoach/status/1", "x.com/fitcoach") == ["https://x.com/fitcoach"]
     assert urls("instagram.com/ana.fit/reel/1", "instagram.com/ana.fit/?hl=en") == ["https://www.instagram.com/ana.fit"]
     assert urls("youtube.com/watch?v=1", "youtube.com/shorts/2") == []
+    # A YouTube handle in any script, written plain or percent-encoded, is one account
+    assert urls("https://www.youtube.com/%40%E6%96%99%E7%90%86%E7%A0%94%E7%A9%B6%E5%AE%B6/videos",
+                "youtube.com/@料理研究家") == ["https://www.youtube.com/@料理研究家"]
+    # Only rows a transform left out keep a paid answer: an empty list the provider sent is its own miss
+    from treg.application.call.route import _rows_left_out
+    people = cat.contracts["people.search"]
+    assert _rows_left_out(people, exa, {"results": [{"url": "https://www.youtube.com/watch?v=1"}]})
+    assert not _rows_left_out(people, exa, {"results": []})
+    assert not _rows_left_out(cat.contracts["web.map"], cat.adapters["firecrawl.web.map"], {"success": True, "links": []})
 
 
 async def test_a_platform_search_is_answered_only_by_the_platform_one_row_per_account(clients: AsyncClient, platform_on,
@@ -531,7 +540,8 @@ async def test_a_platform_search_is_answered_only_by_the_platform_one_row_per_ac
     r = await clients.post("/call/treg.people.search", json={"q": "camera reviewers", "platform": "youtube"})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["output"]["people"] == [] and len(d["raw"]["results"]) == 2 and [s[0] for s in seen] == ["exa"]
+    assert d["output"] == {"people": [], "count": 0, "next_cursor": None}, "the contract's empty answer"
+    assert len(d["raw"]["results"]) == 2 and [s[0] for s in seen] == ["exa"]
     get_settings.cache_clear()
 
 

@@ -1680,9 +1680,11 @@ an invalid extra never disables the primary.
   platform answer's posts read as their account (`platform_profiles`: one row per account, keyed by
   platform and lower-case handle so `twitter.com/Coach/status/1` and `x.com/coach` are one, the
   account's own page preferred; `account_key` takes only each platform's account paths, so a post,
-  song, live or topic page names none and is left out). When none of a provider's rows is a contract
-  row but its own miss rule says it answered, the walk goes on as after a miss and the answer is kept
-  like one the row filters emptied: the last resort, its body in `raw`.
+  song, live or topic page names none and is left out; paths are percent-decoded, and a YouTube
+  handle may be in any script). When the adapter's list transform (`people: "platform_profiles(results)"`)
+  leaves out every row the provider sent, the walk goes on as after a miss and the answer is kept like
+  one the row filters emptied: the last resort, the contract's empty output, its body in `raw`. A
+  provider that sent no rows stays a plain miss.
   The stand-in key itself always counts as sent. `q` is itself a scoping key, a
   `string` (anything else is refused 422 `invalid_identity`, as a stand-in key): a caller's `q` counts as sent
   only when the adapter's matched variant carries `q` or a key the contract's `carried_by` names

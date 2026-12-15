@@ -8,7 +8,7 @@ import json
 import re
 from datetime import datetime
 from typing import Any
-from urllib.parse import unquote_plus
+from urllib.parse import unquote, unquote_plus
 
 _MISSING = object()
 _INDEX = re.compile(r"^(\w+)\[(\d+)\]$")
@@ -136,7 +136,8 @@ _TWITCH_PAGES = {"directory", "videos", "search", "settings", "downloads", "jobs
 _ACCOUNT_PATHS = {
     "instagram.com": ("instagram", r"([A-Za-z0-9._]{1,30})(?:/.*)?", _IG_PAGES),
     "tiktok.com": ("tiktok", r"(@[A-Za-z0-9._]{2,24})(?:/.*)?", set()),
-    "youtube.com": ("youtube", r"(@[A-Za-z0-9._-]{3,30}|(?:channel|c|user)/[A-Za-z0-9_-]+)(?:/.*)?", set()),
+    # A YouTube handle may be written in any script (`@料理研究家`): word characters, `.`, `-`, `·`
+    "youtube.com": ("youtube", r"(@[\w.\-·]{3,30}|(?:channel|c|user)/[A-Za-z0-9_-]+)(?:/.*)?", set()),
     "x.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
     "twitter.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
     "twitch.tv": ("twitch", r"([A-Za-z0-9_]{4,25})(?:/.*)?", _TWITCH_PAGES),
@@ -144,14 +145,14 @@ _ACCOUNT_PATHS = {
 
 
 def _page(url: Any) -> tuple[str, str] | None:
-    """(host, path) of a platform URL: lower-case host without www./m., path without query, fragment
-    or slashes at either end. None for any other host."""
+    """(host, path) of a platform URL: lower-case host without www./m., path percent-decoded
+    (`/@%E6%96%99` is `/@料`) without query, fragment or slashes at either end. None for any other host."""
     if not isinstance(url, str):
         return None
     m = re.match(r"(?i)^(?:https?://)?(?:www\.|m\.|mobile\.)?([^/?#]+)/*([^?#]*)", url.strip())
     if not m or m.group(1).lower() not in _ACCOUNT_PATHS:
         return None
-    return m.group(1).lower(), m.group(2).strip("/")
+    return m.group(1).lower(), unquote(m.group(2)).strip("/")
 
 
 def account_key(url: Any) -> tuple[str, str, str] | None:
