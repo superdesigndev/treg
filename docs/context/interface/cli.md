@@ -6,6 +6,7 @@ sources:
   - src/treg/routers/views/__init__.py
   - src/treg/routers/views/toon.py
   - src/treg/routers/views/catalog.py
+  - src/treg/routers/views/prices.py
   - src/treg/routers/views/account.py
   - src/treg/application/home.py
   - tests/test_cli_account_flows.py

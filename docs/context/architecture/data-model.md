@@ -690,7 +690,15 @@ named key). A caller without a token is in no factor, and so is the Python CLI, 
 its own text: on the CLI routes only a request for the rendered view (`X-Treg-View`, which the
 binary CLI sends on every catalog page) is dealt. The router or MCP tool deals once per request
 and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
-one flat `exp_<factor>` property per dealt factor.
+one flat `exp_<factor>` property per dealt factor. The price factors read in `routers/views/prices.py`
+alone, for both surfaces: `routed_price=typical_p90` shows a routed row's typical and p90 cost per
+successful call across teams (`stats.routed_costs`, only where its rows cover the whole window it
+names; MCP: `typical_usd_per_successful_call`, `p90_usd_per_successful_call`, `price_window_days`)
+and `price_units=per_1k` a price under $0.1 per 1K of its one-word billing unit (MCP: `usd_per_1k`,
+`per_1k_unit`, `usd_per_1k_range`; both: `typical_`/`p90_usd_per_1k_successful_calls`). An arm only
+adds text or fields: `usd_per_call`, `usd_range` and `cost` stay as in control. On `catalog_get` the
+MCP fields sit inside `endpoint`, since the result's schema would print every other declared field as
+null in control.
 
 Every event about one call names it `call_ref`.
 

@@ -99,6 +99,7 @@ from .domain.catalog import store as catalog_store
 from .domain.catalog.routing import paths as routing_paths
 from .domain.catalog.routing.contracts import adapter_accepts, canonical_identity, invalid_identity
 from .routers.views import catalog as catalog_views
+from .routers.views import prices as price_arms
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import _norm_client, printable_ascii
 from .config import PRIMARY_SLOT, Settings, get_settings, platform_setting_name
@@ -689,6 +690,14 @@ class TeamSearchResult(SearchResult, total=False):
     usd_range: list[float] | None
     price_varies: bool | None
     daily_free: str | None       # a tool the team may try at no cost: its numbers, then the price
+    typical_usd_per_successful_call: float | None
+    p90_usd_per_successful_call: float | None
+    typical_usd_per_1k_successful_calls: float | None
+    p90_usd_per_1k_successful_calls: float | None
+    price_window_days: int | None
+    usd_per_1k: float | None
+    per_1k_unit: str | None
+    usd_per_1k_range: list[float] | None
 
 
 class TeamSearchOut(SearchOut, total=False):
@@ -1776,6 +1785,37 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
         out["daily_free_note"] = _DAILY_FREE_NOTE if available else _DAILY_FREE_USED_UP_NOTE
 
 
+async def _routed_costs(arms: output_experiments.Arms, endpoint_ids: list[str]) -> dict:
+    """The routed costs a price arm shows, from the cache only, or `{}`."""
+    reader = _endpoint_observation_reader
+    if not endpoint_ids or reader is None or not price_arms.wants_routed_costs(arms):
+        return {}
+    try:
+        return await reader.routed_costs(endpoint_ids)
+    except Exception:
+        logging.getLogger("treg.mcp").warning("routed costs unavailable", exc_info=True)
+        return {}
+
+
+async def _show_search_prices(out: TeamSearchOut, arms: output_experiments.Arms) -> None:
+    """Each row's price as the caller's price arms show it (`routers.views.prices`)."""
+    cat = catalog_store.load()
+    rows = out.get("results") or []
+    eps = [None if row.get("kind") == "hub" else cat.by_id.get(row.get("endpoint_id")) for row in rows]
+    shown = price_arms.prices(arms, await _routed_costs(
+        arms, [ep["id"] for ep in eps if ep is not None and ep.get("kind") == "routed"]))
+    if shown is price_arms.CONTROL:
+        return
+    for i, (row, ep) in enumerate(zip(rows, eps)):
+        if ep is None:
+            continue
+        if row.get("daily_free"):
+            row["daily_free"] = shown.text(row["daily_free"])
+        cost = cat.cost_view(ep.get("cost"), ep.get("provider"))
+        rows[i] = price_arms.shape_mcp_row(row, shown.mcp_fields(
+            ep["id"], row.get("usd_per_call"), row.get("usd_range"), cost))
+
+
 def _template_variant(row: dict) -> str | None:
     template = row.get("call_template")
     if not isinstance(template, str) or not template:
@@ -1873,6 +1913,8 @@ async def _run_catalog_search(
                     result = _not_offered(result, offered.unsupported)
             else:
                 _mark_daily_free(result, offered, free_page is not None or access_status == "ok", free=free)
+        if not result.get("error") and result.get("results"):
+            await _show_search_prices(result, arms)
         out = result
         return out
     finally:
@@ -2015,7 +2057,10 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
         "'work email', 'backlinks for a domain', 'tiktok comments', 'keyword search volume'; a "
         "provider or platform name lists what it offers. Returns each endpoint's id, provider, "
         "price quote, and whether treg can serve it without you owning an API key. When present, "
-        "usd_range shows the price span and price_varies signals variable pricing. Read `verdict`: "
+        "usd_range shows the price span and price_varies signals variable pricing; "
+        "typical_/p90_usd_per_successful_call (over price_window_days) say what a routed row cost "
+        "teams, and usd_per_1k with per_1k_unit restates a small price per 1K units, neither "
+        "replacing usd_per_call. Read `verdict`: "
         "strong = these do it; closest = nearest, check catalog_get; none = not in the catalog, file "
         "catalog_request. Use it when a task needs data or an API you have no key for. "
         f"Covers {_CATALOG_DOMAINS_SUMMARY}. "
@@ -2778,6 +2823,10 @@ async def _catalog_get_impl(
         # Same quote catalog_search already leads with, so an agent that inspects by id
         # does not fall back to the per-record `cost.usd` slice on a grouped credit.
         out["usd_per_call"] = cat.advertised_usd(ep.get("cost"))
+        shown = price_arms.prices(arms, await _routed_costs(arms, [ep["id"]] if ep.get("kind") == "routed" else []))
+        if isinstance(out.get("daily_free"), str):
+            out["daily_free"] = shown.text(out["daily_free"])
+        ep.update(shown.mcp_fields(ep["id"], out["usd_per_call"], None, ep.get("cost"))["before"])
         if ep.get("overflow_price_usd") is not None:
             out["overflow_price_usd"] = ep["overflow_price_usd"]
             out["overflow_price_unit"] = ep.get("overflow_price_unit")

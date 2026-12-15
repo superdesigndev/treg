@@ -934,8 +934,8 @@ the CLI use that order while still sorting responses from older servers.
   bias its rate. Async hit rates use terminal evidence only.
 - **Routed cost per hit** (`stats.routed_costs`, read through the port's `routed_costs`, cached
   beside observations with the same lifetimes): what a routed endpoint's logical calls were charged,
-  misses included, over the calls that hit. Nothing renders it yet, and it never enters a price
-  field. The root routed row carries the whole charge (`cost_charged_micro`) and, only when that
+  misses included, over the calls that hit. Only the `routed_price` output experiment renders it
+  (data-model, "Output experiments"), and it never enters a price field. The root routed row carries the whole charge (`cost_charged_micro`) and, only when that
   charge is evidence, the verdict in `CallRecord.route_cost_hit`; reliability never reads that
   column, so routed rows keep their status-rule numbers. It stays NULL when an attempt anywhere under
   the call (checks, name lookups and upgrades included) sent a request on the team's own key,
@@ -955,8 +955,11 @@ the CLI use that order while still sorting responses from older servers.
   call (what it was charged, its charged misses included, over its successful calls; a team with
   none is left out), then `cost_per_success_median_micro` and `cost_per_success_p90_micro` across
   teams, each team weighted by its successful calls. The spread picks its own window the same way
-  (`distribution_window_days`, `distribution_successes`) and needs at least `MIN_HIT_SAMPLES`
-  successful calls from at least `MIN_SPREAD_TEAMS` such teams; otherwise those fields are None.
+  (`distribution_window_days`, `distribution_window_start`, `distribution_successes`) and needs at
+  least `MIN_HIT_SAMPLES` successful calls from at least `MIN_SPREAD_TEAMS` such teams; otherwise
+  those fields are None. `first_day` is the endpoint's earliest folded day: a display may name a
+  window only when it is at or before that window's start, since the table holds no days from before
+  the fold began.
   Follow-up, not built: a cap on any one team's share of a window, since the team floors count
   teams, not how evenly they call.
 - Merging days weights each day's latency sample by the calls it stands for (`Tally.merge`), or the
