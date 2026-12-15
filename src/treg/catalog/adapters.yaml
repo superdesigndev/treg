@@ -2170,12 +2170,13 @@ adapters:
     out: {jobs: jobs, next_cursor: next_cursor}
     paging: {cursor: queryParams.cursor}
   jobspipe.jobs.search:
-    # Title searches only: company_name_or is a prefix match ('Nationwide' also finds Nationwide
-    # Legal), so it never takes a company name.
-    accepts: [[title]]
-    in: {title: body.job_title_or}
+    # A name goes to company_name_exact_or, the whole-name match; there is no domain filter.
+    additional_capabilities: [companies.jobs]
+    accepts: [[title, name], [title], [name]]
+    in: {title: body.job_title_or, name: body.company_name_exact_or}
     in_expr:
       body.job_title_or: "list(title)"
+      body.company_name_exact_or: "list(name)"
       body.job_country_code_or: "list(upper(country))"
       body.job_location_or: "list(location)"
       body.remote: "choose(remote == true, true, null)"

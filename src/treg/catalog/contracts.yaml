@@ -846,13 +846,9 @@ contracts:
       next_cursor: {type: string}
     miss: "jobs == []"
     idempotent: true
-    # The three with the fullest current postings at the lowest price per job. MobiusEngine and
-    # JobsPipe match a company name in part, so they take title searches only (adapters.yaml); a
-    # name goes to Hirebase first, then the other whole-name indexes. A title search asks JobsPipe
-    # before Hirebase: it is the cheaper job at the routed price and finds one more often
-    # (published hit rate 65.8% against 38.0% on 2026-12-05), and a title search is the only request
-    # it takes, so a name or domain still starts at Hirebase.
-    prefer: [mobiusengine-jobs, jobspipe, hirebase]
+    # JobsPipe first on a title or a whole company name: the highest measured hit rate of the job
+    # indexes. MobiusEngine matches a name in part, so it takes title searches only.
+    prefer: [jobspipe, mobiusengine-jobs, hirebase]
     # Strict filters: a job row whose own place or posting date breaks the one sent leaves output.
     row_filters:
       location: {test: place, field: [location, location_raw, locations_derived]}
@@ -887,9 +883,9 @@ contracts:
       next_cursor: {type: string}
     miss: "jobs == []"
     idempotent: true
-    # A name goes only to whole-name indexes, Hirebase then TheirStack; a domain keeps PredictLeads
-    # ahead of TheirStack, as its price puts it.
-    prefer: [hirebase, predictleads, theirstack]
+    # A name goes only to whole-name indexes, JobsPipe first; a domain starts at Hirebase and keeps
+    # PredictLeads ahead of TheirStack, as its price puts it.
+    prefer: [jobspipe, hirebase, predictleads, theirstack]
 
   jobs.salary.benchmark:
     summary: "Posted-pay percentiles for a job title in a country or a city — treg picks the provider and names the one that served"
