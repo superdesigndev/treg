@@ -42,6 +42,7 @@ sources:
   - cli/internal/commands/mediatype.go
   - cli/internal/commands/org.go
   - cli/internal/commands/resources.go
+  - cli/internal/commands/result.go
   - cli/internal/commands/review.go
   - cli/internal/commands/root.go
   - cli/internal/commands/secret.go
@@ -134,6 +135,15 @@ again, on the channel its config names, and never falls back to the Python CLI.
   JSON and shows `daily_free` only under `--json`.
 - **GitHub device sign-in (binary only).** `treg login --github [--source NAME]` exists only in the
   binary; it prints GitHub's code, opens `github.com/login/device` and polls at GitHub's interval.
+- **Stored call result (binary only).** `treg result <call_id> [--offset N] [--limit N]` reads the
+  stored answer of one finished call from `GET /calls/{call_id}/result` and prints the registry's
+  JSON as it came, the same as MCP `call_result` reads over HTTP; the frozen Python CLI has no such
+  command. It is a read: no new call and nothing charged. The id is the `X-Treg-Call-Id` a call
+  returned, the `call_ref` in `treg audit --calls`, or the audit row id; a routed call's own row
+  stores nothing and lists its children, which are read by `<call id>:r0` and so on. `--offset` /
+  `--limit` ask for a page of characters. An id outside `[A-Za-z0-9_:-]` is refused before any
+  request; the registry's refusals (404, 422) are shown as any other command shows them.
+  `tests/cli_go` checks it against the binary alone.
 - **Requests.** `api/url.go` reproduces httpx's encoding, the only one the registry and every
   upstream behind `/call/` have seen: dot segments resolved after the path joins the base URL,
   existing `%XX` kept, everything outside httpx's `PATH_SAFE` percent-encoded; the query is
