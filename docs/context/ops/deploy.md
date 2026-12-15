@@ -8,12 +8,14 @@ sources:
   - scripts/build-web.sh
   - scripts/frontend-e2e-server.sh
   - src/treg/__main__.py
+  - src/treg/bootstrap_sponsored.py
   - src/treg/maintenance.py
   - src/treg/alembic/env.py
   - src/treg/alembic/versions/0034_managed_api_keys.py
   - src/treg/alembic/versions/0035_default_key_generation.py
   - src/treg/alembic/versions/0036_activity_key_indexes.py
   - src/treg/worker.py
+  - src/treg/application/db_watch.py
   - src/treg/web/selfhost.sh
   - src/treg/config.py
   - src/treg/infra/db.py
@@ -78,6 +80,48 @@ revision behind head is refused; an unknown newer revision (code older than sche
 above this build's head) warns and serves, because additive revisions tolerate rollback; any other
 unknown stamp is refused. Startup never creates tables, stamps or runs release
 tasks. If `TREG_SECRET_KEY` is empty on a non-SQLite database, `verify_db()` raises.
+
+## The sponsored service
+
+A deployment whose policy extension grants sponsored calls may serve them from a second process
+([policy extensions](../architecture/policy-extensions.md), "The sponsored service"), from the same
+build:
+
+```
+uvicorn --factory treg.bootstrap_sponsored:create_sponsored_app --host 0.0.0.0 --port $PORT
+```
+
+It runs no release phase, so deploy it after the main service's `python -m treg upgrade`; its
+lifespan's `verify_db()` refuses a database behind its build. Give it the main service's settings
+(database, platform keys, extensions and their configuration, call events, the shared key-value
+store and `TREG_ORG_FLOW_CONTROL_ENABLED`, without which an operator's pause misses sponsored calls), plus
+`TREG_SPONSORED_FORWARD_TOKEN`, the secret the main service forwards with, and
+`TREG_DATABASE_APPLICATION_NAME`. Keep it off the public internet: only the main service should
+reach it. `GET /healthz` answers without the secret and reads nothing.
+
+On the main service, `TREG_SPONSORED_FORWARD_URL` is the sponsored service's base URL (private
+network address); it refuses to start without `TREG_SPONSORED_FORWARD_TOKEN` beside it. Unset, every
+`:free` call is a 400 with no call id, which is also how to stop forwarding. `TREG_CLIENT_ASN_HEADER` names a header
+only the edge sets with the client's ASN; unset, the ASN is unknown.
+
+A pooled endpoint whose provider has no platform key on a service is not offered there: each
+service logs `event=sponsored_endpoints_closed reason=no_platform_key` at error level at startup,
+naming the endpoints and providers, and starts. Give both services the same platform keys.
+
+To prove the forward before any endpoint is sponsored, deploy both services with an extension that
+opens no pool and make one `:free` call through the main service with a member's key:
+
+| Answer | Meaning |
+| --- | --- |
+| 400 `sponsored_not_offered` with an `X-Treg-Call-Id` starting `sf1_` | The forward works: the sponsored service answered. |
+| 503 `sponsored_misconfigured` | The far end refused the forward: the secrets differ, or the URL points at a main service. The main service logs `event=sponsored_forward_misconfigured`. |
+| 503 `sponsored_unavailable` | The sponsored service could not be reached at the URL. |
+| 400 `sponsored_not_offered` with no call id | The main service did not forward: the URL is unset or no extension registered a sponsor. |
+
+`TREG_DATABASE_APPLICATION_NAME` sets `application_name` on every PostgreSQL connection, also
+through PgBouncer, so `pg_stat_activity` and a server log whose `log_line_prefix` has `%a` tell the
+two services' queries apart. `pg_stat_statements` keys by database role, not by application name: it
+cannot split them while both use one role.
 
 ## Schema upgrade safety
 
@@ -373,6 +417,8 @@ meaning is not obvious from the field:
 - `TREG_ROUTED_DISCOVERY` steers discovery to routed tools without making endpoint ids uncallable.
 - `TREG_SEARCH_EXPERIMENT` ([find](../architecture/find.md)) and
   `TREG_FIND_ENGINE` ([find](../architecture/find.md)) are their own kill switches.
+- `TREG_OUTPUT_EXPERIMENTS` ([data model](../architecture/data-model.md), "Output experiments")
+  deals callers into arms of the catalog output experiments; empty or malformed runs none.
 - `TREG_REQUIRED_EXTENSIONS` names installed [policy extensions](../architecture/policy-extensions.md)
   so a build that lost one fails to start instead of serving without it.
 - `TREG_PARAM_CHECK` is `log` (the default; any value but `refuse` reads as it) or `refuse`. Log
@@ -420,30 +466,6 @@ security test or a probe that must not be throttled, list its addresses in
 **Call events** ([call-events](../architecture/call-events.md)) need `TREG_CALL_EVENTS_URL` and
 `TREG_CALL_EVENTS_HMAC_SECRET` on every process that serves calls or settles async tasks. Keep the
 secret stable: changing it breaks every join across the change.
-
-**Pairwise comparisons** ([feedback](../architecture/feedback.md), "Pairwise comparisons") run as
-`treg-worker compare collect`, meant for an hourly cron job with the archive and platform-key
-settings of the web service; every run also removes rows a team deletion missed, so that latency is
-one run. Sampling is off unless `TREG_COMPARE_CAPABILITIES` lists a capability and
-`TREG_COMPARE_MAX_PER_DAY` and `TREG_COMPARE_DAILY_USD` are above 0; the call path then marks sampled calls (`TREG_COMPARE_RATE`) in `TREG_KV_URL`'s store, which the
-job and the web service must share. `TREG_COMPARE_LOOKBACK_HOURS` is at most 2, the marker's life,
-so the job must run at least that often. Each run makes at most `TREG_COMPARE_MAX_PER_RUN` calls on
-treg's key, sequentially; a day's spend is at most `TREG_COMPARE_DAILY_USD` of B's catalog prices,
-no request above `TREG_COMPARE_MAX_B_MICRO`, only where that price is the request's maximum cost.
-B is chosen per call among the capability's vendors and the calls bypass the shared provider
-limiter: check every vendor of a capability for price and capacity before listing it, and exclude
-any that must not be asked (`TREG_COMPARE_EXCLUDE`).
-Each run prints one JSON line; `skip_reasons` counts, per reason, the candidates that stopped
-before a call (`no_marker`, `a_not_archived`, `b_unavailable`, ...), so a run
-that calls nobody says where its candidates stopped.
-Migration 0137 moves the day's spend onto `compareattemptday.spent_micro` and fills each existing
-day from its stored comparisons; a job of an earlier build adds nothing to it, so no earlier job
-may run once that migration has: pause the cron before the web deploy that runs it and resume it
-on the new build. The fill cannot see what a team deleted earlier that day cost: when the day's
-`attempts` exceed its stored `callcomparison` rows, keep `TREG_COMPARE_MAX_PER_DAY=0` until the
-next UTC day.
-Rollback is `TREG_COMPARE_MAX_PER_DAY=0` with the cron kept: it then calls nobody and only
-removes orphaned rows, which removing the cron would stop.
 
 **Provider client codes.** A provider file's `client_header` is filled only once
 `TREG_CLIENT_ID_SECRET` is set on the processes that relay calls. Turn it on after the provider is
@@ -670,13 +692,11 @@ database (web and scheduled workers) must build the same way. Render's bundled `
 `uv lock --upgrade-package <name>` commit that CI tests first. The published wheel carries no lock,
 so a wheel operator pins versions in their own requirements.
 
-**Release order.** The served installer installs the CLI from PyPI, so a server change that needs a
-new CLI ships only after that CLI is released. After a release is on PyPI, set `TREG_CLI_LATEST_VERSION` to it so
-older CLIs are told to update; set `TREG_CLI_MIN_VERSION` when a server change stops an older CLI
-from working. A binary version there must be the one the stable channel serves, since a Python
-CLI's update moves it to stable (a prerelease such as `1.0.0-beta.7` is shown as written), and only
-makes sense with `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100: below it, the rest of the Python CLIs
-update into the Python CLI again and keep being told.
+**Release order.** A server change that needs a new CLI ships only after that CLI is released.
+Naming a release in `TREG_CLI_STABLE_VERSION` also tells every older CLI to update to it; set
+`TREG_CLI_MIN_VERSION` when a server change stops an older CLI from working. Keep `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100 while a binary release is
+named there: below it, the rest of the Python CLIs update into the Python CLI again and keep being
+told.
 
 **The binary CLI** is released by pushing a `v1.2.3` tag (`v1.3.0-beta.1` for beta), which runs
 the `CLI release` workflow; it needs the `cli-release` environment's `MINISIGN_SECRET_KEY` (an
@@ -714,8 +734,11 @@ into a restart.
 ## Worker commands
 
 `treg-worker` (console script in the `[server]` extra) hosts scheduled commands without importing
-the database stack into the light `treg` CLI. Each calls `verify_db()` first and needs only its own
+the database stack into the light `treg` CLI. Each calls `verify_db()` first unless noted and needs only its own
 job's credentials. `treg-worker --help` lists them; what follows is what a scheduler must know.
+
+Unlike active commands, `treg-worker compare collect` remains a compatibility no-op: it accepts
+`--max-seconds`, skips database setup, prints `{"status": "removed"}` and exits successfully.
 
 - **Analytics rollups.** `catalog stats`, `spend rollup` and `usage rollup` exist so no web process
   aggregates `callrecord` beside the money path; `callrecord` is read only through the cursors they
@@ -768,6 +791,14 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
   `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
   set. A run reads the replica when the read database URL is set and prints one JSON line of counts
   per step.
+- **`db long-queries`** prints one JSON line: `longest_s` and the client statements running longer
+  than `--min-seconds`, and `oldest_xact_s` and the client transactions open longer than that,
+  idle ones included (each 0 when none). Run it every minute against the primary and alert on both:
+  PostgreSQL logs a slow statement only when it ends, and one long read can use up the disk's IOPS
+  and stall every commit before then; a transaction left open between short statements is never
+  logged, yet holds back vacuum on every table, the hottest included. It skips `verify_db()`, so it
+  also runs mid-release. Its role must see other roles' sessions (superuser or
+  `pg_read_all_stats`), or it misses them.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are

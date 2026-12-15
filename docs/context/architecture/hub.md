@@ -13,6 +13,7 @@ sources:
   - src/treg/application/hub/health.py
   - src/treg/hub_sandbox.py
   - src/treg/routers/hub.py
+  - src/treg/mcp_calls.py
   - src/treg/routers/catalog.py
   - src/treg/routers/web.py
   - src/treg/routers/hub_gate.py
@@ -144,7 +145,7 @@ stays spent and the price is released. Runs per team are capped in-process
 `Idempotency-Key` covers the whole run through the parent's store. `HubRun` keeps one row per run
 and is deleted with the calling team.
 
-A step refused by the people opt-out list ([suppression](suppression.md)) stops a steps run as `stopped`: the price hold is released, the run keeps no inputs and no step `error` in its trace, and it does not count against the maker's health, run log, reliability or sales numbers. A step with `allow_fail` is the exception: its refusal is a failed step like any other, so the run goes on, can end `ok`, and keeps its inputs. A script gets the 451 as data.
+A step refused by the people opt-out list ([suppression](suppression.md)), its request or (in enforce mode) its answer (`opted_out_answer`), stops a steps run as `stopped`: earlier steps stay charged, the price hold is released, the run keeps no inputs and no step `error` in its trace, and it does not count against the maker's health, run log, reliability or sales numbers. A step with `allow_fail` is the exception: its refusal is a failed step like any other, so the run goes on, can end `ok`, and keeps its inputs. A script gets the 451 as data. In enforce mode a script's final output is checked against the list before its price is taken, because a script can build a value from parts: any listed person in it stops the run the same way (451 `opted_out_answer`, `stopped`, no inputs, output or log kept, the steps that ran charged, the price released). An output the check cannot read or finish stops it the same way with 502 `suppression_answer_unreadable` or 503 `suppression_answer_timeout`, and that stop does not count against the maker either.
 
 ## The sandbox (`application/hub/sandbox.py`, `treg/hub_sandbox.py`)
 
@@ -166,9 +167,11 @@ releases its hold.
 ## The maker's road (`routers/hub.py`, `application/hub/__init__.py`)
 
 `POST /hub/tools` validates the files against the team's world, stores the next version as
-`checking`, then **runs `check.json` once for real** as an in-process `POST /call/<id>@<version>`
-with the maker's identity: steps are charged to the maker at normal prices, never the seller's
-price. Pass makes the version `live`; fail keeps it `failed` with the reason in `check_result`. A
+`checking`, then **runs `check.json` once for real**: each case is a `/call/<id>@<version>` on the
+call road (`mcp_calls.call_as`), as the maker the publish request resolved and from that request's
+address, attributed to `hub-check` and capped at $5 a run. `hub_create` and `hub_update` publish the
+same way, as the member the MCP bearer proves. Steps are charged to the maker at normal prices,
+never the seller's price. Pass makes the version `live`; fail keeps it `failed` with the reason in `check_result`. A
 version under check is visible only to its maker. `POST /hub/run` is the dry run (nothing stored).
 `DELETE` retires every version (off the call road at once; rows kept).
 

@@ -279,6 +279,7 @@ endpoints:
     docs_url: https://docs.diffbot.com/reference/video
 
   - id: diffbot.x.extract-discussion
+    people_data: true
     tier: extended
     platform: web
     host: api.diffbot.com

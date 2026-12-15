@@ -36,6 +36,7 @@ _LEASE_RETRY_BUDGET_S = 2.5
 _LOCAL_MAX_KEYS = 10_000
 _FLOW_CONTROL_MAX_BYTES = 32768
 ROUTE_RULES_KEY = "treg:route-rules:v1"
+_ROUTE_RULES_MAX_BYTES = 262144
 # `take_first`: one use of the first window with room, in order, in one round trip. Each key
 # counts like `take` (INCR, the window starting at its first use); a key with limit 0 is skipped.
 _TAKE_FIRST = """
@@ -53,7 +54,8 @@ _READ_ORG_FLOW_CONTROL = """
 local kind = redis.call('TYPE', KEYS[1]).ok
 if kind == 'none' then return false end
 if kind ~= 'string' then return -1 end
-return redis.call('GETRANGE', KEYS[1], 0, 32768)
+-- One byte past the cap, so an oversize value reads as invalid instead of cut short.
+return redis.call('GETRANGE', KEYS[1], 0, tonumber(ARGV[1]))
 """
 log = logging.getLogger("treg.kv")
 _clock = time.monotonic
@@ -450,10 +452,13 @@ return {outcome, retry_after}
 
 
 class Store(Protocol):
-    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+    async def use(self, key: str, ttl_s: int) -> int | None:
         """Count one use of `key` inside a window that starts at its first use and lasts `ttl_s`.
-        True while the window holds `limit` or fewer uses, False past it OR when the store cannot
-        answer: a budget that cannot be checked is spent, never free."""
+        The uses in the window, this one included; None when the store cannot answer."""
+
+    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+        """`use`, True while the window holds `limit` or fewer uses, False past it OR when the
+        store cannot answer: a budget that cannot be checked is spent, never free."""
 
     async def take_first(self, budgets: list[tuple[str, int]], ttl_s: int) -> int | None:
         """`take` on each `(key, limit)` in order until one has room, as one store operation
@@ -679,7 +684,7 @@ class LocalStore:
     async def get_texts(self, keys: list[str]) -> list[str | None]:
         return [await self.get_text(key) for key in keys]
 
-    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+    async def use(self, key: str, ttl_s: int) -> int:
         now = time.monotonic()
         expires, count = self._windows.get(key, (0.0, 0))
         if expires <= now:
@@ -688,7 +693,10 @@ class LocalStore:
             expires, count = now + ttl_s, 0
         count += 1
         self._windows[key] = (expires, count)
-        return count <= limit
+        return count
+
+    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+        return await self.use(key, ttl_s) <= limit
 
     async def take_first(self, budgets: list[tuple[str, int]], ttl_s: int) -> int | None:
         for i, (key, limit) in enumerate(budgets):
@@ -891,17 +899,21 @@ class RedisStore:
             wait_s=settings.kv_pool_wait_s, idle_close_s=settings.kv_idle_close_s,
         ))
 
-    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+    async def use(self, key: str, ttl_s: int) -> int | None:
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 async with self._client.pipeline(transaction=True) as pipe:
                     pipe.incr(key)
                     pipe.expire(key, ttl_s, nx=True)  # the window starts at the first use
                     count, _ = await pipe.execute()
-            return int(count) <= limit
-        except Exception as exc:  # noqa: BLE001 — a store fault is a spent budget, never a call fault
+            return int(count)
+        except Exception as exc:  # noqa: BLE001 — the caller decides what an unanswered count means
             _note_fault(exc)
-            return False
+            return None
+
+    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+        count = await self.use(key, ttl_s)
+        return count is not None and count <= limit
 
     async def take_first(self, budgets: list[tuple[str, int]], ttl_s: int) -> int | None:
         if not budgets:
@@ -1028,18 +1040,19 @@ class RedisStore:
     async def read_org_flow_control(self, org_id: int) -> FlowControlReadResult:
         if type(org_id) is not int or not 0 < org_id <= 2147483647:
             return FlowControlReadFailure.INVALID
-        return await self._read_published(f"treg:traffic-control:org:{org_id}")
+        return await self._read_published(f"treg:traffic-control:org:{org_id}",
+                                          _FLOW_CONTROL_MAX_BYTES)
 
     async def read_route_rules(self) -> FlowControlReadResult:
-        return await self._read_published(ROUTE_RULES_KEY)
+        return await self._read_published(ROUTE_RULES_KEY, _ROUTE_RULES_MAX_BYTES)
 
-    async def _read_published(self, key: str) -> FlowControlReadResult:
+    async def _read_published(self, key: str, max_bytes: int) -> FlowControlReadResult:
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
-                value = await self._client.eval(_READ_ORG_FLOW_CONTROL, 1, key)
+                value = await self._client.eval(_READ_ORG_FLOW_CONTROL, 1, key, max_bytes)
             if value is None:
                 return None
-            if not isinstance(value, str) or len(value.encode("utf-8")) > _FLOW_CONTROL_MAX_BYTES:
+            if not isinstance(value, str) or len(value.encode("utf-8")) > max_bytes:
                 return FlowControlReadFailure.INVALID
             return value
         except UnicodeError:

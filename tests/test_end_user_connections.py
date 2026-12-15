@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import pytest
@@ -444,16 +445,6 @@ async def test_a_members_tool_limits_hold_for_end_user_calls(clients: AsyncClien
     assert len(await _end_user_secrets("cust_42")) == 1 and used == []
 
 
-async def test_a_public_demo_team_has_no_end_users(clients: AsyncClient, treg_google_app, used):
-    await _end_user_connects(clients, "cust_42")
-    async with session_maker() as db:
-        await db.execute(update(Org).values(public_demo=True))
-        await db.commit()
-    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == 403
-    assert (await clients.get("/end-users")).status_code == 403
-    assert used == []
-
-
 async def test_turned_off_refuses_links_and_calls_and_keeps_the_connections(
     clients: AsyncClient, treg_google_app, used, monkeypatch,
 ):
@@ -744,6 +735,29 @@ async def test_an_end_user_reads_only_the_jobs_they_started(
         assert (await db.execute(select(EndUserJob))).first() is None
 
 
+@pytest.mark.parametrize("status, owned", [("not_attempted", False), ("skipped", False), ("pending", True)])
+async def test_an_end_user_owns_no_job_the_provider_never_started(
+    clients: AsyncClient, treg_google_app, monkeypatch, status, owned,
+):
+    """Apollo names a `request_id_str` even when it started no phone lookup."""
+    from test_marketplace_call import _fake_relay
+    from treg.application.call import service as call_service
+
+    answer = json.dumps({"person": {"id": "p1"}, "phone_enrichment": {"status": status},
+                         "request_id_str": "1039995589705121900"}).encode()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, answer))
+    assert (await _link(clients, "cust_a")).status_code == 200
+    assert (await clients.post("/secrets", json={
+        "name": "apollo", "value": "team-key", "provider": "apollo"})).status_code == 200
+    sent = await clients.post(
+        "/call/apollo.people.phone.find?email=a%40example.com&reveal_phone_number=true&poll_only=true",
+        headers=_as("cust_a"))
+    assert sent.status_code == 200 and sent.content == answer, sent.text
+    async with session_maker() as db:
+        kinds = (await db.execute(select(EndUserJob.kind))).scalars().all()
+    assert kinds == (["poll:apollo.people.phone.result"] if owned else [])
+
+
 async def test_the_owner_check_holds_on_tregs_key(clients: AsyncClient, treg_google_app, monkeypatch):
     from test_marketplace_call import _fake_relay
     from treg.application.call import service as call_service
@@ -858,46 +872,6 @@ async def test_an_end_users_mcp_session_never_shows_the_teams_account(
         assert ("your_values" in detail.text) is shown
 
 
-async def test_a_request_for_an_end_user_shows_no_comparison(
-    clients: AsyncClient, treg_google_app, platform_on, monkeypatch,
-):
-    from test_compare import COMPARE_HINTS, _compare_on, _seed
-    from test_marketplace_call import EP, _fake_relay
-    from test_mcp_directory import _call_tool, paired_mcp_session
-    from treg.application import compare
-    from treg.application.call import service as call_service
-    from treg.infra import kv
-
-    assert (await _link(clients, "cust_a")).status_code == 200
-    _compare_on(monkeypatch)
-    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data":{"items":[]}}'))
-    async with session_maker() as db:
-        org_id = (await db.execute(select(Org.id))).scalars().one()
-    await kv.store().set_flag(compare.ready_key(org_id), 60)
-    pair = await _seed(org_id, first="a", call_ref="team-pair")
-    token, vote = clients.headers["X-Treg-Token"], {"comparison_id": pair, "choice": "1"}
-
-    async with paired_mcp_session() as session:
-        async def _tool(name: str, args: dict, headers: dict) -> dict:
-            return await _call_tool(session, name, args, token, headers, path="/mcp/")
-
-        for headers in (_as("cust_a"), _as("nobody"), _as("")):
-            assert (await clients.get("/comparisons/next", headers=headers)).status_code == 204
-            assert (await clients.get("/comparisons/next?compact=true", headers=headers)).status_code == 204
-            assert (await clients.post("/comparisons", headers=headers, json=vote)).status_code == 404
-            assert (await _tool("compare", {}, headers))["status"] == "none"
-            assert "choice" not in await _tool("compare", vote, headers)
-        called = await clients.get(f"/call/{EP}?aweme_id=1", headers=_as("cust_a") | {"X-Treg-Hints": COMPARE_HINTS})
-        assert called.status_code == 200 and called.headers.get("X-Treg-Hint") != "compare"
-        mine = await _tool("call", {"endpoint_id": EP, "params": {"aweme_id": "2"}}, _as("cust_a"))
-        assert mine["status"] == 200 and "compare" not in mine
-
-        assert (await _tool("call", {"endpoint_id": EP, "params": {"aweme_id": "3"}}, {}))["compare"]["comparison_id"] == pair
-        assert (await _tool("compare", {}, {}))["comparison_id"] == pair
-        assert (await clients.get("/comparisons/next")).json()["comparison_id"] == pair
-        assert (await clients.post("/comparisons", json=vote)).status_code == 201
-
-
 async def test_the_archive_never_holds_an_end_users_answer(clients: AsyncClient, treg_google_app, monkeypatch):
     from treg import archive
 
@@ -999,9 +973,10 @@ async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
         monkeypatch.setenv("TREG_HUB_ENABLED", "1")
         get_settings.cache_clear()
         for tool, extra in (("hub_create", {}), ("hub_update", {"tool_id": "acme.x"})):
-            out = await _call_tool(session, tool, {"manifest": {}, "check": {}, "readme": "x", **extra},
-                                   token, _as("cust_42"), path="/mcp/")
-            assert out["detail"]["error"] == "end_user_unsupported", out
+            for end_user in ("cust_42", ""):
+                out = await _call_tool(session, tool, {"manifest": {}, "check": {}, "readme": "x", **extra},
+                                       token, _as(end_user), path="/mcp/")
+                assert out["detail"]["error"] == "end_user_unsupported", (end_user, out)
         assert len(used) == calls
 
 

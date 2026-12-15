@@ -216,7 +216,9 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         + "</script>"
         for b in ld)
     compare_col = ""
+    trust_link = ""
     if _hosted():
+        trust_link = '<a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a>'
         from .. import compare_pages as cp
         compare_col = ('\n      <div class="foot-col"><div class="lab">Compare</div>\n        '
                        + "".join(f'<a href="/compare/{cp.page_slug(k)}">treg vs {_esc_html(cp.short(k))}</a>'
@@ -227,7 +229,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
-                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
+                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
     return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -284,7 +286,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         ><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
         <a href="/resources">Resources</a><a href="/support">Support</a
-        ><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>{compare_col}
+        ><a href="/terms">Terms</a><a href="/privacy">Privacy</a>{trust_link}</div>{compare_col}
     </nav>
   </div>
 </footer>
@@ -3635,7 +3637,6 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/ugc", "ugc.html", "0.8"),
     ("/aigc", "aigc.html", "0.8"),
     ("/aeo", "aeo.html", "0.8"),
-    ("/rankings", "rankings.html", "0.8"),
     ("/rea-growth", "rea-growth.html", "0.8"),
     ("/rea-marketing", "rea-marketing.html", "0.8"),
     ("/rea-seo", "rea-seo.html", "0.8"),
@@ -4126,13 +4127,17 @@ async def privacy_page(request: Request):
 @app.get("/connectors/claude", include_in_schema=False)
 async def claude_connector_page(request: Request):
     """Setup, scope, billing, privacy, and removal instructions for the Claude connector."""
-    return _static_page("claude-connector.html", request)
+    base = get_settings().public_url.rstrip("/")
+    return _static_page(
+        "claude-connector.html",
+        request,
+        fill={"{CONNECTOR_URL}": quote(f"{base}/mcp/", safe="")},
+    )
 
 
 @app.get("/plugins/claude", include_in_schema=False)
 async def claude_plugin_page(request: Request):
-    """Install, scope, billing, privacy, and removal instructions for the Claude plugin. The plugin
-    manifest's documentationUrl points here, so the Claude directory listing links to this path."""
+    """Install, scope, billing, privacy, and removal instructions for the Claude Code plugin."""
     return _static_page("claude-plugin.html", request)
 
 

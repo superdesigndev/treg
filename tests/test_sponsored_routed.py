@@ -1,0 +1,131 @@
+"""A sponsored call of a routed endpoint (`treg.<job>:free`): it routes among the children a pool
+opens and the team's pins leave it, each child a sponsored call of its own, admitted, counted and
+finished on its own, on treg's key, with nothing charged or recorded."""
+from __future__ import annotations
+
+import pytest
+
+from treg import policy
+from treg.application.call import service as call_service
+from treg.infra.db import session_maker
+from treg.models import CapabilityPin
+
+from test_marketplace_call import _balance, platform_on  # noqa: F401
+from test_route_verify import _bb, _relay, verifiers_on  # noqa: F401
+from test_sponsored_call import (SPONSORED_ID, _nothing_recorded, _org_id, forwarding, free,  # noqa: F401
+                                 sponsor)
+from test_sponsored_forward import _mcp_call, _no_call_record, sponsored_service  # noqa: F401
+
+VERIFY = "treg.people.email.verify"
+TOMBA, HUNTER = "tomba.people.email.verify", "hunter.people.email.verify"
+ADDRESS = {"email": "patrick@stripe.com"}
+
+
+def _word(status: str | None) -> tuple[int, dict]:
+    return 200, {"data": {"email": {"status": status, "score": 50}, "status": status, "score": 50}}
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA]], indirect=True)
+async def test_it_routes_only_among_the_sponsored_children_and_costs_nothing(
+        clients, free, verifiers_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba-verify": [_word("valid")]}, seen))
+    before = await _balance(clients)
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 200, r.text
+    assert seen == ["tomba-verify"], "bounceban is cheaper but no pool opens it"
+    assert r.json()["output"]["valid"] is True and r.json()["_treg"]["provider"] == "tomba"
+    assert r.headers["X-Treg-Cost-Micro"] == "0" and SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    assert await _balance(clients) == before
+    [ctx] = sponsor["asked"]
+    assert (ctx.endpoint_id, ctx.funding) == (TOMBA, "sponsored")
+    assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.SERVED]
+    await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
+async def test_a_miss_goes_on_to_the_next_sponsored_child_and_each_counts(
+        clients, free, verifiers_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay(
+        {"tomba-verify": [_word(None)], "hunter-verify": [_word("valid")]}, seen))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 200, r.text
+    assert seen == ["tomba-verify", "hunter-verify"]
+    assert [ctx.endpoint_id for ctx in sponsor["asked"]] == [TOMBA, HUNTER]
+    assert len(sponsor["finished"]) == 2
+    assert r.headers["X-Treg-Cost-Micro"] == "0"
+    await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
+async def test_with_no_sponsored_call_left_it_answers_the_refusal(clients, free, verifiers_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({}, seen))
+    sponsor["answer"] = policy.SponsorRefusal(status=429, reason="org_daily", message="Used up for today.",
+                                              retry_after_s=600)
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 429, r.text
+    assert r.headers["X-Treg-Error-Code"] == "sponsored_refused" and r.headers["Retry-After"] == "600"
+    assert seen == [] and sponsor["finished"] == []
+    await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("sponsor", [["serpapi.google.serp.organic"]], indirect=True)
+async def test_a_routed_endpoint_with_no_sponsored_child_is_not_offered(clients, free, verifiers_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({}, seen))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 400, r.text
+    assert r.headers["X-Treg-Error-Code"] == "sponsored_not_offered"
+    assert seen == [] and sponsor["asked"] == []
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA]], indirect=True)
+async def test_a_pin_on_another_provider_leaves_no_sponsored_child(clients, free, verifiers_on, sponsor, monkeypatch):
+    async with session_maker() as db:
+        db.add(CapabilityPin(org_id=await _org_id(clients), capability="people.email.verify", provider="hunter"))
+        await db.commit()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({}, seen))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 400, r.text
+    assert r.headers["X-Treg-Error-Code"] == "sponsored_not_offered"
+    assert seen == [] and sponsor["asked"] == []
+
+
+@pytest.mark.parametrize("header", [{"X-Treg-Route-Verify": "true"}, {"X-Treg-Route-Upgrade": "email"}])
+@pytest.mark.parametrize("sponsor", [[TOMBA]], indirect=True)
+async def test_options_that_ask_outside_the_plan_are_refused(clients, free, verifiers_on, sponsor, monkeypatch, header):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({}, seen))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS, headers=header)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"]["error"] == "route_sponsored_unsupported"
+    assert seen == [] and sponsor["asked"] == []
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA]], indirect=True)
+async def test_the_paid_route_is_unchanged(clients, verifiers_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"bounceban": [_bb("deliverable")]}, seen))
+    r = await clients.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 200, r.text
+    assert seen == ["bounceban"] and int(r.headers["X-Treg-Cost-Micro"]) > 0
+    assert sponsor["asked"] == []
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA]], indirect=True)
+async def test_the_main_service_forwards_it_and_mcp_names_it_the_same_way(
+        clients, sponsored_service, verifiers_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba-verify": [_word("valid")] * 2}, seen))
+    r = await clients.post(f"/call/{VERIFY}:free", json=ADDRESS)
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == "0" and SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    out = await _mcp_call(clients, {"endpoint_id": f"{VERIFY}:free", "params": ADDRESS})
+    assert out["status"] == 200, out
+    assert SPONSORED_ID.match(out["call_id"]) and out["cost_usd"] == 0
+    assert seen == ["tomba-verify", "tomba-verify"]
+    assert [ctx.endpoint_id for ctx in sponsor["asked"]] == [TOMBA, TOMBA]
+    await _no_call_record()

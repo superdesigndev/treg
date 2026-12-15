@@ -108,18 +108,21 @@ class LatestStateView:
         return _pair((state.rate_limit if state and state.rate_limit else None)
                      or _RATE_LIMITS.get(provider))
 
-    def concurrency(self, provider: str) -> int:
-        """Calls in progress the provider allows on its platform key, or 0 when unknown (no gate)."""
-        return _CONCURRENCY.get(provider, 0)
+    def concurrency(self, provider: str, slot: str | None = None) -> int:
+        """Calls in progress this treg-owned account allows, or 0 when unknown (no gate): what the
+        account reported to the sweep, else the declared default. Sync, I/O-free."""
+        state = self.get(provider, slot)
+        return (state.current_concurrency() if state else None) or _CONCURRENCY.get(provider, 0)
 
-    def concurrency_pool(self, provider: str, endpoint_id: str | None) -> tuple[str, int]:
+    def concurrency_pool(self, provider: str, endpoint_id: str | None,
+                         slot: str | None = None) -> tuple[str, int]:
         """(places key, calls in progress allowed) for this platform call; the limit is 0 when
         unknown (no gate). An endpoint family with its own allowance (`_ENDPOINT_CONCURRENCY`) has
         its own places; every other endpoint shares the provider's. Sync, I/O-free."""
         for family, row in _ENDPOINT_CONCURRENCY.items():
             if endpoint_id in row["endpoints"]:
                 return family, int(row["limit"])
-        return provider, self.concurrency(provider)
+        return provider, self.concurrency(provider, slot)
 
     def invalidate(self) -> None:
         self._loaded_at = float("-inf")

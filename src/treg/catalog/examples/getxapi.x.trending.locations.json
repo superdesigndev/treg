@@ -1,0 +1,21 @@
+{
+  "status": "success",
+  "count": 467,
+  "locations": [
+    {
+      "woeid": 1,
+      "name": "Worldwide",
+      "country": null,
+      "country_code": null,
+      "type": "Supername"
+    },
+    {
+      "woeid": 2972,
+      "name": "Winnipeg",
+      "country": "Canada",
+      "country_code": "CA",
+      "type": "Town"
+    },
+    "… 465 more item(s) truncated"
+  ]
+}

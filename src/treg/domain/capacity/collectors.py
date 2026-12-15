@@ -194,9 +194,9 @@ async def _litescrape(c, key):
     if type(raw) is not int or raw < 0:
         raise ValueError("Litescrape status returned an invalid remaining_calls")
     limit = d.get("concurrency_limit")
-    note = (f"concurrency limit {limit}" if type(limit) is int and limit > 0
-            else "concurrency limit unavailable")
-    return {"value": raw, "unit": "calls", "note": note}
+    if type(limit) is not int or limit <= 0:
+        return {"value": raw, "unit": "calls", "note": "concurrency limit unavailable"}
+    return {"value": raw, "unit": "calls", "note": f"concurrency limit {limit}", "concurrency": limit}
 
 
 async def _olostep(c, key):
@@ -907,6 +907,17 @@ async def _descovo(c, key):
     return {"value": credits, "unit": "credits", "note": f"resets {data.get('resetsOn') or '?'}"}
 
 
+async def _getxapi(c, key):
+    # Free: GET /account/me never charges. Calls spend the plan credits first, then the PAYG ones.
+    d = await _get(c, "https://api.getxapi.com/account/me", headers={"Authorization": f"Bearer {key}"})
+    total = _finite(d.get("balance_total")) if isinstance(d, dict) else None
+    if total is None:
+        raise ValueError("GetXAPI returned no credit balance")
+    return {"value": total, "unit": "credits",
+            "note": f"plan {d.get('plan_credits_remaining')} (expires {d.get('plan_credits_expires_at') or '?'}), "
+                    f"pay-as-you-go {d.get('credits_remaining')}"}
+
+
 async def _surfe(c, key):
     # Free. Mobile, email and search credits are separate pools; the phone finder spends mobile.
     d = await _get(c, "https://api.surfe.com/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1257,6 +1268,7 @@ BALANCE_ROUTES = {
     "forager": _forager,
     "millionphones": _millionphones,
     "descovo": _descovo,
+    "getxapi": _getxapi,
     "upcell": _upcell,
     "surfe": _surfe,
     "dataforseo": _dataforseo,
@@ -1329,9 +1341,11 @@ NO_BALANCE_API = {
              "the subscription balance is visible in Valyu's dashboard",
     "perplexity": "no API credit-balance endpoint in the published API reference; "
                   "the prepaid USD balance is visible in the Perplexity API console",
-    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-05); the "
-                  "credits-remaining header rides on paid routes only and counts the current "
-                  "product's credits; dashboard only",
+    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-10); the "
+                  "Credits-Remaining header rides on paid answers only, one product's key each; "
+                  "dashboard only",
+    "typesafe": "no balance or usage endpoint in the published OpenAPI (checked api.typesafe.ai/openapi.json 2026-12-10); "
+                "the prepaid USD balance is visible in the TypeSafe console",
     "adyntel": "no public balance or usage endpoint in the official API reference "
                 "(checked docs.adyntel.com 2026-09-22) — PAYG credits are visible in the "
                 "provider dashboard only",

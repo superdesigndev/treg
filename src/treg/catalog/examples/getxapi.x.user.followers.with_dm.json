@@ -1,0 +1,49 @@
+{
+  "userName": "OpenAI",
+  "user_count": 70,
+  "has_more": true,
+  "next_cursor": "1884115193922344672|2130698262250782648",
+  "followers": [
+    {
+      "type": "user",
+      "id": "33836629",
+      "userName": "karpathy",
+      "name": "Andrej Karpathy",
+      "url": "https://x.com/karpathy",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/1296667294148382721/9Pr6XrPB_normal.jpg",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/33836629/1407117611",
+      "description": "",
+      "location": "Earth",
+      "followers": 4513799,
+      "following": 1149,
+      "tweets": 10180,
+      "listed": 33046,
+      "createdAt": "Tue Apr 21 06:49:15 +0000 2009",
+      "canDm": true
+    },
+    {
+      "type": "user",
+      "id": "48008938",
+      "userName": "ylecun",
+      "name": "Yann LeCun",
+      "url": "https://x.com/ylecun",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "protected": false,
+      "profilePicture": "https://pbs.twimg.com/profile_images/1483577865056702469/rWA-3_T7_normal.jpg",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/48008938/1642547502",
+      "description": "Founder/Chair, AMI Labs; Professor, NYU; Partner, 224 Ventures; Ex-Chief AI Scientist, Meta.\nResearcher in AI, ML, Robotics, etc.\nACM Turing Award Laureate.",
+      "location": "New York",
+      "followers": 1404252,
+      "following": 813,
+      "tweets": 28533,
+      "listed": 18538,
+      "createdAt": "Wed Jun 17 16:05:51 +0000 2009",
+      "canDm": false
+    },
+    "… 68 more item(s) truncated"
+  ]
+}

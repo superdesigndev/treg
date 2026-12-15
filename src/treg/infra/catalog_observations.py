@@ -12,7 +12,7 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Awaitable, Callable, Collection
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
@@ -46,7 +46,7 @@ class EndpointObservationCacheCounts:
 
 @dataclass(frozen=True)
 class _Entry:
-    value: stats.EndpointObservation | None   # None: read, and nothing to publish (never called)
+    value: dict | None   # None: read, and nothing to publish (never called)
     stored_at: float
 
 
@@ -79,7 +79,7 @@ class PostgresEndpointObservationReader:
         if not ids:
             return {}
         from ..domain.catalog import store as catalog_store  # the per-success set is a catalog fact, read at query time
-        from ..models import EndpointDayStat, EndpointStatCursor, EndpointStatDirty
+        from ..models import EndpointDayStat, EndpointStatDirty
         from ..timeutil import utcnow_naive
         cat = catalog_store.load()
         async_ids = {i for i in ids if (cat.by_id.get(i) or {}).get("async")}
@@ -100,10 +100,7 @@ class PostgresEndpointObservationReader:
                 await db.connection(execution_options={
                     "isolation_level": "REPEATABLE READ", "postgresql_readonly": True,
                 })
-            cursor = await db.get(EndpointStatCursor, "callrecord")
-            if (cursor is None or cursor.caught_up_at is None
-                    or cursor.updated_at < cutoff or cursor.caught_up_at < cutoff):
-                raise EndpointObservationUnavailable()
+            await _require_current_fold(db, cutoff)
             # Cast in SQL: asyncpg decodes a json column on the event loop, before SQLAlchemy.
             rows = (await db.execute(
                 select(EndpointDayStat.endpoint_id, EndpointDayStat.day, EndpointDayStat.n,
@@ -132,8 +129,40 @@ class PostgresEndpointObservationReader:
             raise EndpointObservationUnavailable(completed)
         return completed
 
+    def peek_many(self, endpoint_ids: Collection[str]) -> stats.ObservationSnapshot:
+        return {}
+
     def pending(self, endpoint_ids: Collection[str]) -> bool:
         return False   # every read waits on the database, so nothing is ever still on its way
+
+    async def routed_costs(self, endpoint_ids: Collection[str]) -> stats.RoutedCostSnapshot:
+        ids = list(dict.fromkeys(endpoint_ids))
+        if not ids:
+            return {}
+        from ..models import RoutedCostDay
+        from ..timeutil import utcnow_naive
+        cutoff = utcnow_naive() - timedelta(seconds=STALE_AFTER_S)
+        async with self._session_factory() as db:
+            if db.get_bind().dialect.name == "postgresql":
+                await db.connection(execution_options={
+                    "isolation_level": "REPEATABLE READ", "postgresql_readonly": True,
+                })
+            await _require_current_fold(db, cutoff)
+            rows = (await db.execute(
+                select(RoutedCostDay.endpoint_id, RoutedCostDay.day, RoutedCostDay.org_id,
+                       RoutedCostDay.calls, RoutedCostDay.hits, RoutedCostDay.charged_micro)
+                .where(RoutedCostDay.endpoint_id.in_(ids),
+                       RoutedCostDay.day >= stats.window_days(days=max(stats.COST_WINDOWS))))).all()
+        return stats.routed_costs(stats.CostDay(*row) for row in rows)
+
+
+async def _require_current_fold(db: AsyncSession, cutoff) -> None:
+    """Raise `EndpointObservationUnavailable` unless the worker's fold caught up recently."""
+    from ..models import EndpointStatCursor
+    cursor = await db.get(EndpointStatCursor, "callrecord")
+    if (cursor is None or cursor.caught_up_at is None
+            or cursor.updated_at < cutoff or cursor.caught_up_at < cutoff):
+        raise EndpointObservationUnavailable()
 
 
 def _publish(ids: list[str], rows: list, per_success: set[str]) -> stats.ObservationSnapshot:
@@ -151,7 +180,7 @@ def _samples(value) -> list[int]:
     return list(value or [])
 
 
-class CachedEndpointObservationReader:
+class _SnapshotCache:
     """Endpoint-level stale-while-revalidate cache with process-level singleflight.
 
     Reads never await the source. A fresh entry is at most five minutes old; an entry between five
@@ -162,8 +191,9 @@ class CachedEndpointObservationReader:
 
     def __init__(
         self,
-        source: stats.EndpointObservationReader,
+        fetch: Callable[[tuple[str, ...]], Awaitable[dict]],
         *,
+        name: str,
         clock: Callable[[], float] = time.monotonic,
         fresh_ttl_s: float = FRESH_TTL_S,
         stale_ttl_s: float = STALE_TTL_S,
@@ -171,7 +201,8 @@ class CachedEndpointObservationReader:
     ) -> None:
         if fresh_ttl_s < 0 or stale_ttl_s < fresh_ttl_s:
             raise ValueError("cache TTLs must satisfy 0 <= fresh <= stale")
-        self._source = source
+        self._fetch = fetch
+        self._name = name
         self._clock = clock
         self._fresh_ttl_s = fresh_ttl_s
         self._stale_ttl_s = stale_ttl_s
@@ -198,6 +229,15 @@ class CachedEndpointObservationReader:
             refresh=self._refresh,
             refresh_failure=self._refresh_failure,
         )
+
+    def peek_many(self, endpoint_ids: Collection[str]) -> stats.ObservationSnapshot:
+        now = self._clock()
+        return {
+            endpoint_id: entry.value
+            for endpoint_id in endpoint_ids
+            if (entry := self._entries.get(endpoint_id)) is not None
+            and entry.value is not None and now - entry.stored_at <= self._stale_ttl_s
+        }
 
     async def get_many(self, endpoint_ids: Collection[str]) -> stats.ObservationSnapshot:
         ids = [endpoint_id for endpoint_id in dict.fromkeys(endpoint_ids) if endpoint_id]
@@ -235,7 +275,7 @@ class CachedEndpointObservationReader:
         if (self._task is None and self._pending and now >= self._retry_not_before
                 and not self._closed):
             self._task = asyncio.create_task(
-                self._refresh_loop(), name="catalog-endpoint-observations-refresh"
+                self._refresh_loop(), name=self._name
             )
 
     async def _refresh_loop(self) -> None:
@@ -253,7 +293,7 @@ class CachedEndpointObservationReader:
                 try:
                     failed = False
                     try:
-                        refreshed = await self._source.get_many(endpoint_ids)
+                        refreshed = await self._fetch(endpoint_ids)
                     except asyncio.CancelledError:
                         raise
                     except EndpointObservationUnavailable as exc:
@@ -322,3 +362,28 @@ class CachedEndpointObservationReader:
         if task is not None:
             with suppress(asyncio.CancelledError):
                 await task
+
+
+class CachedEndpointObservationReader(_SnapshotCache):
+    """The observations cache, and beside it one for routed costs with the same lifetimes."""
+
+    def __init__(self, source: stats.EndpointObservationReader, **options) -> None:
+        super().__init__(lambda ids: source.get_many(ids), name="catalog-endpoint-observations-refresh", **options)
+        self._source = source
+        self._costs = _SnapshotCache(lambda ids: source.routed_costs(ids),
+                                     name="catalog-routed-costs-refresh", **options)
+
+    async def routed_costs(self, endpoint_ids: Collection[str]) -> stats.RoutedCostSnapshot:
+        return await self._costs.get_many(endpoint_ids)
+
+    async def wait_for_idle(self) -> None:
+        await super().wait_for_idle()
+        await self._costs.wait_for_idle()
+
+    async def reset(self) -> None:
+        await super().reset()
+        await self._costs.reset()
+
+    async def aclose(self) -> None:
+        await super().aclose()
+        await self._costs.aclose()

@@ -3,7 +3,9 @@
 import asyncio
 import time
 from datetime import timedelta
+from typing import Annotated
 
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
@@ -12,7 +14,9 @@ from . import end_users, review_targets
 from ..domain import feedback
 from ..domain.feedback import marks, reviews, verdicts
 from ..domain.governance.access import pinned_tag_predicates
-from ..feedback_contract import FeedbackCategory, MarkBasis, ReviewUsefulness
+from ..domain.identity.access import Caller
+from ..feedback_contract import FeedbackCategory, MarkBasis, MarkVerdict, ReviewUsefulness
+from ..ids import PG_INT32_MAX, SPONSORED_CALL_PREFIX, is_sponsored_call_id
 from ..infra.db import session_maker
 from ..models import CallCharge, CallMark, CallRecord, LedgerEntry
 from ..timeutil import utcnow_naive
@@ -22,14 +26,89 @@ RATE_WINDOW_S = 3600
 RATE_NAMESPACE = "feedback"
 
 
+CallReference = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$",
+)]
+
+
+class FeedbackIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    category: FeedbackCategory
+    message: str = Field(min_length=1, max_length=2000)
+    call_ids: list[CallReference] = Field(default_factory=list, max_length=100)
+    endpoint_id: str | None = Field(default=None, min_length=1, max_length=200,
+                                    pattern=r"^[a-zA-Z0-9_.-]+$")
+
+    @field_validator("call_ids")
+    @classmethod
+    def distinct_call_ids(cls, values: list[str]) -> list[str]:
+        return list(dict.fromkeys(values))
+
+
+class MarkItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    verdict: MarkVerdict
+    # A position in the answer as the caller saw it (0-based); omitted means the whole answer.
+    index: int | None = Field(default=None, ge=0, le=100_000)
+    field: str | None = Field(default=None, min_length=1, max_length=120,
+                              pattern=r"^[A-Za-z0-9_.\[\]-]+$")
+
+
+class ReviewIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    call_id: CallReference
+    usefulness: ReviewUsefulness
+    reason: str | None = Field(default=None, min_length=1, max_length=200)
+    # The rows the reviewer found wrong (or right), stored as a mark tied to this review. Its
+    # basis defaults to the reviewer's impression: a review is a judgement after use, not a check.
+    rows: list[MarkItem] = Field(default_factory=list, max_length=200)
+    basis: MarkBasis = "impression"
+
+
+class MarkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    call_id: CallReference
+    basis: MarkBasis
+    items: list[MarkItem] = Field(default_factory=list, max_length=200)
+    checked: int | None = Field(default=None, ge=0, le=100_000)
+    evidence_call_id: CallReference | None = None
+    note: str | None = Field(default=None, min_length=1, max_length=500)
+    replaces: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def says_something(self) -> "MarkIn":
+        # An empty mark is only a withdrawal of an earlier one.
+        if not self.items and self.replaces is None:
+            raise ValueError("items is required unless the mark replaces an earlier one")
+        return self
+
+
 class FeedbackRateLimited(Exception):
     pass
+
+
+class SponsoredCallNamed(Exception):
+    """A request named a sponsored call, which treg keeps no record of; refused before any read."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+SPONSORED_NOT_REVIEWABLE = (f"Sponsored calls (call ids starting {SPONSORED_CALL_PREFIX}) cannot be "
+                            "reviewed or marked: treg keeps no record of them.")
 
 
 async def submit(
     *, org_id: int, user_email: str, category: FeedbackCategory, message: str,
     call_ids: list[str], endpoint_id: str | None, pinned_tags: dict | None = None,
 ) -> int:
+    # A sponsored call is kept nowhere, so its id is stored as named and never looked up.
+    lookup = [ref for ref in call_ids if not is_sponsored_call_id(ref)]
     async with session_maker() as db:
         await ratestore.sweep(db, RATE_NAMESPACE)
         if not await ratestore.rate_check(
@@ -40,19 +119,19 @@ async def submit(
         # Only look inside this team. Missing audit rows and delayed reports remain reportable;
         # unknown references never grant access or count as verified attribution.
         verified: set[str] = set()
-        if call_ids:
+        if lookup:
             # A pinned reporter verifies only against its own pin's rows, like every other read.
             verified.update((await db.execute(select(CallRecord.call_ref).where(
-                CallRecord.org_id == org_id, CallRecord.call_ref.in_(call_ids),
+                CallRecord.org_id == org_id, CallRecord.call_ref.in_(lookup),
                 *pinned_tag_predicates(CallRecord.tags, pinned_tags),
             ))).scalars())
             # A charge still queued, read before the ledger so a fold in between cannot hide it.
             verified.update((await db.execute(select(CallCharge.call_id).where(
-                CallCharge.org_id == org_id, CallCharge.call_id.in_(call_ids),
+                CallCharge.org_id == org_id, CallCharge.call_id.in_(lookup),
                 *pinned_tag_predicates(CallCharge.meta["tags"], pinned_tags),
             ))).scalars())
             verified.update((await db.execute(select(LedgerEntry.call_id).where(
-                LedgerEntry.org_id == org_id, LedgerEntry.call_id.in_(call_ids),
+                LedgerEntry.org_id == org_id, LedgerEntry.call_id.in_(lookup),
                 # The reserve entry carries `meta.tags`, or for an allowance call its settle
                 # entry, so a pinned reporter matches on them.
                 *([LedgerEntry.kind.in_(("reserve", "settle")),
@@ -128,17 +207,16 @@ async def answering_child(db, *, parent: CallRecord) -> CallRecord | None:
 async def submit_review(
     *, org_id: int, user_email: str, call_id: str, usefulness: ReviewUsefulness,
     reason: str | None = None, client: str = "", pinned_tags: dict | None = None,
-    rows: list[dict] | None = None, basis: MarkBasis = "impression", shows_compare: bool = False,
+    rows: list[dict] | None = None, basis: MarkBasis = "impression",
     end_user: str | None = None,
 ) -> tuple[int, bool, int | None]:
     """Return (review_id, inserted, mark_id); attribution never comes from the caller.
 
-    `shows_compare`: the client that sent it declared it shows a compare invitation; an invited
-    review from one makes its team one a comparison can run for (`compare.note_answering`).
-
     `rows` (the rows the reviewer judged, mark items) become one mark tied to the review in the
     same transaction and spend the team's mark allowance; a repeated review of the same call keeps
     the first, records no rows and returns the first one's mark id."""
+    if is_sponsored_call_id(call_id):
+        raise SponsoredCallNamed(SPONSORED_NOT_REVIEWABLE)
     async with session_maker() as db:
         record = await _attributable_call(
             db, org_id=org_id, call_id=call_id, pinned_tags=pinned_tags, end_user=end_user)
@@ -201,12 +279,6 @@ async def submit_review(
             await db.flush()
             mark_id = mark.id
         await db.commit()
-    if invited and shows_compare:
-        from . import compare
-        try:
-            await compare.note_answering(org_id)
-        except Exception:  # noqa: BLE001 - a lost note only delays the team's first comparison
-            pass
     return review_id, True, mark_id
 
 
@@ -229,6 +301,10 @@ async def submit_mark(
 
     Attribution is the called endpoint as audited; row indexes stay the caller's claim and are
     not resolved to a routed child here. A replaced mark must be this team's, on the same call."""
+    if is_sponsored_call_id(call_id):
+        raise SponsoredCallNamed(SPONSORED_NOT_REVIEWABLE)
+    if replaces is not None and replaces > PG_INT32_MAX:
+        raise MarkReplacesUnknown
     payload = {"basis": basis, "items": items, "checked": checked,
                "evidence_call_id": evidence_call_id, "note": note, "replaces": replaces}
     tags = dict(pinned_tags) if pinned_tags else None
@@ -324,3 +400,72 @@ def forget_endpoint_verdicts() -> None:
     if _verdicts_refresh is not None:
         _verdicts_refresh.cancel()
     _verdicts, _verdicts_lock, _verdicts_refresh = None, asyncio.Lock(), None
+
+
+class Refused(Exception):
+    """A feedback act refused, with the status and detail every surface answers it with."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+async def feedback_from(caller: Caller, body: FeedbackIn) -> dict:
+    """File `body` as the caller."""
+    try:
+        feedback_id = await submit(
+            org_id=caller.org_id, user_email=caller.email,
+            pinned_tags=caller.membership.pinned_tags, **body.model_dump(),
+        )
+    except FeedbackRateLimited:
+        raise Refused(429, "Too many feedback reports. Try again later.") from None
+    return {"feedback_id": feedback_id, "status": "received"}
+
+
+async def review_from(caller: Caller, body: ReviewIn, *, client: str, end_user: str | None) -> tuple[dict, bool]:
+    """Record `body` as the caller's review; with whether it is new."""
+    values = body.model_dump()
+    values["rows"] = [{k: v for k, v in row.items() if v is not None} for row in values["rows"]]
+    try:
+        review_id, inserted, mark_id = await submit_review(
+            org_id=caller.org_id, user_email=caller.email, client=client,
+            pinned_tags=caller.membership.pinned_tags, end_user=end_user, **values,
+        )
+    except ReviewCallNotFound:
+        raise Refused(404, _CALL_NOT_FOUND) from None
+    except ReviewOwnTool:
+        raise Refused(400, "Reviews require a catalog call, not a team's own tool or its own hub tool.") from None
+    except FeedbackRateLimited:
+        raise Refused(429, "Too many marks; nothing was saved. Retry later, or review without rows.") from None
+    except SponsoredCallNamed as exc:
+        raise Refused(400, exc.message) from None
+    out = {"review_id": review_id, "status": "received" if inserted else "already_reviewed"}
+    if mark_id is not None:
+        out["mark_id"] = mark_id
+    return out, inserted
+
+
+async def mark_from(caller: Caller, body: MarkIn, *, client: str, end_user: str | None) -> tuple[dict, bool]:
+    """Record `body` as the caller's mark; with whether it is new."""
+    values = body.model_dump()
+    values["items"] = [{k: v for k, v in item.items() if v is not None} for item in values["items"]]
+    try:
+        mark_id, inserted = await submit_mark(
+            org_id=caller.org_id, user_email=caller.email, client=client,
+            pinned_tags=caller.membership.pinned_tags, end_user=end_user, **values,
+        )
+    except FeedbackRateLimited:
+        raise Refused(429, "Too many marks. Try again later.") from None
+    except ReviewCallNotFound:
+        raise Refused(404, _CALL_NOT_FOUND) from None
+    except ReviewOwnTool:
+        raise Refused(400, "Marks require a catalog call, not a team's own tool or its own hub tool.") from None
+    except MarkReplacesUnknown:
+        raise Refused(404, "replaces must name an earlier mark of this team on the same call.") from None
+    except SponsoredCallNamed as exc:
+        raise Refused(400, exc.message) from None
+    return {"mark_id": mark_id, "status": "received" if inserted else "already_received"}, inserted
+
+
+_CALL_NOT_FOUND = "Call record not found in this team; it may not be written yet. Retry shortly."

@@ -12,7 +12,7 @@
 
 contracts:
   people.email.find:
-    summary: "Find someone's work email — treg picks the provider (own keys first, then cheapest per hit) and tells you which one served"
+    summary: "Find someone's work email — treg picks the provider and tells you which one served"
     identity:
       - {full_name: string, domain: string}
       - {first_name: string, last_name: string, domain: string}
@@ -66,7 +66,7 @@ contracts:
     ask_last: [limadata, anymailfinder, sixtyfour, fiber-ai, descovo, airscale]
 
   people.email.find.personal:
-    summary: "Find someone's personal email from their LinkedIn URL or work email — treg picks the provider (own keys first, then cheapest per hit) and names the one that served"
+    summary: "Find someone's personal email from their LinkedIn URL or work email — treg picks the provider and names the one that served"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
@@ -89,12 +89,14 @@ contracts:
       prefer: [bounceban]
       reject: [invalid]   # `X-Treg-Route-Verify: strict`: such a hit is a miss
       disagree_advice: "The provider marked this address verified, but treg's check did not confirm it: read _treg.verification.verdict, which wins over output.verified. Do not send to an invalid address, and treat catch_all, risky or unknown as unconfirmed."
-    # Airscale's miss takes up to 28 s.
-    ask_last: [airscale]
+    # Descovo rarely hits and its miss takes 3 to 9 s. Airscale's miss takes up to 28 s. LeadOcean and
+    # LeadMagic answer cheaply but wrongly more often than the finders ahead of them; only a route
+    # rule that stops early puts them first.
+    ask_last: [descovo, airscale, leadocean, leadmagic]
 
   # ---- batch 1: social lookups (2026-08-28) ---------------------------------------------------
   instagram.user.profile:
-    summary: "Get an Instagram user's public profile — treg picks the provider (own keys first, then cheapest) and names the one that served"
+    summary: "Get an Instagram user's public profile — treg picks the provider and names the one that served"
     identity:
       - {username: string}
       - {user_id: string}
@@ -139,7 +141,7 @@ contracts:
     idempotent: true
 
   tiktok.user.profile:
-    summary: "Get a TikTok user's public profile — treg picks the provider (own keys first, then cheapest) and names the one that served"
+    summary: "Get a TikTok user's public profile — treg picks the provider and names the one that served"
     identity:
       - {username: string}
       - {user_id: string}
@@ -161,7 +163,7 @@ contracts:
 
   # ---- batch 2: people, lookup-shaped (2026-08-28) --------------------------------------------
   people.phone.find:
-    summary: "Find someone's phone number — treg picks the provider (own keys first, then cheapest per hit) and names the one that served"
+    summary: "Find someone's phone number — treg picks the provider and names the one that served"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
@@ -290,7 +292,7 @@ contracts:
     verdict: {from: name_match, words: [match, mismatch], map: {"true": match, "false": mismatch}}  # match: the name is on record for the number, not proof it is the owner
 
   people.email.verify:
-    summary: "Verify an email address — treg picks the provider (own keys first, then cheapest) and names the one that served"
+    summary: "Verify an email address — treg picks the provider and names the one that served"
     identity:
       - {email: string}
     filters: {}
@@ -427,38 +429,39 @@ contracts:
     identity:
       - {q: string}
       - {company_domain: string}
-      - {title: string, company_domain: string}
-      - {title: string}
+      - {title: {type: [string, array], items: {type: string}}, company_domain: string}
+      - {title: {type: [string, array], items: {type: string}}}
       - {full_name: string}
     identity_notes:
-      q: "describe the people in words, as a profile would: role, seniority, industry, place, audience ('B2B sales coaches on Instagram with a mostly US audience'). A semantic search over profiles answers it, so creators and influencers too, not only employees. For a niche's best-known creators, also find list articles with treg.web.search"
+      q: "describe the people in words, as a profile would: role, seniority, industry, place, audience ('B2B sales coaches on Instagram with a mostly US audience'). A semantic search over profiles answers it, so creators and influencers too, not only employees: for creators, also set `platform` to where they post. For a niche's best-known creators, also find list articles with treg.web.search"
       company_domain: "the employer's website domain ('stripe.com'): everyone treg's providers list there; with q, the people q describes there (q 'executives')"
-      title: "a job title ('Head of Tax'); with company_domain, that role at that company"
+      title: "a job title ('Head of Tax'), or a list of them, any of which matches; with company_domain, that role at that company"
       full_name: "one person's name, to find their profile"
     filters:
       country: {type: string, default: null, note: "ISO country code, where the provider supports it", analytics: value}
       location: {type: string, default: null, note: "free-text place ('London, United Kingdom', 'Greater Phoenix') passed through to providers that take one; finer than country, never normalised. A place the brief abbreviates goes here spelled out ('in OR' is 'Oregon, United States', 'APAC' is 'Asia Pacific'), not left in q or dropped"}
       limit: {type: integer, default: 10, min: 1, note: "rows to return — THE price dial: most providers bill per row. For a list you will check against a brief, ask for more than you will keep (25 to keep 15): some rows will not fit it. With a free-text q a short answer goes on to the next provider until the rows reach limit"}
       keywords: {type: array, items: {type: string}, default: null, note: "skills, topics or domain terms the person must match ('microservices', 'match analysis') — the SUBSTANCE of most briefs; a provider with no keyword field answers a looser question and ranks below one that has it"}
+      platform: {type: string, enum: [instagram, tiktok, youtube, x, twitch], default: null, analytics: value, closed: true, leads: true, note: "set it when the brief asks for creators, influencers or accounts that post on this platform ('fitness influencers on Instagram', 'YouTubers who review cameras'): the search then reads the open web (creator lists, interviews, the platform's own pages) for that platform's accounts instead of professional (LinkedIn-style) profiles, which list a creator only as an employee of their niche. Leave it out for employees, buyers, experts or candidates, even at a company named after a platform ('engineers at TikTok'). A row with `page_url` instead of a name is a page about creators (a list, an interview): its summary names them"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
-    # A company-blind provider (lusha, wiza: title only) returns the same strangers for every domain.
+    # A company-blind provider (wiza: title only) returns the same strangers for every domain.
     # A child that cannot send one of these answers a different question. A `q` counts only when the
     # child's matched variant carries it or `title` (carried_by): crawl4ai answers
     # {company_domain, q} by company alone and is dropped; icypeas answers {q, title}.
     scoping: [company_domain, title, full_name, q]
     carried_by: {q: [title]}
     # exa and parallel take only {q}: a sentence from the caller's fields lets them answer the rest.
-    stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country))"}
+    stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country_code(country)))"}
     stand_in_carries: {q: [full_name, title, company_domain, location, country]}
     output:
-      people: {type: array, items: {type: object}, required: true, note: "one row per person, in the row shape below; the provider's own rows are in raw"}
+      people: {type: array, items: {type: object}, required: true, note: "one row per person, in the row shape below, or per page that names people (`page_url`); the provider's own rows are in raw"}
       count: {type: integer}
       next_cursor: {type: string}
     # Every provider's row in one shape, so an agent reads the same keys whoever answered and
     # pays tokens for the person, not for a provider's internal ids and flags.
     row:
       of: people
-      needs: [name, profile_url, email]
+      needs: [name, profile_url, email, page_url]
       fields:
         name: {type: string}
         title: {type: string, note: "current job title, or the provider's headline when it has no title; when `title_until` is set, the person's last dated title, not a current one"}
@@ -470,6 +473,7 @@ contracts:
         company_domain: {type: string}
         location: {type: string}
         profile_url: {type: string, format: url, note: "the person's profile page, a LinkedIn URL where the provider has one"}
+        page_url: {type: string, format: url, note: "set instead of a name and profile_url when an open-web search answered with a page that is no one person's (a creator list, an article): read its summary for the people it names"}
         email: {type: string, note: "found by the provider, not confirmed deliverable"}
         email_status: {type: string, note: "the provider's own verdict on that email, where it gives one (`valid`, `VERIFIED`); absent = nobody checked it"}
         # Longer than other row text: it is the evidence an agent checks a brief against, and a
@@ -510,7 +514,7 @@ contracts:
       - {email: string}
     derive:
       domain: "coalesce(email_domain(email), host(website))"
-      linkedin_url: "linkedin_url(linkedin_handle)"
+      linkedin_url: "linkedin_url(linkedin_handle, 'company')"
       linkedin_handle: "linkedin_handle(linkedin_url)"
     filters: {}
     output:
@@ -520,15 +524,22 @@ contracts:
       description: {type: string}
       industry: {type: string, analytics: value}
       employees: {type: string, note: "headcount or a range, as the provider states it", analytics: value}
+      headcount_growth: {type: number, note: "change in headcount over the last 12 months as a fraction of the headcount a year earlier: 0.05 is 5% more people, -0.2 is 20% fewer"}
       founded: {type: integer, analytics: value}
       location: {type: string, analytics: value}
+      address: {type: string, note: "headquarters street address as the provider writes it: a street line, or a full postal address where the provider gives one"}
       country: {type: string, note: "headquarters country as an ISO 3166-1 alpha-2 code (US, GB); null when the provider names none or writes one treg does not recognise", analytics: value}
       linkedin_url: {type: string}
       revenue: {type: string, note: "annual revenue, an amount or a range as the provider states it; not converted to one scale", analytics: value}
       naics: {type: string, note: "one NAICS code the provider reports, the first it lists, made finer only within that code's own branch; not always the primary industry, and a few providers give only the 2-digit sector", analytics: value}
       phone: {type: string, note: "a contact number for the company, as the provider formats it; where it lists several (numbers found on the company's pages), the first, which may be a department's rather than the main line"}
+      emails: {type: array, items: {type: string}, note: "addresses the provider lists for the company, mostly found on its website: shared ones (info@, sales@, a department's) and sometimes a named person's; not a search for its people's addresses"}
       company_type: {type: string, note: "ownership or legal type as the provider states it: private, public, nonprofit, partnership, education, government…", analytics: value}
+      keywords: {type: array, items: {type: string}, note: "what the company does, as the provider's own tags, specialties or keywords: their wording, not one vocabulary"}
+      technologies: {type: array, items: {type: string}, note: "software the company uses, mostly what its website shows (analytics, hosting, CMS); names as the provider spells them"}
       funding_total: {type: integer, note: "total funding raised, in whole USD; absent when the provider reports none or 0", analytics: value}
+    # X-Treg-Route-Complete: fields few providers fill stay out of the "more than half" bar.
+    complete_skips: [address, headcount_growth, emails, keywords, technologies]
     miss: "name == null"
     idempotent: true
 
@@ -544,17 +555,42 @@ contracts:
     idempotent: true
 
   companies.search:
-    summary: "Find companies by a free-text description, a name, an industry, a technology they use, or a domain — provider-native rows in `companies`"
+    summary: "Find companies by country, industry, size, place or keywords, or by a free-text description, a name, a technology they use, or a domain — provider-native rows in `companies`"
+    # Any one condition is enough. The structured ones (industry, keywords, country) are identity
+    # keys so a search may carry only them, and filters so a provider that has no place for one the
+    # caller sent is ranked below one that applies it (`_treg.ignored_filters` names it).
     identity:
       - {q: string}
       - {name: string}
-      - {industry: string}
+      - {industry: {type: [string, array], items: {type: string}}}
+      - {keywords: {type: [string, array], items: {type: string}}}
+      - {country: {type: [string, array], items: {type: string}}}
       - {technology: string}
       - {domain: string}
+    identity_notes:
+      q: "describe the companies in words ('B2B payments startups in Ireland'); a semantic search answers it"
+      industry: "a LinkedIn industry name, current (v2) labels ('Software Development', 'IT Services and IT Consulting'), or a list of them, any of which matches; treg sends each provider its own spelling"
+      keywords: "what the companies do or sell ('payroll', 'cold chain logistics'), or a list, any of which matches"
+      country: "the headquarters country: an ISO code or a name, or a list of them"
     filters:
-      country: {type: string, default: null, note: "ISO country code, where the provider supports it", analytics: value}
+      country: {type: [string, array], items: {type: string}, default: null, note: "headquarters country: ISO code or name, or a list of them", analytics: value}
+      industry: {type: [string, array], items: {type: string}, default: null, note: "LinkedIn industry name (v2 labels), or a list of them"}
+      keywords: {type: [string, array], items: {type: string}, default: null, note: "what the companies do or sell, any of which matches"}
+      state: {type: string, default: null, note: "headquarters state or region, spelled out ('California', 'Bavaria')"}
+      city: {type: string, default: null, note: "headquarters city ('Austin')"}
+      employees_min: {type: integer, default: null, note: "at least this many employees; a provider with size bands gets every band that overlaps the range"}
+      employees_max: {type: integer, default: null, note: "at most this many employees"}
+      exclude_industry: {type: [string, array], items: {type: string}, default: null, note: "LinkedIn industry names to leave out"}
+      exclude_keywords: {type: [string, array], items: {type: string}, default: null, note: "words whose companies to leave out"}
       limit: {type: integer, default: 10, min: 1, note: "rows to return — THE price dial: most providers bill per row"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
+    # A description, name, domain or technology the caller gave is the search's subject: a provider
+    # that cannot send it answers a different question (Germany's companies for stripe.com), so it is
+    # dropped, not ranked down.
+    scoping: [q, name, domain, technology]
+    # exa and parallel take only {q}: a sentence from the caller's conditions lets them answer the rest.
+    stand_in: {q: "company_text(industry, keywords, country_name(country_code(country)), state, city, employees_min, employees_max)"}
+    stand_in_carries: {q: [industry, keywords, country, state, city, employees_min, employees_max]}
     output:
       companies: {type: array, items: {type: object}, required: true, note: "the provider's own company rows (name, domain, industry, size, location…) — shapes differ per provider; raw is the same body"}
       count: {type: integer}
@@ -926,7 +962,12 @@ contracts:
     identity:
       - {domain: string}
     filters:
+      from: {type: string, format: date, default: null, note: "YYYY-MM-DD: only news dated that day or later, so fewer than `limit` rows may come back. An event counts by the day it happened, or the day it was found when that is unknown. Akta looks back at most 6 months off its Enterprise plan. Absent, no date filter"}
       limit: {type: integer, default: 10}
+    # PredictLeads filters only on when it found an event: an old event found lately passes, and one
+    # announced before the day it takes effect does not. So `from` is judged on the rows alone there.
+    row_filters:
+      from: {test: since, field: [attributes.effective_date, attributes.found_at, published_date], always: true}
     output:
       articles: {type: array, items: {type: object}, required: true}
       count: {type: integer}

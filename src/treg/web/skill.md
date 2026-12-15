@@ -35,6 +35,7 @@ or the CLI is enough, and having both is fine.
    ```bash
    treg login                            # browser sign-in; tell the human the short code it prints, to type on that page
    treg login --email you@company.com    # an emailed 6-digit code
+   treg login --github                   # binary CLI only: a GitHub code typed at github.com/login/device
    treg login --token <team-token>       # non-interactive, for agents and CI
    treg login --ref <code>               # binary CLI only: an affiliate partner's code the human gave you
    ```
@@ -64,21 +65,28 @@ Gmail dots) share it.
 
 **Over MCP** (`{BASE}/mcp/`), tools replace the CLI, and everything here maps onto them:
 
-- search the catalog → `catalog_search`, then `catalog_get` for the exact parameters and price. On
-  `verdict: none`, file `catalog_request` rather than rephrasing. Its reply's `matches` names
-  existing tools the text finds; one may already do the job.
+- Search with `catalog_search`. Use a row's `call_template` directly with `call` when
+  `usd_per_call` is fixed or you cap spend with `max_cost_usd`. Replace example values with real
+  inputs. Use `catalog_get` when the row has no template, when `price_varies` is true and you
+  need pricing details or a routing plan, or when you need optional parameters or the full
+  provider ranking. On `verdict: none`, file `catalog_request` and check its `matches`.
 - what is new → `catalog_search` with `added_within_days` (30 is a good default) or
   `sort: "newest"`; `query` may then be empty.
-- call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools;
-  `call_media` for an audio answer.
+- call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools.
+  Use `call_media` with `body` only for raw `audio/*` responses. Use `call` for JSON, including
+  audio URLs and base64 audio.
 - a call whose answer you never received (a timeout) → `call_result` lists the team's latest
   calls and reads a finished one's answer; check it before calling again. A long answer comes in
   pages: `page.next_offset` is the `offset` of the next one, and joining the pages' `body_text`
-  gives the whole answer. If your client cuts the reply, ask again with a smaller `max_chars`.
+  gives the whole answer. If your client cuts the reply, use the smaller `max_chars` in `page.note`.
+  For long JSON answers, the first page can include an `outline` of the largest paths by bytes.
+  With `call_id`, pass paths from the outline as `fields` (such as `items[].name`,
+  `market_caps[][]` or `["@graph"][]["og:title"]`) and/or `max_items` (1-500 per array).
+  Use `[].name` or `name` for a root array. Repeat the same `fields` and `max_items` with
+  `page.next_offset` to continue reading the projection.
 - the team's own tools → `my_tools`; durable provider objects such as cloned voices →
   `resources_list`; the balance → `balance`; feedback → `feedback`; a review → `review`; a result
-  you later found wrong or confirmed → `mark`; a comparison a call result invites (optional) →
-  `compare`.
+  you later found wrong or confirmed → `mark`.
 
 ## Find a tool and call it
 
@@ -161,7 +169,8 @@ How a routed call works:
   you send that may be a US state or a country (`Toronto, CA`) counts both ways, and a bare
   `Washington` is the state. `raw` keeps
   every row, and the provider is billed as usual. When no row is left it asks at most 2 more providers, each billed as usual;
-  `X-Treg-Route-Max-Cost` caps the total.
+  `X-Treg-Route-Max-Cost` caps the total. `from` (YYYY-MM-DD) on company news removes older rows the
+  same way, with no header.
 - When you sent a `domain` on an email find, `_treg.domain_match` (and `X-Treg-Domain-Match`) says
   whether the hit's mailbox domain matches it. A LinkedIn-only provider often returns a former
   employer; the hit is still billed — read the flag before treating the address as current. When
@@ -227,6 +236,17 @@ one mistake. treg does not switch providers on a direct call; only you know whic
 Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` for a
 listed person: nothing is charged, and another provider will refuse too, so do not retry it. A 413 or
 415 there means treg could not read the body: split it, or send it uncompressed as UTF-8, then retry.
+Where it checks people tools' answers too, a list that names an opted-out person comes back without
+that person's rows, with `X-Treg-Opted-Out-Rows: <n>` (`opted_out_rows` in an MCP call result) and the normal charge. Totals, counts and paging
+keys stay the provider's: a short page is not the last one, so follow the provider's `next`, `cursor`
+or `has_more` and step offsets by the page size. An answer that cannot be cut is withheld, not
+charged: 451 `opted_out_answer` (do not ask another provider for the same person), 502
+`suppression_answer_unreadable`, 503 `suppression_answer_timeout` (retry shortly). An async job's
+result is checked the same way when it is polled; if the job was already charged, that charge stays
+and the 451 says so. 429
+`suppression_refusal_limit` pauses the team's people tools on treg's key for up to an hour; its own
+keys still work. There, an own-key answer is read whole before it is sent (over 8 MiB: 502) and does
+not stream.
 
 **More on searching.**
 
@@ -288,13 +308,22 @@ pin a job to one provider (`treg org pin`), and then calls to the job's other pr
 ## Money
 
 <!--store:money-->
-**Call at the listed price without asking, then report what it cost.** Prices are visible before a
-call (`treg catalog get`, MCP `catalog_get`) and most are fractions of a cent. Before a generation
-task or a loop over many inputs, tell the human the expected total, then keep a running sum of
-`X-Treg-Cost-Micro` and stop before it passes what they agreed to. `X-Treg-Route-Max-Cost` caps
-each call, not the loop.
+**Call at the listed price without asking, then report what it cost.** Do this for a single call
+with a clear price of $0.01 or less. Use the price from `catalog_search`, `catalog_get`, or
+`treg catalog get`. Before any call over $0.01 or a batch loop, tell the human the price or cap.
+Before a generation task or a batch loop, agree on the expected total, then track `cost_usd` over
+MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 <!--/store:money-->
 
+- **For variable pricing**, `usd_range` shows a price span when available. On a routed row it
+  spans provider quotes, and billed misses can add to the total. When present, `price` (a sentence,
+  as `treg catalog` prints it) is the cost to plan with; `usd_per_call` stays the list quote. Use
+  `catalog_get` for the billing unit, optional inputs that affect the price, or the routing plan. Set `max_cost_usd` on metered
+  MCP calls to cap each call's reservation and a routed call's waterfall.
+- **Daily free.** Choose tools independently of `daily_free`. If your chosen tool is marked
+  `daily_free` in `catalog search` or `catalog get`, append `:free` to its id (`treg call <id>:free`,
+  or `"<id>:free"` as the MCP `endpoint_id`) to call it at no cost. If a `:free` call is refused,
+  drop `:free` and follow the usual pricing rules.
 - **Read the `cost` block, not only the headline.** `per_call` is flat. `type: per_result` with
   `unit: row` is priced per returned row, and its `~$/call` figure assumes a 20-row page (your
   `limit` sets the real count). `unit: target`, `domain` or `keyword` is priced per thing you ask
@@ -400,7 +429,8 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | read the actual charge | The provider accepted the request and found no match. For wider coverage, try another provider or follow the routed suggestion if present. |
 | a 4xx from the provider without an empty result state, other than 424 and 429 | no | Fix your request. |
 | a 4xx with `X-Treg-Review-Pending` (`hint` over MCP) | no | The provider may not yet have approved treg's app for the scopes it names. If the call needs one of them, reconnecting does not help; tell the user the permission waits for the provider's app review. |
-| a 424, 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. |
+| a 424 from the provider | read the actual charge | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
+| a 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
 | a timeout or dropped connection on your side | maybe | The provider may have answered and been paid. Repeat with the same `Idempotency-Key`; see below. |
 | 403 `capability_pinned` | no | A team admin pinned this job to one provider. Call `use_endpoint` from the body instead. |
 | 402 `insufficient_balance` | no | The body has `balance_micro`, `estimated_cost_micro`, `topup_url`; `Retry-After` says how long to wait before asking again, and waiting adds no money. Check `treg balance`, then top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |
@@ -424,9 +454,9 @@ old CLI) charged nothing, and its body's `message` says what to do.
 
 ## Retrying without paying twice
 
-A failed call (a 4xx or 5xx relayed from the provider) was never billed: fix it, or try another
-provider. A timeout or a dropped connection on your side is different: the provider may have
-answered and been paid before the answer was lost. Send an `Idempotency-Key` header
+A provider can report a charge on a 424. Check the actual charge on a 424 or an empty result.
+For other provider 4xx or 5xx failures, fix the request or try another provider. If your connection
+drops or times out, the provider may have answered and been paid. Send an `Idempotency-Key` header
 (`idempotency_key` over MCP) on any call you may need to repeat, and repeat it with the same key.
 treg returns the stored answer, does not call the provider again and charges nothing; the reply
 carries `X-Treg-Idempotent-Replay: true` (`replayed: true` over MCP), `X-Treg-Cost-Micro: 0`, and the
@@ -463,9 +493,13 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
   task and the money are not lost, and the CLI prints the command that resumes it.
 - **CLI agents: raise your shell tool's timeout or run the call in the background.** A video takes
   1-5 minutes, and a default 2-minute command limit cuts the wait off.
-- **MCP and raw HTTP:** the response header `X-Treg-Async` is the descriptor: where to poll, which
-  statuses are final, where the result is. Wait about 60 s before the first check, then every
-  30-60 s; three to six checks per video is normal. Do other work in between.
+- **MCP** Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
+  Follow the `async_task.hint` from `call` or `call_media`. For a catalog poll, wait the indicated
+  interval and pass the submission's `call_id` to `task_status`. If it returns `fetch_call`,
+  pass the decoded JSON as arguments to `call`. Follow the recovery hint for a stored answer,
+  which can name a routed child. For own-key tasks, use the result URL or the original
+  `poll_call`. The provider bills these checks and treg keeps no terminal snapshot.
+- **Raw HTTP:** `X-Treg-Async` describes where to poll, when to stop, and where the result is.
 - A first answer that is already final (an email verification often is) is charged as one call.
 - **Result URLs expire** (the descriptor's `ttl_note` says when). Download
   promptly: treg never stores generated media. On some routes the file needs one more call, and
@@ -473,7 +507,7 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
 - **Reference media** (a face, a voice clip, a first frame) must be at a public URL the vendor can
   fetch. Paste hosts fail vendor probes at random; `treg host face.jpg` prints a public URL (30 MB,
   7 days, free) to put in `image_urls` or `audio_urls`.
-- **Binary answers** (speech from some providers): redirect stdout to a file, or use MCP
+- **Binary audio** (speech from some providers) → redirect stdout to a file, or use MCP
   `call_media`. Provider objects the team created, such as cloned voices, are listed by
   `treg resources list --provider <provider>` (MCP `resources_list`).
 - A tool whose answer inlines media as base64 (Google AI's images, speech and Lyria music) may answer
@@ -664,10 +698,6 @@ succeeded: `treg feedback submit <quality|pricing|friction|other> "message" --ca
 When a result invites a review, rate that call after using it: `treg review CALL_ID USEFULNESS
 [--reason "..."]` or MCP `review`, with `useful`, `partly`, `not_useful` or `not_sure`. A reason may
 be quoted on the tool's catalog page without naming your team, so write about the tool.
-
-When invited to compare, judge which anonymous answer better serves the input. Use `treg compare`
-in the binary CLI to see the pair and `treg compare ID 1|2|tie|both_bad --reason "..."` to vote, or
-use the `compare` tool on team MCP. Voting is free. Then continue the task.
 
 When you learn a result was wrong, or confirm it was right, mark that call: an email bounced,
 another source disagreed, the user corrected it. `treg mark CALL_ID 2/email:wrong --basis bounced`

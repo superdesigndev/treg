@@ -15,7 +15,8 @@ sources:
 
 Email a person gets because of their team's state, not because they asked for something (a sign-in
 code, an invitation, a receipt). One module sends it, `application/lifecycle_email.py`, run by
-`treg-worker lifecycle <flow>`; one table records it, `LifecycleEmail`. The auto top-up owner email
+`treg-worker lifecycle <flow>`; one table records it, `LifecycleEmail`. That module is the only
+writer of `LifecycleEmail` and `user.lifecycle_email_off_at`. The auto top-up owner email
 (money.md, "An operator hears when a team's own settings refuse it") predates this and keeps its own
 mark.
 

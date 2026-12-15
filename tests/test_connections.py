@@ -127,6 +127,33 @@ async def test_youtube_quota_discovery_returns_a_safe_error(clients: AsyncClient
     assert "exceeded your quota" not in r.text
 
 
+async def test_google_analytics_discovery_lists_properties_from_every_page(
+    clients: AsyncClient, treg_google_app, monkeypatch,
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    st = await _connect_byo(clients, provider="google-analytics", name="google-analytics")
+    pages = {
+        "": {"accountSummaries": [{"propertySummaries": [
+            {"property": "properties/1", "displayName": "First"}]}], "nextPageToken": "p2"},
+        "p2": {"accountSummaries": [{"propertySummaries": [
+            {"property": "properties/2", "displayName": "Second"}]}]},
+    }
+    seen = []
+
+    async def paged_response(url, *args, **kwargs):
+        query = parse_qs(urlsplit(url).query)
+        seen.append(query)
+        return Response(200, json=pages[query.get("pageToken", [""])[0]])
+
+    monkeypatch.setattr(A.app.state.http, "get", paged_response)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert [x["id"] for x in r.json()["resources"]] == ["properties/1", "properties/2"]
+    assert [q.get("pageToken") for q in seen] == [None, ["p2"]]
+    assert all(q["pageSize"] == ["200"] for q in seen)
+
+
 async def test_revoke_removes_the_connection(clients: AsyncClient):
     st = await _connect_byo(clients)
     sid = st["secret_id"]

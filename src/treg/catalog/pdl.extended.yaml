@@ -52,7 +52,7 @@ endpoints:
         phone: {type: string, required: false}
         email: {type: string, required: false, example: "sean@peopledatalabs.com"}
         email_hash: {type: string, required: false, note: "SHA-256 email hash"}
-        profile: {type: string, required: false, note: "a social profile the person has used", example: "linkedin.com/in/seanthorne"}
+        profile: {type: string, required: false, linkedin: true, note: "a social profile the person has used", example: "linkedin.com/in/seanthorne"}
         lid: {type: string, required: false, note: "LinkedIn numerical ID"}
         birth_date: {type: string, required: false, note: "year, or full birth date"}
         min_likelihood: {type: integer, required: false}
@@ -93,7 +93,7 @@ endpoints:
         phone: {type: string, required: false}
         email: {type: string, required: false, example: "sean@peopledatalabs.com"}
         email_hash: {type: string, required: false}
-        profile: {type: string, required: false, example: "linkedin.com/in/seanthorne"}
+        profile: {type: string, required: false, linkedin: true, example: "linkedin.com/in/seanthorne"}
         lid: {type: string, required: false}
         birth_date: {type: string, required: false}
         min_likelihood: {type: integer, required: false}

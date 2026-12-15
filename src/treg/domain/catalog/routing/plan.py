@@ -43,7 +43,8 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
     A key the adapter declares soft (`Adapter.soft`) reaches the provider only as a hint, so its rows
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
     leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
-    used = _used_keys(adapter)
+    # An `always` row filter is applied to the answer's rows, whatever the provider takes.
+    used = _used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
@@ -101,6 +102,21 @@ def _carried(contract: Contract, key: str, identity: dict[str, Any]) -> set[str]
         return set()
 
 
+def _text_says(expr: str, key: str, identity: dict[str, Any]) -> bool:
+    """Whether a value that is not a string (a list of titles) reaches the text `expr` builds: leaving
+    it out changes the text, alone or beside any one other key. Beside one other: `phrase` leaves out
+    a title the caller's q already says ("CTO at fintechs" with ["CTO"]), so only without q does the
+    text show it carries the title. A join that skips a list never says it."""
+    try:
+        def without(*drop):
+            return P.evaluate(expr, {**identity, **dict.fromkeys(drop)})
+        others = [n for n in re.findall(r"[A-Za-z_]\w*", expr)
+                  if n != key and identity.get(n) not in (None, "", [])]
+        return any(without(*o) != without(key, *o) for o in [(), *((n,) for n in dict.fromkeys(others))])
+    except Exception:  # noqa: BLE001 - scoping must never crash on an expression
+        return False
+
+
 def _stand_in_sent(adapter: Adapter, identity: dict[str, Any]) -> set[str]:
     """Stand-in keys this adapter's request carries: ones its matched variant names that the caller
     left empty."""
@@ -118,7 +134,8 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
     standing = {k for k in stand_in if identity.get(k) in (None, "")}
     # A key folded into a stand-in's text (`join(q, company_domain)`) scopes only a `q` the caller
     # wrote: on a `q` treg built from a title, a domain in the text is a guess, not a scope. The
-    # stand-in key itself is still sent. Text joins skip a non-string, so a list is not carried.
+    # stand-in key itself is still sent. A non-string counts only when the text says it (a list of
+    # titles through `or_text`); a join that skips a list does not carry it.
     # Only what this call's upstream request carries: a mapped field outside the matched variant is
     # never sent (`to_upstream`), so an adapter that answers {company_domain, title} through its
     # {company_domain} variant does not scope by title.
@@ -131,7 +148,8 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
         elif names & standing:
             used |= names & standing
         else:
-            used |= {n for n in names if identity.get(n) is None or isinstance(identity[n], str)}
+            used |= {n for n in names if identity.get(n) is None or isinstance(identity[n], str)
+                     or _text_says(expr, n, identity)}
     # A stand-in this adapter sends carries the keys the contract says its text holds
     # (`stand_in_carries`: `q` from title and company), each only as a string
     for k in stand_in:
@@ -150,7 +168,18 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
     for k, by in contract.carried_by.items():
         if k not in stand_in and variant & set(by):
             used.add(k)
-    return tuple(k for k in contract.scoping if identity.get(k) not in (None, "") and k not in used)
+    missing = tuple(k for k in contract.scoping if identity.get(k) not in (None, "") and k not in used)
+    # A request whose every identity value this adapter cannot send (`long_words('AI')` for a
+    # provider that takes 3 characters or more) asks the provider nothing: its answer is a search
+    # for anything. Any other identity value it does send (a country beside the keyword) keeps it.
+    if variant and all(_unmappable(adapter, k, identity) for k in variant):
+        def sends(k):
+            return k in adapter.in_map or any(re.search(rf"\b{re.escape(k)}\b", e) for e in (adapter.in_expr or {}).values())
+        others = [k for k in contract.identity_specs
+                  if k not in variant and identity.get(k) not in (None, "", []) and sends(k)]
+        if not any(not _unmappable(adapter, k, identity) for k in others):
+            missing += tuple(k for k in sorted(variant) if k not in missing)
+    return missing
 
 
 def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapter | None = None) -> int | None:
@@ -293,6 +322,7 @@ class Plan:
     dropped: list[dict] = field(default_factory=list)            # {endpoint_id, why}
     route_rule: dict[str, str] | None = None   # what ordered it (`route_order`, published rule), for the event
     orders: dict[str, list[str]] = field(default_factory=dict)  # endpoint ids by `default` / `rule` order
+    max_hops: int | None = None   # the matched rule's cap on providers asked; never under a caller's prefer header
     health: dict[str, str] = field(default_factory=dict)  # endpoint id -> short-window verdict, when not ok
     # {endpoint_id, parameter, rule, tier}: children kept that the parameter check would drop (log mode)
     would_drop: list[dict] = field(default_factory=list)
@@ -319,7 +349,8 @@ def sampled_provider_allowed(provider: str, percentages: dict[str, int], *, org_
 def rank(candidates: list[Candidate], *, prefer: list[str] | None = None, exclude: list[str] | None = None,
          given: set[str] | frozenset[str] | None = None, derive: dict[str, str] | None = None,
          one_subject: bool = False, caller_prefer: bool = False,
-         last: tuple[str, ...] | list[str] = ()) -> list[Candidate]:
+         last: tuple[str, ...] | list[str] = (),
+         leading_filters: set[str] | frozenset[str] = frozenset()) -> list[Candidate]:
     """`given` = the identity keys the CALLER actually sent; `derive` = the contract's derive rules.
     `one_subject` (the contract's flag): every variant names the same person, so expected cost per
     hit leads and specificity only breaks ties. Specificity first sent `{linkedin_url, full_name,
@@ -375,7 +406,8 @@ def rank(candidates: list[Candidate], *, prefer: list[str] | None = None, exclud
             pref = len(prefer)
         if tier == 2 and c.endpoint["provider"].lower() in last:
             pref = len(prefer) + 1
-        order = (pref, unwell) if caller_prefer else (unwell, pref)
+        ignores_leading = not leading_filters.isdisjoint(c.ignored)
+        order = (pref, unwell) if caller_prefer else (unwell, ignores_leading, pref)
         return (tier, *order, *lead,
                 c.p50_ms if c.p50_ms is not None else 10**9,
                 c.last_ok_days if c.last_ok_days is not None else 10**6, c.endpoint["id"])
@@ -398,7 +430,8 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
         v = adapter_accepts(ad, identity)
         if v is None:
             # Say what WOULD unlock it — an agent that also knows the LinkedIn URL can add it.
-            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email else k for k in a) + "}"
+            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email
+                                                    else f"one {k}" if k in ad.single else k for k in a) + "}"
                                for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
             continue
