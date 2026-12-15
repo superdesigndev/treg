@@ -81,6 +81,7 @@ if (_test_db_url or "").startswith("postgresql"):
 # Replica tests opt in explicitly; never inherit a real replica from the shell or .env.
 os.environ["TREG_READ_DATABASE_URL"] = ""
 # The background pool goes through a pooler only when TREG_TEST_POOLER_URL names one (CONTRIBUTING.md).
+# The API pool stays direct: tests that stage lock waits read real backend pids through it.
 _test_pooler_url = (os.environ.get("TREG_TEST_POOLER_URL", "")
                     if (_test_db_url or "").startswith("postgresql") else "")
 if _test_pooler_url:
@@ -88,6 +89,7 @@ if _test_pooler_url:
 
     _test_pooler_url = make_url(_test_pooler_url).set(
         database=make_url(_test_db_url).database).render_as_string(hide_password=False)
+os.environ["TREG_API_DATABASE_URL"] = ""
 os.environ["TREG_BACKGROUND_DATABASE_URL"] = _test_pooler_url
 os.environ["TREG_WORKOS_API_KEY"] = ""
 os.environ["TREG_WORKOS_CLIENT_ID"] = ""
