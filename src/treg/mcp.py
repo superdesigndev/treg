@@ -192,6 +192,10 @@ _DIRECTORY_CALL_TOOLS = {
     "catalog_call_read": "directory_catalog_call_read",
     "catalog_call_write": "directory_catalog_call_write",
 }
+_PARAMS_AS_QUERY = ("GET", "HEAD", "DELETE")
+_QUERY_INPUT_HINT = "Send path and query parameters as an object in `params={...}`."
+_MULTIPART_INPUT_HINT = ("Send multipart fields in `form={...}` and files in `uploads=[...]`. "
+                         "Omit `body` and `params`.")
 
 
 def _is_usage_tool(name: Any, surface: _SurfacePolicy) -> bool:
@@ -235,6 +239,71 @@ class _StaticSurfaceCapabilities:
         return result
 
 
+def _refusal_endpoint(raw_id: Any) -> tuple[dict | None, str | None]:
+    if not isinstance(raw_id, str):
+        return None, None
+    try:
+        base, variant = call_variant.split(raw_id.partition("?")[0])
+    except call_variant.UnknownVariant:
+        return None, None
+    return catalog_store.load().by_id.get(base), variant
+
+
+def _call_body_kind(ep: dict) -> Literal["array", "string", "object"]:
+    _, spec = catalog_params.body_fields((ep.get("input") or {}).get("body"))
+    example = (ep.get("test_request") or {}).get("body")
+    if isinstance(example, list) or catalog_params.list_only(spec):
+        return "array"
+    if isinstance(example, str) or catalog_params.types_of(spec) == ("string",):
+        return "string"
+    return "object"
+
+
+def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False) -> str:
+    inp = ep.get("input") or {}
+    parts = catalog_store.call_template_parts(ep, merge_path_params=True)
+    if parts.body_type == "multipart":
+        return _MULTIPART_INPUT_HINT
+    reads_query = method in _PARAMS_AS_QUERY
+    has_body = inp.get("body") is not None or parts.body is not None
+    if reads_query and not has_body:
+        return _QUERY_INPUT_HINT
+    has_url_params = bool(parts.query_params or inp.get("queryParams") or inp.get("pathParams")
+                          or _caller_path_params(ep))
+    if has_url_params and not has_body:
+        return "Send path and query parameters in `query={...}`. Omit `body` and `params`."
+
+    kind = _call_body_kind(ep)
+    shape = {"array": "[...]", "string": '"..."', "object": "{...}"}[kind]
+    if has_url_params:
+        url = "params" if reads_query else "query"
+        hint = f"Send path and query parameters in `{url}={{...}}` and the request body in `body={shape}`."
+    else:
+        slot = "body" if reads_query or body_conflict or kind == "string" else "params"
+        hint = f"Send the request body in `{slot}={shape}`."
+    return hint + (" Omit `params`." if body_conflict else "")
+
+
+def _unknown_argument_hint(name: str, arguments: dict, surface: _SurfacePolicy) -> str:
+    if surface is not _TEAM_SURFACE:
+        return ("The request body goes in `body` (or `params` for a POST), "
+                "the query string in `query` (or `params` for a GET)")
+    if name == "call_media":
+        return "Send the request payload in `body`."
+    ep, _ = _refusal_endpoint(arguments.get("endpoint_id"))
+    if ep is not None and not surface.hides(ep) and ep.get("kind") != "hub":
+        return _catalog_input_hint(ep, ep["method"])
+
+    method = arguments.get("method") if name == "call" else None
+    method = method.upper() if isinstance(method, str) else ""
+    if method in _PARAMS_AS_QUERY:
+        return _QUERY_INPUT_HINT
+    write = "send the request body in `body={...}` and any URL parameters in `query={...}`."
+    if method in ("POST", "PUT", "PATCH"):
+        return f"For {method}, {write}"
+    return f"For GET, HEAD or DELETE, use `params={{...}}` for path and query parameters. For POST, PUT or PATCH, {write}"
+
+
 class _UnknownCallArguments:
     """Refuse an argument a request-building tool does not declare, naming the ones it does.
 
@@ -265,12 +334,9 @@ class _UnknownCallArguments:
         unknown = sorted(set(arguments) - set(accepted))
         if not unknown:
             return await call_next(ctx)
-        hint = "arguments are " + ", ".join(accepted) + ". The request body goes in `body`"
-        if name != "call_media":
-            hint += " (or `params` for a POST), the query string in `query` (or `params` for a GET)"
         refusal = {
             "error": f"{name} does not take {', '.join(repr(u) for u in unknown)}; nothing was sent",
-            "hint": hint,
+            "hint": f"arguments are {', '.join(accepted)}. {_unknown_argument_hint(name, arguments, self._surface)}",
             "endpoint_id": arguments.get("endpoint_id"),
         }
         if analytics.enabled():
@@ -1234,14 +1300,7 @@ def _capture_call_refused(
             return
         if unknown_arguments and token:
             unknown_arguments = [name for name in unknown_arguments if name != token[:64]]
-        ep = variant = None
-        if isinstance(raw_endpoint_id, str):
-            try:
-                base, variant = call_variant.split(raw_endpoint_id.partition("?")[0])
-            except call_variant.UnknownVariant:
-                pass
-            else:
-                ep = catalog_store.load().by_id.get(base)
+        ep, variant = _refusal_endpoint(raw_endpoint_id)
         _capture_mcp_event("mcp_call_refused", token, {
             "tool": tool,
             "variant": variant,
@@ -2009,6 +2068,12 @@ async def _run_catalog_search(
 _PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
 
 
+def _caller_path_params(ep: dict) -> set[str]:
+    provider = oauth_providers.get(ep.get("provider") or "")
+    credential_params = getattr(provider, "credential_path_params", frozenset())
+    return set(_PATH_PLACEHOLDER.findall(ep.get("path") or "")) - credential_params
+
+
 def _required_header_names(ep: dict[str, Any]) -> set[str]:
     names: set[str] = set()
     headers = (ep.get("input") or {}).get("headers")
@@ -2064,7 +2129,7 @@ def _endpoint_declares_inputs(ep: dict[str, Any]) -> bool:
 def _template_satisfies_checks(cat: catalog_store.Catalog, ep: dict[str, Any], args: dict[str, Any]) -> bool:
     from .application.call import resolve as call_resolve
 
-    reads_query = ep["method"] in ("GET", "HEAD", "DELETE")
+    reads_query = ep["method"] in _PARAMS_AS_QUERY
     query = args.get("params" if reads_query else "query") or {}
     pairs = tuple(
         (name, encoded) for name, value in query.items() if value is not None
@@ -2093,10 +2158,10 @@ def _template_satisfies_checks(cat: catalog_store.Catalog, ep: dict[str, Any], a
 def _search_call_template(cat: catalog_store.Catalog, ep: dict[str, Any], *, end_user: bool = False) -> str | None:
     if not _search_template_eligible(cat, ep):
         return None
-    provider = oauth_providers.get(ep.get("provider") or "")
     if end_user:
         from .domain.connections import end_users as end_user_rules
 
+        provider = oauth_providers.get(ep.get("provider") or "")
         if end_user_rules.reads_team_account(ep, getattr(provider, "auth_kind", "")):
             return None
     try:
@@ -2110,11 +2175,9 @@ def _search_call_template(cat: catalog_store.Catalog, ep: dict[str, Any], *, end
         return None
     if set(args) <= {"endpoint_id", "authorization_method"} and _endpoint_declares_inputs(ep):
         return None
-    reads_query = ep["method"] in ("GET", "HEAD", "DELETE")
+    reads_query = ep["method"] in _PARAMS_AS_QUERY
     query_args = args.get("params" if reads_query else "query") or {}
-    cred_params = getattr(provider, "credential_path_params", frozenset()) if provider else frozenset()
-    path_names = [n for n in _PATH_PLACEHOLDER.findall(ep.get("path") or "") if n not in cred_params]
-    if any(n not in query_args for n in path_names):
+    if not _caller_path_params(ep).issubset(query_args):
         return None
     if not _template_satisfies_checks(cat, ep, args):
         return None
@@ -2692,7 +2755,7 @@ async def catalog_get(endpoint_id: str, ctx: Context) -> TeamCatalogGetOut:
 
 
 def _mcp_argument_slots(template: catalog_store.CallTemplateParts, *, media: bool = False) -> tuple[str, str]:
-    reads_query = template.method in ("GET", "HEAD", "DELETE")
+    reads_query = template.method in _PARAMS_AS_QUERY
     body = "body" if media or reads_query or template.query_params else "params"
     return "params" if reads_query else "query", "form" if template.body_type == "multipart" else body
 
@@ -3176,7 +3239,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "endpoint_id": endpoint_id,
                 "hint": ("use catalog_call_read for safe-method endpoints" if "GET" not in allowed_methods
                          else "use catalog_call_write for unsafe-method endpoints")}
-    reads_query = method in ("GET", "HEAD", "DELETE")
+    reads_query = method in _PARAMS_AS_QUERY
     # A LIST is a legitimate body, not a mistake: DataForSEO takes an ARRAY of task objects on every
     # one of its `live` POST routes. Query strings still need key/value pairs, so a list is only
     # meaningful as a body.
@@ -3189,20 +3252,40 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     # refused loudly rather than silently merged, because a silent merge sends a wrong request.
     if body is not None and params is not None and not reads_query:
         refused("body_params_conflict")
-        return {"error": "give the request body as `body` OR `params`, not both",
-                "endpoint_id": endpoint_id}
+        out_err: dict[str, Any] = {"error": "give the request body as `body` OR `params`, not both",
+                                   "endpoint_id": endpoint_id}
+        if surface is _TEAM_SURFACE:
+            if form is not None or uploads:
+                out_err["hint"] = _MULTIPART_INPUT_HINT
+            elif ep is not None:
+                out_err["hint"] = _catalog_input_hint(ep, method, body_conflict=True)
+            else:
+                out_err["hint"] = "Combine the request body in `body` and omit `params`."
+        return out_err
     if query is not None and params is not None and reads_query:
         refused("query_params_conflict")
-        return {"error": "give the query string as `query` OR `params`, not both",
-                "endpoint_id": endpoint_id}
+        out_err = {"error": "give the query string as `query` OR `params`, not both",
+                   "endpoint_id": endpoint_id}
+        if surface is _TEAM_SURFACE:
+            out_err["hint"] = "Merge all path and query parameters into `params={...}` and omit `query`."
+        return out_err
     if reads_query and isinstance(args, list):
         refused("query_params_list")
-        return {"error": "this endpoint takes query parameters, so `params` must be an "
-                         "object, not a list", "endpoint_id": endpoint_id}
+        out_err = {"error": "this endpoint takes query parameters, so `params` must be an "
+                            "object, not a list", "endpoint_id": endpoint_id}
+        if surface is _TEAM_SURFACE:
+            hint = _QUERY_INPUT_HINT
+            if ep is not None and _call_body_kind(ep) == "array":
+                hint += " Send the array body in `body=[...]`."
+            out_err["hint"] = hint
+        return out_err
     if (form is not None or uploads) and (body is not None or (params is not None and not reads_query)):
         refused("multipart_conflict")
-        return {"error": "give a multipart request as `form`/`uploads`, not together with body or params",
-                "endpoint_id": endpoint_id}
+        out_err = {"error": "give a multipart request as `form`/`uploads`, not together with body or params",
+                   "endpoint_id": endpoint_id}
+        if surface is _TEAM_SURFACE:
+            out_err["hint"] = _MULTIPART_INPUT_HINT
+        return out_err
 
     # Query pairs as a LIST of tuples so repeated keys (?tag=a&tag=b) survive — a dict keeps only
     # the last. A list VALUE in `query` expands to repeated keys. And an inline `?a=b` inside a
@@ -3507,7 +3590,7 @@ def _task_poll_instruction(call_id: str, delay: float | None) -> str:
 
 def _catalog_call_args(endpoint_id: str, method: str, query: tuple[tuple[str, str], ...],
                        body: dict | None = None) -> str:
-    reads_query = method in ("GET", "HEAD", "DELETE")
+    reads_query = method in _PARAMS_AS_QUERY
     args: dict[str, Any] = {"endpoint_id": endpoint_id, "method": method}
     if query:
         args["params" if reads_query else "query"] = dict(query)
@@ -4049,12 +4132,9 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, varian
         if not required_headers.issubset(template_headers):
             return None
     method = ep.get("method") or "GET"
-    reads_query = method in ("GET", "HEAD", "DELETE")
+    reads_query = method in _PARAMS_AS_QUERY
     query_args = args.get("params" if reads_query else "query") or {}
-    provider = oauth_providers.get(ep.get("provider") or "")
-    cred_params = getattr(provider, "credential_path_params", frozenset()) if provider else frozenset()
-    path_names = [n for n in _PATH_PLACEHOLDER.findall(ep.get("path") or "") if n not in cred_params]
-    if any(n not in query_args for n in path_names):
+    if not _caller_path_params(ep).issubset(query_args):
         return None
     has_body_decl = bool((ep.get("input") or {}).get("body") or (ep.get("test_request") or {}).get("body"))
     has_body_slot = any(k in args for k in ("body", "form", "uploads")) or (not reads_query and "params" in args)
@@ -4213,22 +4293,18 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         slot, _ = _mcp_argument_slots(parts)
         hint = f"This {method} endpoint takes query parameters in `{slot}={{...}}`, not a request body. {hint}"
     elif slot_kind == "url":
-        slot = "params" if method in ("GET", "HEAD", "DELETE") else "query"
+        slot = "params" if method in _PARAMS_AS_QUERY else "query"
         hint = f"Send path and query parameters in `{slot}={{...}}`. {hint}"
     elif slot_kind == "headers":
         hint = f"Check the request headers in `headers={{...}}`. {hint}"
     elif slot_kind == "body":
         inp_body = (ep.get("input") or {}).get("body")
         has_body_decl = bool(inp_body or (ep.get("test_request") or {}).get("body"))
-        is_array = (
-            isinstance(parts.body, list)
-            or isinstance((ep.get("test_request") or {}).get("body"), list)
-            or (isinstance(inp_body, dict) and inp_body.get("type") == "array")
-        )
+        is_array = _call_body_kind(ep) == "array"
         shape = "[...]" if is_array else "{...}"
         if parts.body_type == "multipart":
             hint = f"Send multipart fields in `form={{...}}` and `uploads=[...]`. {hint}"
-        elif method in ("GET", "HEAD", "DELETE"):
+        elif method in _PARAMS_AS_QUERY:
             if has_body_decl:
                 hint = f"Send the request body in `body={shape}`. {hint}"
             else:
