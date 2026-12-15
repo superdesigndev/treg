@@ -59,7 +59,7 @@ from itertools import takewhile
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Annotated, Any, Literal, TypedDict
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, ValidationError, WithJsonSchema
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 
 import httpx
@@ -304,6 +304,28 @@ def _unknown_argument_hint(name: str, arguments: dict, surface: _SurfacePolicy) 
     return f"For GET, HEAD or DELETE, use `params={{...}}` for path and query parameters. For POST, PUT or PATCH, {write}"
 
 
+def _call_arguments(fn: Callable, *, show_projection: bool = False) -> list[str]:
+    return [p for p in inspect.signature(fn).parameters
+            if p != "ctx" and (p != "response_fields" or show_projection)]
+
+
+def _unknown_argument_refusal(name: str, arguments: dict, unknown: list[str], accepted: list[str],
+                              surface: _SurfacePolicy) -> dict:
+    hint = (f"arguments are {', '.join(p for p in accepted if p != 'prior')}. "
+            f"{_unknown_argument_hint(name, arguments, surface)}")
+    if name == "call" and "fields" in unknown:
+        if "response_fields" in accepted:
+            hint = hint.rstrip(".") + (". Use response_fields to select JSON paths from the reply, "
+                                       "or put a provider's own fields parameter in params, query, or body.")
+        else:
+            hint = hint.rstrip(".") + ". Put the provider's own fields parameter in params, query, or body."
+    return {
+        "error": f"{name} does not take {', '.join(repr(u) for u in unknown)}; nothing was sent",
+        "hint": hint,
+        "endpoint_id": arguments.get("endpoint_id"),
+    }
+
+
 class _UnknownCallArguments:
     """Refuse an argument a request-building tool does not declare, naming the ones it does.
 
@@ -327,18 +349,11 @@ class _UnknownCallArguments:
         if ctx.method != "tools/call" or name not in self._tools or not isinstance(arguments, dict):
             return await call_next(ctx)
         started = time.monotonic()
-        accepted = [p for p in inspect.signature(globals()[self._tools[name]]).parameters
-                    if p not in ("ctx", "prior")]
-        if "prior" in inspect.signature(globals()[self._tools[name]]).parameters:
-            arguments = {k: v for k, v in arguments.items() if k != "prior"}
+        accepted = _call_arguments(globals()[self._tools[name]], show_projection=name == "call" and _shows_projection(ctx))
         unknown = sorted(set(arguments) - set(accepted))
         if not unknown:
             return await call_next(ctx)
-        refusal = {
-            "error": f"{name} does not take {', '.join(repr(u) for u in unknown)}; nothing was sent",
-            "hint": f"arguments are {', '.join(accepted)}. {_unknown_argument_hint(name, arguments, self._surface)}",
-            "endpoint_id": arguments.get("endpoint_id"),
-        }
+        refusal = _unknown_argument_refusal(name, arguments, unknown, accepted, self._surface)
         if analytics.enabled():
             _capture_call_refused("unknown_argument", surface=self._surface, tool=name, started=started, ctx=ctx,
                                   unknown_arguments=_unknown_argument_names(unknown))
@@ -562,30 +577,53 @@ class _OpenAIClientGate:
         return result
 
 
-class _PriorReviewGate:
-    """`call`'s `prior` argument is shown only to the credentials `_shows_prior` picks: everyone
-    else lists the tool exactly as before, so the experiment can be compared and turned off."""
+def _shows_projection(ctx: ServerRequestContext[Any, Any]) -> bool:
+    headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
+    raw = headers.get("authorization") or headers.get("Authorization") or ""
+    return _call_projection_arm(raw.removeprefix("Bearer ").removeprefix("bearer ").strip()) == "treatment"
+
+
+class _CallSchemaGate:
+    """Hide optional call features independently without editing the SDK's shared tool."""
 
     async def __call__(
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method != "tools/list" or _shows_prior(
-                getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx)):
+        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "call" and not _shows_projection(ctx):
+            # The SDK fills absent optional output fields with null in structuredContent.
+            content = (result.get("structuredContent") if isinstance(result, dict)
+                       else getattr(result, "structured_content", None))
+            if isinstance(content, dict) and "projection" in content:
+                content = {k: v for k, v in content.items() if k != "projection"}
+                if isinstance(result, dict):
+                    return {**result, "structuredContent": content}
+                return result.model_copy(update={"structured_content": content})
+        if ctx.method != "tools/list":
+            return result
+        hidden_inputs = set()
+        if not _shows_prior(getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx)):
+            hidden_inputs.add("prior")
+        if not _shows_projection(ctx):
+            hidden_inputs.add("response_fields")
+        if not hidden_inputs:
             return result
 
         def strip(tool: Any) -> Any:
-            name = tool.get("name") if isinstance(tool, dict) else getattr(tool, "name", None)
+            wire = isinstance(tool, dict)
+            name = tool.get("name") if wire else getattr(tool, "name", None)
             if name != "call":
                 return tool
-            schema = tool.get("inputSchema") if isinstance(tool, dict) else tool.input_schema
-            if not isinstance(schema, dict) or "prior" not in schema.get("properties", {}):
-                return tool
-            props = {k: v for k, v in schema["properties"].items() if k != "prior"}
-            schema = {**schema, "properties": props}
-            if isinstance(tool, dict):
-                return {**tool, "inputSchema": schema}
-            return tool.model_copy(update={"input_schema": schema})
+            hidden = {"inputSchema" if wire else "input_schema": hidden_inputs}
+            if "response_fields" in hidden_inputs:
+                hidden["outputSchema" if wire else "output_schema"] = {"projection"}
+            updates = {}
+            for key, names in hidden.items():
+                schema = tool.get(key) if wire else getattr(tool, key, None)
+                if isinstance(schema, dict) and "properties" in schema:
+                    props = {k: v for k, v in schema["properties"].items() if k not in names}
+                    updates[key] = {**schema, "properties": props}
+            return {**tool, **updates} if wire else tool.model_copy(update=updates)
 
         if isinstance(result, dict) and isinstance(result.get("tools"), list):
             return {**result, "tools": [strip(t) for t in result["tools"]]}
@@ -706,7 +744,7 @@ mcp = MCPServer(
     middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS, _TEAM_SURFACE),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS, _TEAM_SURFACE), _CallBodyLast(),
-                _HubToolsGate(), _OpenAIClientGate(), _PriorReviewGate()],
+                _HubToolsGate(), _OpenAIClientGate(), _CallSchemaGate()],
 )
 for resource in mcp_skills.resources():
     mcp.add_resource(resource)
@@ -950,6 +988,7 @@ class TeamCallOut(CallOut, total=False):
     call_template: str | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
+    projection: dict[str, Any] | None
 
 
 class ResourcesOut(TypedDict, total=False):
@@ -1143,6 +1182,27 @@ def _query_values(ep: dict | None, name: str, value: Any) -> list[str]:
     return catalog_store.query_values(ep, name, value)
 
 
+def _call_method(method: str | None, ep: dict | None, body: Any, is_hub: bool) -> tuple[str, bool]:
+    method = (method or (ep or {}).get("method") or ("POST" if body is not None or is_hub else "GET")).upper()
+    return method, method in _PARAMS_AS_QUERY
+
+
+def _call_inputs(ep: dict | None, inline: str, reads_query: bool, params: dict | list | None,
+                 query: dict | None, body: Any) -> tuple[list[tuple[str, str]], Any]:
+    # httpx drops an inline query when params= is passed. Preserve it and repeated keys.
+    pairs = parse_qsl(inline, keep_blank_values=True) if inline else []
+    args = params if params is not None else {}
+    for src in (args if reads_query and isinstance(args, dict) else {}, query or {}):
+        for key, value in src.items():
+            if value is not None:
+                pairs.extend((key, encoded) for encoded in _query_values(ep, key, value))
+    the_body = body if body is not None else (None if reads_query else args)
+    # A query-only POST must not acquire an implicit JSON object on the way to the catalog.
+    if params is None and body is None and ep and ep.get("strict_query"):
+        the_body = None
+    return pairs, the_body
+
+
 async def _observed_stats(endpoint_ids: list[str]) -> dict[str, dict]:
     """What treg has measured across real calls to these endpoints — `{}` if it can't be read.
 
@@ -1188,6 +1248,20 @@ def _mcp_caller_id(token: str) -> str | None:
             key = session.derived_key("mcp-caller")
             return hmac.new(key, f"oauth:{int(org_id)}:{int(user_id)}".encode(), hashlib.sha256).hexdigest()[:16]
     return caller_key(token)
+
+
+def _call_projection_arm(token: str) -> str:
+    rate = get_settings().mcp_call_projection_rate
+    if rate <= 0 or not token:
+        return "off"
+    caller_id = _mcp_caller_id(token)
+    if not caller_id:
+        return "off"
+    digest = hashlib.sha256(f"call-projection:{caller_id}".encode()).digest()
+    bucket = int.from_bytes(digest[:8], "big") / 2**64
+    if bucket < rate:
+        return "treatment"
+    return "control" if bucket < min(1.0, 2 * rate) else "unenrolled"
 
 
 def _auth_kind(token: str) -> tuple[str, str | None]:
@@ -1276,7 +1350,7 @@ def _capture_call_refused(
     token: str = "", raw_endpoint_id: Any = None, did_you_mean_count: int | None = None,
     org_problem: dict | None = None, ctx: ServerRequestContext[Any, Any] | None = None,
     scope: dict | None = None, host: tuple[str, str] | None = None,
-    team_slug: str | None = None, unknown_arguments: list[str] | None = None,
+    team_slug: str | None = None, arguments: dict | None = None, unknown_arguments: list[str] | None = None,
 ) -> None:
     if not analytics.enabled():
         return
@@ -1300,7 +1374,16 @@ def _capture_call_refused(
             return
         if unknown_arguments and token:
             unknown_arguments = [name for name in unknown_arguments if name != token[:64]]
-        ep, variant = _refusal_endpoint(raw_endpoint_id)
+        ep = variant = base = None
+        inline = ""
+        if isinstance(raw_endpoint_id, str):
+            path, _, inline = raw_endpoint_id.partition("?")
+            try:
+                base, variant = call_variant.split(path)
+            except call_variant.UnknownVariant:
+                pass
+            else:
+                ep = catalog_store.load().by_id.get(base)
         _capture_mcp_event("mcp_call_refused", token, {
             "tool": tool,
             "variant": variant,
@@ -1312,6 +1395,27 @@ def _capture_call_refused(
             "unknown_arguments": unknown_arguments or None,
             "duration_ms": _elapsed_ms(started),
         }, source=surface.event_source, team_slug=team_slug, host=host)
+        if (tool == "call" and get_settings().mcp_call_projection_rate > 0
+                and isinstance(arguments, dict)
+                and (fields := arguments.get("response_fields")) is not None and fields != []):
+            fp = None
+            if base:
+                try:
+                    from .application import hub as hub_app
+
+                    is_hub = ep is None and hub_app.enabled() and hub_app.is_hub_id_shape(base)
+                    body = arguments.get("body")
+                    method, reads_query = _call_method(arguments.get("method"), ep, body, is_hub)
+                    pairs, body = _call_inputs(ep, inline, reads_query, arguments.get("params"),
+                                               arguments.get("query"), body)
+                    if arguments.get("form") is not None or arguments.get("uploads"):
+                        body = (arguments.get("form"), arguments.get("uploads"))
+                    fp = _projection_request_fp(token, method, base, pairs, body)
+                except Exception:  # noqa: BLE001 - keep the refusal event when other arguments are malformed
+                    fp = None
+            _capture_call_projection(token, team_slug, ep, _call_projection_arm(token), fields, fp,
+                                     out={"projection": {"reason": failure_kind}}, full_bytes=0,
+                                     returned_bytes=0, projection_ms=None, host=host)
     except Exception:  # noqa: BLE001 - telemetry must not interrupt the refusal
         pass
 
@@ -3039,6 +3143,28 @@ MAX_COST_USD_DESCRIPTION = (
     "Do not also set `X-Treg-Route-Max-Cost` in `headers`."
 )
 
+CALL_RESPONSE_FIELDS_DESCRIPTION = (
+    'Keep only these paths in this 2xx JSON reply, e.g. ["items[].title","items[].url"] '
+    "(up to 20, call_result syntax). Include only stable required paths. Avoid optional blocks like "
+    "answerBox because any missing path returns the full answer. Item positions, price and stored copy "
+    "stay unchanged. Put a provider's own fields parameter in params, query, or body."
+)
+
+
+def _projection_refusal(endpoint_id: str, response_fields: Any) -> TeamCallOut | None:
+    try:
+        jsonshape.validate_projection(response_fields, None)
+    except ValueError as exc:
+        msg = str(exc)
+        if msg.startswith("fields "):
+            msg = "response_fields " + msg[len("fields "):]
+        hint = "nothing was sent or charged. Use a list of call_result paths or omit response_fields."
+        if isinstance(response_fields, (str, dict)) or (isinstance(response_fields, list) and any(
+                isinstance(path, str) and any(c in path for c in ",(){}") for path in response_fields)):
+            hint += " For a provider's own fields parameter, put it in params, query, or body."
+        return {"error": msg, "endpoint_id": endpoint_id, "hint": hint}
+    return None
+
 
 @mcp.tool(
     description=(
@@ -3091,6 +3217,11 @@ async def call(endpoint_id: str, params: dict | list | None = None,
                authorization_method: str | None = None,
                max_cost_usd: Annotated[StrictFloat | None, Field(description=MAX_COST_USD_DESCRIPTION)] = None,
                prior: Annotated[Any, Field(description=PRIOR_DESCRIPTION)] = None,
+               response_fields: Annotated[Any, WithJsonSchema({
+                   "anyOf": [{"type": "array", "items": {"type": "string"}, "maxItems": jsonshape.MAX_FIELDS},
+                             {"type": "null"}],
+                   "default": None, "description": CALL_RESPONSE_FIELDS_DESCRIPTION,
+               })] = None,
                ctx: Context = None) -> TeamCallOut:  # type: ignore[assignment]
     # `prior` takes any value and is parsed here, so a malformed one (a string, a list, a bad
     # field) is dropped rather than failing argument validation for the call it rides on.
@@ -3106,7 +3237,7 @@ async def call(endpoint_id: str, params: dict | list | None = None,
         query=query, body=body, headers=headers, content_type=content_type,
         form=form, uploads=uploads,
         authorization_method=authorization_method, max_cost_usd=max_cost_usd, ctx=ctx,
-        catalog_only=False, surface=_TEAM_SURFACE, allowed_methods=None,
+        catalog_only=False, surface=_TEAM_SURFACE, allowed_methods=None, response_fields=response_fields,
     )
 
 
@@ -3170,7 +3301,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                      max_cost_usd: float | None = None,
                      ctx: Context = None, *, catalog_only: bool,
                      allowed_methods: frozenset[str] | None,
-                     surface: _SurfacePolicy, tool_name: str | None = None) -> TeamCallOut:
+                     surface: _SurfacePolicy, tool_name: str | None = None,
+                     response_fields: Any = None) -> TeamCallOut:
     if (entered := _call_tool_entered.get()) is not None:
         entered[0] = True
     started = time.monotonic()
@@ -3181,10 +3313,17 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         else:
             tool_name = "catalog_call_read" if allowed_methods and "GET" in allowed_methods else "catalog_call_write"
     refused = partial(_capture_call_refused, surface=surface, tool=tool_name, started=started,
-                      token=token, raw_endpoint_id=endpoint_id, host=None if ctx else ("", ""))
+                      token=token, raw_endpoint_id=endpoint_id, host=None if ctx else ("", ""),
+                      arguments={"response_fields": response_fields, "method": method, "query": query, "params": params,
+                                 "body": body, "form": form, "uploads": uploads}
+                      if response_fields is not None and response_fields != [] else None)
     if not token:
         refused("missing_token")
         return _need_token()
+    if response_fields is not None and _call_projection_arm(token) != "treatment":
+        refused("unknown_argument")
+        return _unknown_argument_refusal("call", {"endpoint_id": endpoint_id, "method": method},
+                                         ["response_fields"], _call_arguments(call), surface)
     if surface is not _TEAM_SURFACE and _inbound_end_user(ctx) is not None:
         # Without this the call would run on the team's own account.
         refused("end_user_unsupported")
@@ -3230,8 +3369,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
 
     # `body` implies POST — curl's convention, and the CLI's: catalog endpoints reject a method
     # mismatch, so making `body` just work beats asking the caller to repeat what the catalog knows.
-    method = (method or (ep.get("method") if ep else None)
-              or ("POST" if (body is not None or is_hub) else "GET")).upper()
+    method, reads_query = _call_method(method, ep, body, is_hub)
     if allowed_methods is not None and method not in allowed_methods:
         expected = "GET, HEAD or OPTIONS" if "GET" in allowed_methods else "POST, PUT, PATCH or DELETE"
         refused("wrong_method_tool")
@@ -3239,11 +3377,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "endpoint_id": endpoint_id,
                 "hint": ("use catalog_call_read for safe-method endpoints" if "GET" not in allowed_methods
                          else "use catalog_call_write for unsafe-method endpoints")}
-    reads_query = method in _PARAMS_AS_QUERY
-    # A LIST is a legitimate body, not a mistake: DataForSEO takes an ARRAY of task objects on every
-    # one of its `live` POST routes. Query strings still need key/value pairs, so a list is only
-    # meaningful as a body.
-    args = params if params is not None else {}
 
     # `params` keeps its method-based role (query on GET, body on POST); the explicit `query` and
     # `body` slots express the shapes that role can't — a POST that needs BOTH a body and a query
@@ -3269,7 +3402,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         if surface is _TEAM_SURFACE:
             out_err["hint"] = "Merge all path and query parameters into `params={...}` and omit `query`."
         return out_err
-    if reads_query and isinstance(args, list):
+    if reads_query and isinstance(params, list):
         refused("query_params_list")
         out_err = {"error": "this endpoint takes query parameters, so `params` must be an "
                             "object, not a list", "endpoint_id": endpoint_id}
@@ -3287,24 +3420,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             out_err["hint"] = _MULTIPART_INPUT_HINT
         return out_err
 
-    # Query pairs as a LIST of tuples so repeated keys (?tag=a&tag=b) survive — a dict keeps only
-    # the last. A list VALUE in `query` expands to repeated keys. And an inline `?a=b` inside a
-    # passthrough URL would be DROPPED by httpx whenever params= is passed — the upstream then
-    # answers with default/wrong data and NO error (the CLI guards the same gotcha) — so it is
-    # pulled out and merged.
-    query_pairs: list[tuple[str, str]] = []
-    if "?" in endpoint_id:
-        endpoint_id, _, inline = endpoint_id.partition("?")
-        query_pairs += parse_qsl(inline, keep_blank_values=True)
-    for src in (args if (reads_query and isinstance(args, dict)) else {}, query or {}):
-        for k, v in src.items():
-            if v is not None:
-                query_pairs += [(k, encoded) for encoded in _query_values(ep, k, v)]
-
-    the_body = body if body is not None else (args if not reads_query else None)
-    # A query-only POST must not acquire an implicit JSON object on the way to the catalog.
-    if params is None and body is None and ep and ep.get("strict_query"):
-        the_body = None
+    endpoint_id, _, inline = endpoint_id.partition("?")
+    query_pairs, the_body = _call_inputs(ep, inline, reads_query, params, query, body)
     # Caller headers relay to the upstream exactly as the CLI's --header does (Google Ads'
     # login-customer-id is the canonical need) — with treg's own auth/routing headers filtered so
     # the tool's semantics stay unambiguous: the bearer on the MCP request IS the identity, and
@@ -3338,6 +3455,9 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         extra_headers = {name: value for name, value in extra_headers.items()
                          if name.lower() != ceiling_header.lower()}
         extra_headers[ceiling_header] = ceiling
+    if response_fields is not None and (invalid := _projection_refusal(endpoint_id, response_fields)):
+        refused("invalid_projection")
+        return invalid
     if isinstance(the_body, str):
         # Raw string body: explicit content_type > caller Content-Type > JSON sniff > text/plain
         # (upstreams requiring application/json reject JSON labelled text/plain).
@@ -3449,7 +3569,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                             invites=surface.invites)
     r, outcome = reply.response, reply.outcome
     if forward_refusal := outcome.get("forward_refusal"):
-        refused(forward_refusal, team_slug=grant.team)
+        refused(forward_refusal, team_slug=grant.team, arguments=None)
 
     out = _call_receipt(endpoint_id, reply, surface)
     out["body"] = _body(r, surface=surface)
@@ -3533,9 +3653,120 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             and not (headers or authorization_method or "content" in kw or "files" in kw)):
         _call_routed_guidance(out, r, cat, query_pairs, kw.get("json"), max_cost_usd=max_cost_usd)
     _call_alternatives_guidance(out, r, ep, surface, outcome=outcome, token=token, slug=slug, ctx=ctx)
+    if surface is _TEAM_SURFACE and (response_fields or (
+            get_settings().mcp_call_projection_rate > 0 and r.is_success and len(r.content) >= 32 * 1024)):
+        await _finish_call_projection(out, r, response_fields, ep, token=token, slug=slug, method=method,
+                                      query=query_pairs, body=(form, uploads) if "files" in kw else the_body)
     # Clients that truncate the reply still see the receipt and recovery guidance.
     out["body"] = out.pop("body")
     return out
+
+
+def _projection_skip_reason(out: dict, r: httpx.Response) -> str | None:
+    if not r.is_success:
+        return "not_2xx"
+    if out.get("upstream_failed"):
+        return "upstream_failed"
+    route_outcome = r.headers.get("X-Treg-Route-Outcome")
+    if out.get("async_task") or "reserved_usd" in out or route_outcome == "pending" or r.status_code == 202:
+        return "async_pending"
+    if out.get("result_state") == "empty" or route_outcome == "miss":
+        return "empty"
+    if not isinstance(out["body"], (dict, list)):
+        return "not_json"
+    if len(r.content) > 8 * 1024 * 1024:
+        return "too_large"
+    return None
+
+
+def _project_call_body(body: dict | list, fields: list[str], ep: dict | None, full_bytes: int) -> tuple[Any, dict]:
+    projected, missing, _ = jsonshape.project_json(body, fields=fields, keep_positions=True, max_nodes=200_000)
+    if missing:
+        meta = {"applied": False, "reason": "missing_fields", "missing_fields": missing}
+        while len(jsontext.dumps_bytes(meta, indent=2)) > _MAX_PAGE_PROJECTION_BYTES:
+            missing.pop()
+            meta["missing_fields_omitted"] = meta.get("missing_fields_omitted", 0) + 1
+        return body, meta
+    if (ep is not None and ep.get("kind") == "routed" and isinstance(body, dict)
+            and "_treg" in body and isinstance(projected, dict)):
+        projected["_treg"] = body["_treg"]
+    return projected, {"applied": True, "full_bytes": full_bytes}
+
+
+def _projection_request_fp(token: str, method: str, endpoint_id: str, query: list[tuple[str, str]], body: Any) -> str:
+    from .domain.identity import session
+
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except (ValueError, RecursionError):
+            pass
+    parts = (_mcp_caller_id(token) or "", method, endpoint_id, sorted(query), body)
+    material = jsontext.dumps_bytes(parts, sort_keys=True, separators=(",", ":"))
+    return hmac.new(session.derived_key("mcp-request-fp"), material, hashlib.sha256).hexdigest()[:16]
+
+
+def _capture_call_projection(
+    token: str, slug: str | None, ep: dict | None, arm: str, fields: Any, request_fp: str | None, *,
+    out: dict, full_bytes: int, returned_bytes: int, projection_ms: int | None,
+    host: tuple[str, str] | None = None,
+) -> None:
+    if get_settings().mcp_call_projection_rate <= 0:
+        return
+    meta = out.get("projection", {})
+    passed = fields is not None and fields != []
+    _capture_mcp_event("mcp_call_projection", token, {
+        "arm": arm, "exposed": arm == "treatment", "fields_passed": passed,
+        "applied": meta.get("applied", False), "reason": meta.get("reason"),
+        "fields_count": len(fields) if isinstance(fields, list) else int(passed),
+        "missing_count": len(meta.get("missing_fields", [])) + meta.get("missing_fields_omitted", 0),
+        "full_bytes": full_bytes, "returned_bytes": returned_bytes,
+        "endpoint_id": ep["id"] if ep else None, "call_id": out.get("call_id"),
+        "replayed": bool(out.get("replayed")), "request_fp": request_fp, "projection_ms": projection_ms,
+    }, team_slug=slug, host=host)
+
+
+async def _finish_call_projection(
+    out: dict, r: httpx.Response, fields: list[str] | None, ep: dict | None, *,
+    token: str, slug: str | None, method: str, query: list[tuple[str, str]], body: Any,
+) -> None:
+    full_bytes = len(r.content)
+    projection_ms = None
+    if fields:
+        started = time.monotonic()
+        try:
+            reason = _projection_skip_reason(out, r)
+            if reason is None:
+                project = partial(_project_call_body, out["body"], fields, ep, full_bytes)
+                out["body"], out["projection"] = (
+                    await asyncio.to_thread(project) if full_bytes > _RESULT_JSON_THREAD_CHARS else project())
+                projection_ms = _elapsed_ms(started)
+        except jsonshape.JSONDepthError:
+            reason = "too_deep"
+        except jsonshape.JSONComplexityError:
+            reason = "too_complex"
+        except Exception:  # noqa: BLE001 - keep the paid answer if projection fails
+            reason = "unsupported_json"
+        if reason is not None:
+            out["projection"] = {"applied": False, "reason": reason}
+    try:
+        if not analytics.enabled() or get_settings().mcp_call_projection_rate <= 0:
+            return
+        arm = _call_projection_arm(token)
+        if not fields and arm not in ("treatment", "control"):
+            return
+
+        def measure() -> tuple[str, int]:
+            fp = _projection_request_fp(token, method, out["endpoint_id"], query, body)
+            size = (len(jsontext.dumps_bytes(out["body"], separators=(",", ":")))
+                    if out.get("projection", {}).get("applied") else full_bytes)
+            return fp, size
+
+        request_fp, returned_bytes = await asyncio.to_thread(measure)
+        _capture_call_projection(token, slug, ep, arm, fields, request_fp, out=out, full_bytes=full_bytes,
+                                 returned_bytes=returned_bytes, projection_ms=projection_ms)
+    except Exception:  # noqa: BLE001 - telemetry must not interrupt a paid answer
+        pass
 
 
 def _call_receipt(endpoint_id: str, reply: mcp_calls.Reply, surface: _SurfacePolicy) -> dict[str, Any]:
@@ -4664,7 +4895,7 @@ END_USER_CALLS_NOTE = (
 
 
 def _capture_call_result(
-    token: str, *, started: float, slug: str | None, outcome: str, reading: bool,
+    token: str, *, started: float, slug: str | None, outcome: str, reading: bool, matched_call_id: str | None,
     offset: int, max_chars: int, page: dict | None, fields: list[str] | None,
     max_items: int | None, has_outline: bool,
 ) -> None:
@@ -4677,6 +4908,7 @@ def _capture_call_result(
             limit = max(1, min(max_chars, RESULT_PAGE_MAX_CHARS))
         _capture_mcp_event("mcp_call_result_called", token, {
             "mode": "read" if reading else "list",
+            "call_id": matched_call_id,
             "outcome": outcome,
             "paged": bool(reading and offset > 0),
             "has_more": page["next_offset"] is not None if reading and outcome == "ok" and page is not None else None,
@@ -4719,6 +4951,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
     token = ""
     slug = None
     page = None
+    matched_call_id = None
     result: CallResultOut = {}
     outcome = "error"
     try:
@@ -4769,6 +5002,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         if call_id:
             if not isinstance(body, dict):
                 return {"error": "could not read the call", "detail": body}
+            matched_call_id = body.get("call_ref")
             missing, truncated = [], []
             stored = body.get("stored")
             if stored is False and body.get("note") == "not stored yet: the async task is still pending":
@@ -4867,6 +5101,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         raise
     finally:
         _capture_call_result(token, started=started, slug=slug, outcome=outcome, reading=bool(call_id),
+                             matched_call_id=matched_call_id if outcome == "ok" else None,
                              offset=offset, max_chars=max_chars, page=page, fields=fields, max_items=max_items,
                              has_outline=bool(result.get("outline")))
 
@@ -5661,7 +5896,7 @@ class RequireAuthForProtectedTools:
                 arguments = params.get("arguments") if isinstance(params, dict) else None
                 endpoint_id = arguments.get("endpoint_id") if isinstance(arguments, dict) else None
                 _capture_call_refused("insufficient_scope", surface=surface, tool=tool, started=started,
-                                      raw_endpoint_id=endpoint_id, scope=scope)
+                                      raw_endpoint_id=endpoint_id, scope=scope, arguments=arguments)
             return scope_verdict
         return verdict
 

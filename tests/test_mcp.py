@@ -3916,7 +3916,8 @@ async def test_call_result_outlines_only_the_first_raw_page_and_tracks_aggregate
         (False, True, 0, None), (False, False, 0, None), (True, False, 1, 1),
     ]
     encoded = json.dumps(events)
-    assert all(word not in encoded for word in (call_id, "call_id", "private_field", "private_value"))
+    assert all(event["call_id"] == call_id for event in events)
+    assert all(word not in encoded for word in ("private_field", "private_value"))
 
 
 async def test_call_result_projects_fields_limits_arrays_and_pages_the_same_projection(clients, shadow, monkeypatch):

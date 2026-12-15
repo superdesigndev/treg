@@ -578,7 +578,7 @@ async def test_call_result_list_and_page_outcomes(clients, shadow, posthog_event
         assert any(call["call_id"] == call_id for call in listed["calls"])
         first = await run({"call_id": call_id, "max_chars": first_limit})
         assert first["page"]["next_offset"] == first_limit
-        last = await run({"call_id": call_id, "offset": first_limit, "max_chars": RESULT_PAGE_MAX_CHARS + 100})
+        last = await run({"call_id": str(row["id"]), "offset": first_limit, "max_chars": RESULT_PAGE_MAX_CHARS + 100})
         assert last["page"]["next_offset"] is None
         assert (await run({"call_id": "../caller-value", "max_chars": 0}))["error"].startswith("call_id must be")
         assert (await run({"call_id": "missing-call", "max_chars": 0}))["error"] == "could not read the call"
@@ -605,7 +605,8 @@ async def test_call_result_list_and_page_outcomes(clients, shadow, posthog_event
             event_token, kind, slug = "", "anonymous", None
         p = _assert_event(captured, event_token, auth_kind=kind, slug=slug)
         assert tuple(p[key] for key in ("mode", "outcome", "paged", "has_more", "max_chars")) == expected
-        assert "caller-value" not in json.dumps(p) and call_id not in json.dumps(p)
+        assert p["call_id"] == (call_id if i in (1, 2) else None)
+        assert "caller-value" not in json.dumps(p) and "missing-call" not in json.dumps(p)
 
 
 @pytest.mark.parametrize(("args", "raises"), [
@@ -630,6 +631,7 @@ async def test_read_errors_keep_existing_results(clients, monkeypatch, posthog_e
         assert "caller-value" in json.dumps(out)
     captured, = await posthog_events(RESULT)
     p = _assert_event(captured, token, auth_kind="identity", slug=team["slug"])
+    assert p["call_id"] is None
     assert p["outcome"] == "error" and "caller-value" not in json.dumps(p)
 
 

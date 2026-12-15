@@ -1,4 +1,4 @@
-"""Bounded JSON inspection and projection for stored tool answers."""
+"""Bounded JSON inspection and projection for tool answers."""
 
 from __future__ import annotations
 
@@ -26,6 +26,10 @@ _Path = tuple[str | None, ...]
 
 
 class JSONDepthError(ValueError):
+    pass
+
+
+class JSONComplexityError(ValueError):
     pass
 
 
@@ -232,8 +236,10 @@ class _Selection:
     children: dict[str | None, _Selection] = field(default_factory=dict)
 
 
-def project_json(value: Any, *, fields: list[str] | None = None,
-                 max_items: int | None = None) -> tuple[Any, list[str], list[dict[str, Any]]]:
+def project_json(
+    value: Any, *, fields: list[str] | None = None, max_items: int | None = None, keep_positions: bool = False,
+    max_nodes: int | None = None,
+) -> tuple[Any, list[str], list[dict[str, Any]]]:
     """Select paths and cap arrays in source order. Missing paths are measured in the retained prefix."""
     validate_projection(fields, max_items)
     if not fields and max_items is None:
@@ -252,9 +258,15 @@ def project_json(value: Any, *, fields: list[str] | None = None,
 
     matched: set[str] = set()
     truncated: dict[str, dict[str, Any]] = {}
+    visited = 0
 
-    def project(current: Any, node: _Selection | None, path: _Path, keep: bool) -> Any:
-        if len(path) > MAX_JSON_DEPTH:
+    def project(current: Any, node: _Selection | None, depth: int, path: _Path, keep: bool) -> Any:
+        nonlocal visited
+        if max_nodes is not None:
+            visited += 1
+            if visited > max_nodes:
+                raise JSONComplexityError("JSON exceeds projection complexity limit")
+        if depth > MAX_JSON_DEPTH:
             raise JSONDepthError("JSON nesting is too deep")
         if node and node.fields:
             matched.update(node.fields)
@@ -264,7 +276,8 @@ def project_json(value: Any, *, fields: list[str] | None = None,
             keys = current if keep else (key for key in current if key in children)
             result = {}
             for key in keys:
-                item = project(current[key], children.get(key), (*path, key), keep)
+                child_path = (*path, key) if max_items is not None else ()
+                item = project(current[key], children.get(key), depth + 1, child_path, keep)
                 if item is not _MISSING:
                     result[key] = item
             return result if result or keep else _MISSING
@@ -286,16 +299,21 @@ def project_json(value: Any, *, fields: list[str] | None = None,
                 if trim is not None:
                     trim["total"] += len(current)
             result = []
+            any_item = False
+            child_path = (*path, None) if max_items is not None else ()
             for entry in prefix:
-                item = project(entry, items, (*path, None), keep)
+                item = project(entry, items, depth + 1, child_path, keep)
                 if item is not _MISSING:
+                    any_item = True
                     result.append(item)
+                elif keep_positions:
+                    result.append({} if isinstance(entry, dict) else [] if isinstance(entry, list) else None)
             if trim is not None:
-                trim["shown"] += len(result)
-            return result if result or keep else _MISSING
+                trim["shown"] += len(result) if any_item or keep else 0
+            return result if any_item or keep else _MISSING
         return current if keep else _MISSING
 
-    projected = project(value, selection, (), not fields)
+    projected = project(value, selection, 0, (), not fields)
     if projected is _MISSING:
         projected = {} if isinstance(value, dict) else [] if isinstance(value, list) else None
     return projected, [name for name in dict.fromkeys(fields or []) if name not in matched], list(truncated.values())

@@ -19,6 +19,7 @@ sources:
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
   - tests/test_mcp_call_origin.py
+  - tests/test_mcp_call_projection.py
   - tests/test_mcp_direct.py
   - tests/test_in_process_requests.py
   - tests/test_jsonshape.py
@@ -187,6 +188,29 @@ shadowed by a same-named team tool.
 - The `hub_*` tools exist only on `/mcp/`; `_HubToolsGate` hides them unless the hub is enabled for
   the caller. `catalog_search` merges visible listed hub tools (`kind: "hub"`) and `call` accepts a hub
   tool id. `/mcp/v2/` never registers them. See [hub](hub.md).
+- `TREG_MCP_CALL_PROJECTION_RATE` defaults to zero. A positive rate shows `call.response_fields`
+  and the `projection` receipt to a stable share of callers, including OpenAI clients. The next
+  share of the same size, up to the remaining callers, is the control group. Both groups use the
+  caller identity that persists across OAuth refreshes. Only treatment callers can use top-level
+  `response_fields`. At zero and for control and unenrolled callers, `tools/list` omits both
+  properties and `tools/call` omits `projection` from both text and `structuredContent`. A
+  top-level `response_fields` argument then gets an `unknown_argument` refusal before any request
+  or charge. A top-level `fields` argument is always refused as `unknown_argument` before spend;
+  provider-specific `fields` belongs in `params`, `query` or `body` in every group.
+- For treatment callers, `call` accepts up to 20 paths in the `call_result` grammar. The SDK
+  decodes JSON-stringified arrays. The tool refuses malformed selections as `invalid_projection`
+  before sending. An omitted, null or empty selection keeps the full answer. Choose stable
+  required paths. Any path absent throughout the answer returns the full body and a bounded
+  list of missing paths. A present null counts as a match.
+- Selection runs after guidance and invitations on final 2xx JSON objects or arrays up to
+  8 MiB. Failed, pending (including `reserved_usd`) and empty answers stay whole. A routed
+  `miss` counts as `empty`, preserving the raw fallback. Exceeding depth 64 (`too_deep`) or
+  200,000 visited nodes (`too_complex`) also returns the full answer, as does an unexpected
+  projection failure (`unsupported_json`). Only routed catalog endpoints keep `_treg`
+  automatically. Within a matched array, unselected objects, arrays and scalars keep their
+  positions as `{}`, `[]` and `null` respectively. A subarray with no matches contributes
+  no field. Selection changes only this reply, including on a replay. Provider inputs, price,
+  idempotency and archive contents are independent of the selection.
 - `call_media`, `resources_list`, `task_status` and `call_result` exist only on `/mcp/`. `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
@@ -420,9 +444,12 @@ reports only bounded, identifier-shaped top-level names in `unknown_arguments`.
 A refusal from the sponsored call itself
 belongs to that service's `tool_called` event. See [analytics fields](data-model.md#product-analytics-writer-analyticspy).
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
-showed the invitation and why it was dropped if suppressed. Explicit `call_result` calls queue
-`mcp_call_result_called` with its mode, outcome, projection use, field count, array limit and
-outline presence. When a call suggests alternative providers, `mcp_alternatives_suggested` records
+showed the invitation and why it was dropped if suppressed. With a positive projection rate,
+team `call` queues `mcp_call_projection` for nonempty selections (including refusals) and for
+treatment and control 2xx answers of at least 32 KiB. A zero rate suppresses the event entirely.
+Explicit `call_result` calls queue `mcp_call_result_called` with mode, outcome, projection use,
+field count, array limit and outline presence. Only a successful read includes the team's
+stored `call_ref` as `call_id`. When a call suggests alternative providers, `mcp_alternatives_suggested` records
 `endpoint_id`, `capability`, `status_code`, `suggested_count` and the ordered `suggested_ids`.
 `balance` on either surface and the team tools `my_tools`, `resources_list` and `feedback` each
 queue one `mcp_<tool>_called` event per attempt, including authentication, scope and validation
