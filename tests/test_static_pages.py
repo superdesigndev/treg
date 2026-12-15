@@ -207,7 +207,14 @@ async def test_smart_router_landing(clients: AsyncClient):
     assert f'property="og:url" content="{base}/treg-router"' in page.text
     assert "/treg-router<" in (await clients.get("/sitemap.xml")).text
     assert "Treg Smart Router" in page.text and "Vendor Intelligent benchmark" in page.text
-    assert page.text.index('id="benchmarks"') < page.text.index('id="agent"') < page.text.index('id="pricing"')
+    sections = ['id="benchmarks"', 'id="agent"', 'id="tools"', 'id="pricing"']
+    offsets = [page.text.index(section) for section in sections]
+    assert offsets == sorted(offsets)
+    assert "#1 On people search bench" in page.text
+    endpoints, _ = catalog_store.headline_counts(catalog_store.load())
+    assert f"{endpoints}</span> data &amp; tools" in page.text
+    for slug in ("people", "linkedin", "google", "meta-ads", "app-store"):
+        assert f'href="/catalog/{slug}"' in page.text
     footer = page.text.split('<footer class="site-foot">')[1].split("</footer>")[0]
     for link in ("/catalog", "/tutorial", "/privacy", "/compare", "https://x.com/treg_ai"):
         assert f'href="{link}"' in footer
