@@ -1002,7 +1002,8 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
 - **The routed row** (`routing/synthetic.py`) is generated for every capability with at least two
   verified children, never hand-written. When any child bills an answer treg judges a miss, the row
   says "Not free" and quotes no single price: a $0 floor read as free to an agent that then paid for
-  hundreds of billed misses.
+  hundreds of billed misses. The note and the endpoint's detail name those children
+  (`miss_billed_by`), so a caller can see which provider makes a miss cost money.
 
 ### Planning
 
