@@ -10,7 +10,6 @@ defaults:
   provenance: {source: docs, source_url: 'https://developer.firmable.ai/pricing', checked: '2026-12-16', confidence: documented}
 
 proposed_capabilities:
-  companies.decision.list: "List the yes/no decision tools a provider offers about companies and people"
   companies.decision.detail: "Answer a yes/no question about one company or person, with a confidence"
   companies.ai_adoption.detail: "See how far a company has adopted AI: overall level, momentum and five areas"
 
@@ -120,23 +119,6 @@ endpoints:
     provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
     miss: {status: [404], means: "no company profile for this identifier"}
     docs_url: https://docs.firmable.com/api-reference/endpoint/tech-intel-get.md
-
-  - id: firmable.companies.decision.list
-    added: '2026-12-16'
-    domain: companies
-    capability: companies.decision.list
-    platform: companies
-    scope: any_account
-    kind: utility
-    method: GET
-    path: /partner/treg/decisions
-    name: "List decision tools"
-    summary: "List the yes/no decision tools that are switched on, with the inputs each one needs"
-    note: "Tools change without notice: read this list instead of hard-coding tool names."
-    test_request:
-      queryParams: {}
-    price: {value: '0', currency: USD, unit: call}
-    docs_url: https://docs.firmable.com/api-reference/endpoint/decisions-list.md
 
   - id: firmable.companies.decision.detail
     added: '2026-12-16'

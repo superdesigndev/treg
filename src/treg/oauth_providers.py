@@ -4090,7 +4090,7 @@ FIRMABLE = OAuthProvider(
     ),
     setup_note=(
         "Every credit is $0.25. A company or person profile is 1 credit, a tech stack up to 5, "
-        "AI adoption 1 per 5 companies and a yes/no answer 1 per 25. Listing decision tools is free."
+        "AI adoption 1 per 5 companies and a yes/no answer 1 per 25."
     ),
     auth_uri="", token_uri="",
     scopes={},
@@ -4102,9 +4102,10 @@ FIRMABLE = OAuthProvider(
     ),
     base_url="https://api.firmable.com",
     docs_url="https://docs.firmable.com",
-    # GET /partner/treg/decisions lists the decision tools: free. A valid key gets 200 with the tool list;
-    # an invalid key gets 401 {"error":"token-invalid"}.
-    probe_path="/partner/treg/decisions",
+    # No free route in the partner API. A valid key with no identifier answers 400 and is not
+    # charged; an invalid key answers 401. TO CONFIRM with the Treg key.
+    probe_path="/partner/treg/companies/enrich",
+    probe_reject_statuses=(401, 403),
 )
 
 
