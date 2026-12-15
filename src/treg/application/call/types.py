@@ -508,6 +508,8 @@ class CallContext:
     replay_of: str | None = None
     # Which review budget a review invitation took (`invite.invitation`): "main" or "extra".
     review_budget: str | None = None
+    # The custom invitation a call carries (`invite.invitation`): (campaign id, host, capability).
+    hint_campaign: tuple[str, str, str] | None = None
     provider: str | None = None
     credential_tier: str | None = None
     refused_by: str | None = None

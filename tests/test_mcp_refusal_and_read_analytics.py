@@ -378,6 +378,8 @@ async def test_disabled_capture_does_not_inspect_auth_or_catalog(monkeypatch):
     ("review", "invites_disabled", 200, {}),
     ("review", "missing_call_id", 200, {}),
     ("mark", "missing_hint_text", 200, {}),
+    ("custom", None, 200, {"X-Treg-Hint-Text": "custom guidance"}),
+    ("custom", "missing_hint_text", 200, {}),
     ("caller-value", "unknown_kind", 200, {}),
     ("compare", "unknown_kind", 200, {}),
     (None, None, 200, {}),
@@ -418,6 +420,7 @@ async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, 
     assert "caller-value" not in json.dumps(p)
     if drop is None:
         assert result["hint"]
+        assert extra_headers.get("X-Treg-Hint-Text", "") in result["hint"]
     else:
         if drop not in ("replayed", "overflow", "upstream_failed"):
             assert "hint" not in result
