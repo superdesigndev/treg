@@ -103,7 +103,9 @@ def store():
 
 async def test_a_question_no_one_asked_for_goes_whole_and_everything_still_needed_stays(
         clients: AsyncClient, retention_on, monkeypatch):
-    other_ep = next(e for e in catalog_store.load().by_id if e != EP)
+    # An own-account row never archives, whatever its `cache` says.
+    other_ep = next(e for e, row in catalog_store.load().by_id.items()
+                    if e != EP and row.get("scope") != "own_account")
     monkeypatch.setitem(catalog_store.load().by_id[other_ep], "cache", "archive")
     await _key("dormant", age_days=40, bodies=(("a", None), ("a", None), ("b", None)))
     await _mark("dormant", org_id=1)
