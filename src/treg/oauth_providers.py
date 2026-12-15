@@ -2806,6 +2806,24 @@ CRUSTDATA = OAuthProvider(
     probe_path="/account/credits",
 )
 
+STOREMUNDI = OAuthProvider(
+    service="storemundi", display_name="StoreMundi", auth_kind="key",
+    token_label="API key", token_placeholder="your StoreMundi API key",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://storemundi.eu/account/",
+    setup_action_label="Get your StoreMundi API key",
+    setup_steps=("Sign in to StoreMundi and open your account.",
+                 "Create an API key in the API section and copy it."),
+    setup_note="Market counts are free. Returned webshop rows use your monthly or prepaid allowance.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Discover European online stores by ecommerce platform, installed technologies, industry and country.",
+    base_url="https://storemundi.eu/api/v1",
+    docs_url="https://storemundi.eu/api-docs/",
+    probe_path="/account/",
+)
+
+
 THEIRSTACK = OAuthProvider(
     service="theirstack", display_name="TheirStack", auth_kind="key",
     token_label="API key", token_placeholder="your TheirStack API key",
@@ -4914,7 +4932,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
-        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
+        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, STOREMUNDI, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search

@@ -1,0 +1,76 @@
+provider: storemundi
+source:
+  docs: https://storemundi.eu/api-docs/
+  curated: 2026-12-15
+limits: "20 requests/min Standard, 60 Pro, 300 Business; row allowance depends on the plan or prepaid balance"
+pricing_url: https://storemundi.eu/pricing/
+defaults:
+  provenance: {source: docs, source_url: 'https://storemundi.eu/pricing/', checked: '2026-12-15', confidence: documented}
+
+endpoints:
+  - id: storemundi.companies.search.count
+    added: '2026-12-15'
+    capability: companies.search.count
+    platform: companies
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /shops/count/
+    name: "Count European webshops by platform and technology"
+    summary: "Count matching European online stores and get a country and platform breakdown before retrieving rows"
+    input:
+      queryParams:
+        country: {type: string, required: false, note: "Two-letter country code", example: NL}
+        platform: {type: string, required: false, example: Shopify}
+        uses: {type: string, required: false, note: "Installed tool slug", example: klaviyo}
+        not: {type: string, required: false, note: "Excluded tool slug", example: mailchimp}
+        industry: {type: string, required: false}
+        q: {type: string, required: false, note: "Words in domain, shop or company name"}
+    test_request: {queryParams: {country: NL, platform: Shopify, uses: klaviyo}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://storemundi.eu/api-docs/
+
+  - id: storemundi.companies.search
+    added: '2026-12-15'
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    people_data: true
+    method: GET
+    path: /shops/
+    name: "Find European webshops by platform and installed tools"
+    summary: "Find European webshops by ecommerce platform, technology, country or industry with company and technographic data"
+    input:
+      queryParams:
+        country: {type: string, required: false, note: "Two-letter country code", example: NL}
+        platform: {type: string, required: false, example: Shopify}
+        uses: {type: string, required: false, note: "Installed tool slug", example: klaviyo}
+        not: {type: string, required: false, note: "Excluded tool slug", example: mailchimp}
+        industry: {type: string, required: false}
+        q: {type: string, required: false, note: "Words in domain, shop or company name"}
+        page: {type: integer, required: false, min: 1, example: 1}
+        per_page: {type: integer, required: true, min: 1, max: 99, note: "Use small pages to exclude non-billable marked rows in large exports", example: 10}
+    test_request: {queryParams: {country: NL, platform: Shopify, uses: klaviyo, per_page: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: row, note: "One webshop from your monthly or prepaid allowance; 25 free rows monthly before prepaid credits"}
+    reserve: {rows: {param: query.per_page, max: 99}}
+    settle: {count: {path: response.shops}}
+    miss: {when: {path: response.shops, op: empty}}
+    docs_url: https://storemundi.eu/api-docs/
+
+  - id: storemundi.companies.enrich
+    added: '2026-12-15'
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    people_data: true
+    method: GET
+    path: /enrich/
+    name: "Enrich a European webshop domain"
+    summary: "Look up a webshop domain and return its platform, tools, company and other ecommerce attributes"
+    input:
+      queryParams:
+        domain: {type: string, required: true, example: wickey.nl}
+    test_request: {queryParams: {domain: wickey.nl}}
+    price: {value: '1', currency: credit, per: 1, unit: row, note: "Only a found webshop counts toward the allowance"}
+    miss: {when: {path: response.found, op: equals, value: false}}
+    docs_url: https://storemundi.eu/api-docs/
