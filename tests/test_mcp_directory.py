@@ -1060,10 +1060,50 @@ async def test_v2_write_call_and_insufficient_balance_errors_use_shared_behavior
             assert answer["status"] == 402
             assert "topup_url" not in blob and "http://" not in blob and "https://" not in blob
         assert refused["hint"] == "the team's prepaid balance is not enough for this call"
+        assert refused["retry_after"] == "5"
+        assert "retry_after" not in team
         assert team["hint"].startswith(refused["hint"])
         assert "Team → Billing" in team["hint"]
     finally:
         get_settings.cache_clear()
+
+
+async def test_directory_dead_key_keeps_the_original_repair_hint(clients):
+    args = {"endpoint_id": "anymailfinder.account"}
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "call", args, "dead-token", path="/mcp/")
+        directory = await _call_tool(client, "catalog_call_read", args, "dead-token")
+    assert directory == mcp._dead_mcp_key_problem()
+    assert directory["hint"].startswith("This MCP server holds its own saved key")
+    assert team["hint"].startswith("Do not retry treg MCP tools in this session")
+    assert team["hint"].endswith(directory["hint"])
+    assert team["error"] == directory["error"] == mcp._DEAD_KEY_ERROR
+
+
+@pytest.mark.parametrize("args", [
+    {"endpoint_id": "anymailfinder.account"},
+    {"endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}},
+    {"endpoint_id": "ashby.companies.jobs", "params": {"board": "example"}},
+])
+async def test_credential_missing_keeps_directory_and_http_replies(clients, monkeypatch, args):
+    monkeypatch.setattr(get_settings(), "platform_providers", "greenhouse")
+    token = clients.headers["X-Treg-Token"]
+    endpoint = args["endpoint_id"]
+    http = await clients.get(f"/call/{endpoint}", params=args.get("params"))
+    assert http.status_code == 404 and http.headers["X-Treg-Error-Code"] == "credential_missing"
+    async with paired_mcp_session() as client:
+        directory = await _checked_call_reply(client, "catalog_call_read", args, token)
+        team = await _checked_call_reply(client, "call", args, token, path="/mcp/")
+    for reply in (directory, team):
+        assert reply["status"] == 404 and reply["whose_error"] == "treg"
+        assert reply["body"] == http.json()
+        assert "platform_key_missing" not in json.dumps(reply)
+    assert not {"hint", "suggestion", "routed_tool"} & directory.keys()
+    assert team["hint"].startswith(f"Do not retry {endpoint}.")
+    if endpoint == "ashby.companies.jobs":
+        assert "keyless API is not enabled" in team["hint"]
+        assert "catalog_get(endpoint_id='treg.companies.jobs')" in team["hint"]
+        assert "connect" not in team["hint"]
 
 
 async def test_transports_reject_the_other_mcp_versions_token():

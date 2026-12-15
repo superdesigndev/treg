@@ -1317,6 +1317,18 @@ async def test_a_list_is_refused_for_a_GET_with_a_clear_reason(clients):
     assert "must be an object, not a list" in json.dumps(out), out
 
 
+def _assert_balance_refusal(out):
+    assert out["status"] == 402 and out["whose_error"] == "treg"
+    assert out["body"]["detail"]["error"] == "insufficient_balance"
+    assert "retry_after" not in out
+    assert out["hint"].startswith("the team's prepaid balance is not enough for this call")
+    assert "Do not retry paid catalog calls until" in out["hint"]
+    for phrase in ("Team → Billing", "Free tools", ":free", "own_key: true"):
+        assert phrase in out["hint"]
+    blob = json.dumps(out)
+    assert "http://" not in blob and "https://" not in blob and "topup_url" not in blob, blob
+
+
 async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch):
     """Drain the balance, call a metered endpoint through the MCP tool, and assert on what comes
     back: no link out, whichever host this deployment runs as, and the diagnosis intact. An agent
@@ -1351,15 +1363,52 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch)
             "params": {"aweme_id": "7"}}, token=token)
     get_settings.cache_clear()
 
-    assert out.get("status") == 402, out
-    blob = json.dumps(out)
-    assert "http://" not in blob and "https://" not in blob, f"a link out survived: {blob}"
-    assert "topup_url" not in blob, blob
-    assert "not enough for this call" in blob, "the diagnosis must survive"
+    _assert_balance_refusal(out)
     detail = out["body"]["detail"]
     assert detail["error"] == "insufficient_balance" and "would cost" in detail["message"]
     assert "connections connect" in detail["message"], "the own-key alternative must survive"
     assert detail["balance_micro"] == 0 and detail["estimated_cost_micro"] > 0
+
+
+async def test_team_402_balance_refusal_keeps_retry_after_when_autotopup_is_on(clients, monkeypatch):
+    from datetime import UTC, datetime
+    from sqlmodel import select
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    try:
+        token = (await verified_signup(clients, json={"email": "auto402@superdesign.dev"})).json()["token"]
+        prev = clients.headers.get("X-Treg-Token")
+        clients.headers["X-Treg-Token"] = token
+        org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+        if prev:
+            clients.headers["X-Treg-Token"] = prev
+        async with session_maker() as db:
+            org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+            org.balance_micro = 0
+            org.autotopup_enabled = True
+            org.autotopup_consented_at = datetime.now(UTC)
+            org.stripe_customer_id = f"cus_{org_id}"
+            org.stripe_default_pm = "pm_card"
+            db.add(org)
+            await db.commit()
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments",
+                "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+
+    assert out["status"] == 402 and out["whose_error"] == "treg"
+    assert out["body"]["detail"]["autotopup_enabled"] is True
+    assert out.get("retry_after") is not None and int(out["retry_after"]) >= 5
+    assert "Auto top-up is enabled" in out["hint"] and "Do not retry paid" not in out["hint"]
+    assert "http://" not in json.dumps(out) and "https://" not in json.dumps(out)
 
 
 async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypatch):
@@ -1389,9 +1438,104 @@ async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypa
                 token=token)
     finally:
         get_settings.cache_clear()
-    assert out.get("status") == 402, out
-    blob = json.dumps(out)
-    assert "http://" not in blob and "https://" not in blob and "topup_url" not in blob, blob
+    _assert_balance_refusal(out)
+
+
+@pytest.mark.parametrize(("status", "delay"), [(429, "7"), (503, "2")])
+async def test_team_call_tools_keep_transient_retry_after(clients, monkeypatch, status, delay):
+    from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+    from treg.application.call import run
+    from treg.infra.org_concurrency import AdmissionRejected
+
+    async def busy(*args):
+        if status == 429:
+            raise AdmissionRejected(retry_after_s=7, version=1)
+        raise PoolTimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(run, "admit_team_flow", busy)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        for tool in ("call", "call_media"):
+            out = await _call_tool(c, tool, {"endpoint_id": "exa.web.search", "body": {"query": "treg"}}, token)
+            assert out["status"] == status and out["whose_error"] == "treg"
+            assert out["retry_after"] == delay
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+@pytest.mark.parametrize(("endpoint", "body", "reason", "alternative"), [
+    ("exa.web.search", {"query": "treg"}, "This server cannot serve it without the team's own exa credential",
+     "treg.web.search"),
+    ("anymailfinder.report.bad-email", {"email": "person@example.com"},
+     "Ask the user to connect the team's anymailfinder credential", None),
+    ("airscale.people.email.find.personal", {"linkedin_profile_url": "https://www.linkedin.com/in/example"},
+     "Ask the user to connect the team's airscale credential", "wiza.people.email.find.personal"),
+])
+async def test_team_credential_missing_guidance(clients, monkeypatch, tool, endpoint, body, reason, alternative):
+    import jsonschema
+
+    from treg.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "bravesearch,wiza")
+    monkeypatch.setattr(settings, "platform_key_bravesearch", "test-key")
+    monkeypatch.setattr(settings, "platform_key_wiza", "test-key")
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        listed = await _rpc(c, "tools/list", token=token)
+        schema = next(t["outputSchema"] for t in listed.json()["result"]["tools"] if t["name"] == tool)
+        response = await _rpc(c, "tools/call", {
+            "name": tool, "arguments": {"endpoint_id": endpoint, "body": body},
+        }, token)
+    assert "platform_key_missing" not in response.text
+    payload = response.json()
+    for out in (mcp_text_result(tool, payload), payload["result"]["structuredContent"]):
+        jsonschema.validate(out, {**schema, "additionalProperties": False})
+        assert out["status"] == 404 and out["whose_error"] == "treg"
+        assert list(out)[-1] == "body"
+        assert out["hint"].startswith(f"Do not retry {endpoint}. {reason}")
+        if alternative:
+            assert f"catalog_get(endpoint_id={alternative!r})" in out["hint"]
+        else:
+            assert "No substitute is available here without your own account" in out["hint"]
+
+
+def test_credential_guidance_checks_route_availability_in_memory(clients, monkeypatch):
+    from test_sponsored_call import _statements
+
+    from treg import mcp
+    from treg.config import get_settings
+    from treg.domain.catalog import store
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "bravesearch")
+    monkeypatch.setattr(settings, "platform_key_bravesearch", "test-key")
+    ep = store.load().by_id["exa.web.search"]
+    with _statements() as queries:
+        assert "treg.web.search" in mcp._credential_missing_hint(ep, frozenset())
+        shadowed = mcp._credential_missing_hint(ep, frozenset({"treg.web.search"}))
+        assert "bravesearch.web.search" in shadowed and "treg.web.search" not in shadowed
+        monkeypatch.setattr(settings, "paused_providers", "bravesearch")
+        assert "catalog_get" not in mcp._credential_missing_hint(ep, frozenset())
+        keyless = mcp._credential_missing_hint(store.load().by_id["ashby.companies.jobs"], frozenset())
+        assert "keyless API" in keyless and "account" not in keyless and "catalog_get" not in keyless
+    assert queries == []
+
+
+@pytest.mark.parametrize("headers", [
+    {"X-Treg-Error-Code": "credential_missing"},
+    {"X-Treg-Error": "1", "X-Treg-Error-Code": "credential_missing", "X-Treg-Idempotent-Replay": "true"},
+    {"X-Treg-Error": "1", "X-Treg-Error-Code": "not_found"},
+], ids=["provider", "replay", "other-refusal"])
+async def test_credential_guidance_requires_a_fresh_treg_refusal(call_with_routed_reply, headers):
+    import httpx
+
+    response = httpx.Response(404, headers=headers, json={"detail": "credential_missing"})
+    out = await call_with_routed_reply(response, endpoint_id="anymailfinder.account")
+    if out.get("replayed"):
+        assert out["hint"].startswith("this is the stored answer")
+    else:
+        assert "hint" not in out
 
 
 # ---- the expired-token challenge: what makes silent refresh possible -------------------------

@@ -313,9 +313,23 @@ Template generation uses the in-memory catalog alongside the connection marks.
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command
 and dashboard action; `call`, `catalog_call_read` and `catalog_call_write` preserve it so the agent
-can tell the human what to authorize and retry. No MCP response includes a credential. Structured
-results preserve HTTP `Retry-After` as `retry_after` (including `call_media`), so clients can retry an
-[org admission](org-flow-control.md) refusal without seeing headers.
+can tell the human what to authorize and retry. No MCP response includes a credential. Both surfaces
+preserve HTTP `Retry-After` as `retry_after` on transient refusals such as
+[org admission](org-flow-control.md) limits and database saturation.
+
+**When to stop retrying.** Team `call` and `call_media` omit `retry_after` on a fresh treg 402
+`insufficient_balance` when auto top-up is off. Their `hint` tells the agent to pause paid catalog
+calls until an admin adds funds and points to free tools, available `:free` variants and the team's
+own keys. When `autotopup_enabled` is true, both team tools preserve `retry_after` and tell the
+agent to wait before retrying paid calls. A dead
+saved key prompts the agent to stop retrying treg MCP tools for the session. CLI login cannot
+refresh the live connection, so the user must re-authorize and restart the MCP client.
+
+On a fresh treg 404 `credential_missing`, both team tools tell the agent to stop retrying that
+endpoint. The hint distinguishes a tool this server cannot serve on its own (including a disabled
+keyless API) from a tool that requires the user to connect the team's provider credential.
+It points to `catalog_get` for a routed tool with a servable child or a direct alternative for
+the same capability, using only in-memory offers. V2 keeps its original hints and retry delays.
 
 ## Skills over MCP
 
