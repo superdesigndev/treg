@@ -4102,9 +4102,9 @@ FIRMABLE = OAuthProvider(
     ),
     base_url="https://api.firmable.com",
     docs_url="https://docs.firmable.com",
-    # GET /decisions lists the decision tools: free. A valid key gets 200 with the tool list;
-    # an invalid key gets 401 {"error":"token-invalid"}. TO CONFIRM with a partner key.
-    probe_path="/decisions",
+    # GET /partner/PARTNER_ID/decisions lists the decision tools: free. A valid key gets 200 with the tool list;
+    # an invalid key gets 401 {"error":"token-invalid"}.
+    probe_path="/partner/PARTNER_ID/decisions",
 )
 
 

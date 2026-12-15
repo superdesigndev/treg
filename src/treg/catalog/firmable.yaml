@@ -151,7 +151,7 @@ endpoints:
     scope: any_account
     kind: utility
     method: GET
-    path: /decisions
+    path: /partner/PARTNER_ID/decisions
     name: "List decision tools"
     summary: "List the yes/no decision tools that are switched on, with the inputs each one needs"
     note: "Tools change without notice: read this list instead of hard-coding tool names."
